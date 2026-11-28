@@ -2111,3 +2111,35 @@ class TestPrimeStartRefusal:
 
         assert prime_start_refusal(self._status(cond=["290"]), [4]) == [290]
         assert prime_start_refusal(None, [4]) == []
+
+
+class TestPhaseSetsLiveInConst:
+    """4.7-4: `_ON_DOCK_PHASES` was {charge, evac} in button.py and {charge}
+    in image.py -- one name, two meanings. A set of phases is defined in
+    const.py, under a name that says which question it answers; a module
+    may keep a private alias of one, never its own contents."""
+
+    #: Not robot phases: the device trigger matches the translated labels
+    #: Home Assistant shows, built from PHASE_LABELS.
+    LABEL_SETS = {"device_trigger.py"}
+
+    def test_no_module_defines_its_own(self):
+        import ast
+        from pathlib import Path
+
+        import custom_components.roomba_plus as pkg
+
+        own: list[str] = []
+        for path in sorted(Path(pkg.__file__).parent.glob("*.py")):
+            if path.name == "const.py" or path.name in self.LABEL_SETS:
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    names = [t.id for t in targets if isinstance(t, ast.Name)]
+                    names += [t.attr for t in targets if isinstance(t, ast.Attribute)]
+                    if any(n.endswith("_PHASES") for n in names) and isinstance(
+                        node.value, (ast.Set, ast.Call, ast.BinOp)
+                    ):
+                        own.append(f"{path.name}:{node.lineno}")
+        assert own == []

@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .reported_state import roomba_reported_state
+from . import capabilities
 from .const import (
     CLEAN_MODE_LABELS,
     DOMAIN,
@@ -25,8 +26,6 @@ from .const import (
     FAN_SPEED_ECO,
     FAN_SPEED_PERFORMANCE,
     FAN_SPEEDS,
-    has_carpet_boost,
-    has_smart_map,
 )
 from .entity import IRobotEntity
 from .entity_cleanup import async_remove_entities_by_suffix
@@ -194,7 +193,7 @@ async def async_setup_entry(
         entities.append(CleaningPassesSelect(roomba, blid))
 
     # v2.2.0 — Carpet boost select (card fix P2)
-    if has_carpet_boost(state):
+    if capabilities.of_state(state).carpet_boost:
         entities.append(CarpetBoostSelect(roomba, blid))
     elif isinstance(state.get("cap"), dict) and state["cap"]:
         # 4.2.15: until 4.2.14 this select and the carpet boost sensor
@@ -233,7 +232,7 @@ async def async_setup_entry(
     # Smart Zone select: for Smart Map robots (i/s/j/m) with pmaps.
     # When cloud is active, cloud-sourced selects replace the repair-flow
     # based SmartZoneSelect — the repair issue is suppressed in that case.
-    if has_smart_map(state):
+    if capabilities.of_state(state).has_smart_map:
         if data.has_cloud:
             cc = data.cloud_coordinator
             active_pmap_id = cc.active_pmap_id  # type: ignore[union-attr]

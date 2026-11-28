@@ -1100,8 +1100,7 @@ class TestSelectSetupEntryRouting:
         def sync_add(entities, **kw): created.extend(entities)
 
         with patch.object(sel_mod, "roomba_reported_state", return_value=state):
-            with patch.object(sel_mod, "has_smart_map", return_value=True):
-                await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
         cloud_selects = [e for e in created if isinstance(e, CloudSmartZoneSelect)]
         mqtt_selects = [e for e in created if isinstance(e, SmartZoneSelect)]
@@ -1141,8 +1140,7 @@ class TestSelectSetupEntryRouting:
         def sync_add(entities, **kw): created.extend(entities)
 
         with patch.object(sel_mod, "roomba_reported_state", return_value=state):
-            with patch.object(sel_mod, "has_smart_map", return_value=True):
-                await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
         cloud_selects = [e for e in created if isinstance(e, CloudSmartZoneSelect)]
         assert len(cloud_selects) == 2
@@ -1174,8 +1172,7 @@ class TestSelectSetupEntryRouting:
         def sync_add(entities, **kw): created.extend(entities)
 
         with patch.object(sel_mod, "roomba_reported_state", return_value=state):
-            with patch.object(sel_mod, "has_smart_map", return_value=True):
-                await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
         cloud_selects = [e for e in created if isinstance(e, CloudSmartZoneSelect)]
         mqtt_selects = [e for e in created if isinstance(e, SmartZoneSelect)]
@@ -1209,8 +1206,7 @@ class TestSelectSetupEntryRouting:
         def sync_add(entities, **kw): created.extend(entities)
 
         with patch.object(sel_mod, "roomba_reported_state", return_value=state):
-            with patch.object(sel_mod, "has_smart_map", return_value=True):
-                await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
         mqtt_selects = [e for e in created if isinstance(e, SmartZoneSelect)]
         assert len(mqtt_selects) == 1
@@ -1708,7 +1704,6 @@ class TestClassicSelectSetup:
         data.blid = "B"
         data.map_capability = None
         data.has_cloud = False
-        monkeypatch.setattr(sel, "has_smart_map", lambda _s: False)
         added = []
         await sel.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
         names = {type(e).__name__ for e in added}
@@ -1726,7 +1721,6 @@ class TestClassicSelectSetup:
         data.roomba = _robot({})
         data.blid = "B"
         data.has_cloud = False
-        monkeypatch.setattr(sel, "has_smart_map", lambda _s: False)
         added = []
         await sel.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
         assert not {"CleaningPassesSelect", "DisposablePadWetnessSelect"} & {type(e).__name__ for e in added}

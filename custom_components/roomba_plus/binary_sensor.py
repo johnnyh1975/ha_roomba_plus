@@ -30,7 +30,9 @@ from homeassistant.util import dt as dt_util
 
 from .reported_state import roomba_reported_state
 from .geometry_utils import pose_point_to_map_mm
+from . import capabilities
 from .const import (
+    RUNNING_PHASES,
     lifetime_hours,
     POSE_POINT_CM_TO_MM,
     CONSUMABLE_ROLES,
@@ -41,8 +43,6 @@ from .const import (
     MAINTENANCE_ACTION_SLUGS,
     MQTT_WATCHDOG_SECONDS,
     MQTT_WATCHDOG_START_GRACE_SECONDS,
-    has_smart_map,
-    is_mop,
 )
 from .entity import IRobotEntity, mission_in_progress
 from .models import ConnectionType, RoombaConfigEntry
@@ -198,7 +198,7 @@ async def async_setup_entry(
     # Map saving: only for Smart Map robots (i/s/j/Braava m6).
     # Reads notReady bit 6 — set while the robot is saving or uploading
     # its Smart Map after a training run or boundary edit.
-    if has_smart_map(state):
+    if capabilities.of_state(state).has_smart_map:
         entities.append(RoombaMapSavingStatus(roomba, blid))
 
     # v1.7.0 L2 — Maintenance due sensor
@@ -699,7 +699,7 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
             store = self._entry.runtime_data.maintenance_store
             if store and due:
                 current_hr = store.hours(lifetime_hours(self.vacuum_state))
-                is_mop_device = is_mop(self.vacuum_state)
+                is_mop_device = capabilities.of_state(self.vacuum_state).has_pad
                 for role, spec in CONSUMABLE_ROLES.items():
                     part = (
                         spec.mop_due_key
@@ -1305,7 +1305,7 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
     # detection (L7) and the cancellation/error recurrence Repair Issues,
     # not this sensor. MISSION_END_PHASES ("charge", "hmPostMsn", "stop")
     # and idle ("") remain excluded — quiet there is normal.
-    _MISSION_ACTIVE_PHASES = {"run"}
+    _MISSION_ACTIVE_PHASES = RUNNING_PHASES
 
     @property
     def is_on(self) -> bool:

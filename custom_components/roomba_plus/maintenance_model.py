@@ -55,6 +55,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .parts_catalog import help_url_for
+from . import capabilities
 from .const import (
     CARE_TASKS,
     CONF_CARE_GUIDE_ON_ERROR,
@@ -74,8 +75,6 @@ from .const import (
     MAINTENANCE_SOON_SHARES,
     care_reminders_enabled,
     decode_not_ready,
-    has_clean_base,
-    is_braava,
     lifetime_hours,
     maintenance_changed_signal,
     maintenance_event_signal,
@@ -405,7 +404,7 @@ def care_cause(state: Mapping[str, Any]) -> int | str | None:
     bin_state = state.get("bin")
     if (
         isinstance(bin_state, Mapping) and bin_state.get("full") is True
-        and not has_clean_base(dict(state))
+        and not capabilities.of_state(state).has_clean_base
     ):
         return "bin_full"
     return error
@@ -489,7 +488,7 @@ def classic_items(
     catalogue = catalogue or {}
     current_hr = lifetime_hours(state)
     soon = soon_share(options)
-    braava = is_braava(dict(state))
+    braava = capabilities.of_state(state).is_braava
     items: list[MaintenanceItem] = []
     mstate = store.maintenance_state
 

@@ -16,6 +16,7 @@ from homeassistant.helpers.entity import Entity
 from .reported_state import roomba_reported_state
 from .availability import is_locally_available, local_availability_signal
 from .const import (
+    MISSION_STOPPED_PHASES,
     DOMAIN,
     maintenance_changed_signal,
     maintenance_items_signal,
@@ -28,8 +29,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-#: Phases in which a robot whose cycle is still set is no longer on a mission.
-_MISSION_ENDED_PHASES: frozenset[str] = frozenset({"stop", "cancelled", ""})
 
 
 def mission_in_progress(status: Mapping[str, Any]) -> bool:
@@ -46,7 +45,7 @@ def mission_in_progress(status: Mapping[str, Any]) -> bool:
     """
     if status.get("cycle", "none") == "none":
         return False
-    return status.get("phase", "") not in _MISSION_ENDED_PHASES
+    return status.get("phase", "") not in MISSION_STOPPED_PHASES
 
 
 class IRobotEntity(Entity):

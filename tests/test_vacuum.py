@@ -2450,8 +2450,10 @@ class TestOnlyARealBraavaGetsTheBraavaClass:
     def test_the_class_is_chosen_by_being_a_braava(self):
         source = self._selection()
 
-        assert "if is_braava(state):" in source
-        assert "if is_mop(state):" not in source
+        # Since 4.7-4 through the capabilities, which decide a Braava by
+        # SKU and a Combo by its pad (tests/test_capabilities.py).
+        assert "capabilities.of_state(state).is_braava" in source
+        assert "is_mop(state)" not in source and "has_pad" not in source
 
     def test_the_braava_exclusion_itself_is_left_alone(self):
         """It is correct for the robot it was written for. The bug was
@@ -3398,10 +3400,12 @@ class TestWhichVacuumClass:
     async def test_the_robot_type_picks_the_entity_class(self, hass, monkeypatch, braava, boost, cls):
         from custom_components.roomba_plus.models import ConnectionType
 
-        monkeypatch.setattr(vac, "is_braava", lambda _s: braava)
-        monkeypatch.setattr(vac, "has_carpet_boost", lambda _s: boost)
+        # The robot as it reports itself; capabilities decide (4.7-4).
+        reported = {"sku": "m613840"} if braava else {}
+        if boost:
+            reported["cap"] = {"carpetBoost": 1}
         roomba = MagicMock()
-        roomba.master_state = {"state": {"reported": {}}}
+        roomba.master_state = {"state": {"reported": reported}}
         entry = MagicMock()
         entry.options = {}
         entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH

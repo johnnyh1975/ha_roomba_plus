@@ -58,6 +58,7 @@ from homeassistant.util import dt as dt_util
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
 from .const import (
+    CHARGING_PHASES,
     MISSION_SCOPE_ROOMS,
     mission_scope,
     LIVE_PATH_TURN_CHOICES,
@@ -560,8 +561,6 @@ def _apply_dock_correction(
     return (x + dx, y + dy)
 
 
-#: The phase a robot reports while it sits on its dock between missions.
-_ON_DOCK_PHASES: frozenset[str] = frozenset({"charge"})
 
 
 def _mission_start_on_dock(phase_before: str) -> bool | None:
@@ -578,7 +577,7 @@ def _mission_start_on_dock(phase_before: str) -> bool | None:
     """
     if not phase_before:
         return None
-    return phase_before in _ON_DOCK_PHASES
+    return phase_before in CHARGING_PHASES
 
 
 def _checkpoint_ranges(checkpoint: Mapping[str, Any]) -> list[list[int]]:

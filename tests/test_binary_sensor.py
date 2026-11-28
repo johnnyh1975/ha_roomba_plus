@@ -812,8 +812,7 @@ class TestMapSavingSetupEntry:
         def sync_add(entities, **kw): created.extend(entities)
 
         with patch.object(bs_mod, "roomba_reported_state", return_value=state):
-            with patch.object(bs_mod, "has_smart_map", return_value=True):
-                await bs_mod.async_setup_entry(MagicMock(), entry, sync_add)
+            await bs_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
         map_saving = [e for e in created if isinstance(e, RoombaMapSavingStatus)]
         assert len(map_saving) == 1
@@ -834,8 +833,7 @@ class TestMapSavingSetupEntry:
         def sync_add(entities, **kw): created.extend(entities)
 
         with patch.object(bs_mod, "roomba_reported_state", return_value=state):
-            with patch.object(bs_mod, "has_smart_map", return_value=False):
-                await bs_mod.async_setup_entry(MagicMock(), entry, sync_add)
+            await bs_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
         map_saving = [e for e in created if isinstance(e, RoombaMapSavingStatus)]
         assert len(map_saving) == 0

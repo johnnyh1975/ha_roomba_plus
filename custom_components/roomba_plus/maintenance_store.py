@@ -26,12 +26,12 @@ from homeassistant.helpers.storage import Store
 
 from datetime import datetime, timedelta
 
+from . import capabilities
 from .const import (
     CARE_TASKS,
     CareTask,
     lifetime_hours,
     CONSUMABLE_ROLES,
-    is_mop,
     part_role,
 )
 from homeassistant.util import dt as dt_util
@@ -1028,7 +1028,7 @@ class MaintenanceStore:
     ) -> list[str]:
         """Return due consumables using the shared four-role lifecycle."""
         current_hr = lifetime_hours(vacuum_state)
-        is_mop_device = is_mop(dict(vacuum_state))
+        is_mop_device = capabilities.of_state(vacuum_state).has_pad
         items: list[str] = []
         for role, spec in CONSUMABLE_ROLES.items():
             # SKIP PARTS THE ROBOT DOES NOT HAVE.

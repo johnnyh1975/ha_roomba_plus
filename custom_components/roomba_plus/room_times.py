@@ -36,11 +36,10 @@ from bisect import bisect_right
 from datetime import datetime, timezone
 from typing import Any
 
+from . import capabilities
 from .const import (
     MIN_CLEANED_ROOM_SHARE,
     ROOM_EVENT_DONE_STATUSES,
-    is_braava,
-    is_mop,
     room_event_covered_share,
     room_event_was_cleaned,
 )
@@ -218,7 +217,7 @@ def current_cleaning_mode(state: dict[str, Any]) -> str | None:
                 mode = cleaning_mode((region.get("params") or {}).get("operatingMode"))
                 if mode:
                     return mode
-    if isinstance(state, dict) and is_braava(state):
+    if isinstance(state, dict) and capabilities.of_state(state).is_braava:
         return "mop"
     return None
 
@@ -229,9 +228,10 @@ def robot_default_mode(state: dict[str, Any]) -> str | None:
     done either."""
     if not isinstance(state, dict) or not state:
         return None   # nothing known about the robot: no guess
-    if is_braava(state):
+    caps = capabilities.of_state(state)
+    if caps.is_braava:
         return "mop"
-    if not is_mop(state):
+    if not caps.has_pad:
         return "vacuum"
     return None
 

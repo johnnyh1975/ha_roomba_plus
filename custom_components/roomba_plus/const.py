@@ -1503,6 +1503,34 @@ DOCK_TASK_PHASES: Final[frozenset[str]] = frozenset(
 # phases never used for inter-room signalling and always confirm immediately.
 ROOM_TRANSITION_CANDIDATE_PHASES: Final[frozenset[str]] = frozenset({"charge", "hmPostMsn"})
 
+# ── PHASE SETS LIVE HERE (4.7-4) ────────────────────────────────────────────
+# Until 4.7 several modules kept their own, two of them under the same
+# name with different contents (`_ON_DOCK_PHASES` was {charge, evac} in
+# button.py and {charge} in image.py). Each set now has one name that
+# says which question it answers.
+
+#: Standing on the dock: charging, or the Clean Base emptying the bin.
+DOCKED_PHASES: Final[frozenset[str]] = frozenset({"charge", "evac"})
+#: Charging between missions -- docked and not emptying.
+CHARGING_PHASES: Final[frozenset[str]] = frozenset({"charge"})
+#: The robot says the mission is over although its cycle may still be set.
+MISSION_STOPPED_PHASES: Final[frozenset[str]] = frozenset({"stop", "cancelled", ""})
+#: Every phase the mission course accepts as an end: MISSION_END_PHASES
+#: plus `completed` and `cancelled`, valid end states on some firmware.
+ANY_MISSION_END_PHASES: Final[frozenset[str]] = MISSION_END_PHASES | {"completed", "cancelled"}
+#: Driving to the dock rather than into a room. @willfanguy's i4, sent
+#: home from the Laundry Room, showed the Guest Bedroom.
+DRIVE_HOME_PHASES: Final[frozenset[str]] = frozenset({"hmUsrDock", "hmMidMsn", "hmPostMsn"})
+#: Moving about, where "where exactly" is the question: cleaning, driving
+#: home (mid-mission, at the end, sent by the user) and stuck. Not
+#: `charge` or `evac`: the robot is in its dock.
+MOVING_PHASES: Final[frozenset[str]] = frozenset(
+    {"run", "hmMidMsn", "hmPostMsn", "hmUsrDock", "stuck"}
+)
+#: Cleaning in the narrow sense: the MQTT-stale sensor expects messages
+#: only while the robot runs.
+RUNNING_PHASES: Final[frozenset[str]] = frozenset({"run"})
+
 #: WHAT A `room` EVENT'S `status` MEANS — Classic, Stufe A (lewis and ruby
 #: firmware, byte-identical where compared; established over four research
 #: rounds for 4.2.11). The wire value IS the firmware's TimelineAreaStatus,

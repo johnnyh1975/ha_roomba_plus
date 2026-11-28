@@ -53,6 +53,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from . import capabilities
 from .debug_capture import redact_text
 from .redaction import _is_secret_key
 from .reported_state import roomba_reported_state
@@ -297,21 +298,17 @@ def recordings(hass: HomeAssistant) -> dict[str, MissionRecording]:
     return found
 
 
-def _header(
-    entry: Any, reported: dict[str, Any], version: str | None, *, prime: bool = False,
-) -> dict[str, Any]:
+def _header(entry: Any, reported: dict[str, Any], version: str | None) -> dict[str, Any]:
     data = getattr(entry, "runtime_data", None)
-    sku = reported.get("sku")
-    if prime:
-        sku = getattr(getattr(data, "prime_serial_info", None), "sku", None)
+    caps = capabilities.of(entry, reported)
     firmware = reported.get("softwareVer")
     capability = getattr(getattr(data, "map_capability", None), "value", None)
     return {
-        "generation": "prime" if prime else "classic",
-        "sku_prefix": sku[:1].lower() if isinstance(sku, str) and sku else None,
+        "generation": caps.generation,
+        "sku_prefix": caps.sku_prefix,
         "firmware": firmware if isinstance(firmware, str) else None,
         "map_capability": capability,
-        "cloud": bool(getattr(data, "has_cloud", False)),
+        "cloud": caps.cloud,
         "integration": version,
     }
 
@@ -328,12 +325,12 @@ def async_start(
     data = entry.runtime_data
     blid = getattr(data, "blid", None)
     recording = MissionRecording((blid,) if isinstance(blid, str) and blid else ())
-    if data.roomba is None:
+    if capabilities.of(entry).is_prime:
         status = getattr(data, "prime_status_coordinator", None)
         shadows = dict(getattr(status, "data", None) or {})
         current = shadows.get("ro-currentstate") or {}
         recording.start(
-            hass, None, _header(entry, current, version, prime=True), shadows, minutes,
+            hass, None, _header(entry, current, version), shadows, minutes,
         )
     else:
         reported = roomba_reported_state(data.roomba)

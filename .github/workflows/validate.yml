@@ -478,6 +478,12 @@ jobs:
       - name: Check no new silent broad except
         run: python3 scripts/check_silent_excepts.py
 
+      # What a robot can do is decided in capabilities.py; the predicates
+      # are not called elsewhere and the other generation branches only
+      # go down (4.7-4).
+      - name: Check capabilities are asked, not decided again
+        run: python3 scripts/check_capability_reads.py
+
       # THE MESSAGE IS THE POINT. All three of these also run inside the
       # test suite, so coverage is not the reason they are here -- a
       # failure there reads as "one test in test_quality_scale.py

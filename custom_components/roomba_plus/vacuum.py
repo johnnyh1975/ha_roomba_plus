@@ -38,13 +38,10 @@ from .const import (
     error_is_stale,
     DOMAIN,
     error_label,
-    has_clean_base,
     mission_command,
     mission_command_regions,
     mission_scope,
     ATTR_BIN_FULL,
-    has_carpet_boost,
-    is_braava,
     ATTR_BIN_PRESENT,
     ATTR_CLEANED_AREA,
     ATTR_CLEANING_TIME,
@@ -149,9 +146,9 @@ async def async_setup_entry(
     # His a30 diagnostics said so and I misread them: `withheld_features`
     # came back EMPTY, meaning the base class considered CLEAN_AREA
     # offered. It did. Nothing asked it.
-    if is_braava(state):
+    if capabilities.of_state(state).is_braava:
         constructor = BraavaJet
-    elif has_carpet_boost(state):
+    elif capabilities.of_state(state).carpet_boost:
         constructor = RoombaVacuumCarpetBoost
     else:
         constructor = RoombaVacuum
@@ -671,7 +668,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 self.vacuum.error_code,
                 prime=False,
                 sku=state.get("sku"),
-                clean_base=has_clean_base(state),
+                clean_base=capabilities.of_state(state).has_clean_base,
                 robot_name=self._config_entry.title,
             ) or self.vacuum.error_message
             attrs[ATTR_ERROR_CODE] = self.vacuum.error_code

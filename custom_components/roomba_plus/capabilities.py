@@ -86,9 +86,14 @@ class RobotCapabilities:
     #: "pose": positions are reported; "claimed": `cap.pose` says so but
     #: none has arrived (lewis i7, soho S9+); "none": no claim either.
     position: Position
+    #: `cap.pose` says the robot reports positions -- a claim, true on a
+    #: robot that sends none (see `position`). What a 600 lacks.
+    pose_claimed: bool
     #: "mop" is a Braava (no vacuum hardware); "combo" has a pad AND
     #: brushes; "vacuum" has no pad.
     kind: Kind
+    #: The robot reports a pad (`detectedPad`): pad entities have a value.
+    has_pad: bool
     dock: Dock
     carpet_boost: bool
     #: An iRobot account is connected: always on Prime.
@@ -107,14 +112,23 @@ class RobotCapabilities:
         return self.generation == "prime"
 
     @property
+    def is_braava(self) -> bool:
+        """A mop with no vacuum hardware at all."""
+        return self.kind == "mop"
+
+    @property
     def has_brushes(self) -> bool:
         """Vacuum hardware: brushes, bin, filter. A Braava has none."""
         return self.kind != "mop"
 
     @property
-    def has_pad(self) -> bool:
-        """It mops: a Braava, or a Combo."""
-        return self.kind in ("mop", "combo")
+    def has_clean_base(self) -> bool:
+        return self.dock == "clean_base"
+
+    @property
+    def has_smart_map(self) -> bool:
+        """Persistent maps: a Classic robot reporting `pmaps`, or Prime."""
+        return self.map_tier is MapCapability.SMART
 
     @property
     def offers_fan_speed(self) -> bool:
@@ -162,13 +176,15 @@ def _map_tier(transport: ConnectionType, reported: Mapping[str, Any]) -> MapCapa
     return MapCapability.NONE
 
 
+def _pose_claimed(reported: Mapping[str, Any]) -> bool:
+    cap = reported.get("cap")
+    return isinstance(cap, dict) and (cap.get("pose") or 0) >= 1
+
+
 def _position(reported: Mapping[str, Any]) -> Position:
     if reported.get("pose") is not None:
         return "pose"
-    cap = reported.get("cap")
-    if isinstance(cap, dict) and (cap.get("pose") or 0) >= 1:
-        return "claimed"
-    return "none"
+    return "claimed" if _pose_claimed(reported) else "none"
 
 
 def _dock(reported: Mapping[str, Any]) -> Dock:
@@ -209,7 +225,9 @@ def compute(
         transport=transport,
         map_tier=_map_tier(transport, state),
         position=_position(state),
+        pose_claimed=_pose_claimed(state),
         kind=_kind(state, robot_sku),
+        has_pad="detectedPad" in state,
         dock=_dock(state),
         carpet_boost=False if prime else _carpet_boost(state),
         cloud=prime or cloud,
@@ -303,6 +321,15 @@ def refresh(
         return caps
     fresh = compute(caps.transport, reported, cloud=cloud, sku=sku)
     return caps if fresh == caps else fresh
+
+
+def of_state(reported: Mapping[str, Any] | None) -> RobotCapabilities:
+    """A Classic robot's capabilities from its reported state alone.
+
+    For a platform setup filter that is handed the state: what the robot
+    can do, decided here rather than by a predicate of its own.
+    """
+    return compute(ConnectionType.LOCAL_PUSH, reported, cloud=False)
 
 
 def of(entry: Any, reported: Mapping[str, Any] | None = None) -> RobotCapabilities:

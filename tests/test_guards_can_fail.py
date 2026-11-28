@@ -715,3 +715,43 @@ class TestTheMutationProbeStillApplies:
         keys = [m.key for m in probe.MUTATIONS]
         assert len(keys) == len(set(keys))
 
+
+class TestCapabilityReadsGuard:
+    """4.7-4: is_mop asked where is_braava was meant fourteen times; since
+    capabilities.py decides, nothing else may call the predicates."""
+
+    def _package(self, tmp_path: Path, body: str) -> Path:
+        (tmp_path / "keeper.py").write_text(body, encoding="utf-8")
+        return tmp_path
+
+    def test_a_predicate_called_outside_capabilities_is_reported(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        guard = _load("check_capability_reads")
+        monkeypatch.setattr(guard, "PACKAGE", self._package(
+            tmp_path, "def f(state):\n    return is_mop(state)\n"))
+        monkeypatch.setattr(guard, "KNOWN", {})
+        assert guard.main() == 1
+
+    def test_a_new_generation_branch_is_reported(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        guard = _load("check_capability_reads")
+        monkeypatch.setattr(guard, "PACKAGE", self._package(
+            tmp_path,
+            "def f(data, sku):\n    if data.prime_robot is None:\n        return sku[0]\n",
+        ))
+        monkeypatch.setattr(guard, "KNOWN", {})
+        assert len(guard.problems(guard.PACKAGE)) == 1
+        monkeypatch.setattr(guard, "KNOWN", {"keeper.py": 2})
+        assert guard.main() == 0
+
+    def test_asking_capabilities_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        guard = _load("check_capability_reads")
+        monkeypatch.setattr(guard, "PACKAGE", self._package(
+            tmp_path, "def f(entry):\n    return capabilities.of(entry).is_braava\n"))
+        monkeypatch.setattr(guard, "KNOWN", {})
+        assert guard.main() == 0
+

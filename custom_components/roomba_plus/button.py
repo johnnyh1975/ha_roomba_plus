@@ -49,13 +49,13 @@ from . import cloud_errors
 from .entity_cleanup import async_remove_stale_entities
 from .command_record import record_command
 from .prime_favorites import _raw_favorite_is_for
+from . import capabilities
 from .const import (
+    DOCKED_PHASES,
     lifetime_hours,
     maintenance_changed_signal,
     dock_recorded_signal,
     DOMAIN,
-    has_clean_base,
-    is_braava,
     care_reminders_enabled,
     IROBOT_PART_ROLE_CLEAN_BASE_BAG,
     IROBOT_PART_ROLE_SIDE_BRUSH,
@@ -189,9 +189,9 @@ def _cloud_part_reset_buttons(
         return local
 
     buttons: list[ButtonEntity] = []
-    if _has(IROBOT_PART_ROLE_SIDE_BRUSH, not is_braava(state)):
+    if _has(IROBOT_PART_ROLE_SIDE_BRUSH, capabilities.of_state(state).has_brushes):
         buttons.append(SideBrushResetButton(roomba, blid, config_entry))
-    if _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, has_clean_base(state)):
+    if _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, capabilities.of_state(state).has_clean_base):
         buttons.append(CleanBaseBagResetButton(roomba, blid, config_entry))
     return buttons
 
@@ -373,7 +373,7 @@ async def async_setup_entry(
     # both and no slot of its own for the pad, so it gets none either.
     # The button a robot without a pad already has goes from the
     # registry rather than staying behind as "unavailable".
-    if is_braava(state):
+    if capabilities.of_state(state).is_braava:
         entities.append(PadResetButton(roomba, blid, config_entry))
     else:
         _remove_pad_button(hass, config_entry, blid)
@@ -382,7 +382,7 @@ async def async_setup_entry(
     # get no button there.
     if care_reminders_enabled(config_entry.options):
         entities.append(CliffSensorsCleaningResetButton(roomba, blid, config_entry))
-        if not is_braava(state):
+        if capabilities.of_state(state).has_brushes:
             entities.extend([
                 FilterCleaningResetButton(roomba, blid, config_entry),
                 BrushesCleaningResetButton(roomba, blid, config_entry),
@@ -411,8 +411,7 @@ async def async_setup_entry(
         entities.append(SkipRoomButton(roomba, blid, config_entry))
 
     # Smart zone button: for Smart Map robots (i/s/j/m-series)
-    from .const import has_smart_map
-    if has_smart_map(state):
+    if capabilities.of_state(state).has_smart_map:
         entities.append(SmartZoneButton(roomba, blid, config_entry))
 
     # Favorite buttons: one per saved iRobot routine, cloud robots only
@@ -1038,8 +1037,6 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
         return "cleanMissionStatus" in new_state
 
 
-#: Phases in which the robot stands on its dock.
-_ON_DOCK_PHASES = frozenset({"charge", "evac"})
 
 
 class RecordDockButton(IRobotEntity, ButtonEntity):
@@ -1066,7 +1063,7 @@ class RecordDockButton(IRobotEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         phase = (self.vacuum_state.get("cleanMissionStatus") or {}).get("phase")
-        if phase not in _ON_DOCK_PHASES:
+        if phase not in DOCKED_PHASES:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="record_dock_not_docked",
             )

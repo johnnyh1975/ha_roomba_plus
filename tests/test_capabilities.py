@@ -68,6 +68,8 @@ class TestItDecidesAsTheOldFunctionsDid:
         assert caps.has_pad is is_mop(state)
         assert (caps.dock == "clean_base") is has_clean_base(state)
         assert caps.carpet_boost is has_carpet_boost(state)
+        assert caps.pose_claimed is has_pose(state)
+        assert caps.has_smart_map is has_smart_map(state)
         assert local_map_tier(caps, map_enabled=True) == _old_map_tier(state)
 
     def test_the_map_option_off_is_no_local_map_and_prime_has_none_locally(self):
@@ -188,3 +190,30 @@ class TestAChangedClassificationAcrossVersions:
         caplog.set_level(logging.INFO, logger="custom_components.roomba_plus.capabilities")
         await store.async_check(None, compute(LOCAL, STATE_I7, cloud=False))
         assert "map_tier: none -> smart" in caplog.text
+
+
+class TestTheReadersDecideAsBefore:
+    """The acceptance test of moving the readers (4.7-4 step 4): which
+    sensors and command buttons a robot gets, and what a recorded mission
+    of it is assumed to have done, for every known robot state.
+
+    `tests/fixtures/capability_decisions.json` was written by the code
+    BEFORE the move (a4255d2), so a difference here is a change of
+    behaviour, not of structure. Regenerate it only with a reason.
+    """
+
+    @pytest.mark.parametrize("name", sorted(_known_states()))
+    def test_the_same_entities_and_defaults(self, name):
+        from custom_components.roomba_plus import button, room_times, sensor_core
+
+        expected = json.loads(
+            (Path(__file__).parent / "fixtures" / "capability_decisions.json").read_text()
+        )[name]
+        state = _known_states()[name]
+        assert {
+            "sensors": sorted(d.key for d in sensor_core.SENSORS if d.filter_fn(state)),
+            "command_buttons": sorted(
+                d.key for d in button.COMMAND_BUTTONS if d.filter_fn is None or d.filter_fn(state)
+            ),
+            "default_mode": room_times.robot_default_mode(state),
+        } == expected

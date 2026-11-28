@@ -18,6 +18,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
+from . import capabilities
 from .const import (
     error_is_stale,
     lifetime_hours,
@@ -34,7 +35,6 @@ from .const import (
     active_charge_cycles,
     decode_not_ready,
     error_label,
-    has_clean_base,
     not_ready_entry,
 )
 from .entity import IRobotEntity, mission_in_progress
@@ -176,7 +176,7 @@ def _error_value(entity: "IRobotEntity") -> str | None:
         error,
         prime=False,
         sku=state.get("sku"),
-        clean_base=has_clean_base(state),
+        clean_base=capabilities.of_state(state).has_clean_base,
         robot_name=getattr(getattr(entity, "_config_entry", None), "title", None),
     ) or (entity.vacuum.error_message or None)
     return label if label and label != "None" else None

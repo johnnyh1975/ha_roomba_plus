@@ -65,6 +65,7 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
+from .const import MOVING_PHASES
 from .const import reports_local_pose
 
 # GUARDED, as in __init__.py: this module is imported at the top of it,
@@ -82,13 +83,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-#: Phases in which the robot moves and a position is worth asking for.
-#: Cleaning, driving home mid-mission (to recharge or empty) and at the
-#: end, sent home by the user, and stuck -- where "where exactly" is the
-#: question being asked. Not `charge` or `evac`: the robot is in its dock.
-MOVING_PHASES: Final[frozenset[str]] = frozenset(
-    {"run", "hmMidMsn", "hmPostMsn", "hmUsrDock", "stuck"}
-)
+#: Phases in which a position is worth asking for: const.MOVING_PHASES.
 
 #: How long a stream may run without a single position before it stops
 #: for the rest of the mission. A robot that answers "no fix" is not

@@ -68,6 +68,7 @@ from .entity_cleanup import (
     async_remove_prime_only_entities,
     async_set_maintenance_diagnostics_hidden,
 )
+from . import capabilities
 from .const import (
     CARE_GUIDE_ON_ERROR_CHOICES,
     TROUBLESHOOTING_URL,
@@ -156,7 +157,6 @@ from .const import (
     DEFAULT_PRESENCE_MODE,
     DOMAIN,
     ROOMBA_SESSION,
-    has_smart_map,
 )
 from .dirt_threshold_manager import TRIGGER_MULTIPLIER_DEFAULT
 from .care_guides import (
@@ -3077,7 +3077,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """
         data = self.config_entry.runtime_data
         state = roomba_reported_state(data.roomba)
-        if not has_smart_map(state):
+        if not capabilities.of_state(state).has_smart_map:
             return self.async_create_entry(title="", data=self.config_entry.options)
 
         coordinator = getattr(data, "cloud_coordinator", None)
@@ -3154,7 +3154,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """
 
         state = roomba_reported_state(self.config_entry.runtime_data.roomba)
-        if not has_smart_map(state):
+        if not capabilities.of_state(state).has_smart_map:
             return self.async_create_entry(title="", data=self.config_entry.options)
 
         errors: dict[str, str] = {}

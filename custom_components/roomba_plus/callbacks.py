@@ -44,7 +44,7 @@ from .const import (
 from .area_resolver import async_room_area_fields
 from . import mission_battery
 from .mission_started import fire_mission_started
-from .const import CLEANING_PHASES, CONF_BLID, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
+from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .room_times import (
     cleaning_mode,
@@ -84,11 +84,8 @@ _LOGGER = logging.getLogger(__name__)
 #: A copy without the reasoning is the one that gets "corrected" later.
 _ACTIVE_CLEANING_PHASES: frozenset[str] = CLEANING_PHASES
 
-# Aligned with const.py MISSION_END_PHASES plus completed/cancelled which
-# are valid end states in some firmware variants.
-_MISSION_END_PHASES: frozenset[str] = frozenset(
-    {"charge", "hmPostMsn", "stop", "completed", "cancelled"}
-)
+#: Kept as a name (tests import it): const.ANY_MISSION_END_PHASES.
+_MISSION_END_PHASES: frozenset[str] = ANY_MISSION_END_PHASES
 
 # v2.9.1 CLOUD-CATCHUP — see make_mission_complete_callback(). Two fixed
 # checkpoints rather than an open-ended backoff series: the first covers
@@ -167,7 +164,7 @@ _DRIVE_OFF_DOCK_SECONDS: float = 60.0
 #: THE DRIVE HOME (#257). A drive that ends in one of these phases is on
 #: its way to the dock, not into a room. @willfanguy's i4, sent home from
 #: the Laundry Room, showed the Guest Bedroom.
-_DRIVE_HOME_PHASES: frozenset[str] = frozenset({"hmUsrDock", "hmMidMsn", "hmPostMsn"})
+_DRIVE_HOME_PHASES: frozenset[str] = DRIVE_HOME_PHASES
 #: A travel edge sooner than this after entering a room reads as
 #: repositioning within it, not as a second boundary.
 #: A drive shorter than this is repositioning within a room, not a

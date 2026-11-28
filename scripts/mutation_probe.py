@@ -58,10 +58,10 @@ class Mutation:
 MUTATIONS: tuple[Mutation, ...] = (
     # ── The independent review of 28.11. (M8 replaced: its code is gone) ──
     Mutation(
-        "M1", "vacuum class chosen by is_mop instead of is_braava (Combo, 4.4)",
+        "M1", "vacuum class chosen by the pad instead of being a Braava (Combo, 4.4)",
         "vacuum.py",
-        "    if is_braava(state):\n        constructor = BraavaJet",
-        "    if is_mop(state):\n        constructor = BraavaJet",
+        "    if capabilities.of_state(state).is_braava:\n        constructor = BraavaJet",
+        "    if capabilities.of_state(state).has_pad:\n        constructor = BraavaJet",
         ("tests/test_vacuum.py",),
     ),
     Mutation(

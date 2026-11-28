@@ -692,10 +692,8 @@ class TestClassicButtonSetup:
             {"favorite_id": "f2", "name": "Other robot's", "commanddefs": []}]}
         # Imported by button.py from prime_favorites (4.5.0).
         monkeypatch.setattr(btn, "_raw_favorite_is_for", lambda fav, _b: fav["favorite_id"] == "f1")
-        monkeypatch.setattr(btn, "has_smart_map", lambda _s: True, raising=False)
-        from custom_components.roomba_plus import const, repairs
+        from custom_components.roomba_plus import repairs
 
-        monkeypatch.setattr(const, "has_smart_map", lambda _s: True)
         monkeypatch.setattr(repairs, "async_check_favorite_multi_command", AsyncMock())
         added = []
         await btn.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))

@@ -2045,7 +2045,8 @@ class TestSmartZonesManualStep:
     """
 
     def _flow(self, options=None):
-        flow = _make_options_flow()
+        # A Smart Map robot: the step is for robots with persistent maps.
+        flow = _smart(_make_options_flow(), state={"pmaps": [{"p1": "v"}], "cap": {"pmaps": 1}})
         flow._config_entry.options = dict(options or {})
         return flow
 
@@ -3187,9 +3188,19 @@ class TestManualZoneNaming:
     async def test_an_unresolvable_map_is_an_error_on_the_form(self):
         """A smart-map robot that reports no map id anywhere: the user is
         told, and can retry once the map exists."""
+        import dataclasses
+
+        from custom_components.roomba_plus import capabilities
+        from custom_components.roomba_plus.models import MapCapability
+
         state = {"pmaps": [], "cap": {"pmaps": 1}}
         flow = self._flow(state)
-        with patch.object(cf, "has_smart_map", return_value=True):
+        real = capabilities.of_state
+        # The robot counts as a Smart Map robot (it says it keeps maps)
+        # while its map list is still empty.
+        with patch.object(capabilities, "of_state", lambda s: dataclasses.replace(
+            real(s), map_tier=MapCapability.SMART,
+        )):
             result = await flow.async_step_smart_zones_manual({"zone_names": "3=Kitchen"})
         assert result["type"] == "form"
         assert result["errors"] == {"zone_names": "pmap_not_resolved"}

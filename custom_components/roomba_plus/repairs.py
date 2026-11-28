@@ -40,6 +40,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
+from . import capabilities
 from .const import (
     DOMAIN,
     EVENT_CANCELLATION_RECURRENCE,
@@ -53,7 +54,6 @@ from .const import (
     MAP_RETRAIN_STUCK_MINUTES,
     MAP_RETRAIN_WARN_MINUTES,
     get_localized_error_entry,
-    has_clean_base,
 )
 from .care_guides import (
     async_wording,
@@ -990,7 +990,7 @@ async def async_check_error_recurrence(
         worst_code, hass.config.language,
         prime=prime,
         sku=state.get("sku"),
-        clean_base=has_clean_base(state),
+        clean_base=capabilities.of_state(state).has_clean_base,
         robot_name=getattr(entry, "title", None),
     )
     label  = catalogue_entry.get("label",  f"Error {worst_code}")

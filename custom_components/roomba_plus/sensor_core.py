@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util
 
 from .parts_catalog import guide_url_for, help_url_for
 from .maintenance_model import MaintenanceItem
+from . import capabilities
 from .const import (
     MAINTENANCE_DIAGNOSTIC_KEYS,
     lifetime_hours,
@@ -58,11 +59,6 @@ from .const import (
     SQFT_TO_M2,
     error_label,
     get_localized_error_entry,
-    has_carpet_boost,
-    has_clean_base,
-    has_pose,
-    is_braava,
-    is_mop,
 )
 from .entity import IRobotEntity, mission_in_progress
 from .models import RoombaConfigEntry
@@ -211,7 +207,7 @@ def _maintenance_item_attributes(e: IRobotEntity, role: str | None) -> dict[str,
     if tracker is None or role is None:
         return {}
     state = getattr(e, "vacuum_state", None) or {}
-    part = "pad" if role == "main_brush" and is_braava(state) else role
+    part = "pad" if role == "main_brush" and capabilities.of_state(state).is_braava else role
     item = tracker.item_for_part(part)
     if not isinstance(item, MaintenanceItem):
         return {}
@@ -236,7 +232,7 @@ def _care_schedule(e: IRobotEntity) -> list[dict[str, Any]]:
         return []
     state = getattr(e, "vacuum_state", None) or {}
     pets = bool(e._config_entry.options.get(CONF_PETS, DEFAULT_PETS))
-    return store.care_schedule(braava=is_braava(state), pets=pets)
+    return store.care_schedule(braava=capabilities.of_state(state).is_braava, pets=pets)
 
 
 def _next_care_value(e: IRobotEntity) -> dt_stdlib.datetime | None:
@@ -301,7 +297,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
                         max(set(_pauses), key=_pauses.count),
                         prime=False,
                         sku=(e.vacuum_state or {}).get("sku"),
-                        clean_base=has_clean_base(e.vacuum_state or {}),
+                        clean_base=capabilities.of_state(e.vacuum_state).has_clean_base,
                         robot_name=getattr(e._config_entry, "title", None),
                     )
                     or max(set(_pauses), key=_pauses.count)
@@ -348,7 +344,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="carpet_boost_mode",
         name="Setting – Carpet boost",
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=has_carpet_boost,
+        filter_fn=lambda s: capabilities.of_state(s).carpet_boost,
         value_fn=_carpet_boost_mode_slug,
     ),
 
@@ -392,7 +388,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         role=IROBOT_PART_ROLE_SIDE_BRUSH,
         value_fn=lambda e: None,
         remaining=True,
-        filter_fn=lambda state: not is_braava(state),
+        filter_fn=lambda state: capabilities.of_state(state).has_brushes,
         threshold_fn=_consumable_threshold,
         max_hours_fn=partial(_consumable_max_hours, role=IROBOT_PART_ROLE_SIDE_BRUSH),
         consumable_role=IROBOT_PART_ROLE_SIDE_BRUSH,
@@ -407,7 +403,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         role=IROBOT_PART_ROLE_CLEAN_BASE_BAG,
         value_fn=lambda e: None,
         remaining=True,
-        filter_fn=has_clean_base,
+        filter_fn=lambda s: capabilities.of_state(s).has_clean_base,
         threshold_fn=_consumable_threshold,
         max_hours_fn=partial(_consumable_max_hours, role=IROBOT_PART_ROLE_CLEAN_BASE_BAG),
         consumable_role=IROBOT_PART_ROLE_CLEAN_BASE_BAG,
@@ -966,7 +962,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="clean_base_status",
         name="Clean Base status",
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=has_clean_base,
+        filter_fn=lambda s: capabilities.of_state(s).has_clean_base,
         value_fn=lambda e: CLEAN_BASE_STATUS_SLUGS.get(
             (e.vacuum_state.get("dock") or {}).get("state", -2), "unknown"
         ),
@@ -1110,7 +1106,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         #
         # The filter gates below DID move: the filter has its own store
         # slot, and a Combo definitely has a filter.
-        filter_fn=lambda s: not is_mop(s),  # Braava uses pad_last_replaced
+        filter_fn=lambda s: not capabilities.of_state(s).has_pad,  # Braava uses pad_last_replaced
         value_fn=lambda e: (
             dt_util.parse_datetime(
                 e._config_entry.runtime_data.maintenance_store.brush_reset_at
@@ -1128,7 +1124,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Maintenance – Pad last replaced",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        filter_fn=lambda s: is_mop(s),  # Braava only — same store slot as brush
+        filter_fn=lambda s: capabilities.of_state(s).has_pad,  # Braava only — same store slot as brush
         value_fn=lambda e: (
             dt_util.parse_datetime(
                 e._config_entry.runtime_data.maintenance_store.brush_reset_at
@@ -1324,7 +1320,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # unreliable: an S9+ on soho and an i7 on lewis both report 2
         # and never send a position (@ScenicSystemsLLC, @pk-1966).
         # Nothing breaks here because this sensor does not use one.
-        filter_fn=lambda s: has_pose(s),
+        filter_fn=lambda s: capabilities.of_state(s).pose_claimed,
         value_fn=lambda e: _mission_store_value(e, _area_cleaned_today),
     ),
     RoombaSensorDescription(
@@ -1440,7 +1436,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # Same again: `problem_zone` reads stuck records from the
         # mission store, not positions. `has_pose` excludes the
         # 600-series, which is the actual intent.
-        filter_fn=lambda s: has_pose(s),
+        filter_fn=lambda s: capabilities.of_state(s).pose_claimed,
         value_fn=_problem_zone_value,
         # No available_fn: no robot has got stuck in the last 30 days is
         # good news, not an unreachable robot. `_problem_zone_value`
@@ -1528,7 +1524,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         role=IROBOT_PART_ROLE_FILTER,
-        filter_fn=lambda s: not is_braava(s),
+        filter_fn=lambda s: capabilities.of_state(s).has_brushes,
         value_fn=partial(_consumable_wear_rate, role=IROBOT_PART_ROLE_FILTER),
     ),
     RoombaSensorDescription(
@@ -1540,7 +1536,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         role=IROBOT_PART_ROLE_MAIN_BRUSH,
-        filter_fn=lambda s: not is_mop(s),
+        filter_fn=lambda s: not capabilities.of_state(s).has_pad,
         value_fn=partial(_consumable_wear_rate, role=IROBOT_PART_ROLE_MAIN_BRUSH),
     ),
     RoombaSensorDescription(
@@ -1552,7 +1548,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         role=IROBOT_PART_ROLE_MAIN_BRUSH,
-        filter_fn=lambda s: is_mop(s),
+        filter_fn=lambda s: capabilities.of_state(s).has_pad,
         value_fn=partial(_consumable_wear_rate, role=IROBOT_PART_ROLE_MAIN_BRUSH),
     ),
     RoombaSensorDescription(
@@ -1564,7 +1560,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=None,
         role=IROBOT_PART_ROLE_FILTER,
-        filter_fn=lambda s: not is_braava(s),
+        filter_fn=lambda s: capabilities.of_state(s).has_brushes,
         value_fn=partial(_consumable_days_until_due, role=IROBOT_PART_ROLE_FILTER),
     ),
     RoombaSensorDescription(
@@ -1576,7 +1572,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=None,
         role=IROBOT_PART_ROLE_MAIN_BRUSH,
-        filter_fn=lambda s: not is_mop(s),
+        filter_fn=lambda s: not capabilities.of_state(s).has_pad,
         value_fn=partial(_consumable_days_until_due, role=IROBOT_PART_ROLE_MAIN_BRUSH),
     ),
     RoombaSensorDescription(
@@ -1588,7 +1584,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         role=IROBOT_PART_ROLE_MAIN_BRUSH,
-        filter_fn=lambda s: is_mop(s),
+        filter_fn=lambda s: capabilities.of_state(s).has_pad,
         value_fn=partial(_consumable_days_until_due, role=IROBOT_PART_ROLE_MAIN_BRUSH),
     ),
     RoombaSensorDescription(
@@ -1600,7 +1596,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         role=IROBOT_PART_ROLE_SIDE_BRUSH,
-        filter_fn=lambda s: not is_braava(s),
+        filter_fn=lambda s: capabilities.of_state(s).has_brushes,
         value_fn=partial(_consumable_wear_rate, role=IROBOT_PART_ROLE_SIDE_BRUSH),
     ),
     RoombaSensorDescription(
@@ -1612,7 +1608,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         role=IROBOT_PART_ROLE_CLEAN_BASE_BAG,
-        filter_fn=has_clean_base,
+        filter_fn=lambda s: capabilities.of_state(s).has_clean_base,
         value_fn=partial(_consumable_wear_rate, role=IROBOT_PART_ROLE_CLEAN_BASE_BAG),
     ),
     RoombaSensorDescription(
@@ -1624,7 +1620,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=None,
         role=IROBOT_PART_ROLE_SIDE_BRUSH,
-        filter_fn=lambda s: not is_braava(s),
+        filter_fn=lambda s: capabilities.of_state(s).has_brushes,
         value_fn=partial(_consumable_days_until_due, role=IROBOT_PART_ROLE_SIDE_BRUSH),
     ),
     RoombaSensorDescription(
@@ -1636,7 +1632,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=None,
         role=IROBOT_PART_ROLE_CLEAN_BASE_BAG,
-        filter_fn=has_clean_base,
+        filter_fn=lambda s: capabilities.of_state(s).has_clean_base,
         value_fn=partial(
             _consumable_days_until_due, role=IROBOT_PART_ROLE_CLEAN_BASE_BAG
         ),
@@ -2209,7 +2205,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                     int(code), self.hass.config.language,  # type: ignore[arg-type]
                     prime=False,
                     sku=state.get("sku"),
-                    clean_base=has_clean_base(state),
+                    clean_base=capabilities.of_state(state).has_clean_base,
                     robot_name=self._config_entry.title,
                 )
                 attrs_error: dict[str, Any] = {
