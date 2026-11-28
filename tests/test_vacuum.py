@@ -2405,13 +2405,22 @@ class TestACombosRoomCleaningIsNotTakenAway:
         assert _b(combo) is False
 
     def test_the_gate_asks_about_braavas_not_about_pads(self):
-        import inspect
+        """Since 4.7-4 the gate is capabilities.clean_area_offer, the one
+        copy the vacuum and the diagnostics read: a Combo with rooms is
+        offered room cleaning, a Braava with rooms is not."""
+        from custom_components.roomba_plus.capabilities import clean_area_offer, compute
+        from custom_components.roomba_plus.models import ConnectionType
 
-        from custom_components.roomba_plus import vacuum
-
-        source = inspect.getsource(vacuum.IRobotVacuum.supported_features.fget)
-        assert "not is_braava(" in source
-        assert "not is_mop(" not in source
+        combo = {"sku": "c755020", "detectedPad": "reusableWet"}
+        braava = {"sku": "m613840", "detectedPad": "reusableWet"}
+        offer = {
+            name: clean_area_offer(
+                compute(ConnectionType.LOCAL_PUSH, state, cloud=True), state,
+                room_list=True, home_assistant_has_it=True,
+            ).offered
+            for name, state in (("combo", combo), ("braava", braava))
+        }
+        assert offer == {"combo": True, "braava": False}
 
 
 class TestOnlyARealBraavaGetsTheBraavaClass:
@@ -3427,12 +3436,17 @@ class TestTheCleanAreaWarningIsForRobotsThatCould:
 
         if not hasattr(VacuumEntityFeature, "CLEAN_AREA"):
             pytest.skip("Home Assistant without CLEAN_AREA explains nothing")
+        from custom_components.roomba_plus import vacuum as vacuum_mod
+
         fake = types.SimpleNamespace(
             _config_entry=types.SimpleNamespace(runtime_data=types.SimpleNamespace()),
             vacuum_state={"cap": cap} if cap is not None else {}, _blid="BLID980",
         )
+        fake._capabilities = lambda: IRobotVacuum._capabilities(fake)
+        fake.clean_area_offer = lambda: IRobotVacuum.clean_area_offer(fake)
         caplog.clear()
-        with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus.vacuum"):
+        with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus.vacuum"), \
+                patch.object(vacuum_mod, "async_get_room_cleaning_backend", return_value=None):
             IRobotVacuum._log_clean_area_absent(fake)
         return [r for r in caplog.records if "BLID980" in r.getMessage()]
 

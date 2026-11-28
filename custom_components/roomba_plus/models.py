@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from roombapy_prime.models import RobotSerialInfo
     from .blocking_manager import BlockingManager
     from .cloud_coordinator import IrobotCloudCoordinator
+    from .capabilities import RobotCapabilities
     from .const import RobotProfile
     from .geometry_store import GeometryStore
     from .grid_store import GridStore                # v2.2.0 F9
@@ -318,6 +319,11 @@ class RoombaData:
     #: robot's model, read once per setup (parts_catalog.py, 4.5.0).
     help_catalogue: dict[str, str] = field(default_factory=dict)
     map_capability: MapCapability = MapCapability.NONE
+    #: What the robot can do (capabilities.py, 4.7-4): set at setup, kept
+    #: current as messages change a signal. `capabilities_at_setup` is what
+    #: the setup decided from, for `changed_since_setup` in diagnostics.
+    capabilities: "RobotCapabilities | None" = None
+    capabilities_at_setup: "RobotCapabilities | None" = None
     renderer: MapRenderer | None = None
     #: Positions requested from a robot that does not publish its own
     #: (4.3, live_position.py). None without a renderer to draw them.

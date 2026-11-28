@@ -1,0 +1,190 @@
+"""RobotCapabilities (4.7-4): one place decides, and it decides as before.
+
+The first class is the acceptance test of the move: for every robot
+state the suite knows -- iRobot's own sample states per platform and the
+hand-built ones -- `compute` gives the same answers as the functions it
+replaces. A difference there is a behaviour change, not a refactor.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+from roombapy_prime.auth import CLASSIC_SKU_PREFIXES, PRIME_SKU_PREFIXES
+
+from custom_components.roomba_plus import capabilities as caps_mod
+from custom_components.roomba_plus.capabilities import (
+    CapabilityStore,
+    Offer,
+    changed_since_setup,
+    clean_area_offer,
+    compute,
+    generation_for_sku,
+    local_map_tier,
+    refresh,
+)
+from custom_components.roomba_plus.const import (
+    ROBOT_PROFILES,
+    has_carpet_boost,
+    has_clean_base,
+    has_pose,
+    has_smart_map,
+    is_braava,
+    is_mop,
+)
+from custom_components.roomba_plus.models import ConnectionType, MapCapability
+from tests.test_const import STATE_600, STATE_980, STATE_I7, STATE_I7_PLUS
+
+LOCAL = ConnectionType.LOCAL_PUSH
+PRIME = ConnectionType.CLOUD_ONLY
+
+
+def _known_states() -> dict[str, dict[str, Any]]:
+    path = Path(__file__).parent / "fixtures" / "vendor_platform_shadows.json"
+    found = {name: dict(state) for name, state in json.loads(path.read_text()).items()}
+    found |= {"980": STATE_980, "i7": STATE_I7, "i7_plus": STATE_I7_PLUS, "600": STATE_600}
+    found["combo"] = {**STATE_I7_PLUS, "detectedPad": "reusable", "sku": "c755020"}
+    return found
+
+
+def _old_map_tier(state: dict[str, Any]) -> MapCapability:
+    """The setup's rule until 4.7 (`_phase_map`), with the map option on."""
+    if has_pose(state) or has_smart_map(state):
+        return MapCapability.SMART if has_smart_map(state) else MapCapability.EPHEMERAL
+    return MapCapability.NONE
+
+
+class TestItDecidesAsTheOldFunctionsDid:
+    @pytest.mark.parametrize("name", sorted(_known_states()))
+    def test_every_known_state(self, name):
+        state = _known_states()[name]
+        caps = compute(LOCAL, state, cloud=False)
+        assert (caps.kind == "mop") is is_braava(state)
+        assert caps.has_pad is is_mop(state)
+        assert (caps.dock == "clean_base") is has_clean_base(state)
+        assert caps.carpet_boost is has_carpet_boost(state)
+        assert local_map_tier(caps, map_enabled=True) == _old_map_tier(state)
+
+    def test_the_map_option_off_is_no_local_map_and_prime_has_none_locally(self):
+        assert local_map_tier(compute(LOCAL, STATE_I7_PLUS, cloud=False), map_enabled=False) \
+            == MapCapability.NONE
+        prime = compute(PRIME, {}, cloud=True, sku="G185020")
+        assert prime.map_tier == MapCapability.SMART
+        assert local_map_tier(prime, map_enabled=True) == MapCapability.NONE
+
+
+class TestEveryKnownSku:
+    """4.7-6: Classic only for an SKU known to be Classic."""
+
+    @pytest.mark.parametrize("prefix", sorted(CLASSIC_SKU_PREFIXES))
+    def test_a_classic_prefix_is_classic(self, prefix):
+        assert generation_for_sku(prefix + "0000") == "classic"
+
+    @pytest.mark.parametrize("prefix", sorted(PRIME_SKU_PREFIXES))
+    def test_a_prime_prefix_is_prime(self, prefix):
+        assert generation_for_sku(prefix + "0000") == "prime"
+
+    @pytest.mark.parametrize("sku", ["Z9X99999", "", None])
+    def test_unknown_or_missing_is_prime(self, sku):
+        assert generation_for_sku(sku) == "prime"
+
+    @pytest.mark.parametrize(("sku", "family"), [
+        ("R980040", "900-series"), ("i755840", "i-series"), ("j755020", "j-series"),
+        ("s955840", "s9-series"), ("m613840", "Braava m6"), ("e515020", "e-series"),
+    ])
+    def test_the_profile_follows_the_family(self, sku, family):
+        caps = compute(LOCAL, {"sku": sku}, cloud=False)
+        assert caps.profile is not None and caps.profile.name == family
+        assert set(ROBOT_PROFILES)  # the table the profile comes from
+
+    def test_a_braava_by_sku_and_a_combo_by_its_pad(self):
+        assert compute(LOCAL, {"sku": "m613840"}, cloud=False).kind == "mop"
+        combo = compute(LOCAL, {"sku": "c755020", "detectedPad": "reusable"}, cloud=False)
+        assert (combo.kind, combo.has_brushes, combo.has_pad) == ("combo", True, True)
+
+
+class TestCleanAreaOffer:
+    """One copy of the conditions, in one order: the first reason wins."""
+
+    I7_STATE = {"cap": {"pose": 1, "pmaps": 4}, "pmaps": [{"id": "abc123"}]}
+    I7 = compute(LOCAL, I7_STATE, cloud=True)
+    NO_MAP = {"cap": {"pose": 1, "maps": 1}}
+
+    def test_offered_with_a_room_list(self):
+        assert clean_area_offer(self.I7, self.I7_STATE, room_list=True,
+                                home_assistant_has_it=True) == Offer(True)
+
+    def test_home_assistant_too_old_comes_first(self):
+        braava = compute(LOCAL, {"sku": "m613840"}, cloud=True)
+        assert clean_area_offer(braava, {}, room_list=True, home_assistant_has_it=False) \
+            == Offer(False, "home_assistant_too_old")
+
+    def test_a_braava_is_a_braava_before_anything_else(self):
+        braava = compute(LOCAL, {"sku": "m613840"}, cloud=True)
+        assert clean_area_offer(braava, self.NO_MAP, room_list=True,
+                                home_assistant_has_it=True) == Offer(False, "braava")
+
+    def test_a_robot_without_persistent_maps_says_so(self):
+        robot = compute(LOCAL, self.NO_MAP, cloud=False)
+        assert clean_area_offer(robot, self.NO_MAP, room_list=False,
+                                home_assistant_has_it=True) == Offer(False, "no_persistent_map")
+
+    def test_otherwise_there_is_no_room_data(self):
+        assert clean_area_offer(self.I7, self.I7_STATE, room_list=False,
+                                home_assistant_has_it=True) == Offer(False, "no_room_data")
+
+
+class TestWhenItIsComputedAgain:
+    #: An i-series whose maps have not arrived yet: EPHEMERAL for now.
+    EARLY = {"cap": {"pose": 1, "pmaps": 4}, "cleanMissionStatus": {"phase": "charge"}}
+    BASE = compute(LOCAL, EARLY, cloud=False)
+
+    def test_a_message_without_a_signal_keeps_the_same_object(self):
+        assert refresh(self.BASE, {"batPct": 50}, {**self.EARLY, "batPct": 50},
+                       cloud=False) is self.BASE
+
+    def test_a_map_that_arrives_changes_the_tier(self):
+        now = refresh(self.BASE, {"pmaps": [{"x": "1"}]}, {**self.EARLY, "pmaps": [{"x": "1"}]},
+                      cloud=False)
+        assert now is not None and now.map_tier == MapCapability.SMART
+        assert changed_since_setup(self.BASE, now) == {
+            "map_tier": {"at_setup": "ephemeral", "now": "smart"},
+        }
+
+    def test_a_signal_that_changes_nothing_keeps_the_same_object(self):
+        same = refresh(self.BASE, {"cap": self.EARLY["cap"]}, self.EARLY, cloud=False)
+        assert same is self.BASE
+
+
+class TestAChangedClassificationAcrossVersions:
+    @pytest.mark.asyncio
+    async def test_the_first_setup_has_nothing_to_compare(self, hass):
+        store = CapabilityStore(hass, "e1")
+        assert await store.async_check(None, compute(LOCAL, STATE_I7, cloud=False)) == []
+
+    @pytest.mark.asyncio
+    async def test_a_change_runs_its_migration_once(self, hass, monkeypatch, caplog):
+        migration = AsyncMock()
+        monkeypatch.setattr(caps_mod, "MIGRATIONS", {("kind", "vacuum", "combo"): migration})
+        store = CapabilityStore(hass, "e2")
+        await store.async_check(None, compute(LOCAL, {**STATE_I7_PLUS, "sku": "c755020"}, cloud=False))
+        combo = compute(
+            LOCAL, {**STATE_I7_PLUS, "detectedPad": "reusable", "sku": "c755020"}, cloud=False,
+        )
+        assert await store.async_check(None, combo) == [("kind", "vacuum", "combo")]
+        assert migration.await_count == 1
+        assert await CapabilityStore(hass, "e2").async_check(None, combo) == []
+        assert migration.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_change_without_a_migration_is_logged(self, hass, caplog):
+        store = CapabilityStore(hass, "e3")
+        await store.async_check(None, compute(LOCAL, STATE_980, cloud=False))
+        caplog.set_level(logging.INFO, logger="custom_components.roomba_plus.capabilities")
+        await store.async_check(None, compute(LOCAL, STATE_I7, cloud=False))
+        assert "map_tier: none -> smart" in caplog.text

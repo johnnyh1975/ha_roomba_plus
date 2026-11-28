@@ -86,6 +86,8 @@ from .services import (
     async_send_watched,
     watch_for_swallowed_command,
 )
+from . import capabilities
+from .capabilities import Offer, RobotCapabilities
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -307,56 +309,37 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # generation that has the richest settings.
         #
         # The mode has no equivalent vacuum feature and stays a select.
-        if self._config_entry is not None and getattr(
-            self._config_entry.runtime_data, "prime_robot", None
-        ) is not None:
+        caps = self._capabilities()
+        if caps is not None and caps.is_prime:
             flags |= VacuumEntityFeature.FAN_SPEED
-        # ASKS THE BACKEND (this session), not map_capability.
-        #
-        # The service can clean rooms on Prime robots now, but this
-        # property still said it could not -- so the capability worked
-        # while the UI never offered it. Advertising and doing must
-        # agree; a feature reachable only by hand-writing a service call
-        # is barely a feature.
-        #
-        # is_mop stays: a Braava targets rooms through padWetness rather
-        # than region segments, which is a device difference rather than
-        # a generation one.
-        if (
-            self._config_entry is not None
-            and async_get_room_cleaning_backend(self._config_entry) is not None
-            # is_braava, NOT is_mop -- the fourteenth site of the same
-            # mistake, and the one that cost a user their room cleaning.
-            #
-            # `is_mop()` answers "can it mop" by looking for
-            # `detectedPad`. A Combo has a pad AND brushes AND stable
-            # region ids, so this excluded it as though it were a
-            # Braava: @connormxy's j7+ Combo advertised no CLEAN_AREA,
-            # Home Assistant filtered the entity out of its own picker,
-            # and he reinstalled three integrations looking for the
-            # cause.
-            #
-            # The intent was always "a Braava targets rooms through
-            # padWetness rather than region segments". That is a
-            # statement about Braavas, and `is_mop`'s own docstring says
-            # so: use is_braava() for anything about vacuum hardware.
-            and not is_braava(self.vacuum_state)
-            and hasattr(VacuumEntityFeature, "CLEAN_AREA")  # HA 2026.3+ only; silently absent on older
-        ):
+        # ONE COPY OF THE CONDITIONS (4.7-4): capabilities.clean_area_offer,
+        # which withheld_features and _log_clean_area_absent read too. It
+        # asks the room cleaning backend (rooms the robot can be sent to)
+        # and is_braava, not is_mop: a Combo has a pad AND region ids, and
+        # @connormxy's j7+ Combo lost room cleaning to that mix-up.
+        # The hasattr is the offer's own first condition, repeated for the
+        # type checker: CLEAN_AREA is absent before Home Assistant 2026.3.
+        if self.clean_area_offer().offered and hasattr(VacuumEntityFeature, "CLEAN_AREA"):
             flags |= VacuumEntityFeature.CLEAN_AREA
         else:
-            # SAY WHY IT IS ABSENT, ONCE.
-            #
-            # @connormxy uninstalled three integrations to find out that
-            # room cleaning was withheld -- there was no message, no log
-            # line, nothing to search for. Home Assistant simply filtered
-            # his robot out of its own service picker.
-            #
-            # A capability that silently fails to appear is a poor way to
-            # say "excluded". This does not fix the exclusion; it makes
-            # the exclusion findable.
             self._log_clean_area_absent()
         return flags
+
+    def _capabilities(self) -> RobotCapabilities | None:
+        if self._config_entry is None:
+            return None
+        return capabilities.of(self._config_entry, self.vacuum_state)
+
+    def clean_area_offer(self) -> Offer:
+        """`vacuum.clean_area`: offered, or why not (capabilities.py)."""
+        caps = self._capabilities()
+        if caps is None:
+            return Offer(False, "no_room_data")
+        return capabilities.clean_area_offer(
+            caps, self.vacuum_state,
+            room_list=async_get_room_cleaning_backend(self._config_entry) is not None,
+            home_assistant_has_it=hasattr(VacuumEntityFeature, "CLEAN_AREA"),
+        )
 
     # ── Activity ──────────────────────────────────────────────────────────
 
@@ -1390,20 +1373,16 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             return
         self._clean_area_explained = True
 
-        if not hasattr(VacuumEntityFeature, "CLEAN_AREA"):
-            return  # Home Assistant older than 2026.3; nothing to explain
-        if is_braava(self.vacuum_state):
-            return  # a Braava targets rooms by pad wetness, by design
+        reason = self.clean_area_offer().reason
+        if reason in (None, "home_assistant_too_old", "braava"):
+            return  # nothing to explain, or withheld by design
 
         # ONLY A ROBOT THAT COULD CLEAN ROOMS IS WARNED ABOUT (4.2.15).
         # A 900-series or 600-series robot keeps no map between missions
         # and cannot be sent to a room at all. The warning told the owner
         # of a 980 at every start that credentials or smart zones would
-        # make rooms available; neither can. Whether the robot can is
-        # what its capability block says (keeps_no_persistent_map).
-        from .room_cleaning import keeps_no_persistent_map  # noqa: PLC0415
-
-        if keeps_no_persistent_map(self.vacuum_state):
+        # make rooms available; neither can.
+        if reason == "no_persistent_map":
             _LOGGER.debug(
                 "roomba_plus: room cleaning is not offered for %s: the robot "
                 "keeps no persistent map, so it cannot clean single rooms",

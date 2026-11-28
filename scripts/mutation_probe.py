@@ -108,13 +108,11 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_cloud_account.py",),
     ),
     Mutation(
-        "M7", "withheld_features stops explaining Braava (one rule, two copies)",
-        "withheld_features.py",
-        '    if is_braava(state):\n        return {\n            "offered": False,\n'
-        '            "reason": "braava",',
-        '    if False:\n        return {\n            "offered": False,\n'
-        '            "reason": "braava",',
-        ("tests/test_withheld_features.py",),
+        "M7", "room cleaning offered to a Braava (one rule, since 4.7-4 one copy)",
+        "capabilities.py",
+        '    if caps.kind == "mop":\n        return Offer(False, "braava")',
+        '    if False:\n        return Offer(False, "braava")',
+        ("tests/test_withheld_features.py", "tests/test_vacuum.py"),
     ),
     Mutation(
         "M8", "presence events without the robot again (4.6.13)",

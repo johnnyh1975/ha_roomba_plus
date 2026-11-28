@@ -3108,3 +3108,33 @@ class TestAnEntryThatDidNotSetUp:
         assert "cloud_only" in text
         for secret in ("192.0.2.18", "secret", "0123456789ABCDEF", "user@example.com"):
             assert secret not in text
+
+
+class TestCapabilitiesInTheDiagnostics:
+    """4.7-4: what the one place decided, and what changed since setup."""
+
+    def test_they_are_there_with_what_changed_since_setup(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.capabilities import compute
+        from custom_components.roomba_plus.diagnostics import _capabilities
+        from custom_components.roomba_plus.models import ConnectionType
+
+        early = {"cap": {"pose": 1, "pmaps": 4}, "sku": "i755840"}
+        at_setup = compute(ConnectionType.LOCAL_PUSH, early, cloud=False)
+        now = compute(ConnectionType.LOCAL_PUSH, {**early, "pmaps": [{"m": "v"}]}, cloud=False)
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+            capabilities=now, capabilities_at_setup=at_setup,
+        ))
+        got = _capabilities(entry)
+        assert got["now"]["map_tier"] == "smart" and got["now"]["sku_prefix"] == "i"
+        assert got["now"]["profile"] == "i-series"
+        assert got["changed_since_setup"] == {"map_tier": {"at_setup": "ephemeral", "now": "smart"}}
+        assert "i755840" not in str(got)
+
+    def test_an_entry_without_them_has_none(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.diagnostics import _capabilities
+
+        assert _capabilities(SimpleNamespace(runtime_data=SimpleNamespace())) is None

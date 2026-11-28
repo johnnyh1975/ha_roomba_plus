@@ -109,8 +109,6 @@ from .const import (
     ROOMBA_SESSION,
     get_robot_profile,
     maintenance_profile_hours,
-    has_pose,
-    has_smart_map,
 )
 from .api_views import DailyDigestView, MaintenanceView, MissionHistoryView, HouseholdSummaryView, MissionHistoryImportView, ExplainMissionView, MissionPathView, MissionMapJsonView, MissionMapPngView
 from .naming_map import NamingMapView
@@ -160,7 +158,7 @@ from .prime_coordinator import (
     PrimeStatusCoordinator,
     note_prime_firmware,
 )
-from . import cloud_errors, mission_recorder, mqtt_session
+from . import capabilities, cloud_errors, mission_recorder, mqtt_session
 from .reported_state import roomba_reported_state  # re-exported, see the module
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
@@ -315,6 +313,7 @@ class _SetupContext:
     map_capability: MapCapability = dataclasses.field(
         default_factory=lambda: MapCapability.NONE
     )
+    capabilities: capabilities.RobotCapabilities | None = None
     renderer: MapRenderer | None = None
     geometry_store: GeometryStore | None = None
     grid_store: GridStore | None = None
@@ -485,37 +484,22 @@ async def _phase_spatial(ctx: _SetupContext) -> None:
     config_entry = ctx.config_entry
     state = ctx.state
 
-    map_capability = MapCapability.NONE
     renderer: MapRenderer | None = None
     geometry_store: GeometryStore | None = None
 
     map_enabled = config_entry.options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED)
+    # ONE PLACE DECIDES (4.7-4): the tier comes from capabilities.compute,
+    # with the rule this phase applied until 4.7 -- persistent maps make
+    # it SMART, a pose claim alone EPHEMERAL (v3.4.1: either signal enters,
+    # @mdarocha's i3+ has pmaps and no cap.pose), the map option off NONE.
+    ctx.capabilities = capabilities.compute(
+        ConnectionType.LOCAL_PUSH, state,
+        cloud=bool(config_entry.data.get(CONF_IROBOT_USERNAME)),
+    )
+    map_capability = capabilities.local_map_tier(ctx.capabilities, map_enabled=map_enabled)
 
-    # v3.4.1 MAP-CAP-NO-POSE: previously gated on has_pose(state) alone,
-    # which requires cap.pose >= 1. Field-confirmed (mdarocha, i3+,
-    # "daredevil" firmware): a robot can have real persistent maps
-    # (smart_map.pmap_ids populated, has_smart_map(state) True) while its
-    # `cap` object has no "pose" key at all — has_pose(state) then
-    # returns False via the dict.get(..., 0) default, and map_capability
-    # stayed NONE regardless of pmaps. This silently skipped
-    # has_smart_map entirely (never even checked), which in turn skipped
-    # cloud_coordinator creation (gated on map_capability != NONE,
-    # further down this function) even with valid cloud credentials
-    # configured — no map, and total_cleaned_area fell back to the
-    # known-unreliable bbrun.sqft (see that sensor's own docstring)
-    # instead of the cloud-backed MissionArchive.cumulative_sqft it's
-    # supposed to prefer, since nothing was feeding the archive either.
-    # Fixed by entering this block on EITHER signal — has_smart_map is
-    # checked first and takes priority when both are present, unchanged
-    # from before; has_pose alone still yields EPHEMERAL exactly as
-    # before for 900-series robots with no persistent maps.
-    if (has_pose(state) or has_smart_map(state)) and map_enabled:
-        if has_smart_map(state):
-            map_capability = MapCapability.SMART
-            _LOGGER.debug("Roomba+ map: SMART (persistent pmaps detected)")
-        else:
-            map_capability = MapCapability.EPHEMERAL
-            _LOGGER.debug("Roomba+ map: EPHEMERAL (900-series pose, no pmaps)")
+    if map_capability != MapCapability.NONE:
+        _LOGGER.debug("Roomba+ map: %s", map_capability.value.upper())
 
         if map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
             geometry_store = GeometryStore()
@@ -1149,6 +1133,8 @@ def _build_runtime_data(ctx: _SetupContext) -> RoombaData:
         setup_ts=time.time(),
         blid=ctx.config_entry.data[CONF_BLID],
         map_capability=ctx.map_capability,
+        capabilities=ctx.capabilities,
+        capabilities_at_setup=ctx.capabilities,
         renderer=ctx.renderer,
         geometry_store=ctx.geometry_store,
         maintenance_store=ctx.maintenance_store,
@@ -1257,6 +1243,8 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     # (or any other entity) evaluates the message that ended a silence.
     from .callbacks import make_mqtt_stamp_callback
     roomba.register_on_message_callback(make_mqtt_stamp_callback(config_entry))
+    # Capabilities follow the messages (4.7-4), before any entity reads them.
+    roomba.register_on_message_callback(capabilities.make_classic_listener(config_entry))
     # "Running" while the battery charges (4.6.0, command_watch.py).
     from .command_watch import make_classic_state_callback
     roomba.register_on_message_callback(make_classic_state_callback(hass, config_entry))
@@ -1602,6 +1590,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: RoombaConfigEntry
     await _phase_cloud(ctx)
 
     config_entry.runtime_data = _build_runtime_data(ctx)
+    await capabilities.async_check_classification(hass, config_entry)
 
     await _phase_finalize(ctx)
 
@@ -2183,6 +2172,15 @@ async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConf
         prime_serial_info=serial_info,
         blocking_manager=blocking_manager,
         hass_ref=hass,
+    )
+
+    # WHAT IT CAN DO (4.7-4), from the status shadow, kept current.
+    capabilities.note_prime(config_entry.runtime_data)
+    await capabilities.async_check_classification(hass, config_entry)
+    config_entry.async_on_unload(
+        status_coordinator.async_add_listener(
+            lambda: capabilities.note_prime(config_entry.runtime_data)
+        )
     )
 
     # THE LAST ERROR, for `last_error_code`/`last_error_at` on Prime

@@ -58,6 +58,12 @@ _SWALLOW_WATCH = (
 )
 
 DELIBERATE: dict[str, dict[str, str]] = {
+    "capabilities.py::_map_tier": {
+        # A Prime robot's maps live in the cloud and are always persistent;
+        # the Classic tier is read from what the robot reports (4.7-4).
+        "get": "Classic reads pmaps and cap.pose from its reported state; a Prime robot is SMART",
+        "isinstance": "the same Classic read of the capability block",
+    },
     "vacuum.py::_async_send_start": {
         # The same act on both generations, in each one's own command
         # (4.6.0). The Prime branch sends through roombapy-prime and

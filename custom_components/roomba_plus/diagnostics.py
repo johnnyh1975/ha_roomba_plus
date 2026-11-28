@@ -39,6 +39,7 @@ from .const import (
 from .map_renderer import fallback_font_names
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
+from . import capabilities
 from .const import (
     DIAG_REDACT_KEYS,
     DOMAIN,
@@ -1520,6 +1521,14 @@ def _vendor_capabilities(config_entry: Any) -> dict[str, Any]:
     return out
 
 
+def _capabilities(config_entry: Any) -> dict[str, Any] | None:
+    data = getattr(config_entry, "runtime_data", None)
+    now = getattr(data, "capabilities", None)
+    if not isinstance(now, capabilities.RobotCapabilities):
+        return None
+    return capabilities.as_diagnostics(getattr(data, "capabilities_at_setup", None), now)
+
+
 def _withheld_features(config_entry: Any, state: dict[str, Any]) -> dict[str, Any]:
     """Capabilities this robot is not offered, and the condition that
     withheld each one.
@@ -1957,6 +1966,7 @@ async def _build_diagnostics(
             "withheld_features": _withheld_features(
                 config_entry, _shadow_state
             ),
+            "robot_capabilities": _capabilities(config_entry),
             "mission": {
                 k: v for k, v in (
                     (_shadow_state.get("cleanMissionStatus") or {})
@@ -2709,6 +2719,9 @@ async def _build_diagnostics(
         # reinstalled three integrations to find out why. Empty when
         # everything this robot could have, it has.
         "withheld_features": _withheld_features(config_entry, state),
+        # WHAT THE ROBOT CAN DO, as the one place that decides it says
+        # (4.7-4), and what changed since setup: a reload applies it.
+        "robot_capabilities": _capabilities(config_entry),
         # WHAT IROBOT'S OWN APP OFFERS ON THIS ROBOT.
         #
         # Reported, NOT enforced. `cwia` says whether iRobot's "Clean
