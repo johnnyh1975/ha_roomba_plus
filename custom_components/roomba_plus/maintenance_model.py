@@ -684,6 +684,13 @@ def _counted_part_item(
     used_n = _number(getattr(part, "count_used", None))
     left_n = _number(getattr(part, "count_remaining", None))
     counter = _number(getattr(part, "counter", None))
+    store.note_lifespan(pid, used_n, left_n)
+    if left_n is None and used_n is not None and pid in store.cloud_part_lifespans:
+        # A HALF REPORT RIGHT AFTER A RESET (@jamd-pt, 4.7.0b3): the count
+        # used and nothing remaining until the robot reports again. The
+        # part's life did not change with the reset; the last whole report
+        # still says how long it is.
+        left_n = max(0.0, store.cloud_part_lifespans[pid] - used_n)
     total = (used_n + left_n) if used_n is not None and left_n is not None else None
     if counter is not None:
         used = counter / 100

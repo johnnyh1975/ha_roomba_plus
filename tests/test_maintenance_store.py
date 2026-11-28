@@ -3468,3 +3468,46 @@ class TestRefusalsAndAFullBinPointToCareTasks:
         await hass.async_block_till_done()
         assert got["replace.filter"]["can_clean"] is True
         assert got["clean.filter"]["can_clean"] is False
+
+
+class TestTheLifeOfACountedPartAcrossAReset:
+    """@jamd-pt, j9+ on 4.6.13: after marking the pad done, the cloud
+    answered with the count used reset and no count remaining until the
+    robot reports again. The entry lost its interval and its remaining
+    count ("0/0 washes · 0 remaining") though the pad's life is still
+    30 missions."""
+
+    _AFTER_RESET = dict(_PAD_135, count_used=0, count_remaining=None, counter=0)
+
+    def _pad(self, store):
+        return {i.id: i for i in mm.classic_items(
+            store, _980(), {}, catalogue=_PAD_CATALOGUE, now=_NOW, has_cloud_parts=True,
+        )}["replace.pad"]
+
+    def test_the_last_whole_report_still_gives_the_life(self):
+        store = MaintenanceStore()
+        store.cloud_parts = {"135": dict(_PAD_135)}
+        self._pad(store)
+        store.cloud_parts = {"135": dict(self._AFTER_RESET)}
+
+        pad = self._pad(store)
+
+        assert (pad.interval, pad.remaining, pad.used, pad.level) == (30, 30, 0, "ok")
+
+    async def test_it_survives_a_restart(self, hass):
+        store = MaintenanceStore()
+        assert store.hydrate_from_cloud_parts([dict(_PAD_135)], 0)
+        await store.async_save(hass, "e-life")
+        restored = MaintenanceStore()
+        await restored.async_load(hass, "e-life")
+        restored.cloud_parts = {"135": dict(self._AFTER_RESET)}
+
+        assert self._pad(restored).interval == 30
+
+    def test_without_a_whole_report_nothing_is_invented(self):
+        store = MaintenanceStore()
+        store.cloud_parts = {"135": dict(self._AFTER_RESET)}
+
+        pad = self._pad(store)
+
+        assert (pad.interval, pad.remaining) == (None, None)

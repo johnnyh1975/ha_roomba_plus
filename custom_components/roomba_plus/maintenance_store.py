@@ -170,6 +170,12 @@ class MaintenanceStore:
     # HA restart, matching how every other maintenance figure behaves.
     cloud_parts: dict[str, dict[str, Any]] = field(default_factory=dict)
     cloud_parts_hydrated_at: str | None = None
+    # The whole life of each counted part (used + remaining, in the cloud's
+    # own unit) as of the last report that carried both. Right after a
+    # reset the cloud answers with the count used and no count remaining
+    # until the robot reports again (@msva17, @jamd-pt): the life is the
+    # part's, not the report's, and is kept across that gap.
+    cloud_part_lifespans: dict[str, int] = field(default_factory=dict)
 
     # IA74-MAINT (v2.6.0) — clean/inspect timestamps (calendar-based, no bbrun.hr)
     wheel_cleaned_at: str | None = None
@@ -284,6 +290,11 @@ class MaintenanceStore:
                 if isinstance(raw_cloud_parts, Mapping) else {}
             )
             self.cloud_parts_hydrated_at = data.get("cloud_parts_hydrated_at")
+            raw_lifespans = data.get("cloud_part_lifespans")
+            self.cloud_part_lifespans = {
+                str(k): int(v) for k, v in raw_lifespans.items()
+                if isinstance(v, int) and not isinstance(v, bool) and v > 0
+            } if isinstance(raw_lifespans, Mapping) else {}
             # IA74-MAINT: calendar-based inspect timestamps
             self.wheel_cleaned_at   = data.get("wheel_cleaned_at")
             self.contact_cleaned_at = data.get("contact_cleaned_at")
@@ -312,6 +323,23 @@ class MaintenanceStore:
         except (TypeError, ValueError) as exc:
             _LOGGER.warning("MaintenanceStore: failed to load data: %s", exc)
 
+    def note_lifespan(self, part_id: str, used: Any, remaining: Any) -> bool:
+        """Keep a part's whole life from a report that carries both counts.
+
+        Returns True when the kept life changed (so it is saved)."""
+        def _count(value: Any) -> int | None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            return int(value)
+
+        used_n, left_n = _count(used), _count(remaining)
+        if used_n is None or left_n is None or used_n + left_n <= 0:
+            return False
+        if self.cloud_part_lifespans.get(part_id) == used_n + left_n:
+            return False
+        self.cloud_part_lifespans[part_id] = used_n + left_n
+        return True
+
     async def async_save(self, hass: HomeAssistant, entry_id: str) -> None:
         """Persist current reset values to hass.storage."""
         store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
@@ -339,6 +367,7 @@ class MaintenanceStore:
             "clean_base_bag_baseline_seeded": self.clean_base_bag_baseline_seeded,
             "cloud_parts": self.cloud_parts,
             "cloud_parts_hydrated_at": self.cloud_parts_hydrated_at,
+            "cloud_part_lifespans": self.cloud_part_lifespans,
             # IA74-MAINT
             "wheel_cleaned_at":   self.wheel_cleaned_at,
             "contact_cleaned_at": self.contact_cleaned_at,
@@ -723,6 +752,8 @@ class MaintenanceStore:
             }
             if self.cloud_parts.get(key) != snapshot:
                 self.cloud_parts[key] = snapshot
+                changed = True
+            if self.note_lifespan(key, snapshot["count_used"], snapshot["count_remaining"]):
                 changed = True
 
             spec = CONSUMABLE_ROLES.get(snapshot["role"] or "")
