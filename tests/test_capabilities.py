@@ -98,6 +98,7 @@ class TestEveryKnownSku:
     @pytest.mark.parametrize(("sku", "family"), [
         ("R980040", "900-series"), ("i755840", "i-series"), ("j755020", "j-series"),
         ("s955840", "s9-series"), ("m613840", "Braava m6"), ("e515020", "e-series"),
+        ("R675020", "600-series"),
     ])
     def test_the_profile_follows_the_family(self, sku, family):
         caps = compute(LOCAL, {"sku": sku}, cloud=False)
@@ -190,6 +191,77 @@ class TestAChangedClassificationAcrossVersions:
         caplog.set_level(logging.INFO, logger="custom_components.roomba_plus.capabilities")
         await store.async_check(None, compute(LOCAL, STATE_I7, cloud=False))
         assert "map_tier: none -> smart" in caplog.text
+
+
+class TestAnR6LeavesThe900Profile:
+    """4.7: the 600s had the 900 profile, whose estCap scale is 3.73.
+    What was learned on it is learned again, once."""
+
+    _600 = {"sku": "R694020"}
+
+    @staticmethod
+    def _entry(hass):
+        from types import SimpleNamespace
+
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.maintenance_store import MaintenanceStore
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+
+        entry = MockConfigEntry(domain=DOMAIN, title="Roomba", entry_id="r6")
+        entry.add_to_hass(hass)
+        maintenance, learned = MaintenanceStore(), RobotProfileStore()
+        maintenance.baseline_estcap = 470.0  # 1750 / 3.73
+        learned.record_estcap_observation(470.0)
+        learned.record_estcap_observation(468.0)
+        entry.runtime_data = SimpleNamespace(
+            maintenance_store=maintenance, robot_profile_store=learned,
+        )
+        return entry
+
+    @pytest.mark.asyncio
+    async def test_the_baseline_on_the_900_scale_is_learned_again(self, hass):
+        entry = self._entry(hass)
+        changes = await CapabilityStore(hass, "r6").async_check(
+            entry, compute(LOCAL, self._600, cloud=False),
+        )
+        assert changes == [("profile", "900-series", "600-series")]
+        assert entry.runtime_data.maintenance_store.baseline_estcap is None
+        assert entry.runtime_data.robot_profile_store.last_estcap_mah is None
+        assert entry.runtime_data.robot_profile_store.estcap_noise_count == 0
+
+    @pytest.mark.asyncio
+    async def test_once(self, hass):
+        entry = self._entry(hass)
+        caps = compute(LOCAL, self._600, cloud=False)
+        await CapabilityStore(hass, "r6").async_check(entry, caps)
+        entry.runtime_data.maintenance_store.baseline_estcap = 1750.0
+        assert await CapabilityStore(hass, "r6").async_check(entry, caps) == []
+        assert entry.runtime_data.maintenance_store.baseline_estcap == 1750.0
+
+    @pytest.mark.asyncio
+    async def test_a_900_keeps_what_it_learned(self, hass):
+        entry = self._entry(hass)
+        await CapabilityStore(hass, "r6").async_check(
+            entry, compute(LOCAL, {"sku": "R980040"}, cloud=False),
+        )
+        assert entry.runtime_data.maintenance_store.baseline_estcap == 470.0
+
+    @pytest.mark.asyncio
+    async def test_no_sku_yet_is_no_classification(self, hass):
+        """A setup before the robot has said its SKU neither runs the
+        migration nor forgets that it has run."""
+        entry = self._entry(hass)
+        store = CapabilityStore(hass, "r6")
+        unknown, six = compute(LOCAL, {}, cloud=False), compute(LOCAL, self._600, cloud=False)
+        assert await store.async_check(entry, unknown) == []
+        assert entry.runtime_data.maintenance_store.baseline_estcap == 470.0
+        assert await store.async_check(entry, six) == [("profile", "900-series", "600-series")]
+        entry.runtime_data.maintenance_store.baseline_estcap = 1750.0
+        assert await store.async_check(entry, unknown) == []
+        assert await store.async_check(entry, six) == []
+        assert entry.runtime_data.maintenance_store.baseline_estcap == 1750.0
 
 
 class TestTheReadersDecideAsBefore:

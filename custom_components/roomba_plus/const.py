@@ -1119,6 +1119,9 @@ class RobotProfile:
 ROBOT_PROFILES: Final[dict[str, RobotProfile]] = {
     # key = first character of SKU (case-insensitive), matching iRobot SKU convention
     "6": RobotProfile(
+        # estCap is read as mAh (scale 1.0), as on every series but the
+        # 900. Unchecked: the 600s seen so far send no bbchg3 at all, so
+        # nobody has seen a 600's estCap. Reached since 4.7 (R6 SKUs).
         name="600-series",
         battery_mah=1800, battery_chemistry="nimh", battery_voltage=14.4,
         battery_cycles_eol=400,
@@ -1225,11 +1228,14 @@ def get_robot_profile(
 
     Matches on the first character of the SKU (case-insensitive):
         "i755840"  → ROBOT_PROFILES["i"]   (i-series)
-        "R980040"  → ROBOT_PROFILES["9"]   (900-series, note: "R" is not "9"!)
+        "R980040"  → ROBOT_PROFILES["9"]   (900-series)
+        "R675020"  → ROBOT_PROFILES["6"]   (600-series)
         "s955840"  → ROBOT_PROFILES["s"]   (s9-series)
 
-    Note: some iRobot SKUs start with "R" for 900-series (e.g. "R980040").
-    These are handled by the "r" → "9" alias below.
+    "R" IS NO SERIES OF ITS OWN: the digit after it is. R98/R96 are
+    900s, R6 is the 600 series, and any other "R" SKU (R111840, a
+    100-series robot) has no profile. Before 4.7 every "R" SKU read as a
+    900, so a 675, a 694 or a 617 got 3300 mAh and the 900's intervals.
 
     battery_type — when provided (from the live MQTT ``batteryType`` field),
     overrides the profile's default ``battery_chemistry``.  This matters for
@@ -1247,9 +1253,9 @@ def get_robot_profile(
     if not sku:
         return None
     prefix = sku[0].lower()
-    # "r" prefix used on some 900-series SKUs (R980040, R960040)
     if prefix == "r":
-        prefix = "9"
+        series = sku[1:2]
+        prefix = series if series in ("6", "9") else ""
     profile = ROBOT_PROFILES.get(prefix)
     if profile is None:
         # APK-CONFIG-VERIFY — distinguish "real iRobot SKU family we just
@@ -1290,18 +1296,10 @@ def maintenance_profile_hours(sku: str | None) -> dict[str, int]:
     Empty for an SKU without a profile -- the global defaults answer
     then. A 0 in the profile (no such part on the series) is left out
     for the same reason.
-
-    "R6" IS THE 600-SERIES HERE. `get_robot_profile()` reads every "R"
-    SKU as a 900, which a 675 (R675020) is not; that mapping stays as it
-    is for the battery figures, where nobody has checked a 600's estCap
-    scale, but the parts of a 600 are the 600's.
     """
     if not isinstance(sku, str) or not sku:
         return {}
-    if sku[:2].lower() == "r6":
-        profile: RobotProfile | None = ROBOT_PROFILES["6"]
-    else:
-        profile = get_robot_profile(sku)
+    profile = get_robot_profile(sku)
     if profile is None:
         return {}
     hours = {

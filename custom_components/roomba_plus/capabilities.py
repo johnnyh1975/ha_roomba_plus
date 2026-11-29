@@ -392,11 +392,58 @@ async def async_check_classification(hass: HomeAssistant, entry: Any) -> None:
 
 _STORE_VERSION = 1
 
+async def _forget_estcap_on_the_900_scale(hass: HomeAssistant, entry: Any) -> None:
+    """An R6 or R11 robot leaves the 900 profile (4.7).
+
+    The 900 profile divides estCap by 3.73 (1.87 for NiMH); the 600
+    profile and no profile read it as mAh. A capacity baseline and the
+    reading-to-reading noise learned on the 900 scale would put capacity
+    retention near 373 % on the new one, so both are learned again from
+    the next reading. The energy floor stays: on the new scale the
+    reading is higher, so the floor never holds it back.
+    """
+    data = getattr(entry, "runtime_data", None)
+    maintenance = getattr(data, "maintenance_store", None)
+    if maintenance is not None and maintenance.baseline_estcap is not None:
+        maintenance.baseline_estcap = None
+        await maintenance.async_save(hass, entry.entry_id)
+        _LOGGER.info("%s: battery capacity baseline is learned again", entry.title)
+    learned = getattr(data, "robot_profile_store", None)
+    if learned is not None and (
+        learned.last_estcap_mah is not None or learned.estcap_noise_count
+    ):
+        learned.forget_battery_readings()
+        await learned.async_save(hass, entry.entry_id)
+
+
 #: Migrations for a classification that changed between two versions,
 #: keyed by (field, old value, new value). Each gets hass and the entry
-#: and runs once, at the first setup that sees the change. None yet: the
-#: frame exists so the next change (as the Essential's was) finds it.
-MIGRATIONS: dict[tuple[str, str, str], Callable[[HomeAssistant, Any], Any]] = {}
+#: and runs once, at the first setup that sees the change.
+MIGRATIONS: dict[tuple[str, str, str], Callable[[HomeAssistant, Any], Any]] = {
+    ("profile", "900-series", "600-series"): _forget_estcap_on_the_900_scale,
+    ("profile", "900-series", "none"): _forget_estcap_on_the_900_scale,
+}
+
+
+def _stored_view(caps: RobotCapabilities) -> dict[str, str]:
+    """What the store keeps: what setup decides from, and the profile.
+
+    No profile without an SKU: a robot that has not said what it is yet
+    has not been classified, and the last profile seen stands.
+    """
+    view = caps.setup_view()
+    if caps.sku_prefix is not None:
+        view["profile"] = caps.profile.name if caps.profile is not None else "none"
+    return view
+
+
+def _before_the_store(caps: RobotCapabilities) -> dict[str, str]:
+    """What a version without this store decided (up to 4.7.0b2), for a
+    field the store has no record of yet.
+
+    Only where it differs from today: every "R" SKU had the 900 profile.
+    """
+    return {"profile": "900-series"} if caps.sku_prefix == "r" else {}
 
 
 def store_key(entry_id: str) -> str:
@@ -413,16 +460,16 @@ class CapabilityStore:
     async def async_check(self, entry: Any, caps: RobotCapabilities) -> list[tuple[str, str, str]]:
         """Compare with the last setup, run what changed, keep the new one.
 
-        Returns the changes, (field, old, new). A first setup has none.
+        Returns the changes, (field, old, new). The first setup with this
+        store compares with what the version before it decided.
         """
         known = await self._store.async_load()
-        view = caps.setup_view()
-        changes: list[tuple[str, str, str]] = []
-        if isinstance(known, dict):
-            changes = [
-                (key, str(known[key]), view[key])
-                for key in view if key in known and str(known[key]) != view[key]
-            ]
+        view = _stored_view(caps)
+        last = {**_before_the_store(caps), **(known if isinstance(known, dict) else {})}
+        changes = [
+            (key, str(last[key]), view[key])
+            for key in view if key in last and str(last[key]) != view[key]
+        ]
         for change in changes:
             migration = MIGRATIONS.get(change)
             if migration is None:
@@ -437,8 +484,9 @@ class CapabilityStore:
                 getattr(entry, "title", "Roomba+"), *change,
             )
             await migration(self._hass, entry)
-        if known != view:
-            await self._store.async_save(view)
+        keep = {**known, **view} if isinstance(known, dict) else view
+        if known != keep:
+            await self._store.async_save(keep)
         return changes
 
 

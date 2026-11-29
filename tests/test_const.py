@@ -1929,8 +1929,9 @@ class TestMaintenanceProfileHours:
         ("s955020", {"filter": 60, "main_brush": 200, "side_brush": 200}),
         # A Braava has none of these parts.
         ("m611020", {}),
-        # No profile: the global defaults answer.
+        # No profile: the global defaults answer. R11 is no 900.
         ("c755020", {}),
+        ("R111840", {}),
         ("B123456", {}),
         (None, {}),
         ("", {}),
@@ -1940,12 +1941,35 @@ class TestMaintenanceProfileHours:
 
         assert maintenance_profile_hours(sku) == expected
 
-    def test_the_battery_mapping_of_an_r6_is_unchanged(self):
-        """Only the parts follow the 600 profile; the battery figures of
-        an R6 SKU stay where they were until someone checks them."""
+
+
+class TestAnRSkuIsTheSeriesAfterTheR:
+    """4.7: before, every "R" SKU read as a 900. A 675, a 694 and a 617
+    got 3300 mAh and the 900's estCap scale; a 100-series robot too."""
+
+    @pytest.mark.parametrize(("sku", "series"), [
+        ("R980040", "900-series"),
+        ("R960020", "900-series"),
+        ("R675020", "600-series"),
+        ("r694020", "600-series"),
+        ("R671020", "600-series"),
+        ("R111840", None),
+        ("R", None),
+    ])
+    def test_by_sku(self, sku, series):
         from custom_components.roomba_plus.const import get_robot_profile
 
-        assert get_robot_profile("R675020").name == "900-series"
+        profile = get_robot_profile(sku)
+        assert (profile.name if profile is not None else None) == series
+
+    def test_a_600_reads_its_estcap_as_mah(self):
+        from custom_components.roomba_plus.const import estcap_to_mah, get_robot_profile
+
+        profile = get_robot_profile("R694020")
+        assert profile is not None and profile.battery_mah == 1800
+        assert estcap_to_mah(
+            1750, profile.estcap_scale_liion, profile.estcap_scale_nimh, 0,
+        ) == 1750
 
 
 class TestMissionCommandRegions:
