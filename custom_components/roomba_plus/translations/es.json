@@ -2063,8 +2063,8 @@
       "description": "El mapa en la nube de iRobot muestra {zone_count} zona(s) de obstáculos detectadas por el robot, pero Roomba+ aún no tiene datos locales que las confirmen. Haz algunas limpiezas: este aviso desaparece cuando los propios registros del robot confirman los obstáculos. Si un obstáculo debe evitarse siempre, añade una zona prohibida en la app de iRobot."
     },
     "dock_contact_health": {
-      "title": "{name}: Se ha detectado un problema en los contactos de la base",
-      "description": "**{name}** informa de problemas en los contactos de la base:\n\n- Rebotes de contacto: {chatters}\n- Desacoples involuntarios: {knockoffs}\n- Cargas interrumpidas: {aborts}\n- Errores SMBus (comunicación con la batería): {smberr}\n\n**Acciones recomendadas:**\n1. Limpia los contactos de carga del robot y de la base con un paño ligeramente húmedo y deja que se sequen.\n2. Asegúrate de que la base está sobre una superficie plana y estable.\n3. Si hay muchos desacoples, comprueba que no haya obstáculos cerca de la base."
+      "title": "{name}: los problemas de contacto con la base aumentan",
+      "description": "**{name}** ha tenido más problemas con los contactos de la base de lo habitual en los últimos {days} días:\n\n- Rebotes de contacto: +{chatters} ({chatters_total} en toda su vida)\n- Desacoples involuntarios: +{knockoffs} ({knockoffs_total} en toda su vida)\n- Cargas interrumpidas: +{aborts} ({aborts_total} en toda su vida)\n- Errores SMBus (comunicación con la batería): {smberr}\n\nEl robot cuenta estos valores durante toda su vida; solo su aumento genera este problema.\n\n**Acciones recomendadas:**\n1. Limpia los contactos de carga del robot y de la base con un paño ligeramente húmedo, déjalos secar y marca los contactos como limpiados: el recuento empieza de nuevo desde ahí.\n2. Asegúrate de que la base está sobre una superficie plana y estable.\n3. Si los desacoples siguen aumentando, comprueba que no haya obstáculos cerca de la base."
     },
     "mqtt_watchdog": {
       "title": "{name}: Conexión MQTT del robot perdida durante la misión",

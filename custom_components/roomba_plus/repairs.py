@@ -66,6 +66,7 @@ from .care_guides import (
 )
 from .care_guides import guide_id as care_guide_id
 from .geometry_utils import raw_pose_mm_to_map
+from .maintenance_store import MaintenanceStore
 from .parts_catalog import help_url_for
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
@@ -1390,8 +1391,10 @@ async def async_check_dock_health(
       nKnockoffs — unintended undocking (threshold: > 10)
       nAborts    — aborted charging sessions (threshold: > 20)
 
-    The issue fires when ANY counter exceeds its threshold and reports all
-    affected metrics.  Auto-resolves when all counters drop below thresholds.
+    The thresholds apply to each counter's INCREASE over the last
+    DOCK_WINDOW_DAYS days, not to the lifetime total (4.7.0b3): the issue
+    fires when any increase passes its threshold and resolves once the
+    window is quiet again or the contacts are marked cleaned.
 
     Gate: at least one of the three fields must be present in bbchg.
 
@@ -1421,18 +1424,38 @@ async def async_check_dock_health(
         )
         return
 
-    chatters: int = _safe_int_repairs(bbchg.get("nChatters"))
-    knockoffs: int = _safe_int_repairs(bbchg.get("nKnockoffs"))
-    aborts: int = _safe_int_repairs(bbchg.get("nAborts"))
+    totals = {
+        "nChatters": _safe_int_repairs(bbchg.get("nChatters")),
+        "nKnockoffs": _safe_int_repairs(bbchg.get("nKnockoffs")),
+        "nAborts": _safe_int_repairs(bbchg.get("nAborts")),
+    }
     issue_id = f"dock_contact_health_{config_entry.entry_id}"
+
+    # RISING, NOT HIGH (@kiwizznz, 4.7.0b3). The three counters are
+    # lifetime totals: they never go down, so a robot that once passed a
+    # threshold raised the issue at every dock for the rest of its life,
+    # with the same numbers, and wiping the contacts as the issue advises
+    # could not clear it. The thresholds now apply to the increase over
+    # the last DOCK_WINDOW_DAYS days; marking the contacts cleaned starts
+    # the count again. A robot seen for the first time has no increase.
+    store = getattr(data, "maintenance_store", None)
+    if not isinstance(store, MaintenanceStore):
+        return
+    increase, days, changed = store.note_dock_counters(totals, dt_util.now())
+    if changed:
+        await store.async_save(hass, config_entry.entry_id)
+    chatters = increase["nChatters"]
+    knockoffs = increase["nKnockoffs"]
+    aborts = increase["nAborts"]
 
     smberr_elevated, _smberr = _smberr_elevated(data)
     threshold_divisor = 2 if smberr_elevated else 1
 
     _LOGGER.debug(
-        "dock_health check: chatters=%d knockoffs=%d aborts=%d "
-        "smberr_elevated=%s for %s",
-        chatters, knockoffs, aborts, smberr_elevated, config_entry.entry_id,
+        "dock_health check: +%d chatters, +%d knockoffs, +%d aborts in %d days "
+        "(lifetime %s), smberr_elevated=%s for %s",
+        chatters, knockoffs, aborts, days, totals, smberr_elevated,
+        config_entry.entry_id,
     )
 
     exceeded = (
@@ -1447,9 +1470,9 @@ async def async_check_dock_health(
         # the log line is there to search for.
         if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
             _LOGGER.warning(
-                "%s: dock contact counters are high (chatters %d, "
-                "knockoffs %d, charge aborts %d); see Settings > Repairs",
-                config_entry.title, chatters, knockoffs, aborts,
+                "%s: dock contact counters are rising (+%d chatters, "
+                "+%d knockoffs, +%d charge aborts in %d days); see Settings > Repairs",
+                config_entry.title, chatters, knockoffs, aborts, max(1, days),
             )
         ir.async_create_issue(
             hass,
@@ -1464,6 +1487,10 @@ async def async_check_dock_health(
                 "chatters": str(chatters),
                 "knockoffs": str(knockoffs),
                 "aborts": str(aborts),
+                "days": str(max(1, days)),
+                "chatters_total": str(totals["nChatters"]),
+                "knockoffs_total": str(totals["nKnockoffs"]),
+                "aborts_total": str(totals["nAborts"]),
                 # THE COUNT, NOT A SENTENCE (4.6.13). This was an English
                 # clause stitched into every language's text; the text now
                 # says what the number is, and "–" stands for a robot

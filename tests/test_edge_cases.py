@@ -1096,6 +1096,24 @@ class TestSafeIntRepairsHelper:
         assert _safe_int_repairs("bad", -1) == -1
 
 
+def _dock_store_seen_at_zero():
+    """A maintenance store that saw the dock counters at zero earlier
+    today: since 4.7.0b3 the dock check looks at the increase."""
+    from unittest.mock import AsyncMock
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.roomba_plus.maintenance_store import MaintenanceStore
+
+    store = MaintenanceStore()
+    store.dock_counter_history = [{
+        "at": dt_util.now().isoformat(),
+        "counts": {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0},
+    }]
+    store.async_save = AsyncMock()
+    return store
+
+
 class TestDockHealthTypeSafety:
     def _entry(self, bbchg: dict) -> MagicMock:
         entry = MagicMock()
@@ -1133,6 +1151,7 @@ class TestDockHealthTypeSafety:
     async def test_valid_numeric_values_still_work(self):
         """Regression: normal numeric values still trigger the issue correctly."""
         entry = self._entry({"nChatters": 150, "nKnockoffs": 0, "nAborts": 0})
+        entry.runtime_data.maintenance_store = _dock_store_seen_at_zero()
         hass = MagicMock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio
@@ -1958,6 +1977,7 @@ class TestDockHealthStateNoneGuard:
         entry = _entry({"state": {"reported": {"bbchg": {
             "nChatters": 150, "nKnockoffs": 0, "nAborts": 0,
         }}}})
+        entry.runtime_data.maintenance_store = _dock_store_seen_at_zero()
         hass = MagicMock()
         def _close_coro(*args, **kwargs):
             import asyncio as _asyncio

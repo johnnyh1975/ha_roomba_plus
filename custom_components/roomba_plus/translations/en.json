@@ -2063,8 +2063,8 @@
       "description": "The iRobot cloud map shows {zone_count} obstacle zone(s) the robot has detected, but Roomba+ has no local data yet to confirm them. Run a few cleaning missions — this notice disappears once the robot's own records confirm the obstacles. If an obstacle should be avoided for good, add a keep-out zone in the iRobot app."
     },
     "dock_contact_health": {
-      "title": "{name}: Dock contact health issue detected",
-      "description": "**{name}** is reporting dock contact problems:\n\n- Contact chatters: {chatters}\n- Knockoffs (unintended undocking): {knockoffs}\n- Charge aborts: {aborts}\n- SMBus errors (battery communication): {smberr}\n\n**Recommended actions:**\n1. Wipe the charging contacts on the robot and the dock with a slightly damp cloth, then let them dry.\n2. Make sure the dock stands on a flat, stable surface.\n3. If knockoffs are high, check for obstructions near the dock."
+      "title": "{name}: Dock contact trouble is increasing",
+      "description": "**{name}** has had more dock contact trouble in the last {days} days than usual:\n\n- Contact chatters: +{chatters} ({chatters_total} in its lifetime)\n- Knockoffs (unintended undocking): +{knockoffs} ({knockoffs_total} in its lifetime)\n- Charge aborts: +{aborts} ({aborts_total} in its lifetime)\n- SMBus errors (battery communication): {smberr}\n\nThe robot counts these over its whole life; only the increase raises this issue.\n\n**Recommended actions:**\n1. Wipe the charging contacts on the robot and the dock with a slightly damp cloth, then let them dry, and mark the contacts cleaned: the count starts again from there.\n2. Make sure the dock stands on a flat, stable surface.\n3. If knockoffs keep rising, check for obstructions near the dock."
     },
     "mqtt_watchdog": {
       "title": "{name}: Robot MQTT connection lost during mission",

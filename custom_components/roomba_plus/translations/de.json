@@ -2063,8 +2063,8 @@
       "description": "Die iRobot-Cloud-Karte zeigt {zone_count} vom Roboter erkannte Hindernis-Zone(n), Roomba+ hat aber noch keine eigenen Daten, die sie bestätigen. Lass den Roboter ein paar Mal reinigen — dieser Hinweis verschwindet, sobald seine eigenen Aufzeichnungen die Hindernisse bestätigen. Soll ein Hindernis dauerhaft gemieden werden, lege in der iRobot-App eine Sperrzone an."
     },
     "dock_contact_health": {
-      "title": "{name}: Problem mit Dock-Kontaktgesundheit erkannt",
-      "description": "**{name}** meldet Probleme mit den Dock-Kontakten:\n\n- Kontakt-Prellungen: {chatters}\n- Unbeabsichtigte Abdockungen: {knockoffs}\n- Ladeabbrüche: {aborts}\n- SMBus-Fehler (Akku-Kommunikation): {smberr}\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Dock mit einem leicht feuchten Tuch abwischen und trocknen lassen.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Bei vielen Abdockungen: Hindernisse in der Nähe der Station prüfen."
+      "title": "{name}: Dock-Kontaktprobleme nehmen zu",
+      "description": "**{name}** hatte in den letzten {days} Tagen mehr Probleme mit den Dock-Kontakten als üblich:\n\n- Kontakt-Prellungen: +{chatters} ({chatters_total} insgesamt)\n- Unbeabsichtigte Abdockungen: +{knockoffs} ({knockoffs_total} insgesamt)\n- Ladeabbrüche: +{aborts} ({aborts_total} insgesamt)\n- SMBus-Fehler (Akku-Kommunikation): {smberr}\n\nDer Roboter zählt diese Werte über seine gesamte Lebensdauer; nur der Anstieg löst diese Meldung aus.\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Dock mit einem leicht feuchten Tuch abwischen, trocknen lassen und die Kontakte als gereinigt markieren: Ab dann wird neu gezählt.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Wenn die Abdockungen weiter steigen: Hindernisse in der Nähe der Station prüfen."
     },
     "mqtt_watchdog": {
       "title": "{name}: Roboter-MQTT-Verbindung während Mission verloren",

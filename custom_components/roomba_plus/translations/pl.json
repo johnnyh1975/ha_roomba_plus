@@ -2063,8 +2063,8 @@
       "description": "Mapa w chmurze iRobot pokazuje {zone_count} strefę/strefy przeszkód wykrytych przez robota, ale Roomba+ nie ma jeszcze własnych danych, które by je potwierdzały. Uruchom kilka sprzątań — to powiadomienie zniknie, gdy własne dane robota potwierdzą przeszkody. Jeśli przeszkody należy zawsze unikać, dodaj strefę zakazaną w aplikacji iRobot."
     },
     "dock_contact_health": {
-      "title": "{name}: Wykryto problem ze stykami stacji dokującej",
-      "description": "**{name}** zgłasza problemy ze stykami stacji dokującej:\n\n- Drgania styków: {chatters}\n- Przypadkowe odpięcia: {knockoffs}\n- Przerwane ładowania: {aborts}\n- Błędy SMBus (komunikacja z akumulatorem): {smberr}\n\n**Zalecane działania:**\n1. Przetrzyj styki ładowania robota i stacji lekko wilgotną ściereczką, a potem pozostaw do wyschnięcia.\n2. Upewnij się, że stacja stoi na płaskiej, stabilnej powierzchni.\n3. Jeśli odpięć jest dużo, sprawdź, czy w pobliżu stacji nie ma przeszkód."
+      "title": "{name}: przybywa problemów ze stykami stacji",
+      "description": "**{name}** miał w ostatnich {days} dniach więcej problemów ze stykami stacji dokującej niż zwykle:\n\n- Drgania styków: +{chatters} (łącznie {chatters_total})\n- Przypadkowe odpięcia: +{knockoffs} (łącznie {knockoffs_total})\n- Przerwane ładowania: +{aborts} (łącznie {aborts_total})\n- Błędy SMBus (komunikacja z akumulatorem): {smberr}\n\nRobot liczy te wartości przez cały okres użytkowania; to zgłoszenie wywołuje tylko ich wzrost.\n\n**Zalecane działania:**\n1. Przetrzyj styki ładowania robota i stacji lekko wilgotną ściereczką, pozwól im wyschnąć i oznacz styki jako wyczyszczone: od tego momentu liczenie zaczyna się od nowa.\n2. Upewnij się, że stacja stoi na płaskiej, stabilnej powierzchni.\n3. Jeśli odpięć nadal przybywa, sprawdź, czy przy stacji nie ma przeszkód."
     },
     "mqtt_watchdog": {
       "title": "{name}: Utracono połączenie MQTT robota podczas misji",

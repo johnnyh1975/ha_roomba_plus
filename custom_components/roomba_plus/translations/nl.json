@@ -2063,8 +2063,8 @@
       "description": "De iRobot-cloudkaart toont {zone_count} door de robot gedetecteerde obstakelzone(s), maar Roomba+ heeft nog geen eigen gegevens die ze bevestigen. Laat de robot een paar keer reinigen — deze melding verdwijnt zodra de eigen gegevens van de robot de obstakels bevestigen. Moet een obstakel altijd worden vermeden, voeg dan in de iRobot-app een verboden zone toe."
     },
     "dock_contact_health": {
-      "title": "{name}: Probleem met dockcontacten gedetecteerd",
-      "description": "**{name}** meldt problemen met de dockcontacten:\n\n- Contactdender: {chatters}\n- Onbedoeld van het dock losgekomen: {knockoffs}\n- Afgebroken laadbeurten: {aborts}\n- SMBus-fouten (communicatie met de accu): {smberr}\n\n**Aanbevolen acties:**\n1. Veeg de laadcontacten van de robot en het dock af met een licht vochtige doek en laat ze drogen.\n2. Zorg dat het dock op een vlakke, stabiele ondergrond staat.\n3. Komt de robot vaak los van het dock, kijk dan of er obstakels bij het dock staan."
+      "title": "{name}: problemen met de dockcontacten nemen toe",
+      "description": "**{name}** had de afgelopen {days} dagen meer problemen met de dockcontacten dan normaal:\n\n- Contactdender: +{chatters} ({chatters_total} in totaal)\n- Onbedoeld van het dock losgekomen: +{knockoffs} ({knockoffs_total} in totaal)\n- Afgebroken laadbeurten: +{aborts} ({aborts_total} in totaal)\n- SMBus-fouten (communicatie met de accu): {smberr}\n\nDe robot telt deze waarden over zijn hele levensduur; alleen de toename leidt tot deze melding.\n\n**Aanbevolen acties:**\n1. Veeg de laadcontacten van de robot en het dock af met een licht vochtige doek, laat ze drogen en markeer de contacten als gereinigd: vanaf dan wordt opnieuw geteld.\n2. Zorg dat het dock op een vlakke, stabiele ondergrond staat.\n3. Blijft het loskomen toenemen, controleer dan op obstakels bij het dock."
     },
     "mqtt_watchdog": {
       "title": "{name}: MQTT-verbinding robot verbroken tijdens missie",

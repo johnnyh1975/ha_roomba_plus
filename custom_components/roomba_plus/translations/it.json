@@ -2063,8 +2063,8 @@
       "description": "La mappa cloud di iRobot mostra {zone_count} zona/e di ostacoli rilevate dal robot, ma Roomba+ non ha ancora dati locali che le confermino. Esegui alcune pulizie: questo avviso scompare quando i dati del robot confermano gli ostacoli. Se un ostacolo va evitato sempre, aggiungi una zona vietata nell'app iRobot."
     },
     "dock_contact_health": {
-      "title": "{name}: Rilevato problema ai contatti della base",
-      "description": "**{name}** segnala problemi ai contatti della base:\n\n- Rimbalzi dei contatti: {chatters}\n- Sganci involontari: {knockoffs}\n- Ricariche interrotte: {aborts}\n- Errori SMBus (comunicazione con la batteria): {smberr}\n\n**Azioni consigliate:**\n1. Pulisci i contatti di ricarica del robot e della base con un panno leggermente umido, poi lasciali asciugare.\n2. Assicurati che la base sia su una superficie piana e stabile.\n3. Se gli sganci sono molti, controlla che non ci siano ostacoli vicino alla base."
+      "title": "{name}: i problemi ai contatti della base aumentano",
+      "description": "**{name}** ha avuto più problemi del solito con i contatti della base negli ultimi {days} giorni:\n\n- Rimbalzi dei contatti: +{chatters} ({chatters_total} in tutta la sua vita)\n- Sganci involontari: +{knockoffs} ({knockoffs_total} in tutta la sua vita)\n- Ricariche interrotte: +{aborts} ({aborts_total} in tutta la sua vita)\n- Errori SMBus (comunicazione con la batteria): {smberr}\n\nIl robot conta questi valori per tutta la sua vita; solo il loro aumento genera questo problema.\n\n**Azioni consigliate:**\n1. Pulisci i contatti di ricarica del robot e della base con un panno leggermente umido, lasciali asciugare e segna i contatti come puliti: il conteggio riparte da lì.\n2. Assicurati che la base poggi su una superficie piana e stabile.\n3. Se gli sganci continuano ad aumentare, controlla che non ci siano ostacoli vicino alla base."
     },
     "mqtt_watchdog": {
       "title": "{name}: Connessione MQTT del robot persa durante la missione",

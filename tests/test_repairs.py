@@ -14,7 +14,7 @@ import pytest
 from tests.conftest import robot_mock
 import re
 import uuid
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from unittest.mock import patch
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_store import MissionStore
@@ -148,12 +148,28 @@ def _find_desc(key: str):
 
 
 def _make_config_entry(bbchg: dict):
-    """Build a mock config_entry whose vacuum has the given bbchg state."""
+    """Build a mock config_entry whose vacuum has the given bbchg state.
+
+    The maintenance store is a real one (the dock check keeps its counter
+    history there, 4.7.0b3); only its save is replaced.
+    """
     entry = MagicMock()
     entry.entry_id = "test_entry"
     entry.title = "Upstairs"
     entry.runtime_data.roomba_reported_state.return_value = {"bbchg": bbchg}
+    store = MaintenanceStore()
+    store.async_save = AsyncMock()
+    entry.runtime_data.maintenance_store = store
     return entry
+
+
+async def _dock_rise(hass, entry, before: dict, after: dict):
+    """The dock check twice on one day: first with `before` (which only
+    starts the history), then with `after`."""
+    entry.runtime_data.roomba_reported_state.return_value = {"bbchg": before}
+    await async_check_dock_health(hass, entry)
+    entry.runtime_data.roomba_reported_state.return_value = {"bbchg": after}
+    await async_check_dock_health(hass, entry)
 
 
 class TestFurnitureChange:
@@ -1380,15 +1396,12 @@ class TestSmberrMergedIntoContactRepairs:
         normal threshold) DOES fire once smberr is also elevated —
         corroborating evidence lowers the bar."""
         below_normal_threshold = _DOCK_CHATTERS_THRESHOLD // 2 + 5
-        entry = _make_config_entry({
-            "nChatters": below_normal_threshold,
-            "nKnockoffs": 0,
-            "nAborts": 0,
-            "smberr": 50_432,  # i7+ field value — elevated
-        })
+        before = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0, "smberr": 50_432}
+        entry = _make_config_entry(before)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
+            # i7+ field value for smberr -- elevated
+            await _dock_rise(hass, entry, before, dict(before, nChatters=below_normal_threshold))
         mock_ir.async_create_issue.assert_called_once()
         placeholders = mock_ir.async_create_issue.call_args[1]["translation_placeholders"]
         assert placeholders["smberr"] == "50432"
@@ -1414,22 +1427,19 @@ class TestSmberrMergedIntoContactRepairs:
     async def test_the_smbus_count_is_a_number_or_a_dash(self):
         """4.6.13: the count, never an English clause in a translated
         text -- "0" when reported and low, "–" when not reported."""
-        entry = _make_config_entry({
-            "nChatters": _DOCK_CHATTERS_THRESHOLD + 1,
-            "nKnockoffs": 0,
-            "nAborts": 0,
-            "smberr": 0,
-        })
+        zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0, "smberr": 0}
+        entry = _make_config_entry(zero)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
+            await _dock_rise(hass, entry, zero, dict(zero, nChatters=_DOCK_CHATTERS_THRESHOLD + 1))
         placeholders = mock_ir.async_create_issue.call_args[1]["translation_placeholders"]
         assert placeholders["smberr"] == "0"
-        entry = _make_config_entry({
-            "nChatters": _DOCK_CHATTERS_THRESHOLD + 1, "nKnockoffs": 0, "nAborts": 0,
-        })
+        no_smberr = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
+        entry = _make_config_entry(no_smberr)
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
+            await _dock_rise(
+                hass, entry, no_smberr, dict(no_smberr, nChatters=_DOCK_CHATTERS_THRESHOLD + 1),
+            )
         assert mock_ir.async_create_issue.call_args[1]["translation_placeholders"]["smberr"] == "–"
 
     @pytest.mark.asyncio
@@ -1521,14 +1531,11 @@ class TestDockChargeAborts:
 class TestDockHealthRepairIssue:
     @pytest.mark.asyncio
     async def test_fires_when_chatters_exceeded(self):
-        entry = _make_config_entry({
-            "nChatters": _DOCK_CHATTERS_THRESHOLD + 1,
-            "nKnockoffs": 0,
-            "nAborts": 0,
-        })
+        zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
+        entry = _make_config_entry(zero)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
+            await _dock_rise(hass, entry, zero, dict(zero, nChatters=_DOCK_CHATTERS_THRESHOLD + 1))
         mock_ir.async_create_issue.assert_called_once()
         call_kwargs = mock_ir.async_create_issue.call_args[1]
         assert call_kwargs["translation_key"] == "dock_contact_health"
@@ -1539,57 +1546,50 @@ class TestDockHealthRepairIssue:
         """@lloydbayley has several robots, and the issue named none of
         them. The name goes into it, and into one warning in the log
         when it is raised -- not again on every check while it stands."""
-        entry = _make_config_entry({"nChatters": 60, "nKnockoffs": 179, "nAborts": 0})
+        before = {"nChatters": 60, "nKnockoffs": 179, "nAborts": 0}
+        after = {"nChatters": 60, "nKnockoffs": 191, "nAborts": 0}
+        entry = _make_config_entry(before)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             mock_ir.async_get.return_value.async_get_issue.return_value = None
             with caplog.at_level("WARNING", logger="custom_components.roomba_plus.repairs"):
-                await async_check_dock_health(hass, entry)
+                await _dock_rise(hass, entry, before, after)
             mock_ir.async_get.return_value.async_get_issue.return_value = MagicMock()
             await async_check_dock_health(hass, entry)
         placeholders = mock_ir.async_create_issue.call_args.kwargs["translation_placeholders"]
         assert placeholders["name"] == "Upstairs"
         logged = [r.getMessage() for r in caplog.records if "dock contact" in r.getMessage()]
         assert logged == [
-            "Upstairs: dock contact counters are high (chatters 60, knockoffs 179, "
-            "charge aborts 0); see Settings > Repairs"
+            "Upstairs: dock contact counters are rising (+0 chatters, +12 knockoffs, "
+            "+0 charge aborts in 1 days); see Settings > Repairs"
         ]
 
     @pytest.mark.asyncio
     async def test_fires_when_knockoffs_exceeded(self):
-        entry = _make_config_entry({
-            "nChatters": 0,
-            "nKnockoffs": _DOCK_KNOCKOFFS_THRESHOLD + 1,
-            "nAborts": 0,
-        })
+        zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
+        entry = _make_config_entry(zero)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
+            await _dock_rise(hass, entry, zero, dict(zero, nKnockoffs=_DOCK_KNOCKOFFS_THRESHOLD + 1))
         mock_ir.async_create_issue.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_fires_when_aborts_exceeded(self):
-        entry = _make_config_entry({
-            "nChatters": 0,
-            "nKnockoffs": 0,
-            "nAborts": _DOCK_ABORTS_THRESHOLD + 1,
-        })
+        zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
+        entry = _make_config_entry(zero)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
+            await _dock_rise(hass, entry, zero, dict(zero, nAborts=_DOCK_ABORTS_THRESHOLD + 1))
         mock_ir.async_create_issue.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_clears_when_all_below_threshold(self):
-        entry = _make_config_entry({
-            "nChatters": 5,
-            "nKnockoffs": 1,
-            "nAborts": 2,
-        })
+        zero = {"nChatters": 0, "nKnockoffs": 0, "nAborts": 0}
+        entry = _make_config_entry(zero)
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
-            await async_check_dock_health(hass, entry)
-        mock_ir.async_delete_issue.assert_called_once()
+            await _dock_rise(hass, entry, zero, {"nChatters": 5, "nKnockoffs": 1, "nAborts": 2})
+        assert mock_ir.async_delete_issue.call_count == 2
         mock_ir.async_create_issue.assert_not_called()
 
     @pytest.mark.asyncio
@@ -4087,3 +4087,100 @@ class TestEveryRobotIssueNamesTheRobot:
                 .read_text(encoding="utf-8")
             )["issues"]
             assert set(issues["zones_need_naming"]["fix_flow"]["step"]) == {"init"}, lang
+
+
+class TestDockHealthLooksAtWhatIsRisingNow:
+    """@kiwizznz, i7+ (lewis 22.52.10, Clean Base): the issue came back at
+    every dock with the same numbers -- 17 chatters, 48 knockoffs -- and
+    wiping the contacts as it advised could not clear it. The counters are
+    lifetime totals: 48 knockoffs in some 860 missions is history, not a
+    dock problem today. Since 4.7.0b3 the thresholds apply to the increase
+    over the last 30 days."""
+
+    LIFETIME = {"nChatters": 17, "nKnockoffs": 48, "nAborts": 0}
+
+    @staticmethod
+    def _at(day: int):
+        from datetime import datetime, timedelta, timezone
+
+        return datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc) + timedelta(days=day)
+
+    async def _dock(self, hass, entry, day: int, **counts):
+        entry.runtime_data.roomba_reported_state.return_value = {
+            "bbchg": dict(self.LIFETIME, **counts),
+        }
+        with patch("custom_components.roomba_plus.repairs.dt_util.now",
+                   return_value=self._at(day)):
+            await async_check_dock_health(hass, entry)
+
+    @pytest.mark.asyncio
+    async def test_high_lifetime_counts_that_do_not_move_raise_nothing(self):
+        entry = _make_config_entry(self.LIFETIME)
+        hass = MagicMock()
+        with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
+            for day in (0, 1, 2, 5):
+                await self._dock(hass, entry, day)
+        mock_ir.async_create_issue.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_knockoffs_rising_within_a_month_raise_it_with_both_numbers(self):
+        entry = _make_config_entry(self.LIFETIME)
+        hass = MagicMock()
+        with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
+            await self._dock(hass, entry, 0)
+            await self._dock(hass, entry, 10, nKnockoffs=55)
+            mock_ir.async_create_issue.assert_not_called()
+            await self._dock(hass, entry, 20, nKnockoffs=60)
+        placeholders = mock_ir.async_create_issue.call_args.kwargs["translation_placeholders"]
+        assert (placeholders["knockoffs"], placeholders["knockoffs_total"], placeholders["days"]) \
+            == ("12", "60", "20")
+
+    @pytest.mark.asyncio
+    async def test_it_resolves_once_the_rise_is_older_than_the_window(self):
+        entry = _make_config_entry(self.LIFETIME)
+        hass = MagicMock()
+        with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
+            await self._dock(hass, entry, 0)
+            await self._dock(hass, entry, 1, nKnockoffs=60)
+            assert mock_ir.async_create_issue.call_count == 1
+            await self._dock(hass, entry, 40, nKnockoffs=60)
+            await self._dock(hass, entry, 41, nKnockoffs=60)
+        assert mock_ir.async_create_issue.call_count == 1
+        mock_ir.async_delete_issue.assert_called()
+
+    @pytest.mark.asyncio
+    async def test_marking_the_contacts_cleaned_starts_the_count_again(self):
+        entry = _make_config_entry(self.LIFETIME)
+        hass = MagicMock()
+        store = entry.runtime_data.maintenance_store
+        with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
+            await self._dock(hass, entry, 0)
+            await self._dock(hass, entry, 1, nKnockoffs=60)
+            assert mock_ir.async_create_issue.call_count == 1
+            store.contact_cleaned_at = self._at(2).isoformat()
+            await self._dock(hass, entry, 3, nKnockoffs=60)
+        assert mock_ir.async_create_issue.call_count == 1
+        assert mock_ir.async_delete_issue.call_count >= 2
+
+    @pytest.mark.asyncio
+    async def test_a_counter_that_went_down_starts_the_count_again(self):
+        """A robot reset to factory settings counts from zero."""
+        entry = _make_config_entry(self.LIFETIME)
+        hass = MagicMock()
+        with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
+            await self._dock(hass, entry, 0)
+            await self._dock(hass, entry, 1, nChatters=0, nKnockoffs=0)
+            await self._dock(hass, entry, 2, nChatters=0, nKnockoffs=5)
+        mock_ir.async_create_issue.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_the_history_is_kept_once_a_day_and_saved(self):
+        entry = _make_config_entry(self.LIFETIME)
+        hass = MagicMock()
+        store = entry.runtime_data.maintenance_store
+        with patch("custom_components.roomba_plus.repairs.ir"):
+            await self._dock(hass, entry, 0)
+            await self._dock(hass, entry, 0, nKnockoffs=49)
+            await self._dock(hass, entry, 1, nKnockoffs=50)
+        assert [s["counts"]["nKnockoffs"] for s in store.dock_counter_history] == [48, 50]
+        assert store.async_save.await_count == 2

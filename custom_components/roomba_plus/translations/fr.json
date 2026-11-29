@@ -2063,8 +2063,8 @@
       "description": "La carte cloud iRobot indique {zone_count} zone(s) d'obstacles détectée(s) par le robot, mais Roomba+ n'a pas encore de données locales pour les confirmer. Lancez quelques nettoyages : cet avis disparaît dès que les propres relevés du robot confirment les obstacles. Pour qu'un obstacle soit toujours évité, ajoutez une zone interdite dans l'application iRobot."
     },
     "dock_contact_health": {
-      "title": "{name} : Problème détecté sur les contacts de la base",
-      "description": "**{name}** signale des problèmes de contact avec la base :\n\n- Rebonds de contact : {chatters}\n- Désamarrages involontaires : {knockoffs}\n- Charges interrompues : {aborts}\n- Erreurs SMBus (communication avec la batterie) : {smberr}\n\n**Actions recommandées :**\n1. Essuyez les contacts de charge du robot et de la base avec un chiffon légèrement humide, puis laissez-les sécher.\n2. Vérifiez que la base repose sur une surface plane et stable.\n3. En cas de nombreux désamarrages, vérifiez qu'aucun obstacle ne se trouve près de la base."
+      "title": "{name} : les problèmes de contacts avec la base augmentent",
+      "description": "**{name}** a eu plus de problèmes de contacts avec la base que d'habitude ces {days} derniers jours :\n\n- Rebonds de contact : +{chatters} ({chatters_total} depuis sa mise en service)\n- Désamarrages involontaires : +{knockoffs} ({knockoffs_total} depuis sa mise en service)\n- Charges interrompues : +{aborts} ({aborts_total} depuis sa mise en service)\n- Erreurs SMBus (communication avec la batterie) : {smberr}\n\nLe robot compte ces valeurs sur toute sa durée de vie ; seule leur hausse déclenche ce problème.\n\n**Actions recommandées :**\n1. Essuyez les contacts de charge du robot et de la base avec un chiffon légèrement humide, laissez sécher, puis marquez les contacts comme nettoyés : le décompte repart de là.\n2. Vérifiez que la base repose sur une surface plane et stable.\n3. Si les désamarrages continuent d'augmenter, vérifiez qu'aucun obstacle ne gêne près de la base."
     },
     "mqtt_watchdog": {
       "title": "{name} : Connexion MQTT du robot perdue pendant la mission",

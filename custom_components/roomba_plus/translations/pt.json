@@ -2063,8 +2063,8 @@
       "description": "O mapa na nuvem da iRobot mostra {zone_count} zona(s) de obstáculos detetadas pelo robô, mas o Roomba+ ainda não tem dados locais que as confirmem. Faça algumas limpezas — este aviso desaparece quando os registos do próprio robô confirmarem os obstáculos. Se um obstáculo deve ser sempre evitado, adicione uma zona proibida na app iRobot."
     },
     "dock_contact_health": {
-      "title": "{name}: Detetado um problema nos contactos da base",
-      "description": "**{name}** está a reportar problemas nos contactos da base:\n\n- Oscilações de contacto: {chatters}\n- Desacoplamentos involuntários: {knockoffs}\n- Carregamentos interrompidos: {aborts}\n- Erros SMBus (comunicação com a bateria): {smberr}\n\n**Ações recomendadas:**\n1. Limpa os contactos de carga do robô e da base com um pano ligeiramente húmido e deixa-os secar.\n2. Garante que a base está numa superfície plana e estável.\n3. Se houver muitos desacoplamentos, verifica se há obstáculos perto da base."
+      "title": "{name}: os problemas de contacto com a base estão a aumentar",
+      "description": "**{name}** teve mais problemas com os contactos da base do que o habitual nos últimos {days} dias:\n\n- Oscilações de contacto: +{chatters} ({chatters_total} em toda a sua vida)\n- Desacoplamentos involuntários: +{knockoffs} ({knockoffs_total} em toda a sua vida)\n- Carregamentos interrompidos: +{aborts} ({aborts_total} em toda a sua vida)\n- Erros SMBus (comunicação com a bateria): {smberr}\n\nO robô conta estes valores durante toda a sua vida; só o aumento gera este problema.\n\n**Ações recomendadas:**\n1. Limpa os contactos de carga do robô e da base com um pano ligeiramente húmido, deixa secar e marca os contactos como limpos: a contagem recomeça a partir daí.\n2. Certifica-te de que a base está numa superfície plana e estável.\n3. Se os desacoplamentos continuarem a aumentar, verifica se há obstáculos perto da base."
     },
     "mqtt_watchdog": {
       "title": "{name}: Ligação MQTT do robot perdida durante a missão",
