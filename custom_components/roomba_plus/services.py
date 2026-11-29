@@ -764,9 +764,9 @@ async def _async_clean_rooms_via_backend(
     # harder to explain than it is useful.
 
     caller_mode_name: str | None = call.data.get(ATTR_CLEANING_MODE)
+    _mode_table = _modes_for_backend(backend)
     caller_mode: int | None = (
-        _modes_for_backend(backend).get(caller_mode_name)
-        if caller_mode_name else None
+        _mode_table.get(caller_mode_name) if caller_mode_name else None
     )
     def _two_pass_for(index: int) -> bool | None:
         """Per-room value, else the caller-level one, else None.
@@ -804,7 +804,18 @@ async def _async_clean_rooms_via_backend(
     # came from the two services being extended at different times and
     # nobody comparing them afterwards -- the same shape as the
     # `cleaning_mode` gap, and as `two_pass` before that.
-    _extras = per_room_extras or {}
+    _extras = dict(per_room_extras or {})
+    # A PER-ROOM MODE IS A NAME TOO, and goes through the same table as
+    # the call-level one. It went out as the name itself, so the robot
+    # got `"operatingMode": "mop"` and stayed on the dock while the same
+    # rooms with a call-level mode started (@kjdagg-1984, Plus 406
+    # Combo). An unknown name leaves the robot's own setting, as at the
+    # call level.
+    if ATTR_CLEANING_MODE in _extras:
+        _extras[ATTR_CLEANING_MODE] = [
+            _mode_table.get(name) if name else None
+            for name in _extras[ATTR_CLEANING_MODE]
+        ]
 
     def _per_room_or_global(key: str, fallback: Any) -> list[Any] | None:
         """Per-room values where given, else the caller-level one.

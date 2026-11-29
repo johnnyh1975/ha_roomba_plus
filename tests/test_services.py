@@ -3366,6 +3366,67 @@ class TestPerRoomOptionsCoverAllFour:
         assert "_per_room_or_global" in source
         assert "values[i] if i < len(values) and values[i] is not None" in source
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("connection", "expected"),
+        [("cloud_only", [4, 32]), ("local_push", [4, 6])],
+    )
+    async def test_a_per_room_mode_reaches_the_robot_as_its_number(
+        self, connection: str, expected: list[int],
+    ) -> None:
+        """`room_passes` sent each room's mode as the name itself, so a
+        Plus 406 Combo got `"operatingMode": "mop"` and stayed docked,
+        while the same rooms with a call-level mode started
+        (@kjdagg-1984)."""
+        from unittest.mock import AsyncMock
+
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.models import ConnectionType
+
+        backend = MagicMock()
+        backend._data.connection_type = ConnectionType(connection)
+        backend.available_rooms = AsyncMock(
+            return_value={"Schlafzimmer": "11", "Badezimmer": "13"},
+        )
+        backend.clean_rooms = AsyncMock()
+        call = MagicMock()
+        call.hass = MagicMock()
+        call.data = {}
+
+        with patch.object(services, "watch_for_swallowed_command"), \
+             patch.object(services, "_mission_snapshot", return_value=None):
+            await services._async_clean_rooms_via_backend(
+                backend, "vacuum.roomba", ["Schlafzimmer", "Badezimmer"],
+                True, [None, None], call,
+                per_room_extras={"cleaning_mode": ["mop", "vacuum_and_mop"]},
+            )
+
+        assert backend.clean_rooms.await_args.kwargs["operating_mode"] == expected
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_per_room_mode_leaves_the_robot_alone(self) -> None:
+        from unittest.mock import AsyncMock
+
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.models import ConnectionType
+
+        backend = MagicMock()
+        backend._data.connection_type = ConnectionType.CLOUD_ONLY
+        backend.available_rooms = AsyncMock(return_value={"Schlafzimmer": "11"})
+        backend.clean_rooms = AsyncMock()
+        call = MagicMock()
+        call.hass = MagicMock()
+        call.data = {}
+
+        with patch.object(services, "watch_for_swallowed_command"), \
+             patch.object(services, "_mission_snapshot", return_value=None):
+            await services._async_clean_rooms_via_backend(
+                backend, "vacuum.roomba", ["Schlafzimmer"], True, [None], call,
+                per_room_extras={"cleaning_mode": ["mopp"]},
+            )
+
+        assert backend.clean_rooms.await_args.kwargs["operating_mode"] is None
+
     def test_no_value_anywhere_leaves_the_robot_alone(self) -> None:
         """Returning a list of Nones would overwrite the robot's own
         settings with nothing; returning None leaves them be."""
