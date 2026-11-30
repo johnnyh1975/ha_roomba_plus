@@ -197,6 +197,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    if False:",
         ("tests/test_image.py",),
     ),
+    Mutation(
+        "G1", "a restart forgets the ended mission and resets the path (@cburrel16)",
+        "image.py",
+        "        self._take_ended_mission(data)\n",
+        "",
+        ("tests/test_image.py",),
+    ),
 )
 
 

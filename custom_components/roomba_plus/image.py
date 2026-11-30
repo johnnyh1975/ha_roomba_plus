@@ -1799,6 +1799,17 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             <= MISSION_REPLAY_WINDOW_SECONDS
         )
 
+    def _take_ended_mission(self, data: dict[str, Any]) -> None:
+        """The ended mission a saved path carries, for the replay guard."""
+        try:
+            ended_tm = int(data.get("ended_mission_mssn_strt_tm") or 0)
+        except (TypeError, ValueError):
+            return
+        ended_at = dt_util.parse_datetime(str(data.get("ended_mission_at") or ""))
+        if ended_tm and ended_at is not None:
+            self._ended_mission_mssn_strt_tm = ended_tm
+            self._ended_mission_at = ended_at
+
     def _refresh_terminal_mission_images(self) -> None:
         state = getattr(self, "vacuum_state", {})
         mission_status = state.get("cleanMissionStatus") or {}
@@ -3208,6 +3219,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 # changes. Absent from older dumps, which stay as drawn.
                 "live_turn_rad": self._live_position_turn_rad,
                 "live_turn_auto_rad": self._live_turn_auto_rad,
+                # The mission the map closed (@cburrel16), so that the
+                # replay guard (_replays_ended_mission) holds over a
+                # restart. Absent from older dumps: the guard stays off.
+                "ended_mission_mssn_strt_tm": self._ended_mission_mssn_strt_tm,
+                "ended_mission_at": (
+                    self._ended_mission_at.isoformat()
+                    if self._ended_mission_at is not None
+                    else None
+                ),
             }
         )
         _LOGGER.debug(
@@ -3260,6 +3280,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             _LOGGER.debug("Map: requested path not restored, option is off")
             return
 
+        # THE REPLAY GUARD OVER A RESTART (@cburrel16): restored before the
+        # first live message, so a robot still repeating the ended mission's
+        # `run` does not reset the path restored here.
+        self._take_ended_mission(data)
         if self._renderer.restore_state(data):
             self._position_source = (
                 POSITION_SOURCE_REQUEST

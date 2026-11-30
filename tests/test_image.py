@@ -6206,3 +6206,98 @@ class TestTheLearningDoesNotNeedTheCleaningPathEntity:
         assert len(learning()) == 1
         await replay.unload()
         assert learning() == []
+
+
+class TestAReplayAfterARestartKeepsThePath:
+    """@cburrel16: the replay guard (4.5.2) lived in memory only. Home
+    Assistant back up while the robot still repeated the ended mission's
+    `run` took it for a new start and reset the path just restored."""
+
+    START = 1_790_000_000
+
+    def _entity(self):
+        entry, _scheduled = _entry()
+        entry.entry_id = "e"
+        renderer = MagicMock()
+        renderer.point_count = 0
+        renderer.restore_state.return_value = True
+        m = _map(MapCapability.EPHEMERAL, entry, renderer)
+        m.vacuum.master_state = {"state": {"reported": {}}}
+        m.async_write_ha_state = MagicMock()
+        m._handle_mission_end = MagicMock()
+        return m, renderer
+
+    def _phase(self, m, phase, cycle):
+        status = {"phase": phase, "cycle": cycle, "mssnStrtTm": self.START}
+        m.vacuum.master_state["state"]["reported"]["cleanMissionStatus"] = status
+        m.on_message({"state": {"reported": {"cleanMissionStatus": status}}})
+
+    def _store(self, monkeypatch, saved):
+        class _Store:
+            def __init__(self, *_a, **_k): pass
+            async def async_save(self, data): saved.update(data)
+            async def async_load(self): return dict(saved)
+
+        monkeypatch.setattr(img, "Store", _Store)
+
+    async def _saved_after_the_end(self, monkeypatch):
+        saved: dict = {}
+        self._store(monkeypatch, saved)
+        m, renderer = self._entity()
+        renderer.dump_state.return_value = {"version": 1, "points": []}
+        with patch("custom_components.roomba_plus.image._time_mod") as tmock:
+            tmock.monotonic.side_effect = [1.0, 1.0, 4.0, 4.0]
+            self._phase(m, "run", "clean")
+            self._phase(m, "charge", "none")
+            self._phase(m, "charge", "none")
+        m._handle_mission_end.assert_called_once_with("charge")
+        await m._async_save_map_state()
+        return saved
+
+    @pytest.mark.asyncio
+    async def test_the_replay_after_a_restart_keeps_the_restored_path(self, monkeypatch):
+        await self._saved_after_the_end(monkeypatch)
+        fresh, renderer = self._entity()
+        await fresh._async_restore_map_state()
+
+        self._phase(fresh, "run", "clean")
+
+        renderer.reset.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_after_the_window_the_same_start_time_starts_afresh(self, monkeypatch):
+        import datetime as _dt
+
+        from homeassistant.util import dt as dt_util
+
+        await self._saved_after_the_end(monkeypatch)
+        fresh, renderer = self._entity()
+        await fresh._async_restore_map_state()
+        later = dt_util.utcnow() + _dt.timedelta(seconds=600)
+        with patch("custom_components.roomba_plus.image.dt_util.utcnow", return_value=later):
+            self._phase(fresh, "run", "clean")
+
+        renderer.reset.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_dump_from_before_keeps_the_guard_off(self, monkeypatch):
+        saved = await self._saved_after_the_end(monkeypatch)
+        saved.pop("ended_mission_mssn_strt_tm", None)
+        saved.pop("ended_mission_at", None)
+        fresh, renderer = self._entity()
+        await fresh._async_restore_map_state()
+
+        self._phase(fresh, "run", "clean")
+
+        renderer.reset.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_damaged_entry_keeps_the_guard_off(self, monkeypatch):
+        saved = await self._saved_after_the_end(monkeypatch)
+        saved["ended_mission_mssn_strt_tm"] = "not a time"
+        fresh, renderer = self._entity()
+        await fresh._async_restore_map_state()
+
+        self._phase(fresh, "run", "clean")
+
+        renderer.reset.assert_called_once()
