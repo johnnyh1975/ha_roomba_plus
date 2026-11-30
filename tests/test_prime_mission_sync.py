@@ -1460,18 +1460,8 @@ class TestTheFirstSyncRunsWhenItCanSucceed:
         source = inspect.getsource(init_mod)
         assert "roomba_plus_prime_first_mission_sync" in source
 
-    def test_it_is_scheduled_after_runtime_data_is_assigned(self):
-        """The whole point. Ordering, asserted by position rather than by
-        hope."""
-        import inspect
-
-        import custom_components.roomba_plus as init_mod
-
-        source = inspect.getsource(init_mod)
-        assigned = source.rindex("config_entry.runtime_data = RoombaData(")
-        scheduled = source.index("roomba_plus_prime_first_mission_sync")
-
-        assert assigned < scheduled
+    # That it is scheduled after runtime_data is assigned -- the whole
+    # point -- is tested by running the setup: tests/test_prime_setup.py.
 
     def test_a_failing_sync_does_not_break_setup(self):
         """A robot with no history is a perfectly normal answer, and a

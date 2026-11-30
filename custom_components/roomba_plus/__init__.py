@@ -1835,21 +1835,62 @@ def _reload_on_prime_prefix_change(
 
 
 async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConfigEntry) -> bool:
-    """Entirely separate setup path for CLOUD_ONLY (V4/Prime) entries.
+    """Set up a CLOUD_ONLY (Prime) entry, in phases like the Classic setup.
 
-    v4.0.0a0 MVP scope: cloud login, MQTT connect, PrimeCoordinator
-    running, vacuum entity (start/pause/stop/dock/locate -- see
-    vacuum.py's CLOUD_ONLY branches). Forwards only PRIME_PLATFORMS
-    (currently just Platform.VACUUM) -- a connectivity/error sensor is
-    planned but not yet built (sensor.py has no CLOUD_ONLY awareness at
-    all), see ROOMBA_PLUS_VERSION_PLAN_v4_onwards.md's
-    Implementierungs-Checkliste.
+        1. _prime_phase_connect   -- the account's login, the robot, the
+                                     mission and status coordinators
+        2. _prime_phase_cloud     -- schedules, parts, household, serial
+        3. _prime_phase_data      -- blocking manager and the stores
+        4. _build_prime_runtime_data
+        5. _prime_phase_finalize  -- capabilities, restored state,
+                                     listeners, platforms, first sync
 
     THE LOGIN BELONGS TO THE ACCOUNT (4.3): cloud_account.async_acquire()
     hands out the one every entry on the same account shares, or the one
     the config flow has just made for this entry. See the comment at the
-    login below.
+    login in _prime_phase_connect.
     """
+    ctx = _PrimeSetupContext(hass=hass, config_entry=config_entry)
+    await _prime_phase_connect(ctx)
+    await _prime_phase_cloud(ctx)
+    await _prime_phase_data(ctx)
+    config_entry.runtime_data = _build_prime_runtime_data(ctx)
+    await _prime_phase_finalize(ctx)
+    return True
+
+
+@dataclasses.dataclass
+class _PrimeSetupContext:
+    """What the Prime setup phases hand on, as _SetupContext for Classic.
+
+    A field without a default is set by its phase before any later phase
+    reads it."""
+
+    hass: HomeAssistant
+    config_entry: RoombaConfigEntry
+    # ── Phase 1: connection ───────────────────────────────────────────────────
+    blid: str = ""
+    username: str = ""
+    prime_robot: Any = None
+    coordinator: PrimeCoordinator = dataclasses.field(init=False)
+    status_coordinator: PrimeStatusCoordinator = dataclasses.field(init=False)
+    # ── Phase 2: cloud ────────────────────────────────────────────────────────
+    schedule_coordinator: PrimeScheduleCoordinator = dataclasses.field(init=False)
+    parts_coordinator: PrimePartsCoordinator = dataclasses.field(init=False)
+    household_id: str | None = None
+    serial_info: Any = None
+    # ── Phase 3: data ─────────────────────────────────────────────────────────
+    blocking_manager: BlockingManager | None = None
+    maintenance_store: MaintenanceStore = dataclasses.field(init=False)
+    favorites: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    profile_store: RobotProfileStore = dataclasses.field(init=False)
+    timer_store: MissionTimerStore = dataclasses.field(init=False)
+    mission_store: MissionStore = dataclasses.field(init=False)
+
+
+async def _prime_phase_connect(ctx: _PrimeSetupContext) -> None:
+    """Log in through the account and start the two push coordinators."""
+    hass, config_entry = ctx.hass, ctx.config_entry
     blid = config_entry.data[CONF_BLID]
     username = config_entry.data[CONF_IROBOT_USERNAME]
     password = config_entry.data[CONF_IROBOT_PASSWORD]
@@ -1945,6 +1986,15 @@ async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConf
     )
     await status_coordinator.async_start()
 
+    ctx.blid, ctx.username = blid, username
+    ctx.prime_robot = prime_robot
+    ctx.coordinator, ctx.status_coordinator = coordinator, status_coordinator
+
+
+async def _prime_phase_cloud(ctx: _PrimeSetupContext) -> None:
+    """Schedules, parts, household and serial: each best-effort."""
+    hass, config_entry = ctx.hass, ctx.config_entry
+    blid, prime_robot = ctx.blid, ctx.prime_robot
     # Consumable parts. Best-effort on purpose: this is enrichment, and
     # a robot whose parts endpoint is unreachable should still finish
     # setting up with everything else working. Same reasoning as the
@@ -2005,6 +2055,13 @@ async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConf
 
     _async_note_unknown_sku(getattr(serial_info, "sku", None), blid)
 
+    ctx.schedule_coordinator, ctx.parts_coordinator = schedule_coordinator, parts_coordinator
+    ctx.household_id, ctx.serial_info = household_id, serial_info
+
+
+async def _prime_phase_data(ctx: _PrimeSetupContext) -> None:
+    """The blocking manager and the stores Prime has."""
+    hass, config_entry = ctx.hass, ctx.config_entry
     # NEW (this session): BlockingManager was never instantiated for
     # Prime entries at all -- roomba_plus.smart_start's blocking-sensor
     # gate simply didn't exist for Prime, on top of the separate crash
@@ -2153,7 +2210,27 @@ async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConf
             exc_info=True,
         )
 
-    config_entry.runtime_data = RoombaData(
+    ctx.blocking_manager = blocking_manager
+    ctx.maintenance_store = prime_maintenance_store
+    ctx.favorites = prime_favorites
+    ctx.profile_store = prime_profile_store
+    ctx.timer_store = prime_timer_store
+    ctx.mission_store = prime_mission_store
+
+
+def _build_prime_runtime_data(ctx: _PrimeSetupContext) -> RoombaData:
+    """The entry's runtime data from what the phases found."""
+    hass = ctx.hass
+    blid, prime_robot = ctx.blid, ctx.prime_robot
+    coordinator, status_coordinator = ctx.coordinator, ctx.status_coordinator
+    parts_coordinator = ctx.parts_coordinator
+    schedule_coordinator = ctx.schedule_coordinator
+    household_id, serial_info = ctx.household_id, ctx.serial_info
+    blocking_manager = ctx.blocking_manager
+    prime_mission_store, prime_maintenance_store = ctx.mission_store, ctx.maintenance_store
+    prime_timer_store, prime_profile_store = ctx.timer_store, ctx.profile_store
+    prime_favorites = ctx.favorites
+    return RoombaData(
         blid=blid,
         roomba=None,
         setup_ts=time.time(),
@@ -2174,6 +2251,14 @@ async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConf
         hass_ref=hass,
     )
 
+
+async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
+    """Capabilities, restored state, listeners, platforms, first sync."""
+    hass, config_entry = ctx.hass, ctx.config_entry
+    blid, username, prime_robot = ctx.blid, ctx.username, ctx.prime_robot
+    coordinator, status_coordinator = ctx.coordinator, ctx.status_coordinator
+    prime_mission_store, serial_info = ctx.mission_store, ctx.serial_info
+    prime_favorites = ctx.favorites
     # WHAT IT CAN DO (4.7-4), from the status shadow, kept current.
     capabilities.note_prime(config_entry.runtime_data)
     await capabilities.async_check_classification(hass, config_entry)
@@ -2389,7 +2474,6 @@ async def _async_setup_entry_prime(hass: HomeAssistant, config_entry: RoombaConf
         "Roomba+ (V4/Prime) connected to cloud for %s (blid=%s)", username, blid
     )
     _reload_on_prime_prefix_change(hass, config_entry, prime_robot)
-    return True
 
 
 @callback

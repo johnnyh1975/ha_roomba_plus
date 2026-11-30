@@ -186,12 +186,5 @@ class TestRoomNamesSurviveARestart:
 
         assert entry.runtime_data.prime_room_names == {}
 
-    def test_restored_before_the_platforms_set_up(self) -> None:
-        """After setup, every platform would start on numbers again."""
-        import inspect
-
-        from custom_components.roomba_plus import _async_setup_entry_prime
-
-        source = inspect.getsource(_async_setup_entry_prime)
-        restore = source.index("await async_restore_prime_room_names(hass, config_entry)")
-        assert restore < source.index("async_forward_entry_setups")
+    # That the setup restores them before the platforms is tested with the
+    # setup: tests/test_prime_setup.py.

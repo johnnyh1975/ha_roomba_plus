@@ -20,7 +20,7 @@ almost nothing about how they get their data is shared.
 |---|---|---|
 | Transport | local MQTT/TLS on your LAN | iRobot's cloud (AWS IoT over WebSocket) |
 | Library | `roombapy` | `roombapy-prime` |
-| Setup path | `_phase_*()` in `__init__.py` | `_async_setup_entry_prime()` |
+| Setup path | `_phase_*()` in `__init__.py` | `_prime_phase_*()` in `__init__.py`, run by `_async_setup_entry_prime()` |
 | Which one | `RoombaData.connection_type` — the single source of truth |
 
 `connection_type` is the only correct way to ask. There is no boolean flag, no `if prime_robot is

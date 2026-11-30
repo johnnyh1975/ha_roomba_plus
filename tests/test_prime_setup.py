@@ -606,14 +606,60 @@ class TestNothingWasFetchingTheTimeEstimates:
     `_readable_part_name`, which was written and never called.
     """
 
-    def test_setup_calls_it(self):
-        import inspect
+    @pytest.mark.asyncio
+    async def test_setup_calls_it(self):
+        import custom_components.roomba_plus as pkg
 
-        from custom_components.roomba_plus import _async_setup_entry_prime
+        hass, config_entry = _make_hass_and_entry()
+        hass.data = {}
+        fetch = AsyncMock()
+        with patch.object(
+            _CURRENT["account"], "prime_robot",
+            new=AsyncMock(return_value=TestAsyncSetupEntryPrime._cloud_robot()),
+        ), patch.object(pkg, "_async_fetch_prime_time_estimates", fetch):
+            assert await _async_setup_entry_prime(hass, config_entry) is True
 
-        source = inspect.getsource(_async_setup_entry_prime)
+        fetch.assert_awaited_once_with(config_entry)
 
-        assert "await _async_fetch_prime_time_estimates(config_entry)" in source
+    @pytest.mark.asyncio
+    async def test_the_first_mission_sync_starts_with_runtime_data_in_place(self):
+        """It ran before runtime_data existed and failed every time; the
+        next try was six hours later (@utkjmitch)."""
+        hass, config_entry = _make_hass_and_entry()
+        hass.data = {}
+        seen: dict[str, bool] = {}
+
+        def _task(_hass, coro, name=None, **_kw):
+            seen[name] = isinstance(config_entry.runtime_data, RoombaData)
+            coro.close()
+
+        config_entry.async_create_task = _task
+        with patch.object(
+            _CURRENT["account"], "prime_robot",
+            new=AsyncMock(return_value=TestAsyncSetupEntryPrime._cloud_robot()),
+        ):
+            assert await _async_setup_entry_prime(hass, config_entry) is True
+
+        assert seen["roomba_plus_prime_first_mission_sync"] is True
+
+    @pytest.mark.asyncio
+    async def test_the_room_names_are_restored_before_the_platforms(self):
+        """After setup, every platform would start on numbers again (4.2.22)."""
+        import custom_components.roomba_plus as pkg
+
+        hass, config_entry = _make_hass_and_entry()
+        hass.data = {}
+        order: list[str] = []
+        hass.config_entries.async_forward_entry_setups = AsyncMock(
+            side_effect=lambda *_a: order.append("platforms"))
+        restore = AsyncMock(side_effect=lambda *_a: order.append("room names"))
+        with patch.object(
+            _CURRENT["account"], "prime_robot",
+            new=AsyncMock(return_value=TestAsyncSetupEntryPrime._cloud_robot()),
+        ), patch.object(pkg, "async_restore_prime_room_names", restore):
+            assert await _async_setup_entry_prime(hass, config_entry) is True
+
+        assert order == ["room names", "platforms"]
 
     def test_no_private_helper_is_defined_and_never_named_again(self):
         """The check that found it, kept as a guard.
