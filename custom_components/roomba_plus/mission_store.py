@@ -35,7 +35,7 @@ from .const import (
     ROOMS_TRACKED,
 )
 from .mission_rules import room_event_covered_share, room_event_was_cleaned
-from .room_times import learn_from_records, record_cleaning_mode, record_region_visits
+from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
 from .mission_rules import fin_events_in_order, recovered_after_stuck
 
@@ -1348,6 +1348,7 @@ class MissionStore:
         effective_map: dict[str, str],
         by_pmap: dict[str, dict[str, str]] | None,
         default_mode: str | None,
+        runs: list[dict[str, Any]] | None = None,
     ) -> tuple[int, int]:
         """Learn per-room times from the cloud's room events of every
         record not learned from yet (4.2.15, room_times). Names come from
@@ -1361,7 +1362,26 @@ class MissionStore:
                 return self._record_region_map(rec, by_pmap) or {}
             return effective_map
 
-        return learn_from_records(self._records, cache, learned_keys, names_for, default_mode)
+        return learn_from_records(
+            self._records, cache, learned_keys, names_for, default_mode, runs,
+        )
+
+    def seed_room_runs(
+        self,
+        cache: dict[str, float],
+        learned_keys: list[str],
+        effective_map: dict[str, str],
+        by_pmap: dict[str, dict[str, str]] | None,
+        default_mode: str | None,
+    ) -> list[dict[str, Any]]:
+        """The runs of already learned missions, from their records
+        (room_times.seed_runs), named as learn_room_times() names them."""
+        def names_for(rec: dict[str, Any]) -> dict[str, str]:
+            if self._record_pmap_id(rec) is not None:
+                return self._record_region_map(rec, by_pmap) or {}
+            return effective_map
+
+        return seed_runs(self._records, cache, learned_keys, names_for, default_mode)
 
     def _record_room_names(
         self,

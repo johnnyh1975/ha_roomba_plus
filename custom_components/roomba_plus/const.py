@@ -1014,6 +1014,7 @@ SERVICE_CLEAN_OVERDUE_ROOMS: Final = "clean_overdue_rooms"  # v3.3.0 ROOM-SCHED
 SERVICE_AUTO_CLEAN_DIRTY_ROOMS: Final = "auto_clean_dirty_rooms"  # v3.3.0 SMART-ORDER
 SERVICE_EXPLAIN_MISSION: Final = "explain_mission"  # v3.2.0 ANOMALY-EXPLAIN
 SERVICE_RETRY_MISSED_ROOMS: Final = "retry_missed_rooms"  # 4.6.0, A5
+SERVICE_EXCLUDE_MISSION_FROM_LEARNING: Final = "exclude_mission_from_learning"
 #: 4.6.0, B6 and B8 -- response actions (mission_queries.py).
 SERVICE_GET_ROOMS: Final = "get_rooms"
 SERVICE_GET_MISSIONS: Final = "get_missions"

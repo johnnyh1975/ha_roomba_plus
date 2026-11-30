@@ -2477,6 +2477,24 @@
       "name": "Advance room progress",
       "description": "Move the mission's room progress on by one room when it sticks on a room the robot has finished. Only during a mission, between rooms."
     },
+    "exclude_mission_from_learning": {
+      "name": "Exclude mission from learning",
+      "description": "Takes one mission's room times out of what the robot has learned, for example a run where a door was closed, or puts them back. The mission stays in the history. Returns each room with its learned time before and after.",
+      "fields": {
+        "entity_id": {
+          "name": "Robot",
+          "description": "The robot's vacuum entity."
+        },
+        "mission_id": {
+          "name": "Mission ID",
+          "description": "The mission, its id from the mission history."
+        },
+        "excluded": {
+          "name": "Exclude",
+          "description": "On: take the mission out of the learning. Off: put it back."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Explain mission",
       "description": "Returns why a mission was flagged unusual: an obstacle, too much recharging, a lot of dirt or incomplete coverage, with whether the robot was lifted and its error. The latest mission unless a mission ID is given.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "There is no mission history for {entity_id} yet."
+    },
+    "mission_not_in_learning": {
+      "message": "No room times learned from mission {mission_id} are kept, so there is nothing to exclude or put back."
     },
     "mission_not_found": {
       "message": "Mission {mission_id} was not found for {entity_id}."

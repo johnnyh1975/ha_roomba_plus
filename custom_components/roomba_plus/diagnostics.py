@@ -1248,6 +1248,22 @@ def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
             if isinstance(tracker := getattr(data, "position_room", None), PositionRoomTracker)
             else None
         ),
+        "learned_runs": _learned_runs(getattr(data, "robot_profile_store", None)),
+    }
+
+
+def _learned_runs(profile: Any) -> dict[str, Any] | None:
+    """The run log behind the learned room times (B10): how many runs,
+    how many taken out, from how many missions, and whether the runs of
+    earlier missions were worked out. Counts only."""
+    runs = getattr(profile, "room_runs", None)
+    if not isinstance(runs, list):
+        return None
+    return {
+        "runs": len(runs),
+        "excluded": sum(1 for r in runs if isinstance(r, dict) and r.get("excluded")),
+        "missions": len({r.get("mission") for r in runs if isinstance(r, dict)}),
+        "seeded": getattr(profile, "room_runs_seeded", None),
     }
 
 

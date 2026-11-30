@@ -2477,6 +2477,24 @@
       "name": "Avancer la progression des pièces",
       "description": "Fait avancer d'une pièce la progression de la mission quand elle reste sur une pièce que le robot a terminée. Seulement pendant une mission, entre deux pièces."
     },
+    "exclude_mission_from_learning": {
+      "name": "Exclure une mission de l'apprentissage",
+      "description": "Retire les durées par pièce d'une mission de ce que le robot a appris, par exemple un passage avec une porte fermée, ou les réintègre. La mission reste dans l'historique. Renvoie chaque pièce avec sa durée apprise avant et après.",
+      "fields": {
+        "entity_id": {
+          "name": "Robot",
+          "description": "L'entité aspirateur du robot."
+        },
+        "mission_id": {
+          "name": "ID de mission",
+          "description": "La mission, son identifiant dans l'historique des missions."
+        },
+        "excluded": {
+          "name": "Exclure",
+          "description": "Activé : retire la mission de l'apprentissage. Désactivé : la réintègre."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Expliquer la mission",
       "description": "Indique pourquoi une mission a été signalée inhabituelle : un obstacle, trop de recharges, beaucoup de saleté ou une couverture incomplète, avec le fait que le robot a été soulevé et son erreur. La dernière mission sauf si un ID de mission est donné.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Il n'y a pas encore d'historique de missions pour {entity_id}."
+    },
+    "mission_not_in_learning": {
+      "message": "Aucune durée par pièce apprise de la mission {mission_id} n'est conservée ; il n'y a rien à exclure ni à réintégrer."
     },
     "mission_not_found": {
       "message": "La mission {mission_id} est introuvable pour {entity_id}."

@@ -22,6 +22,7 @@ Which robots each action works on, and examples: [Scripts and Assist](../guides/
 | [`roomba_plus.debug_capture_start`](#roomba_plusdebug_capture_start) | Keeps the debug log of Roomba+ in memory, with addresses, network names, robot ids, positions and secrets removed. |  |
 | [`roomba_plus.debug_capture_stop`](#roomba_plusdebug_capture_stop) | Stops the debug capture and puts the log levels back; returns the lines kept so far when asked for a response. | Optional |
 | [`roomba_plus.delete_schedule`](#roomba_plusdelete_schedule) | Removes a Prime schedule. | Optional |
+| [`roomba_plus.exclude_mission_from_learning`](#roomba_plusexclude_mission_from_learning) | Takes one mission's room times out of what the robot has learned, for example a run where a door was closed, or puts them back. | Optional |
 | [`roomba_plus.explain_mission`](#roomba_plusexplain_mission) | Returns why a mission was flagged unusual: an obstacle, too much recharging, a lot of dirt or incomplete coverage, with whether the robot was lifted and its error. | Always |
 | [`roomba_plus.get_mission`](#roomba_plusget_mission) | Returns one stored mission in full, with the battery it used and, per room, whether its time went into the learned estimates and why not. | Always |
 | [`roomba_plus.get_missions`](#roomba_plusget_missions) | Returns the newest stored missions, newest first: when, how they ended, who started them, which rooms were asked for, cleaned, skipped or not reached, and the battery they used. | Always |
@@ -182,6 +183,18 @@ Target: a Roomba+ vacuum.
 | Field | Required | What it is | Example |
 |---|---|---|---|
 | `entity_id` | Yes | **Schedule.** The switch of the schedule to delete. |  |
+
+## `roomba_plus.exclude_mission_from_learning`
+
+**Exclude mission from learning.** Takes one mission's room times out of what the robot has learned, for example a run where a door was closed, or puts them back. The mission stays in the history. Returns each room with its learned time before and after.
+
+Returns data when you ask for it with `response_variable`.
+
+| Field | Required | What it is | Example |
+|---|---|---|---|
+| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
+| `mission_id` | Yes | **Mission ID.** The mission, its id from the mission history. |  |
+| `excluded` |  | **Exclude.** On: take the mission out of the learning. Off: put it back. |  |
 
 ## `roomba_plus.explain_mission`
 

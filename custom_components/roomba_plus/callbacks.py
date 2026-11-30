@@ -49,9 +49,10 @@ from .mission_started import fire_mission_started
 from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .room_times import (
+    add_run,
     cleaning_mode,
     current_cleaning_mode,
-    learn_via,
+    learn_into,
     remember as remember_room_time,
     robot_default_mode,
 )
@@ -301,6 +302,7 @@ def _rooms_are_guesses(entry: Any, *, saw_travelling: bool) -> bool:
 def _remember_measured_room_time(
     entry: Any, room: str | None, seconds: float | None,
     mode: int | str | None = None,
+    mission_start_ts: int = 0,
 ) -> None:
     """Keep what a room actually took, so the next mission has a figure.
 
@@ -357,10 +359,14 @@ def _remember_measured_room_time(
         # `operatingMode`: its bit 0 is travel, so one room could land
         # under two numbers. room_times holds the key, the mean and the
         # reading side, shared with what the cloud's room events teach.
-        remember_room_time(
-            cache, room, float(seconds),
-            mode if isinstance(mode, str) else cleaning_mode(mode),
-        )
+        _mode = mode if isinstance(mode, str) else cleaning_mode(mode)
+        remember_room_time(cache, room, float(seconds), _mode)
+        # THE RUN WITH ITS MISSION (B10), so it can be taken out again:
+        # keyed like the record this mission will get ("m_<start>",
+        # room_times.mission_keys).
+        runs = getattr(profile, "room_runs", None)
+        if isinstance(runs, list) and mission_start_ts:
+            add_run(runs, f"id:m_{int(mission_start_ts)}", room, float(seconds), _mode)
         # B9 (4.6.0): what was learned, for the mission record.
         timer = getattr(entry.runtime_data, "mission_timer_store", None)
         learned = getattr(timer, "learned_rooms", None)
@@ -2196,7 +2202,9 @@ def _apply_position_room(
     if left is None or previous is None:
         return
     if getattr(entry.runtime_data, "cloud_coordinator", None) is None:
-        _remember_measured_room_time(entry, left, seconds, mode=None)
+        _remember_measured_room_time(
+            entry, left, seconds, mode=None, mission_start_ts=ms.mission_start_ts,
+        )
     hass.bus.async_fire(
         EVENT_ROOM_COMPLETED,
         {
@@ -2317,6 +2325,7 @@ def _advance_room_on_drive_end(
                         or current_cleaning_mode(_reported)
                         or robot_default_mode(_reported)
                     ),
+                    mission_start_ts=ms.mission_start_ts,
                 )
             if _advanced:
                 # The new room has not been cleaned yet.
@@ -4100,8 +4109,8 @@ def learn_room_times_from_store(
         state = runtime.roomba_reported_state()
     except Exception:  # noqa: BLE001 -- a missing state only loses the default mode
         state = {}
-    learned, marked = learn_via(
-        store, cache, learned_keys, names, by_pmap,
+    learned, marked = learn_into(
+        store, profile, names, by_pmap,
         robot_default_mode(state if isinstance(state, dict) else {}),
     )
     if learned:

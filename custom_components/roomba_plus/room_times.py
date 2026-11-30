@@ -558,13 +558,15 @@ def learn_from_records(
     learned_keys: list[str],
     names_for: Any,
     default_mode: str | None,
+    runs: list[dict[str, Any]] | None = None,
 ) -> tuple[int, int]:
     """Learn room times from every record with a cloud timeline whose
     mission is not in `learned_keys` yet, and add its key. A record whose
     rooms have no names yet is left for the next refresh.
 
     `learned_keys` belongs to the same store as `cache`, so saving that
-    store keeps figures and keys together. Returns (room figures learned,
+    store keeps figures and keys together, and `runs` (the same store's
+    run log) gets each figure with its mission. Returns (room figures learned,
     missions added to `learned_keys`) -- a non-zero second value means
     the store needs saving.
     """
@@ -584,6 +586,8 @@ def learn_from_records(
         mode = record_cleaning_mode(rec, default_mode)
         for rid, value in seconds.items():
             remember(cache, names[rid], value, mode)
+            if runs is not None:
+                add_run(runs, key, names[rid], value, mode)
             learned += 1
         learned_keys.append(key)
         known.add(key)
@@ -593,12 +597,12 @@ def learn_from_records(
     return learned, added
 
 
-def learn_via(store: Any, *args: Any) -> tuple[int, int]:
-    """`store.learn_room_times(*args)`, answering (0, 0) for anything
-    that is not a real result -- a store that failed to load must not
-    stop a cloud refresh or a setup."""
+def learn_via(store: Any, *args: Any, **kwargs: Any) -> tuple[int, int]:
+    """`store.learn_room_times(*args, **kwargs)`, answering (0, 0) for
+    anything that is not a real result -- a store that failed to load
+    must not stop a cloud refresh or a setup."""
     try:
-        result = store.learn_room_times(*args)
+        result = store.learn_room_times(*args, **kwargs)
     except Exception:  # noqa: BLE001 -- learning is a bonus; the refresh is not
         return 0, 0
     if (
@@ -607,3 +611,206 @@ def learn_via(store: Any, *args: Any) -> tuple[int, int]:
     ):
         return result[0], result[1]
     return 0, 0
+
+
+# ── One run at a time (B10) ──────────────────────────────────────────────────
+#
+# THE MEAN CANNOT GIVE A RUN BACK. A mission that taught a room nonsense
+# (a closed door, a robot held up without an error) stayed in its mean
+# until the whole cache was reset. Each run is now kept beside the mean,
+# with the mission it came from, so one mission can be taken out and put
+# back. The mean itself stays where every reader looks for it and is kept
+# up to date as before; a run log that is lost or cut short only means
+# fewer runs can be taken out.
+
+
+def mission_keys(rec: dict[str, Any]) -> set[str]:
+    """Every key a run of this mission can carry: the cloud's mission id,
+    its counter, our record id (_mission_key takes the first of them;
+    room tracking takes the record id)."""
+    return {
+        f"{field}:{rec[field]}"
+        for field in ("missionId", "nMssn", "id")
+        if rec.get(field) not in (None, "")
+    }
+
+
+def add_run(
+    runs: list[dict[str, Any]], mission: str, room: str, seconds: float,
+    mode: str | None,
+) -> None:
+    """Log one run already folded into the mean, newest last, for the
+    last MAX_LEARNED_KEYS missions."""
+    runs.append({
+        "mission": mission, "room": room, "mode": mode,
+        "seconds": float(seconds), "excluded": False,
+    })
+    missions = list(dict.fromkeys(r.get("mission") for r in runs))
+    if len(missions) > MAX_LEARNED_KEYS:
+        dropped = set(missions[: len(missions) - MAX_LEARNED_KEYS])
+        runs[:] = [r for r in runs if r.get("mission") not in dropped]
+
+
+def forget(cache: dict[str, float], room: str, seconds: float, mode: str | None) -> bool:
+    """Take one measurement back out of the mean for this room and mode;
+    remember()'s inverse. False, and nothing changed, where the mean
+    would not add up afterwards: no run left to take, or a rest at or
+    below zero."""
+    key = measured_key(room, mode)
+    mean = cache.get(key)
+    if not isinstance(mean, (int, float)) or mean <= 0:
+        return False
+    count = cache.get(f"{key}|count")
+    n = int(count) if isinstance(count, (int, float)) and count >= 1 else 1
+    if n == 1:
+        for suffix in ("", *STAT_SUFFIXES):
+            cache.pop(f"{key}{suffix}", None)
+        return True
+    rest = (float(mean) * n - float(seconds)) / (n - 1)
+    if rest <= 0:
+        return False
+    cache[key] = rest
+    cache[f"{key}|count"] = float(n - 1)
+    sq_n = float(cache.get(f"{key}|sq_n", 0.0) or 0.0) - 1.0
+    sq_sum = float(cache.get(f"{key}|sq_sum", 0.0) or 0.0) - float(seconds)
+    sq_sumsq = float(cache.get(f"{key}|sq_sumsq", 0.0) or 0.0) - float(seconds) ** 2
+    if sq_n >= 1 and sq_sum > 0 and sq_sumsq > 0:
+        cache[f"{key}|sq_n"], cache[f"{key}|sq_sum"], cache[f"{key}|sq_sumsq"] = (
+            sq_n, sq_sum, sq_sumsq,
+        )
+    else:
+        # The spread held runs from before it was kept (4.6.0) or ones
+        # this one does not match: it starts again from the next run.
+        for suffix in ("|sq_n", "|sq_sum", "|sq_sumsq"):
+            cache.pop(f"{key}{suffix}", None)
+    return True
+
+
+def set_excluded(
+    cache: dict[str, float], runs: list[dict[str, Any]], keys: set[str],
+    excluded: bool,
+) -> list[dict[str, Any]] | None:
+    """Take the runs of the mission named by `keys` out of the means, or
+    put them back. Returns one line per room and mode it touched:
+    `{"room", "mode", "before", "after", "changed"}`, seconds rounded;
+    `changed` is False for a room whose mean would not add up without
+    the run (forget()). None when no run of the mission is logged."""
+    mine = [r for r in runs if r.get("mission") in keys]
+    if not mine:
+        return None
+    lines: dict[tuple[str, str | None], dict[str, Any]] = {}
+    for run in mine:
+        room, mode = str(run.get("room")), run.get("mode")
+        line = lines.setdefault((room, mode), {
+            "room": room, "mode": mode,
+            "before": _rounded(measured_room_seconds_exact(cache, room, mode)),
+            "changed": False,
+        })
+        if bool(run.get("excluded")) == excluded:
+            continue
+        seconds = float(run.get("seconds") or 0.0)
+        if excluded:
+            if not forget(cache, room, seconds, mode):
+                continue
+        else:
+            remember(cache, room, seconds, mode)
+        run["excluded"] = excluded
+        line["changed"] = True
+    for (room, mode), line in lines.items():
+        line["after"] = _rounded(measured_room_seconds_exact(cache, room, mode))
+    return list(lines.values())
+
+
+def measured_room_seconds_exact(
+    cache: dict[str, float], room: str, mode: str | None,
+) -> float | None:
+    """The mean of exactly this room and mode, without the fallbacks of
+    measured_room_seconds()."""
+    value = cache.get(measured_key(room, mode))
+    return float(value) if isinstance(value, (int, float)) and value > 0 else None
+
+
+def _rounded(value: float | None) -> float | None:
+    return round(value, 1) if value is not None else None
+
+
+def seed_runs(
+    records: list[dict[str, Any]],
+    cache: dict[str, float],
+    learned_keys: list[str],
+    names_for: Any,
+    default_mode: str | None,
+) -> list[dict[str, Any]]:
+    """The runs of missions learned before runs were logged, worked out
+    again from their records. Once, when the run log starts.
+
+    A recomputed run is only as exact as the record is unchanged since
+    it was learned (room names, the rule). So a room and mode whose
+    count is smaller than the runs found for it keeps none of them: its
+    mean stays as it is, and no run of it can be taken out. Missions
+    without a record any more stay in the means the same way.
+    """
+    learned = set(learned_keys)
+    found: list[dict[str, Any]] = []
+    for rec in records:
+        if not isinstance(rec, dict) or not isinstance(rec.get("timeline"), dict):
+            continue
+        key = _mission_key(rec)
+        if key is None or key not in learned or _teaches_nothing(rec):
+            continue
+        names = names_for(rec) or {}
+        seconds = timeline_room_seconds(rec)
+        if any(rid not in names for rid in seconds):
+            continue
+        mode = record_cleaning_mode(rec, default_mode)
+        for rid, value in seconds.items():
+            found.append({
+                "mission": key, "room": names[rid], "mode": mode,
+                "seconds": float(value), "excluded": False,
+            })
+    per_key: dict[str, int] = {}
+    for run in found:
+        k = measured_key(run["room"], run["mode"])
+        per_key[k] = per_key.get(k, 0) + 1
+    fitting = set()
+    for k, n_runs in per_key.items():
+        count = cache.get(f"{k}|count")
+        n = int(count) if isinstance(count, (int, float)) and count >= 1 else (
+            1 if k in cache else 0
+        )
+        if n >= n_runs:
+            fitting.add(k)
+    return [r for r in found if measured_key(r["room"], r["mode"]) in fitting]
+
+
+def learn_into(
+    store: Any, profile: Any,
+    names: dict[str, str], by_pmap: dict[str, dict[str, str]] | None,
+    default_mode: str | None,
+) -> tuple[int, int]:
+    """Learn room times from the mission store into the robot profile,
+    with each run logged; the first time names are known, log the runs
+    of missions learned before (seed_runs). Returns (figures learned,
+    missions added or runs seeded) -- either non-zero means the profile
+    store needs saving. (0, 0) for a profile without the fields."""
+    cache = getattr(profile, "room_estimate_cache", None)
+    learned_keys = getattr(profile, "room_times_learned", None)
+    runs = getattr(profile, "room_runs", None)
+    if not isinstance(cache, dict) or not isinstance(learned_keys, list):
+        return 0, 0
+    if not isinstance(runs, list):
+        return learn_via(store, cache, learned_keys, names, by_pmap, default_mode)
+    seeded = 0
+    if getattr(profile, "room_runs_seeded", True) is False and (names or by_pmap):
+        try:
+            found = store.seed_room_runs(cache, learned_keys, names, by_pmap, default_mode)
+        except Exception:  # noqa: BLE001 -- runs only make missions removable
+            found = None
+        if isinstance(found, list):
+            runs[:0] = found
+            profile.room_runs_seeded = True
+            seeded = 1
+    learned, added = learn_via(
+        store, cache, learned_keys, names, by_pmap, default_mode, runs=runs,
+    )
+    return learned, added + seeded

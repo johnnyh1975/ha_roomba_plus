@@ -63,7 +63,7 @@ from .callbacks import (
 )
 from .room_cleaning import region_names_across_maps
 from .prime_room_map import async_restore_prime_room_names
-from .room_times import learn_via, robot_default_mode
+from .room_times import learn_into, robot_default_mode
 from .const import (
     CARE_ENTITY_KEYS,
     CONF_CARE_REMINDERS,
@@ -1042,10 +1042,9 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
     # ROOM TIMES FROM THE CLOUD'S ROOM EVENTS (4.2.15), for the history
     # already stored -- the next cloud refresh may be a mission away.
     if cloud_coordinator is not None and ctx.mission_store is not None:
-        _learned, _added = learn_via(
+        _learned, _added = learn_into(
             ctx.mission_store,
-            robot_profile_store.room_estimate_cache,
-            robot_profile_store.room_times_learned,
+            robot_profile_store,
             region_names_across_maps(cloud_coordinator),
             cloud_coordinator.regions_by_pmap,
             robot_default_mode(ctx.state if isinstance(ctx.state, dict) else {}),

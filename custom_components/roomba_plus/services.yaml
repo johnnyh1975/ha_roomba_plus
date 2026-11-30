@@ -95,6 +95,24 @@ advance_room:
       integration: roomba_plus
       domain: vacuum
 
+exclude_mission_from_learning:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: vacuum
+          integration: roomba_plus
+    mission_id:
+      required: true
+      selector:
+        text:
+    excluded:
+      required: false
+      default: true
+      selector:
+        boolean:
+
 explain_mission:
   fields:
     entity_id:

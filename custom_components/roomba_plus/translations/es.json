@@ -2477,6 +2477,24 @@
       "name": "Avanzar el progreso de habitaciones",
       "description": "Avanza una habitación el progreso de la misión cuando se queda en una habitación que el robot ya terminó. Solo durante una misión, entre habitaciones."
     },
+    "exclude_mission_from_learning": {
+      "name": "Excluir misión del aprendizaje",
+      "description": "Quita los tiempos por habitación de una misión de lo que el robot ha aprendido, por ejemplo una pasada con una puerta cerrada, o los vuelve a incluir. La misión sigue en el historial. Devuelve cada habitación con su tiempo aprendido antes y después.",
+      "fields": {
+        "entity_id": {
+          "name": "Robot",
+          "description": "La entidad aspiradora del robot."
+        },
+        "mission_id": {
+          "name": "ID de misión",
+          "description": "La misión, su ID del historial de misiones."
+        },
+        "excluded": {
+          "name": "Excluir",
+          "description": "Activado: quita la misión del aprendizaje. Desactivado: la vuelve a incluir."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Explicar la misión",
       "description": "Devuelve por qué una misión se marcó como inusual: un obstáculo, demasiadas recargas, mucha suciedad o cobertura incompleta, con si el robot fue levantado y su error. La última misión salvo que se indique un ID.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Aún no hay historial de misiones para {entity_id}."
+    },
+    "mission_not_in_learning": {
+      "message": "No se guardan tiempos por habitación aprendidos de la misión {mission_id}; no hay nada que excluir ni volver a incluir."
     },
     "mission_not_found": {
       "message": "No se encontró la misión {mission_id} para {entity_id}."

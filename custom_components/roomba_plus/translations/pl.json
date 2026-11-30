@@ -2477,6 +2477,24 @@
       "name": "Przesuń postęp pomieszczeń",
       "description": "Przesuwa postęp misji o jedno pomieszczenie, gdy utknął na pomieszczeniu, które robot skończył. Tylko podczas misji, między pomieszczeniami."
     },
+    "exclude_mission_from_learning": {
+      "name": "Wyklucz misję z uczenia",
+      "description": "Usuwa czasy pomieszczeń jednej misji z tego, czego nauczył się robot, na przykład przejazdu przy zamkniętych drzwiach, albo je przywraca. Misja pozostaje w historii. Zwraca każde pomieszczenie z wyuczonym czasem przed i po.",
+      "fields": {
+        "entity_id": {
+          "name": "Robot",
+          "description": "Encja odkurzacza robota."
+        },
+        "mission_id": {
+          "name": "ID misji",
+          "description": "Misja, jej identyfikator z historii misji."
+        },
+        "excluded": {
+          "name": "Wyklucz",
+          "description": "Włączone: usuwa misję z uczenia. Wyłączone: przywraca ją."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Wyjaśnij misję",
       "description": "Zwraca, dlaczego misja została oznaczona jako nietypowa: przeszkoda, zbyt wiele ładowań, dużo brudu lub niepełne pokrycie, wraz z informacją, czy robot był podniesiony, i jego błędem. Ostatnia misja, jeśli nie podano ID.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Brak jeszcze historii misji dla {entity_id}."
+    },
+    "mission_not_in_learning": {
+      "message": "Nie zachowano wyuczonych czasów pomieszczeń z misji {mission_id}; nie ma czego wykluczyć ani przywrócić."
     },
     "mission_not_found": {
       "message": "Nie znaleziono misji {mission_id} dla {entity_id}."

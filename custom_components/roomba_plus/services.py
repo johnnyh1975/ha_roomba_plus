@@ -85,6 +85,7 @@ from .const import (
     SERVICE_AUTO_CLEAN_DIRTY_ROOMS,
     CONF_ROOM_SCHEDULE,
     SERVICE_CLEAN_SEQUENCE,
+    SERVICE_EXCLUDE_MISSION_FROM_LEARNING,
     SERVICE_EXPLAIN_MISSION,
     SERVICE_SET_QUIET_HOURS,
     SERVICE_SMART_START,
@@ -109,6 +110,7 @@ from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
 from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
 from .mission_result import named_rooms, rooms_to_retry
+from .room_times import mission_keys, set_excluded
 from .models import ConnectionType, RoombaConfigEntry, RoombaData
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
@@ -2035,6 +2037,50 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
     )
 
 
+async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[str, Any]:
+    """Handle roomba_plus.exclude_mission_from_learning (B10).
+
+    Takes one mission's room times out of what the robot has learned, or
+    with `excluded: false` puts them back (room_times.set_excluded). The
+    mission's record stays; only the learning changes. The answer names
+    each room it touched, with the learned time before and after.
+    """
+    entity_id: str = call.data["entity_id"]
+    mission_id: str = call.data["mission_id"]
+    excluded: bool = call.data.get("excluded", True)
+
+    ent_reg = er.async_get(call.hass)
+    entry_reg = ent_reg.async_get(entity_id)
+    if entry_reg is None:
+        raise ServiceValidationError(f"exclude_mission_from_learning: entity not found: {entity_id}", translation_domain=DOMAIN, translation_key="entity_not_found", translation_placeholders={"entity_id": str(entity_id)})
+    config_entry = call.hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
+    if config_entry is None:
+        raise ServiceValidationError(
+            f"exclude_mission_from_learning: config entry not found for {entity_id}", translation_domain=DOMAIN, translation_key="config_entry_not_found", translation_placeholders={"entity_id": str(entity_id)}
+        )
+    data: RoombaData = config_entry.runtime_data
+    profile = getattr(data, "robot_profile_store", None)
+    cache = getattr(profile, "room_estimate_cache", None)
+    runs = getattr(profile, "room_runs", None)
+    store = getattr(data, "mission_store", None)
+    record = store.find_by_id(mission_id) if store is not None else None
+    keys = mission_keys(record) if isinstance(record, dict) else set()
+    keys.add(f"id:{mission_id}")
+    rooms = (
+        set_excluded(cache, runs, keys, excluded)
+        if isinstance(cache, dict) and isinstance(runs, list) else None
+    )
+    if rooms is None:
+        raise ServiceValidationError(
+            f"exclude_mission_from_learning: no learned room times for mission {mission_id}",
+            translation_domain=DOMAIN, translation_key="mission_not_in_learning",
+            translation_placeholders={"mission_id": str(mission_id)},
+        )
+    if any(r["changed"] for r in rooms) and profile is not None:
+        await profile.async_save(call.hass, config_entry.entry_id)
+    return {"mission_id": mission_id, "excluded": excluded, "rooms": rooms}
+
+
 async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
     """Handle roomba_plus.explain_mission.
 
@@ -2720,6 +2766,20 @@ def async_register_services(hass: HomeAssistant) -> None:
             supports_response=SupportsResponse.ONLY,
         )
         _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_EXPLAIN_MISSION)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_EXCLUDE_MISSION_FROM_LEARNING):
+        register_guarded(hass,
+            DOMAIN,
+            SERVICE_EXCLUDE_MISSION_FROM_LEARNING,
+            async_handle_exclude_mission_from_learning,
+            schema=vol.Schema({
+                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("mission_id"): cv.string,
+                vol.Optional("excluded", default=True): cv.boolean,
+            }),
+            supports_response=SupportsResponse.OPTIONAL,
+        )
+        _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_EXCLUDE_MISSION_FROM_LEARNING)
 
     # ── 4.6.0 A1 — debug capture ──────────────────────────────────────────────
     if not hass.services.has_service(DOMAIN, SERVICE_DEBUG_CAPTURE_START):

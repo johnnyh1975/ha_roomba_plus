@@ -261,6 +261,14 @@ class RobotProfileStore:
     #: mark on the mission record, saved separately, could be lost and
     #: the mission counted twice.
     room_times_learned: list[str] = field(default_factory=list)
+    #: Each run behind the means of `room_estimate_cache`, with the
+    #: mission it came from, so one mission can be taken out of the
+    #: learning and put back (B10, room_times.set_excluded). Additive:
+    #: the means stay the figures every reader uses.
+    room_runs: list[dict[str, Any]] = field(default_factory=list)
+    #: Whether the runs of missions learned before the log existed have
+    #: been worked out from their records (room_times.seed_runs), once.
+    room_runs_seeded: bool = False
     mission_duration_std: float | None = None
     mission_area_mean: float | None = None
 
@@ -392,6 +400,8 @@ class RobotProfileStore:
             self.room_times_learned = [
                 str(k) for k in raw_learned if isinstance(k, (str, int))
             ] if isinstance(raw_learned, list) else []
+            self.room_runs = _valid_runs(data.get("room_runs"))
+            self.room_runs_seeded = data.get("room_runs_seeded") is True
             raw_ts = data.get("room_dirt_last_ts") or {}
             self.room_dirt_last_ts = {str(k): float(v) for k, v in raw_ts.items()}
             # v3.3.0 CROSS-CORR — additive fields, old dumps lack them
@@ -485,6 +495,8 @@ class RobotProfileStore:
             "baseline_by_weekday": {str(k): v for k, v in self.baseline_by_weekday.items()},
             "room_estimate_cache": self.room_estimate_cache,
             "room_times_learned": self.room_times_learned,
+            "room_runs": self.room_runs,
+            "room_runs_seeded": self.room_runs_seeded,
             "room_dirt_index": self.room_dirt_index,
             "room_dirt_velocity": self.room_dirt_velocity,
             "room_dirt_last_ts": self.room_dirt_last_ts,
@@ -1463,3 +1475,26 @@ class RobotProfileStore:
 
 
 
+
+
+def _valid_runs(raw: Any) -> list[dict[str, Any]]:
+    """The stored run log, each entry checked; anything odd is dropped
+    rather than trusted (a dropped run only cannot be taken out)."""
+    if not isinstance(raw, list):
+        return []
+    runs: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        mission, room, seconds = item.get("mission"), item.get("room"), item.get("seconds")
+        mode = item.get("mode")
+        if (
+            isinstance(mission, str) and isinstance(room, str)
+            and isinstance(seconds, (int, float)) and not isinstance(seconds, bool)
+            and seconds > 0 and (mode is None or isinstance(mode, str))
+        ):
+            runs.append({
+                "mission": mission, "room": room, "mode": mode,
+                "seconds": float(seconds), "excluded": item.get("excluded") is True,
+            })
+    return runs

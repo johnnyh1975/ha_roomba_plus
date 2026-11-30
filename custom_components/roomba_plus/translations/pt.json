@@ -2477,6 +2477,24 @@
       "name": "Avançar o progresso das divisões",
       "description": "Avança uma divisão no progresso da missão quando fica parado numa divisão que o robô já terminou. Só durante uma missão, entre divisões."
     },
+    "exclude_mission_from_learning": {
+      "name": "Excluir missão da aprendizagem",
+      "description": "Retira os tempos por divisão de uma missão do que o robô aprendeu, por exemplo uma passagem com uma porta fechada, ou volta a incluí-los. A missão continua no histórico. Devolve cada divisão com o tempo aprendido antes e depois.",
+      "fields": {
+        "entity_id": {
+          "name": "Robô",
+          "description": "A entidade aspirador do robô."
+        },
+        "mission_id": {
+          "name": "ID da missão",
+          "description": "A missão, o seu ID do histórico de missões."
+        },
+        "excluded": {
+          "name": "Excluir",
+          "description": "Ligado: retira a missão da aprendizagem. Desligado: volta a incluí-la."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Explicar a missão",
       "description": "Devolve porque uma missão foi marcada como invulgar: um obstáculo, demasiados carregamentos, muita sujidade ou cobertura incompleta, com se o robô foi levantado e o seu erro. A última missão, salvo se for indicado um ID.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Ainda não há histórico de missões para {entity_id}."
+    },
+    "mission_not_in_learning": {
+      "message": "Não estão guardados tempos por divisão aprendidos da missão {mission_id}; não há nada para excluir nem voltar a incluir."
     },
     "mission_not_found": {
       "message": "A missão {mission_id} não foi encontrada para {entity_id}."

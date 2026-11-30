@@ -4564,6 +4564,27 @@ class TestTheRobotLearnsItsOwnRoomTimes:
         assert cached_room_seconds(entry, "Hallway") == 989.8
         assert cached_room_seconds(entry, "Kitchen") is None
 
+    def test_the_run_is_logged_with_the_record_id_of_its_mission(self) -> None:
+        """So exclude_mission_from_learning finds it by the mission's id
+        (B10); the record will be "m_<start>"."""
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.callbacks import (
+            _remember_measured_room_time,
+        )
+        from custom_components.roomba_plus.room_times import mission_keys
+
+        profile = SimpleNamespace(room_estimate_cache={}, room_runs=[])
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=profile))
+
+        _remember_measured_room_time(entry, "Hallway", 989.8, mode=2, mission_start_ts=1_795_000_000)
+
+        assert profile.room_runs == [{
+            "mission": "id:m_1795000000", "room": "Hallway", "mode": "vacuum",
+            "seconds": 989.8, "excluded": False,
+        }]
+        assert profile.room_runs[0]["mission"] in mission_keys({"id": "m_1795000000"})
+
     def test_nothing_is_stored_for_a_zero_or_missing_time(self) -> None:
         from types import SimpleNamespace
 

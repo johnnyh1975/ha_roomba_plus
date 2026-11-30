@@ -2477,6 +2477,24 @@
       "name": "Raumfortschritt weiterschalten",
       "description": "Schaltet den Raumfortschritt der Mission um einen Raum weiter, wenn er auf einem Raum hängt, den der Roboter fertig hat. Nur während einer Mission, zwischen Räumen."
     },
+    "exclude_mission_from_learning": {
+      "name": "Mission vom Lernen ausschließen",
+      "description": "Nimmt die Raumzeiten einer Mission aus dem heraus, was der Roboter gelernt hat, etwa bei einem Lauf mit geschlossener Tür, oder nimmt sie wieder auf. Die Mission bleibt im Verlauf. Gibt je Raum die gelernte Zeit vorher und nachher zurück.",
+      "fields": {
+        "entity_id": {
+          "name": "Roboter",
+          "description": "Die Staubsauger-Entität des Roboters."
+        },
+        "mission_id": {
+          "name": "Missions-ID",
+          "description": "Die Mission, ihre ID aus dem Missionsverlauf."
+        },
+        "excluded": {
+          "name": "Ausschließen",
+          "description": "An: nimmt die Mission aus dem Lernen heraus. Aus: nimmt sie wieder auf."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Mission erklären",
       "description": "Gibt zurück, warum eine Mission als ungewöhnlich markiert wurde: ein Hindernis, zu viel Nachladen, viel Schmutz oder unvollständige Abdeckung, dazu, ob der Roboter hochgehoben wurde, und sein Fehler. Die letzte Mission, wenn keine Missions-ID angegeben ist.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Für {entity_id} gibt es noch keine Missionshistorie."
+    },
+    "mission_not_in_learning": {
+      "message": "Von der Mission {mission_id} sind keine gelernten Raumzeiten gespeichert; es gibt nichts auszuschließen oder wieder aufzunehmen."
     },
     "mission_not_found": {
       "message": "Mission {mission_id} wurde für {entity_id} nicht gefunden."

@@ -2477,6 +2477,24 @@
       "name": "Avanza l'avanzamento delle stanze",
       "description": "Fa avanzare di una stanza l'avanzamento della missione quando resta su una stanza che il robot ha finito. Solo durante una missione, tra due stanze."
     },
+    "exclude_mission_from_learning": {
+      "name": "Escludi missione dall'apprendimento",
+      "description": "Toglie i tempi per stanza di una missione da ciò che il robot ha imparato, ad esempio un passaggio con una porta chiusa, oppure li reinserisce. La missione resta nello storico. Restituisce ogni stanza con il tempo appreso prima e dopo.",
+      "fields": {
+        "entity_id": {
+          "name": "Robot",
+          "description": "L'entità aspirapolvere del robot."
+        },
+        "mission_id": {
+          "name": "ID missione",
+          "description": "La missione, il suo ID dallo storico delle missioni."
+        },
+        "excluded": {
+          "name": "Escludi",
+          "description": "Attivo: toglie la missione dall'apprendimento. Disattivo: la reinserisce."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Spiega la missione",
       "description": "Restituisce perché una missione è stata segnalata come insolita: un ostacolo, troppe ricariche, molto sporco o copertura incompleta, con il fatto che il robot sia stato sollevato e il suo errore. L'ultima missione se non si indica un ID.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Non c'è ancora uno storico delle missioni per {entity_id}."
+    },
+    "mission_not_in_learning": {
+      "message": "Non sono conservati tempi per stanza appresi dalla missione {mission_id}; non c'è nulla da escludere o reinserire."
     },
     "mission_not_found": {
       "message": "Missione {mission_id} non trovata per {entity_id}."

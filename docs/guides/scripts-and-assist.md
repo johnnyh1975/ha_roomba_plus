@@ -56,6 +56,16 @@ mission) or `room_tracking` (Classic without an account, which takes every
 room it measures). Missions stored before 4.6 have the timeline form where
 their timeline is kept, nothing otherwise.
 
+**Taking a mission out of the learning**: a run that taught a room
+nonsense, a closed door for example, can be taken out with
+`roomba_plus.exclude_mission_from_learning` and its `mission_id`; the
+room's learned time is then what it would be without that run.
+`excluded: false` puts it back. The mission stays in the history. The
+answer lists each room with `before` and `after` in seconds. Every
+mission learned since 4.7.0 can be taken out. For a mission learned
+before, Roomba+ works out its runs once from the stored mission; a room
+where that does not add up keeps its time and cannot be taken out.
+
 **Estimate quality** (`estimate_quality`): `runs` (measurements in the
 room's mean), `spread_sec` (their standard deviation) and `rating`: `high`
 from five runs within 15 % of the mean, `medium` from three within 30 %,
@@ -132,6 +142,7 @@ Every field of every action, and which return data: [Actions](../reference/actio
 | `roomba_plus.get_missions`, `get_mission` | all | Return the stored missions, or one in full |
 | `roomba_plus.plan_clean` | Smart Map with the account, Prime | Returns what a clean would take, without starting it |
 | `roomba_plus.explain_mission` | all | Returns the reason a mission was flagged unusual |
+| `roomba_plus.exclude_mission_from_learning` | all | Take one mission's room times out of what the robot learned, or put them back (`excluded: false`) |
 | `roomba_plus.maintenance_done`, `maintenance_snooze` | all | Mark a maintenance entry done, or silence it ([guide](maintenance.md)) |
 | `roomba_plus.maintenance_forget_learned` | Classic | Forget the intervals learned from your replacements |
 | `roomba_plus.reset_filter`, `reset_brush`, `reset_battery`, `reset_pad`, `reset_wheel_cleaning`, `reset_contact_cleaning`, `reset_bin_cleaning` | all | Record a part replaced or a task done now; the same as its button or `maintenance_done` |

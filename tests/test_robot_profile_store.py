@@ -205,6 +205,33 @@ class TestRobotProfileStore:
         assert rps2.coverage_baseline == 0.75
         assert rps2.learned_filter_hours == 50.0
 
+    @pytest.mark.asyncio
+    async def test_the_run_log_survives_and_odd_entries_are_dropped(self):
+        """The runs behind the learned room times (B10)."""
+        run = {"mission": "missionId:A", "room": "Office", "mode": "mop",
+               "seconds": 600.0, "excluded": True}
+        saved: dict = {}
+
+        async def save(data: dict) -> None:
+            saved.update(data)
+
+        async def load() -> dict:
+            return {**saved, "room_runs": [*saved["room_runs"], {"room": "x"}, "junk",
+                                           {**run, "seconds": True}]}
+
+        rps = RobotProfileStore()
+        rps.room_runs = [run]
+        rps.room_runs_seeded = True
+        store_mock = MagicMock(async_save=save, async_load=load)
+        with patch("custom_components.roomba_plus.robot_profile_store.Store",
+                   return_value=store_mock):
+            await rps.async_save(_make_hass(), "entry123")
+            again = RobotProfileStore()
+            await again.async_load(_make_hass(), "entry123")
+
+        assert again.room_runs == [run]
+        assert again.room_runs_seeded is True
+
 
 class TestLifetimeSqftStaleness:
     """v2.9.0 (J) — STALENESS TRACKING. Field-confirmed (980 9-series +

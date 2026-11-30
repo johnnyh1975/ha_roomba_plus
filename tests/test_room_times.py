@@ -471,3 +471,141 @@ class TestTheSpread:
     def test_an_old_mean_without_a_count_is_one_run(self):
         assert rt.room_spread({"K|measured|vacuum": 100.0}, "K", "vacuum") == (1, None)
         assert rt.room_spread({}, "K", "vacuum") == (0, None)
+
+
+# ── One mission out of the learning, and back (B10) ─────────────────────────
+
+
+def _mission(mission_id, seconds_by_room, mode=4):
+    """A cloud record whose rooms took these seconds, in order."""
+    events, ts = [], 1000
+    for rid, seconds in seconds_by_room.items():
+        events.append(_room(rid, ts))
+        ts += seconds
+    return {"missionId": mission_id, "id": f"m_{mission_id}", "timestamp": ts,
+            "operatingMode": mode, "timeline": {"finEvents": events}}
+
+
+NAMES = {"1": "Office", "2": "Bath"}
+
+
+def _learn(records, cache=None, keys=None, runs=None):
+    cache = {} if cache is None else cache
+    keys = [] if keys is None else keys
+    rt.learn_from_records(records, cache, keys, lambda _r: NAMES, None, runs)
+    return cache, keys, runs
+
+
+class TestOneMissionOutAndBack:
+    def test_taken_out_it_is_as_if_never_learned(self):
+        good = [_mission("A", {"1": 600, "2": 300}), _mission("B", {"1": 660, "2": 320})]
+        outlier = _mission("X", {"1": 3000, "2": 310})
+        without, _, _ = _learn(good)
+        cache, _, runs = _learn([*good, outlier], runs=[])
+
+        rooms = rt.set_excluded(cache, runs, rt.mission_keys(outlier), True)
+
+        assert cache == pytest.approx(without)
+        office = next(r for r in rooms if r["room"] == "Office")
+        assert (office["before"], office["after"], office["changed"]) == (1420.0, 630.0, True)
+
+    def test_put_back_it_is_as_before(self):
+        records = [_mission("A", {"1": 600}), _mission("X", {"1": 3000})]
+        cache, _, runs = _learn(records, runs=[])
+        before = dict(cache)
+
+        rt.set_excluded(cache, runs, {"missionId:X"}, True)
+        again = rt.set_excluded(cache, runs, {"missionId:X"}, True)
+        rt.set_excluded(cache, runs, {"missionId:X"}, False)
+
+        assert cache == pytest.approx(before)
+        assert [r["changed"] for r in again] == [False]
+
+    def test_the_only_run_takes_the_room_with_it(self):
+        cache, _, runs = _learn([_mission("X", {"1": 600})], runs=[])
+
+        rt.set_excluded(cache, runs, {"missionId:X"}, True)
+
+        assert cache == {}
+
+    def test_a_mission_without_logged_runs_is_none(self):
+        cache, _, runs = _learn([_mission("A", {"1": 600})], runs=[])
+        assert rt.set_excluded(cache, runs, {"missionId:other"}, True) is None
+
+    def test_a_mean_that_would_not_add_up_is_left(self):
+        cache = {"Office|measured|unknown": 100.0, "Office|measured|unknown|count": 2.0}
+        runs = [{"mission": "id:m_1", "room": "Office", "mode": None,
+                 "seconds": 500.0, "excluded": False}]
+
+        rooms = rt.set_excluded(cache, runs, {"id:m_1"}, True)
+
+        assert rooms[0]["changed"] is False and runs[0]["excluded"] is False
+        assert cache["Office|measured|unknown"] == 100.0
+
+    def test_the_log_keeps_the_last_missions(self, monkeypatch):
+        monkeypatch.setattr(rt, "MAX_LEARNED_KEYS", 2)
+        runs: list = []
+        for mission in ("a", "b", "c"):
+            rt.add_run(runs, mission, "Office", 600.0, None)
+        assert [r["mission"] for r in runs] == ["b", "c"]
+
+
+class TestRunsOfMissionsLearnedBefore:
+    def test_they_are_worked_out_from_their_records(self):
+        records = [_mission("A", {"1": 600, "2": 300}), _mission("B", {"1": 660})]
+        cache, keys, _ = _learn(records)
+
+        runs = rt.seed_runs(records, cache, keys, lambda _r: NAMES, None)
+
+        assert sorted((r["mission"], r["room"], r["seconds"]) for r in runs) == [
+            ("missionId:A", "Bath", 300.0), ("missionId:A", "Office", 600.0),
+            ("missionId:B", "Office", 660.0),
+        ]
+        rt.set_excluded(cache, runs, {"missionId:B"}, True)
+        assert cache["Office|measured|unknown"] == pytest.approx(600.0)
+
+    def test_a_room_that_does_not_add_up_keeps_none(self):
+        """More runs found than the mean counts: the records changed since."""
+        records = [_mission("A", {"1": 600}), _mission("B", {"1": 660})]
+        cache = {"Office|measured|unknown": 630.0}   # one run, from before counts
+        runs = rt.seed_runs(records, cache, ["missionId:A", "missionId:B"],
+                            lambda _r: NAMES, None)
+        assert runs == []
+
+    def test_only_learned_missions(self):
+        records = [_mission("A", {"1": 600}), _mission("B", {"1": 660})]
+        cache, keys, _ = _learn(records[:1])
+        runs = rt.seed_runs(records, cache, keys, lambda _r: NAMES, None)
+        assert {r["mission"] for r in runs} == {"missionId:A"}
+
+
+class TestLearnInto:
+    class _Store:
+        def __init__(self, records):
+            self.records = records
+
+        def learn_room_times(self, cache, keys, names, by_pmap, mode, runs=None):
+            return rt.learn_from_records(self.records, cache, keys, lambda _r: names, mode, runs)
+
+        def seed_room_runs(self, cache, keys, names, by_pmap, mode):
+            return rt.seed_runs(self.records, cache, keys, lambda _r: names, mode)
+
+    def _profile(self, records):
+        cache, keys, _ = _learn(records)
+        return SimpleNamespace(room_estimate_cache=cache, room_times_learned=keys,
+                               room_runs=[], room_runs_seeded=False)
+
+    def test_the_first_time_it_seeds_and_asks_for_a_save(self):
+        old = [_mission("A", {"1": 600})]
+        profile = self._profile(old)
+        store = self._Store([*old, _mission("B", {"1": 700})])
+
+        assert rt.learn_into(store, profile, NAMES, None, None) == (1, 2)
+        assert profile.room_runs_seeded is True
+        assert [r["mission"] for r in profile.room_runs] == ["missionId:A", "missionId:B"]
+        assert rt.learn_into(store, profile, NAMES, None, None) == (0, 0)
+
+    def test_without_names_it_waits(self):
+        profile = self._profile([_mission("A", {"1": 600})])
+        rt.learn_into(self._Store([]), profile, {}, None, None)
+        assert profile.room_runs_seeded is False

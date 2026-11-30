@@ -184,6 +184,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_commands.py",),
     ),
     Mutation(
+        "B1", "an excluded mission stays in the learned room time (B10)",
+        "room_times.py",
+        "            if not forget(cache, room, seconds, mode):",
+        "            if True:",
+        ("tests/test_room_times.py",),
+    ),
+    Mutation(
         "L1", "a disabled cleaning path learns nothing again (4.7-9)",
         "image.py",
         "    if _is_disabled(hass, cleaning_path.unique_id):",

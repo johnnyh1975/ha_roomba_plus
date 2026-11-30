@@ -107,6 +107,7 @@ class TestServicesRegistration:
             (DOMAIN, "run_favorite"),
             # v3.2.0 ANOMALY-EXPLAIN
             (DOMAIN, "explain_mission"),
+            (DOMAIN, "exclude_mission_from_learning"),
             # 4.6.0 A5
             (DOMAIN, "retry_missed_rooms"),
             # 4.6.0 B6, B8 -- response actions
@@ -154,7 +155,7 @@ class TestServicesRegistration:
         async_register_services(hass)
         # Handler not replaced on second call
         assert registered[(DOMAIN, "clean_room")] is first_handler
-        assert len(registered) == 37
+        assert len(registered) == 38
 
     # THE REMOVAL TESTS ARE GONE WITH THE REMOVAL (4.2.11, quality scale:
     # action-setup). Services used to disappear when the last entry
@@ -172,7 +173,7 @@ class TestServicesRegistration:
         hass, registered = self._make_hass()
         assert asyncio.run(async_setup(hass, {})) is True
         assert (DOMAIN, "clean_room") in registered
-        assert len(registered) == 37
+        assert len(registered) == 38
 
 
 class TestConfCleanDelayMin:
@@ -4531,3 +4532,53 @@ async def test_a_watch_ended_by_a_prefix_change_records_why(monkeypatch, caplog,
         resend_mock.assert_not_awaited()
     hass.bus.async_fire.assert_not_called()
     assert 'topic prefix changed while this command was watched' in caplog.text
+
+
+class TestExcludeMissionFromLearning:
+    """B10: one mission's room times out of the learning, and back."""
+
+    async def _run(self, mission_id, excluded=True, records=()):
+        from custom_components.roomba_plus import room_times as rt
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+        from custom_components.roomba_plus.services import (
+            async_handle_exclude_mission_from_learning,
+        )
+
+        store = MissionStore()
+        for rec in records:
+            await store.async_append(rec)
+        profile = RobotProfileStore()
+        profile.async_save = AsyncMock()
+        for mission, seconds in (("missionId:A", 600.0), ("missionId:X", 3000.0)):
+            rt.remember(profile.room_estimate_cache, "Office", seconds, "mop")
+            rt.add_run(profile.room_runs, mission, "Office", seconds, "mop")
+        entry = _make_config_entry(entry_id="e1")
+        entry.runtime_data.mission_store = store
+        entry.runtime_data.robot_profile_store = profile
+        call = MagicMock()
+        call.data = {"entity_id": "vacuum.robbie", "mission_id": mission_id, "excluded": excluded}
+        call.hass.config_entries.async_get_entry.return_value = entry
+        ent_reg = MagicMock()
+        ent_reg.async_get.return_value = _make_entity_registry_entry("e1")
+        with patch("custom_components.roomba_plus.services.er.async_get", return_value=ent_reg):
+            result = await async_handle_exclude_mission_from_learning(call)
+        return result, profile
+
+    @pytest.mark.asyncio
+    async def test_the_mission_is_found_by_its_record_id_and_saved(self):
+        record = {**_mission_record(id="m_1795000000"), "missionId": "X"}
+        result, profile = await self._run("m_1795000000", records=[record])
+
+        assert result["rooms"] == [{"room": "Office", "mode": "mop", "before": 1800.0,
+                                    "after": 600.0, "changed": True}]
+        assert profile.room_estimate_cache["Office|measured|mop"] == pytest.approx(600.0)
+        profile.async_save.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_mission_without_learned_runs_is_refused(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run("m_nothing")
+        assert err.value.translation_key == "mission_not_in_learning"

@@ -2477,6 +2477,24 @@
       "name": "Ruimtevoortgang doorschuiven",
       "description": "Schuift de ruimtevoortgang van de missie één ruimte door als die blijft hangen op een ruimte die de robot klaar heeft. Alleen tijdens een missie, tussen ruimtes."
     },
+    "exclude_mission_from_learning": {
+      "name": "Missie uitsluiten van leren",
+      "description": "Haalt de kamertijden van één missie uit wat de robot heeft geleerd, bijvoorbeeld een ronde met een gesloten deur, of zet ze terug. De missie blijft in de geschiedenis. Geeft per kamer de geleerde tijd ervoor en erna terug.",
+      "fields": {
+        "entity_id": {
+          "name": "Robot",
+          "description": "De stofzuigerentiteit van de robot."
+        },
+        "mission_id": {
+          "name": "Missie-ID",
+          "description": "De missie, haar ID uit de missiegeschiedenis."
+        },
+        "excluded": {
+          "name": "Uitsluiten",
+          "description": "Aan: haalt de missie uit het leren. Uit: zet haar terug."
+        }
+      }
+    },
     "explain_mission": {
       "name": "Missie uitleggen",
       "description": "Geeft terug waarom een missie als ongewoon is gemarkeerd: een obstakel, te veel bijladen, veel vuil of onvolledige dekking, met of de robot is opgetild en zijn fout. De laatste missie, tenzij een missie-ID is opgegeven.",
@@ -2817,6 +2835,9 @@
     },
     "no_mission_history": {
       "message": "Er is nog geen missiegeschiedenis voor {entity_id}."
+    },
+    "mission_not_in_learning": {
+      "message": "Er zijn geen geleerde kamertijden van missie {mission_id} bewaard; er is niets om uit te sluiten of terug te zetten."
     },
     "mission_not_found": {
       "message": "Missie {mission_id} is niet gevonden voor {entity_id}."
