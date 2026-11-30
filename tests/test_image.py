@@ -6126,3 +6126,83 @@ class TestTheRoomsNoticeIsOnePerRobot:
             issue = reg.async_get_issue("roomba_plus", f"zones_need_naming_{entry.entry_id}")
             assert issue is not None
             assert issue.translation_placeholders == {"name": entry.title}
+
+
+# ── The learning does not depend on the cleaning-path entity ────────────────
+#
+# The mission end of the cleaning path feeds the coverage grid, the
+# doorways, the outline and the room areas. Home Assistant does not add a
+# disabled entity, so with "Cleaning path" disabled a whole mission went by
+# without any of it: the grid stayed empty and the coverage map with it.
+
+_LEARNING_ROBOT = {
+    "name": "Robbie", "sku": "R980040", "softwareVer": "v2.4.17-138",
+    "cap": {"pose": 1}, "bbrun": {"hr": 36, "nStuck": 2}, "bbmssn": {"nMssn": 41},
+    "pose": {"theta": 0, "point": {"x": 0, "y": 0}},
+    "cleanMissionStatus": {"phase": "charge", "cycle": "none", "error": 0,
+                           "mssnStrtTm": 0, "sqft": 0, "initiator": "none"},
+}
+
+
+async def _drive_one_mission(replay) -> None:
+    run = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+           "initiator": "localApp", "error": 0}
+    await replay.at(5, {"cleanMissionStatus": run, "bbmssn": {"nMssn": 41}})
+    for i in range(60):
+        await replay.at(10 + i * 5, {"pose": {"theta": 0, "point": {"x": i * 10, "y": (i % 7) * 10}}})
+    await replay.at(400, {"cleanMissionStatus": dict(run, phase="hmPostMsn")})
+    for k in range(4):
+        await replay.at(500 + k * 60, {
+            "cleanMissionStatus": dict(run, phase="charge", cycle="none"),
+            "bbmssn": {"nMssn": 42}, "pose": {"theta": 0, "point": {"x": 0, "y": 0}},
+        })
+
+
+class TestTheLearningDoesNotNeedTheCleaningPathEntity:
+
+    @pytest.mark.parametrize("disabled", [False, True], ids=["enabled", "disabled"])
+    async def test_a_mission_reaches_the_coverage_grid(
+        self, hass, monkeypatch, enable_custom_integrations, disabled
+    ):
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from tests.replay import BLID, Replay
+
+        if disabled:
+            er.async_get(hass).async_get_or_create(
+                "image", DOMAIN, f"roomba_plus_{BLID}_map",
+                disabled_by=er.RegistryEntryDisabler.USER,
+            )
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(_LEARNING_ROBOT, platforms=("image",))
+
+        await _drive_one_mission(replay)
+
+        grid = entry.runtime_data.grid_store
+        assert grid.last_processed_nmssn == 42
+        assert grid.cell_count > 0
+        assert (hass.states.get("image.robbie_map") is None) is disabled
+        await replay.unload()
+
+    async def test_unloading_stops_it(self, hass, monkeypatch, enable_custom_integrations):
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from tests.replay import BLID, Replay
+
+        er.async_get(hass).async_get_or_create(
+            "image", DOMAIN, f"roomba_plus_{BLID}_map",
+            disabled_by=er.RegistryEntryDisabler.USER,
+        )
+        replay = Replay(hass, monkeypatch)
+        await replay.setup(_LEARNING_ROBOT, platforms=("image",))
+        client = replay.client
+
+        def learning() -> list:
+            return [cb for cb in client._on_message
+                    if isinstance(getattr(cb, "__self__", None), img.RoombaMapImage)]
+
+        assert len(learning()) == 1
+        await replay.unload()
+        assert learning() == []

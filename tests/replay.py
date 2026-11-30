@@ -193,8 +193,12 @@ class Replay:
         options: dict[str, Any] | None = None,
         title: str = "Robbie",
         cloud_pmaps: list[dict[str, Any]] | None = None,
+        platforms: tuple[str, ...] = (),
     ) -> MockConfigEntry:
-        """Set the robot up with `reported` as the state it reported first."""
+        """Set the robot up with `reported` as the state it reported first.
+
+        `platforms`: entity platforms to set up for real (4.7.0b5), such
+        as `("image",)`; the others stay off as before."""
         mp = self._monkeypatch
         _install_clock(mp, self.clock)
         for fetch in ("async_fetch_help", "async_fetch_catalogue"):
@@ -226,10 +230,21 @@ class Replay:
             data=data, options=options or {},
         )
         entry.add_to_hass(self.hass)
-        mp.setattr(self.hass.config_entries, "async_forward_entry_setups", AsyncMock())
-        mp.setattr(
-            self.hass.config_entries, "async_unload_platforms", AsyncMock(return_value=True),
-        )
+        forward = self.hass.config_entries.async_forward_entry_setups
+
+        async def _forward(config_entry: Any, wanted: Any) -> None:
+            chosen = [p for p in wanted if str(p) in platforms]
+            if chosen:
+                await forward(config_entry, chosen)
+
+        mp.setattr(self.hass.config_entries, "async_forward_entry_setups", _forward)
+        unload = self.hass.config_entries.async_unload_platforms
+
+        async def _unload(config_entry: Any, wanted: Any) -> bool:
+            chosen = [p for p in wanted if str(p) in platforms]
+            return await unload(config_entry, chosen) if chosen else True
+
+        mp.setattr(self.hass.config_entries, "async_unload_platforms", _unload)
         mp.setattr(self.hass, "http", MagicMock())
         assert await self.hass.config_entries.async_setup(entry.entry_id)
         await self.hass.async_block_till_done()

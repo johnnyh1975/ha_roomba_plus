@@ -43,6 +43,7 @@ from typing import Any
 from homeassistant.components.image import ImageEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
@@ -255,15 +256,22 @@ async def async_setup_entry(
         _LOGGER.debug("Roomba+ image: skipped — no pose capability")
         return
 
-    entities: list[Any] = [
-        RoombaMapImage(
-            roomba=data.roomba,
-            blid=data.blid,
-            renderer=data.renderer,
-            map_capability=data.map_capability,
-            config_entry=config_entry,
+    cleaning_path = RoombaMapImage(
+        roomba=data.roomba,
+        blid=data.blid,
+        renderer=data.renderer,
+        map_capability=data.map_capability,
+        config_entry=config_entry,
+    )
+    entities: list[Any] = []
+    if _is_disabled(hass, cleaning_path.unique_id):
+        # The coverage map, the rooms map and the area naming learn from
+        # its missions; see async_learn_without_entity.
+        config_entry.async_on_unload(
+            await cleaning_path.async_learn_without_entity(hass)
         )
-    ]
+    else:
+        entities.append(cleaning_path)
 
     # F9 — coverage heatmap entity (all pose-capable robots with GridStore)
     if data.grid_store is not None:
@@ -337,6 +345,14 @@ def _check_dock_drift(final_position_mm: tuple[float, float]) -> tuple[float, fl
         )
         return (-dx, -dy)
     return (0.0, 0.0)
+
+
+def _is_disabled(hass: HomeAssistant, unique_id: str | None) -> bool:
+    """Whether the user disabled this robot's image entity of that id."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("image", DOMAIN, unique_id or "")
+    entry = registry.async_get(entity_id) if entity_id else None
+    return bool(entry and entry.disabled)
 
 
 def _compute_dock_correction(
@@ -720,6 +736,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     #: Class-level default as well as set in __init__: tests build this
     #: entity with __new__, and a shadow path predates the attribute.
     _position_source: str | None = None
+    #: Set when the learning runs without the entity.
+    _without_entity = False
 
     def __init__(
         self,
@@ -903,6 +921,49 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         """Register MQTT callback, restore persisted map state, generate token."""
         await IRobotEntity.async_added_to_hass(self)
         self.async_update_token()
+        await self._async_start_learning(self.async_on_remove)
+
+    async def async_learn_without_entity(self, hass: HomeAssistant) -> Callable[[], None]:
+        """Run the map's learning with the entity disabled. Returns the stop.
+
+        THE LEARNING LIVES IN THIS ENTITY: the mission end feeds the
+        coverage grid, the doorways, the outline, the room areas and the
+        mission checkpoint. Home Assistant does not add a disabled
+        entity, so with "Cleaning path" disabled none of that happened,
+        and the coverage map, the rooms map and the area naming went
+        without data. Setup starts it here instead: the same
+        listeners and stores, no state written.
+        """
+        self.hass = hass
+        self._without_entity = True
+        stops: list[Callable[[], None]] = []
+        if self.vacuum is not None:
+            stops.append(self.vacuum.register_on_message_callback(self.on_message))
+            self.vacuum_state = roomba_reported_state(self.vacuum)
+        await self._async_start_learning(stops.append)
+
+        def _stop() -> None:
+            for stop in reversed(stops):
+                stop()
+
+        return _stop
+
+    def async_write_ha_state(self) -> None:
+        """No state without an entity (async_learn_without_entity)."""
+        if self._without_entity:
+            return
+        super().async_write_ha_state()
+
+    def schedule_update_ha_state(self, force_refresh: bool = False) -> None:
+        """No state without an entity (async_learn_without_entity)."""
+        if self._without_entity:
+            return
+        super().schedule_update_ha_state(force_refresh)
+
+    async def _async_start_learning(
+        self, on_remove: Callable[[Callable[[], None]], Any]
+    ) -> None:
+        """Listeners and stored state of the learning, entity or not."""
         # Positions requested from a robot that publishes none (4.3).
         # Type-checked, not None-checked: runtime_data is a MagicMock in
         # much of the test suite, and a mock would accept the listener.
@@ -910,19 +971,19 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             getattr(self._config_entry, "runtime_data", None), "live_position", None
         )
         if isinstance(live, LivePositionStream):
-            self.async_on_remove(live.add_listener(self._handle_live_position))
-        self.async_on_remove(self._cancel_dock_pose_timer)
+            on_remove(live.add_listener(self._handle_live_position))
+        on_remove(self._cancel_dock_pose_timer)
         # Options saved without a reload (4.4.1).
         blid = getattr(getattr(self._config_entry, "runtime_data", None), "blid", None)
         if isinstance(blid, str):
-            self.async_on_remove(
+            on_remove(
                 async_dispatcher_connect(
                     self.hass, map_options_changed_signal(blid),
                     self._handle_map_options_changed,
                 )
             )
             # "Record dock here" (@jamd-pt).
-            self.async_on_remove(
+            on_remove(
                 async_dispatcher_connect(
                     self.hass, dock_recorded_signal(blid),
                     self._handle_dock_recorded,

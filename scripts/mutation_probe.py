@@ -183,6 +183,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        modes.append(selected if selected is not None else mode)",
         ("tests/test_commands.py",),
     ),
+    Mutation(
+        "L1", "a disabled cleaning path learns nothing again (4.7-9)",
+        "image.py",
+        "    if _is_disabled(hass, cleaning_path.unique_id):",
+        "    if False:",
+        ("tests/test_image.py",),
+    ),
 )
 
 
