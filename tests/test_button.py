@@ -1399,23 +1399,6 @@ class TestAFavouriteGetsTheMapsCurrentVersion:
         assert self._FAV["commanddefs"][0]["user_pmapv_id"] == "saved"
 
     @pytest.mark.asyncio
-    async def test_the_run_favorite_action(self, monkeypatch):
-        from types import SimpleNamespace
-
-        from custom_components.roomba_plus import room_cleaning as rc
-        from custom_components.roomba_plus.button import async_run_classic_favorite
-
-        monkeypatch.setattr(rc, "resolve_user_pmapv_id", lambda state, cloud, pmap: "current")
-        roomba = _make_roomba()
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
-            roomba=roomba, blid="test_blid",
-            cloud_coordinator=SimpleNamespace(data={"favorites": [self._FAV]}),
-        ))
-        assert await async_run_classic_favorite(MagicMock(), entry, "f1") is True
-        _command, params = roomba.send_command.await_args.args
-        assert params["user_pmapv_id"] == "current"
-
-    @pytest.mark.asyncio
     async def test_without_an_answer_the_saved_version_goes(self, monkeypatch):
         from custom_components.roomba_plus import room_cleaning as rc
         from custom_components.roomba_plus import services as svc

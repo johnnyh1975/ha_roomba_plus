@@ -79,27 +79,16 @@ NON_CYCLE_REASONS: dict[str, str] = {
         "so the package does not load the sensor helpers at import, for "
         "a path that runs after a mission."
     ),
-    "image -> map_renderer": (
-        "pulls in PIL through the renderer. Deferred so a Home Assistant "
-        "instance with the map disabled does not pay for it at startup"
-    ),
-    "image -> prime_room_map": (
-        "Prime-only path inside a module shared by both generations"
-    ),
     "button -> button_prime": "Prime-only entities, built only on the Prime branch",
     "button_prime -> room_cleaning": (
         "the room/zone backend, needed only when the clean-zone button is\n        actually pressed. Importing it at module level would pull the\n        whole cleaning chain into every Prime button platform setup"
     ),
     "select_prime -> room_cleaning": "as button_prime -> room_cleaning",
-    "services -> button": (
-        "generation-specific favourite paths, one branch each. The Prime\n        side already defers its own import for the same reason, and\n        pulling the whole button platform up into services would make\n        every service call carry the entity module"
-    ),
     "sensor -> prime_coordinator": (
         "Prime-only path inside a module shared by both generations -- the "
         "Classic branch must not pay for the Prime coordinator's imports"
     ),
     "button -> prime_coordinator": "as sensor -> prime_coordinator",
-    "__init__ -> button_prime": "as button -> button_prime",
     "switch -> prime_schedule_switch": "Prime-only entities",
     "calendar -> prime_room_map": (
         "room names for schedules that reference other maps; both modules "
@@ -111,15 +100,6 @@ NON_CYCLE_REASONS: dict[str, str] = {
     "presence_manager -> prime_schedule_switch": (
         "a real cycle: prime_schedule_switch imports back into the presence "
         "chain, so this one cannot move to module level"
-    ),
-    "services -> select_prime": (
-        "as room_cleaning -> select_prime: select_prime pulls in the room "
-        "cleaning backend, so importing it at module level here closes the "
-        "same cycle"
-    ),
-    "room_cleaning -> select_prime": (
-        "a real cycle: select_prime imports room_cleaning back, so this one "
-        "cannot move to module level"
     ),
     "calendar -> calendar_rooms": (
         "Prime-only path inside a module shared by both generations -- a "
@@ -152,23 +132,11 @@ NON_CYCLE_REASONS: dict[str, str] = {
     "select -> select_prime": "Prime-only entities",
     "select -> prime_coordinator": "capability flags, read only on the Prime branch",
     "switch -> prime_coordinator": "as select -> prime_coordinator",
-    "services -> sensor_rooms": (
-        "a cycle this checker cannot see: sensor_rooms imports entity, "
-        "entity imports the package __init__, and __init__ registers "
-        "services. The pair-wise comparison misses it because the loop "
-        "closes through the package root"
-    ),
-    "diagnostics -> button_prime": (
-        "Prime-only entity names, read only when a Prime entry is being "
-        "diagnosed"
-    ),
     "diagnostics -> prime_coordinator": "Prime-only diagnostics section",
-    "services -> button_prime": "run_favorite is a Prime-only action",
     "services -> room_cleaning": (
         "the cleaning facade, reached only when a service actually runs"
     ),
     "vacuum -> room_cleaning": "as services -> room_cleaning",
-    "button -> room_cleaning": "as services -> room_cleaning",
     "device_tracker -> room_cleaning": "as services -> room_cleaning",
     "device_tracker -> area_resolver": (
         "only needed when an area is actually resolved, which is not on "

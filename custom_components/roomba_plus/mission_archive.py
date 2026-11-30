@@ -48,7 +48,8 @@ from homeassistant.util import dt as dt_util
 
 from roombapy_prime import RestClientError
 
-from .const import ROOM_EVENT_DONE_STATUSES, fin_events_in_order
+from .const import ROOM_EVENT_DONE_STATUSES
+from .mission_rules import fin_events_in_order
 
 if TYPE_CHECKING:
     from roombapy_prime import ClassicRestClient
@@ -145,7 +146,7 @@ def _ts_to_iso(unix_ts: Any) -> str | None:
 def _visits_in_order(room_visits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """room_visits oldest first. Records archived before 4.2.16 hold them
     in the cloud's order, which is newest first (see
-    const.fin_events_in_order)."""
+    mission_rules.fin_events_in_order)."""
     return sorted(room_visits, key=lambda visit: _safe_int(visit.get("ts")))
 
 

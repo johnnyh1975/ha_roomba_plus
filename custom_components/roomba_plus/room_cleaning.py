@@ -67,8 +67,8 @@ from .const import (
     cleaning_modes_for,
     extract_region_id,
     get_localized_error_entry,
-    prime_start_refusal,
 )
+from .mission_rules import prime_start_refusal
 from .structural_failures import record_failure, record_success
 from .zone_naming import map_room_label
 from .models import ConnectionType, MapCapability
@@ -472,7 +472,7 @@ def raise_if_prime_start_blocked(
 ) -> None:
     """Refuse a Prime mission start the robot's own fault rules out (4.4.2).
 
-    const.prime_start_refusal() decides; this reads the robot's current
+    mission_rules.prime_start_refusal() decides; this reads the robot's current
     state from the entry's runtime data and says why, in the vendor's
     words for the fault. Nothing known about the state means nothing
     refused.
@@ -2947,6 +2947,58 @@ def _version_that_failed(state: dict[str, Any], pmap_id: str) -> str | None:
     if last.get("pmap_id") != pmap_id or not last.get("user_pmapv_id"):
         return None
     return str(last["user_pmapv_id"])
+
+
+def regions_by_pmap_for(runtime_data: Any) -> dict[str, dict[str, str]] | None:
+    """{pmap_id: {region_id: name}} for every map, or None.
+
+    The per-map companion to `region_maps_for`, which returns the
+    ACTIVE map only. @dduff617 (S9+, four Smart Maps) showed that
+    resolving history against the active map alone leaves rooms from
+    other floors as raw ids -- and a raw id then counts as its own
+    never-cleaned "room", inflating every overdue and visit-count
+    figure on a multi-map account.
+    """
+    if runtime_data.has_cloud and runtime_data.cloud_coordinator is not None:
+        by_pmap = runtime_data.cloud_coordinator.regions_by_pmap
+        # Checked rather than cast: runtime_data is untyped here, and a
+        # cast would let a future shape change through silently.
+        if isinstance(by_pmap, dict):
+            return by_pmap
+    return None
+
+
+def region_maps_for(runtime_data: Any) -> tuple[dict[str, str], dict[str, str] | None]:
+    """v3.3.0 ROOM-SCHED foundation fix — module-level twin of
+    RoombaLastMissionSummarySensor._region_map_and_umf so the
+    room-history/overdue sensors resolve names the same way."""
+    region_map: dict[str, str] = {}
+    if runtime_data.has_cloud and runtime_data.cloud_coordinator is not None:
+        # ROOMS **AND** ZONES. `regions` holds rooms; the coordinator
+        # keeps clean zones in a separate `zones` property, and reading
+        # only the first left every zone out of the overdue sensor's
+        # `rooms` attribute -- the one place a template can enumerate
+        # them from (@ibernstone asked how).
+        #
+        # Sixth instance of this shape: a better-populated source
+        # appeared later and the places reading the older one were never
+        # revisited. See `scripts/check_prime_sources.py`.
+        # Rooms AND zones, across every map: `region_names_across_maps()`
+        # merges `regions_by_pmap` (which now carries both) on top of the
+        # active map's own two lists.
+        region_map = region_names_across_maps(runtime_data.cloud_coordinator)
+    # PRIME HAS NO CLOUD COORDINATOR AT ALL. `prime_room_names` is flat
+    # and holds rooms and zones together, so a Prime robot's template
+    # gets the same list a Classic one does.
+    for rid, name in (
+        getattr(runtime_data, "prime_room_names", None) or {}
+    ).items():
+        region_map.setdefault(str(rid), name)
+    umf_regions: dict[str, str] | None = None
+    if not region_map and runtime_data.umf_aligner and runtime_data.umf_aligner.aligned:
+        umf_regions = runtime_data.umf_aligner.rid_to_name()
+    return region_map, umf_regions
+
 
 
 def refresh_command_version(

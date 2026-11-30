@@ -1857,7 +1857,7 @@ class TestTheBlockingReportDoesNotBlock:
 
     def test_only_mission_starts_consult_the_table(self):
         """The guard. 4.4.2 gates a mission START on it, and only on
-        what the fault itself rules out (const.prime_start_refusal).
+        what the fault itself rules out (mission_rules.prime_start_refusal).
         Anything beyond that -- the dock, a stop, a pause -- would refuse
         what the robot accepts, the app's mistake @chairstacker named."""
         import ast
@@ -1875,6 +1875,7 @@ class TestTheBlockingReportDoesNotBlock:
         assert readers == [
             "binary_sensor.py",
             "const.py",
+            "mission_rules.py",
             "room_cleaning.py",
             "sensor_prime.py",
             "vacuum.py",

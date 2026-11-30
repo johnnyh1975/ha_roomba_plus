@@ -38,6 +38,7 @@ from homeassistant.loader import async_get_integration
 
 from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
+from .favorites import async_run_classic_favorite, async_run_favorite
 from .prime_commands import raise_if_not_delivered
 from .service_guard import register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
@@ -97,7 +98,11 @@ from .const import (
 # in case".
 from .prime_coordinator import prime_region_names_from_command
 from .commands import ZID_PREFIX
-from .room_cleaning import async_get_room_cleaning_backend
+from .room_cleaning import (
+    async_get_room_cleaning_backend,
+    region_maps_for,
+    regions_by_pmap_for,
+)
 from .zone_naming import resolve_zone_name
 from . import command_watch, mission_queries, mission_recorder
 from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
@@ -1388,8 +1393,7 @@ async def async_handle_clean_overdue_rooms(call: ServiceCall) -> None:
         # degraded cloud-regions window makes the sensor report overdue
         # rooms the service cannot resolve. Lazy import — no cycle
         # (sensor never imports services).
-        from .sensor import _region_maps_for
-        region_map, umf_regions = _region_maps_for(data)
+        region_map, umf_regions = region_maps_for(data)
         config = config_entry.options.get(CONF_ROOM_SCHEDULE) or {}
         merged = ms.rooms_overdue_merged(
             config, dt_util.now().isoformat(),
@@ -1571,8 +1575,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
 
         # Bug-hunt round 4 (seam check) — same resolution incl. UMF
         # fallback as the sensor/overdue paths.
-        from .sensor import _region_maps_for
-        _rm, _umf = _region_maps_for(data)
+        _rm, _umf = region_maps_for(data)
         region_map: dict[str, str] = _rm or (_umf or {})
 
         candidates: list[str] = []
@@ -1588,10 +1591,9 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
             #
             # Found by moving it up and watching 36 tests fail on
             # "partially initialized module".
-            from .sensor_rooms import _regions_by_pmap_for  # noqa: PLC0415
 
             visit_counts = ms.room_visit_counts(
-                region_map, None, _regions_by_pmap_for(data)
+                region_map, None, regions_by_pmap_for(data)
             )
             relative = rps.room_dirt_relative()          # rid-keyed
             index = dict(rps.room_dirt_index)            # rid-keyed
@@ -2997,7 +2999,6 @@ async def async_handle_run_favorite(call: ServiceCall) -> None:
         # app doing exactly that on a Classic robot, with the inactive
         # map's id, and the robot went straight there.
         if config_entry.runtime_data.connection_type is ConnectionType.CLOUD_ONLY:
-            from .button_prime import async_run_favorite  # noqa: PLC0415
 
             sent = await async_send_watched(
                 hass, config_entry, "run_favorite",
@@ -3012,7 +3013,6 @@ async def async_handle_run_favorite(call: ServiceCall) -> None:
                     translation_domain=DOMAIN,
                     translation_key="favorite_needs_cloud",
                 )
-            from .button import async_run_classic_favorite  # noqa: PLC0415
 
             sent = await async_send_watched(
                 hass, config_entry, "run_favorite",

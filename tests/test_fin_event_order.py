@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from custom_components.roomba_plus.const import fin_events_in_order
+from custom_components.roomba_plus.mission_rules import fin_events_in_order
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.room_times import timeline_room_seconds

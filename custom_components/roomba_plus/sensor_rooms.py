@@ -29,15 +29,23 @@ from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
 from .area_resolver import async_room_area_fields
-from .const import CONF_ROOM_SCHEDULE, mission_command, mission_command_regions
+from .const import CONF_ROOM_SCHEDULE
+from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry
 from .prime_coordinator import prime_current_state, prime_last_command
 from .room_times import STAT_SUFFIXES, current_cleaning_mode, measured_room_seconds, typical_room_seconds
 from .room_cleaning import CommandRegionNames, region_names_across_maps
+from .room_cleaning import region_maps_for, regions_by_pmap_for
 
 _LOGGER = logging.getLogger("custom_components.roomba_plus.sensor")
+
+#: The region maps are worked out in room_cleaning since 4.7-7, next to
+#: the commands that use them. The old names stay: the sensor facade
+#: exports `_region_maps_for`, and the tests patch both here.
+_region_maps_for = region_maps_for
+_regions_by_pmap_for = regions_by_pmap_for
 
 
 class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
@@ -2035,55 +2043,8 @@ class RoombaRoomCleaningHistorySensor(IRobotEntity, SensorEntity):
 ROOMS_ATTRIBUTE = "rooms"
 
 
-def _regions_by_pmap_for(runtime_data: Any) -> dict[str, dict[str, str]] | None:
-    """{pmap_id: {region_id: name}} for every map, or None.
-
-    The per-map companion to `_region_maps_for`, which returns the
-    ACTIVE map only. @dduff617 (S9+, four Smart Maps) showed that
-    resolving history against the active map alone leaves rooms from
-    other floors as raw ids -- and a raw id then counts as its own
-    never-cleaned "room", inflating every overdue and visit-count
-    figure on a multi-map account.
-    """
-    if runtime_data.has_cloud and runtime_data.cloud_coordinator is not None:
-        by_pmap = runtime_data.cloud_coordinator.regions_by_pmap
-        # Checked rather than cast: runtime_data is untyped here, and a
-        # cast would let a future shape change through silently.
-        if isinstance(by_pmap, dict):
-            return by_pmap
-    return None
 
 
-def _region_maps_for(runtime_data: Any) -> tuple[dict[str, str], dict[str, str] | None]:
-    """v3.3.0 ROOM-SCHED foundation fix — module-level twin of
-    RoombaLastMissionSummarySensor._region_map_and_umf so the
-    room-history/overdue sensors resolve names the same way."""
-    region_map: dict[str, str] = {}
-    if runtime_data.has_cloud and runtime_data.cloud_coordinator is not None:
-        # ROOMS **AND** ZONES. `regions` holds rooms; the coordinator
-        # keeps clean zones in a separate `zones` property, and reading
-        # only the first left every zone out of the overdue sensor's
-        # `rooms` attribute -- the one place a template can enumerate
-        # them from (@ibernstone asked how).
-        #
-        # Sixth instance of this shape: a better-populated source
-        # appeared later and the places reading the older one were never
-        # revisited. See `scripts/check_prime_sources.py`.
-        # Rooms AND zones, across every map: `region_names_across_maps()`
-        # merges `regions_by_pmap` (which now carries both) on top of the
-        # active map's own two lists.
-        region_map = region_names_across_maps(runtime_data.cloud_coordinator)
-    # PRIME HAS NO CLOUD COORDINATOR AT ALL. `prime_room_names` is flat
-    # and holds rooms and zones together, so a Prime robot's template
-    # gets the same list a Classic one does.
-    for rid, name in (
-        getattr(runtime_data, "prime_room_names", None) or {}
-    ).items():
-        region_map.setdefault(str(rid), name)
-    umf_regions: dict[str, str] | None = None
-    if not region_map and runtime_data.umf_aligner and runtime_data.umf_aligner.aligned:
-        umf_regions = runtime_data.umf_aligner.rid_to_name()
-    return region_map, umf_regions
 
 
 def _id_to_display_name(cc: Any) -> dict[str, str]:

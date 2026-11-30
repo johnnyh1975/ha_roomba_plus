@@ -36,7 +36,7 @@ from .const import (
     DOMAIN,
 )
 from .entity import IRobotEntity
-from .structural_failures import record_failure, record_success
+from .favorites import async_run_favorite
 from .prime_commands import _send_confirmed
 from .services import async_send_watched
 from .prime_coordinator import _dock_reports_itself, get_prime_capability_flags
@@ -639,61 +639,6 @@ def build_prime_favorite_buttons(
     return buttons
 
 
-#: READ ONCE, AT SETUP, AND NEVER AGAIN.
-#:
-#: `__init__.py` calls this during entry setup and nothing refreshes it.
-#: A favourite created in the iRobot app after Home Assistant started
-#: therefore does not appear until the entry is reloaded -- which is not
-#: obvious to anyone testing, and has already produced a report that
-#: read as "favourites are broken".
-#:
-#: @chairstacker's sequence on a33: check (absent), delete both in the
-#: app, create a new one, check again (absent). The second check could
-#: not have found anything regardless of whether this path works,
-#: because nothing re-read the list.
-#:
-#: AND THE READ PATH DOES WORK ON AT LEAST ONE ROBOT. @jouwdan's Max 705
-#: returns its favourites through this same code. So "favourites are
-#: broken on Prime" is too broad a claim: something about one account's
-#: data differs, and a reload-then-look is the test that separates the
-#: two.
-#:
-#: NOT FIXED BY POLLING. Schedules are refreshed by a coordinator
-#: because they drive entities that appear and disappear; favourites
-#: drive buttons that would do the same, so the honest fix is a
-#: coordinator here too rather than a timer bolted on. That is a change
-#: worth making deliberately, not as a side effect of a bug report.
-async def async_run_favorite(
-    config_entry: RoombaConfigEntry, favorite_id: str
-) -> bool:
-    """Runs one favourite by ID. Returns whether anything was sent.
-
-    BY ID, not by name. A name is what the user typed in the iRobot app
-    and can change there at any time; an automation keyed on it breaks
-    silently when it does.
-    """
-    robot = getattr(config_entry.runtime_data, "prime_robot", None)
-    if robot is None:
-        return False
-
-    try:
-        favorites = await robot.get_favorites()
-        record_success("favourite list (run)")
-    except Exception:  # noqa: BLE001
-        record_failure("favourite list (run)", "reading favourites to run one")
-        _LOGGER.debug("roomba_plus: could not read favorites", exc_info=True)
-        return False
-
-    for favorite in favorites or []:
-        if str(getattr(favorite, "favorite_id", "")) != str(favorite_id):
-            continue
-        commands = list(getattr(favorite, "command_defs", None) or [])
-        if not commands:
-            return False
-        for command in commands:
-            await robot.send_routine_command_via_cmd_topic(command)
-        return True
-    return False
 
 
 class PrimeZoneCleanButton(IRobotEntity, ButtonEntity):

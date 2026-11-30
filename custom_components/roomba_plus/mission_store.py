@@ -33,11 +33,11 @@ from .const import (
     ROOMS_AWAITING_CLOUD_MAX_SEC,
     ROOMS_FROM_CLOUD,
     ROOMS_TRACKED,
-    room_event_covered_share,
-    room_event_was_cleaned,
 )
+from .mission_rules import room_event_covered_share, room_event_was_cleaned
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits
-from .const import extract_region_id, fin_events_in_order, recovered_after_stuck, SQFT_TO_M2
+from .const import extract_region_id, SQFT_TO_M2
+from .mission_rules import fin_events_in_order, recovered_after_stuck
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -2292,7 +2292,7 @@ class MissionStore:
         # within five minutes of docking read as abandoned (@Hardy-196's
         # i7+: it reached the zone, cleaned it and drove home). The
         # timeline settles it now, by the same rule the mission end uses
-        # when it can (const.recovered_after_stuck), counted from the
+        # when it can (mission_rules.recovered_after_stuck), counted from the
         # stuck time the record kept.
         elif (
             rewrite_allowed

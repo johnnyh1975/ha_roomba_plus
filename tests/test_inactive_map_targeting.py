@@ -136,7 +136,7 @@ class TestFavouritesReachAnyMap:
         )
 
     async def test_a_classic_favourite_is_sent(self) -> None:
-        from custom_components.roomba_plus.button import async_run_classic_favorite
+        from custom_components.roomba_plus.favorites import async_run_classic_favorite
 
         hass = MagicMock()
         hass.async_add_executor_job = AsyncMock()
@@ -168,7 +168,7 @@ class TestFavouritesReachAnyMap:
         """`/user/favorites` is an ACCOUNT endpoint. Running a sibling
         robot's favourite would send this one somewhere its map does not
         describe."""
-        from custom_components.roomba_plus.button import async_run_classic_favorite
+        from custom_components.roomba_plus.favorites import async_run_classic_favorite
 
         hass = MagicMock()
         hass.async_add_executor_job = AsyncMock()
@@ -183,7 +183,7 @@ class TestFavouritesReachAnyMap:
         entry.runtime_data.roomba.send_command.assert_not_awaited()
 
     async def test_an_unknown_id_sends_nothing(self) -> None:
-        from custom_components.roomba_plus.button import async_run_classic_favorite
+        from custom_components.roomba_plus.favorites import async_run_classic_favorite
 
         hass = MagicMock()
         hass.async_add_executor_job = AsyncMock()

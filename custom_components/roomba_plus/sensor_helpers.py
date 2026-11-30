@@ -20,7 +20,6 @@ from homeassistant.util import dt as dt_util
 
 from . import capabilities
 from .const import (
-    error_is_stale,
     lifetime_hours,
     CARPET_BOOST_LABELS,
     CLEAN_MODE_LABELS,
@@ -37,6 +36,7 @@ from .const import (
     error_label,
     not_ready_entry,
 )
+from .mission_rules import error_is_stale
 from .entity import IRobotEntity, mission_in_progress
 from .parts_catalog import help_url_for, not_ready_help_url_for
 

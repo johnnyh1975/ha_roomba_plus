@@ -2089,9 +2089,9 @@ class TestTheActiveMapVersionIsRecorded:
     def test_the_read_records_what_it_read(self) -> None:
         import inspect
 
-        from custom_components.roomba_plus import image
+        from custom_components.roomba_plus import image_prime
 
-        source = inspect.getsource(image)
+        source = inspect.getsource(image_prime)
 
         assert "runtime_data.prime_map_versions = {" in source
 

@@ -30,16 +30,18 @@ from .const import (
     door_width_mm,
     lifetime_hours,
     IN_MISSION_COMMANDS,
-    mission_command,
-    mission_command_regions,
-    mission_scope,
     MISSION_SCOPE_ROOMS,
     ROOM_EVENT_CLOSED_AT_END_STATUSES,
     ROOM_EVENT_DONE_STATUSES,
-    recovered_after_stuck,
     ROOMS_AWAITING_CLOUD,
     ROOMS_REQUESTED,
     mission_store_changed_signal,
+)
+from .mission_rules import (
+    mission_command,
+    mission_command_regions,
+    mission_scope,
+    recovered_after_stuck,
 )
 from .area_resolver import async_room_area_fields
 from . import mission_battery
@@ -552,7 +554,7 @@ def _mission_recovered_after_stuck(
         if not isinstance(timeline, dict):
             return None
         # EITHER is enough: a pass finished after being freed, or a drive
-        # home under its own power (const.recovered_after_stuck).
+        # home under its own power (mission_rules.recovered_after_stuck).
         return recovered_after_stuck(timeline.get("finEvents") or [], stuck_at)
 
     return None
@@ -717,7 +719,7 @@ def _cached_last_command(entry: RoombaConfigEntry) -> Any:
 def _hold_mission_command(entry: RoombaConfigEntry, command: Any) -> None:
     """Keep the last command that was not given inside a mission (4.3.5).
 
-    See RoombaData.mission_command and const.mission_command().
+    See RoombaData.mission_command and mission_rules.mission_command().
     """
     data = getattr(entry, "runtime_data", None)
     if (

@@ -175,6 +175,7 @@ async def _classic_backend_cases(hass: Any, select: _Select) -> dict[str, Any]:
 
 async def _classic_button_cases(hass: Any, select: _Select, monkeypatch: Any) -> dict[str, Any]:
     from custom_components.roomba_plus import button as btn
+    from custom_components.roomba_plus import favorites
 
     out: dict[str, Any] = {}
     saved = {
@@ -214,7 +215,7 @@ async def _classic_button_cases(hass: Any, select: _Select, monkeypatch: Any) ->
             out[f"C4.favorite_button/{suffix}"] = _classic_sent(roomba)
             entry, roomba = classic_entry(hass, versions=versions)
             entry.runtime_data.cloud_coordinator.data["favorites"] = [favorite]
-            await btn.async_run_classic_favorite(hass, entry, "FAV1")
+            await favorites.async_run_classic_favorite(hass, entry, "FAV1")
             out[f"C4.run_favorite/{suffix}"] = _classic_sent(roomba)
             # C5: repeat the last mission.
             entry, roomba = classic_entry(
@@ -319,7 +320,7 @@ async def _prime_cases(hass: Any, select: _Select) -> dict[str, Any]:
     # P2: a favourite, run through the service's helper.
     from roombapy_prime.models.favorites import FavoriteV1
 
-    from custom_components.roomba_plus.button_prime import async_run_favorite
+    from custom_components.roomba_plus.favorites import async_run_favorite
 
     from roombapy_prime.models.mission_control import (
         CommandParams, MissionCommandType, Region, RegionType, RoutineCommand,

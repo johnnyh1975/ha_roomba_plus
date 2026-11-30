@@ -73,9 +73,9 @@ from .const import (
     READINESS_STATE_LABELS,
     decode_not_ready,
     get_localized_error_entry,
-    prime_blocking_faults,
     state_slug,
 )
+from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry
 from .prime_coordinator import prime_last_command
@@ -1378,7 +1378,7 @@ class PrimeSerialNumberSensor(IRobotEntity, SensorEntity):
 
 
 def _blocking_faults(status: Any) -> dict[int, frozenset[str]]:
-    """const.prime_blocking_faults(), under the name the sensors use."""
+    """mission_rules.prime_blocking_faults(), under the name the sensors use."""
     return prime_blocking_faults(status)
 
 

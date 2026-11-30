@@ -149,7 +149,7 @@ NO_VENDOR_ENUM: dict[str, str] = {
         "mop only) and are an interpretation, not a table iRobot "
         "publishes. No vendor enum expresses \"which modes remain\"."
     ),
-    "const._MODE_NEEDS": (
+    "mission_rules._MODE_NEEDS": (
         "Which of PRIME_BLOCKING_FAULTS' two words (vacuum, mop) each "
         "operating mode needs (4.4.2). The KEYS are the vendor's "
         "CommandOperatingMode values (2, 4, 6, 512, with 32 and 256 that "
@@ -227,17 +227,27 @@ def _label_matches(option: str, member: str) -> bool:
 
 
 def _tables() -> dict[str, dict]:
-    from custom_components.roomba_plus import const, select_prime, sensor_prime
+    from custom_components.roomba_plus import (
+        const,
+        mission_rules,
+        select_prime,
+        sensor_prime,
+    )
 
     modules = {
         "select_prime": select_prime,
         "const": const,
+        "mission_rules": mission_rules,
         "sensor_prime": sensor_prime,
     }
     found: dict[str, dict] = {}
     for mod_name, module in modules.items():
         for attr, value in vars(module).items():
             if not isinstance(value, dict) or not value:
+                continue
+            # mission_rules reads const's tables; they are listed under
+            # const.
+            if mod_name == "mission_rules" and vars(const).get(attr) is value:
                 continue
             if not attr.replace("_", "").isupper():
                 continue

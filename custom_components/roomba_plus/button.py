@@ -49,6 +49,7 @@ from . import cloud_errors
 from .entity_cleanup import async_remove_stale_entities
 from .command_record import record_command
 from .commands import classic_region_start
+from .favorites import _send_favorite
 from .room_cleaning import _selected_cleaning_mode, refresh_command_version
 from .prime_favorites import _raw_favorite_is_for
 from . import capabilities
@@ -1250,82 +1251,8 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
         record_command(self._config_entry, "start (zone button)", params)
 
 
-async def async_run_classic_favorite(
-    hass: HomeAssistant, config_entry: RoombaConfigEntry, favorite_id: str
-) -> bool:
-    """Run a saved favourite on a Classic robot. Sent, or not.
-
-    THE SAME PAYLOAD THE FAVOURITE BUTTON SENDS, reachable from an
-    automation. The button has always worked here; only the
-    `run_favorite` service was scoped to Prime, so a Classic household
-    could press a favourite by hand and not from a script.
-
-    WHY THIS MATTERS BEYOND CONVENIENCE. A favourite carries its own
-    `pmap_id` and `region_id`, fixed when it was created. It therefore
-    reaches a room on a map the robot is NOT currently using -- which is
-    the one thing neither the zone button nor `clean_room` could do.
-
-    Field-captured off the wire (@ScenicSystemsLLC): the iRobot app
-    sent `command: start` with `favorite_id`, the inactive map's
-    `pmap_id` and one region, and the Classic robot drove straight to
-    that room. So cross-map region commands are not a hardware limit at
-    all -- something this project had assumed without checking.
-    """
-    data = config_entry.runtime_data
-    roomba = getattr(data, "roomba", None)
-    coordinator = getattr(data, "cloud_coordinator", None)
-    if roomba is None or coordinator is None or coordinator.data is None:
-        return False
-
-    
-    for favorite in coordinator.data.get("favorites", []) or []:
-        if str(favorite.get("favorite_id", "")) != str(favorite_id):
-            continue
-        # PER ROBOT, NOT PER ACCOUNT. `/user/favorites` returns the whole
-        # household, and running another robot's favourite on this one
-        # would send it somewhere its map does not describe.
-        if not _raw_favorite_is_for(favorite, data.blid):
-            continue
-        command_defs = favorite.get("commanddefs") or []
-        if not command_defs:
-            return False
-        if len(command_defs) > 1:
-            # Same limitation as the button, and the same reasoning:
-            # real app sample data expresses multi-region cleaning as one
-            # entry with a nested `regions` array, so a second entry is
-            # unconfirmed territory rather than a normal case.
-            robot_logger(_LOGGER, config_entry).warning(
-                "run_favorite: favourite %s has %d command definitions -- "
-                "only the first is sent", favorite_id, len(command_defs),
-            )
-        await _send_favorite(hass, roomba, command_defs[0], config_entry)
-        return True
-    return False
 
 
-async def _send_favorite(
-    hass: HomeAssistant, roomba: Any, cmd: dict[str, Any],
-    config_entry: RoombaConfigEntry, sender: str = "run_favorite",
-) -> None:
-    """Publish one favourite command definition as saved, with its map's
-    current version. The button and `run_favorite` both send through
-    here: the button carried its own copy until 4.7.0b4.
-
-    HASS IS PASSED IN, not read off the config entry. `ConfigEntry` has
-    no `hass` attribute; reading one raises AttributeError on a real
-    entry, and a version of the room-cleaning factory did exactly that
-    -- the vacuum entity vanished for a tester because the exception
-    landed in a property Home Assistant evaluates while registering it.
-    A guard test in this repository caught the same mistake here before
-    it shipped.
-    """
-    params = {k: v for k, v in cmd.items() if k != "command"}
-    refresh_command_version(
-        params, roomba_reported_state(roomba), config_entry, sender
-    )
-    command = cmd.get("command", "start")
-    _LOGGER.info("%s: sending %s params=%s", sender, command, params or "(none)")
-    await roomba.send_command(command, params)
 
 
 class FavoriteButton(IRobotEntity, ButtonEntity):

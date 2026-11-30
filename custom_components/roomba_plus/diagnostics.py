@@ -40,14 +40,8 @@ from .map_renderer import fallback_font_names
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
 from . import capabilities
-from .const import (
-    DIAG_REDACT_KEYS,
-    DOMAIN,
-    error_label,
-    ROOM_EVENT_DONE_STATUSES,
-    fin_events_in_order,
-    room_event_was_cleaned,
-)
+from .const import DIAG_REDACT_KEYS, DOMAIN, error_label, ROOM_EVENT_DONE_STATUSES
+from .mission_rules import fin_events_in_order, room_event_was_cleaned
 from .models import ConnectionType, RoombaConfigEntry
 from .binary_sensor import _prime_reports_tank
 from .cloud_account import async_diagnostics as cloud_account_diagnostics

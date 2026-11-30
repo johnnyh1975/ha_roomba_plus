@@ -35,12 +35,8 @@ from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
 from .const import (
-    error_is_stale,
     DOMAIN,
     error_label,
-    mission_command,
-    mission_command_regions,
-    mission_scope,
     ATTR_BIN_FULL,
     ATTR_BIN_PRESENT,
     ATTR_CLEANED_AREA,
@@ -56,7 +52,7 @@ from .const import (
     ATTR_TANK_PRESENT,
     BRAAVA_MOP_BEHAVIORS,
     BRAAVA_SPRAY_AMOUNT,
-    CLEANING_PHASES,           # v2.3.0 Step 11 — moved from image.py
+    CLEANING_PHASES,
     FAN_SPEED_AUTOMATIC,
     FAN_SPEED_ECO,
     FAN_SPEED_PERFORMANCE,
@@ -71,6 +67,7 @@ from .const import (
     PHASE_TO_ACTIVITY,
     SQFT_TO_M2,
 )
+from .mission_rules import error_is_stale, mission_command, mission_command_regions, mission_scope
 from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command

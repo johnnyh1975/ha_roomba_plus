@@ -291,8 +291,8 @@ Recorded because a review that stays in one person's head is not a review.
   Neither shows up in a test. Both were found by counting requests per entity per day, which is
   worth doing whenever a new entity or a new refresh path is added.
 
-- **`image.py`, 2,546 lines, and `_handle_mission_end()` inside it.** Eight releases have patched
-  that one method, and **four of those were ordering fixes** — each shipped as a real bug first.
+- **`_handle_mission_end()` in `image.py`.** Eight releases have patched that one method, and
+  **four of those were ordering fixes** — each shipped as a real bug first.
 
   Splitting it into named steps was considered and rejected: the dependencies do not flow through
   values but through seven shared stores as side effects. A signature cannot express "this must run
@@ -301,9 +301,15 @@ Recorded because a review that stays in one person's head is not a review.
   top of the method, and two of them are enforced by a test — verified by reintroducing the real
   v3.2.1 bug and watching it fail.
 
-  Splitting the file's four classes into separate files was also considered and rejected: they
-  share five helper functions, so it would trade one file for five plus new import coupling, for no
-  benefit beyond a shorter scroll.
+  The image platform is three files since 4.7.0: `image.py` holds the Classic maps and the platform
+  setup, `image_prime.py` the Prime cleaning map, rooms map and floor plans, and `image_common.py`
+  the drawing both generations share (room fills, walls and doors, the floor plan picture). The
+  Classic maps share their mission and dock helpers, which is why they stay together.
+- **Rules and runners outside the entity modules.** `mission_rules.py` holds the rules about room
+  events, mission scope and Prime start refusals that used to sit in `const.py`; `const.py` keeps the
+  values they read. `favorites.py` runs a saved favourite for the buttons and the `run_favorite`
+  action, and `commands.py` builds every mission start payload. `services.py` imports no platform
+  module.
 - **`vacuum.py` checks `connection_type` at six separate points** inside one class. Four identical
   copies of the same transport branch were collapsed into `_async_send_verb()`; the remaining ones
   differ in behaviour rather than merely in transport.

@@ -76,7 +76,7 @@ _POLLING_EXCEPTIONS: dict[str, str] = {
 #: Same rule as above: an entry is a claim, and says why the two calls
 #: are not the same request.
 _DUPLICATE_EXCEPTIONS: dict[str, str] = {
-    "image.py::PrimeMapImage._async_watch_live_map": (
+    "image_prime.py::PrimeMapImage._async_watch_live_map": (
         "Two different presigned URLs of one live-map message: the full "
         "bundle (livemap_url) and the occupancy grid (livemap_url_raw). "
         "download_map_bundle() is the library's unsigned GET of a "

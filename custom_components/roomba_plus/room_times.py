@@ -37,12 +37,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import capabilities
-from .const import (
-    MIN_CLEANED_ROOM_SHARE,
-    ROOM_EVENT_DONE_STATUSES,
-    room_event_covered_share,
-    room_event_was_cleaned,
-)
+from .const import MIN_CLEANED_ROOM_SHARE, ROOM_EVENT_DONE_STATUSES
+from .mission_rules import room_event_covered_share, room_event_was_cleaned
 
 #: A room taking less than this is not a room clean (a doorway strip, a
 #: skipped room); more than this is a stuck robot or a lost event.

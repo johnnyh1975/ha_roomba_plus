@@ -39,8 +39,8 @@ from .area_resolver import async_area_for_room, async_area_name
 from .const import DOMAIN, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
 from .mission_queries import reported_state, rooms_of
+from .room_cleaning import region_maps_for
 from .room_times import robot_default_mode
-from .sensor_rooms import _region_maps_for
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ def _robot_history(hass: HomeAssistant, entry: Any) -> dict[str, dict[str, tuple
     store = getattr(data, "mission_store", None)
     if data is None or store is None:
         return {}
-    region_map, umf = _region_maps_for(data)
+    region_map, umf = region_maps_for(data)
     cloud = getattr(data, "cloud_coordinator", None)
     by_pmap = getattr(cloud, "regions_by_pmap", None) if cloud is not None else None
     history = store.room_cleaning_history_by_mode(

@@ -922,7 +922,7 @@ class TestLiveTrail:
         """904 points per mission, and a robot left running all day would
         grow this without limit. The oldest go first -- a trail showing
         the last stretch is more useful than one showing the first."""
-        from custom_components.roomba_plus.image import _MAX_PRIME_POSITIONS
+        from custom_components.roomba_plus.image_prime import _MAX_PRIME_POSITIONS
 
         assert 1000 <= _MAX_PRIME_POSITIONS <= 20000
 
@@ -1367,15 +1367,16 @@ class TestTheFitChangeDoesNotTouchClassic:
 
         assert "ConnectionType.CLOUD_ONLY" in branch
 
-    def test_only_one_place_constructs_a_renderer_in_image_py(self):
+    def test_only_one_place_constructs_a_renderer_in_the_image_modules(self):
         """If a second one appears, the isolation above stops being
         something this test can vouch for."""
         from pathlib import Path
 
-        source = (
-            Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus" / "image.py"
-        ).read_text(encoding="utf-8")
+        package = Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
+        source = "".join(
+            (package / name).read_text(encoding="utf-8")
+            for name in ("image.py", "image_prime.py", "image_common.py")
+        )
 
         assert source.count("MapRenderer(RendererConfig()") == 1
 
@@ -2767,14 +2768,14 @@ class TestThePrimeRoomsMapMarksDoors:
         return tuple(map(round, entity._renderer._mm_to_px_fit(x, y)))  # noqa: SLF001
 
     def test_the_door_and_walls_without_a_floor_plan(self):
-        from custom_components.roomba_plus.image import ROOMS_MAP_DOOR, ROOMS_MAP_WALL
+        from custom_components.roomba_plus.image_common import ROOMS_MAP_DOOR, ROOMS_MAP_WALL
 
         entity, image = self._image()
         assert image.getpixel(self._at(entity, 1500, 0)) == ROOMS_MAP_DOOR
         assert image.getpixel(self._at(entity, 2500, -75)) == ROOMS_MAP_WALL
 
     def test_with_a_floor_plan_its_walls_stay_iRobots(self):
-        from custom_components.roomba_plus.image import ROOMS_MAP_DOOR, ROOMS_MAP_WALL
+        from custom_components.roomba_plus.image_common import ROOMS_MAP_DOOR, ROOMS_MAP_WALL
 
         entity, image = self._image(floor_plan=[[(-500.0, 3500.0), (6500.0, 3500.0)]])
         assert image.getpixel(self._at(entity, 1500, 0)) == ROOMS_MAP_DOOR

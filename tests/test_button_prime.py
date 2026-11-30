@@ -304,33 +304,6 @@ class TestFavoritesAttributeAndService:
         await async_favorites_attribute(entry)
         assert caplog.text.count("1 of 1 favourite(s) carry no usable id") == 1
 
-    @pytest.mark.asyncio
-    async def test_running_by_id_sends_the_commands(self):
-        from custom_components.roomba_plus.button_prime import async_run_favorite
-
-        command = MagicMock()
-        entry = _entry([_favorite("f1", commands=[command])])
-
-        assert await async_run_favorite(entry, "f1") is True
-        entry.runtime_data.prime_robot.send_routine_command_via_cmd_topic \
-            .assert_awaited_once_with(command)
-
-    @pytest.mark.asyncio
-    async def test_an_unknown_id_reports_failure(self):
-        """Rather than silently doing nothing. The service turns this
-        into an error the user sees -- a favourite that quietly does not
-        run is the failure this whole feature was shaped to avoid."""
-        from custom_components.roomba_plus.button_prime import async_run_favorite
-
-        assert await async_run_favorite(_entry([_favorite("f1")]), "f9") is False
-
-    @pytest.mark.asyncio
-    async def test_a_favourite_with_no_commands_reports_failure(self):
-        from custom_components.roomba_plus.button_prime import async_run_favorite
-
-        assert await async_run_favorite(_entry([_favorite("f1", commands=[])]), "f1") is False
-
-
 class TestFavoriteButtonsAreOptional:
     """On by default, because they are the only route needing no setup.
 
@@ -1191,23 +1164,6 @@ class TestFavoritesAndLocate:
         from custom_components.roomba_plus.button_prime import PrimeLocateButton
 
         assert PrimeLocateButton.__new__(PrimeLocateButton).suggested_object_id == "locate"
-
-    @pytest.mark.asyncio
-    async def test_running_a_favorite_without_a_robot_reports_failure(self):
-        from custom_components.roomba_plus.button_prime import async_run_favorite
-
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None))
-        assert await async_run_favorite(entry, "Kitchen") is False
-
-    @pytest.mark.asyncio
-    async def test_an_unreadable_favorite_list_reports_failure(self):
-        from custom_components.roomba_plus.button_prime import async_run_favorite
-
-        robot = MagicMock()
-        robot.get_favorites = AsyncMock(side_effect=RuntimeError("cloud down"))
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot))
-        assert await async_run_favorite(entry, "Kitchen") is False
-
 
 class TestPrimeStartButtonsAreWatched:
     """4.6.0: the Prime zone and favourite buttons get the command watch."""

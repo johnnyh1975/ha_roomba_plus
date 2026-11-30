@@ -3795,20 +3795,16 @@ class TestRunFavorite:
 
     @pytest.mark.asyncio
     async def test_a_prime_favourite_runs_through_the_cloud(self, hass, monkeypatch):
-        from custom_components.roomba_plus import button_prime
-
         run = AsyncMock(return_value=True)
-        monkeypatch.setattr(button_prime, "async_run_favorite", run)
+        monkeypatch.setattr(svc, "async_run_favorite", run)
         eid, entry = _fav_entity(hass, kind="prime")
         await svc.async_handle_run_favorite(_call(hass, entity_id=[eid], favorite_id="f1"))
         run.assert_awaited_once_with(entry, "f1")
 
     @pytest.mark.asyncio
     async def test_a_classic_favourite_needs_the_cloud_account(self, hass, monkeypatch):
-        from custom_components.roomba_plus import button
-
         run = AsyncMock(return_value=True)
-        monkeypatch.setattr(button, "async_run_classic_favorite", run)
+        monkeypatch.setattr(svc, "async_run_classic_favorite", run)
         eid, _entry = _fav_entity(hass, kind="classic", has_cloud=False)
         with pytest.raises(ServiceValidationError_m):
             await svc.async_handle_run_favorite(_call(hass, entity_id=[eid], favorite_id="f1"))
@@ -3816,19 +3812,15 @@ class TestRunFavorite:
 
     @pytest.mark.asyncio
     async def test_a_classic_favourite_with_the_account_runs(self, hass, monkeypatch):
-        from custom_components.roomba_plus import button
-
         run = AsyncMock(return_value=True)
-        monkeypatch.setattr(button, "async_run_classic_favorite", run)
+        monkeypatch.setattr(svc, "async_run_classic_favorite", run)
         eid, entry = _fav_entity(hass, kind="classic")
         await svc.async_handle_run_favorite(_call(hass, entity_id=[eid], favorite_id="f1"))
         run.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_a_favourite_that_did_not_run_is_reported(self, hass, monkeypatch):
-        from custom_components.roomba_plus import button_prime
-
-        monkeypatch.setattr(button_prime, "async_run_favorite", AsyncMock(return_value=False))
+        monkeypatch.setattr(svc, "async_run_favorite", AsyncMock(return_value=False))
         eid, _entry = _fav_entity(hass, kind="prime")
         with pytest.raises(ServiceValidationError_m):
             await svc.async_handle_run_favorite(_call(hass, entity_id=[eid], favorite_id="nope"))
@@ -4281,14 +4273,13 @@ class TestSendWatched:
     async def test_run_favorite_is_watched_on_both_generations(self, monkeypatch):
         from unittest.mock import AsyncMock, MagicMock
 
-        from custom_components.roomba_plus import button, button_prime
         from custom_components.roomba_plus import services as svc
         from custom_components.roomba_plus.models import ConnectionType
 
         watched = AsyncMock(return_value=True)
         monkeypatch.setattr(svc, "async_send_watched", watched)
-        monkeypatch.setattr(button_prime, "async_run_favorite", AsyncMock(return_value=True))
-        monkeypatch.setattr(button, "async_run_classic_favorite", AsyncMock(return_value=True))
+        monkeypatch.setattr(svc, "async_run_favorite", AsyncMock(return_value=True))
+        monkeypatch.setattr(svc, "async_run_classic_favorite", AsyncMock(return_value=True))
         for connection in (ConnectionType.CLOUD_ONLY, ConnectionType.LOCAL_PUSH):
             config_entry = MagicMock()
             config_entry.runtime_data.connection_type = connection
