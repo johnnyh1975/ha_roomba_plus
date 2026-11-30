@@ -354,6 +354,25 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry.runtime_data.prime_robot.send_simple_command.assert_awaited_once_with("start")
 
     @pytest.mark.asyncio
+    async def test_a_prime_start_the_broker_did_not_take_is_an_error(self):
+        """The result was recorded and nothing else: the service returned
+        as if the robot had been told (KONZEPT_4_7_BEFEHLSBAU, E5)."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.roomba_plus.models import ConnectionType
+        from custom_components.roomba_plus.services import async_handle_smart_start
+
+        hass = hass_mock()
+        entry = _make_config_entry(entry_id="entry1")
+        entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        entry.runtime_data.blocking_manager = None
+        entry.runtime_data.prime_robot = AsyncMock()
+        entry.runtime_data.prime_robot.send_simple_command.return_value = False
+        hass.config_entries.async_get_entry.return_value = entry
+        with self._patch_entity_registry("entry1"), pytest.raises(HomeAssistantError):
+            await async_handle_smart_start(self._make_call(hass))
+
+    @pytest.mark.asyncio
     async def test_classic_no_blocking_manager_still_calls_roomba_start(self):
         """Unaffected by the fix -- the pre-existing Classic path."""
         from custom_components.roomba_plus.services import async_handle_smart_start

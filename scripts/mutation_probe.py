@@ -162,6 +162,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "                pass",
         ("tests/test_blocking_manager.py",),
     ),
+    Mutation(
+        "C1", "a zone id goes to a Prime robot as a room (4.7-5)",
+        "commands.py",
+        "            region_type=RegionType.ZID if is_zone else RegionType.RID,",
+        "            region_type=RegionType.RID,",
+        ("tests/test_commands.py",),
+    ),
+    Mutation(
+        "C2", "a pure zone command carries a map version again (4.7-5)",
+        "commands.py",
+        "    if send_version and version and not zones_only:",
+        "    if send_version and version:",
+        ("tests/test_commands.py",),
+    ),
+    Mutation(
+        "C3", "the select wins over the caller's mode for a room (4.7-5)",
+        "commands.py",
+        "        modes.append(mode if mode is not None else selected)",
+        "        modes.append(selected if selected is not None else mode)",
+        ("tests/test_commands.py",),
+    ),
 )
 
 

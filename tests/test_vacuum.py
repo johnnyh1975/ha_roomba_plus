@@ -3155,13 +3155,16 @@ class TestVacuumAttributes:
 
 class TestRegionCommand:
 
-    def test_the_first_map_and_its_version_are_used_when_none_given(self, monkeypatch):
+    def test_the_first_map_is_used_when_none_given_and_no_version_is_guessed(self, monkeypatch):
         from custom_components.roomba_plus import room_cleaning
 
         monkeypatch.setattr(room_cleaning, "resolve_user_pmapv_id", lambda _s, _c, _p: None)
         v = _make_vacuum_entity({"pmaps": [{"p1": "v1"}]})
         cmd = v._build_region_command({"regions": ["3", {"region_id": "5", "type": "zid"}, "junk"]})
-        assert (cmd["pmap_id"], cmd["user_pmapv_id"]) == ("p1", "v1")
+        # No version the resolver confirms means no version (4.7.0b4):
+        # the robot's own `pmaps` entry is the uncommitted one (#183).
+        assert cmd["pmap_id"] == "p1"
+        assert "user_pmapv_id" not in cmd
         assert cmd["regions"] == [{"region_id": "3", "type": "rid"}, {"region_id": "5", "type": "zid"}]
 
     def test_a_fresh_version_from_the_robot_wins(self, monkeypatch):

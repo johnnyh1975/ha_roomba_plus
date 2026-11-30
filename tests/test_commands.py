@@ -5,7 +5,7 @@ the command building moved into `commands.py`: every path that sends a
 start or region command, driven by `tests/command_matrix.py` with the
 same inputs. After the move each path must send the same, except where
 `DECIDED` names a change on purpose (claude/KONZEPT_4_7_BEFEHLSBAU.md,
-E1-E6), with the value it sends now.
+E2-E7), with the value it sends now.
 
 To write the fixture again (only on purpose):
     ROOMBA_PLUS_WRITE_COMMAND_FIXTURE=1 pytest tests/test_commands.py
@@ -13,9 +13,11 @@ To write the fixture again (only on purpose):
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,8 +25,52 @@ from tests.command_matrix import record_all
 
 FIXTURE = Path(__file__).parent / "fixtures" / "command_payloads.json"
 
-#: Scenario key -> what it sends now, for every change made on purpose.
-DECIDED: dict[str, object] = {}
+def _regions(sent: Any) -> list[dict[str, Any]]:
+    """The regions of every command in one recorded case."""
+    out: list[dict[str, Any]] = []
+    for command in sent if isinstance(sent, list) else []:
+        body = command[1] if isinstance(command, list) else command
+        if isinstance(body, dict):
+            out += body.get("regions") or []
+    return out
+
+
+def _bodies(sent: Any) -> list[dict[str, Any]]:
+    return [
+        c[1] for c in (sent if isinstance(sent, list) else [])
+        if isinstance(c, list) and isinstance(c[1], dict)
+    ]
+
+
+def _decided(key: str, before: Any) -> Any:
+    """What `key` sends after 4.7-5, given what it sent before: the
+    decisions of claude/KONZEPT_4_7_BEFEHLSBAU.md, one rule each."""
+    after = copy.deepcopy(before)
+    path, *_rest = key.split("/")
+    parts = key.split("/")
+    # E2: no map version found means no key, never an empty one.
+    if path in ("C1.clean_rooms", "C6.send_command"):
+        for body in _bodies(after):
+            if body.get("user_pmapv_id") in ("", None):
+                body.pop("user_pmapv_id", None)
+    # E7: send_command with regions and no map is refused; it went out
+    # with "pmap_id": null, which starts a whole-house clean.
+    if path == "C6.send_command" and parts[1] == "regions_without_map" and parts[2] == "none":
+        return "refused: ServiceValidationError"
+    # E1: no change -- HA areas keep one pass, auto off (v2.6.5).
+    # E3: the Smart Map zone button sends the select's mode.
+    if path == "C3.zone_button" and key.endswith("select_mop"):
+        for region in _regions(after):
+            region["params"]["operatingMode"] = 4
+    # E6: Prime reads the mode as Classic does: one value for every room,
+    # and the select for a room the caller left open.
+    if path == "P1.region_command" and parts[1] in ("mode_for_all", "mode_per_room"):
+        for region in _regions(after) or [
+            r for c in after for r in (c.get("regions") or [])
+        ]:
+            if "params" not in region and (parts[1] == "mode_for_all" or key.endswith("select_mop")):
+                region["params"] = {"operatingMode": 4}
+    return after
 
 
 @pytest.mark.asyncio
@@ -33,7 +79,152 @@ async def test_every_path_sends_what_it_sent_before_or_what_was_decided(hass, mo
     if os.environ.get("ROOMBA_PLUS_WRITE_COMMAND_FIXTURE"):
         FIXTURE.write_text(json.dumps(recorded, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     before = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    expected = {**before, **DECIDED}
+    expected = {key: _decided(key, value) for key, value in before.items()}
     assert sorted(recorded) == sorted(expected)
     changed = {k: (expected[k], recorded[k]) for k in expected if expected[k] != recorded[k]}
     assert changed == {}
+
+
+# ── The builders themselves ──────────────────────────────────────────────
+
+from custom_components.roomba_plus import commands  # noqa: E402
+
+
+class TestRegionModes:
+    def test_the_callers_mode_for_a_region_wins_over_the_select(self):
+        assert commands.region_modes(2, [2, None], selected=4) == [2, 4]
+
+    def test_one_value_is_every_regions(self):
+        """#254: `[mode]` from the service mopped the first room only."""
+        assert commands.region_modes(3, [4], selected=None) == [4, 4, 4]
+
+    def test_without_the_caller_the_select_and_without_both_the_robot(self):
+        assert commands.region_modes(2, None, selected=4) == [4, 4]
+        assert commands.region_modes(2, None, selected=None) == [None, None]
+
+
+class TestClassicRegionStart:
+    def _start(self, regions, **kw):
+        args = dict(
+            pmap_id="MAP-A", version="V1", ordered=True,
+            robot_two_pass=False, robot_no_auto_passes=False, selected_mode=None,
+        )
+        args.update(kw)
+        return commands.classic_region_start(regions, **args)
+
+    def test_a_pure_zone_command_carries_no_version(self):
+        """Field logs (2.7.0): a version on a zone-only command is error 224."""
+        assert "user_pmapv_id" not in self._start([("7", "zid")])
+        assert self._start([("1", "rid"), ("7", "zid")])["user_pmapv_id"] == "V1"
+
+    def test_no_version_is_no_key_never_an_empty_one(self):
+        """E2: clean_rooms sent `"user_pmapv_id": ""`."""
+        assert "user_pmapv_id" not in self._start([("1", "rid")], version="")
+        assert "user_pmapv_id" not in self._start([("1", "rid")], version=None)
+
+    def test_the_zone_button_sends_no_version(self):
+        assert "user_pmapv_id" not in self._start([("1", "rid")], send_version=False)
+
+    def test_optional_fields_go_only_when_named(self):
+        region = self._start([("1", "rid")])["regions"][0]
+        assert region["params"] == {"noAutoPasses": False, "twoPass": False}
+        region = self._start(
+            [("1", "rid")], operating_mode=[4], smart_scrub=[False], pad_wetness=[3],
+        )["regions"][0]
+        assert region["params"]["operatingMode"] == 4
+        assert region["params"]["swScrub"] == 0
+        assert region["params"]["padWetness"] == {"disposable": 3, "reusable": 3}
+
+    def test_passes_are_the_callers_else_the_robots(self):
+        regions = self._start(
+            [("1", "rid"), ("2", "rid")], robot_two_pass=True, robot_no_auto_passes=True,
+            two_pass=[False],
+        )["regions"]
+        assert [r["params"]["twoPass"] for r in regions] == [False, True]
+        assert all(r["params"]["noAutoPasses"] is True for r in regions)
+
+    def test_unordered(self):
+        assert self._start([("1", "rid")], ordered=False)["ordered"] == 0
+
+
+def test_a_whole_house_start_carries_the_mode_or_nothing():
+    assert commands.classic_mode_start(4) == {"params": {"operatingMode": 4}}
+    assert commands.classic_mode_start(None) is None
+
+
+class TestWithFreshVersion:
+    def test_a_fresh_version_wins(self):
+        params = {"pmap_id": "A", "user_pmapv_id": "old"}
+        assert commands.with_fresh_version(params, "new") is True
+        assert params["user_pmapv_id"] == "new"
+
+    def test_a_saved_version_stays_and_is_reported(self):
+        params = {"pmap_id": "A", "user_pmapv_id": "old"}
+        assert commands.with_fresh_version(params, None) is False
+        assert params["user_pmapv_id"] == "old"
+
+    def test_an_empty_or_missing_version_goes(self):
+        for params in ({"pmap_id": "A", "user_pmapv_id": None}, {"pmap_id": "A"}):
+            assert commands.with_fresh_version(params, None) is True
+            assert "user_pmapv_id" not in params
+
+
+class TestPrimeRegionStart:
+    def test_a_prefixed_id_is_a_zone_and_a_bare_one_a_room(self):
+        command = commands.prime_region_start(
+            ["zid_7", "3"], blid="B", p2map_id="MAP-A", ordered=True, selected_mode=None,
+        ).to_json()
+        assert [(r["region_id"], r["type"]) for r in command["regions"]] == [("7", "zid"), ("3", "rid")]
+
+    def test_the_wire_names_and_the_initiator(self):
+        """Without `initiator` the robot acknowledges and ignores it; the
+        dataclass field `map_id` goes out as `p2map_id`."""
+        command = commands.prime_region_start(
+            ["3"], blid="B", p2map_id="MAP-A", ordered=False, selected_mode=None,
+        ).to_json()
+        assert command["initiator"] == "rmtApp"
+        assert command["p2map_id"] == "MAP-A"
+        assert command["ordered"] == 0
+        assert "params" not in command["regions"][0]
+
+    def test_region_params_only_when_set(self):
+        assert commands.prime_region_params(
+            0, mode=None, two_pass=None, suction_level=None, smart_scrub=None,
+        ) is None
+        params = commands.prime_region_params(
+            0, mode=2, two_pass=[True], suction_level=[3], smart_scrub=[True],
+        ).to_json()
+        assert params == {"operatingMode": 2, "twoPass": True, "suctionLevel": 3, "swScrub": 1}
+
+
+# ── The rule that keeps building here ────────────────────────────────────
+
+
+def _parity():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_parity", Path(__file__).parents[1] / "scripts" / "check_command_path_parity.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_payload_built_outside_commands_is_reported(tmp_path):
+    (tmp_path / "somewhere.py").write_text(
+        "async def start(robot):\n"
+        "    await robot.send_command('start', {'regions': []})\n"
+        "    cmd = RoutineCommand(regions=[])\n"
+        "    return {'region_id': '1', 'type': 'rid'}\n",
+        encoding="utf-8",
+    )
+    found = "\n".join(_parity().building_outside_commands(tmp_path))
+    assert "somewhere.py::start" in found
+    for rule in ("start payload", "RoutineCommand", "region dict"):
+        assert rule in found, rule
+
+
+def test_every_accepted_place_names_its_reason():
+    for where, reason in _parity().BUILD_ACCEPTED.items():
+        assert len(reason) > 20, where

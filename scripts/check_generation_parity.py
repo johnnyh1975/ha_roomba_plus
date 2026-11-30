@@ -76,6 +76,11 @@ DELIBERATE: dict[str, dict[str, str]] = {
             "records the Classic payload for the diagnostics; the Prime "
             "whole-home start records its own room command"
         ),
+        "classic_mode_start": (
+            "the Classic app sends the mode with a bare start; the Prime "
+            "app sends every room with it, which the branch above builds "
+            "through PrimeRoomCleaning.clean_rooms (commands.prime_region_start)"
+        ),
     },
     "vacuum.py::_dock_operation_in_progress": {
         # THE WHOLE METHOD IS PRIME-ONLY and returns early for Classic,

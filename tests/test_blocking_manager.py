@@ -659,6 +659,18 @@ class TestBlockingStart:
         robot.send_simple_command.assert_awaited_once_with("start")
 
     @pytest.mark.asyncio
+    async def test_an_unacknowledged_prime_start_is_said_not_raised(self, hass, caplog):
+        """A timer start that never reached iRobot used to leave no trace
+        beyond the command record (KONZEPT_4_7_BEFEHLSBAU, E5). Logged
+        where a user looks; raised it would reach nobody."""
+        robot = MagicMock()
+        robot.send_simple_command = AsyncMock(return_value=False)
+        m = _bm(hass, prime_robot=robot, sent_commands=[])
+        caplog.set_level("WARNING", logger="custom_components.roomba_plus.blocking_manager")
+        await m._do_start(None)
+        assert "not acknowledged" in caplog.text
+
+    @pytest.mark.asyncio
     async def test_a_whole_house_start_on_classic(self, hass):
         roomba = MagicMock()
         roomba.send_command = AsyncMock()

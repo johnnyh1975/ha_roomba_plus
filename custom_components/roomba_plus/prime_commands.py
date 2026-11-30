@@ -30,7 +30,13 @@ async def _send_confirmed(robot: Any, command: str) -> None:
     PUBACK after delivery, so it does not prove the robot never received
     the command and must not cause an automatic retry.
     """
-    published = await robot.send_simple_command(command)
+    raise_if_not_delivered(await robot.send_simple_command(command), command)
+
+
+def raise_if_not_delivered(published: Any, command: str) -> None:
+    """Refuse to pretend a Prime command was delivered when the broker did
+    not acknowledge it: `published` is what `send_simple_command()` or
+    `send_routine_command_via_cmd_topic()` returned."""
     if published is False:
         raise HomeAssistantError(
             f"Publication of the '{command}' command was not confirmed. "

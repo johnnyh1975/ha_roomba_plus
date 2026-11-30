@@ -51,7 +51,7 @@ from .entity import IRobotEntity
 import contextlib
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
-from .room_cleaning import ZID_PREFIX
+from .commands import ZID_PREFIX
 from .structural_failures import record_failure, record_success
 from .const import DOMAIN
 from .robot_log import robot_logger

@@ -38,6 +38,7 @@ from homeassistant.loader import async_get_integration
 
 from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
+from .prime_commands import raise_if_not_delivered
 from .service_guard import register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
@@ -95,7 +96,8 @@ from .const import (
 # two minor versions elsewhere, so they are gone rather than kept "just
 # in case".
 from .prime_coordinator import prime_region_names_from_command
-from .room_cleaning import ZID_PREFIX, async_get_room_cleaning_backend
+from .commands import ZID_PREFIX
+from .room_cleaning import async_get_room_cleaning_backend
 from .zone_naming import resolve_zone_name
 from . import command_watch, mission_queries, mission_recorder
 from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
@@ -842,7 +844,7 @@ async def _async_clean_rooms_via_backend(
     _before = _mission_snapshot(_entry) if _entry is not None else None
 
     # One entry per room: _per_room_or_global() writes the call-level
-    # value into every room without one of its own. _per_room() does not
+    # value into every room without one of its own. commands.per_region() does not
     # spread a short list.
     _modes = _per_room_or_global(ATTR_CLEANING_MODE, caller_mode)
     _scrubs = _per_room_or_global(ATTR_SMART_SCRUB, _scrub)
@@ -1307,10 +1309,12 @@ async def async_handle_smart_start(call: ServiceCall) -> None:
             # path the vacuum entity's own start action already uses.
             assert data.prime_robot is not None  # noqa: S101
             _prime = data.prime_robot
-            await async_send_watched(
+            _ok = await async_send_watched(
                 hass, config_entry, "smart_start",
                 lambda: _prime.send_simple_command("start"),
             )
+            record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
+            raise_if_not_delivered(_ok, "start")
         elif data.roomba is not None:
             _roomba = data.roomba
             await async_send_watched(
@@ -1622,6 +1626,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                     lambda: _prime.send_simple_command("start"),
                 )
                 record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
+                raise_if_not_delivered(_ok, "start")
             elif data.roomba is not None:
                 _roomba = data.roomba
                 await async_send_watched(

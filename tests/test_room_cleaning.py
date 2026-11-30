@@ -1595,7 +1595,7 @@ class TestAnEmptyMapIdIsRefusedRatherThanSent:
         valid enough to be accepted."""
         source = self._source()
 
-        assert source.index("if not pmap_id:") < source.index('"regions":')
+        assert source.index("if not pmap_id:") < source.index("classic_region_start(")
 
 
 class TestPrimeSendsZonesAsZid:
@@ -1608,16 +1608,6 @@ class TestPrimeSendsZonesAsZid:
     nothing, or the wrong region if a room happened to carry that
     number.
     """
-
-    def test_a_prefixed_id_becomes_a_zid_region(self):
-        import inspect
-
-        from custom_components.roomba_plus import room_cleaning
-
-        source = inspect.getsource(room_cleaning.PrimeRoomCleaning)
-
-        assert "RegionType.ZID" in source
-        assert "ZID_PREFIX" in source
 
     def test_the_prefix_is_stripped_before_sending(self):
         """The wire carries a bare `100`, not `zid_100` — the prefix is
@@ -1635,16 +1625,6 @@ class TestPrimeSendsZonesAsZid:
         from custom_components.roomba_plus.room_cleaning import ZID_PREFIX
 
         assert ZID_PREFIX == "zid_"
-
-    def test_an_unprefixed_id_is_still_a_room(self):
-        import inspect
-
-        from custom_components.roomba_plus import room_cleaning
-
-        source = inspect.getsource(room_cleaning.PrimeRoomCleaning)
-
-        assert "else RegionType.RID" in source
-
 
 class TestTheMissionPlanGetsBareIds:
     """The mission timer matches planned regions against what the robot
@@ -2649,21 +2629,6 @@ class TestAZoneReachesTheRobotAsAZone:
         _map, region_ids = backend._send_region_command.await_args[0][:2]
         assert region_ids == ["14"]
 
-    def test_the_send_decides_by_prefix(self) -> None:
-        """Pinned because it is the only thing that distinguishes them
-        at that point -- there is no separate type argument."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning._send_region_command)
-
-        assert "RegionType.ZID" in source
-        assert "rid.startswith(ZID_PREFIX)" in source
-
-
 class TestAZoneKnowsItsMapEvenWhenTheRobotDoesNot:
     """@chairstacker's robot has two maps and does not populate
     `cleanMissionStatus.p2mapId`. Cleaning a zone failed with:
@@ -3224,32 +3189,20 @@ class TestTheMapAndItsVersionTravelTogether:
         assert call.rstrip().endswith("pmap_id,"), call
         assert "active_user_pmapv_id" not in source
 
-    def test_clean_segments_sends_the_segments_own_map(self) -> None:
-        import inspect
+    @pytest.mark.asyncio
+    async def test_clean_segments_sends_the_segments_own_map_and_its_version(self, hass) -> None:
+        """A segment of the other map goes out with that map's id and that
+        map's version, not the active map's (@Thonno, error 224)."""
+        from tests.command_matrix import MAP_B, VERSION_B, classic_entry
 
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
+        entry, roomba = classic_entry(hass)
+        backend = rc.ClassicRoomCleaning(entry.runtime_data, entry, hass)
 
-        source = inspect.getsource(ClassicRoomCleaning.clean_segments)
-        payload = source[source.index('params: dict[str, Any] = {'):]
+        await backend.clean_segments([f"{MAP_B}_9"])
 
-        assert '"pmap_id": _segment_map' in payload
-        assert '"pmap_id": active_pmap_id' not in payload
-
-    def test_clean_segments_matches_the_version_to_that_map(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            ClassicRoomCleaning,
-        )
-
-        source = inspect.getsource(ClassicRoomCleaning.clean_segments)
-        call = source[source.index("resolve_user_pmapv_id("):]
-        call = call[: call.index(")\n")]
-
-        assert call.rstrip().endswith("_segment_map,"), call
-        assert "active_user_pmapv_id" not in source
+        _cmd, params = roomba.send_command.await_args.args
+        assert params["pmap_id"] == MAP_B
+        assert params["user_pmapv_id"] == VERSION_B
 
     def test_each_map_gets_its_own_version_from_the_cloud(self) -> None:
         """The behaviour the two source checks above stand for: on a
@@ -3743,20 +3696,6 @@ class TestPrimeHonoursTheCleaningModeSelect:
         source = inspect.getsource(PrimeRoomCleaning._send_region_command)
 
         assert "_selected_cleaning_mode" in source
-
-    def test_an_explicit_mode_still_wins(self) -> None:
-        """The select is a fallback, not an override: a service call
-        naming a mode must not be second-guessed."""
-        import inspect
-
-        from custom_components.roomba_plus.room_cleaning import (
-            PrimeRoomCleaning,
-        )
-
-        source = inspect.getsource(PrimeRoomCleaning._send_region_command)
-
-        assert "if not operating_mode:" in source
-
 
 class TestAParkedPrimeRobotStillSaysWhereItIs:
     """A Prime robot reports its map while it is relocalised. Docked
@@ -4388,19 +4327,6 @@ class TestBackendDefaults:
         assert await rc.RoomCleaningBackend.where_the_robot_is(b) == (None, False)
 
 
-class TestRegionParams:
-
-    def test_an_operating_mode_is_passed_through(self):
-        captured = {}
-
-        def _cls(**fields):
-            captured.update(fields)
-            return fields
-
-        rc._region_params(_cls, None, None, 0, operating_mode=[3])
-        assert captured.get("operating_mode") == 3
-
-
 class TestMapUpdatingGuard:
     """While the robot rebuilds its map, region ids are in flux: a room
     command sent now can target a room that no longer exists on arrival."""
@@ -4575,8 +4501,10 @@ class TestOneVersionForEveryRoomCommand:
         assert params["user_pmapv_id"] == self._GOOD
 
     def test_no_sender_resolves_the_version_any_other_way(self):
-        """The four senders, and nothing else, call the resolver; none of
-        them reaches for the old pieces directly."""
+        """Only room_cleaning calls the resolver -- clean_rooms,
+        clean_segments and refresh_command_version, which the favourite,
+        repeat and send_command paths use (4.7.0b4) -- and nothing reaches
+        for the old pieces directly."""
         import pathlib
 
         root = pathlib.Path("custom_components/roomba_plus")
@@ -4585,7 +4513,7 @@ class TestOneVersionForEveryRoomCommand:
             if "resolve_user_pmapv_id(" in p.read_text()
             and p.name not in ("diagnostics.py",)
         )
-        assert callers == ["button.py", "room_cleaning.py", "vacuum.py"]
+        assert callers == ["room_cleaning.py"]
         for p in root.glob("*.py"):
             text = p.read_text()
             if p.name == "room_cleaning.py":

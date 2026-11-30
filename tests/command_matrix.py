@@ -245,8 +245,11 @@ async def _classic_vacuum_cases(hass: Any, select: _Select) -> dict[str, Any]:
                 entry, roomba = classic_entry(hass, versions=versions)
                 vacuum = IRobotVacuum(roomba, BLID, entry)
                 vacuum.hass = hass
-                await vacuum.async_send_command("start", dict(params))
-                out[f"C6.send_command/{name}/{suffix}"] = _classic_sent(roomba)
+                try:
+                    await vacuum.async_send_command("start", dict(params))
+                    out[f"C6.send_command/{name}/{suffix}"] = _classic_sent(roomba)
+                except Exception as err:  # noqa: BLE001 - a refusal is a result too
+                    out[f"C6.send_command/{name}/{suffix}"] = f"refused: {type(err).__name__}"
             entry, roomba = classic_entry(hass, versions=versions)
             vacuum = IRobotVacuum(roomba, BLID, entry)
             vacuum.hass = hass

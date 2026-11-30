@@ -864,6 +864,18 @@ class TestPrimePadDrySwitch:
         robot.send_simple_command.assert_awaited_once_with("drypad")
 
     @pytest.mark.asyncio
+    async def test_a_dry_that_never_reached_irobot_is_an_error(self):
+        """The switch threw the broker's answer away: a dry that was never
+        delivered looked like one the dock ignored (E5)."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        sw = self._switch()
+        sw._config_entry.runtime_data.prime_robot.send_simple_command.return_value = False
+
+        with pytest.raises(HomeAssistantError):
+            await sw.async_turn_on()
+
+    @pytest.mark.asyncio
     async def test_turning_off_sends_stoppaddry(self):
         """The iRobot app greys out dock controls once a task begins,
         so it cannot stop a drying cycle. That divergence predates this

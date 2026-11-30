@@ -37,6 +37,14 @@ once.
 WHAT IT IS NOT. It does not require all four to do the same thing --
 some absences are correct, and those are recorded below with the reason.
 It fails only on an absence nobody has written down.
+
+ONE BUILDER (4.7-5). Since 4.7.0b4 every start and region payload is
+built in `commands.py`. The second half of this check fails on a payload
+built anywhere else: a `RoutineCommand(...)`, a dict literal with a
+`"region_id"` key, a `send_command("start", {...})` with a literal
+payload, or a `send_simple_command(...)` outside the places that check
+the broker's acknowledgement. BUILD_ACCEPTED lists the exceptions with
+the reason.
 """
 
 from __future__ import annotations
@@ -98,8 +106,104 @@ def _method_sources() -> dict[str, str]:
     return out
 
 
+#: (module::function, rule) -> why building or sending there is right.
+BUILD_ACCEPTED: dict[tuple[str, str], str] = {
+    ("vacuum.py::IRobotVacuum._build_region_command", "region dict"):
+        "normalises a caller's own send_command regions (a bare id becomes "
+        "a room); map and version go through refresh_command_version",
+    ("vacuum.py::IRobotVacuum._classic_skip_command", "region dict"):
+        "the skip resends the plan minus the current room; its own rules "
+        "and field evidence (KONZEPT_4_7_BEFEHLSBAU, section 7)",
+    ("prime_schedule_services.py::_resolve_rooms", "region dict"):
+        "regions of a schedule, saved through create_schedules; the robot "
+        "starts it, Roomba+ sends no start",
+    ("prime_commands.py::_send_confirmed", "send_simple_command"):
+        "the Prime send point: checks the broker's acknowledgement",
+    ("services.py::async_handle_smart_start", "send_simple_command"):
+        "inside async_send_watched; raise_if_not_delivered checks the result",
+    ("services.py::async_handle_auto_clean_dirty_rooms", "send_simple_command"):
+        "inside async_send_watched; raise_if_not_delivered checks the result",
+    ("blocking_manager.py::BlockingManager._do_start", "send_simple_command"):
+        "a timer start: a missing acknowledgement is logged, not raised",
+    ("vacuum.py::IRobotVacuum._async_send_skip", "send_simple_command"):
+        "the skip records the broker's answer in its own field evidence",
+}
+
+
+def _qualname(stack: list[str]) -> str:
+    return ".".join(stack)
+
+
+def building_outside_commands(
+    root: Path = Path("custom_components/roomba_plus"),
+) -> list[str]:
+    """Payload building or unchecked sending outside commands.py."""
+    findings: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for path in sorted(root.glob("*.py")):
+        if path.name == "commands.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+
+        def visit(node: ast.AST, stack: list[str]) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    visit(child, [*stack, child.name])
+                    continue
+                rule = None
+                if isinstance(child, ast.Call):
+                    func = child.func
+                    name = func.id if isinstance(func, ast.Name) else (
+                        func.attr if isinstance(func, ast.Attribute) else ""
+                    )
+                    if name == "RoutineCommand":
+                        rule = "RoutineCommand"
+                    elif name == "send_simple_command":
+                        rule = "send_simple_command"
+                    elif (
+                        name == "send_command"
+                        and len(child.args) >= 2
+                        and isinstance(child.args[0], ast.Constant)
+                        and child.args[0].value == "start"
+                        and isinstance(child.args[1], ast.Dict)
+                    ):
+                        rule = "start payload"
+                elif isinstance(child, ast.Dict) and {"region_id", "type"} <= {
+                    k.value for k in child.keys if isinstance(k, ast.Constant)
+                }:
+                    # The command shape: an id AND its type. Attribute
+                    # dicts that name a region for the UI carry no type.
+                    rule = "region dict"
+                if rule is not None:
+                    key = (f"{path.name}::{_qualname(stack)}", rule)
+                    seen.add(key)
+                    if key not in BUILD_ACCEPTED:
+                        findings.append(
+                            f"  {key[0]}:{child.lineno}: {rule} built outside commands.py"
+                        )
+                visit(child, stack)
+
+        visit(tree, [])
+    stale = [
+        f"  {where}: {rule} is listed in BUILD_ACCEPTED but no longer there"
+        for where, rule in BUILD_ACCEPTED
+        if (where, rule) not in seen
+    ]
+    return findings + stale
+
+
 def main() -> int:
     sources = _method_sources()
+    built = building_outside_commands()
+    if built:
+        print(f"\n{len(built)} command payload(s) outside the builder:\n")
+        print("\n".join(built))
+        print(
+            "\nBuild it in commands.py, or record in BUILD_ACCEPTED why it\n"
+            "belongs where it is (4.7-5: a path that builds its own payload\n"
+            "misses the next rule that changes).\n"
+        )
+        return 1
 
     missing_paths = [
         name
@@ -138,7 +242,8 @@ def main() -> int:
     if not findings and not stale:
         print(
             f"OK: {len(CONCERNS)} concern(s) across {len(sources)} command "
-            f"paths, {len(ACCEPTED)} documented absence(s)."
+            f"paths, {len(ACCEPTED)} documented absence(s); every payload "
+            f"built in commands.py ({len(BUILD_ACCEPTED)} listed exception(s))."
         )
         return 0
 

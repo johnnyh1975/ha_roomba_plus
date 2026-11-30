@@ -85,6 +85,7 @@ from .services import (
 )
 from . import capabilities
 from .capabilities import Offer, RobotCapabilities
+from .commands import classic_mode_start
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -92,7 +93,6 @@ from .room_cleaning import (
     raise_if_prime_start_blocked,
     region_names_across_maps,
 )
-from .robot_log import robot_logger
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1089,7 +1089,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             return
         # THE CLASSIC APP'S WHOLE-HOME START (7.18.0, APK_MODUS_RECHERCHE
         # F5): the mode in `params` at the top, no map, no rooms.
-        payload = {"params": {"operatingMode": mode}}
+        payload = classic_mode_start(mode)
         await self.vacuum.send_command("start", payload)
         record_command(self._config_entry, "start (mode)", payload)
 
@@ -1810,45 +1810,26 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     def _build_region_command(self, params: dict[str, Any]) -> dict[str, Any]:
         """Build the region-cleaning payload for send_command.
 
-        Resolves pmap_id and user_pmapv_id. user_pmapv_id is always
-        resolved afresh, overriding any supplied value, so it is never stale
-        after a map retrain. Falls back to the first pmap in state if pmap_id
-        is absent.
-
-        4.2.13: resolved like every other room command
-        (resolve_user_pmapv_id), cloud first. This path read the robot's
-        own `pmaps` instead, which carries the uncommitted version and
-        makes the robot refuse with error 224 (#183).
+        The caller's map, else the first map the robot lists. The map's
+        version as for every saved command (room_cleaning.
+        refresh_command_version): the fresh one, else the caller's, else
+        none -- never the robot's own `pmaps` entry, the uncommitted
+        version behind error 224 (#183). No map at all is refused, like a
+        room clean whose map is unknown: a region list without one would
+        start a whole-house clean (4.7.0b4; it went out as `null`).
         """
-        from .room_cleaning import cloud_data_of, resolve_user_pmapv_id  # noqa: PLC0415
+        from .room_cleaning import refresh_command_version  # noqa: PLC0415
 
         pmap_id: str | None = params.get("pmap_id")
-        user_pmapv_id: str | None = params.get("user_pmapv_id")
-
         pmaps: list[dict[str, Any]] = self.vacuum_state.get("pmaps", [])
-
         if not pmap_id and pmaps:
-            first_pmap = pmaps[0]
-            pmap_id = next(iter(first_pmap), None)
-
-        # Always resolve user_pmapv_id afresh — override any supplied value.
-        if pmap_id:
-            fresh = resolve_user_pmapv_id(
-                self.vacuum_state, cloud_data_of(self._config_entry), pmap_id
+            pmap_id = next(iter(pmaps[0]), None)
+        if not pmap_id:
+            raise ServiceValidationError(
+                "The map for these regions is not known, so the command "
+                "would start a whole-house clean. Name a pmap_id.",
+                translation_domain=DOMAIN, translation_key="room_map_unknown",
             )
-            if fresh:
-                user_pmapv_id = fresh
-            else:
-                robot_logger(_LOGGER, self._config_entry).warning(
-                    "_build_region_command: no version for pmap %s in the cloud "
-                    "or live state — "
-                    "map may have been retrained",
-                    pmap_id,
-                )
-                # Fall back to whatever was supplied (may be stale)
-                if not user_pmapv_id and pmaps:
-                    first_pmap = pmaps[0]
-                    user_pmapv_id = first_pmap.get(pmap_id)
 
         regions = params.get("regions", [])
         normalised_regions = []
@@ -1858,12 +1839,17 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             elif str(region).isdigit():
                 normalised_regions.append({"region_id": str(region), "type": "rid"})
 
-        return {
+        command: dict[str, Any] = {
             "ordered": 1,
             "pmap_id": pmap_id,
-            "user_pmapv_id": user_pmapv_id,
             "regions": normalised_regions,
         }
+        if params.get("user_pmapv_id"):
+            command["user_pmapv_id"] = params["user_pmapv_id"]
+        refresh_command_version(
+            command, self.vacuum_state, self._config_entry, "send_command"
+        )
+        return command
 
     # ── CLEAN_AREA (F-I15, HA 2026.3) ───────────────────────────────────────
 

@@ -367,6 +367,14 @@ class BlockingManager:
                 lambda: _prime.send_simple_command("start"),
             )
             record_command(self._entry, "start", {"command": "start"}, ok=bool(_ok))
+            if _ok is False:
+                # Not raised: this start runs from a timer, where an error
+                # has nobody to reach. Said where a user looks instead
+                # (KONZEPT_4_7_BEFEHLSBAU, E5).
+                robot_logger(_LOGGER, self._entry).warning(
+                    "Roomba+: the delayed start was not acknowledged by "
+                    "iRobot's broker; delivery is unknown"
+                )
         elif data.roomba is not None:
             # BOTH GENERATIONS RECORD. Classic's `send_command` returns
             # nothing to check, so `ok` stays None -- "sent, result

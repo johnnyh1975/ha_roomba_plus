@@ -1083,7 +1083,9 @@ class PrimePadDrySwitch(IRobotEntity, SwitchEntity):
         robot = self._config_entry.runtime_data.prime_robot
         if robot is None:
             return
-        await robot.send_simple_command(command)
+        # A dry that never reached iRobot is an error, not a silent no-op
+        # (KONZEPT_4_7_BEFEHLSBAU, E5).
+        await _send_confirmed(robot, command)
         # NO REFRESH REQUEST. `PrimeStatusCoordinator` is push-driven --
         # it has no `_async_update_data`, so `async_request_refresh()`
         # falls through to Home Assistant's default and raises

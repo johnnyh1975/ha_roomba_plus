@@ -48,6 +48,8 @@ from .reported_state import roomba_reported_state
 from . import cloud_errors
 from .entity_cleanup import async_remove_stale_entities
 from .command_record import record_command
+from .commands import classic_region_start
+from .room_cleaning import _selected_cleaning_mode, refresh_command_version
 from .prime_favorites import _raw_favorite_is_for
 from . import capabilities
 from .const import (
@@ -931,7 +933,7 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
         # command does since 4.2.13, cloud first (#183). This read the
         # robot's own `pmaps` once lastCommand no longer matched, and that
         # is the uncommitted version the robot refuses with error 224.
-        _use_current_map_version(
+        refresh_command_version(
             params, self.vacuum_state, self._config_entry, "RepeatLastMission"
         )
 
@@ -947,33 +949,6 @@ class RepeatLastMissionButton(IRobotEntity, ButtonEntity):
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "lastCommand" in new_state
-
-
-def _use_current_map_version(
-    params: dict[str, Any], state: dict[str, Any], config_entry: Any, sender: str
-) -> None:
-    """Give a command for a map the version that map has now.
-
-    A favourite and the robot's last command carry the version they were
-    saved with, and after a map edit the robot takes the start and runs
-    nothing, error 224 (Jamd-pt, for favourites). Every room command has
-    asked resolve_user_pmapv_id() since 4.2.13; these did not. Without an
-    answer, the saved version goes as before.
-    """
-    pmap_id = params.get("pmap_id")
-    if not pmap_id:
-        return
-    from .room_cleaning import cloud_data_of, resolve_user_pmapv_id  # noqa: PLC0415
-
-    fresh = resolve_user_pmapv_id(state, cloud_data_of(config_entry), pmap_id)
-    if fresh:
-        params["user_pmapv_id"] = fresh
-    elif params.get("user_pmapv_id"):
-        robot_logger(_LOGGER, config_entry).warning(
-            "%s: no current version for map %s; sending the saved one, "
-            "which the robot refuses if the map has changed since",
-            sender, pmap_id,
-        )
 
 
 def robot_offers_skip(state: dict[str, Any]) -> bool:
@@ -1245,22 +1220,20 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
         # with 224 -- "the map no longer exists" about a map that does.
 
         # Read cleaning pass mode from live robot state (same source as CleaningPassesSelect)
-        _no_auto = bool(self.vacuum_state.get("noAutoPasses", False))
-        _two_pass = bool(self.vacuum_state.get("twoPass", False))
-
-        # user_pmapv_id intentionally omitted -- see the docstring.
-        params = {
-            "pmap_id": pmap_id,
-            "regions": [
-                {
-                    "region_id": str(region_id),
-                    # A clean zone goes out as a zone (@Hardy-196).
-                    "type": region_type,
-                    "params": {"noAutoPasses": _no_auto, "twoPass": _two_pass},
-                }
-            ],
-            "ordered": 1,
-        }
+        # THE SAME BUILDER AS EVERY OTHER REGION START, with the select's
+        # mode (ignored here until 4.7.0b4) and, as since 1.4.4.8, no map
+        # version -- see the docstring. A clean zone goes out as a zone
+        # (@Hardy-196).
+        params = classic_region_start(
+            [(str(region_id), region_type)],
+            pmap_id=pmap_id,
+            version=None,
+            ordered=True,
+            robot_two_pass=bool(self.vacuum_state.get("twoPass", False)),
+            robot_no_auto_passes=bool(self.vacuum_state.get("noAutoPasses", False)),
+            selected_mode=_selected_cleaning_mode(self._config_entry),
+            send_version=False,
+        )
         _LOGGER.info(
             "SmartZoneButton: cleaning region %s on map %s",
             region_id, pmap_id[:12],
@@ -1332,9 +1305,11 @@ async def async_run_classic_favorite(
 
 async def _send_favorite(
     hass: HomeAssistant, roomba: Any, cmd: dict[str, Any],
-    config_entry: RoombaConfigEntry,
+    config_entry: RoombaConfigEntry, sender: str = "run_favorite",
 ) -> None:
-    """Publish one favourite command definition verbatim.
+    """Publish one favourite command definition as saved, with its map's
+    current version. The button and `run_favorite` both send through
+    here: the button carried its own copy until 4.7.0b4.
 
     HASS IS PASSED IN, not read off the config entry. `ConfigEntry` has
     no `hass` attribute; reading one raises AttributeError on a real
@@ -1345,10 +1320,12 @@ async def _send_favorite(
     it shipped.
     """
     params = {k: v for k, v in cmd.items() if k != "command"}
-    _use_current_map_version(
-        params, roomba_reported_state(roomba), config_entry, "run_favorite"
+    refresh_command_version(
+        params, roomba_reported_state(roomba), config_entry, sender
     )
-    await roomba.send_command(cmd.get("command", "start"), params)
+    command = cmd.get("command", "start")
+    _LOGGER.info("%s: sending %s params=%s", sender, command, params or "(none)")
+    await roomba.send_command(command, params)
 
 
 class FavoriteButton(IRobotEntity, ButtonEntity):
@@ -1421,21 +1398,13 @@ class FavoriteButton(IRobotEntity, ButtonEntity):
                 self._attr_name, len(command_defs),
             )
         cmd = command_defs[0]
-        command = cmd.get("command", "start")
-        params = {k: v for k, v in cmd.items() if k != "command"}
-        _use_current_map_version(
-            params, self.vacuum_state, self._config_entry, "FavoriteButton"
-        )
-
-        _LOGGER.info(
-            "FavoriteButton: firing favorite '%s' → %s params=%s",
-            self._attr_name, command, params or "(none)",
-        )
         from .services import async_send_watched  # noqa: PLC0415
 
         await async_send_watched(
             self.hass, self._config_entry, "favorite",
-            lambda: self.vacuum.send_command(command, params),
+            lambda: _send_favorite(
+                self.hass, self.vacuum, cmd, self._config_entry, "FavoriteButton"
+            ),
         )
 
 
