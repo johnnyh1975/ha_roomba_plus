@@ -1,0 +1,5086 @@
+{
+ "C1.clean_rooms/mode_for_all/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_for_all/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/mode_per_room/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VB-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VB-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VB-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VB-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/other_map/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-B",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "9",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/room_and_zone/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/rooms_unordered/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 0,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/scrub_and_wetness/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "padWetness": {
+        "disposable": 2,
+        "reusable": 2
+       },
+       "swScrub": 1,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": ""
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/two_pass_per_room/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": false
+      },
+      "region_id": "2",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "operatingMode": 4,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C1.clean_rooms/zone/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/room_and_zone/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/plain/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/plain/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/plain/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/plain/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/plain/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/plain/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/two_pass/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/two_pass/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/two_pass/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/two_pass/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/two_pass/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "operatingMode": 4,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C2.clean_segments/zone/two_pass/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": false,
+       "twoPass": false
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/room/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/room/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/room/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/room/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/room/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/room/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/zone/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/zone/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/zone/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/zone/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/zone/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C3.zone_button/zone/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "noAutoPasses": true,
+       "twoPass": true
+      },
+      "region_id": "7",
+      "type": "zid"
+     }
+    ]
+   }
+  ]
+ ],
+ "C4.favorite_button/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C4.favorite_button/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C4.favorite_button/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.favorite_button/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.favorite_button/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C4.favorite_button/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C4.run_favorite/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.run_favorite/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.run_favorite/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.run_favorite/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.run_favorite/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C4.run_favorite/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C5.repeat_last/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C5.repeat_last/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C5.repeat_last/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C5.repeat_last/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C5.repeat_last/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C5.repeat_last/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "params": {
+       "twoPass": true
+      },
+      "region_id": "1",
+      "type": "rid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_map/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_map/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_map/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": null
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_map/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": null
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_map/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_map/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_saved_version/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_saved_version/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_saved_version/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_saved_version/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-SAVED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_saved_version/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_with_saved_version/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_without_map/known/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_without_map/known/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "VA-COMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_without_map/none/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": null,
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": null
+   }
+  ]
+ ],
+ "C6.send_command/regions_without_map/none/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": null,
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": null
+   }
+  ]
+ ],
+ "C6.send_command/regions_without_map/unknown/select_mop": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C6.send_command/regions_without_map/unknown/select_none": [
+  [
+   "start",
+   {
+    "ordered": 1,
+    "pmap_id": "MAP-A",
+    "regions": [
+     {
+      "region_id": "1",
+      "type": "rid"
+     },
+     {
+      "region_id": "7",
+      "type": "zid"
+     }
+    ],
+    "user_pmapv_id": "V-ROBOT-UNCOMMITTED"
+   }
+  ]
+ ],
+ "C7.whole_house_start/known/select_mop": [
+  [
+   "start",
+   {
+    "params": {
+     "operatingMode": 4
+    }
+   }
+  ]
+ ],
+ "C7.whole_house_start/known/select_none": [
+  [
+   "start",
+   null
+  ]
+ ],
+ "C7.whole_house_start/none/select_mop": [
+  [
+   "start",
+   {
+    "params": {
+     "operatingMode": 4
+    }
+   }
+  ]
+ ],
+ "C7.whole_house_start/none/select_none": [
+  [
+   "start",
+   null
+  ]
+ ],
+ "C7.whole_house_start/unknown/select_mop": [
+  [
+   "start",
+   {
+    "params": {
+     "operatingMode": 4
+    }
+   }
+  ]
+ ],
+ "C7.whole_house_start/unknown/select_none": [
+  [
+   "start",
+   null
+  ]
+ ],
+ "P1.region_command/mode_for_all/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/mode_for_all/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/mode_per_room/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/mode_per_room/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/room_and_zone/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "7",
+     "type": "zid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/room_and_zone/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "7",
+     "type": "zid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/rooms/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/rooms/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/rooms_unordered/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 0,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/rooms_unordered/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 0,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/scrub/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4,
+      "swScrub": 1
+     },
+     "region_id": "1",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/scrub/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "swScrub": 1
+     },
+     "region_id": "1",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/two_pass_and_suction/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4,
+      "twoPass": true
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "params": {
+      "operatingMode": 4,
+      "suctionLevel": 3
+     },
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/two_pass_and_suction/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "twoPass": true
+     },
+     "region_id": "1",
+     "type": "rid"
+    },
+    {
+     "params": {
+      "suctionLevel": 3
+     },
+     "region_id": "2",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/zone/select_mop": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 4
+     },
+     "region_id": "7",
+     "type": "zid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P1.region_command/zone/select_none": [
+  {
+   "command": "start",
+   "initiator": "rmtApp",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "region_id": "7",
+     "type": "zid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P2.run_favorite/select_mop": [
+  {
+   "command": "start",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 2
+     },
+     "region_id": "1",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ],
+ "P2.run_favorite/select_none": [
+  {
+   "command": "start",
+   "ordered": 1,
+   "p2map_id": "MAP-A",
+   "regions": [
+    {
+     "params": {
+      "operatingMode": 2
+     },
+     "region_id": "1",
+     "type": "rid"
+    }
+   ],
+   "robot_id": "0123456789ABCDEF",
+   "select_all": false
+  }
+ ]
+}
