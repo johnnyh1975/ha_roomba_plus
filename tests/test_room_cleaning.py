@@ -453,6 +453,39 @@ class TestPrimeRoomCleaning:
 
         assert await backend.available_rooms() == {}
 
+    def _merged_backend(self, *, version_ids):
+        """Two rooms merged in the app: the metadata still has both."""
+        backend, robot = self._backend(
+            rooms=[
+                self._room("4", "Hallway"),
+                self._room("5", "Entrance"),
+                self._room("11", "Hallway"),
+            ],
+            current_map="MAP-1",
+        )
+        robot.get_map_metadata.return_value.active_p2mapv_id = "V2"
+        robot.get_map_region_ids = AsyncMock(**version_ids)
+        return backend, robot
+
+    @pytest.mark.asyncio
+    async def test_rooms_merged_away_are_not_offered(self):
+        backend, robot = self._merged_backend(version_ids={"return_value": ["4"]})
+
+        assert await backend.available_rooms() == {"Hallway": "MAP-1/4"}
+        assert await backend.whole_home_room_ids() == ["MAP-1/4"]
+        robot.get_map_region_ids.assert_awaited_with("MAP-1", "V2")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "version_ids", [{"return_value": []}, {"side_effect": RuntimeError("boom")}]
+    )
+    async def test_an_unreadable_version_leaves_the_metadata_alone(self, version_ids):
+        backend, _robot = self._merged_backend(version_ids=version_ids)
+
+        assert await backend.whole_home_room_ids() == [
+            "MAP-1/4", "MAP-1/5", "MAP-1/11",
+        ]
+
     @pytest.mark.asyncio
     async def test_rooms_without_a_name_are_skipped(self):
         """An unnamed room cannot be matched against user input, so

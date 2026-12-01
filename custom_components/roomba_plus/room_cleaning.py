@@ -833,7 +833,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
             return []
         ids: list[str] = []
-        for room in getattr(map_data, "rooms_metadata", None) or []:
+        for room in await self._current_metadata_entries(current, map_data):
             region_type = getattr(room, "region_type", None)
             region_type = getattr(region_type, "value", region_type)
             if not room.room_id or (region_type and str(region_type).lower() == "zid"):
@@ -924,7 +924,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 "prime_room_names", None,
             ) or {}
 
-            for room in map_data.rooms_metadata or []:
+            for room in await self._current_metadata_entries(p2map_id, map_data):
                 _name = room.name or _fallback.get(str(room.room_id))
                 if not (_name and room.room_id):
                     continue
@@ -1128,6 +1128,44 @@ class PrimeRoomCleaning(RoomCleaningBackend):
     #: __init__, and `get_segments()` reads it before anything has
     #: filled it.
     _region_map_ids: dict[str, str] = {}
+
+    async def _current_metadata_entries(
+        self, p2map_id: str, map_data: Any
+    ) -> list[Any]:
+        """`rooms_metadata` without rooms the active map version lacks.
+
+        The p2map document can keep rooms that were merged away in the
+        app, while its own active version no longer has them. Offering
+        one gives a room that does not exist, under a name that may
+        repeat the surviving room's.
+
+        Zones are left as they are. Where the version cannot be read or
+        lists no region, the metadata is returned unchanged.
+        """
+        entries = list(getattr(map_data, "rooms_metadata", None) or [])
+        version = getattr(map_data, "active_p2mapv_id", None)
+        if not entries or not isinstance(version, str) or not version:
+            return entries
+        try:
+            current = {
+                str(region_id)
+                for region_id in await self._robot.get_map_region_ids(p2map_id, version)
+            }
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug(
+                "roomba_plus: could not read the regions of map %s",
+                p2map_id, exc_info=True,
+            )
+            return entries
+        if not current:
+            return entries
+
+        def _is_zone(entry: Any) -> bool:
+            region_type = getattr(entry, "region_type", None)
+            region_type = getattr(region_type, "value", region_type)
+            return str(region_type or "").lower() == "zid"
+
+        return [e for e in entries if _is_zone(e) or str(e.room_id) in current]
 
     async def _named_regions_across_maps(self) -> dict[str, str]:
         """{region_id: name} for every named room AND zone, on every map.
