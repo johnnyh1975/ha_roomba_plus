@@ -204,6 +204,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_image.py",),
     ),
+    Mutation(
+        "E1", "a restart re-fires an event already fired (@liblit)",
+        "repairs.py",
+        "            _event_armed[prefix + key] = fingerprint\n",
+        "            pass\n",
+        ("tests/test_repairs.py",),
+    ),
 )
 
 

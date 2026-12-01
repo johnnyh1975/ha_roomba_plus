@@ -38,6 +38,7 @@ from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import capabilities
@@ -73,32 +74,94 @@ from .reported_state import roomba_reported_state
 
 _LOGGER = logging.getLogger(__name__)
 
-# v3.5.0 Repairs redesign — in-memory "already fired for this occurrence"
-# state, keyed by f"{entry_id}_{key}". Not persisted, matching the existing
-# _map_updating_since / _health_low_since pattern: a fresh HA restart simply
-# re-arms the edge detector, which is fine — worst case a genuinely ongoing
-# pattern fires once more shortly after restart, it never spams.
-_event_armed: dict[str, bool] = {}
+# "Already fired for this occurrence", keyed by f"{entry_id}_{key}"; the
+# value is the occurrence's fingerprint. KEPT OVER A RESTART (@liblit): in
+# memory only, every restart re-armed the edge detector, and a condition
+# that rests on stored history -- a stuck pattern from weeks ago -- fired
+# again at the next check, every day or two with the same payload.
+_event_armed: dict[str, str] = {}
+#: The per-entry store each entry's latches are kept in, once loaded.
+_latch_stores: dict[str, Store[dict[str, Any]]] = {}
+_latches_unsaved: set[str] = set()
+_LATCH_STORAGE_VERSION = 1
+_LATCH_SAVE_DELAY = 1.0
 
 
-def _fire_once(hass: HomeAssistant, entry_id: str, key: str, event_type: str, data: dict[str, Any]) -> None:
+def event_latch_storage_key(entry_id: str) -> str:
+    """The hass.storage key of an entry's event latches."""
+    return f"roomba_plus_event_latch_{entry_id}"
+
+
+async def async_load_event_latches(hass: HomeAssistant, entry_id: str) -> None:
+    """Restore an entry's fired events before its first check runs."""
+    store: Store[dict[str, Any]] = Store(
+        hass, _LATCH_STORAGE_VERSION, event_latch_storage_key(entry_id)
+    )
+    _latch_stores[entry_id] = store
+    try:
+        data = await store.async_load()
+    except Exception as exc:  # noqa: BLE001 -- a damaged file re-arms, as before
+        _LOGGER.debug("Event latches for %s not loaded: %s", entry_id, exc)
+        return
+    prefix = f"{entry_id}_"
+    for key, fingerprint in ((data or {}).get("fired") or {}).items():
+        if isinstance(key, str) and isinstance(fingerprint, str):
+            _event_armed[prefix + key] = fingerprint
+
+
+def _latch_data(entry_id: str) -> dict[str, Any]:
+    prefix = f"{entry_id}_"
+    return {"fired": {
+        k[len(prefix):]: v for k, v in _event_armed.items() if k.startswith(prefix)
+    }}
+
+
+def _save_latches(entry_id: str) -> None:
+    store = _latch_stores.get(entry_id)
+    if store is None:
+        return
+    _latches_unsaved.add(entry_id)
+    store.async_delay_save(lambda: _latch_data(entry_id), _LATCH_SAVE_DELAY)
+
+
+async def async_flush_event_latches(entry_id: str) -> None:
+    """Write a pending change at unload. Store.async_save cancels the
+    delayed write, so it cannot land after a reload has loaded the file,
+    or after a removal has deleted it."""
+    store = _latch_stores.pop(entry_id, None)
+    if store is None or entry_id not in _latches_unsaved:
+        return
+    _latches_unsaved.discard(entry_id)
+    try:
+        await store.async_save(_latch_data(entry_id))
+    except Exception:  # noqa: BLE001 -- unload must never fail on this
+        _LOGGER.debug("Event latches for %s not written", entry_id, exc_info=True)
+
+
+def _fire_once(
+    hass: HomeAssistant, entry_id: str, key: str, event_type: str,
+    data: dict[str, Any], *, fingerprint: str = "fired",
+) -> None:
     """Fire event_type exactly once per sustained occurrence of `key`.
 
     Repeated calls while the underlying condition remains true do not
-    re-fire — only the transition into "true" does. Pairs with _disarm(),
-    which the caller invokes when the condition is no longer true so the
-    next transition can fire again.
+    re-fire — only the transition into "true" does, or a change of
+    `fingerprint` (a stuck pattern that moved to another place or time is
+    a new one). Pairs with _disarm(), which the caller invokes when the
+    condition is no longer true so the next transition can fire again.
     """
     state_key = f"{entry_id}_{key}"
-    if _event_armed.get(state_key):
+    if _event_armed.get(state_key) == fingerprint:
         return
-    _event_armed[state_key] = True
+    _event_armed[state_key] = fingerprint
+    _save_latches(entry_id)
     hass.bus.async_fire(event_type, data)
 
 
 def _disarm(entry_id: str, key: str) -> None:
     """Clear the fired-state for `key` so the next transition can fire again."""
-    _event_armed.pop(f"{entry_id}_{key}", None)
+    if _event_armed.pop(f"{entry_id}_{key}", None) is not None:
+        _save_latches(entry_id)
 
 
 async def async_create_fix_flow(
@@ -1230,7 +1293,7 @@ async def async_check_stuck_pattern(
     data = config_entry.runtime_data
     gs = data.grid_store
     if gs is None:
-        _disarm(config_entry.entry_id, "stuck_pattern")
+        # No grid store says nothing about the pattern: leave the latch.
         return
 
     patterns = gs.stuck_pattern()
@@ -1267,7 +1330,8 @@ async def async_check_stuck_pattern(
 
     _fire_once(
         hass, config_entry.entry_id, "stuck_pattern", EVENT_STUCK_PATTERN,
-        {
+        fingerprint=f"{worst_cell[0]},{worst_cell[1]}@{weekday},{hour}",
+        data={
             "entry_id": config_entry.entry_id,
             "name": config_entry.title,
             "room": room_name,

@@ -197,6 +197,9 @@ _NOT_BACKED_UP: frozenset[str] = frozenset({
     "roomba_plus_prime_live_bundle",
     "roomba_plus_prime_room_names",
     "roomba_plus_zones",  # legacy, migrated into the room segmentation
+    # Which events have fired: restored onto another install, it would
+    # hold back events that install has not raised.
+    "roomba_plus_event_latch",
 })
 
 

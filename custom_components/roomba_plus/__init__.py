@@ -1563,6 +1563,10 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: RoombaConfigEntry
         )
 
     _seed_reload_baseline(hass, config_entry)
+    # Events already fired stay fired over a restart (@liblit).
+    from .repairs import async_load_event_latches  # noqa: PLC0415
+
+    await async_load_event_latches(hass, config_entry.entry_id)
 
     # HOW A MISSION ENDED, as a type (4.6.0): both generations fire the
     # mission-completed event this listens to; one place, before the paths
@@ -2548,6 +2552,9 @@ async def async_unload_entry(
     # common case and the conditions are re-evaluated on setup anyway.
     _async_clear_repair_issues(hass, config_entry)
     mission_recorder.async_stop_for_entry(hass, config_entry.entry_id)
+    from .repairs import async_flush_event_latches  # noqa: PLC0415
+
+    await async_flush_event_latches(config_entry.entry_id)
 
     if config_entry.runtime_data.connection_type == ConnectionType.CLOUD_ONLY:
         from .const import PRIME_PLATFORMS
@@ -2913,6 +2920,8 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("robot_profile_store", "roomba_plus_robot_profile_{entry_id}"),
     ("room_seg_store", "roomba_plus_roomseg_{entry_id}"),
     ("image (map render state)", "roomba_plus_map_{entry_id}"),
+    # Events already fired, so a restart does not repeat them (@liblit).
+    ("event latches", "roomba_plus_event_latch_{entry_id}"),
     ("image (mission checkpoint)", "roomba_plus_map_checkpoint_{entry_id}"),
     # Prime map PNG, added this session with the map persistence.
     # Found by a bug hunt rather than a test: a new Store was created

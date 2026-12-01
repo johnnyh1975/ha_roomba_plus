@@ -4184,3 +4184,135 @@ class TestDockHealthLooksAtWhatIsRisingNow:
             await self._dock(hass, entry, 1, nKnockoffs=50)
         assert [s["counts"]["nKnockoffs"] for s in store.dock_counter_history] == [48, 50]
         assert store.async_save.await_count == 2
+
+
+class TestEventsStayFiredOverARestart:
+    """@liblit: the latch of the once-per-occurrence events lived in memory
+    only. The stuck pattern rests on stuck history that does not age, so
+    after every restart the next cloud refresh fired the same pattern
+    again: nine times in twelve days, same payload, robot docked."""
+
+    @pytest.fixture(autouse=True)
+    def _files(self, monkeypatch):
+        import custom_components.roomba_plus.repairs as repairs_mod
+
+        files: dict[str, dict] = {}
+        pending: dict[str, object] = {}
+
+        class _Store:
+            def __init__(self, _hass, _version, key):
+                self.key = key
+
+            async def async_load(self):
+                return files.get(self.key)
+
+            def async_delay_save(self, data_func, _delay):
+                pending[self.key] = data_func
+
+            async def async_save(self, data):
+                pending.pop(self.key, None)
+                files[self.key] = data
+
+        monkeypatch.setattr(repairs_mod, "Store", _Store)
+        self.files = files
+        self.pending = pending
+        self.repairs = repairs_mod
+
+    def _settle(self):
+        """The delayed write lands."""
+        for key, data_func in list(self.pending.items()):
+            self.files[key] = data_func()
+        self.pending.clear()
+
+    async def _restart(self, entry):
+        """Memory gone, files kept: what a Home Assistant restart leaves."""
+        self._settle()
+        for key in [k for k in self.repairs._event_armed if k.startswith(entry.entry_id)]:
+            del self.repairs._event_armed[key]
+        await self.repairs.async_load_event_latches(MagicMock(), entry.entry_id)
+
+    def _entry(self, patterns):
+        gs = MagicMock()
+        gs.stuck_pattern.return_value = patterns
+        gs.stuck_count.side_effect = lambda cell: 9
+        entry = MagicMock()
+        entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
+        entry.title = "Test Robot"
+        entry.runtime_data.grid_store = gs
+        entry.runtime_data.umf_aligner = None
+        return entry
+
+    @pytest.mark.asyncio
+    async def test_an_unchanged_pattern_does_not_fire_again_after_a_restart(self):
+        hass = MagicMock()
+        entry = self._entry({(4, 2): (3, 15)})
+        await self.repairs.async_load_event_latches(hass, entry.entry_id)
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        await self._restart(entry)
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        assert hass.bus.async_fire.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_missing_grid_store_is_not_the_pattern_going_away(self):
+        hass = MagicMock()
+        entry = self._entry({(4, 2): (3, 15)})
+        gs = entry.runtime_data.grid_store
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+        entry.runtime_data.grid_store = None
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+        entry.runtime_data.grid_store = gs
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        assert hass.bus.async_fire.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_pattern_at_another_place_or_time_is_a_new_one(self):
+        hass = MagicMock()
+        entry = self._entry({(4, 2): (3, 15)})
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+        entry.runtime_data.grid_store.stuck_pattern.return_value = {(4, 2): (5, 9)}
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        assert hass.bus.async_fire.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_a_pattern_that_went_away_and_came_back_fires_again(self):
+        hass = MagicMock()
+        entry = self._entry({(4, 2): (3, 15)})
+        await self.repairs.async_load_event_latches(hass, entry.entry_id)
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+        entry.runtime_data.grid_store.stuck_pattern.return_value = None
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        await self._restart(entry)
+        entry.runtime_data.grid_store.stuck_pattern.return_value = {(4, 2): (3, 15)}
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        assert hass.bus.async_fire.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_unload_writes_a_pending_change_at_once(self):
+        hass = MagicMock()
+        entry = self._entry({(4, 2): (3, 15)})
+        await self.repairs.async_load_event_latches(hass, entry.entry_id)
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+        assert self.pending
+
+        await self.repairs.async_flush_event_latches(entry.entry_id)
+
+        assert not self.pending
+        key = self.repairs.event_latch_storage_key(entry.entry_id)
+        assert self.files[key] == {"fired": {"stuck_pattern": "4,2@3,15"}}
+
+    @pytest.mark.asyncio
+    async def test_a_damaged_file_starts_armed(self):
+        hass = MagicMock()
+        entry = self._entry({(4, 2): (3, 15)})
+        key = self.repairs.event_latch_storage_key(entry.entry_id)
+        self.files[key] = {"fired": {"stuck_pattern": 7, 3: "x"}}
+        await self.repairs.async_load_event_latches(hass, entry.entry_id)
+        await self.repairs.async_check_stuck_pattern(hass, entry)
+
+        assert hass.bus.async_fire.call_count == 1

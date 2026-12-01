@@ -858,8 +858,10 @@ class TestStorageKeyRegistry:
         19 (4.5.0b3): the turns of requested positions learned per map,
         `roomba_plus_path_turn_<entry>` -- map ids and counts.
         20 (4.6.0): the Prime mission archive,
-        `roomba_plus_prime_mission_archive_<entry>`."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 20
+        `roomba_plus_prime_mission_archive_<entry>`.
+        21 (4.7): the events already fired, kept over a restart
+        (@liblit), `roomba_plus_event_latch_<entry>`."""
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 21
 
     def test_no_duplicate_keys(self):
         templates = [k for _, k in _STORAGE_KEYS_TO_REMOVE]
