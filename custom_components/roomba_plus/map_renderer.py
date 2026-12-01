@@ -1810,8 +1810,13 @@ class MapRenderer:
         """
         r = self._mm_radius_px(self._cfg.robot_diameter_mm / 2, min_px=2)
         fitted = [fit_px(px, py) for px, py in self._points]
-        for px, py in self._interpolated(fitted, max_gap_px=r):
-            draw.ellipse([px - r, py - r, px + r, py + r], fill=CLEANED_LAYER_COLOUR)
+        # FILLED PER CONTINUOUS RUN, as _draw_path draws its line
+        # (@jamd-pt): filling across a break painted a band of cleaned
+        # floor along a jump the robot never drove.
+        starts = [0, *sorted(i for i in self._breaks if 0 < i < len(fitted))]
+        for start, end in zip(starts, [*starts[1:], len(fitted)], strict=True):
+            for px, py in self._interpolated(fitted[start:end], max_gap_px=r):
+                draw.ellipse([px - r, py - r, px + r, py + r], fill=CLEANED_LAYER_COLOUR)
 
     def _draw_path(
         self, draw: ImageDraw.ImageDraw,

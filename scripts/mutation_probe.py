@@ -211,6 +211,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            pass\n",
         ("tests/test_repairs.py",),
     ),
+    Mutation(
+        "P1", "the cleaned area is filled across a jump (@jamd-pt)",
+        "map_renderer.py",
+        "self._interpolated(fitted[start:end], max_gap_px=r)",
+        "self._interpolated(fitted, max_gap_px=r)",
+        ("tests/test_map_renderer.py",),
+    ),
 )
 
 

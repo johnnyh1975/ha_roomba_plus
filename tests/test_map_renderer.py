@@ -2093,3 +2093,54 @@ class TestTheDockWhereTheRobotDocked:
         r = MapRenderer(RendererConfig(size_px=600, scale=10.0, auto_fit=False))
         assert r.remember_dock_at_last_position() is False
         assert r._dock_mm is None
+
+
+class TestTheCleanedAreaStopsAtAJump:
+    """@jamd-pt: positions that jumped 6 m at the start of a mission drew
+    a band to a room the robot never entered. The path line already broke
+    there; the cleaned-area layer filled the gap with circles."""
+
+    def _drawn(self, r):
+        from PIL import Image, ImageDraw
+
+        size = r._cfg.size_px
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        r._draw_cleaned_area(ImageDraw.Draw(img), lambda x, y: (x, y))
+        return img
+
+    def _with_a_jump(self):
+        r = MapRenderer(RendererConfig())
+        r.add_pose(100.0, 0.0, 0.0)
+        r.add_pose(300.0, 0.0, 0.0)
+        r.add_pose(2300.0, 0.0, 0.0)
+        r.add_pose(2500.0, 0.0, 0.0)
+        assert sorted(r._breaks) == [2]
+        return r
+
+    def test_nothing_is_drawn_across_the_jump(self):
+        r = self._with_a_jump()
+        (ax, ay), (bx, by) = r._points[1], r._points[2]
+
+        img = self._drawn(r)
+
+        assert img.getpixel(((ax + bx) // 2, (ay + by) // 2))[3] == 0
+
+    def test_both_sides_of_the_jump_are_drawn(self):
+        r = self._with_a_jump()
+
+        img = self._drawn(r)
+
+        for px, py in (r._points[0], r._points[1], r._points[2], r._points[3]):
+            assert img.getpixel((px, py))[3] > 0
+
+    def test_a_continuous_run_is_still_filled_between_samples(self):
+        r = MapRenderer(RendererConfig())
+        r.add_pose(100.0, 0.0, 0.0)
+        r.add_pose(600.0, 0.0, 0.0)  # apart by more than a circle, within a step
+        if r._breaks:
+            pytest.skip("this config treats the step as a jump")
+        (ax, ay), (bx, by) = r._points
+
+        img = self._drawn(r)
+
+        assert img.getpixel(((ax + bx) // 2, (ay + by) // 2))[3] > 0
