@@ -18,6 +18,7 @@ from typing import Any, Final
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
+from . import travel_rooms
 from .live_position import LivePositionStream
 from .prime_coordinator import prime_reported_state as _state_from_shadows
 from .redaction import _MAC_PATTERN, _SECRET_SUBSTRINGS, _is_secret_key  # noqa: F401 - re-exported
@@ -1249,6 +1250,7 @@ def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
             else None
         ),
         "learned_runs": _learned_runs(getattr(data, "robot_profile_store", None)),
+        "travel_route": _travel_route(getattr(data, "robot_profile_store", None)),
     }
 
 
@@ -1264,6 +1266,20 @@ def _learned_runs(profile: Any) -> dict[str, Any] | None:
         "excluded": sum(1 for r in runs if isinstance(r, dict) and r.get("excluded")),
         "missions": len({r.get("mission") for r in runs if isinstance(r, dict)}),
         "seeded": getattr(profile, "room_runs_seeded", None),
+    }
+
+
+def _travel_route(profile: Any) -> dict[str, Any] | None:
+    """Whether the travel signal counts as a room change on this robot
+    (#257): the decision and the missions behind it, as counts."""
+    checks = getattr(profile, "travel_checks", None)
+    if not isinstance(checks, list):
+        return None
+    return {
+        "trusted": travel_rooms.trusted(checks),
+        "missions_checked": len(checks),
+        "agreeing": sum(1 for c in checks if c.get("agrees")),
+        "last": [[c.get("travel"), c.get("cloud")] for c in checks[-3:]],
     }
 
 

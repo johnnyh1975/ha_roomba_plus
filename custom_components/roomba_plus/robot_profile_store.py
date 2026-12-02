@@ -29,6 +29,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import travel_rooms
+
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY_PREFIX = "roomba_plus_robot_profile"
@@ -269,6 +271,10 @@ class RobotProfileStore:
     #: Whether the runs of missions learned before the log existed have
     #: been worked out from their records (room_times.seed_runs), once.
     room_runs_seeded: bool = False
+    #: Each mission's travel-route room changes against the cloud
+    #: timeline's (#257, travel_rooms): whether the travel signal means
+    #: a room change on this robot.
+    travel_checks: list[dict[str, Any]] = field(default_factory=list)
     mission_duration_std: float | None = None
     mission_area_mean: float | None = None
 
@@ -402,6 +408,7 @@ class RobotProfileStore:
             ] if isinstance(raw_learned, list) else []
             self.room_runs = _valid_runs(data.get("room_runs"))
             self.room_runs_seeded = data.get("room_runs_seeded") is True
+            self.travel_checks = travel_rooms.valid_checks(data.get("travel_checks"))
             raw_ts = data.get("room_dirt_last_ts") or {}
             self.room_dirt_last_ts = {str(k): float(v) for k, v in raw_ts.items()}
             # v3.3.0 CROSS-CORR — additive fields, old dumps lack them
@@ -497,6 +504,7 @@ class RobotProfileStore:
             "room_times_learned": self.room_times_learned,
             "room_runs": self.room_runs,
             "room_runs_seeded": self.room_runs_seeded,
+            "travel_checks": self.travel_checks,
             "room_dirt_index": self.room_dirt_index,
             "room_dirt_velocity": self.room_dirt_velocity,
             "room_dirt_last_ts": self.room_dirt_last_ts,

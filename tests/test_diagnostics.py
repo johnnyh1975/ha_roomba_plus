@@ -3138,3 +3138,24 @@ class TestCapabilitiesInTheDiagnostics:
         from custom_components.roomba_plus.diagnostics import _capabilities
 
         assert _capabilities(SimpleNamespace(runtime_data=SimpleNamespace())) is None
+
+
+class TestTheTravelRouteDecision:
+    """#257: whether the travel signal counts as a room change, as counts."""
+
+    def test_counts_and_the_decision(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus import diagnostics as diag
+
+        checks = [
+            {"mission": "m_1", "travel": 6, "cloud": 2, "agrees": False},
+            {"mission": "m_2", "travel": 5, "cloud": 2, "agrees": False},
+        ]
+        out = diag._travel_route(SimpleNamespace(travel_checks=checks))
+
+        assert out == {
+            "trusted": False, "missions_checked": 2, "agreeing": 0,
+            "last": [[6, 2], [5, 2]],
+        }
+        assert diag._travel_route(None) is None

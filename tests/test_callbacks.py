@@ -7397,3 +7397,81 @@ class TestSilentFailuresSayWhichRobot:
         caplog.set_level(logging.DEBUG, logger="custom_components.roomba_plus.callbacks")
         assert _gs_coverage_mission_start_weekday_hour("2026-13-45T00:00:00") is None
         assert "mission start '2026-13-45T00:00:00' unreadable" in caplog.text
+
+
+class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
+    """#257, @willfanguy's i4: its travel signal also fires for a drive
+    inside a room, so the display ran one room ahead. Once the cloud's
+    timeline has shown that twice, the travel route stops moving the
+    room on that robot; the phase route still does."""
+
+    def _mts(self, advanced):
+        return SimpleNamespace(
+            planned_rooms=["Kitchen", "Living Room", "Hallway"], current_room_idx=0,
+            time_in_current_room_sec=600.0, expected_room_sec=600.0,
+            advance_room=lambda *_a: advanced.append(1) or True,
+            current_room="Living Room",
+        )
+
+    def _drive_end(self, checks, *, phase="run", travel=True, last_phase=None):
+        advanced: list[int] = []
+        ms = cb._MissionState()
+        ms.mission_start_ts = 1700000000
+        ms.cleaned_in_room = True
+        ms.ran_in_room = True
+        ms.last_phase = last_phase or phase
+        entry = MagicMock(entry_id="e", title="Roomba")
+        entry.runtime_data.robot_profile_store = SimpleNamespace(travel_checks=checks)
+        entry.runtime_data.position_room = None
+        cb._advance_room_on_drive_end(
+            ms, MagicMock(), entry, mts_upd=self._mts(advanced),
+            returned_from_travel=travel,
+            mission={"cycle": "clean", "error": 0}, phase=phase,
+        )
+        return advanced, ms
+
+    _OFF = [
+        {"mission": "a", "travel": 6, "cloud": 2, "agrees": False},
+        {"mission": "b", "travel": 5, "cloud": 2, "agrees": False},
+    ]
+
+    def test_a_drive_is_counted_and_moves_the_room_by_default(self):
+        advanced, ms = self._drive_end([])
+        assert advanced == [1]
+        assert ms.travel_room_changes == 1
+
+    def test_switched_off_the_drive_is_counted_but_moves_nothing(self):
+        advanced, ms = self._drive_end(self._OFF)
+        assert advanced == []
+        assert ms.travel_room_changes == 1
+
+    def test_the_phase_route_still_moves_the_room(self):
+        advanced, ms = self._drive_end(self._OFF, phase="charge", travel=False, last_phase="run")
+        assert advanced == [1]
+        assert ms.travel_room_changes == 0
+
+    def test_the_record_carries_the_count(self):
+        import inspect
+
+        assert "travel_room_changes" in inspect.signature(cb.async_record_mission).parameters
+
+    def test_the_cloud_refresh_checks_and_asks_for_a_save(self):
+        profile = SimpleNamespace(travel_checks=[])
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=profile))
+        timeline = {"finEvents": [
+            {"type": "room", "ts": 1, "room": {"rid": "2"}},
+            {"type": "room", "ts": 2, "room": {"rid": "1"}},
+        ]}
+        store = SimpleNamespace(records=[
+            {"id": "m_1", "travel_room_changes": 4, "timeline": timeline},
+        ])
+
+        assert cb.check_travel_rooms(entry, store) is True
+        assert profile.travel_checks == [
+            {"mission": "m_1", "travel": 4, "cloud": 1, "agrees": False},
+        ]
+        assert cb.check_travel_rooms(entry, store) is False
+
+    def test_no_profile_no_check(self):
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=None))
+        assert cb.check_travel_rooms(entry, SimpleNamespace(records=[])) is False

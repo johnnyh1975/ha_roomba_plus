@@ -45,6 +45,7 @@ from .mission_rules import (
 )
 from .area_resolver import async_room_area_fields
 from . import mission_battery
+from . import travel_rooms
 from .mission_started import fire_mission_started
 from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
@@ -818,6 +819,7 @@ async def async_record_mission(
     scope: str | None = None,
     stuck_at: float = 0.0,
     skipped: tuple[list[str], list[str]] = ([], []),
+    travel_room_changes: int | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
 
@@ -1021,6 +1023,10 @@ async def async_record_mission(
     ))
     # B9 (4.6.0): the room times room tracking learned in this mission
     # without a cloud account, which takes each one (room_times).
+    # #257: the travel route's room changes, for the check against the
+    # cloud's timeline (travel_rooms); only where the robot sends it.
+    if travel_room_changes is not None:
+        record["travel_room_changes"] = int(travel_room_changes)
     _learned = getattr(getattr(data, "mission_timer_store", None), "learned_rooms", None)
     if isinstance(_learned, list) and _learned:
         record["room_learning"] = [dict(row) for row in _learned]
@@ -1383,6 +1389,9 @@ class _MissionState:
     #: home or recharging), until it runs again (#257). A dock reached
     #: that way is no room change, whichever route would read it as one.
     heading_home: bool = False
+    #: How often the travel route moved the room in this mission, or
+    #: would have where it is switched off (#257, travel_rooms).
+    travel_room_changes: int = 0
     #: Whether the robot has RUN since the current room was entered --
     #: travelling excluded where the robot reports it, counted where it
     #: does not (Braava). Decides whether the last room reached goes
@@ -1570,6 +1579,7 @@ def _handle_mission_start(
         ms.sent_home = False
         ms.heading_home = False
         ms.saw_travelling = False
+        ms.travel_room_changes = 0
         bbrun = _merged_top_level(entry, reported, "bbrun")
         ms.nstuck_at_start = bbrun.get("nStuck", 0)
         ms.npicks_at_start = bbrun.get("nPicks", 0)
@@ -2137,7 +2147,7 @@ def _confirm_mission_end(
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
         entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry))
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None)
         )
         # MP1 (v2.6.0): clear mission timer at end
         _mts = getattr(entry.runtime_data, "mission_timer_store", None)
@@ -2150,6 +2160,7 @@ def _confirm_mission_end(
         ms.ran_in_room = False
         ms.sent_home = False
         ms.heading_home = False
+        ms.travel_room_changes = 0
         ms.nstuck_at_start = 0
         ms.npicks_at_start = 0   # v3.2.0 bug-hunt fix — was missing here,
                                # inconsistent with nstuck_at_start's
@@ -2221,6 +2232,24 @@ def _apply_position_room(
     )
 
 
+def _travel_route_switched_off(entry: Any, ms: _MissionState, *, travel_only: bool) -> bool:
+    """Count a room change by the travel route alone, and say whether
+    this robot ignores it (#257, travel_rooms). Counted either way, so a
+    robot whose route is off can show it agrees with the cloud again."""
+    if not travel_only:
+        return False
+    ms.travel_room_changes += 1
+    profile = getattr(getattr(entry, "runtime_data", None), "robot_profile_store", None)
+    checks = getattr(profile, "travel_checks", None)
+    if isinstance(checks, list) and not travel_rooms.trusted(checks):
+        _LOGGER.debug(
+            "TRAVEL: drive ended in a cleaning phase, room kept: on this robot "
+            "the travel signal has not matched the cloud's room changes"
+        )
+        return True
+    return False
+
+
 def _advance_room_on_drive_end(
     ms: _MissionState,
     hass: HomeAssistant,
@@ -2243,6 +2272,11 @@ def _advance_room_on_drive_end(
     move.
     """
     if mts_upd is not None and ms.mission_start_ts:
+        phase_route = ms.last_phase != phase and phase in _ROOM_TRANSITION_CANDIDATE_PHASES
+        travel_route = (
+            returned_from_travel and ms.cleaned_in_room
+            and phase not in _DRIVE_HOME_PHASES
+        )
         # EVALUATED ON EVERY PHASE, not just the non-run ones.
         #
         # This sat inside the `phase != "run"` branch, together with
@@ -2255,16 +2289,7 @@ def _advance_room_on_drive_end(
         # display never moved, while his Braava -- which sends no travel
         # signal at all -- advanced late through the phase route.
         if (
-            (
-                (
-                    ms.last_phase != phase
-                    and phase in _ROOM_TRANSITION_CANDIDATE_PHASES
-                )
-                or (
-                    returned_from_travel and ms.cleaned_in_room
-                    and phase not in _DRIVE_HOME_PHASES
-                )
-            )
+            (phase_route or travel_route)
             # HEADING HOME (#257): @willfanguy's i4, sent home, moved a
             # room at 10:01:58 as it docked -- the phase route on
             # `charge`, after the travel route had been stopped.
@@ -2276,6 +2301,7 @@ def _advance_room_on_drive_end(
             # from where the robot is (_apply_position_room), not from a
             # phase change measured against an estimate.
             and not _position_rooms_active(entry)
+            and not _travel_route_switched_off(entry, ms, travel_only=travel_route and not phase_route)
         ):
             # WHAT THE ROOM ACTUALLY TOOK, before advancing.
             #
@@ -4089,6 +4115,31 @@ def entry_created_ts(config_entry: Any) -> float | None:
         return None
 
 
+def check_travel_rooms(config_entry: Any, store: Any) -> bool:
+    """Compare the travel route's room changes of the missions the cloud
+    has a timeline for with the timeline's (#257, travel_rooms). True
+    when the profile changed and needs saving."""
+    profile = getattr(getattr(config_entry, "runtime_data", None), "robot_profile_store", None)
+    checks = getattr(profile, "travel_checks", None)
+    records = getattr(store, "records", None)
+    if profile is None or not isinstance(checks, list) or not isinstance(records, list):
+        return False
+    updated = travel_rooms.check(records, checks)
+    if updated is None:
+        return False
+    was = travel_rooms.trusted(checks)
+    profile.travel_checks = updated
+    now = travel_rooms.trusted(updated)
+    if now != was:
+        _LOGGER.info(
+            "roomba_plus: the travel signal %s room changes on this robot "
+            "(%d of the last missions agree with the cloud's timeline)",
+            "marks" if now else "does not mark",
+            sum(1 for c in updated if c["agrees"]),
+        )
+    return True
+
+
 def learn_room_times_from_store(
     config_entry: Any,
     store: Any,
@@ -4246,7 +4297,7 @@ def make_cloud_refresh_callback(
         _learned, _added = learn_room_times_from_store(
             config_entry, ms, _names, _by_pmap
         )
-        if _learned or _added:
+        if check_travel_rooms(config_entry, ms) or _learned or _added:
             _rps = getattr(config_entry.runtime_data, "robot_profile_store", None)
             if _rps is not None:
                 config_entry.async_create_task(

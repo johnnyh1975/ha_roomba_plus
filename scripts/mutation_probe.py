@@ -225,6 +225,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_map_renderer.py",),
     ),
+    Mutation(
+        "W1", "a suction write is never checked against the read-back (#279)",
+        "select_prime.py",
+        "        corrected = wanted - 1\n",
+        "        corrected = 0\n",
+        ("tests/test_select_prime.py",),
+    ),
+    Mutation(
+        "Q1", "rooms merged away are offered again (#278)",
+        "room_cleaning.py",
+        "            if _is_zone_entry(e) or str(getattr(e, \"room_id\", \"\")) in current\n",
+        "            if True\n",
+        ("tests/test_room_cleaning.py",),
+    ),
+    Mutation(
+        "T1", "a travel signal that does not match the cloud still moves the room (#257)",
+        "callbacks.py",
+        "    if isinstance(checks, list) and not travel_rooms.trusted(checks):\n",
+        "    if False:\n",
+        ("tests/test_callbacks.py",),
+    ),
 )
 
 
