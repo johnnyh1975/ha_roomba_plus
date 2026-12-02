@@ -6209,7 +6209,7 @@ class TestTheLearningDoesNotNeedTheCleaningPathEntity:
 
 
 class TestAReplayAfterARestartKeepsThePath:
-    """@cburrel16: the replay guard (4.5.2) lived in memory only. Home
+    """@cburrell16: the replay guard (4.5.2) lived in memory only. Home
     Assistant back up while the robot still repeated the ended mission's
     `run` took it for a new start and reset the path just restored."""
 
