@@ -1170,6 +1170,9 @@ class MapRenderer:
             # DUAL-GRID fields): a state dump saved before this existed
             # simply has no "accepted_jump_log" key.
             "accepted_jump_log": [list(j) for j in self._accepted_jump_log],
+            # Where the line breaks (@jamd-pt). Without it a restored
+            # path was drawn straight through every jump.
+            "breaks": sorted(self._breaks),
         }
 
     def restore_state(self, state: dict[str, Any]) -> bool:
@@ -1244,15 +1247,36 @@ class MapRenderer:
                 for j in state.get("accepted_jump_log", [])
             ]
 
+            self._breaks = self._restored_breaks(state.get("breaks"))
+
             _LOGGER.debug(
-                "MapRenderer: restored %d points, %d stuck events",
-                len(self._points), len(self._stuck_px),
+                "MapRenderer: restored %d points, %d stuck events, %d breaks",
+                len(self._points), len(self._stuck_px), len(self._breaks),
             )
             return True
 
         except Exception as exc:  # noqa: BLE001
             _LOGGER.warning("MapRenderer: restore_state failed: %s", exc)
             return False
+
+    def _restored_breaks(self, saved: Any) -> set[int]:
+        """The breaks of a restored path.
+
+        A dump from before breaks were saved has none. Its jumps longer
+        than the step ceiling are breaks whatever the timing, so those
+        are found again from the points; a shorter jump that broke the
+        line at the time cannot be told from driving and stays joined.
+        """
+        if isinstance(saved, list):
+            return {
+                i for i in saved
+                if isinstance(i, int) and 0 < i < len(self._points)
+            }
+        ceiling_px = self._MAX_STEP_CEILING_MM / max(float(self._cfg.scale), 1e-6)
+        return {
+            i for i in range(1, len(self._points))
+            if math.dist(self._points[i - 1], self._points[i]) > ceiling_px
+        }
 
     # ── Read-only properties ──────────────────────────────────────────────────
 

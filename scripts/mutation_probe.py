@@ -218,6 +218,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "self._interpolated(fitted, max_gap_px=r)",
         ("tests/test_map_renderer.py",),
     ),
+    Mutation(
+        "P2", "a restored path is drawn through its jumps (@jamd-pt)",
+        "map_renderer.py",
+        "            self._breaks = self._restored_breaks(state.get(\"breaks\"))\n",
+        "",
+        ("tests/test_map_renderer.py",),
+    ),
 )
 
 

@@ -2144,3 +2144,66 @@ class TestTheCleanedAreaStopsAtAJump:
         img = self._drawn(r)
 
         assert img.getpixel(((ax + bx) // 2, (ay + by) // 2))[3] > 0
+
+
+class TestARestoredPathKeepsItsBreaks:
+    """@jamd-pt: dump_state saved the points but not where the line breaks.
+    After a restart or reload the thin path line ran straight through both
+    jumps of a mission, into a room the robot never entered."""
+
+    def _with_a_long_jump(self):
+        r = MapRenderer(RendererConfig())
+        r.add_pose(-2900.0, 0.0, 0.0)
+        r.add_pose(-2700.0, 0.0, 0.0)
+        r.add_pose(2700.0, 0.0, 0.0)
+        r.add_pose(2900.0, 0.0, 0.0)
+        assert sorted(r._breaks) == [2]
+        return r
+
+    def _line_across(self, r):
+        from PIL import Image, ImageDraw
+
+        size = r._cfg.size_px
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        r._draw_path(ImageDraw.Draw(img), lambda x, y: (x, y))
+        (ax, ay), (bx, by) = r._points[1], r._points[2]
+        return img.getpixel(((ax + bx) // 2, (ay + by) // 2))[3] > 0
+
+    def test_a_restored_path_is_not_drawn_through_its_jump(self):
+        state = self._with_a_long_jump().dump_state()
+        restored = MapRenderer(RendererConfig())
+
+        assert restored.restore_state(state)
+
+        assert not self._line_across(restored)
+
+    def test_a_dump_from_before_finds_its_long_jumps_again(self):
+        state = self._with_a_long_jump().dump_state()
+        del state["breaks"]
+        restored = MapRenderer(RendererConfig())
+
+        assert restored.restore_state(state)
+
+        assert restored._breaks == {2}
+        assert not self._line_across(restored)
+
+    def test_a_dump_from_before_joins_its_ordinary_steps(self):
+        r = MapRenderer(RendererConfig())
+        for x in range(0, 2000, 200):
+            r.add_pose(float(x), 0.0, 0.0)
+        state = r.dump_state()
+        del state["breaks"]
+        restored = MapRenderer(RendererConfig())
+
+        assert restored.restore_state(state)
+
+        assert restored._breaks == set()
+
+    def test_saved_breaks_outside_the_path_are_dropped(self):
+        state = self._with_a_long_jump().dump_state()
+        state["breaks"] = [0, 2, 99, "3"]
+        restored = MapRenderer(RendererConfig())
+
+        assert restored.restore_state(state)
+
+        assert restored._breaks == {2}
