@@ -1960,7 +1960,7 @@ class TestTheReadBackDecidesWhatASuctionWriteMeans:
         entity.hass = MagicMock()
         entity.async_write_ha_state = MagicMock()
         self.tasks = []
-        entity.hass.async_create_task.side_effect = self.tasks.append
+        entry.async_create_task.side_effect = lambda _hass, coro, **_k: self.tasks.append(coro)
         return entity, entry, robot
 
     def _report(self, entry, value):

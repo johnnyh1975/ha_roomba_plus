@@ -941,7 +941,10 @@ class PrimeSettingSelect(IRobotEntity, SelectEntity):
                 "writing %d, and shifting later writes the same way",
                 self.entity_description.key, reported, sent, corrected,
             )
-            self.hass.async_create_task(self._async_resend(corrected))
+            self._config_entry.async_create_task(
+                self.hass, self._async_resend(corrected),
+                name="roomba_plus_suction_corrected_write",
+            )
 
     async def _async_resend(self, value: int) -> None:
         robot = self._config_entry.runtime_data.prime_robot
