@@ -200,6 +200,9 @@ _NOT_BACKED_UP: frozenset[str] = frozenset({
     # Which events have fired: restored onto another install, it would
     # hold back events that install has not raised.
     "roomba_plus_event_latch",
+    # Recomputed at every setup from what the robot reports; a restored
+    # copy could only replay a migration that does not fit the robot.
+    "roomba_plus_capabilities",
 })
 
 

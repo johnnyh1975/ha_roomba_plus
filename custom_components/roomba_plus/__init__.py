@@ -2922,6 +2922,9 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("image (map render state)", "roomba_plus_map_{entry_id}"),
     # Events already fired, so a restart does not repeat them (@liblit).
     ("event latches", "roomba_plus_event_latch_{entry_id}"),
+    # The capability decisions with their migrations (4.7.0b3). Missing
+    # here until 4.7.0b8, so a removed entry left its file behind.
+    ("capabilities", "roomba_plus_capabilities_{entry_id}"),
     ("image (mission checkpoint)", "roomba_plus_map_checkpoint_{entry_id}"),
     # Prime map PNG, added this session with the map persistence.
     # Found by a bug hunt rather than a test: a new Store was created

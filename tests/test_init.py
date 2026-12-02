@@ -872,8 +872,34 @@ class TestStorageKeyRegistry:
         20 (4.6.0): the Prime mission archive,
         `roomba_plus_prime_mission_archive_<entry>`.
         21 (4.7): the events already fired, kept over a restart
-        (@liblit), `roomba_plus_event_latch_<entry>`."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 21
+        (@liblit), `roomba_plus_event_latch_<entry>`.
+        22 (4.7): the capability decisions,
+        `roomba_plus_capabilities_<entry>`, kept since 4.7.0b3 and left
+        behind on removal until a review of ARCHITECTURE.md found it."""
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 22
+
+    def test_every_store_of_an_entry_is_removed_with_it(self):
+        """Every per-entry storage key in the code is in the removal
+        list. The capability store (4.7.0b3) was not, and the count
+        above, the backup test and the delayed-save check all read the
+        list itself, so none of them could see what it lacked."""
+        import pathlib
+        import re
+
+        src = pathlib.Path(init_mod.__file__).parent
+        found: set[str] = set()
+        for path in src.glob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            for m in re.finditer(r'(?<!name=)f"(roomba_plus_[a-z_]+?)_\{[a-z_.]*entry_id\}"', text):
+                found.add(m.group(1))
+            for m in re.finditer(r'STORAGE_KEY_PREFIX\s*(?::\s*\w+\s*)?=\s*"(roomba_plus_[a-z_]+)"', text):
+                found.add(m.group(1))
+            for m in re.finditer(r'"(roomba_plus_[a-z_]+)_\{entry_id\}"', text):
+                found.add(m.group(1))
+        removed = {t.removesuffix("_{entry_id}") for _l, t in _STORAGE_KEYS_TO_REMOVE}
+
+        assert "roomba_plus_capabilities" in found
+        assert found - removed == set()
 
     def test_no_duplicate_keys(self):
         templates = [k for _, k in _STORAGE_KEYS_TO_REMOVE]
