@@ -4938,3 +4938,95 @@ class TestSilentFailuresSayWhichRobot:
         caplog.set_level("DEBUG", logger="custom_components.roomba_plus.room_cleaning")
         raise_if_prime_start_blocked(data, [None], robot_name="Upstairs")
         assert "Upstairs: Prime start check: current state unreadable" in caplog.text
+
+
+class TestRoomsMergedAwayAreNotOffered:
+    """@tmendo (#278): after two rooms are merged in the app, the map
+    document still lists both old entries; its active version has only
+    the merged room. On his Roomba Mini 12 segments were offered for 11
+    rooms, and a duplicate-name warning came with them."""
+
+    @staticmethod
+    def _room(room_id, name, region_type=None):
+        room = MagicMock(room_id=room_id)
+        room.name = name
+        room.region_type = region_type
+        return room
+
+    def _backend(self, version_regions):
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = MagicMock()
+        robot.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
+        map_data = MagicMock()
+        map_data.active_p2mapv_id = "V2"
+        map_data.rooms_metadata = [
+            self._room("4", "Hallway"),
+            self._room("5", "Entrance"),
+            self._room("11", "Hallway"),
+            self._room("100", "Litter", region_type="zid"),
+        ]
+        robot.get_map_metadata = AsyncMock(return_value=map_data)
+        robot.get_map_region_names = AsyncMock(**version_regions)
+        data = MagicMock(blid="0123456789ABCDEF", prime_robot=robot)
+        data.prime_status_coordinator.data = {
+            "ro-currentstate": {"cleanMissionStatus": {"p2mapId": "MAP-1"}}
+        }
+        return PrimeRoomCleaning(data), robot
+
+    @pytest.mark.asyncio
+    async def test_the_room_list_has_only_rooms_of_the_active_version(self):
+        backend, robot = self._backend({"return_value": {"4": "Hallway"}})
+
+        rooms = await backend.available_rooms()
+
+        assert rooms["Hallway"] == "MAP-1/4"
+        assert "Entrance" not in rooms
+        robot.get_map_region_names.assert_awaited_with("MAP-1", "V2")
+
+    @pytest.mark.asyncio
+    async def test_whole_home_and_the_region_lookup_leave_them_out(self):
+        backend, _robot = self._backend({"return_value": {"4": "Hallway"}})
+
+        assert await backend.whole_home_room_ids() == ["MAP-1/4"]
+        regions = await backend._region_to_map()
+        assert "5" not in regions and "11" not in regions
+        assert regions["4"] == "MAP-1" and regions["100"] == "MAP-1"
+
+    @pytest.mark.asyncio
+    async def test_zones_stay(self):
+        backend, _robot = self._backend({"return_value": {"4": "Hallway"}})
+
+        assert any(v.endswith("zid_100") or v.endswith("/100") for v in (await backend.available_rooms()).values())
+
+    @pytest.mark.asyncio
+    async def test_one_version_is_read_once(self):
+        backend, robot = self._backend({"return_value": {"4": "Hallway"}})
+
+        await backend.available_rooms()
+        await backend.whole_home_room_ids()
+        await backend._region_to_map()
+        backend._map_meta_cache = None
+        await backend.available_rooms()
+
+        assert robot.get_map_region_names.await_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "version_regions", [{"return_value": {}}, {"side_effect": RuntimeError("boom")}]
+    )
+    async def test_an_unreadable_version_leaves_the_metadata_alone(self, version_regions):
+        backend, _robot = self._backend(version_regions)
+
+        assert await backend.whole_home_room_ids() == ["MAP-1/4", "MAP-1/5", "MAP-1/11"]
+
+    @pytest.mark.asyncio
+    async def test_the_kept_versions_are_bounded(self, monkeypatch):
+        from custom_components.roomba_plus import room_cleaning as rc
+
+        monkeypatch.setattr(rc, "_VERSION_REGIONS_KEPT", 2)
+        backend, _robot = self._backend({"return_value": {"4": "Hallway"}})
+        for version in ("V1", "V2", "V3"):
+            await backend._version_regions("MAP-1", version)
+
+        assert list(backend._version_regions_cache) == [("MAP-1", "V2"), ("MAP-1", "V3")]
