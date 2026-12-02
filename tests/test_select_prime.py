@@ -1757,11 +1757,13 @@ class TestReportedWetness:
 class TestSettingSelect:
 
     def _s(self, robot):
-        s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
-        s._config_entry = MagicMock()
-        s._config_entry.runtime_data.prime_robot = robot
-        s.entity_description = SimpleNamespace(key="clean_mode", wire_key="cleanMode", model_attr="clean_mode")
-        s._values = {1: "quiet", 2: "max"}
+        entry = MagicMock()
+        entry.runtime_data.prime_robot = robot
+        description = sp.PrimeSelectDescription(
+            key="clean_mode", wire_key="cleanMode", model_attr="clean_mode",
+            values={1: "quiet", 2: "max"},
+        )
+        s = sp.PrimeSettingSelect("0123456789ABCDEF", entry, description)
         s.async_write_ha_state = MagicMock()
         return s
 
@@ -1935,3 +1937,102 @@ class TestPrimeDueForEveryCounterType:
         from custom_components.roomba_plus.prime_parts import needs_attention as _needs_attention
 
         assert _needs_attention(SimpleNamespace(counter_category="maintenance", count_remaining=0)) is False
+
+
+class TestTheReadBackDecidesWhatASuctionWriteMeans:
+    """@rafgirao (#279): his Max 600 stores one level above the value
+    written (2 -> 3, 3 -> 4, 4 -> 4). Whether other robots do is unknown,
+    so the select corrects only a robot whose read-back shows it."""
+
+    def _select(self, reported):
+        entry = MagicMock()
+        entry.entry_id = "e"
+        entry.runtime_data.prime_status_coordinator = SimpleNamespace(
+            data={"rw-settings": {"suctionLevel": reported}}
+        )
+        robot = MagicMock()
+        robot.set_setting = AsyncMock()
+        entry.runtime_data.prime_robot = robot
+        description = next(
+            d for d in sp.PRIME_SELECTS if d.key == "prime_suction_level"
+        )
+        entity = sp.PrimeSettingSelect("0123456789ABCDEF", entry, description)
+        entity.hass = MagicMock()
+        entity.async_write_ha_state = MagicMock()
+        self.tasks = []
+        entity.hass.async_create_task.side_effect = self.tasks.append
+        return entity, entry, robot
+
+    def _report(self, entry, value):
+        entry.runtime_data.prime_status_coordinator.data["rw-settings"]["suctionLevel"] = value
+
+    async def _settle(self):
+        for task in self.tasks:
+            await task
+        self.tasks.clear()
+
+    def _sent(self, robot):
+        return [c.args[1] for c in robot.set_setting.await_args_list]
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_stores_one_above_is_written_again_below(self):
+        entity, entry, robot = self._select(2)
+        await entity.async_select_option("normal")
+        self._report(entry, 4)
+        entity._on_settings()
+        await self._settle()
+
+        assert self._sent(robot) == [3, 2]
+
+    @pytest.mark.asyncio
+    async def test_later_writes_on_that_robot_are_shifted(self):
+        entity, entry, robot = self._select(2)
+        await entity.async_select_option("normal")
+        self._report(entry, 4)
+        entity._on_settings()
+        await self._settle()
+        self._report(entry, 3)
+        entity._on_settings()
+
+        await entity.async_select_option("light")
+
+        assert self._sent(robot) == [3, 2, 1]
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_stores_what_it_was_sent_is_left_alone(self):
+        entity, entry, robot = self._select(2)
+        await entity.async_select_option("normal")
+        self._report(entry, 3)
+        entity._on_settings()
+        await entity.async_select_option("deep")
+        self._report(entry, 4)
+        entity._on_settings()
+
+        assert self._sent(robot) == [3, 4]
+        assert entity._write_offset == 0
+
+    @pytest.mark.asyncio
+    async def test_a_late_change_is_not_read_as_the_answer(self, monkeypatch):
+        entity, entry, robot = self._select(2)
+        clock = [1000.0]
+        monkeypatch.setattr(sp.time, "monotonic", lambda: clock[0])
+        await entity.async_select_option("normal")
+        clock[0] += sp._WRITE_CHECK_SECONDS + 1
+        self._report(entry, 4)
+        entity._on_settings()
+
+        assert self._sent(robot) == [3]
+        assert entity._write_offset == 0
+
+    @pytest.mark.asyncio
+    async def test_a_failed_correction_is_logged_not_raised(self):
+        entity, entry, robot = self._select(2)
+        await entity.async_select_option("normal")
+        robot.set_setting.side_effect = OSError("gone")
+        self._report(entry, 4)
+        entity._on_settings()
+
+        await self._settle()
+
+    def test_the_other_settings_are_not_checked(self):
+        assert [d.key for d in sp.PRIME_SELECTS if d.check_write] == ["prime_suction_level"]
