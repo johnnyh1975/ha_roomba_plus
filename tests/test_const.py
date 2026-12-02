@@ -1809,3 +1809,15 @@ class TestPhaseSetsLiveInConst:
                     ):
                         own.append(f"{path.name}:{node.lineno}")
         assert own == []
+
+
+class TestHasPoseWithANullCapability:
+    """@hdrelon: firmware can send `null` where a number is expected."""
+
+    def test_null_and_odd_values_are_no_pose(self):
+        from custom_components.roomba_plus.const import has_pose
+
+        assert has_pose({"cap": {"pose": None}}) is False
+        assert has_pose({"cap": {"pose": True}}) is False
+        assert has_pose({"cap": None}) is False
+        assert has_pose({"cap": {"pose": 2}}) is True

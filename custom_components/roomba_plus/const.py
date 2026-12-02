@@ -2820,7 +2820,8 @@ def has_pose(state: dict[str, Any]) -> bool:
 
     For "does a position actually exist", use `reports_local_pose()`.
     """
-    return bool((state.get("cap") or {}).get("pose", 0) >= 1)
+    pose = (state.get("cap") or {}).get("pose")
+    return isinstance(pose, int) and not isinstance(pose, bool) and pose >= 1
 
 
 #: Mission initiators that mean the robot was started from its own

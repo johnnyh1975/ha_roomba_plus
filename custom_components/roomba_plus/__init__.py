@@ -2789,8 +2789,8 @@ async def async_connect_or_timeout(
                     break
                 await asyncio.sleep(1)
             await asyncio.sleep(2)
-            cap = roomba_reported_state(roomba).get("cap", {})
-            if cap.get("pmaps", 0) > 0 or cap.get("maps", 0) > 1:
+            cap = roomba_reported_state(roomba).get("cap")
+            if capabilities.keeps_persistent_maps(cap):
                 for _ in range(6):
                     if roomba_reported_state(roomba).get("pmaps"):
                         break

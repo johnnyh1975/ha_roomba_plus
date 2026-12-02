@@ -258,11 +258,23 @@ def keeps_no_persistent_map(reported: Mapping[str, Any] | None) -> bool:
     cap = reported.get("cap") if isinstance(reported, Mapping) else None
     if not isinstance(cap, dict) or not cap:
         return False
-    pmaps = cap.get("pmaps", 0)
-    maps = cap.get("maps", 0)
-    return not (
-        (isinstance(pmaps, int) and pmaps > 0) or (isinstance(maps, int) and maps > 1)
-    )
+    return not keeps_persistent_maps(cap)
+
+
+def cap_number(cap: Any, key: str) -> int:
+    """A number from the capability block; 0 for anything else.
+
+    Firmware does not always send numbers: an i1 on 2.6.0 sends `null`
+    for a map capability (@hdrelon), and a comparison with it ended the
+    setup.
+    """
+    value = cap.get(key) if isinstance(cap, Mapping) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def keeps_persistent_maps(cap: Any) -> bool:
+    """The capability block says the robot keeps maps (Smart Map)."""
+    return cap_number(cap, "pmaps") > 0 or cap_number(cap, "maps") > 1
 
 
 def clean_area_offer(

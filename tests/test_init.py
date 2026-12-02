@@ -472,6 +472,18 @@ class TestConnectOrTimeout:
         assert _fast == [2]   # only the settle pause after the name
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("cap", [{"pmaps": None, "maps": None}, {"maps": None}, "null"])
+    async def test_a_capability_reported_as_null_does_not_stop_setup(self, hass, _fast, cap):
+        """@hdrelon: an i1 on firmware 2.6.0 sends `null` for a map
+        capability, and the setup failed comparing it with a number."""
+        robot = _Robot(cap=cap if isinstance(cap, dict) else {})
+        if cap == "null":
+            robot._cap = None
+        result = await init_mod.async_connect_or_timeout(hass, robot)
+        assert result[CONF_NAME] == "Robbie"
+        assert _fast == [2]
+
+    @pytest.mark.asyncio
     async def test_a_refused_connection_is_cannot_connect(self, hass, _fast):
         from roombapy import RoombaConnectionError
 

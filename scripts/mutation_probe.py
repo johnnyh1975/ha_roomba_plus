@@ -246,6 +246,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    if False:\n",
         ("tests/test_callbacks.py",),
     ),
+    Mutation(
+        "N1", "a capability sent as null ends the setup again (@hdrelon)",
+        "capabilities.py",
+        "    return value if isinstance(value, int) and not isinstance(value, bool) else 0\n",
+        "    return value  # type: ignore[no-any-return]\n",
+        ("tests/test_init.py", "tests/test_capabilities.py"),
+    ),
 )
 
 

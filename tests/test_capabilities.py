@@ -289,3 +289,24 @@ class TestTheReadersDecideAsBefore:
             ),
             "default_mode": room_times.robot_default_mode(state),
         } == expected
+
+
+class TestACapabilityThatIsNotANumber:
+    """@hdrelon: an i1 on firmware 2.6.0 sends `null` for a map capability."""
+
+    def test_anything_but_a_number_reads_as_zero(self):
+        from custom_components.roomba_plus.capabilities import cap_number
+
+        assert cap_number({"pmaps": None}, "pmaps") == 0
+        assert cap_number({"pmaps": True}, "pmaps") == 0
+        assert cap_number({"pmaps": "1"}, "pmaps") == 0
+        assert cap_number(None, "pmaps") == 0
+        assert cap_number({"pmaps": 1}, "pmaps") == 1
+
+    def test_maps_are_kept_only_on_a_number_that_says_so(self):
+        from custom_components.roomba_plus.capabilities import keeps_persistent_maps
+
+        assert keeps_persistent_maps({"pmaps": None, "maps": None}) is False
+        assert keeps_persistent_maps({"pmaps": 1}) is True
+        assert keeps_persistent_maps({"maps": 2}) is True
+        assert keeps_persistent_maps({"maps": 1}) is False
