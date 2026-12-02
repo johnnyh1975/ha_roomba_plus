@@ -886,6 +886,14 @@ class PrimeSettingSelect(IRobotEntity, SelectEntity):
         sent = wire_value + self._write_offset
         if self.entity_description.check_write:
             self._pending_write = (wire_value, sent, time.monotonic())
+            # THE TRACE of a checked write (#279): what was wanted, what
+            # was sent and what the robot held before, so a log shows the
+            # whole sequence the read-back check acts on.
+            robot_logger(_LOGGER, self._config_entry).debug(
+                "roomba_plus: %s: writing %d for %d (shift %d, robot had %s)",
+                self.entity_description.key, sent, wire_value,
+                self._write_offset, self._reported_value(),
+            )
         await robot.set_setting(self.entity_description.wire_key, sent)
         # Optimistic, then corrected by the coordinator: the shadow delta
         # arrives within a second or two, and leaving the UI on the old
@@ -921,10 +929,15 @@ class PrimeSettingSelect(IRobotEntity, SelectEntity):
         if pending is None:
             return
         wanted, sent, at = pending
-        if time.monotonic() - at > _WRITE_CHECK_SECONDS:
+        age = time.monotonic() - at
+        if age > _WRITE_CHECK_SECONDS:
             self._pending_write = None
             return
         reported = self._reported_value()
+        robot_logger(_LOGGER, self._config_entry).debug(
+            "roomba_plus: %s: read back %s after %.1f s (wanted %d, sent %d)",
+            self.entity_description.key, reported, age, wanted, sent,
+        )
         if reported == wanted:
             self._pending_write = None
             return

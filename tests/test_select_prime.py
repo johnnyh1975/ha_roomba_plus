@@ -2036,3 +2036,32 @@ class TestTheReadBackDecidesWhatASuctionWriteMeans:
 
     def test_the_other_settings_are_not_checked(self):
         assert [d.key for d in sp.PRIME_SELECTS if d.check_write] == ["prime_suction_level"]
+
+
+class TestTheSuctionWriteLeavesATrace:
+    """#279: the read-back check acts on a sequence a log could not show.
+    Each checked write and each read-back is now a debug line."""
+
+    @pytest.mark.asyncio
+    async def test_write_and_read_back_are_logged_with_their_values(self, caplog):
+        import logging
+
+        entry = MagicMock()
+        entry.entry_id = "e"
+        entry.runtime_data.prime_status_coordinator = SimpleNamespace(
+            data={"rw-settings": {"suctionLevel": 2}}
+        )
+        entry.runtime_data.prime_robot = MagicMock(set_setting=AsyncMock())
+        description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_suction_level")
+        entity = sp.PrimeSettingSelect("0123456789ABCDEF", entry, description)
+        entity.hass = MagicMock()
+        entity.async_write_ha_state = MagicMock()
+
+        with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus"):
+            await entity.async_select_option("normal")
+            entry.runtime_data.prime_status_coordinator.data["rw-settings"]["suctionLevel"] = 3
+            entity._on_settings()
+
+        text = caplog.text
+        assert "writing 3 for 3 (shift 0, robot had 2)" in text
+        assert "read back 3 after" in text and "(wanted 3, sent 3)" in text
