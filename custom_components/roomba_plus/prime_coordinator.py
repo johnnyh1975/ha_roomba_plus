@@ -621,6 +621,53 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
 
 
 
+#: The setting whose value a settings line shows (#279). Every other
+#: setting is named, never valued.
+_TRACED_SETTING: Final = "suctionLevel"
+
+
+def describe_settings_update(payload: object) -> str:
+    """One `rw-settings` update/accepted as a log line (#279).
+
+    @rafgirao's Max 600 reported a new suction level and, a fraction of a
+    second later, the one before. Whether that second report carries the
+    whole settings document (a stale snapshot) or the level alone (a
+    deliberate step back), and whether a desired value from another
+    client came in between, is what this line shows: the shadow's
+    version and time, which keys each side carries, the suction level on
+    each side with the time the cloud recorded it, and whether the writer
+    set a client token (Roomba+ does not). Names and the one level only,
+    no other values.
+    """
+    if not isinstance(payload, dict):
+        return "rw-settings update without a document"
+    state = payload.get("state")
+    state = state if isinstance(state, dict) else {}
+    metadata = payload.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+
+    def side(name: str) -> str:
+        values = state.get(name)
+        if not isinstance(values, dict) or not values:
+            return f"{name} none"
+        keys = sorted(str(k) for k in values)
+        text = f"{name} {len(keys)} key(s) [{', '.join(keys)}]"
+        if _TRACED_SETTING in values:
+            stamps = metadata.get(name)
+            stamp = (
+                stamps.get(_TRACED_SETTING) if isinstance(stamps, dict) else None
+            )
+            at = stamp.get("timestamp") if isinstance(stamp, dict) else None
+            text += f", {_TRACED_SETTING}={values[_TRACED_SETTING]!r} (set {at})"
+        return text
+
+    return (
+        f"rw-settings update v{payload.get('version')} at {payload.get('timestamp')}: "
+        f"{side('reported')}; {side('desired')}; "
+        f"client token {'yes' if payload.get('clientToken') else 'no'}"
+    )
+
+
 def _deep_merge_reported(existing: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     """CONFIRMED NECESSARY (real field report, chairstacker, with
     screenshots showing the exact failure): AWS IoT Device Shadow's
@@ -957,6 +1004,11 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                             break
                     if shadow_name is None:
                         continue
+                    if shadow_name == "rw-settings" and _LOGGER.isEnabledFor(logging.DEBUG):
+                        _LOGGER.debug(
+                            "roomba_plus: %s: %s", self.blid,
+                            describe_settings_update(response.payload),
+                        )
                     reported = (response.payload if isinstance(response.payload, dict) else {}).get("state", {}).get("reported", {})
                     if not reported:
                         continue

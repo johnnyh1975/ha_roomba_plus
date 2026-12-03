@@ -4190,3 +4190,32 @@ class TestSendCommandStartIsWatched:
         await v.async_send_command("evac")
         assert seen == ["send_command", "send_command"]
         assert v.vacuum.send_command.await_count == 3
+
+
+class TestAFanSpeedWriteIsLogged:
+    """#279: the suction level is written from the vacuum card as well
+    as from the select, and both writes belong in a trace of what the
+    robot was sent."""
+
+    @pytest.mark.asyncio
+    async def test_the_write_is_logged_with_the_level_before(self, caplog):
+        import logging
+
+        from custom_components.roomba_plus.models import RoombaData
+
+        robot = SimpleNamespace(set_setting=AsyncMock())
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(
+                data={"rw-settings": {"suctionLevel": 4}}
+            ),
+        )
+        entry = SimpleNamespace(runtime_data=data, options={}, title="Robot")
+        vacuum = IRobotVacuum(None, data.blid, entry)
+
+        with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus.vacuum"):
+            await vacuum.async_set_fan_speed("light")
+
+        robot.set_setting.assert_awaited_once_with("suctionLevel", 2)
+        assert "fan speed: writing suctionLevel=2 (light), was deep" in caplog.text

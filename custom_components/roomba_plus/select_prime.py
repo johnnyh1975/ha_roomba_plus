@@ -31,7 +31,6 @@ selects, one per pad type, because its wire format has two fields.
 from __future__ import annotations
 
 import logging
-import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
@@ -535,9 +534,6 @@ class PrimeSelectDescription(SelectEntityDescription):
     #: cap flag that must not be explicitly 0. None means always offer --
     #: unknown is not absent, only an explicit 0 is.
     cap_attr: str | None = None
-    #: Check the read-back after a write and correct a robot that stores
-    #: one above the value written (see PrimeSettingSelect._check_write).
-    check_write: bool = False
 
 
 #: `padWetness.padPlate` — how wet the mopping pad is kept.
@@ -675,13 +671,6 @@ VENDOR_VALUES_NOT_OFFERED: dict[str, dict[int, str]] = {
 }
 
 
-#: How long after a write its read-back still counts as the answer.
-_WRITE_CHECK_SECONDS = 60.0
-#: The robot's suction scale (`SuctionLevel`: 1 low .. 4 turbo); a
-#: corrected write never leaves it.
-_SETTABLE_LEVELS = range(1, 5)
-
-
 PRIME_SELECTS: tuple[PrimeSelectDescription, ...] = (
     PrimeSelectDescription(
         key="prime_suction_level",
@@ -691,9 +680,6 @@ PRIME_SELECTS: tuple[PrimeSelectDescription, ...] = (
         values=SUCTION_LEVELS,
         cap_attr="suction_lvl",
         entity_category=EntityCategory.CONFIG,
-        # @rafgirao's Max 600 (V185020) stores one level above the value
-        # written: 2 -> 3, 3 -> 4, 4 -> 4. Reading agrees with the robot.
-        check_write=True,
     ),
     PrimeSelectDescription(
         key="prime_pad_wetness",
@@ -794,12 +780,6 @@ class PrimeSettingSelect(IRobotEntity, SelectEntity):
         #: through unchanged.
         self._values = values or description.values
         self._attr_options = list(self._values.values())
-        #: Added to the value written, learned from the read-back. 0
-        #: until a robot shows it stores one above what it was sent.
-        self._write_offset = 0
-        #: (value wanted, value sent, when) of the last write, until the
-        #: read-back settles it.
-        self._pending_write: tuple[int, int, float] | None = None
 
     @property
     def suggested_object_id(self) -> str:
@@ -883,104 +863,29 @@ class PrimeSettingSelect(IRobotEntity, SelectEntity):
                 option, self.entity_description.key,
             )
             return
-        sent = wire_value + self._write_offset
-        if self.entity_description.check_write:
-            self._pending_write = (wire_value, sent, time.monotonic())
-            # THE TRACE of a checked write (#279): what was wanted, what
-            # was sent and what the robot held before, so a log shows the
-            # whole sequence the read-back check acts on.
+        # THE WRITE, IN THE LOG (#279). The robot's answers are logged by
+        # the status coordinator, one line per `rw-settings` report; this
+        # line puts the write between them.
+        if _LOGGER.isEnabledFor(logging.DEBUG):
             robot_logger(_LOGGER, self._config_entry).debug(
-                "roomba_plus: %s: writing %d for %d (shift %d, robot had %s)",
-                self.entity_description.key, sent, wire_value,
-                self._write_offset, self._reported_value(),
+                "roomba_plus: %s: writing %s=%d (%s), was %s",
+                self.entity_description.key, self.entity_description.wire_key,
+                wire_value, option, self.current_option,
             )
-        await robot.set_setting(self.entity_description.wire_key, sent)
+        await robot.set_setting(self.entity_description.wire_key, wire_value)
         # Optimistic, then corrected by the coordinator: the shadow delta
         # arrives within a second or two, and leaving the UI on the old
         # value until then reads as a failed command.
         self._attr_current_option = option
         self.async_write_ha_state()
 
-    def _reported_value(self) -> int | None:
-        coordinator = self._config_entry.runtime_data.prime_status_coordinator
-        raw = None if coordinator is None or coordinator.data is None else (
-            coordinator.data.get("rw-settings")
-        )
-        if raw is None:
-            return None
-        from roombapy_prime.models import RobotSettings  # noqa: PLC0415
-
-        value = getattr(
-            RobotSettings.from_json(raw), self.entity_description.model_attr, None
-        )
-        return None if value is None else int(value)
-
-    def _check_write(self) -> None:
-        """THE READ-BACK DECIDES what a written value means (@rafgirao).
-
-        A Max 600 stored one above every suction level written, capped
-        at the top. Whether other robots do is not known, so nothing is
-        shifted up front: a robot that reports one above the value sent
-        is written once more with the value below, and later writes on
-        this robot are shifted the same way. A robot that stores what it
-        was sent is never touched.
-        """
-        pending = self._pending_write
-        if pending is None:
-            return
-        wanted, sent, at = pending
-        age = time.monotonic() - at
-        if age > _WRITE_CHECK_SECONDS:
-            self._pending_write = None
-            return
-        reported = self._reported_value()
-        robot_logger(_LOGGER, self._config_entry).debug(
-            "roomba_plus: %s: read back %s after %.1f s (wanted %d, sent %d)",
-            self.entity_description.key, reported, age, wanted, sent,
-        )
-        if reported == wanted:
-            self._pending_write = None
-            return
-        corrected = wanted - 1
-        if (
-            reported == sent + 1
-            and self._write_offset == 0
-            and corrected in _SETTABLE_LEVELS
-        ):
-            self._write_offset = -1
-            self._pending_write = (wanted, corrected, time.monotonic())
-            robot_logger(_LOGGER, self._config_entry).info(
-                "roomba_plus: %s: the robot stored %d for %d written; "
-                "writing %d, and shifting later writes the same way",
-                self.entity_description.key, reported, sent, corrected,
-            )
-            self._config_entry.async_create_task(
-                self.hass, self._async_resend(corrected),
-                name="roomba_plus_suction_corrected_write",
-            )
-
-    async def _async_resend(self, value: int) -> None:
-        robot = self._config_entry.runtime_data.prime_robot
-        if robot is None:
-            return
-        try:
-            await robot.set_setting(self.entity_description.wire_key, value)
-        except Exception as exc:  # noqa: BLE001 -- a robot that went away
-            robot_logger(_LOGGER, self._config_entry).debug(
-                "roomba_plus: %s: corrected write failed: %s",
-                self.entity_description.key, exc,
-            )
-
-    @callback
-    def _on_settings(self) -> None:
-        self._check_write()
-        self.async_write_ha_state()
-
     async def async_added_to_hass(self) -> None:
         await IRobotEntity.async_added_to_hass(self)
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
-            self.async_on_remove(coordinator.async_add_listener(self._on_settings))
+            self.async_on_remove(
+                coordinator.async_add_listener(self.async_write_ha_state)
+            )
 
 
 class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):

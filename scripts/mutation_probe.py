@@ -226,11 +226,11 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_map_renderer.py",),
     ),
     Mutation(
-        "W1", "a suction write is never checked against the read-back (#279)",
-        "select_prime.py",
-        "        corrected = wanted - 1\n",
-        "        corrected = 0\n",
-        ("tests/test_select_prime.py",),
+        "W1", "a settings report is not logged (#279)",
+        "prime_coordinator.py",
+        "                    if shadow_name == \"rw-settings\" and _LOGGER.isEnabledFor(logging.DEBUG):\n",
+        "                    if False:\n",
+        ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
         "Q1", "rooms merged away are offered again (#278)",

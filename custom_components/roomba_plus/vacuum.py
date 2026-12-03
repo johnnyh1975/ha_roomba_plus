@@ -1353,6 +1353,12 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             raise ServiceValidationError(
                 f"{fan_speed} is not one of this robot's suction levels", translation_domain=DOMAIN, translation_key="not_a_suction_level", translation_placeholders={"fan_speed": str(fan_speed)}
             )
+        # Logged like a write from the suction select (#279).
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug(
+                "roomba_plus: fan speed: writing suctionLevel=%d (%s), was %s",
+                value, fan_speed, self.fan_speed,
+            )
         await self._prime_robot.set_setting("suctionLevel", value)
 
     def _log_clean_area_absent(self) -> None:

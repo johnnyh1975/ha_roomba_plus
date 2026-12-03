@@ -2149,3 +2149,83 @@ class TestAMissionStartedElsewhereGetsAPlan:
         assert _regions_of_start({"command": "dock"}, status) is None
         # No time on the command: taken as it is.
         assert _regions_of_start({"command": "start", "regions": [{"region_id": 3}]}, {}) == ["3"]
+
+
+class TestEachSettingsReportIsLogged:
+    """#279: @rafgirao's Max 600 reported a new suction level and, a
+    fraction of a second later, the one before. The line per
+    `rw-settings` report says which it was: a whole settings document or
+    the level alone, and whether another client wrote a desired value in
+    between."""
+
+    _ACCEPTED = "$aws/things/BLID123/shadow/name/rw-settings/update/accepted"
+
+    def test_the_line_names_keys_and_shows_only_the_suction_level(self):
+        from custom_components.roomba_plus.prime_coordinator import describe_settings_update
+
+        line = describe_settings_update({
+            "state": {"reported": {"suctionLevel": 4, "binPause": True, "language": "de"}},
+            "metadata": {"reported": {"suctionLevel": {"timestamp": 1764694174}}},
+            "version": 812, "timestamp": 1764694174,
+        })
+
+        assert line == (
+            "rw-settings update v812 at 1764694174: reported 3 key(s) "
+            "[binPause, language, suctionLevel], suctionLevel=4 (set 1764694174); "
+            "desired none; client token no"
+        )
+
+    def test_a_desired_write_with_a_client_token_is_told_apart(self):
+        from custom_components.roomba_plus.prime_coordinator import describe_settings_update
+
+        line = describe_settings_update({
+            "state": {"desired": {"suctionLevel": 3}},
+            "metadata": {"desired": {"suctionLevel": {"timestamp": 5}}},
+            "version": 9, "timestamp": 5, "clientToken": "abc",
+        })
+
+        assert "reported none; desired 1 key(s) [suctionLevel], suctionLevel=3 (set 5)" in line
+        assert line.endswith("client token yes")
+        assert "abc" not in line
+
+    def test_a_document_that_is_not_one_is_described_not_raised(self):
+        from custom_components.roomba_plus.prime_coordinator import describe_settings_update
+
+        assert describe_settings_update("x") == "rw-settings update without a document"
+        assert "reported none; desired none" in describe_settings_update(
+            {"state": [], "metadata": None}
+        )
+
+    def test_the_line_survives_the_debug_capture_unchanged(self):
+        from custom_components.roomba_plus.debug_capture import redact_text
+        from custom_components.roomba_plus.prime_coordinator import describe_settings_update
+
+        line = describe_settings_update({
+            "state": {"reported": {"suctionLevel": 4}},
+            "metadata": {"reported": {"suctionLevel": {"timestamp": 1764694174}}},
+            "version": 812, "timestamp": 1764694174, "clientToken": "x" * 40,
+        })
+
+        assert redact_text(line) == line
+
+    @pytest.mark.asyncio
+    async def test_the_watch_logs_a_desired_only_report_too(self, caplog):
+        import logging
+
+        coordinator, _entry, prime_robot = _make_status_coordinator()
+        coordinator.async_set_updated_data = MagicMock()
+
+        async def fake_watch():
+            yield ShadowResponse(topic=self._ACCEPTED, payload={
+                "state": {"desired": {"suctionLevel": 2}}, "version": 7, "timestamp": 1,
+            })
+            raise asyncio.CancelledError
+
+        prime_robot.watch_named_shadows_updates = fake_watch
+        with caplog.at_level(
+            logging.DEBUG, logger="custom_components.roomba_plus.prime_coordinator"
+        ), pytest.raises(asyncio.CancelledError):
+            await coordinator._async_watch_status_updates()
+
+        assert "BLID123: rw-settings update v7 at 1: reported none; desired 1 key(s)" in caplog.text
+        coordinator.async_set_updated_data.assert_not_called()
