@@ -309,8 +309,7 @@ def _prime_room_time_estimates(
         str(name).lower(): str(rid) for rid, name in room_names.items() if name
     }
 
-    from roombapy_prime.models import TimeEstimates  # noqa: PLC0415
-
+    command_params = _prime_command_params(config_entry)
     out: list[int | None] = []
     for room_name in planned_order:
         # The planned order may already be ids; if it is, use them
@@ -322,7 +321,7 @@ def _prime_room_time_estimates(
         by_region = estimates.by_region if estimates is not None else {}
         rid = key if key in by_region else by_name.get(key.lower())
         best = (
-            TimeEstimates.best(by_region.get(rid) or [])
+            _estimate_for_mission(by_region.get(rid) or [], command_params.get(rid))
             if rid else None
         )
         if best is None or not best.is_confident or best.seconds is None:
@@ -330,6 +329,60 @@ def _prime_room_time_estimates(
             continue
         out.append(int(best.seconds))
     return out
+
+
+def _prime_command_params(config_entry: Any) -> dict[str, dict[str, Any]]:
+    """The cleaning parameters of each room in the robot's last command.
+
+    A Prime command carries them per region: `{"region_id": "14",
+    "params": {"operatingMode": 2, "suctionLevel": 2, "twoPass": false}}`
+    (@LasseBSJ's diagnostics, #280). Empty where the command has none.
+    """
+    try:
+        last = prime_last_command(config_entry.runtime_data)
+    except Exception:  # noqa: BLE001 -- an estimate is not worth an error
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for region in (last.get("regions") if isinstance(last, dict) else None) or []:
+        if not isinstance(region, dict):
+            continue
+        rid = region.get("region_id") or region.get("id")
+        params = region.get("params")
+        if rid is not None and isinstance(params, dict) and params:
+            out[str(rid)] = dict(params)
+    return out
+
+
+def _estimate_for_mission(estimates: list[Any], params: dict[str, Any] | None) -> Any:
+    """The room's estimate for the settings this mission cleans with (#280).
+
+    THE FIRST ESTIMATE IS NOT THE MISSION'S. iRobot sends one estimate per
+    set of cleaning settings, 36 per room on @LasseBSJ's robot, in an order
+    of its own. Taking the first gave 588, 750 and 808 seconds for three
+    rooms the mission's settings put at 294, 375 and 202: 36 minutes where
+    the app said 15.
+
+    Matched on the settings the estimates know (a key they never carry,
+    such as `noAutoPasses`, is left out of the match); the closest set
+    wins (TimeEstimates.best). Without settings, or with none matching,
+    the first confident estimate, as before.
+    """
+    from roombapy_prime.models import TimeEstimates  # noqa: PLC0415
+
+    if params:
+        known = {
+            str(k) for e in estimates for k in (getattr(e, "params", None) or {})
+        }
+        wanted = {k: v for k, v in params.items() if k in known}
+        if wanted:
+            matched = TimeEstimates.best(estimates, **wanted)
+            if matched is not None:
+                return matched
+            _LOGGER.debug(
+                "roomba_plus: no time estimate for the settings %s; first "
+                "confident one used", sorted(wanted),
+            )
+    return TimeEstimates.best(estimates)
 
 
 def _estimate_cache_key(region_id: str, params: dict[str, Any] | None) -> str:

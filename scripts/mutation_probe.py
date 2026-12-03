@@ -233,6 +233,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
+        "K1", "a Prime room's estimate ignores the mission's settings (#280)",
+        "sensor_rooms.py",
+        "    if params:\n        known = {\n",
+        "    if False:\n        known = {\n",
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
         "H1", "answers from the robot's own frame are drawn (#271)",
         "live_position.py",
         "        if math.hypot(position.x, position.y) >= ORIGIN_M:\n",

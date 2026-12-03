@@ -2242,3 +2242,69 @@ class TestAPrimeMissionHasItsRooms:
         # 100-minute average of whole missions less the 5 elapsed.
         assert state["estimated_remaining_min"] == 15
         assert state["current_room_source"] == "estimate"
+
+
+class TestThePrimeEstimateIsForTheMissionsSettings:
+    """#280 (@LasseBSJ, b12 diagnostics): iRobot sends 36 estimates per
+    room, one per set of cleaning settings. Roomba+ took the first: 588,
+    750 and 808 s, 36 minutes. The mission's settings (operatingMode 2,
+    suctionLevel 2, twoPass false) give 294, 375 and 202 s, the app's 15
+    minutes. Entries in his order, shortened."""
+
+    ESTIMATES = {"smart_maps": [{"smart_map_id": "map-1", "areas": [
+        {"area_id": "14", "area_type": "region", "estimates": [
+            {"value": 588, "unit": "seconds", "params": {"operatingMode": 4, "swScrub": 0, "twoPass": True}},
+            {"value": 294, "unit": "seconds", "params": {"operatingMode": 2, "suctionLevel": 2, "twoPass": False}},
+            {"value": 588, "unit": "seconds", "params": {"operatingMode": 2, "suctionLevel": 2, "twoPass": True}},
+        ]},
+        {"area_id": "12", "area_type": "region", "estimates": [
+            {"value": 750, "unit": "seconds", "params": {"operatingMode": 512, "suctionLevel": 3, "swScrub": 0, "twoPass": False}},
+            {"value": 375, "unit": "seconds", "params": {"operatingMode": 32, "suctionLevel": 2, "swScrub": 0, "twoPass": False}},
+            {"value": 375, "unit": "seconds", "params": {"operatingMode": 2, "suctionLevel": 2, "twoPass": False}},
+        ]},
+        {"area_id": "15", "area_type": "region", "estimates": [
+            {"value": 808, "unit": "seconds", "params": {"operatingMode": 512, "suctionLevel": 3, "swScrub": 0, "twoPass": True}},
+            {"value": 202, "unit": "seconds", "params": {"operatingMode": 2, "suctionLevel": 2, "twoPass": False}},
+        ]},
+    ]}]}
+
+    def _entry(self, regions):
+        from roombapy_prime.models import TimeEstimates
+
+        entry = MagicMock()
+        data = entry.runtime_data
+        data.prime_time_estimates = TimeEstimates.from_json(self.ESTIMATES)
+        data.prime_schedule_coordinator = SimpleNamespace(room_names={})
+        data.roomba_reported_state.return_value = (
+            {"lastCommand": {"command": "start", "regions": regions}} if regions is not None else {}
+        )
+        return entry
+
+    @staticmethod
+    def _region(rid, **params):
+        return {"region_id": rid, "type": "rid", "params": params}
+
+    def test_each_room_gets_the_estimate_for_its_settings(self):
+        settings = {"operatingMode": 2, "suctionLevel": 2, "twoPass": False}
+        entry = self._entry([self._region(r, **settings) for r in ("14", "12", "15")])
+
+        estimates = sr._prime_room_time_estimates(entry, ["14", "12", "15"])
+
+        assert estimates == [294, 375, 202]
+        assert round(sum(estimates) / 60) == 15
+
+    def test_a_setting_the_estimates_never_carry_is_left_out(self):
+        settings = {"operatingMode": 2, "suctionLevel": 2, "twoPass": False, "noAutoPasses": True}
+        entry = self._entry([self._region("14", **settings)])
+
+        assert sr._prime_room_time_estimates(entry, ["14"]) == [294]
+
+    def test_without_settings_the_first_estimate_as_before(self):
+        entry = self._entry(None)
+
+        assert sr._prime_room_time_estimates(entry, ["14", "12", "15"]) == [588, 750, 808]
+
+    def test_settings_nobody_estimated_fall_back_to_the_first(self):
+        entry = self._entry([self._region("15", operatingMode=2, suctionLevel=4, twoPass=False)])
+
+        assert sr._prime_room_time_estimates(entry, ["15"]) == [808]

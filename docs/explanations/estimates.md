@@ -16,7 +16,7 @@ How mission progress, the current room and the remaining time are worked out, an
 
 **Where the per-room estimates come from**, in order:
 
-1. iRobot's own estimate for the room, where the cloud offers one (on Prime the diagnostics list each room's estimates with their cleaning parameters, `prime_time_estimates`);
+1. iRobot's own estimate for the room, where the cloud offers one. On Prime there is one per set of cleaning settings, and Roomba+ takes the one for the settings the room is cleaned with in this mission; the diagnostics list them all (`prime_time_estimates`);
 2. how long the room took your robot, averaged over its runs and kept separately per cleaning mode;
 3. a whole-house average divided by the rooms of this mission, a last resort and a poor one.
 
