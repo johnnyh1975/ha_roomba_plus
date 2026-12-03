@@ -2199,3 +2199,46 @@ class TestTheSummaryCarriesTheBattery:
         sensor = _make_last_mission_summary_sensor(mission_store=_store_with())
         attrs = sensor.extra_state_attributes
         assert attrs["battery_used_pct"] is None and attrs["battery_recharged"] is None
+
+
+class TestAPrimeMissionHasItsRooms:
+    """#280 (@LasseBSJ, Prime X185040): the room list was read only
+    through the Classic cloud coordinator, which a Prime entry does not
+    have. `room_sequence` was empty, no per-room estimate was made, and
+    the remaining time came from the average of whole missions: 76
+    minutes where the app said 11."""
+
+    def _prime(self, monkeypatch, mts, estimates, mean_sec=6000):
+        e = _entry(cloud=False, mts=mts, rps=SimpleNamespace(mission_duration_mean_sec=mean_sec))
+        e.runtime_data.roomba_reported_state.return_value = {
+            "cleanMissionStatus": {"phase": "run"}
+        }
+        monkeypatch.setattr(sr, "_compute_room_time_estimates", lambda *_a: list(estimates))
+        return e
+
+    def test_the_plan_comes_from_the_timer_store(self):
+        mts = _mts_full()
+        assert sr._get_planned_room_order(_entry(cloud=False, mts=mts).runtime_data) == [
+            "Kitchen", "Hall", "Bath",
+        ]
+
+    def test_no_plan_is_no_list(self):
+        assert sr._get_planned_room_order(_entry(cloud=False, mts=None).runtime_data) == []
+
+    def test_rooms_collected_without_a_plan_are_no_plan(self):
+        mts = _mts_full(rooms_from_positions=True)
+        assert sr._get_planned_room_order(_entry(cloud=False, mts=mts).runtime_data) == []
+
+    def test_the_remaining_time_is_the_planned_rooms(self, monkeypatch):
+        mts = _mts_full(effective_elapsed_min=5, room_progress_observed=False)
+        state = sr._resolve_smart_tier_room_state(
+            self._prime(monkeypatch, mts, [600, 300, 300])
+        )
+
+        assert state["room_sequence"] == ["Kitchen", "Hall", "Bath"]
+        assert state["current_room"] == "Kitchen"
+        assert state["next_room"] == "Hall"
+        # 300 s left of the kitchen and 600 s for the other two, not the
+        # 100-minute average of whole missions less the 5 elapsed.
+        assert state["estimated_remaining_min"] == 15
+        assert state["current_room_source"] == "estimate"

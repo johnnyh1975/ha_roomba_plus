@@ -233,6 +233,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
+        "S1", "a Prime mission has no room list (#280)",
+        "sensor_rooms.py",
+        "        return [str(n) for n in planned] if isinstance(planned, list) else []\n",
+        "        return []\n",
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
         "F1", "an answer without a map is not counted (#271)",
         "live_position.py",
         "            self.positions_without_map_id += 1\n",

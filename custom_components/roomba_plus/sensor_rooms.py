@@ -151,7 +151,24 @@ def _get_planned_room_order(data: Any) -> list[str]:
     """
     cc = getattr(data, "cloud_coordinator", None)
     if cc is None:
-        return []
+        # A PRIME ROBOT HAS NO CLOUD COORDINATOR, AND ITS PLAN IS IN THE
+        # TIMER STORE (#280, @LasseBSJ). The plan is written there at the
+        # mission's start, from Home Assistant or from the app's command,
+        # with room names. Returning nothing here left every Prime
+        # mission without a room list: `room_sequence` empty, no
+        # per-room estimates (_prime_room_time_estimates was never
+        # reached), and a remaining time taken from the average of whole
+        # missions -- 76 minutes where the app said 11.
+        #
+        # NOT A LIST OF THE ROOMS ENTERED SO FAR. A mission without a plan
+        # collects the rooms the timeline names (`rooms_from_positions`);
+        # that is a record, not a forecast, and read as a plan it would
+        # leave only the current room to count down.
+        mts = getattr(data, "mission_timer_store", None)
+        if mts is None or getattr(mts, "rooms_from_positions", False) is True:
+            return []
+        planned = getattr(mts, "planned_rooms", None)
+        return [str(n) for n in planned] if isinstance(planned, list) else []
     reported = data.roomba.master_state.get("state", {}).get("reported", {})
     last_cmd = reported.get("lastCommand", {})
 
