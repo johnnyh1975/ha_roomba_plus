@@ -8,6 +8,7 @@ the rest of a mission when asking is pointless.
 from __future__ import annotations
 
 import asyncio
+import math
 import logging
 from typing import Any
 
@@ -684,11 +685,11 @@ class TestEachAnswerSaysItsFrame:
         lines = [r.getMessage() for r in caplog.records if "answer at robot time" in r.getMessage()]
         assert lines == [
             "Roomba+ live position: answer at robot time 100, map first, "
-            "map version first, first of this stream",
+            "map version first, heading 0.00 rad, first of this stream",
             "Roomba+ live position: answer at robot time 103, map none, "
-            "map version none, 6.35 m in 3 s robot time",
+            "map version none, heading 0.00 rad, 6.35 m in 3 s robot time",
             "Roomba+ live position: answer at robot time 138, map changed, "
-            "map version changed, 5.61 m in 35 s robot time",
+            "map version changed, heading 0.00 rad, 5.61 m in 35 s robot time",
         ]
         assert not any("3.93" in line or "4.36" in line for line in lines)
         stream.stop()
@@ -705,4 +706,204 @@ class TestEachAnswerSaysItsFrame:
         await _settle()
 
         assert stream.diagnostics()["positions_without_map_id"] == 0
+        stream.stop()
+
+
+
+#: @Jamd-PT's tracker extract of 30/11 (#271), metres: the answers after
+#: the tank refill, in order. Two at the dock, then 22 near the origin of
+#: a frame of the robot's own, then back on the map 0.9 m from the dock.
+JAMD_30_11_AFTER_REFILL = [
+    (-3.93, 5.23), (-3.93, 5.23),
+    (-0.34, -0.01), (-0.45, -0.01), (-0.45, -0.02), (-0.45, -0.02), (-0.45, -0.02),
+    (-0.45, -0.02), (-0.41, -0.02), (-0.26, -0.01), (-0.17, -0.01), (-0.10, -0.01),
+    (-0.04, -0.01), (0.02, -0.01), (0.03, -0.01), (0.03, -0.01), (0.03, -0.01),
+    (-0.05, -0.01), (-0.20, -0.01), (-0.37, -0.01), (-0.52, -0.01), (-0.56, -0.02),
+    (-0.56, -0.02), (-0.56, -0.02),
+    (-3.85, 4.36), (-3.85, 4.36), (-3.84, 4.35), (-3.41, 4.37), (-3.00, 4.59),
+    (-2.60, 4.85), (-2.17, 4.91),
+]
+NEAR_ORIGIN = 22
+
+
+class TestAnswersFromTheRobotsOwnFrame:
+    """#271 (@Jamd-PT, Combo j9+ on topaz): after the tank refill the
+    robot answered within a metre of the origin, in a frame of its own,
+    keeping its map id, then jumped back onto its map next to the dock.
+    Those answers drew a small false route in his kitchen."""
+
+    @staticmethod
+    def _answer(x: float, y: float) -> RobotPosition:
+        return RobotPosition(x=x, y=y, theta=0.0, timestamp=1, source="request",
+                             pmap_id="p", pmapv_id="v")
+
+    @staticmethod
+    def _clock(monkeypatch: Any) -> list[float]:
+        now = [1000.0]
+        monkeypatch.setattr(lp.time, "monotonic", lambda: now[0])
+        return now
+
+    async def _start(self, hass: Any, robot: _Robot) -> tuple[LivePositionStream, list[RobotPosition]]:
+        stream = _stream(hass, robot)
+        seen: list[RobotPosition] = []
+        stream.add_listener(seen.append)
+        robot.report(phase="run")
+        await _settle()
+        return stream, seen
+
+    async def _refill(self, robot: _Robot) -> None:
+        robot.report(phase="refill")
+        await _settle()
+        robot.report(phase="run")
+        await _settle()
+
+    async def _feed(self, robot: _Robot, points: list[tuple[float, float]]) -> None:
+        for x, y in points:
+            robot.queue.put_nowait(self._answer(x, y))
+        await _settle()
+
+    @pytest.mark.asyncio
+    async def test_the_30_11_run_loses_only_the_answers_near_the_origin(self, hass: Any, monkeypatch: Any) -> None:
+        self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+        await self._feed(robot, [(-3.93, 5.23)])          # at the dock, before the refill
+        await self._refill(robot)
+
+        await self._feed(robot, JAMD_30_11_AFTER_REFILL)
+
+        kept = [(p.x, p.y) for p in seen]
+        assert kept == [(-3.93, 5.23), (-3.93, 5.23), (-3.93, 5.23), *JAMD_30_11_AFTER_REFILL[24:]]
+        assert all(math.hypot(x, y) > 3 for x, y in kept)
+        assert stream.diagnostics()["positions_dropped_off_map"] == NEAR_ORIGIN
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_no_delay_for_the_answers_on_the_map(self, hass: Any, monkeypatch: Any) -> None:
+        self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+        await self._feed(robot, [(-3.93, 5.23)])
+        await self._refill(robot)
+
+        await self._feed(robot, [(-3.85, 4.36), (-3.41, 4.37)])
+
+        assert [(p.x, p.y) for p in seen][-2:] == [(-3.85, 4.36), (-3.41, 4.37)]
+        assert stream.diagnostics()["holding_off_map"] is False
+        stream.stop()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("known_before", [True, False])
+    async def test_the_03_12_run_starts_in_the_robots_frame(
+        self, hass: Any, monkeypatch: Any, known_before: bool
+    ) -> None:
+        """03/12: the refill came 2 s into the mission, so the restarted
+        stream's first answer was already near the origin. The last
+        answer known may be the previous mission's end at the dock, or
+        none at all after a restart of Home Assistant."""
+        self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+        if known_before:
+            await self._feed(robot, [(-3.93, 5.23)])
+        await self._refill(robot)
+        seen.clear()
+
+        false_route = [(0.05 * i, 0.03 * i) for i in range(20)]   # ~1.1 m, small steps
+        await self._feed(robot, [*false_route, (-3.90, 4.80), (-3.60, 4.60)])
+
+        assert [(p.x, p.y) for p in seen] == [(-3.90, 4.80), (-3.60, 4.60)]
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_drives_to_the_origin_is_not_held(self, hass: Any, monkeypatch: Any) -> None:
+        self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+
+        route = [(3.0 - 0.5 * i, 0.0) for i in range(8)]   # 3 m out to 0.5 m beyond the origin
+        await self._feed(robot, route)
+
+        assert [(p.x, p.y) for p in seen] == route
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_held_answers_without_a_jump_back_are_real_after_all(self, hass: Any, monkeypatch: Any) -> None:
+        now = self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+        await self._feed(robot, [(-3.93, 5.23)])
+        await self._refill(robot)
+
+        await self._feed(robot, [(0.1, 0.0), (0.3, 0.0)])
+        assert len(seen) == 1
+        now[0] += lp.OFF_MAP_HOLD_S
+        await self._feed(robot, [(0.5, 0.0)])
+
+        assert [(p.x, p.y) for p in seen][1:] == [(0.1, 0.0), (0.3, 0.0), (0.5, 0.0)]
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_answers_held_when_the_stream_ends_are_dropped(self, hass: Any, monkeypatch: Any) -> None:
+        self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+        await self._feed(robot, [(-3.93, 5.23)])
+        await self._refill(robot)
+        await self._feed(robot, [(0.1, 0.0)])
+
+        robot.report(phase="charge", cycle="none")
+        await _settle()
+
+        assert [(p.x, p.y) for p in seen] == [(-3.93, 5.23)]
+        assert stream.diagnostics()["positions_dropped_off_map"] == 1
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_unloading_hands_nothing_on(self, hass: Any, monkeypatch: Any) -> None:
+        self._clock(monkeypatch)
+        robot = _Robot()
+        stream, seen = await self._start(hass, robot)
+        await self._feed(robot, [(-3.93, 5.23)])
+        await self._refill(robot)
+        await self._feed(robot, [(0.1, 0.0)])
+
+        stream.stop()
+        await _settle()
+
+        assert [(p.x, p.y) for p in seen] == [(-3.93, 5.23)]
+
+
+class TestTheDrawnPathAfterTheRefill:
+    """#271, the chain to the drawing: the stream feeds a real renderer
+    as the cleaning map does (turn 0, no mirror). No point of the 30/11
+    run may be drawn near the origin, and the path goes on from the dock
+    without a break."""
+
+    @pytest.mark.asyncio
+    async def test_no_point_near_the_origin_is_drawn(self, hass: Any, monkeypatch: Any) -> None:
+        from custom_components.roomba_plus.map_renderer import MapRenderer, RendererConfig
+
+        monkeypatch.setattr(lp.time, "monotonic", lambda: 1000.0)
+        renderer = MapRenderer(RendererConfig())
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        stream.add_listener(
+            lambda p: renderer.add_pose(p.x * 1000.0, p.y * 1000.0, math.degrees(p.theta))
+        )
+        robot.report(phase="run")
+        await _settle()
+        robot.queue.put_nowait(TestAnswersFromTheRobotsOwnFrame._answer(-3.93, 5.23))
+        await _settle()
+        robot.report(phase="refill")
+        await _settle()
+        robot.report(phase="run")
+        await _settle()
+        for x, y in JAMD_30_11_AFTER_REFILL:
+            robot.queue.put_nowait(TestAnswersFromTheRobotsOwnFrame._answer(x, y))
+        await _settle()
+
+        drawn = renderer._points_mm
+        assert drawn and all(math.hypot(x, y) > 3000 for x, y in drawn)
+        assert renderer._breaks == set()
         stream.stop()

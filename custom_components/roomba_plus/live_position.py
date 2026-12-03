@@ -61,6 +61,7 @@ import asyncio
 from collections.abc import Callable
 import logging
 import math
+import time
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, callback
@@ -108,6 +109,23 @@ STALL_RETRY_DELAYS_S: Final[tuple[float, ...]] = (30.0, 60.0, 120.0)
 #: At the 120 s pause a robot that stays silent costs three requests
 #: every two minutes until then.
 MAX_STALLS_PER_MISSION: Final = 10
+
+#: ANSWERS FROM A FRAME OF THE ROBOT'S OWN (#271, @Jamd-PT, Combo j9+ on
+#: topaz). After the tank refill at the start of a mission the robot
+#: answered for 30 to 40 seconds in a frame whose origin is where it
+#: restarted, so the answers sat within a metre of (0, 0) -- the map's
+#: origin, in his kitchen -- while the robot was at or just off its
+#: dock, 6.5 m away. It kept its map id throughout. Then it found its
+#: map and its answers jumped back to within a metre of the dock.
+#:
+#: Such an answer is recognised by where it lands: within ORIGIN_M of
+#: the origin, reached by a jump of JUMP_M or more from the last answer
+#: handed on (a robot covers about 0.7 m between two answers). From
+#: there answers are held until the jump back, which drops them, or
+#: for OFF_MAP_HOLD_S, after which they are taken to be real after all.
+ORIGIN_M: Final = 1.0
+JUMP_M: Final = 3.0
+OFF_MAP_HOLD_S: Final = 120.0
 
 #: `status` values, for diagnostics.
 STATUS_OFF: Final = "off"
@@ -168,6 +186,17 @@ class LivePositionStream:
         #: map or map version between two answers (#271).
         self.positions_without_map_id = 0
         self.map_id_changes = 0
+        #: Whether a stream ran in this mission, whether the robot has
+        #: stood still since (a refill, a recharge, a pause), and whether
+        #: the running stream is the first after such a stop (#271).
+        self._streamed_this_mission = False
+        self._stood_still = False
+        self._after_stop = False
+        #: Answers held as off the map, and since when (monotonic).
+        self._held: list[RobotPosition] = []
+        self._holding_since: float | None = None
+        #: Answers dropped as off the map, this mission.
+        self.positions_dropped_off_map = 0
 
     # ── Lifecycle ────────────────────────────────────────────────────────
 
@@ -189,6 +218,10 @@ class LivePositionStream:
         if self._unsub_message is not None:
             self._unsub_message()
             self._unsub_message = None
+        # Unloading: answers still held go nowhere. Handed on from the
+        # cancelled stream, they would reach a map being removed.
+        self._held = []
+        self._holding_since = None
         self._cancel_retry()
         self._cancel_soon()
 
@@ -242,6 +275,9 @@ class LivePositionStream:
             self._stalls = 0
             self.positions_without_map_id = 0
             self.map_id_changes = 0
+            self.positions_dropped_off_map = 0
+            self._streamed_this_mission = False
+            self._stood_still = False
             self._cancel_retry()
             if self.status == STATUS_STALLED:
                 self.status = STATUS_IDLE
@@ -253,6 +289,15 @@ class LivePositionStream:
             self.status = STATUS_POSE_IN_SHADOW
             self._cancel_soon()
             return
+
+        if (
+            cycle != "none"
+            and phase not in MOVING_PHASES
+            and self._streamed_this_mission
+        ):
+            # STOOD STILL IN A MISSION (#271): the next stream's answers
+            # are held back until the robot has found its map again.
+            self._stood_still = True
 
         wanted = (
             phase in MOVING_PHASES
@@ -291,6 +336,9 @@ class LivePositionStream:
         # Opened inside the try: a failure to open the stream must be
         # counted like any other, not leave the status at "streaming"
         # while every later message starts another failing task.
+        self._streamed_this_mission = True
+        self._after_stop, self._stood_still = self._stood_still, False
+        self._held, self._holding_since = [], None
         try:
             self._forget_library_verdict()
             stream = self._roomba.watch_position()
@@ -328,12 +376,9 @@ class LivePositionStream:
                 # that worked and then lost the connection: a long
                 # mission on flaky Wi-Fi would otherwise use it up.
                 self._restarts = 0
-                self.latest = position
-                for listener in list(self._listeners):
-                    try:
-                        listener(position)
-                    except Exception:  # noqa: BLE001 - one consumer must not end the stream
-                        _LOGGER.exception("Roomba+ live position: listener failed")
+                for released in self._on_the_map(position):
+                    self._hand_on(released)
+                self._after_stop = False
         except TimeoutError:
             if self._has_answered:
                 # A ROBOT THAT HAS GIVEN POSITIONS IS ASKED AGAIN (4.5.2,
@@ -383,8 +428,72 @@ class LivePositionStream:
                     "Roomba+ live position: stream ended (%s)", self.last_error
                 )
         finally:
+            # A stream that ends while answers are held as off the map
+            # drops them: they arrived by a jump to the origin, and a
+            # short gap in the path costs less than a false route.
+            if self._holding_since is not None:
+                self.positions_dropped_off_map += len(self._held)
+                self._held, self._holding_since = [], None
             if stream is not None:
                 await stream.aclose()
+
+    def _hand_on(self, position: RobotPosition) -> None:
+        """Make `position` the latest and give it to every listener."""
+        self.latest = position
+        for listener in list(self._listeners):
+            try:
+                listener(position)
+            except Exception:  # noqa: BLE001 - one consumer must not end the stream
+                _LOGGER.exception("Roomba+ live position: listener failed")
+
+    def _on_the_map(self, position: RobotPosition) -> list[RobotPosition]:
+        """The answers to hand on now; held or dropped if off the map (#271).
+
+        See ORIGIN_M. Held answers end in one of three ways: a jump of
+        JUMP_M or more drops them and hands on the answer after it; after
+        OFF_MAP_HOLD_S they are handed on; the stream ending drops them.
+        Without a previous answer to measure a jump from, the first answer
+        of a stream after a stop within ORIGIN_M of the origin is held.
+        """
+        if self._holding_since is not None:
+            jump = math.hypot(position.x - self._held[-1].x, position.y - self._held[-1].y)
+            if jump >= JUMP_M:
+                _LOGGER.debug(
+                    "Roomba+ live position: %d answer(s) near the origin dropped, "
+                    "back on the map with a jump of %.2f m",
+                    len(self._held), jump,
+                )
+                self.positions_dropped_off_map += len(self._held)
+                self._held, self._holding_since = [], None
+                return [position]
+            self._held.append(position)
+            if time.monotonic() - self._holding_since < OFF_MAP_HOLD_S:
+                return []
+            _LOGGER.debug(
+                "Roomba+ live position: %d answer(s) near the origin handed on, "
+                "no jump back within %.0f s",
+                len(self._held), OFF_MAP_HOLD_S,
+            )
+            held, self._held, self._holding_since = self._held, [], None
+            return held
+        if math.hypot(position.x, position.y) >= ORIGIN_M:
+            return [position]
+        before = self.latest
+        if before is not None:
+            jump = math.hypot(position.x - before.x, position.y - before.y)
+            if jump < JUMP_M:
+                return [position]
+        elif not self._after_stop:
+            return [position]
+        else:
+            jump = float("nan")
+        _LOGGER.debug(
+            "Roomba+ live position: answer near the origin after a jump of "
+            "%.2f m; held as off the map",
+            jump,
+        )
+        self._held, self._holding_since = [position], time.monotonic()
+        return []
 
     def _note_answer(self, position: RobotPosition, *, first: bool) -> None:
         """What each answer says about its own frame (#271).
@@ -431,10 +540,11 @@ class LivePositionStream:
         )
         _LOGGER.debug(
             "Roomba+ live position: answer at robot time %s, map %s, "
-            "map version %s, %s",
+            "map version %s, heading %.2f rad, %s",
             position.timestamp,
             compared(position.pmap_id, previous.pmap_id if previous else None),
             compared(position.pmapv_id, previous.pmapv_id if previous else None),
+            position.theta,
             moved,
         )
 
@@ -519,4 +629,6 @@ class LivePositionStream:
             "has_map_id": bool(self.latest is not None and self.latest.pmap_id),
             "positions_without_map_id": self.positions_without_map_id,
             "map_id_changes": self.map_id_changes,
+            "holding_off_map": self._holding_since is not None,
+            "positions_dropped_off_map": self.positions_dropped_off_map,
         }

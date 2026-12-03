@@ -233,6 +233,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
+        "H1", "answers from the robot's own frame are drawn (#271)",
+        "live_position.py",
+        "        if math.hypot(position.x, position.y) >= ORIGIN_M:\n",
+        "        if True:\n",
+        ("tests/test_live_position.py",),
+    ),
+    Mutation(
         "D1", "a drive through a region moves the Prime room on (#280)",
         "prime_coordinator.py",
         "        if events and not _event_places_robot(events[0]):\n",
