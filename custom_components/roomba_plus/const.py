@@ -1523,6 +1523,16 @@ DRIVE_HOME_PHASES: Final[frozenset[str]] = frozenset({"hmUsrDock", "hmMidMsn", "
 #: Moving about, where "where exactly" is the question: cleaning, driving
 #: home (mid-mission, at the end, sent by the user) and stuck. Not
 #: `charge` or `evac`: the robot is in its dock.
+#: NO REAL STEP BETWEEN TWO POSITIONS IS THIS LONG. A robot covers about
+#: 0.7 m between two requested positions and about half a metre between
+#: two shadow poses; a step of 3 m is a jump: a relocalisation, a frame
+#: the robot restarted, or a gap long enough to lose continuity. The
+#: cleaning map breaks its line here (map_renderer, the ceiling of the
+#: time-scaled step), and the requested-position stream recognises the
+#: jump into and out of a robot's own frame by it (live_position, #271).
+#: One number for both, so they cannot drift apart.
+MAX_PLAUSIBLE_STEP_MM: Final = 3000.0
+
 MOVING_PHASES: Final[frozenset[str]] = frozenset(
     {"run", "hmMidMsn", "hmPostMsn", "hmUsrDock", "stuck"}
 )

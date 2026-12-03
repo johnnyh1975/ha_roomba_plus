@@ -202,8 +202,23 @@ MQTT pose
 ```
 
 Robots that report no pose of their own can draw a path from positions requested about once a
-second (`live_position.py`). That frame has never been compared against a real map, which is why
-its turn is a setting (`live_path_turn`) and why jumps in it are common.
+second (`live_position.py`). Those positions are in the cloud map's frame, but the map's own angle
+was wrong on some robots, which is why their turn is a setting (`live_path_turn`).
+
+### Three position sources, one problem, no shared pipeline
+
+| Source | Robots | Frame, unit | Who corrects | When the frame is lost | Feeds |
+|---|---|---|---|---|---|
+| Pose in the shadow (`image.py::_handle_pose`) | 900-series | the dock's, cm | Roomba+, backwards from the next dock contact (dock anchor) | after a stuck event: buffered until the dock | live view, room by position, stored grid, outline, room segmentation |
+| Requested position (`live_position.py`) | Smart Map Classic (i, j, s) | the cloud map's, m, turned | the robot itself (vSLAM) | after a tank refill a j9+ answered in its own frame near the origin until it found its map: those answers are dropped (#271) | live view, room by position, device tracker, turn learning; no stored data |
+| Live map stream (`image_prime.py`) | Prime | the cloud map's, m | the robot itself | not observed | the trail on the rooms map |
+
+All three face the same problem: a robot loses its frame for a while. What differs is who knows the
+truth. A 900-series has only its dock frame, so Roomba+ has to correct the stretch since the last
+dock contact itself, with the heading it has learned at the dock. A Smart Map robot finds its map
+again and its later answers are right, so only the interval has to be bridged. The consumers differ
+as well. A shared pipeline would wrap strategies that share almost no code, and what the paths do
+share already is shared: the renderer's breaks and one step length, `const.MAX_PLAUSIBLE_STEP_MM`.
 
 **Discontinuities are marked, never dropped.** A pose that could not plausibly follow the previous
 one is kept, and the index is recorded as a break. Discarding it used to leave the previous pose as

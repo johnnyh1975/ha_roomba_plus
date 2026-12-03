@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .const import MAX_PLAUSIBLE_STEP_MM
 from .room_layout import CELL_MM as LAYOUT_CELL_MM
 
 if TYPE_CHECKING:
@@ -551,8 +552,9 @@ class MapRenderer:
     _MIN_STEP_DT_S: float = 2.5
     #: How many recent intervals the measured floor is taken from.
     _DT_WINDOW: int = 20
-    #: Past this, continuity is gone whatever the elapsed time.
-    _MAX_STEP_CEILING_MM: float = 3000.0
+    #: Past this, continuity is gone whatever the elapsed time
+    #: (const.MAX_PLAUSIBLE_STEP_MM, shared with live_position).
+    _MAX_STEP_CEILING_MM: float = MAX_PLAUSIBLE_STEP_MM
 
 
     def _allowed_step_mm(self, dt_s: float) -> float:

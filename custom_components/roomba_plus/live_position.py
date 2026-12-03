@@ -67,6 +67,7 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
+from .const import MAX_PLAUSIBLE_STEP_MM
 from .const import MOVING_PHASES
 from .const import reports_local_pose
 
@@ -124,7 +125,7 @@ MAX_STALLS_PER_MISSION: Final = 10
 #: there answers are held until the jump back, which drops them, or
 #: for OFF_MAP_HOLD_S, after which they are taken to be real after all.
 ORIGIN_M: Final = 1.0
-JUMP_M: Final = 3.0
+JUMP_M: Final = MAX_PLAUSIBLE_STEP_MM / 1000.0
 OFF_MAP_HOLD_S: Final = 120.0
 
 #: `status` values, for diagnostics.

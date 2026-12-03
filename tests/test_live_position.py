@@ -907,3 +907,14 @@ class TestTheDrawnPathAfterTheRefill:
         assert drawn and all(math.hypot(x, y) > 3000 for x, y in drawn)
         assert renderer._breaks == set()
         stream.stop()
+
+
+def test_the_stream_and_the_cleaning_map_share_one_jump_length() -> None:
+    """#271: the stream's jump into and out of a robot's own frame and the
+    map's line break are the same statement -- no real step is this long
+    -- and read the same constant."""
+    from custom_components.roomba_plus.const import MAX_PLAUSIBLE_STEP_MM
+    from custom_components.roomba_plus.map_renderer import MapRenderer
+
+    assert lp.JUMP_M * 1000.0 == MAX_PLAUSIBLE_STEP_MM
+    assert MapRenderer._MAX_STEP_CEILING_MM == MAX_PLAUSIBLE_STEP_MM
