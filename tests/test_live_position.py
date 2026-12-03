@@ -631,3 +631,78 @@ class TestReviewFindings:
         await _settle()
         assert stream.latest is None
         stream.stop()
+
+
+class TestEachAnswerSaysItsFrame:
+    """#271: @Jamd-PT's j9+ answered positions near the frame's origin
+    for about 35 s after refilling its tank, then jumped back to within a
+    metre of its dock. Whether its answers say which frame they are in
+    (map id, map version, robot time) is what this shows."""
+
+    @staticmethod
+    def _answer(x: float, y: float, ts: int, pmap: str | None, version: str | None) -> RobotPosition:
+        return RobotPosition(
+            x=x, y=y, theta=0.0, timestamp=ts, source="request",
+            pmap_id=pmap, pmapv_id=version,
+        )
+
+    @pytest.mark.asyncio
+    async def test_answers_without_a_map_and_changes_are_counted(self, hass: Any) -> None:
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        robot.report(phase="run")
+        await _settle()
+        for answer in (
+            self._answer(-3.93, 5.23, 100, "p", "v1"),
+            self._answer(-0.34, -0.01, 103, None, None),
+            self._answer(-0.56, -0.02, 136, None, None),
+            self._answer(-3.85, 4.36, 138, "p", "v1"),
+            self._answer(-3.84, 4.35, 140, "p", "v2"),
+        ):
+            robot.queue.put_nowait(answer)
+        await _settle()
+
+        diag = stream.diagnostics()
+        assert diag["positions_without_map_id"] == 2
+        assert diag["map_id_changes"] == 1
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_a_line_per_answer_without_coordinates(self, hass: Any, caplog: Any) -> None:
+        import logging
+
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        robot.report(phase="run")
+        await _settle()
+        with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus.live_position"):
+            robot.queue.put_nowait(self._answer(-3.93, 5.23, 100, "p", "v1"))
+            robot.queue.put_nowait(self._answer(-0.34, -0.01, 103, None, None))
+            robot.queue.put_nowait(self._answer(-3.85, 4.36, 138, "p", "v1"))
+            await _settle()
+
+        lines = [r.getMessage() for r in caplog.records if "answer at robot time" in r.getMessage()]
+        assert lines == [
+            "Roomba+ live position: answer at robot time 100, map first, "
+            "map version first, first of this stream",
+            "Roomba+ live position: answer at robot time 103, map none, "
+            "map version none, 6.35 m in 3 s robot time",
+            "Roomba+ live position: answer at robot time 138, map changed, "
+            "map version changed, 5.61 m in 35 s robot time",
+        ]
+        assert not any("3.93" in line or "4.36" in line for line in lines)
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_the_counts_start_again_with_the_next_mission(self, hass: Any) -> None:
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        robot.report(phase="run")
+        await _settle()
+        robot.queue.put_nowait(self._answer(0.0, 0.0, 1, None, None))
+        await _settle()
+        robot.report(phase="charge", cycle="none")
+        await _settle()
+
+        assert stream.diagnostics()["positions_without_map_id"] == 0
+        stream.stop()

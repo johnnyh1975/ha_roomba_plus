@@ -233,6 +233,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
+        "F1", "an answer without a map is not counted (#271)",
+        "live_position.py",
+        "            self.positions_without_map_id += 1\n",
+        "            pass\n",
+        ("tests/test_live_position.py",),
+    ),
+    Mutation(
         "Q1", "rooms merged away are offered again (#278)",
         "room_cleaning.py",
         "            if _is_zone_entry(e) or str(getattr(e, \"room_id\", \"\")) in current\n",

@@ -60,6 +60,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 import logging
+import math
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, callback
@@ -160,6 +161,13 @@ class LivePositionStream:
         self.streams_started = 0
         #: Exception class name only: a message may carry the address.
         self.last_error: str | None = None
+        #: The answer before, for the line per answer (#271); none at the
+        #: start of a stream.
+        self._previous: RobotPosition | None = None
+        #: This mission's answers without a map id, and its changes of
+        #: map or map version between two answers (#271).
+        self.positions_without_map_id = 0
+        self.map_id_changes = 0
 
     # ── Lifecycle ────────────────────────────────────────────────────────
 
@@ -232,6 +240,8 @@ class LivePositionStream:
             self._given_up = False
             self._restarts = 0
             self._stalls = 0
+            self.positions_without_map_id = 0
+            self.map_id_changes = 0
             self._cancel_retry()
             if self.status == STATUS_STALLED:
                 self.status = STATUS_IDLE
@@ -306,6 +316,7 @@ class LivePositionStream:
                     return
                 received_this_stream += 1
                 self.positions_received += 1
+                self._note_answer(position, first=received_this_stream == 1)
                 if self._stalls and received_this_stream == 1:
                     _LOGGER.info(
                         "Roomba+ live position: the robot answers again "
@@ -374,6 +385,58 @@ class LivePositionStream:
         finally:
             if stream is not None:
                 await stream.aclose()
+
+    def _note_answer(self, position: RobotPosition, *, first: bool) -> None:
+        """What each answer says about its own frame (#271).
+
+        @Jamd-PT's j9+ came back from refilling its tank, answered
+        positions near the frame's origin for about 35 seconds, and then
+        jumped back to within a metre of its dock. Each answer is the
+        robot's own: roombapy hands on replies only and this module
+        keeps none to repeat. The reply also carries the map it is in
+        (`pmap_id`, `pmapv_id`) and the robot's own time, and those may
+        tell an answer before the robot found itself on its map from one
+        after. Counted for the diagnostics; at debug level a line per
+        answer: robot time, map and version against the answer before,
+        and the distance from it. No coordinates.
+        """
+        previous = None if first else self._previous
+        self._previous = position
+        if not position.pmap_id:
+            self.positions_without_map_id += 1
+        elif (
+            previous is not None
+            and previous.pmap_id
+            and (position.pmap_id, position.pmapv_id)
+            != (previous.pmap_id, previous.pmapv_id)
+        ):
+            self.map_id_changes += 1
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+
+        def compared(now: str | None, before: str | None) -> str:
+            if not now:
+                return "none"
+            if previous is None:
+                return "first"
+            return "as before" if now == before else "changed"
+
+        moved = (
+            "first of this stream"
+            if previous is None
+            else (
+                f"{math.hypot(position.x - previous.x, position.y - previous.y):.2f} m "
+                f"in {position.timestamp - previous.timestamp} s robot time"
+            )
+        )
+        _LOGGER.debug(
+            "Roomba+ live position: answer at robot time %s, map %s, "
+            "map version %s, %s",
+            position.timestamp,
+            compared(position.pmap_id, previous.pmap_id if previous else None),
+            compared(position.pmapv_id, previous.pmapv_id if previous else None),
+            moved,
+        )
 
     def _give_up(self, status: str) -> None:
         self._given_up = True
@@ -454,4 +517,6 @@ class LivePositionStream:
             "waiting_to_ask_again": self._retry_cancel is not None,
             "last_error": self.last_error,
             "has_map_id": bool(self.latest is not None and self.latest.pmap_id),
+            "positions_without_map_id": self.positions_without_map_id,
+            "map_id_changes": self.map_id_changes,
         }
