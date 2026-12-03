@@ -2229,3 +2229,90 @@ class TestEachSettingsReportIsLogged:
 
         assert "BLID123: rw-settings update v7 at 1: reported none; desired 1 key(s)" in caplog.text
         coordinator.async_set_updated_data.assert_not_called()
+
+
+class TestADriveThroughARegionIsNoRoomChange:
+    """#280 (@LasseBSJ, mission 220 on 4.7.0b10): planned 14, 12, 15. On
+    the way to room 14 the timeline's newest entry became a `traversal`
+    of region 10, then of 11. Read as "no room", each made the room
+    before it the one just left: the display moved to the second room
+    50 seconds in, before the robot had reached the first.
+
+    The entries are his recording's, by type and region id."""
+
+    TRAVEL_14 = {"travel": {"dest": "room", "p2mapId": "map-1", "rid": "14"},
+                 "ts": 1796309509, "type": "travel"}
+
+    @classmethod
+    def _sequence(cls):
+        traversal = lambda rid, ts: {  # noqa: E731
+            "traversal": {"p2mapId": "map-1", "rid": rid, "type": "region"},
+            "ts": ts, "type": "traversal",
+        }
+        room_14 = {"room": {"area": 50, "p2mapId": "map-1", "passCount": 0, "rid": "14"},
+                   "ts": 1796309540, "type": "room"}
+        return [
+            [{"ts": 1796309460, "type": "start"}],
+            [{"reloc": {"p2mapId": "map-1"}, "ts": 1796309467, "type": "reloc"}],
+            [cls.TRAVEL_14],
+            [traversal("10", 1796309514), cls.TRAVEL_14],
+            [cls.TRAVEL_14],
+            [traversal("11", 1796309525), cls.TRAVEL_14],
+            [traversal("14", 1796309540), cls.TRAVEL_14],
+            [room_14],
+            [room_14],
+        ]
+
+    @staticmethod
+    def _coordinator():
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+        from custom_components.roomba_plus.prime_coordinator import PrimeCoordinator
+
+        store = MissionTimerStore()
+        store.mission_id = "220"
+        store.planned_rooms = ["Foran køl/frys", "Pigegang", "Bag køkkenø"]
+        store._schedule_save = MagicMock()
+        config_entry = MagicMock(entry_id="E1", title="Robot")
+        config_entry.runtime_data.prime_room_names = {
+            "14": "Foran køl/frys", "12": "Pigegang", "15": "Bag køkkenø",
+            "10": "Gang", "11": "Entré",
+        }
+        config_entry.runtime_data.mission_timer_store = store
+        return PrimeCoordinator(MagicMock(), config_entry, "BLID123", MagicMock()), store
+
+    def _feed(self, c, entries):
+        from roombapy_prime.models import MissionTimelineReport
+
+        c._fire_room_completed_if_changed(
+            MissionTimelineReport.from_json({"missionId": "220", "event": entries})
+        )
+
+    def test_the_first_room_stays_until_the_robot_leaves_it(self):
+        c, store = self._coordinator()
+
+        for entries in self._sequence():
+            self._feed(c, entries)
+
+        assert store.current_room_idx == 0
+        assert store.room_progress_observed is False
+        c.hass.bus.async_fire.assert_not_called()
+
+    def test_the_next_room_still_moves_it_on(self):
+        c, store = self._coordinator()
+        for entries in self._sequence():
+            self._feed(c, entries)
+
+        self._feed(c, [{"travel": {"dest": "room", "p2mapId": "map-1", "rid": "12"},
+                        "ts": 1796309800, "type": "travel"}])
+
+        assert store.current_room_idx == 1
+        assert c.hass.bus.async_fire.call_args[0][1]["room_id"] == "14"
+
+    def test_the_drive_home_still_ends_the_last_room(self):
+        c, _store = self._coordinator()
+        for entries in self._sequence():
+            self._feed(c, entries)
+
+        self._feed(c, [{"travel": {"dest": "dock", "reason": 6}, "ts": 1796309668, "type": "travel"}])
+
+        assert c.hass.bus.async_fire.call_args[0][1]["room_id"] == "14"

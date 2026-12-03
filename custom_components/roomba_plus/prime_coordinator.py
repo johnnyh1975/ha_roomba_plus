@@ -396,6 +396,17 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         event_ts: float | None = None
         is_room_event = False
         events = getattr(report, "event", None) or []
+        if events and not _event_places_robot(events[0]):
+            # A DRIVE THROUGH ANOTHER REGION IS NOT A ROOM CHANGE (#280,
+            # @LasseBSJ). On the way to its first room his robot crossed
+            # regions 10 and 11, and the timeline's newest entry became
+            # a `traversal`. Read as "no room", that made room 14 the
+            # room just left: the display moved to the second room 50
+            # seconds into the mission, while the robot had not reached
+            # the first. Only an entry that says where the robot is (a
+            # room, a drive, the end) moves the room; any other leaves
+            # it as it was.
+            return
         if events:
             ts = getattr(events[0], "start_time", None)
             if isinstance(ts, (int, float)) and not isinstance(ts, bool):
@@ -619,6 +630,25 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                 "roomba_plus: parts refresh after mission end failed", exc_info=True
             )
 
+
+
+#: Timeline entries that end a mission: the robot is in no room after.
+_MISSION_END_EVENT_TYPES: Final = frozenset({"fin"})
+
+
+def _event_places_robot(event: Any) -> bool:
+    """Whether a timeline entry says which room the robot is in (#280).
+
+    A room, a drive (to a room or to the dock) or the mission's end do.
+    A drive through a region on the way (`traversal`), relocalising,
+    the start, a pad wash or an error do not: the robot is where the
+    last entry that did say so put it.
+    """
+    return (
+        getattr(event, "room", None) is not None
+        or getattr(event, "travel", None) is not None
+        or getattr(event, "event_type", None) in _MISSION_END_EVENT_TYPES
+    )
 
 
 #: The setting whose value a settings line shows (#279). Every other

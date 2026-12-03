@@ -561,6 +561,33 @@ async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any
     return result
 
 
+def _prime_time_estimates_summary(data: Any) -> dict[str, Any]:
+    """iRobot's per-room time estimates, as Roomba+ holds them (#280).
+
+    @LasseBSJ's three rooms read 36 minutes where the app said about
+    15 and the same rooms had taken 18. A room has several estimates,
+    one per set of cleaning parameters, and Roomba+ takes the first
+    confident one without matching the mission's settings. What each
+    room offers, with its parameters, says whether that is why. Region
+    ids, parameters and seconds only.
+    """
+    estimates = getattr(data, "prime_time_estimates", None)
+    by_region = getattr(estimates, "by_region", None)
+    if not isinstance(by_region, dict):
+        return {"available": False}
+    rooms: dict[str, list[dict[str, Any]]] = {}
+    for rid, entries in by_region.items():
+        rooms[str(rid)] = [
+            {
+                "params": dict(getattr(entry, "params", None) or {}),
+                "seconds": getattr(entry, "seconds", None),
+                "confident": getattr(entry, "is_confident", None),
+            }
+            for entry in (entries or [])
+        ]
+    return {"available": True, "by_region": rooms}
+
+
 async def _prime_schedule_summary(data: Any) -> Any:
     """What get_schedules() returns, reduced to the deciding fields.
 
@@ -2266,6 +2293,7 @@ async def _build_diagnostics(
             # room ids and schedule names are not needed to answer this
             # and would widen what a public paste contains.
             "prime_schedules": await _prime_schedule_summary(data),
+            "prime_time_estimates": _prime_time_estimates_summary(data),
 
             # THREE BLOCKS THAT WERE ONLY EVER IN THE CLASSIC PATH, and
             # none of them is Classic-specific.

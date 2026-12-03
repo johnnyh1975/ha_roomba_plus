@@ -3159,3 +3159,37 @@ class TestTheTravelRouteDecision:
             "last": [[6, 2], [5, 2]],
         }
         assert diag._travel_route(None) is None
+
+
+class TestPrimeTimeEstimates:
+    """#280 (@LasseBSJ): three rooms read 36 minutes where the app said
+    about 15. Each room has several estimates, one per set of cleaning
+    parameters; the diagnostics show them all."""
+
+    def test_each_room_with_its_parameters(self):
+        from types import SimpleNamespace
+
+        from roombapy_prime.models import TimeEstimates
+
+        from custom_components.roomba_plus.diagnostics import _prime_time_estimates_summary
+
+        estimates = TimeEstimates.from_json({"smart_maps": [{"smart_map_id": "map-1", "areas": [{
+            "area_id": "14", "area_type": "region", "estimates": [
+                {"value": 300, "unit": "seconds", "params": {"operatingMode": 2, "twoPass": False}},
+                {"value": 900, "unit": "seconds", "params": {"operatingMode": 512, "twoPass": True}},
+            ],
+        }]}]})
+
+        summary = _prime_time_estimates_summary(SimpleNamespace(prime_time_estimates=estimates))
+
+        assert summary == {"available": True, "by_region": {"14": [
+            {"params": {"operatingMode": 2, "twoPass": False}, "seconds": 300.0, "confident": True},
+            {"params": {"operatingMode": 512, "twoPass": True}, "seconds": 900.0, "confident": True},
+        ]}}
+
+    def test_none_held(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.diagnostics import _prime_time_estimates_summary
+
+        assert _prime_time_estimates_summary(SimpleNamespace()) == {"available": False}
