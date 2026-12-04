@@ -4650,6 +4650,21 @@ class TestTheRequestedPathTurnsBackWithTheApp:
         assert (x, y) == (pytest.approx(0.0, abs=1.0), pytest.approx(-1000.0, abs=1.0))
         assert theta == pytest.approx(-90.0, abs=0.1)
 
+    def test_the_tracker_is_told_the_turn(self, hass):
+        """Card #38: the tracker turns the same answers by the same angle,
+        so it reads the one this map applied rather than working out its
+        own."""
+        from custom_components.roomba_plus.live_position import LivePositionStream
+
+        m, _renderer, entry = self._turned_entity(self._turned(3.1454, 4.7163))
+        stream = LivePositionStream(hass, MagicMock(), enabled=lambda: True)
+        entry.runtime_data.live_position = stream
+
+        m._handle_live_position(self._pos(1.0, 0.0, 0.0))
+
+        assert stream.turn_rad == pytest.approx(m._live_position_turn_rad)
+        assert stream.turn_rad == pytest.approx(-math.pi / 2, abs=0.01)
+
     def test_a_turn_saved_during_the_mission_does_not_turn_its_path(self):
         """The robot loads a turned map at its next mission; the path
         drawn so far must not swing round with the header."""

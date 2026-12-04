@@ -141,6 +141,22 @@ STATUS_NO_FIX: Final = "no_fix"
 STATUS_ERROR: Final = "error"
 
 
+def requested_position_mm(position: Any, turn_rad: float | None) -> tuple[float, float]:
+    """A requested position in the cloud map's frame, in millimetres.
+
+    The robot answers in metres, in its map as the iRobot app turned it
+    (4.3.3, 4.3.4): turned back by `turn_rad`, x and y NOT swapped. The
+    cleaning map draws these points and the tracker publishes them, both
+    through here (card #38: the tracker swapped them as if they were the
+    robot's own pose).
+    """
+    x, y = float(position.x) * 1000.0, float(position.y) * 1000.0
+    if turn_rad:
+        cos_t, sin_t = math.cos(turn_rad), math.sin(turn_rad)
+        x, y = x * cos_t - y * sin_t, x * sin_t + y * cos_t
+    return x, y
+
+
 class LivePositionStream:
     """Ask a Classic robot where it is while it cleans.
 
@@ -176,6 +192,10 @@ class LivePositionStream:
         #: The newest requested position. Kept after the mission so the
         #: tracker can say where the robot stopped; never a shadow pose.
         self.latest: RobotPosition | None = None
+        #: The turn the cleaning map applies to this mission's answers
+        #: (image._live_position_turn), so the tracker turns `latest` the
+        #: same way. None until the map has turned one, or without a map.
+        self.turn_rad: float | None = None
         self.positions_received = 0
         self.streams_started = 0
         #: Exception class name only: a message may carry the address.

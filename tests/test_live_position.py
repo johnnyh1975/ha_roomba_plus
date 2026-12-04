@@ -13,6 +13,7 @@ import logging
 from typing import Any
 
 import pytest
+from unittest.mock import MagicMock
 from roombapy import RobotPosition, RrtpUnsupportedError
 
 from custom_components.roomba_plus import live_position as lp
@@ -918,3 +919,29 @@ def test_the_stream_and_the_cleaning_map_share_one_jump_length() -> None:
 
     assert lp.JUMP_M * 1000.0 == MAX_PLAUSIBLE_STEP_MM
     assert MapRenderer._MAX_STEP_CEILING_MM == MAX_PLAUSIBLE_STEP_MM
+
+
+class TestARequestedPositionInMillimetres:
+    """Card #38: one conversion for the cleaning map and the tracker."""
+
+    def _pos(self, x: float, y: float):
+        from roombapy import RobotPosition
+
+        return RobotPosition(x=x, y=y, theta=0.0, timestamp=1, source="request")
+
+    def test_metres_to_millimetres_without_swapping(self) -> None:
+        from custom_components.roomba_plus.live_position import requested_position_mm
+
+        assert requested_position_mm(self._pos(1.2, 0.45), None) == (1200.0, 450.0)
+        assert requested_position_mm(self._pos(1.2, 0.45), 0.0) == (1200.0, 450.0)
+
+    def test_turned_counter_clockwise(self) -> None:
+        from custom_components.roomba_plus.live_position import requested_position_mm
+
+        x, y = requested_position_mm(self._pos(1.0, 0.5), math.pi / 2)
+        assert (x, y) == (pytest.approx(-500.0), pytest.approx(1000.0))
+
+    def test_the_stream_starts_without_a_turn(self, hass) -> None:
+        from custom_components.roomba_plus.live_position import LivePositionStream
+
+        assert LivePositionStream(hass, MagicMock(), enabled=lambda: True).turn_rad is None

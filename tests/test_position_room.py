@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+import pytest
 
 from custom_components.roomba_plus.position_room import room_at_position
 from custom_components.roomba_plus.umf_aligner import UmfAligner
@@ -78,3 +81,24 @@ class TestThePathTurnLearnerFlushes:
         from custom_components.roomba_plus.position_room import PathTurnLearner
 
         await PathTurnLearner().async_flush()
+
+
+class TestTheFixedTurnOfTheLivePath:
+    """One reading of "Align the path with the rooms" for the cleaning map
+    and the tracker (card #38)."""
+
+    @pytest.mark.parametrize(
+        ("options", "expected"),
+        [({"live_path_turn": "90"}, math.pi / 2), ({"live_path_turn": "0"}, 0.0),
+         ({"live_path_turn": "270"}, -math.pi / 2)],
+    )
+    def test_an_angle(self, options, expected) -> None:
+        from custom_components.roomba_plus.position_room import fixed_live_path_turn
+
+        assert fixed_live_path_turn(options) == pytest.approx(expected)
+
+    @pytest.mark.parametrize("options", [{"live_path_turn": "auto"}, {}, {"live_path_turn": "45"}, None])
+    def test_automatic_or_nothing_usable(self, options) -> None:
+        from custom_components.roomba_plus.position_room import fixed_live_path_turn
+
+        assert fixed_live_path_turn(options) is None

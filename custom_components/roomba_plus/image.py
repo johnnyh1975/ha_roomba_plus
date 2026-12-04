@@ -58,16 +58,13 @@ from .reported_state import roomba_reported_state
 from .const import (
     CHARGING_PHASES,
     MISSION_SCOPE_ROOMS,
-    LIVE_PATH_TURN_CHOICES,
     CONF_MAP_SCALE,
     CONF_MAP_SIZE_PX,
     DEFAULT_MAP_SCALE,
     DEFAULT_MAP_SIZE_PX,
     map_options_changed_signal,
     dock_recorded_signal,
-    CONF_LIVE_PATH_TURN,
     CONF_LIVE_POSITION_REQUESTS,
-    DEFAULT_LIVE_PATH_TURN,
     CONF_MAP_ROTATION,
     DEFAULT_LIVE_POSITION_REQUESTS,
     room_slug,
@@ -89,12 +86,13 @@ from .const import (
 from .mission_rules import mission_scope
 from .entity import IRobotEntity
 from .geometry_utils import pose_point_to_map_mm
-from .cloud_coordinator import requested_position_turn, stored_maps
+from .cloud_coordinator import stored_maps
 from .umf_aligner import umf_room_layout
 from .position_room import (
     PathTurnLearner,
     PositionRoomTracker,
     auto_position_turn,
+    fixed_live_path_turn,
     in_room_by_turn,
     nearest_turn_angle,
     room_at_position,
@@ -105,7 +103,7 @@ from .room_layout import (
     RoomLayout,
     layout_from_stores,
 )
-from .live_position import LivePositionStream
+from .live_position import LivePositionStream, requested_position_mm
 from .room_cleaning import region_names_across_maps
 from .segment_anchoring import anchor_segment
 from .trajectory_segments import split_into_segments
@@ -2160,7 +2158,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             # The shadow's own pose is drawn by _handle_pose; two sources
             # in one path would draw a zigzag between them.
             return
-        x, y = position.x * 1000.0, position.y * 1000.0
+        x, y = requested_position_mm(position, None)
         heading = math.degrees(position.theta)
         # Every angle tried before this mission's is applied (4.4.2).
         if self._observe_turn_candidates(x, y) and self._live_position_turn_rad is not None:
@@ -2170,12 +2168,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._live_turn_auto_rad = None
             self._sync_live_turn(write_state=False)
         turn = self._live_position_turn()
-        if turn:
-            # TURNED BACK INTO THE MAP'S OWN FRAME (4.3.4, @frnchfrgg):
-            # the robot answers in the map as the iRobot app turned it.
-            cos_t, sin_t = math.cos(turn), math.sin(turn)
-            x, y = x * cos_t - y * sin_t, x * sin_t + y * cos_t
-            heading += math.degrees(turn)
+        # TURNED BACK INTO THE MAP'S OWN FRAME (4.3.4, @frnchfrgg): the
+        # robot answers in the map as the iRobot app turned it. The same
+        # step the tracker takes (card #38).
+        x, y = requested_position_mm(position, turn)
+        heading += math.degrees(turn)
         # In the cloud map's frame now, the frame the rooms are in.
         self._observe_position_room(x, y, frame="umf")
         if getattr(getattr(self._renderer, "_cfg", None), "mirror_x", False) is True:
@@ -2211,11 +2208,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         comes back to the same place.
         """
         entry = self._config_entry
-        options = getattr(entry, "options", None) if entry is not None else None
-        setting = (
-            options.get(CONF_LIVE_PATH_TURN, DEFAULT_LIVE_PATH_TURN)
-            if isinstance(options, Mapping)
-            else DEFAULT_LIVE_PATH_TURN
+        fixed = fixed_live_path_turn(
+            getattr(entry, "options", None) if entry is not None else None
         )
         if self._live_turn_auto_rad is None:
             # The header's turn, or what this map's path showed (4.5.0b3).
@@ -2225,8 +2219,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 else None,
                 self._cloud_umf(),
             )[0]
-        if setting in LIVE_PATH_TURN_CHOICES and setting != "auto":
-            return requested_position_turn(setting, None)[0]
+        if fixed is not None:
+            return fixed
         return self._live_turn_auto_rad
 
     def _take_live_turn(self, saved: Mapping[str, Any]) -> None:
@@ -2248,9 +2242,15 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._note_live_turn()
 
     def _note_live_turn(self) -> None:
-        """The drawn path's turn, where the diagnostics read it (4.4.1)."""
+        """The drawn path's turn, where the diagnostics (4.4.1) and the
+        tracker (card #38) read it."""
         if self._renderer is not None:
             self._renderer.requested_turn_rad = self._live_position_turn_rad
+        stream = getattr(
+            getattr(self._config_entry, "runtime_data", None), "live_position", None
+        )
+        if isinstance(stream, LivePositionStream):
+            stream.turn_rad = self._live_position_turn_rad
 
     @callback
     def _sync_live_turn(self, *, write_state: bool = True) -> bool:

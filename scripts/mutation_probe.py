@@ -240,6 +240,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_sensor_rooms.py",),
     ),
     Mutation(
+        "R2", "the tracker swaps a requested position like the robot's own pose (card #38)",
+        "device_tracker.py",
+        "        x, y = requested_position_mm(live.latest, turn)\n",
+        "        y, x = requested_position_mm(live.latest, turn)\n",
+        ("tests/test_device_tracker.py",),
+    ),
+    Mutation(
         "O1", "the obstacle review is fetched again after its images came (#271)",
         "obstacle_review.py",
         "        if review.images:\n            self._settled = True\n",

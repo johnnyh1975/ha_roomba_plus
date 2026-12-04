@@ -8,12 +8,13 @@ returning None — see _resolve_ephemeral_tier_room's docstring).
 """
 from __future__ import annotations
 
+import math
+
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from tests.conftest import entry_mock, robot_mock, hass_mock
-import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -421,7 +422,7 @@ class TestZonesReachTheTrackerCache:
 
     @staticmethod
     def _tracker(rooms, zone_names):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import MagicMock, patch
 
         from custom_components.roomba_plus.device_tracker import (
             RoombaDeviceTracker,
@@ -901,16 +902,62 @@ class TestRequestedPosition:
         stream.latest = RobotPosition(x=x, y=y, theta=0.0, timestamp=1, source="request")
         return stream
 
-    def test_metres_to_millimetres_both_frames(self):
+    def _requested(self, x, y, *, turn_rad=None, options=None, umf=None, aligner=None):
         tracker, roomba, entry = _make_tracker()
         entry.runtime_data.mission_timer_store = None
-        entry.runtime_data.live_position = self._stream(1.2, 0.45)
+        entry.runtime_data.live_position = self._stream(x, y)
+        entry.runtime_data.live_position.turn_rad = turn_rad
+        entry.runtime_data.cloud_coordinator.umf_data = umf
+        entry.runtime_data.path_turn = None
+        entry.runtime_data.umf_aligner = aligner
+        entry.options = options or {}
         _set_state(roomba, phase="run", pose=None)
+        return tracker.extra_state_attributes
 
-        attrs = tracker.extra_state_attributes
+    def test_metres_to_millimetres_both_frames(self):
+        """Card #38 (@ojschumann, i8+): the map pair is the cloud map's
+        frame, the one the cleaning map draws in -- not swapped like the
+        robot's own pose. 4.3 to 4.7.0b15 swapped them."""
+        attrs = self._requested(1.2, 0.45)
         assert (attrs["x_mm"], attrs["y_mm"]) == (1200, 450)
-        assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (450, 1200)
+        assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (1200, 450)
         assert attrs["position_source"] == "request"
+
+    def test_turned_by_the_turn_the_cleaning_map_applies(self):
+        attrs = self._requested(1.0, 0.5, turn_rad=math.pi / 2)
+        assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (-500, 1000)
+        assert (attrs["x_mm"], attrs["y_mm"]) == (1000, 500)
+
+    def test_without_the_cleaning_map_the_apps_turn_as_it_would_apply(self):
+        """The map off: the turn it would take. @frnchfrgg's quarter, the
+        numbers the cleaning map's own test draws (test_image,
+        test_his_quarter_counter_clockwise_is_turned_back_clockwise)."""
+        quarter = {"poses": {"orientation_rad": {
+            "user_orientation_rad": 3.1454, "robot_orientation_rad": 4.7163,
+        }}}
+        attrs = self._requested(1.0, 0.0, umf=quarter)
+        assert attrs["map_x_mm"] == pytest.approx(0, abs=1)
+        assert attrs["map_y_mm"] == pytest.approx(-1000, abs=1)
+
+    def test_a_fixed_angle_in_the_options_wins_over_the_apps(self):
+        attrs = self._requested(1.0, 0.0, options={"live_path_turn": "180"})
+        assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (-1000, 0)
+
+    def test_on_an_aligned_rooms_map_through_the_aligner(self):
+        """The rooms map draws its rooms through the aligner once it has
+        aligned; the robot goes the same way to land among them."""
+        from types import SimpleNamespace
+
+        aligner = SimpleNamespace(aligned=True, umf_to_pose=lambda x, y: (x + 500.0, -y))
+        attrs = self._requested(1.2, 0.45, aligner=aligner)
+        assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (1700, -450)
+
+    def test_not_through_an_aligner_that_has_not_aligned(self):
+        from types import SimpleNamespace
+
+        aligner = SimpleNamespace(aligned=False, umf_to_pose=lambda x, y: None)
+        attrs = self._requested(1.2, 0.45, aligner=aligner)
+        assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (1200, 450)
 
     def test_the_shadow_pose_wins(self):
         tracker, roomba, entry = _make_tracker()
