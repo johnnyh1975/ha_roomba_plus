@@ -86,6 +86,8 @@ from .const import (
     CONF_IROBOT_PASSWORD,
     CONF_IROBOT_USERNAME,
     CONF_LIVE_POSITION_REQUESTS,
+    CONF_OBSTACLE_REVIEW,
+    DEFAULT_OBSTACLE_REVIEW,
     CONF_MAP_ENABLED,
     CONF_MAP_ROTATION,
     CONF_MAP_SCALE,
@@ -2731,6 +2733,10 @@ async def _async_reload_on_options_change(
         # and switching it off left the manager running.
         CONF_PRESENCE_SCHEDULING_ENABLED,
         CONF_DEMAND_CLEANING_ENABLED,
+        # 4.7.0b17: the obstacle review checker and its sensor exist when
+        # the option was on at setup (@Jamd-PT, #271: saved, nothing
+        # appeared until a manual reload).
+        CONF_OBSTACLE_REVIEW,
     }
     # EVERY KEY WITH ITS DEFAULT, on both sides. The maintenance list was
     # missing above, so switching it on reloaded only by accident: the
@@ -2744,6 +2750,7 @@ async def _async_reload_on_options_change(
         CONF_REGION_SENSORS: DEFAULT_REGION_SENSORS,
         CONF_PRESENCE_SCHEDULING_ENABLED: False,
         CONF_DEMAND_CLEANING_ENABLED: False,
+        CONF_OBSTACLE_REVIEW: DEFAULT_OBSTACLE_REVIEW,
     }
 
     def _get(source: Mapping[str, Any], key: str) -> Any:

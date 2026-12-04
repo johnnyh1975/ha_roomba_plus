@@ -247,6 +247,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_device_tracker.py",),
     ),
     Mutation(
+        "O2", "the obstacle review waits for a mission number the cloud brings later (#271)",
+        "obstacle_review.py",
+        "        if number is not None:\n            return number\n        reported",
+        "        if True:\n            return number\n        reported",
+        ("tests/test_obstacle_review.py",),
+    ),
+    Mutation(
         "O1", "the obstacle review is fetched again after its images came (#271)",
         "obstacle_review.py",
         "        if review.images:\n            self._settled = True\n",

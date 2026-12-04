@@ -43,6 +43,7 @@ from roombapy_prime.models import MissionImageReview, ReviewStatus
 
 from .const import CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
+from .reported_state import roomba_reported_state
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,6 +105,15 @@ def shown_status(summary: dict[str, Any] | None, now: dt.datetime) -> str | None
         if expires is not None and now >= expires:
             return ReviewStatus.TIME_EXPIRED.value
     return status if status in STATES else None
+
+
+def _as_mission_number(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 class ObstacleReviewChecker:
@@ -179,15 +189,24 @@ class ObstacleReviewChecker:
             )
 
     def _mission_number(self, mission_id: Any) -> int | None:
-        store = getattr(self._entry.runtime_data, "mission_store", None)
+        """The finished mission's number: the record's, else the robot's.
+
+        THE LOCAL RECORD HAS NONE YET. `nMssn` reaches the record only with
+        the cloud history, merged after the mission (`_CLOUD_MERGE_SCALAR`),
+        and the review was then never asked for (@Jamd-PT, #271, b15:
+        `requests: 0` after mission 693). Until the next mission starts,
+        the robot's own `cleanMissionStatus.nMssn` is the finished
+        mission's number -- the one the start event names too.
+        """
+        runtime = self._entry.runtime_data
+        store = getattr(runtime, "mission_store", None)
         record = store.find_by_id(mission_id) if store is not None and mission_id else None
-        number = (record or {}).get("nMssn")
-        if number is None or isinstance(number, bool):
-            return None
-        try:
-            return int(number)
-        except (TypeError, ValueError):
-            return None
+        number = _as_mission_number((record or {}).get("nMssn"))
+        if number is not None:
+            return number
+        reported = roomba_reported_state(getattr(runtime, "roomba", None))
+        status = reported.get("cleanMissionStatus") if isinstance(reported, dict) else None
+        return _as_mission_number(status.get("nMssn") if isinstance(status, dict) else None)
 
     @callback
     def _check_later(self, number: int, _now: Any) -> None:

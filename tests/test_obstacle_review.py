@@ -189,6 +189,43 @@ class TestTheReviewIsFetchedAfterTheMission:
         checker.stop()
 
     @pytest.mark.asyncio
+    async def test_the_robots_number_before_the_cloud_history_has_it(self, hass: Any) -> None:
+        """@Jamd-PT, #271, b15: the record built at the mission's end has no
+        `nMssn` yet -- the cloud history brings it later -- so the review
+        of mission 693 was never asked for. The robot still reports the
+        finished mission's number."""
+        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review(None)))
+        entry = _entry(hass, api=api, n_mssn=None)
+        entry.runtime_data.roomba.master_state = {
+            "state": {"reported": {"cleanMissionStatus": {"nMssn": 693, "phase": "charge"}}}
+        }
+        checker = orv.ObstacleReviewChecker(hass, entry)
+        checker.start()
+
+        await _mission_ends(hass)
+        await _minutes_later(hass, 3)
+
+        api.get_mission_image_review.assert_awaited_once_with("0123456789ABCDEF", 693)
+        assert checker.latest is not None and checker.latest["status"] == "no_images"
+        checker.stop()
+
+    @pytest.mark.asyncio
+    async def test_the_records_number_comes_first(self, hass: Any) -> None:
+        api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review(None)))
+        entry = _entry(hass, api=api, n_mssn=685)
+        entry.runtime_data.roomba.master_state = {
+            "state": {"reported": {"cleanMissionStatus": {"nMssn": 686}}}
+        }
+        checker = orv.ObstacleReviewChecker(hass, entry)
+        checker.start()
+
+        await _mission_ends(hass)
+        await _minutes_later(hass, 3)
+
+        api.get_mission_image_review.assert_awaited_once_with("0123456789ABCDEF", 685)
+        checker.stop()
+
+    @pytest.mark.asyncio
     async def test_stop_cancels_what_is_pending(self, hass: Any) -> None:
         api = MagicMock(get_mission_image_review=AsyncMock(return_value=_review()))
         checker = orv.ObstacleReviewChecker(hass, _entry(hass, api=api))

@@ -1810,10 +1810,13 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         hass.config_entries.async_reload.assert_awaited_once_with("entry1")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("key", ["presence_scheduling_enabled", "demand_cleaning_enabled"])
+    @pytest.mark.parametrize(
+        "key", ["presence_scheduling_enabled", "demand_cleaning_enabled", "obstacle_review"]
+    )
     async def test_a_manager_built_at_setup_reloads_when_switched(self, key):
         """4.5.0: both managers exist only when their switch was on at
-        setup; switching it in Configure did nothing until a restart."""
+        setup; switching it in Configure did nothing until a restart.
+        4.7.0b17: the obstacle review checker too (@Jamd-PT, #271)."""
         from custom_components.roomba_plus import _async_reload_on_options_change
 
         for data, options, reloads in (
