@@ -23,12 +23,14 @@ The card knows Roomba+ from its version 2.4.1 on; the card's own page for it is 
    ```yaml
    type: custom:xiaomi-vacuum-map-card
    entity: vacuum.roomba
-   vacuum_platform: roomba_plus
+   vacuum_platform: johnnyh1975/ha_roomba_plus
    map_source:
      camera: image.roomba_rooms_map   # your room map, see below
    calibration_source:
      camera: true                     # reads calibration_points from the map
    ```
+
+   In the card editor the platform is listed as `johnnyh1975/ha_roomba_plus`, the name the editor also writes into the YAML. `Roomba` in the same list is Home Assistant's own iRobot integration, not Roomba+. A name the card does not know, such as `roomba_plus`, gives no error: the card falls back to the Xiaomi modes, whose actions Roomba+ does not have.
 
 2. In the card editor, select **Generate Room Configs**. The card reads the room outlines, names and icons from the map and fills in the rooms. Selecting the platform alone draws no rooms; this step does.
 
@@ -40,7 +42,7 @@ The card then offers three ways to clean the selected rooms:
 | Clean room (two pass) | `roomba_plus.clean_room` with `two_pass: true` | no, add it to `map_modes` |
 | Clean room (smart start) | `roomba_plus.smart_start`, which checks your [blocking sensors](guides/start-conditions.md) first | yes |
 
-If you see these modes after choosing Roomba+, the card is set up right. If Roomba+ is not in the `vacuum_platform` list, your card is older than 2.4.1: update it, or use [the manual setup](#path-b--xvmc-before-v241-manual).
+If you see these modes after choosing `johnnyh1975/ha_roomba_plus`, the card is set up right. If it is not in the `vacuum_platform` list, your card is older than 2.4.1: update it, or use [the manual setup](#path-b--xvmc-before-v241-manual).
 
 ## Which map to use
 
@@ -108,7 +110,7 @@ On a Prime robot, renaming a room in the iRobot app does not break a saved card:
 **Applies to:** Smart Map robots with the iRobot account · Prime
 
 **The card shows no rooms**
-- Roomba+ must be the card's `vacuum_platform`, and you must have selected **Generate Room Configs**.
+- The card's `vacuum_platform` must be `johnnyh1975/ha_roomba_plus`, and you must have selected **Generate Room Configs**. With `roomba_plus` or another name the card does not know, it offers the Xiaomi modes instead.
 - Check that the map has calibration: `{{ state_attr('image.roomba_rooms_map', 'calibration_points') }}` should not be empty. If it is, see [Is the map lined up yet?](#is-the-map-lined-up-yet).
 - Check that the iRobot account is added (Configure → iRobot cloud credentials).
 - On Classic robots, the **Map learning** sensor shows how far the map has come; more missions through doors raise it.
@@ -132,6 +134,19 @@ On a Prime robot, renaming a room in the iRobot app does not break a saved card:
 
 **You can select only five rooms**
 - Some card versions limit the Roomba+ modes to five rooms; Roomba+ has no such limit. Set up the rooms by hand ([below](#path-b--xvmc-before-v241-manual)) without `max_selections`.
+
+## Better Xiaomi Vacuum Map Card
+
+**Applies to:** Smart Map robots with the iRobot account · Prime
+
+[Better Xiaomi Vacuum Map Card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) by Igloczek is a fork of the card above, in the Marketplace (HACS before Home Assistant 2026.11) under its own name. It knows Roomba+ by the same platform name and sends the same actions, so everything on this page applies: `vacuum_platform: johnnyh1975/ha_roomba_plus`, the Room map as `map_source`, **Generate Room Configs**.
+
+What differs for Roomba+:
+
+- The card type is `custom:better-xiaomi-vacuum-map-card`. A dashboard that keeps `custom:xiaomi-vacuum-map-card` also works with it, as long as the original card is not installed as well.
+- It numbers the selected rooms in the order they will be cleaned. Roomba+ cleans them in that order (`ordered: true`).
+
+Install one of the two cards, not both side by side under the same card type.
 
 ## Manual setup
 

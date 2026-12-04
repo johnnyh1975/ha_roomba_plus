@@ -12,12 +12,12 @@ The map images Roomba+ draws, what their colours mean, where the robot is, and h
 
 - **Home Assistant's own cards** are enough for the controls: a tile or the vacuum card for the robot, a *picture entity* card for a map image.
 - **The companion card**, [ha_roomba_plus_card](https://github.com/johnnyh1975/ha_roomba_plus_card), puts the map, room buttons and mission history in one card. Add it as a custom repository of type *Dashboard* (Marketplace: add from link, with a connected GitHub account).
-- **xiaomi-vacuum-map-card** has a Roomba+ platform (card version 2.4.1 or newer): pick **Roomba+** as `vacuum_platform` in the card editor and press **Generate Room Configs**; it reads the map's `rooms` attribute and builds the room overlay. Full setup: [xiaomi-vacuum-map-card](../xiaomi-vacuum-map-card.md).
+- **xiaomi-vacuum-map-card** has a Roomba+ platform (card version 2.4.1 or newer), as does its fork *Better Xiaomi Vacuum Map Card*: pick `johnnyh1975/ha_roomba_plus` as `vacuum_platform` in the card editor and press **Generate Room Configs**; it reads the map's `rooms` attribute and builds the room overlay. Full setup: [xiaomi-vacuum-map-card](../xiaomi-vacuum-map-card.md).
 
 ```yaml
 type: custom:xiaomi-vacuum-map-card
 entity: vacuum.roomba
-vacuum_platform: roomba_plus        # then "Generate Room Configs"
+vacuum_platform: johnnyh1975/ha_roomba_plus   # then "Generate Room Configs"
 map_source:
   camera: image.roomba_rooms_map
 calibration_source:
