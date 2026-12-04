@@ -331,6 +331,9 @@
       "last_mission_summary": {
         "default": "mdi:clipboard-text-clock-outline"
       },
+      "obstacle_review": {
+        "default": "mdi:image-search"
+      },
       "room_cleaning_history": {
         "default": "mdi:history"
       },

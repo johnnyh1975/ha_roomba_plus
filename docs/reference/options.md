@@ -55,6 +55,7 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 | **Door width (cm)** | How wide a door is drawn on the maps; an opening clearly wider is drawn as an open passage. A Smart Map robot also looks for doors of about this width when it lines its path up with its rooms. Default 80. |
 | **Send an ignored command once more** | If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it. |
 | **Send home after a pause (minutes)** | A robot that stands paused this long is sent back to its base. 0 turns this off. |
+| **Fetch the obstacle review** | After each mission, read from the iRobot account whether the robot photographed obstacles and of which kinds. For Classic robots with a camera. The photos themselves and their review stay in the iRobot app. |
 
 ## Manually enter Smart Map zones
 

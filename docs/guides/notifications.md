@@ -75,6 +75,16 @@ the signal; a command or resend whose sending had already begun is not
 recalled. A mid-session deployment move has not yet been confirmed on a
 robot, and this detection does not establish the cause of an ignored command.
 
+## Obstacle photos to review
+
+**Applies to:** Classic robots with a camera (j5 to j9, Combo j9+, c7/c9, X0) and an iRobot account in Roomba+ · Configure → *Connection settings* → *Fetch the obstacle review* (off by default)
+
+A robot with a camera photographs what it avoided during a mission (shoes, cables, socks) and the iRobot app offers those photos for review for seven days. With the option on, Roomba+ asks the iRobot account for the review of each mission, 2, 15 and 60 minutes after it ends, and stops asking once the photos are there.
+
+`sensor.<robot>_obstacle_review` shows the review's state: *No photos*, *Ready for review*, *Reviewed*, *Expired* (seven days after the photos, without a review) or *Error*. Its attributes are the mission number, how many photos there are, the categories with their counts (`{"shoes": 1}`), when the review expires and when Roomba+ last asked. Nothing that identifies a photo, a place or a phone.
+
+To be told when there is something to review, use a *State* trigger on that sensor with *Ready for review*. The photos themselves and the review stay in the iRobot app: they are encrypted for the phones the app registered, and approving a photo sends iRobot its key.
+
 ---
 
 [Documentation home](../README.md) · [Troubleshooting](../TROUBLESHOOTING.md) · [Questions and reports](https://github.com/johnnyh1975/ha_roomba_plus/issues)

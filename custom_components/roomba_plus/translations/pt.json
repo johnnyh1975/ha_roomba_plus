@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Espessura das paredes (cm)",
           "door_width_cm": "Largura das portas (cm)",
           "resend_swallowed_command": "Reenviar uma vez um comando ignorado",
-          "pause_timeout_minutes": "Enviar para a base após uma pausa (minutos)"
+          "pause_timeout_minutes": "Enviar para a base após uma pausa (minutos)",
+          "obstacle_review": "Obter a revisão de obstáculos"
         },
         "data_description": {
           "map_enabled": "Ativar o mapa de limpeza em tempo real para robôs com deteção de posição (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "Espessura com que as paredes são desenhadas nos mapas. Num robô da série 900 decide também que limites de duas divisões são uma única parede. Predefinição 15.",
           "door_width_cm": "Largura com que uma porta é desenhada nos mapas; uma abertura claramente mais larga é desenhada como passagem aberta. Um robô com Smart Map procura também portas com cerca desta largura quando alinha o seu percurso com as divisões. Predefinição 80.",
           "resend_swallowed_command": "Se o robô aceitar um comando de início, divisão ou zona e nenhuma missão começar, o Roomba+ envia-o mais uma vez. Apenas quando o robô não indica nenhum motivo para a recusa.",
-          "pause_timeout_minutes": "Um robô que fique em pausa este tempo é enviado de volta à base. 0 desativa."
+          "pause_timeout_minutes": "Um robô que fique em pausa este tempo é enviado de volta à base. 0 desativa.",
+          "obstacle_review": "Após cada missão, ler na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos e a sua revisão continuam na aplicação iRobot."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Manutenção – Sistema de lavagem (esfregona)"
+      },
+      "obstacle_review": {
+        "name": "Revisão de obstáculos",
+        "state": {
+          "no_images": "Sem fotos",
+          "ready_for_review": "Pronta para revisão",
+          "completed": "Revista",
+          "time_expired": "Expirada",
+          "error": "Erro"
+        }
       }
     },
     "binary_sensor": {

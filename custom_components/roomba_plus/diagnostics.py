@@ -2443,6 +2443,12 @@ async def _build_diagnostics(
         # fails silently at whichever link is missing, and nothing said
         # which.
         "position_chain": _position_chain(data, config_entry.options),
+        # 4.7.0b15 (#271): the last obstacle review, counts only.
+        "obstacle_review": (
+            review.diagnostics()
+            if (review := getattr(data, "obstacle_review", None)) is not None
+            else None
+        ),
         "field_evidence": _field_evidence(data),
     }
     if data.renderer is not None:

@@ -71,6 +71,7 @@ from .const import (
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .entity import IRobotEntity
 from .maintenance_model import LEVEL_DUE, LEVEL_OVERDUE, LEVEL_SOON, LEVELS
+from .obstacle_review import RoombaObstacleReviewSensor
 from .models import ConnectionType, RoombaConfigEntry
 from .sensor_prime import (
     PrimeBatterySensor,
@@ -688,6 +689,13 @@ async def async_setup_entry(
                             blid, config_entry, pmap_id, region_id, region_name,
                         )
                     )
+
+    # THE OBSTACLE REVIEW (4.7.0b15, #271): only with its option on, and
+    # then with the checker setup made for it.
+    if data.obstacle_review is not None:
+        entities.append(
+            RoombaObstacleReviewSensor(roomba, blid, config_entry, data.obstacle_review)
+        )
 
     # v3.1.0 ROOM-SIZE — per-room floor area in m² from UMF polygons (SMART only).
     if data.umf_aligner is not None:

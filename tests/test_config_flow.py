@@ -4662,3 +4662,39 @@ class TestEveryMenuEntryIsReachable:
         assert "smart_zones_manual" in await self._menu("SMART", cloud=False, prime=False, rest980=False)
         assert "smart_zones_manual" in await self._menu("SMART", cloud=True, prime=False, rest980=False)
         assert "smart_zones_manual" not in await self._menu("EPHEMERAL", cloud=False, prime=False, rest980=False)
+
+
+class TestObstacleReviewOption:
+    """4.7.0b15 (#271): "Fetch the obstacle review" is offered to a robot
+    with a camera, as the iRobot app offers the review, and an account."""
+
+    async def _keys(self, sku: str, *, cloud: bool = True, options: dict | None = None) -> list[str]:
+        from unittest.mock import MagicMock
+
+        from custom_components.roomba_plus.models import ConnectionType
+
+        flow = _make_options_flow()
+        flow._config_entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+        flow._config_entry.runtime_data.has_cloud = cloud
+        flow._config_entry.runtime_data.roomba.master_state = {
+            "state": {"reported": {"sku": sku, "cap": {"pose": 2}}}
+        }
+        if options is not None:
+            flow._config_entry.options = options
+        flow.async_show_form = MagicMock(side_effect=lambda **kw: kw)
+        result = await flow.async_step_settings(None)
+        return [str(k) for k in result["data_schema"].schema]
+
+    @pytest.mark.asyncio
+    async def test_offered_to_a_camera_robot_with_an_account(self):
+        assert "obstacle_review" in await self._keys("c975840")
+
+    @pytest.mark.asyncio
+    async def test_not_without_a_camera_or_an_account(self):
+        assert "obstacle_review" not in await self._keys("i755020")
+        assert "obstacle_review" not in await self._keys("c975840", cloud=False)
+
+    @pytest.mark.asyncio
+    async def test_an_option_already_on_stays_visible(self):
+        keys = await self._keys("i755020", options={"obstacle_review": True})
+        assert "obstacle_review" in keys

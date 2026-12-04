@@ -255,6 +255,7 @@ PLATFORM_OF_FILE = {
     "device_tracker.py": "device_tracker",
     "event.py": "event",
     "image.py": "image", "image_prime.py": "image",
+    "obstacle_review.py": "sensor",
     "prime_schedule_switch.py": "switch",
     "select.py": "select", "select_prime.py": "select",
     "switch.py": "switch",

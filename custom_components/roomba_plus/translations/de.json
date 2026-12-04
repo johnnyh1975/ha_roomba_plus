@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Wandstärke (cm)",
           "door_width_cm": "Türbreite (cm)",
           "resend_swallowed_command": "Ignorierten Befehl einmal erneut senden",
-          "pause_timeout_minutes": "Nach einer Pause heimschicken (Minuten)"
+          "pause_timeout_minutes": "Nach einer Pause heimschicken (Minuten)",
+          "obstacle_review": "Hindernisprüfung abrufen"
         },
         "data_description": {
           "map_enabled": "Aktiviert die Live-Reinigungskarte für Roboter mit Positionserkennung (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "Wie dick Wände auf den Karten gezeichnet werden. Bei einem Roboter der 900er-Serie entscheidet der Wert auch, welche Ränder zweier Räume eine gemeinsame Wand sind. Standard 15.",
           "door_width_cm": "Wie breit eine Tür auf den Karten gezeichnet wird; eine deutlich breitere Öffnung erscheint als offener Durchgang. Ein Roboter mit Smart Map sucht außerdem Türen etwa dieser Breite, wenn er seine Fahrspur an seinen Räumen ausrichtet. Standard 80.",
           "resend_swallowed_command": "Nimmt der Roboter einen Start-, Raum- oder Zonenbefehl an und beginnt keine Mission, sendet Roomba+ ihn noch einmal. Nur wenn der Roboter keinen Grund für die Ablehnung meldet.",
-          "pause_timeout_minutes": "Ein Roboter, der so lange pausiert steht, wird zur Basis zurückgeschickt. 0 schaltet das aus."
+          "pause_timeout_minutes": "Ein Roboter, der so lange pausiert steht, wird zur Basis zurückgeschickt. 0 schaltet das aus.",
+          "obstacle_review": "Nach jeder Mission aus dem iRobot-Konto lesen, ob der Roboter Hindernisse fotografiert hat und welche Arten. Für Classic-Roboter mit Kamera. Die Fotos selbst und ihre Prüfung bleiben in der iRobot-App."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Wartung – Waschsystem (Mopp)"
+      },
+      "obstacle_review": {
+        "name": "Hindernisprüfung",
+        "state": {
+          "no_images": "Keine Fotos",
+          "ready_for_review": "Bereit zur Prüfung",
+          "completed": "Geprüft",
+          "time_expired": "Abgelaufen",
+          "error": "Fehler"
+        }
       }
     },
     "binary_sensor": {

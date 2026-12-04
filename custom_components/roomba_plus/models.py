@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from .mission_store import MissionStore          # v1.8.0 L1
     from .map_renderer import MapRenderer
     from .live_position import LivePositionStream        # 4.3
+    from .obstacle_review import ObstacleReviewChecker   # 4.7.0b15
     from .presence_manager import PresenceManager    # v1.8.0 L6
     from .dirt_threshold_manager import DirtThresholdManager  # v2.4 F11
     from .outline_store import OutlineStore                    # v2.4 F-EPHEMERAL
@@ -328,6 +329,10 @@ class RoombaData:
     #: Positions requested from a robot that does not publish its own
     #: (4.3, live_position.py). None without a renderer to draw them.
     live_position: LivePositionStream | None = None
+    #: The obstacle review after each mission (4.7.0b15, #271,
+    #: obstacle_review.py). None unless its option is on and a Classic
+    #: robot has an iRobot account.
+    obstacle_review: "ObstacleReviewChecker | None" = None
     #: The room the robot's position puts it in (4.4.0, position_room.py),
     #: fed by the map from either kind of position.
     position_room: PositionRoomTracker = field(default_factory=PositionRoomTracker)

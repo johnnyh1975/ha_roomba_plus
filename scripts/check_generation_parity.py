@@ -207,6 +207,11 @@ DELIBERATE: dict[str, dict[str, str]] = {
         ),
     },
     "config_flow.py::async_step_settings": {
+        "_robot_has_camera": (
+            "decides whether to offer 'Fetch the obstacle review' (4.7, "
+            "#271), read from the Classic camera SKUs; the review is a "
+            "Classic REST call, no Prime robot reports one"
+        ),
         "_robot_reports_no_pose": (
             "decides whether to offer 'Ask the robot for its position' "
             "(4.3), a Classic local request; a Prime robot's live map comes "

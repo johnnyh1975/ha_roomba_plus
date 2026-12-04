@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Épaisseur des murs (cm)",
           "door_width_cm": "Largeur des portes (cm)",
           "resend_swallowed_command": "Renvoyer une fois une commande ignorée",
-          "pause_timeout_minutes": "Renvoyer à la base après une pause (minutes)"
+          "pause_timeout_minutes": "Renvoyer à la base après une pause (minutes)",
+          "obstacle_review": "Récupérer la revue des obstacles"
         },
         "data_description": {
           "map_enabled": "Activer la carte de nettoyage en direct pour les robots avec détection de position (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "Épaisseur des murs dessinés sur les cartes. Sur un robot de la série 900, elle décide aussi quels bords de deux pièces forment un seul mur. Par défaut 15.",
           "door_width_cm": "Largeur à laquelle une porte est dessinée sur les cartes ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map cherche aussi des portes de cette largeur environ pour aligner son trajet sur ses pièces. Par défaut 80.",
           "resend_swallowed_command": "Si le robot accepte une commande de démarrage, de pièce ou de zone sans lancer de mission, Roomba+ la renvoie une fois. Uniquement si le robot n’indique aucune raison de refus.",
-          "pause_timeout_minutes": "Un robot resté en pause aussi longtemps est renvoyé à sa base. 0 désactive cette fonction."
+          "pause_timeout_minutes": "Un robot resté en pause aussi longtemps est renvoyé à sa base. 0 désactive cette fonction.",
+          "obstacle_review": "Après chaque mission, lire dans le compte iRobot si le robot a photographié des obstacles et de quels types. Pour les robots Classic avec caméra. Les photos elles-mêmes et leur revue restent dans l'application iRobot."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Maintenance – Système de lavage (serpillière)"
+      },
+      "obstacle_review": {
+        "name": "Revue des obstacles",
+        "state": {
+          "no_images": "Aucune photo",
+          "ready_for_review": "Prête à être revue",
+          "completed": "Revue",
+          "time_expired": "Expirée",
+          "error": "Erreur"
+        }
       }
     },
     "binary_sensor": {

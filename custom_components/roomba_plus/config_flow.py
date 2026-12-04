@@ -126,7 +126,9 @@ from .const import (
     CONF_MAP_NOMOP_ZONES,
     CONF_MAP_ROOM_LABELS,
     CONF_REGION_SENSORS,
+    CONF_OBSTACLE_REVIEW,
     CONF_RESEND_SWALLOWED,
+    DEFAULT_OBSTACLE_REVIEW,
     DEFAULT_RESEND_SWALLOWED,
     CONF_PAUSE_TIMEOUT_MIN,
     DEFAULT_PAUSE_TIMEOUT_MIN,
@@ -172,6 +174,7 @@ from .care_guides import (
     when_text,
 )
 from .maintenance_model import LEVELS
+from .obstacle_review import offers_obstacle_review
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .naming_map import naming_map_markdown
 from .room_cleaning import smart_rooms_to_name
@@ -2233,6 +2236,19 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 # Configure → Maintenance (4.5.0), on both generations.
             }
         )
+        # THE OBSTACLE REVIEW (4.7.0b15, #271): offered to a robot with
+        # a camera, as the app offers it, and with an iRobot account to
+        # ask. An option already on stays visible so it can be turned off.
+        if options.get(CONF_OBSTACLE_REVIEW) or (
+            getattr(self.config_entry.runtime_data, "has_cloud", False)
+            and self._robot_has_camera()
+        ):
+            schema[
+                vol.Optional(
+                    CONF_OBSTACLE_REVIEW,
+                    default=options.get(CONF_OBSTACLE_REVIEW, DEFAULT_OBSTACLE_REVIEW),
+                )
+            ] = bool
         # THE 900-SERIES LAYOUT (4.5.0): straight walls drawn from the
         # areas. How thick a wall is decides which two rooms' sides are
         # one wall; how wide a door is, its gap. Right after the map
@@ -2251,6 +2267,12 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="settings", data_schema=vol.Schema(schema)
         )
+
+    def _robot_has_camera(self) -> bool:
+        """True when the robot's SKU is one the app reviews images for."""
+        roomba = getattr(self.config_entry.runtime_data, "roomba", None)
+        state = roomba_reported_state(roomba) if roomba is not None else {}
+        return offers_obstacle_review(state.get("sku") if isinstance(state, dict) else None)
 
     def _robot_reports_no_pose(self) -> bool:
         """True when the robot's shadow carries no `pose`.

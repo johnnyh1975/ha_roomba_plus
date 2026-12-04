@@ -115,6 +115,7 @@ from .naming_map import NamingMapView
 from .parts_catalog import async_load_into as _load_parts_catalogue
 from .grid_store import GridStore
 from .room_seg_store import RoomSegStore
+from .obstacle_review import ObstacleReviewChecker, enabled as obstacle_review_enabled
 from .mission_store import MissionStore
 from .mission_result import async_setup_mission_result, note_last_error
 from .pause_timeout import async_setup_pause_timeout
@@ -1274,6 +1275,16 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         )
         config_entry.runtime_data.live_position = _live_position
         config_entry.async_on_unload(_live_position.stop)
+
+    # THE OBSTACLE REVIEW (4.7.0b15, #271): fetched after each mission
+    # when its option is on and the account is there to ask. Before the
+    # platforms, so the sensor finds it.
+
+    if obstacle_review_enabled(config_entry) and config_entry.runtime_data.has_cloud:
+        _obstacle_review = ObstacleReviewChecker(hass, config_entry)
+        config_entry.runtime_data.obstacle_review = _obstacle_review
+        _obstacle_review.start()
+        config_entry.async_on_unload(_obstacle_review.stop)
 
     config_entry.runtime_data.loaded_platforms = list(platforms)
     await async_setup_care_guides(hass)

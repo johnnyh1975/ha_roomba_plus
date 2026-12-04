@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Wall thickness (cm)",
           "door_width_cm": "Door width (cm)",
           "resend_swallowed_command": "Send an ignored command once more",
-          "pause_timeout_minutes": "Send home after a pause (minutes)"
+          "pause_timeout_minutes": "Send home after a pause (minutes)",
+          "obstacle_review": "Fetch the obstacle review"
         },
         "data_description": {
           "map_enabled": "Enable the live cleaning map for robots with position sensing (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "How thick walls are drawn on the maps. On a 900-series robot it also decides which two rooms' edges are one wall. Default 15.",
           "door_width_cm": "How wide a door is drawn on the maps; an opening clearly wider is drawn as an open passage. A Smart Map robot also looks for doors of about this width when it lines its path up with its rooms. Default 80.",
           "resend_swallowed_command": "If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it.",
-          "pause_timeout_minutes": "A robot that stands paused this long is sent back to its base. 0 turns this off."
+          "pause_timeout_minutes": "A robot that stands paused this long is sent back to its base. 0 turns this off.",
+          "obstacle_review": "After each mission, read from the iRobot account whether the robot photographed obstacles and of which kinds. For Classic robots with a camera. The photos themselves and their review stay in the iRobot app."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Maintenance – Washing system (mop)"
+      },
+      "obstacle_review": {
+        "name": "Obstacle review",
+        "state": {
+          "no_images": "No photos",
+          "ready_for_review": "Ready for review",
+          "completed": "Reviewed",
+          "time_expired": "Expired",
+          "error": "Error"
+        }
       }
     },
     "binary_sensor": {

@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Wanddikte (cm)",
           "door_width_cm": "Deurbreedte (cm)",
           "resend_swallowed_command": "Genegeerde opdracht één keer opnieuw sturen",
-          "pause_timeout_minutes": "Na een pauze naar huis sturen (minuten)"
+          "pause_timeout_minutes": "Na een pauze naar huis sturen (minuten)",
+          "obstacle_review": "Obstakelcontrole ophalen"
         },
         "data_description": {
           "map_enabled": "De live reinigingskaart inschakelen voor robots met positiebepaling (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "Hoe dik wanden op de kaarten worden getekend. Bij een robot uit de 900-serie bepaalt dit ook welke randen van twee ruimtes één wand zijn. Standaard 15.",
           "door_width_cm": "Hoe breed een deur op de kaarten wordt getekend; een duidelijk bredere opening wordt als open doorgang getekend. Een robot met Smart Map zoekt bovendien naar deuren van ongeveer deze breedte wanneer hij zijn route op zijn ruimtes uitlijnt. Standaard 80.",
           "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
-          "pause_timeout_minutes": "Een robot die zo lang gepauzeerd staat, wordt naar zijn basis teruggestuurd. 0 schakelt dit uit."
+          "pause_timeout_minutes": "Een robot die zo lang gepauzeerd staat, wordt naar zijn basis teruggestuurd. 0 schakelt dit uit.",
+          "obstacle_review": "Na elke missie uit het iRobot-account lezen of de robot obstakels heeft gefotografeerd en welke soorten. Voor Classic-robots met een camera. De foto's zelf en hun controle blijven in de iRobot-app."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Onderhoud – Wassysteem (mop)"
+      },
+      "obstacle_review": {
+        "name": "Obstakelcontrole",
+        "state": {
+          "no_images": "Geen foto's",
+          "ready_for_review": "Klaar voor controle",
+          "completed": "Gecontroleerd",
+          "time_expired": "Verlopen",
+          "error": "Fout"
+        }
       }
     },
     "binary_sensor": {

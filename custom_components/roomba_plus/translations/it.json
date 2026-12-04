@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Spessore delle pareti (cm)",
           "door_width_cm": "Larghezza delle porte (cm)",
           "resend_swallowed_command": "Reinvia una volta un comando ignorato",
-          "pause_timeout_minutes": "Rimanda alla base dopo una pausa (minuti)"
+          "pause_timeout_minutes": "Rimanda alla base dopo una pausa (minuti)",
+          "obstacle_review": "Recupera la revisione degli ostacoli"
         },
         "data_description": {
           "map_enabled": "Abilita la mappa di pulizia in tempo reale per i robot con rilevamento della posizione (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "Spessore con cui le pareti vengono disegnate sulle mappe. Su un robot della serie 900 decide anche quali bordi di due stanze sono un’unica parete. Predefinito 15.",
           "door_width_cm": "Larghezza con cui una porta viene disegnata sulle mappe; un’apertura nettamente più larga viene disegnata come passaggio aperto. Un robot con Smart Map cerca inoltre porte di circa questa larghezza quando allinea il percorso alle sue stanze. Predefinito 80.",
           "resend_swallowed_command": "Se il robot accetta un comando di avvio, stanza o zona e non inizia alcuna missione, Roomba+ lo invia di nuovo una volta. Solo se il robot non segnala alcun motivo per il rifiuto.",
-          "pause_timeout_minutes": "Un robot rimasto in pausa così a lungo viene rimandato alla base. 0 lo disattiva."
+          "pause_timeout_minutes": "Un robot rimasto in pausa così a lungo viene rimandato alla base. 0 lo disattiva.",
+          "obstacle_review": "Dopo ogni missione, legge dall'account iRobot se il robot ha fotografato ostacoli e di che tipo. Per i robot Classic con fotocamera. Le foto e la loro revisione restano nell'app iRobot."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Manutenzione – Sistema di lavaggio (mop)"
+      },
+      "obstacle_review": {
+        "name": "Revisione ostacoli",
+        "state": {
+          "no_images": "Nessuna foto",
+          "ready_for_review": "Da revisionare",
+          "completed": "Revisionata",
+          "time_expired": "Scaduta",
+          "error": "Errore"
+        }
       }
     },
     "binary_sensor": {

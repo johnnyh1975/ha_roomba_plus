@@ -107,6 +107,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_next_care` | Maintenance – Next cleaning due | Classic |  |  |
 | `sensor.<robot>_next_clean` | Status – Next clean | Classic |  |  |
 | `sensor.<robot>_next_likely_clean_window` | Presence – Next clean window | Both |  | Diagnostic |
+| `sensor.<robot>_obstacle_review` | Obstacle review | Classic |  |  |
 | `sensor.<robot>_optical_dirt_detections` | Optical dirt detections | Classic | Off | Diagnostic |
 | `sensor.<robot>_optimal_clean_window` | Optimal clean window | Both |  | Diagnostic |
 | `sensor.<robot>_pad_days_until_due` | Maintenance – Pad days until due | Classic | Off | Diagnostic |

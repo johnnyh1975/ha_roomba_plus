@@ -313,6 +313,11 @@ EVENT_MISSION_STARTED: Final = f"{DOMAIN}_mission_started"
 #: default: it only acts when nothing explains the refusal, and only once.
 CONF_RESEND_SWALLOWED: Final = "resend_swallowed_command"
 DEFAULT_RESEND_SWALLOWED: Final = True
+#: Fetch the obstacle image review after each mission (4.7.0b15, #271,
+#: obstacle_review.py). Off: offered only to a Classic robot with a camera
+#: and an iRobot account.
+CONF_OBSTACLE_REVIEW: Final = "obstacle_review"
+DEFAULT_OBSTACLE_REVIEW: Final = False
 #: Minutes a robot may stand paused before Roomba+ sends it home (4.6.0,
 #: B15, pause_timeout.py). 0 is off, the default.
 CONF_PAUSE_TIMEOUT_MIN: Final = "pause_timeout_minutes"

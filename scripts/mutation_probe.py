@@ -240,6 +240,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_sensor_rooms.py",),
     ),
     Mutation(
+        "O1", "the obstacle review is fetched again after its images came (#271)",
+        "obstacle_review.py",
+        "        if review.images:\n            self._settled = True\n",
+        "        if False:\n            self._settled = True\n",
+        ("tests/test_obstacle_review.py",),
+    ),
+    Mutation(
         "H1", "answers from the robot's own frame are drawn (#271)",
         "live_position.py",
         "        if math.hypot(position.x, position.y) >= ORIGIN_M:\n",

@@ -647,7 +647,7 @@ def test_icons_entries_refer_to_real_keys() -> None:
         used: set[str] = set()
         modules = {
             "sensor": ("sensor.py", "sensor_core.py", "sensor_cloud.py", "sensor_rooms.py",
-                       "sensor_diagnostics.py", "sensor_prime.py"),
+                       "sensor_diagnostics.py", "sensor_prime.py", "obstacle_review.py"),
             "binary_sensor": ("binary_sensor.py",),
             "button": ("button.py", "button_prime.py"),
             "select": ("select.py", "select_prime.py"),

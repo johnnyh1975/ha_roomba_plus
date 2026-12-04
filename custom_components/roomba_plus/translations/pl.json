@@ -222,7 +222,8 @@
           "wall_thickness_cm": "Grubość ścian (cm)",
           "door_width_cm": "Szerokość drzwi (cm)",
           "resend_swallowed_command": "Wyślij zignorowane polecenie jeszcze raz",
-          "pause_timeout_minutes": "Odeślij do bazy po pauzie (minuty)"
+          "pause_timeout_minutes": "Odeślij do bazy po pauzie (minuty)",
+          "obstacle_review": "Pobieraj przegląd przeszkód"
         },
         "data_description": {
           "map_enabled": "Włącz mapę sprzątania na żywo dla robotów z wykrywaniem pozycji (Roomba 900, i, s, j, Braava m).",
@@ -243,7 +244,8 @@
           "wall_thickness_cm": "Grubość, z jaką ściany są rysowane na mapach. W robocie serii 900 decyduje też, które krawędzie dwóch pomieszczeń są jedną ścianą. Domyślnie 15.",
           "door_width_cm": "Szerokość, z jaką drzwi są rysowane na mapach; wyraźnie szerszy otwór jest rysowany jako otwarte przejście. Robot ze Smart Map szuka też drzwi mniej więcej tej szerokości, gdy dopasowuje swoją trasę do pomieszczeń. Domyślnie 80.",
           "resend_swallowed_command": "Jeśli robot przyjmie polecenie startu, pokoju lub strefy i nie rozpocznie misji, Roomba+ wyśle je jeszcze raz. Tylko gdy robot nie podaje powodu odmowy.",
-          "pause_timeout_minutes": "Robot, który tak długo stoi w pauzie, zostaje odesłany do bazy. 0 wyłącza tę funkcję."
+          "pause_timeout_minutes": "Robot, który tak długo stoi w pauzie, zostaje odesłany do bazy. 0 wyłącza tę funkcję.",
+          "obstacle_review": "Po każdej misji odczytuje z konta iRobot, czy robot sfotografował przeszkody i jakiego rodzaju. Dla robotów Classic z kamerą. Same zdjęcia i ich przegląd pozostają w aplikacji iRobot."
         }
       },
       "smart_zones_manual": {
@@ -1504,6 +1506,16 @@
       },
       "prime_part_mop_washing_system": {
         "name": "Konserwacja – System mycia (mop)"
+      },
+      "obstacle_review": {
+        "name": "Przegląd przeszkód",
+        "state": {
+          "no_images": "Brak zdjęć",
+          "ready_for_review": "Gotowy do przeglądu",
+          "completed": "Przejrzany",
+          "time_expired": "Wygasł",
+          "error": "Błąd"
+        }
       }
     },
     "binary_sensor": {
