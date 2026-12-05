@@ -1996,3 +1996,21 @@ class TestASuctionWriteIsWrittenOnce:
             await entity.async_select_option("normal")
 
         assert "prime_suction_level: writing suctionLevel=3 (normal), was deep" in caplog.text
+
+
+def test_the_zone_select_names_each_zones_room():
+    """Card I20: `zone_room` on Prime as on Classic, for the zones this
+    list holds, from what the rooms map noted."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+
+    data = RoombaData(
+        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        connection_type=ConnectionType.CLOUD_ONLY,
+    )
+    data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room", "Gone": "Hall"}}
+    entry = MagicMock(runtime_data=data, options={}, data={})
+    select = PrimeZoneSelect("0123456789ABCDEF", entry)
+    select._segments = {"Living room": "rid_MAP-1/3", "Rug": "zid_MAP-1/200"}
+
+    assert select.extra_state_attributes["zone_room"] == {"Rug": "Living room"}

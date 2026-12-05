@@ -40,6 +40,7 @@ from .const import (
     DOMAIN,
 )
 from .entity import IRobotEntity
+from .geometry_utils import room_of_zone
 from .image_common import (
     _MAP_STORAGE_VERSION,
     MAP_ATTRIBUTES_NOT_RECORDED,
@@ -1243,6 +1244,40 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         #: between floors would render a different map while the version
         #: it is compared against stays put.
 
+    def _note_zone_rooms(
+        self,
+        p2map_id: str,
+        rooms: dict[str, list[tuple[float, float]]],
+        room_names: dict[str, str],
+        floor_plan: Any,
+    ) -> None:
+        """Which room each zone of this map lies in, for the zone select
+        (card I20; Classic has had `zone_room` since 4.6.3).
+
+        From the outlines drawn here, by the rule Classic uses
+        (`room_of_zone`). The select is told only when the answer
+        changes.
+        """
+        data = self._config_entry.runtime_data
+        zone_names = {
+            **(getattr(data, "prime_room_names", None) or {}),
+            **(getattr(floor_plan, "room_names", None) or {}),
+        }
+        found: dict[str, str] = {}
+        for zone_id, ring in self._zone_polygons.items():
+            room_id = room_of_zone(ring, rooms)
+            zone_name = zone_names.get(zone_id)
+            room_name = room_names.get(room_id) if room_id is not None else None
+            if zone_name and room_name:
+                found[zone_name] = room_name
+        if data.prime_zone_rooms.get(p2map_id) == found:
+            return
+        data.prime_zone_rooms[p2map_id] = found
+        if self.hass is not None:
+            async_dispatcher_send(
+                self.hass, SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id)
+            )
+
     async def _async_refresh_rooms(self) -> None:
         """Reads the current map's rooms and renders them."""
         from .room_cleaning import async_get_room_cleaning_backend
@@ -1385,6 +1420,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._zone_polygons = dict(
             getattr(floor_plan, "zone_polygons", None) or {}
         )
+        self._note_zone_rooms(p2map_id, polygons, names, floor_plan)
         self._names = names
         self._preferences = preferences
         self._floor_plan = floor_plan

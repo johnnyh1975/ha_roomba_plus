@@ -198,6 +198,11 @@ class RoombaData:
     #: drift apart.
     prime_room_map_ids: dict[str, str] = field(default_factory=dict)
 
+    #: {p2map_id: {zone name: room name}}: the room each saved zone lies
+    #: in, from the outlines the rooms map draws (4.8, card I20). Only
+    #: the maps the rooms map has drawn.
+    prime_zone_rooms: dict[str, dict[str, str]] = field(default_factory=dict)
+
     #: {p2map_id: active_p2mapv_id} as last read from the cloud.
     #:
     #: READ EVERYWHERE, RECORDED NOWHERE. `get_active_map_versions()` is

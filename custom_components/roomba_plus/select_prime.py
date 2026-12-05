@@ -1527,11 +1527,24 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             name=f"roomba_plus_zone_select_reload_{self._blid}",
         )
 
+    def _zone_rooms(self) -> dict[str, str]:
+        """{zone name: room name} for the zones this list holds."""
+        known: dict[str, str] = {}
+        for rooms in (
+            getattr(self._config_entry.runtime_data, "prime_zone_rooms", None) or {}
+        ).values():
+            known.update(rooms)
+        return {
+            name: known[name]
+            for name, seg_id in self._segments.items()
+            if _is_zone_segment(seg_id) and name in known
+        }
+
     async def _async_reload_segments(self) -> None:
         """Reload, then tell Home Assistant only if something changed."""
-        before = dict(self._segments)
+        before = (dict(self._segments), self._zone_rooms())
         await self._async_load_segments()
-        if self._segments != before:
+        if (self._segments, self._zone_rooms()) != before:
             self.async_write_ha_state()
 
     async def _async_load_segments(self) -> None:
@@ -1622,6 +1635,12 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
                 name: "zone" if _is_zone_segment(seg_id) else "room"
                 for name, seg_id in self._segments.items()
             }
+        # EACH ZONE'S ROOM (card I20), as on Classic: the card lists a
+        # zone under the room it lies in. From the maps the rooms map has
+        # drawn; a zone in no room is left out.
+        zone_room = self._zone_rooms()
+        if zone_room:
+            attrs["zone_room"] = zone_room
         if not self._segment_maps:
             return attrs
         attrs.update({

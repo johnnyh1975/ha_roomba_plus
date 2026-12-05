@@ -50,3 +50,30 @@ def test_the_maps_do_not_convert_pose_on_their_own():
     4.2.20; a second copy is how the tracker came to disagree with them.
     The map pipeline reads the pose point through the shared helper only."""
     assert _reads_pose_point_axes(_PKG / "image.py") == []
+
+
+class TestRoomOfZone:
+    """#256: a zone goes to the room its middle lies in; both
+    generations use this one rule."""
+
+    _ROOMS = {
+        "1": [(0, 0), (10, 0), (10, 10), (0, 10)],
+        "2": [(10, 0), (20, 0), (20, 10), (10, 10)],
+    }
+
+    def test_the_middle_decides(self):
+        from custom_components.roomba_plus.geometry_utils import room_of_zone
+
+        assert room_of_zone([(8, 2), (14, 2), (14, 4), (8, 4)], self._ROOMS) == "2"
+
+    def test_a_corner_where_the_middle_is_in_no_room(self):
+        from custom_components.roomba_plus.geometry_utils import room_of_zone
+
+        zone = [(5, 5), (30, 5), (30, 40), (5, 40)]
+        assert room_of_zone(zone, self._ROOMS) == "1"
+
+    def test_a_zone_in_no_room_is_left_out(self):
+        from custom_components.roomba_plus.geometry_utils import room_of_zone
+
+        assert room_of_zone([(50, 50), (60, 50), (60, 60)], self._ROOMS) is None
+        assert room_of_zone([], self._ROOMS) is None

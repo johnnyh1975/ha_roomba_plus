@@ -1508,3 +1508,23 @@ class TestPrimeRoomsDelivery:
             assert await entity.async_image() == b"image"
         assert entity._live_dirty
 
+
+
+@pytest.mark.asyncio
+async def test_each_zone_is_noted_under_the_room_it_lies_in(hass, monkeypatch):
+    """Card I20: the zone select lists a zone under its room, as on
+    Classic. A zone in no room is left out."""
+    floor = PrimeFloorPlan(
+        room_names={"200": "Rug", "201": "Porch"}, room_polygons={}, floor_plan=[],
+        borders=[], carpet=[], furniture=[], dock=None, zone_layers={},
+        zone_polygons={"200": _square(100, 100), "201": _square(9000, 9000)}, p2map_id="m1",
+    )
+    r, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1",
+                         versions=[{"p2map_id": "m1", "active_p2mapv_id": "v3"}],
+                         polygons={"3": _square(0, 0, 4000)}, floor=floor)
+    r._config_entry.runtime_data.prime_room_names = {}
+    r._config_entry.runtime_data.prime_zone_rooms = {}
+
+    await r._async_refresh_rooms()
+
+    assert r._config_entry.runtime_data.prime_zone_rooms == {"m1": {"Rug": "R3"}}

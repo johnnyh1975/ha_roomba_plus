@@ -35,6 +35,30 @@ def point_in_polygon(
     return inside
 
 
+def room_of_zone(
+    zone: list[tuple[float, float]],
+    rooms: Mapping[str, list[tuple[float, float]]],
+) -> str | None:
+    """The id of the room a zone lies in, or None (#256).
+
+    A ZONE BELONGS TO THE ROOM ITS MIDDLE IS IN. The map gives a zone an
+    outline but not a room; its centre is the fair test, and a zone drawn
+    across a doorway goes to the room holding most of it. Where the
+    centre lies in no room (an L-shaped zone around a corner), the first
+    corner inside a room decides. A zone in no room is left out rather
+    than guessed.
+    """
+    if not zone:
+        return None
+    cx = sum(x for x, _ in zone) / len(zone)
+    cy = sum(y for _, y in zone) / len(zone)
+    for x, y in [(cx, cy), *zone]:
+        for room_id, room in rooms.items():
+            if len(room) >= 3 and point_in_polygon(x, y, room):
+                return room_id
+    return None
+
+
 def raw_pose_mm_to_map(x_mm: float, y_mm: float) -> tuple[float, float]:
     """A robot position, in millimetres, in the frame every map is drawn in.
 

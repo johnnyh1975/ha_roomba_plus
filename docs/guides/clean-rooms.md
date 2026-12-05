@@ -180,6 +180,8 @@ Configure → **Zone management**
 | `zone_room` | `dict[str, str]` | Zone name → the room it lies in, from the zones' outlines in the floor plan. Present only where the floor plan carries them, and only for the map it was built for; a zone in no room is left out |
 | `is_active_map` | `bool` | Whether this is the robot's current map. For information only: a robot takes a room command for any of its maps |
 
+On Prime, the *Select room or zone* carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it.
+
 ## Per-room preferences
 
 **Applies to:** Prime · not yet confirmed on a robot

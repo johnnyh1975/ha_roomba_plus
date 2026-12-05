@@ -11,6 +11,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from tests.conftest import robot_mock
 
 from custom_components.roomba_plus.button import pick_zone_selection
@@ -607,17 +609,34 @@ class TestAShortListDoesNotLookComplete:
         reload_src = inspect.getsource(PrimeZoneSelect._async_reload_segments)
         assert "_async_load_segments" in reload_src
 
-    def test_the_reload_only_writes_state_when_something_changed(self) -> None:
+    @pytest.mark.asyncio
+    async def test_the_reload_only_writes_state_when_something_changed(self) -> None:
         """The coordinator fires often. Writing state on every tick
         would be a state change per cloud poll for a list that hardly
-        ever moves."""
-        import inspect
-
+        ever moves. A zone's room noted since counts as a change (4.8)."""
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
         from custom_components.roomba_plus.select_prime import PrimeZoneSelect
 
-        source = inspect.getsource(PrimeZoneSelect._async_reload_segments)
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=MagicMock(),
+            connection_type=ConnectionType.CLOUD_ONLY,
+        )
+        select = PrimeZoneSelect(
+            "0123456789ABCDEF", MagicMock(runtime_data=data, options={}, data={}),
+        )
+        select._segments = {"Rug": "zid_MAP-1/200"}
+        select._async_load_segments = AsyncMock()
+        select.async_write_ha_state = MagicMock()
 
-        assert "if self._segments != before" in source
+        await select._async_reload_segments()
+        select.async_write_ha_state.assert_not_called()
+
+        async def _rooms_map_noted_one() -> None:
+            data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room"}}
+
+        select._async_load_segments = AsyncMock(side_effect=_rooms_map_noted_one)
+        await select._async_reload_segments()
+        select.async_write_ha_state.assert_called_once()
 
     def test_the_reload_does_not_run_inside_the_callback(self) -> None:
         """Coordinator listeners are called synchronously. Reading the
