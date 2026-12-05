@@ -10,6 +10,7 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
+| 4.7.0 | Nothing to do for 4.7.1 |
 | 4.6.13 | [4.7.0](#v470--from-v46x) |
 | 4.6.12 | [4.6.13](#v4613--from-v4612), then 4.7.0 |
 | 4.6.11 | [4.6.12](#v4612--from-v4611), then 4.6.13 and 4.7.0 |
