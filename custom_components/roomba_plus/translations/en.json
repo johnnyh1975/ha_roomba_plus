@@ -2746,9 +2746,6 @@
     "no_room_cleaning": {
       "message": "This robot has no room cleaning support."
     },
-    "room_name_is_a_zone": {
-      "message": "{names} is a zone rather than a room on this robot. Use roomba_plus.clean_zone with the same name."
-    },
     "entry_not_loaded": {
       "message": "The Roomba+ robot for {entity_id} is not loaded right now. Check that its integration entry is enabled and set up, then try again."
     },

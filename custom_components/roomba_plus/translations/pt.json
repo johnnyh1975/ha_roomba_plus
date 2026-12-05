@@ -2746,9 +2746,6 @@
     "no_room_cleaning": {
       "message": "Este robô não suporta limpeza por divisões."
     },
-    "room_name_is_a_zone": {
-      "message": "{names} é uma zona e não uma divisão neste robô. Use roomba_plus.clean_zone com o mesmo nome."
-    },
     "entry_not_loaded": {
       "message": "O robô Roomba+ de {entity_id} não está carregado neste momento. Verifique se a entrada da integração está ativada e configurada e tente novamente."
     },

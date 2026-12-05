@@ -760,7 +760,7 @@ class TestPrimeSegmentsForHomeAssistantAreaMapping:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         produce = inspect.getsource(PrimeRoomCleaning.get_segments)
-        consume = inspect.getsource(PrimeRoomCleaning.clean_segments)
+        consume = inspect.getsource(PrimeRoomCleaning._room_id_for_segment)
 
         assert "_SEGMENT_PREFIX" in produce
         assert "_SEGMENT_PREFIX" in consume
@@ -5030,3 +5030,33 @@ class TestRoomsMergedAwayAreNotOffered:
             await backend._version_regions("MAP-1", version)
 
         assert list(backend._version_regions_cache) == [("MAP-1", "V2"), ("MAP-1", "V3")]
+
+
+@pytest.mark.asyncio
+async def test_prime_zones_by_name_needs_no_segment_type(monkeypatch):
+    """4.8-17: `clean_room` reads zones on every supported Home Assistant,
+    not only on those with `vacuum.Segment` (2026.3 and later). The
+    Prime segment list falls back to a stand-in type there."""
+    import homeassistant.components.vacuum as vacuum_mod
+
+    from custom_components.roomba_plus import room_cleaning as rc
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+    monkeypatch.delattr(vacuum_mod, "Segment", raising=False)
+    kitchen = MagicMock(room_id="12", region_type="rid")
+    kitchen.name = "Kitchen"
+    robot = MagicMock()
+    robot.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
+    robot.get_map_metadata = AsyncMock(
+        return_value=MagicMock(rooms_metadata=[kitchen], zones_metadata=[])
+    )
+    robot.get_map_region_names = AsyncMock(return_value={})
+    data = RoombaData(
+        blid="0123456789ABCDEF", prime_robot=robot,
+        connection_type=ConnectionType.CLOUD_ONLY,
+    )
+    data.prime_room_names = {"12": "Kitchen", "100": "Foyer Zone"}
+    data.prime_room_map_ids = {"100": "MAP-1"}
+    backend = rc.PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+    assert await backend.zones_by_name() == {"Foyer Zone": "MAP-1/zid_100"}

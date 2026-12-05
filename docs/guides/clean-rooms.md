@@ -49,6 +49,8 @@ data:
 
 On Prime robots `two_pass`, `cleaning_mode` and `smart_scrub` go out per room; `pad_wetness` is a Classic field and is not sent to them. `room_name` and `room_passes` are mutually exclusive.
 
+**Zones among the rooms.** `clean_room` also takes a zone's name, and cleans it in its place in the list, typed as a zone. Where a room and a zone share a name, the room wins; `clean_zone` reaches the zone.
+
 The cleaning mode chosen on the vacuum (the *Cleaning mode* select) applies to every start, room and zone cleaning included; see [Controls](../reference/status-and-controls.md#controls).
 
 ## Clean by Home Assistant area

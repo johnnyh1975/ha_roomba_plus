@@ -387,6 +387,15 @@ class RoomCleaningBackend(ABC):
         """
         return None, False
 
+    async def zones_by_name(self) -> dict[str, str]:
+        """Zones `available_rooms()` does not list, as {name: room id}.
+
+        The room id is one `clean_rooms()` accepts, so `clean_room` can
+        take a zone among its rooms. Empty by default: a Classic robot
+        lists its zones in `available_rooms()` already.
+        """
+        return {}
+
     @abstractmethod
     async def get_segments(self) -> list[Any]:
         """Rooms as Home Assistant Clean Area segments.
@@ -1325,10 +1334,17 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         Prime needs no pmap prefix: unlike Classic it resolves the map
         at send time, from the one the robot reports being on.
         """
+        # BEFORE HOME ASSISTANT 2026.3, the same list with a stand-in
+        # type. Home Assistant asks for segments only from 2026.3 on, but
+        # the zone select and `clean_room` read this list on every
+        # supported version.
+        Segment: Any  # noqa: N806
         try:
-            from homeassistant.components.vacuum import Segment  # noqa: PLC0415
-        except ImportError:
-            return []
+            from homeassistant.components import vacuum  # noqa: PLC0415
+
+            Segment = vacuum.Segment  # noqa: N806
+        except AttributeError:
+            Segment = _SegmentId  # noqa: N806
 
         # ONE CALL. A test caught a second await here -- it hits the
         # cloud, and asking twice for a list that has not changed is a
@@ -1471,6 +1487,41 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
         return segments
 
+    @classmethod
+    def _room_id_for_segment(cls, seg_id: str) -> str | None:
+        """The `clean_rooms()` id for a segment id, or None if not ours.
+
+        `rid_<map>/<room>` becomes `<map>/<room>`; `zid_<map>/<region>`
+        becomes `<map>/zid_<region>` (see `clean_segments()`).
+        """
+        if seg_id.startswith(cls._SEGMENT_PREFIX):
+            return seg_id[len(cls._SEGMENT_PREFIX):]
+        if not seg_id.startswith(ZID_PREFIX):
+            return None
+        rest = seg_id[len(ZID_PREFIX):]
+        if "/" not in rest:
+            return seg_id
+        p2map, region = rest.split("/", 1)
+        return f"{p2map}/{ZID_PREFIX}{region}"
+
+    async def zones_by_name(self) -> dict[str, str]:
+        """Zones known only from the version document, `cleanZones` or
+        `prime_room_names`, where `rooms_metadata` does not list them
+        (@chairstacker's robot lists no zones there at all).
+
+        Read from `get_segments()`, which already gathers them under
+        their map, so `clean_room` and the area mapping see the same
+        zones.
+        """
+        zones: dict[str, str] = {}
+        for seg in await self.get_segments():
+            if getattr(seg, "group", "") != "Zone":
+                continue
+            room_id = self._room_id_for_segment(str(seg.id))
+            if room_id is not None:
+                zones.setdefault(str(seg.name), room_id)
+        return zones
+
     async def clean_segments(self, segment_ids: list[str]) -> None:
         """Decode HA segment ids back to room ids and clean them."""
         # THE `zid_` PREFIX SURVIVES; only `rid_` is stripped.
@@ -1495,17 +1546,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # `zid_<map>/<region>`, so the two have to swap: `<map>/zid_
         # <region>`. Get it wrong in either direction and one of the two
         # readers sees nothing it recognises.
-        room_ids: list[str] = []
-        for seg_id in segment_ids:
-            if seg_id.startswith(self._SEGMENT_PREFIX):
-                room_ids.append(seg_id[len(self._SEGMENT_PREFIX):])
-            elif seg_id.startswith(ZID_PREFIX):
-                rest = seg_id[len(ZID_PREFIX):]
-                if "/" in rest:
-                    p2map, region = rest.split("/", 1)
-                    room_ids.append(f"{p2map}/{ZID_PREFIX}{region}")
-                else:
-                    room_ids.append(seg_id)
+        room_ids = [
+            room_id
+            for room_id in map(self._room_id_for_segment, segment_ids)
+            if room_id is not None
+        ]
         if not room_ids:
             # A stale area mapping, or segments belonging to another
             # vacuum. Cleaning nothing quietly would look like success.

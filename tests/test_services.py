@@ -4582,3 +4582,66 @@ class TestExcludeMissionFromLearning:
         with pytest.raises(ServiceValidationError) as err:
             await self._run("m_nothing")
         assert err.value.translation_key == "mission_not_in_learning"
+
+
+class TestCleanRoomTakesPrimeZones:
+    """4.8-17 (card I19): a Prime zone that `rooms_metadata` does not list
+    was refused with "is a zone rather than a room". It now goes with the
+    rooms, typed as a zone."""
+
+    @staticmethod
+    def _backend():
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        kitchen = MagicMock(room_id="12", region_type="rid")
+        kitchen.name = "Kitchen"
+        map_data = MagicMock(rooms_metadata=[kitchen], zones_metadata=[])
+        robot = MagicMock()
+        robot.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
+        robot.get_map_metadata = AsyncMock(return_value=map_data)
+        robot.get_map_region_names = AsyncMock(return_value={})
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+        )
+        # Known only by name, as on @chairstacker's robot.
+        data.prime_room_names = {"12": "Kitchen", "100": "Foyer Zone"}
+        data.prime_room_map_ids = {"100": "MAP-1"}
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        backend.clean_rooms = AsyncMock()
+        return backend
+
+    @pytest.mark.asyncio
+    async def test_a_zone_goes_with_the_rooms_in_order(self) -> None:
+        from custom_components.roomba_plus import services
+
+        backend = self._backend()
+        call = MagicMock(data={})
+
+        with patch.object(services, "watch_for_swallowed_command"), \
+             patch.object(services, "_mission_snapshot", return_value=None):
+            await services._async_clean_rooms_via_backend(
+                backend, "vacuum.roomba", ["Foyer Zone", "Kitchen"],
+                True, [None, None], call,
+            )
+
+        assert backend.clean_rooms.await_args.args[0] == ["MAP-1/zid_100", "MAP-1/12"]
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_name_is_still_refused(self) -> None:
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services
+
+        backend = self._backend()
+
+        with pytest.raises(ServiceValidationError) as err:
+            await services._async_clean_rooms_via_backend(
+                backend, "vacuum.roomba", ["Attic"], True, [None], MagicMock(data={}),
+            )
+
+        assert err.value.translation_key == "unknown_rooms"
+        backend.clean_rooms.assert_not_awaited()

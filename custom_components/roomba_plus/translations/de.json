@@ -2746,9 +2746,6 @@
     "no_room_cleaning": {
       "message": "Dieser Roboter unterstützt keine Raumreinigung."
     },
-    "room_name_is_a_zone": {
-      "message": "{names} ist auf diesem Roboter eine Zone und kein Raum. Verwenden Sie roomba_plus.clean_zone mit demselben Namen."
-    },
     "entry_not_loaded": {
       "message": "Der Roomba+-Roboter für {entity_id} ist gerade nicht geladen. Prüfe, ob sein Integrationseintrag aktiviert und eingerichtet ist, und versuche es erneut."
     },

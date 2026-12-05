@@ -734,32 +734,23 @@ async def _async_clean_rooms_via_backend(
             translation_key="no_rooms_resolved",
         )
     if unknown:
-        # IS IT A ZONE? "Unknown room" is the wrong answer for a name
-        # the robot knows perfectly well, just not as a room.
+        # A ZONE IS CLEANED WITH THE ROOMS, typed as a zone.
         #
-        # @mrsnyds has nine named areas and eight of them clean; the
-        # ninth failed on its own and read as though it did not exist.
-        # A user-drawn zone is deliberately kept out of `clean_room`,
-        # because sending one as a room makes the robot find nothing and
-        # report success -- but saying so is a great deal more use than
-        # calling it unknown.
-        _zones: set[str] = set()
-        with contextlib.suppress(Exception):
-            _zones = {
-                str(seg.name)
-                for seg in await backend.get_segments()
-                if getattr(seg, "group", "") == "Zone"
-            }
-        _as_zone = [name for name in unknown if name in _zones]
-        if _as_zone:
-            raise ServiceValidationError(
-                f"{', '.join(_as_zone)} is a zone rather than a room on "
-                f"{entity_id}, so `clean_room` cannot address it. Use "
-                f"`roomba_plus.clean_zone` with the same name.",
-                translation_domain=DOMAIN,
-                translation_key="room_name_is_a_zone",translation_placeholders={"names": ", ".join(_as_zone)}
-            )
+        # These names were refused with "is a zone rather than a room"
+        # (@mrsnyds). The refusal guarded against a zone going out as a
+        # room id, which cleans nothing; the `zid_` id types it instead,
+        # and zones that `rooms_metadata` lists have gone that way since
+        # 4.5.4. Rooms keep their names where a zone shares one.
+        try:
+            zones = await backend.zones_by_name()
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("clean_room: no zones for %s", entity_id, exc_info=True)
+            zones = {}
+        if zones:
+            available = {**zones, **available}
+            room_ids, unknown = match_room_names(available, room_names)
 
+    if unknown:
         raise ServiceValidationError(
             f"Unknown room(s) for {entity_id}: {', '.join(unknown)}. "
             f"Known rooms: {', '.join(sorted(available))}.",

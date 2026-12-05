@@ -2746,9 +2746,6 @@
     "no_room_cleaning": {
       "message": "Deze robot ondersteunt geen kamerreiniging."
     },
-    "room_name_is_a_zone": {
-      "message": "{names} is op deze robot een zone en geen kamer. Gebruik roomba_plus.clean_zone met dezelfde naam."
-    },
     "entry_not_loaded": {
       "message": "De Roomba+-robot voor {entity_id} is momenteel niet geladen. Controleer of de integratie-invoer is ingeschakeld en ingesteld en probeer het opnieuw."
     },

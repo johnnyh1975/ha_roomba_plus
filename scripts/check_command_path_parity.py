@@ -66,6 +66,9 @@ ACCEPTED: dict[tuple[str, str], str] = {
         "delegates to Prime.clean_rooms, which carries it",
     ("map-updating guard", "Prime.clean_segments"):
         "delegates to Prime.clean_rooms, which carries it",
+    ("zone prefix", "Prime.clean_segments"):
+        "decodes through Prime._room_id_for_segment, which keeps it and "
+        "which zones_by_name shares",
     ("map-updating guard", "Classic.clean_segments"):
         "the Classic guard lives in the send path shared with "
         "clean_rooms rather than at the entry point",
