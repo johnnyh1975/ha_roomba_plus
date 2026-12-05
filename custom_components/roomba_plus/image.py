@@ -2877,6 +2877,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 # L7 (v2.7.0): compute local (weekday, hour) from mission start here
                 # so grid_store.py stays HA-free (no homeassistant imports).
                 _stuck_wh: tuple[int, int] | None = None
+                _stuck_day: int | None = None
                 _start_ts = getattr(self, "_mission_start_ts", None)
                 if _start_ts:
                     try:
@@ -2884,6 +2885,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         if _parsed is not None:
                             _local = dt_util.as_local(_parsed)
                             _stuck_wh = (_local.weekday(), _local.hour)
+                            _stuck_day = int(_parsed.timestamp() // 86400)
                     except Exception:  # noqa: BLE001
                         pass
                 # ANCHOR WHAT THE DOCK COULD NOT VERIFY.
@@ -2927,6 +2929,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     _points_for_grid,
                     self._stuck_mission_points,
                     stuck_wh=_stuck_wh,
+                    stuck_day=_stuck_day,
                     # v2.9.0 (DISK-FILL) — mark each pose point's actual
                     # swept footprint, not just its single centre cell.
                     # _cfg.robot_diameter_mm is already set correctly per

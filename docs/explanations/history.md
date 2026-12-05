@@ -63,7 +63,7 @@ On a Classic robot the dirt count arrives with iRobot's mission history, minutes
 
 **Applies to:** Classic robots that report their position
 
-- **The same place at the same time.** Every stuck event is kept per spot of the floor with its weekday and hour. A spot with 8 or more, over 60 % of them in one time slot, raises a repair issue ("Your Roomba gets stuck near Kitchen most often on Tuesday mornings"); it clears when the pattern changes.
+- **The same place at the same time.** Every stuck event is kept per spot of the floor with its weekday, hour and date. A spot with 8 or more in the last 180 days, over 60 % of them in one time slot, fires `roomba_plus_stuck_pattern` once (room, time such as "Tuesday mornings", `count` of stucks there in those 180 days, `last_stuck` date). It fires again only for a pattern at another spot or time, or after the pattern has gone; an old pattern goes when its stucks pass 180 days. Stucks recorded before 4.8 count from the day 4.8 first loaded them.
 - **Hotspots.** Neighbouring spots (15 cm each) that both qualify become one repair issue, with a compass bearing, the room on a Smart Map robot and the number of spots. It closes when the floor there is covered again, not when the lifetime stuck count falls, which it never does.
 - On i, s and j robots that report no position of their own, the hotspots come from the cloud's data; that has not yet been seen with a real stuck incident.
 

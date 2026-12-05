@@ -20,9 +20,22 @@ from .geometry_utils import point_in_polygon
 
 import logging
 import math
+import time
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
+
+
+#: Stuck entries older than this many days no longer count towards a
+#: stuck pattern (4.8-14, #276): the pattern ages. Half a year, because a
+#: pattern needs eight stucks in one cell and 30 days would put that out
+#: of reach for a robot that runs a few times a week.
+STUCK_PATTERN_WINDOW_DAYS = 180
+
+
+def today_epoch_day() -> int:
+    """Today as days since 1970-01-01 (UTC), the date a stuck entry keeps."""
+    return int(time.time() // 86400)
 
 STORAGE_KEY_PREFIX     = "roomba_plus_grid"
 
@@ -225,6 +238,10 @@ class GridStore:
         # "times" accumulates (weekday, hour) of each stuck event for pattern detection.
         # Backward-compatible: async_load migrates plain-int v1 values to {"count": N, "times": []}.
         self._stuck: dict[tuple[int, int], dict[str, Any]] = {}
+        #: The date given to stuck entries saved before they carried one
+        #: (4.8-14): the day this version first loaded them, kept, so they
+        #: age out STUCK_PATTERN_WINDOW_DAYS later rather than never.
+        self._stuck_undated_day: int | None = None
         # P3: edge_coverage_ratio cache keyed by edge_depth_mm — invalidated when
         # _cells changes. Keyed dict (not scalar) so multiple edge_depth values
         # can coexist safely if future callers use non-default parameters.
@@ -329,6 +346,17 @@ class GridStore:
                 "GridStore: loaded %d cell(s), %d stuck cell(s) for %s",
                 len(self._cells), len(self._stuck), entry_id,
             )
+            undated = any(
+                len(t) == 2 for v in self._stuck.values() for t in v["times"]
+            )
+            if undated:
+                stored_day = data.get("stuck_undated_day")
+                self._stuck_undated_day = (
+                    int(stored_day) if isinstance(stored_day, int) else today_epoch_day()
+                )
+                if not isinstance(stored_day, int):
+                    # SAVED AT ONCE, or every restart would date them anew.
+                    await self.async_save(hass, entry_id)
             # v3.2.0 FURNITURE — additive field, no PAYLOAD_VERSION bump
             # needed: a payload saved before this existed simply has no
             # "coverage_history" key, which is indistinguishable from (and
@@ -412,6 +440,7 @@ class GridStore:
                 f"{gx},{gy}": {"count": v["count"], "times": v["times"]}
                 for (gx, gy), v in self._stuck.items()
             },
+            "stuck_undated_day": self._stuck_undated_day,
             "coverage_history": {
                 f"{gx},{gy}": bm for (gx, gy), bm in self._coverage_history.items()
             },
@@ -440,6 +469,7 @@ class GridStore:
         robot_radius_mm: float | None = None,
         breaks: set[int] | None = None,
         whole_home: bool = True,
+        stuck_day: int | None = None,
     ) -> None:
         """Apply EMA decay to all cells, then add visit increments for this mission.
 
@@ -449,6 +479,8 @@ class GridStore:
             stuck_wh:     Optional (weekday, hour) of mission start in HA local time.
                           Passed by the caller (image.py) which already has dt_util;
                           grid_store.py remains HA-free per its design contract.
+            stuck_day:    4.8-14 -- the mission's date (today_epoch_day()'s
+                          count), stored with each stuck so the pattern ages.
             whole_home:   4.5.4 — False for a mission sent to rooms or zones.
                           It still feeds the coverage grid, but not the
                           FURNITURE history, which would count every cell
@@ -544,7 +576,9 @@ class GridStore:
             self._stuck[cell]["count"] += 1
             if stuck_wh is not None:
                 times_list = self._stuck[cell]["times"]
-                times_list.append(list(stuck_wh))
+                times_list.append(
+                    [*stuck_wh, stuck_day if stuck_day is not None else today_epoch_day()]
+                )
                 # Cap times list at 200 entries to prevent unbounded growth
                 if len(times_list) > 200:
                     self._stuck[cell]["times"] = times_list[-200:]
@@ -847,43 +881,56 @@ class GridStore:
     ) -> dict[tuple[int, int], tuple[int, int]] | None:
         """L7 — return cells with a dominant (weekday, hour) stuck pattern.
 
-        Returns {cell: (weekday, hour)} for cells where:
-          - count >= threshold (default 8 stucks)
-          - ≥ dominant_pct (default 60%) of time entries share the same slot
+        Returns {cell: (weekday, hour)}, or None when no such pattern
+        exists. See stuck_pattern_details() for the rule.
+        """
+        details = self.stuck_pattern_details(threshold, dominant_pct)
+        return {cell: d["slot"] for cell, d in details.items()} or None
 
-        Returns None when no such pattern exists.
-        Cells with no time data (migrated from v1 or seeded) are skipped.
+    def stuck_pattern_details(
+        self,
+        threshold: int = 8,
+        dominant_pct: float = 0.60,
+        window_days: int = STUCK_PATTERN_WINDOW_DAYS,
+        today: int | None = None,
+    ) -> dict[tuple[int, int], dict[str, Any]]:
+        """Cells with a stuck pattern: {cell: {slot, count, last_day}}.
+
+        A cell has one when, among its stucks of the last `window_days`,
+        there are at least `threshold` and at least `dominant_pct` of
+        them fall in one (weekday, hour) slot. `count` is how many it had
+        in that window, `last_day` the date of the latest (days since
+        1970-01-01).
+
+        THE PATTERN AGES (4.8-14, #276). It counted every stuck ever
+        recorded, so a pattern from months ago kept qualifying while the
+        robot had not been stuck since. Cells with no time data (migrated
+        from v1 or seeded) are skipped.
         """
         from collections import Counter
 
-        patterns: dict[tuple[int, int], tuple[int, int]] = {}
+        today = today_epoch_day() if today is None else today
+        oldest = today - window_days
+        found: dict[tuple[int, int], dict[str, Any]] = {}
         for cell, v in self._stuck.items():
-            if v["count"] < threshold:
+            recent: list[tuple[int, int, int]] = []
+            for t in v.get("times", []):
+                if len(t) < 2:
+                    continue
+                day = t[2] if len(t) > 2 else self._stuck_undated_day
+                if day is None or day >= oldest:
+                    recent.append((int(t[0]), int(t[1]), int(day if day is not None else today)))
+            if len(recent) < threshold:
                 continue
-            times = v.get("times", [])
-            if not times:
-                continue  # no time data — cannot determine pattern
-            # `Counter[tuple[int, int]]`, because that is what goes in.
-            # Each `t` is a (weekday, hour) pair and this counted them
-            # under a `str` annotation -- so the value read back out was
-            # typed as a string and assigned into a dict of coordinate
-            # pairs. Two wrong types cancelling each other out.
-            slot_counts: Counter[tuple[int, ...]] = Counter(
-                tuple(t) for t in times
-            )
-            (most_common_slot, most_common_count) = slot_counts.most_common(1)[0]
-            # Use count (not len(times)) as denominator so seeded/migrated
-            # entries with sparse time data don't inflate the percentage.
-            denom = max(len(times), v["count"])
-            if most_common_count / denom >= dominant_pct:
-                # A stored slot is a (weekday, hour) pair. Anything else
-                # is a malformed record rather than a pattern, and
-                # dropping it is better than storing a tuple of the
-                # wrong shape in a dict the callers index by [0] and [1].
-                if len(most_common_slot) == 2:
-                    patterns[cell] = (most_common_slot[0], most_common_slot[1])
-
-        return patterns if patterns else None
+            slot_counts: Counter[tuple[int, int]] = Counter((w, h) for w, h, _ in recent)
+            (slot, slot_count) = slot_counts.most_common(1)[0]
+            if slot_count / len(recent) >= dominant_pct:
+                found[cell] = {
+                    "slot": slot,
+                    "count": len(recent),
+                    "last_day": max(d for _, _, d in recent),
+                }
+        return found
 
     def coverage_by_polygon(
         self,

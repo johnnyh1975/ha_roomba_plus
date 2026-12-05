@@ -25,6 +25,7 @@ from custom_components.roomba_plus.grid_store import _cell_to_mm
 from custom_components.roomba_plus.grid_store import _bearing_deg
 from custom_components.roomba_plus.grid_store import _distance_mm
 from custom_components.roomba_plus.grid_store import _FURNITURE_WINDOW_BITS
+from custom_components.roomba_plus.grid_store import today_epoch_day
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -1159,9 +1160,10 @@ class TestGridStoreL7Format:
         assert gs._stuck[cell]["count"] == 1
         times = gs._stuck[cell]["times"]
         assert len(times) == 1
-        weekday, hour = times[0]
+        weekday, hour, day = times[0]
         assert weekday == 0   # Monday
         assert hour == 9
+        assert day == today_epoch_day()   # 4.8-14: dated, today without a start
 
     def test_stuck_event_count_sums_counts(self):
         gs = _store_with_stuck({
@@ -1979,3 +1981,65 @@ class TestTheGridCountsTheMissionsItLearned:
     async def test_an_empty_grid_from_before_starts_at_nought(self):
         gs = await self._loaded({"version": PAYLOAD_VERSION, "cells": {}})
         assert gs.missions_learned == 0
+
+
+class TestTheStuckPatternAges:
+    """4.8-14, #276: the stuck pattern counted every stuck ever recorded,
+    so a pattern from months ago kept qualifying while the robot had not
+    been stuck since. Each stuck now keeps its date, and only those of
+    the last 180 days count."""
+
+    TODAY = 20_400
+
+    def _store(self, *days):
+        gs = GridStore()
+        for day in days:
+            gs.update_from_mission([], [(150.0, 150.0)], stuck_wh=(3, 15), stuck_day=day)
+        return gs
+
+    def test_eight_recent_stucks_in_one_slot_are_a_pattern(self):
+        gs = self._store(*[self.TODAY - 10] * 8)
+        (details,) = gs.stuck_pattern_details(today=self.TODAY).values()
+        assert details == {"slot": (3, 15), "count": 8, "last_day": self.TODAY - 10}
+
+    def test_the_same_stucks_half_a_year_on_are_none(self):
+        gs = self._store(*[self.TODAY - 200] * 8)
+        assert gs.stuck_pattern_details(today=self.TODAY) == {}
+
+    def test_only_the_recent_ones_count(self):
+        gs = self._store(*([self.TODAY - 200] * 6 + [self.TODAY - 5] * 4))
+        assert gs.stuck_pattern_details(today=self.TODAY) == {}
+
+    @pytest.mark.asyncio
+    async def test_stucks_saved_without_a_date_age_from_their_first_load(self):
+        """Entries saved before 4.8 carry no date. They get the day they
+        were first loaded, saved at once, so they age out 180 days
+        later instead of counting forever or vanishing at once."""
+        undated = {
+            "version": PAYLOAD_VERSION, "cells": {},
+            "stuck": {"1,1": {"count": 8, "times": [[3, 15]] * 8}},
+        }
+        saved: dict = {}
+
+        async def _save(data):
+            saved.clear()
+            saved.update(data)
+
+        store = AsyncMock()
+        store.async_save = _save
+        store.async_load = AsyncMock(return_value=undated)
+        gs = GridStore()
+        with patch("homeassistant.helpers.storage.Store", return_value=store):
+            await gs.async_load(MagicMock(), "test_entry")
+
+        first_load = today_epoch_day()
+        assert saved["stuck_undated_day"] == first_load
+        assert gs.stuck_pattern_details(today=first_load + 100) != {}
+        assert gs.stuck_pattern_details(today=first_load + 181) == {}
+
+        # A later load keeps that day rather than dating them anew.
+        store.async_load = AsyncMock(return_value={**undated, "stuck_undated_day": first_load - 170})
+        later = GridStore()
+        with patch("homeassistant.helpers.storage.Store", return_value=store):
+            await later.async_load(MagicMock(), "test_entry")
+        assert later.stuck_pattern_details(today=first_load + 11) == {}

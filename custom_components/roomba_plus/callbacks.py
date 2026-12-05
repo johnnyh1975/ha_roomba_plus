@@ -3930,6 +3930,14 @@ def _gs_coverage_mission_start_weekday_hour(started_at: Any) -> tuple[int, int] 
         return None
 
 
+def _gs_coverage_mission_day(started_at: Any) -> int | None:
+    """The mission's date as GridStore keeps it with a stuck (4.8-14),
+    days since 1970-01-01; None when the start is unreadable, and the
+    store then takes today."""
+    parsed = dt_util.parse_datetime(started_at) if isinstance(started_at, str) else None
+    return int(parsed.timestamp() // 86400) if parsed is not None else None
+
+
 def _gs_coverage_umf_points_to_pose(
     coverage_mm: list[Any], aligner: Any
 ) -> list[tuple[float, float]]:
@@ -4084,6 +4092,7 @@ async def _async_update_gs_smart_coverage(
         gs.update_from_mission(
             pose_points, stuck_points,
             stuck_wh=stuck_wh,
+            stuck_day=_gs_coverage_mission_day(record.get("started_at")),
             robot_radius_mm=ROBOT_DIAMETER_MM_ISJ_SERIES / 2,
             # A room or zone mission is no evidence about the rest of the
             # house (4.5.4); the record says what it was sent to.

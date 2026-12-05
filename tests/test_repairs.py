@@ -801,8 +801,10 @@ class TestStuckPatternEvent:
     def _grid_store(self, patterns: dict, counts: dict):
         """patterns: {cell: (weekday, hour)}, counts: {cell: stuck_count}"""
         gs = MagicMock()
-        gs.stuck_pattern.return_value = patterns
-        gs.stuck_count.side_effect = lambda cell: counts.get(cell, 0)
+        gs.stuck_pattern_details.return_value = {
+            cell: {"slot": slot, "count": counts.get(cell, 0), "last_day": 20_000}
+            for cell, slot in patterns.items()
+        }
         return gs
 
     @pytest.mark.asyncio
@@ -840,6 +842,9 @@ class TestStuckPatternEvent:
         assert "Wednesday" in data["time"]
         assert "afternoon" in data["time"]
         assert data["room"] == "an unknown location"
+        # 4.8-14: how many in the last half year, and the latest's date.
+        assert data["count"] == 20
+        assert data["last_stuck"] == "2024-10-04"
 
     @pytest.mark.asyncio
     async def test_room_name_resolved_from_aligned_aligner(self):
@@ -4233,8 +4238,10 @@ class TestEventsStayFiredOverARestart:
 
     def _entry(self, patterns):
         gs = MagicMock()
-        gs.stuck_pattern.return_value = patterns
-        gs.stuck_count.side_effect = lambda cell: 9
+        gs.stuck_pattern_details.return_value = {
+            cell: {"slot": slot, "count": 9, "last_day": 20_000}
+            for cell, slot in (patterns or {}).items()
+        }
         entry = MagicMock()
         entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
         entry.title = "Test Robot"
@@ -4272,7 +4279,8 @@ class TestEventsStayFiredOverARestart:
         hass = MagicMock()
         entry = self._entry({(4, 2): (3, 15)})
         await self.repairs.async_check_stuck_pattern(hass, entry)
-        entry.runtime_data.grid_store.stuck_pattern.return_value = {(4, 2): (5, 9)}
+        entry.runtime_data.grid_store.stuck_pattern_details.return_value = {
+            (4, 2): {"slot": (5, 9), "count": 9, "last_day": 20_000}}
         await self.repairs.async_check_stuck_pattern(hass, entry)
 
         assert hass.bus.async_fire.call_count == 2
@@ -4283,11 +4291,12 @@ class TestEventsStayFiredOverARestart:
         entry = self._entry({(4, 2): (3, 15)})
         await self.repairs.async_load_event_latches(hass, entry.entry_id)
         await self.repairs.async_check_stuck_pattern(hass, entry)
-        entry.runtime_data.grid_store.stuck_pattern.return_value = None
+        entry.runtime_data.grid_store.stuck_pattern_details.return_value = {}
         await self.repairs.async_check_stuck_pattern(hass, entry)
 
         await self._restart(entry)
-        entry.runtime_data.grid_store.stuck_pattern.return_value = {(4, 2): (3, 15)}
+        entry.runtime_data.grid_store.stuck_pattern_details.return_value = {
+            (4, 2): {"slot": (3, 15), "count": 9, "last_day": 20_000}}
         await self.repairs.async_check_stuck_pattern(hass, entry)
 
         assert hass.bus.async_fire.call_count == 2

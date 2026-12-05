@@ -261,6 +261,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_entity.py",),
     ),
     Mutation(
+        "S2", "a stuck pattern counts stucks of any age, so it never goes (#276)",
+        "grid_store.py",
+        "                if day is None or day >= oldest:",
+        "                if True:",
+        ("tests/test_grid_store.py",),
+    ),
+    Mutation(
         "O1", "the obstacle review is fetched again after its images came (#271)",
         "obstacle_review.py",
         "        if review.images:\n            self._settled = True\n",

@@ -7475,3 +7475,12 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
     def test_no_profile_no_check(self):
         entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=None))
         assert cb.check_travel_rooms(entry, SimpleNamespace(records=[])) is False
+
+
+def test_the_cloud_coverage_dates_its_stucks_by_the_mission():
+    """4.8-14: a stuck from the cloud's coverage keeps its mission's date."""
+    from custom_components.roomba_plus.callbacks import _gs_coverage_mission_day
+
+    assert _gs_coverage_mission_day("2026-12-05T10:00:00+00:00") == 20_792
+    assert _gs_coverage_mission_day(None) is None
+    assert _gs_coverage_mission_day("not a date") is None

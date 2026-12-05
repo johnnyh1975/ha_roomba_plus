@@ -12,6 +12,7 @@ or a return-to-base mission).
 """
 from __future__ import annotations
 
+import datetime
 import logging
 import re
 import time
@@ -1296,14 +1297,16 @@ async def async_check_stuck_pattern(
         # No grid store says nothing about the pattern: leave the latch.
         return
 
-    patterns = gs.stuck_pattern()
+    # OF THE LAST HALF YEAR (4.8-14, #276): an old pattern ages out.
+    patterns = gs.stuck_pattern_details()
     if not patterns:
         _disarm(config_entry.entry_id, "stuck_pattern")
         return
 
-    # Find the cell with the most stuck events that has a pattern
-    worst_cell = max(patterns.keys(), key=gs.stuck_count)
-    weekday, hour = patterns[worst_cell]
+    # The cell with the most stucks in that time
+    worst_cell = max(patterns, key=lambda cell: patterns[cell]["count"])
+    worst = patterns[worst_cell]
+    weekday, hour = worst["slot"]
 
     # Resolve room name from UmfAligner when aligned
     room_name = "an unknown location"
@@ -1336,6 +1339,13 @@ async def async_check_stuck_pattern(
             "name": config_entry.title,
             "room": room_name,
             "time": time_desc,
+            # HOW MANY AND HOW RECENT (4.8-14), so a reader can tell an
+            # old pattern from a fresh one: the stucks there in the last
+            # half year, and the date of the latest.
+            "count": worst["count"],
+            "last_stuck": datetime.date.fromordinal(
+                datetime.date(1970, 1, 1).toordinal() + worst["last_day"]
+            ).isoformat(),
         },
     )
     _LOGGER.debug(
