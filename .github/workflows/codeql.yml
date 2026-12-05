@@ -24,6 +24,9 @@ on:
     - cron: "0 3 * * 1"  # Mondays, offset from validate.yml's nightly run
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   analyze:
     name: CodeQL Analysis
@@ -34,12 +37,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          languages: python
+          # The workflows too: CodeQL reads GitHub Actions files for
+          # injection and token misuse.
+          languages: python, actions
           # SCAN WHAT SHIPS. There is more test code than integration
           # code here -- 89k lines against 71k -- so without this the
           # majority of every scan is fixtures.
@@ -56,4 +63,4 @@ jobs:
               - tests
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

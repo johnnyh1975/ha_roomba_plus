@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in Roomba+ does not work as it should.
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you paste logs or diagnostics, **remove
+        passwords, tokens, IP addresses and account names**. Roomba+ leaves
+        them out of its own diagnostics download, but other log lines may
+        carry them.
+  - type: input
+    id: version
+    attributes:
+      label: Roomba+ version
+      placeholder: "4.8.0b2"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+  - type: input
+    id: robot
+    attributes:
+      label: Robot model and firmware
+      placeholder: "Roomba j7+, firmware 23.53.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: generation
+    attributes:
+      label: Connection
+      options:
+        - Classic (local)
+        - Classic (local) with an iRobot account
+        - Prime (iRobot cloud)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or diagnostics
+      description: Debug logs from the time it happened, or the diagnostics download (device page → Download diagnostics). Remove passwords, tokens and addresses first.
+      render: text

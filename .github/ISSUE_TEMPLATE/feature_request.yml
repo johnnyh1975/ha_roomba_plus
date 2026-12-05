@@ -1,0 +1,20 @@
+name: Feature request
+description: Something Roomba+ could do.
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like Roomba+ to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What for?
+      description: The situation it would help in. That often decides how it is built.
+  - type: input
+    id: robot
+    attributes:
+      label: Robot model
+      placeholder: "Roomba Combo j9+"

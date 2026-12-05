@@ -18,7 +18,7 @@ answered below.
 
 ## Where your data goes
 
-**Applies to:** all robots; a Classic robot without the iRobot account talks to nothing but Home Assistant
+**Applies to:** all robots; a Classic robot without the iRobot account talks to the robot and reads iRobot's public parts and help pages, nothing else
 
 **Only to iRobot's own infrastructure, and to your own Home Assistant.**
 There is no analytics, telemetry, crash reporting, or intermediary server of
@@ -34,6 +34,13 @@ For V4/Prime robots:
 
 For Classic robots the local connection talks **only to the robot on your own
 network**. Cloud features are optional and off unless you enter credentials.
+
+For every robot, once per start of the integration, Roomba+ reads iRobot's
+public parts and help pages for the robot's model
+(`content-prod.iot.irobotapi.com`), for the guide and shop links on the
+maintenance entries and the help link of an error. That request carries the
+model number (SKU) and Home Assistant's language and country, no account,
+no robot id and nothing else; it is made without an iRobot account too.
 
 Nothing is sent to the maintainer, to this project, or anywhere else. A
 diagnostics download goes wherever *you* send it — see below.

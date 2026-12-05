@@ -20,3 +20,15 @@ htmlcov/
 # and had to be stripped by hand at every packaging step.
 *.orig
 *.rej
+
+# Secrets never belong in the repository: a local test run with a real
+# account reads them from the environment, not from a file here.
+.env
+.env.*
+secrets.yaml
+*.pem
+*.key
+
+# Operating system leftovers.
+.DS_Store
+Thumbs.db

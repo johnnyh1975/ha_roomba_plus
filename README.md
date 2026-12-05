@@ -221,8 +221,10 @@ All of them, and why: [Known limitations](docs/explanations/limitations.md).
 
 ## Data privacy
 
-Classic robots are reached on your own network; nothing leaves your Home Assistant unless
-you add an iRobot account, and then only to iRobot, the same servers the app uses. Roomba+
+Classic robots are reached on your own network. Without an iRobot account the only other
+request is for iRobot's public parts and help pages of the robot's model (the model number
+and your language, nothing else); with an account, Roomba+ talks only to iRobot, the same
+servers the app uses. Roomba+
 has no server of its own, no analytics and no telemetry. A diagnostics download is made only
 when you click it, and carries no password, address or account details. Everything stored,
 how often the cloud is asked, and what a download contains: [Data privacy](docs/DATA_PRIVACY.md).

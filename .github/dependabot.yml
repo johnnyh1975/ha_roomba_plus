@@ -26,6 +26,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A new release waits a week before it is proposed: time for a broken
+    # or malicious one to be found and pulled first.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     # ONLY WHAT THIS PROJECT ACTUALLY CHOOSES.
     #
@@ -63,7 +67,11 @@ updates:
   # The workflow files themselves (actions/checkout, actions/setup-python,
   # hacs/action, home-assistant/actions, softprops/action-gh-release, etc.)
   # — same reasoning as above, weekly.
+  # The actions are pinned to commit SHAs with the version as a comment;
+  # Dependabot moves both.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
