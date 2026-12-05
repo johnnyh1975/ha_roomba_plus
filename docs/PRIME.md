@@ -46,9 +46,9 @@ There is nothing to discover on your network for a Prime robot, so the
 
 - Start, pause, stop, return to the dock, and **locate**: an audible chime,
   without moving the robot.
-- **Rooms by name** — `roomba_plus.clean_room`, with two-pass and suction
-  level per room, and rooms from every saved map, so an automation works
-  whichever floor the robot is parked on. Names match accent-tolerantly
+- **Rooms by name** — `roomba_plus.clean_room`, with two-pass per room, and
+  rooms from every saved map, so an automation works whichever floor the
+  robot is parked on. Names match accent-tolerantly
   ("kuche" finds "Küche").
 - **Zones** — `roomba_plus.clean_zone`, by name or id. The iRobot app no
   longer makes zone favourites; this is the way to send a robot to a zone from
@@ -60,8 +60,8 @@ There is nothing to discover on your network for a Prime robot, so the
   a room on another floor.
 - **Cleaning mode** (vacuum, mop, both) as a select that the next start uses
   for every room; **pad wetness** where the robot reports a wetness range;
-  **SmartScrub** per room through `clean_room`; **suction level** with the
-  app's names.
+  **SmartScrub** per room through `clean_room`; **suction level** as a select
+  and as the vacuum's fan speed (see below for what it does and does not do).
 - **Settings as switches** — child lock, eco charging, two-pass cleaning,
   extra suction, and one switch per schedule.
 - **Empty bin**, as a button, where the dock can empty the robot.
@@ -177,6 +177,15 @@ but their effect on the robot has not been observed:
 
 - eco charging, two-pass cleaning and extra suction (child lock is confirmed:
   the robot announces it);
+- the **suction level select** and the vacuum's **fan speed**. Both write the
+  robot's stored suction setting (`rw-settings`), which the iRobot app never
+  writes: the app sends the suction with each clean. Whether a clean started without a suction level
+  uses the stored one has not been seen. A lowered level is often reported
+  back one step higher by the robot itself (#279). Its names (`light`,
+  `normal`, `deep` for 2, 3, 4) come from stored room defaults, not from the
+  app, whose *Standard* is level 2; the suction level sensor names the same
+  values `medium`, `high` and `turbo`. No action sends the suction with a
+  clean yet;
 - the carpet boost setting;
 - whether the robot keeps to quiet hours;
 - marking a part done, which resets it at iRobot as the app does;
