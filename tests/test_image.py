@@ -5313,12 +5313,11 @@ class TestTheRoomsMapTurnsWithTheOtherPictures:
 
         from PIL import Image
 
-        image = Image.open(io.BytesIO(png)).convert("RGB")
-        background = (30, 30, 30)
+        image = Image.open(io.BytesIO(png)).convert("RGBA")
         xs, ys = [], []
         for x in range(0, image.width, 4):
             for y in range(0, image.height, 4):
-                if image.getpixel((x, y)) != background:
+                if image.getpixel((x, y))[3] != 0:  # transparent: nothing drawn
                     xs.append(x)
                     ys.append(y)
         return min(xs), max(xs), min(ys), max(ys)
@@ -5945,10 +5944,42 @@ class TestTheFloorPlanOfEachMap:
         png = entity._render(_plan())
         picture = Image.open(io.BytesIO(png)).convert("RGB")
         assert picture.size == (600, 600)
-        assert picture.getpixel((300, 300)) == image_common.ROOM_FILL_PALETTE[0]
+        # Around the middle, not on it: the room's name sits there.
+        middle = picture.crop((240, 240, 360, 360)).getcolors(maxcolors=100_000)
+        assert max(middle)[1] == image_common.ROOM_FILL_PALETTE[0]
         assert entity.extra_state_attributes == {
             "map_name": "Upstairs", "map_version": None, "room_count": 1,
         }
+
+    def test_no_background_of_its_own(self):
+        """4.7.0 (Gabriel): the rooms maps were drawn on a fixed dark
+        canvas, a dark square on a light theme. What is not drawn is now
+        transparent; walls are mid-grey and the label has a dark edge, so
+        both read on either theme."""
+        import io
+
+        from PIL import Image
+
+        entity, _cloud = _floor_plan(options={"map_room_labels": True})
+        picture = Image.open(io.BytesIO(entity._render(_plan())))
+        assert picture.mode == "RGBA"
+        assert picture.getpixel((0, 0))[3] == 0
+        colours = {c[:3] for _n, c in picture.getcolors(maxcolors=1_000_000)}
+        assert image_common.ROOMS_MAP_LABEL_STROKE in colours
+        assert image_common.ROOMS_MAP_WALL == (150, 150, 150)
+
+    def test_the_placeholder_has_no_background_either(self):
+        import io
+
+        from PIL import Image
+
+        from custom_components.roomba_plus.image import RoombaRoomsImage
+
+        picture = Image.open(io.BytesIO(RoombaRoomsImage._blank_png(("No map yet",))))
+        assert picture.mode == "RGBA"
+        assert picture.getpixel((0, 0))[3] == 0
+        colours = {c[:3] for _n, c in picture.getcolors(maxcolors=1_000_000) if c[3]}
+        assert image_common.ROOMS_MAP_LABEL_STROKE in colours
 
     def test_it_looks_like_the_rooms_map_of_the_same_map(self):
         """One drawing for both: the floor plan of the map the rooms map

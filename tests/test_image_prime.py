@@ -31,6 +31,7 @@ from tests.image_helpers import (
     _real_entry,
 )
 
+from custom_components.roomba_plus import image_common
 from custom_components.roomba_plus import image_prime as img
 
 
@@ -727,9 +728,20 @@ def _position(*points):
 
 
 def _decode(png):
+    """The picture as a dark dashboard shows it.
+
+    The rooms map has no background of its own since 4.7.0: what is not
+    drawn is transparent. Laid on the dark canvas it used to have, every
+    colour the tests below expect is what it was.
+    """
     im = Image.open(io.BytesIO(png))
     im.load()
-    return im
+    if im.mode != "RGBA":
+        return im
+    dark = Image.new("RGBA", im.size, (30, 30, 30, 255))
+    shown = Image.alpha_composite(dark, im)
+    shown.format = im.format
+    return shown
 
 
 class TestPrimeLiveMap:
@@ -838,6 +850,14 @@ class TestPrimeRoomsRender:
         assert im.format == "PNG" and im.size[0] == im.size[1]
         colours = {c for _n, c in im.convert("RGB").getcolors(maxcolors=1_000_000)}
         assert ROOM_FILL_PALETTE[0][:3] in colours or tuple(ROOM_FILL_PALETTE[0])[:3] in colours
+
+    def test_what_is_not_drawn_is_transparent(self):
+        """4.7.0 (Gabriel): no dark square on a light dashboard theme."""
+        r = _rooms_image()
+        raw = Image.open(io.BytesIO(r._render_png()))
+        assert raw.mode == "RGBA"
+        assert raw.getpixel((0, 0))[3] == 0
+        assert raw.getpixel((raw.width - 1, raw.height - 1))[3] == 0
 
     def test_live_coverage_and_the_robots_own_trail_are_drawn(self):
         live = {"coverage": {"type": "FeatureCollection", "features": []},
@@ -1321,7 +1341,7 @@ class TestPrimeBorderInteriorRendering:
         assert entity._polygons == baseline._polygons
         assert entity._floor_plan.floor_plan == baseline._floor_plan.floor_plan
         if floor_plan:
-            assert self._pixel(entity, png, 8, 2) == (175, 175, 175)
+            assert self._pixel(entity, png, 8, 2) == image_common.ROOMS_MAP_WALL
             assert self._pixel(entity, png, 8, 5) == self._pixel(baseline, old_png, 8, 5)
         else:
             assert not entity._floor_plan.floor_plan

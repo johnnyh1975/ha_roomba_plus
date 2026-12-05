@@ -127,6 +127,8 @@ from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .robot_log import robot_logger
 from .image_common import (
     MAP_ATTRIBUTES_NOT_RECORDED,
+    ROOMS_MAP_CANVAS,
+    ROOMS_MAP_LABEL_STROKE,
     _MAP_STORAGE_VERSION,
     _turn_px,
     _wall_and_door_mm,
@@ -4393,10 +4395,14 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
     @staticmethod
     def _blank_png(lines: tuple[str, ...] = ()) -> bytes:
-        """Return a dark 600×600 PNG placeholder, with `lines` of text."""
+        """Return a 600×600 PNG placeholder, with `lines` of text.
+
+        Transparent like the rooms maps it stands in for (4.7.0), the text
+        light with a dark edge so it reads on either theme.
+        """
         try:
             from PIL import Image, ImageDraw
-            img = Image.new("RGB", (600, 600), (30, 30, 30))
+            img = Image.new("RGBA", (600, 600), ROOMS_MAP_CANVAS)
             if lines:
                 font = _load_font(20)
                 draw = ImageDraw.Draw(img)
@@ -4404,7 +4410,10 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                 for line in lines:
                     line_font = label_font(line, font)
                     width = draw.textlength(line, font=line_font)
-                    draw.text(((600 - width) / 2, y), line, fill=(200, 200, 200), font=line_font)
+                    draw.text(
+                        ((600 - width) / 2, y), line, fill=(220, 220, 220), font=line_font,
+                        stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
+                    )
                     y += 32
             buf = io.BytesIO()
             img.save(buf, format="PNG")

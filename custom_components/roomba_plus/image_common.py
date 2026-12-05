@@ -80,8 +80,21 @@ def async_remove_deleted_floor_plans(
     return removed
 
 
-#: Walls and doors on the rooms maps (4.5.0), over the dark canvas.
-ROOMS_MAP_WALL = (215, 215, 215)
+#: THE ROOMS MAPS HAVE NO BACKGROUND OF THEIR OWN (4.7.0). They were
+#: drawn on a fixed dark canvas, which sat as a dark square on a light
+#: dashboard theme (Gabriel). Transparent, the dashboard's own background
+#: shows through, so everything drawn on it has to read on light and on
+#: dark: mid-grey walls, and labels with a dark outline.
+ROOMS_MAP_CANVAS = (0, 0, 0, 0)
+
+#: Walls and doors on the rooms maps (4.5.0). Mid-grey rather than the
+#: near-white of the dark canvas, so an outer wall still shows on a light
+#: theme.
+ROOMS_MAP_WALL = (150, 150, 150)
+
+#: The dark edge round every label, so a light label reads on a room fill,
+#: on a dark theme and on a light one.
+ROOMS_MAP_LABEL_STROKE = (30, 30, 30)
 
 
 ROOMS_MAP_DOOR = (70, 200, 120)
@@ -152,7 +165,7 @@ def draw_room_layout_png(
     (`to_px`, `size`, `scale`) and which polygons can be drawn.
     """
     from PIL import Image, ImageDraw
-    img  = Image.new("RGB", (size, size), (30, 30, 30))
+    img  = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
     draw = ImageDraw.Draw(img)
 
     # ROOM-PALETTE (v2.9.0) — rotating per-room fill instead of a single
@@ -191,6 +204,7 @@ def draw_room_layout_png(
             draw.text(
                 (cx, cy), name, fill=(230, 230, 230),
                 anchor="mm", font=label_font(name, LABEL_FONT),
+                stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
             )
 
     # WALLS AND DOORS (4.5.0). The rooms are iRobot's; the walls

@@ -52,7 +52,7 @@ show_state: false
 
 **Applies to:** Smart Map robots with the iRobot account · Prime (there `image.{name}_prime_cleaning_map` is the rooms map with the live path on it)
 
-`image.{name}_rooms_map` shows the rooms of the robot's floor plan, each in its own colour, with names. On a Classic robot it appears once the robot's positions have been lined up with the floor plan, usually after two missions that went through doors; on a robot that reports no position of its own the lining up starts from the cloud's room events. It is drawn once per map version.
+`image.{name}_rooms_map` shows the rooms of the robot's floor plan, each in its own colour, with names. On a Classic robot it appears once the robot's positions have been lined up with the floor plan, usually after two missions that went through doors; on a robot that reports no position of its own the lining up starts from the cloud's room events. It is drawn once per map version. Outside the rooms the picture is transparent, so it sits on your dashboard's own background, light or dark.
 
 - **Walls and doors.** Where two rooms touch is an opening (a door, or an open passage when clearly wider than the *Door width* option); every other edge is a wall as thick as *Wall thickness*. Prime maps that come with iRobot's own floor plan keep its walls and get the doors marked.
 - **Zones are outlines**, not filled shapes: a zone sits inside a room, and filling it would hide the room. Configure → Connection settings → *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.

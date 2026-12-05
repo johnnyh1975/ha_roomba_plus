@@ -44,6 +44,9 @@ from .image_common import (
     _MAP_STORAGE_VERSION,
     MAP_ATTRIBUTES_NOT_RECORDED,
     ROOM_FILL_PALETTE,
+    ROOMS_MAP_CANVAS,
+    ROOMS_MAP_LABEL_STROKE,
+    ROOMS_MAP_WALL,
     _draw_polygon_walls,
     _wall_and_door_mm,
     async_remove_deleted_floor_plans,
@@ -1475,7 +1478,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._renderer._fit_cy = fit_cy  # noqa: SLF001
 
         size = self._renderer._cfg.size_px  # noqa: SLF001
-        img = Image.new("RGB", (size, size), (30, 30, 30))
+        img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
         draw = ImageDraw.Draw(img)
 
         to_px = self._renderer._mm_to_px_fit  # noqa: SLF001
@@ -1555,7 +1558,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if not show_room_fills and not getattr(self._floor_plan, "floor_plan", ()):
             for ring in self._polygons.values():
                 draw.polygon(
-                    [to_px(x, y) for x, y in ring], outline=(175, 175, 175), width=2
+                    [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=2
                 )
 
         # `rooms` marks where the robot can clean.  `floorPlan` is the
@@ -1580,7 +1583,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         for ring in getattr(self._floor_plan, "floor_plan", ()):
             points = [to_px(x, y) for x, y in ring]
-            draw.line(points, fill=(175, 175, 175), width=2)
+            draw.line(points, fill=ROOMS_MAP_WALL, width=2)
 
         # WALLS AND DOORS FROM THE ROOMS (4.5.0). A bundle with a floor
         # plan has iRobot's own walls, drawn above; its doors are marked
@@ -1977,6 +1980,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     draw.text(
                         to_px(cx, cy), name, fill=_colour,
                         anchor="mm", font=label_font(name, LABEL_FONT),
+                        stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
                     )
 
         buf = io.BytesIO()
