@@ -254,6 +254,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_obstacle_review.py",),
     ),
     Mutation(
+        "I1", "the device info is renamed by unpacking it, which a dataclass refuses (HA 2026.12)",
+        "entity.py",
+        "        self._attr_device_info = _device_info(self._device_info_fields)",
+        "        self._attr_device_info = DeviceInfo(**{**self._attr_device_info, 'name': name})",
+        ("tests/test_entity.py",),
+    ),
+    Mutation(
         "O1", "the obstacle review is fetched again after its images came (#271)",
         "obstacle_review.py",
         "        if review.images:\n            self._settled = True\n",

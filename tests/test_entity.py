@@ -211,12 +211,10 @@ class TestPrimeNeverRenamesItsOwnDevice:
 
         from custom_components.roomba_plus.entity import IRobotEntity
 
-        entity = IRobotEntity.__new__(IRobotEntity)
-        entity.vacuum = MagicMock()
-        entity.vacuum_state = {"name": "Kitchen bot"}
-        entity._blid = "31B8091056099"
+        entity = IRobotEntity(
+            _make_roomba({"name": "Kitchen bot", "sku": "i755840"}), "31B8091056099"
+        )
         entity.hass = MagicMock()
-        entity._attr_device_info = {"identifiers": {("roomba_plus", "x")}}
 
         with patch(
             "custom_components.roomba_plus.entity.dr.async_get"
@@ -595,9 +593,8 @@ class TestEntityEdges:
         """The iRobot app name must never overwrite a name set in HA."""
         from custom_components.roomba_plus import entity as entity_mod
 
-        e = _bare_entity({"name": "Robbie"})
+        e = IRobotEntity(_make_roomba({"name": "Robbie", "sku": "i755840"}), BLID)
         e.hass = hass
-        e._attr_device_info = {}
         e.registry_entry = None
         device = SimpleNamespace(id="d1", name="Roomba X", name_by_user="Mein Sauger")
         registry = MagicMock()
@@ -789,3 +786,83 @@ class TestMaintenanceEntitiesFollowTheEntries:
 
         assert maintenance_items_signal("B") in await self._signals(monkeypatch, True)
         assert maintenance_items_signal("B") not in await self._signals(monkeypatch, False)
+
+
+class TestDeviceInfoAsADataclass:
+    """Home Assistant 2026.12 made DeviceInfo a dataclass. Setting a key on
+    it (`device_info["connections"] = …`) or unpacking it (`**device_info`)
+    warns and stops working in 2027.12; the user's own log showed both,
+    from entity.py. The device info is now built once from a dict of
+    fields, and a change rebuilds it from those fields.
+
+    The stand-in is a keyword-only dataclass without item access, as the
+    2026.12 one is once its mapping methods are gone; the test runs the
+    same on the TypedDict versions CI tests against."""
+
+    @staticmethod
+    def _dataclass_device_info(monkeypatch):
+        from dataclasses import dataclass
+
+        from custom_components.roomba_plus import entity as entity_mod
+
+        @dataclass(slots=True, kw_only=True)
+        class StrictDeviceInfo:
+            identifiers: set | None = None
+            connections: set | None = None
+            serial_number: str | None = None
+            manufacturer: str | None = None
+            model: str | None = None
+            model_id: str | None = None
+            name: str | None = None
+            sw_version: str | None = None
+            hw_version: str | None = None
+
+        monkeypatch.setattr(entity_mod, "DeviceInfo", StrictDeviceInfo)
+        return StrictDeviceInfo
+
+    def test_a_classic_robot_with_its_mac(self, monkeypatch):
+        cls = self._dataclass_device_info(monkeypatch)
+        entity = IRobotEntity(
+            _make_roomba({"sku": "i755840", "name": "Robbie",
+                          "hwPartsRev": {"wlan0HwAddr": "aa:bb:cc:dd:ee:ff"}}),
+            "0123456789ABCDEF",
+        )
+        info = entity._attr_device_info
+        assert isinstance(info, cls)
+        assert info.connections == {("mac", "aa:bb:cc:dd:ee:ff")}
+        assert info.name == "Robbie"
+
+    def test_the_rename_keeps_everything_else(self, monkeypatch):
+        import asyncio
+
+        self._dataclass_device_info(monkeypatch)
+        roomba = _make_roomba({"sku": "i755840", "name": "Robbie",
+                               "hwPartsRev": {"wlan0HwAddr": "aa:bb:cc:dd:ee:ff"}})
+        entity = IRobotEntity(roomba, "0123456789ABCDEF")
+        entity.hass = MagicMock()
+        roomba.master_state["state"]["reported"]["name"] = "Kitchen bot"
+        entity.vacuum_state = roomba.master_state["state"]["reported"]
+
+        with patch("custom_components.roomba_plus.entity.dr.async_get") as registry:
+            registry.return_value.async_get_device.return_value = None
+            asyncio.run(entity._async_update_device_name())
+
+        info = entity._attr_device_info
+        assert info.name == "Kitchen bot"
+        assert info.connections == {("mac", "aa:bb:cc:dd:ee:ff")}
+        assert info.model == "i755840"
+
+    def test_a_prime_robot(self, monkeypatch):
+        cls = self._dataclass_device_info(monkeypatch)
+        config_entry = MagicMock()
+        config_entry.title = "Robbie"
+        config_entry.runtime_data.prime_serial_info = SimpleNamespace(
+            serial_number=None, sku="V185020", family=None
+        )
+        config_entry.runtime_data.prime_status_coordinator = None
+
+        entity = IRobotEntity(None, "0123456789ABCDEF", config_entry)
+
+        assert isinstance(entity._attr_device_info, cls)
+        assert entity._attr_device_info.name == "Robbie"
+        assert entity._attr_device_info.model == "V185020"

@@ -29,11 +29,8 @@ def _make_tracker(map_capability_value: str = "smart"):
     entry = MagicMock()
     entry.runtime_data.map_capability.value = map_capability_value
 
-    tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
-    tracker.vacuum = roomba
-    tracker._blid = "TESTBLID"
+    tracker = RoombaDeviceTracker(roomba, "TESTBLID", entry)
     tracker.vacuum_state = {}
-    tracker._config_entry = entry
     tracker.hass = hass_mock()
     tracker.hass.config.language = "de"
     return tracker, roomba, entry

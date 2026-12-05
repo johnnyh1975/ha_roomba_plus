@@ -4,9 +4,8 @@ from __future__ import annotations
 import datetime
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from homeassistant.const import ATTR_CONNECTIONS
 from homeassistant.helpers import device_registry as dr
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -29,6 +28,18 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
+
+
+def _device_info(fields: Mapping[str, Any]) -> DeviceInfo:
+    """A DeviceInfo from plain fields, in one call.
+
+    A TypedDict up to Home Assistant 2026.11, a dataclass from 2026.12;
+    built from keywords it is the same in both. Called through `Any`
+    because mypy checks unpacked keys against the TypedDict, and a dict of
+    fields names none of them.
+    """
+    factory: Any = DeviceInfo
+    return cast("DeviceInfo", factory(**fields))
 
 
 def mission_in_progress(status: Mapping[str, Any]) -> bool:
@@ -158,21 +169,28 @@ class IRobotEntity(Entity):
         self._config_entry: RoombaConfigEntry = config_entry  # type: ignore[assignment]
         self.vacuum_state = roomba_reported_state(roomba)
 
+        # THE FIELDS, KEPT, AND THE DEVICE INFO BUILT FROM THEM IN ONE GO.
+        # Home Assistant 2026.12 made DeviceInfo a dataclass: setting a key
+        # on it, or unpacking it, warns and stops working in 2027.12. Built
+        # once from a plain dict, it works the same on the TypedDict of the
+        # versions before; a change (the name, below) rebuilds it from the
+        # kept fields.
+        fields: dict[str, Any]
         if roomba is None and config_entry is not None:
-            self._attr_device_info = self._build_prime_device_info(blid, config_entry)
+            fields = self._prime_device_fields(blid, config_entry)
         else:
-            self._attr_device_info = DeviceInfo(
-                identifiers={(DOMAIN, self.robot_unique_id)},
-                serial_number=(
+            fields = {
+                "identifiers": {(DOMAIN, self.robot_unique_id)},
+                "serial_number": (
                     (self.vacuum_state.get("hwPartsRev") or {}).get("navSerialNo")
                 ),
-                manufacturer="iRobot",
-                model=self.vacuum_state.get("sku"),
-                model_id=self.vacuum_state.get("sku"),   # IA74-MI: full SKU in device registry
-                name=self._resolve_name(self.vacuum_state, blid),
-                sw_version=self.vacuum_state.get("softwareVer"),
-                hw_version=str(self.vacuum_state.get("hardwareRev", "")),
-            )
+                "manufacturer": "iRobot",
+                "model": self.vacuum_state.get("sku"),
+                "model_id": self.vacuum_state.get("sku"),   # IA74-MI: full SKU in device registry
+                "name": self._resolve_name(self.vacuum_state, blid),
+                "sw_version": self.vacuum_state.get("softwareVer"),
+                "hw_version": str(self.vacuum_state.get("hardwareRev", "")),
+            }
 
         # Add MAC address connection if available.
         # NOTE: do NOT let the MAC become the device name — HA picks up the
@@ -183,11 +201,11 @@ class IRobotEntity(Entity):
             or self.vacuum_state.get("mac")
         )
         if mac_address:
-            self._attr_device_info[ATTR_CONNECTIONS] = {
-                (dr.CONNECTION_NETWORK_MAC, mac_address)
-            }
+            fields["connections"] = {(dr.CONNECTION_NETWORK_MAC, mac_address)}
+        self._device_info_fields: dict[str, Any] = fields
+        self._attr_device_info = _device_info(fields)
 
-    def _build_prime_device_info(self, blid: str, config_entry: "RoombaConfigEntry") -> DeviceInfo:
+    def _prime_device_fields(self, blid: str, config_entry: "RoombaConfigEntry") -> dict[str, Any]:
         """See __init__'s own docstring for the full reasoning. Every
         field here is best-effort/optional -- a still-generic name or
         missing model/serial is a real, visible gap, but never a
@@ -198,15 +216,15 @@ class IRobotEntity(Entity):
         coordinator_data = getattr(status_coordinator, "data", None) or {}
         software_shadow = coordinator_data.get("rw-software") or {}
 
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.robot_unique_id)},
-            serial_number=getattr(serial_info, "serial_number", None),
-            manufacturer="iRobot",
-            model=getattr(serial_info, "sku", None) or getattr(serial_info, "family", None),
-            model_id=getattr(serial_info, "sku", None),
-            name=config_entry.title or f"Roomba {blid[-4:]}",
-            sw_version=software_shadow.get("softwareVer"),
-        )
+        return {
+            "identifiers": {(DOMAIN, self.robot_unique_id)},
+            "serial_number": getattr(serial_info, "serial_number", None),
+            "manufacturer": "iRobot",
+            "model": getattr(serial_info, "sku", None) or getattr(serial_info, "family", None),
+            "model_id": getattr(serial_info, "sku", None),
+            "name": config_entry.title or f"Roomba {blid[-4:]}",
+            "sw_version": software_shadow.get("softwareVer"),
+        }
 
     # ── Identity ──────────────────────────────────────────────────────────────
 
@@ -451,7 +469,7 @@ class IRobotEntity(Entity):
         #
         # `roomba_reported_state(None)` returns `{}` on a CLOUD_ONLY entry
         # by design, so `_resolve_name` fell through to
-        # `Roomba {blid[-4:]}` -- while `_build_prime_device_info` names
+        # `Roomba {blid[-4:]}` -- while `_prime_device_fields` names
         # the device from `config_entry.title`, which is the robot's own
         # name. Two sources, and this one runs from EVERY entity's
         # `async_added_to_hass`.
@@ -472,9 +490,8 @@ class IRobotEntity(Entity):
         name = self._resolve_name(self.vacuum_state, self._blid)
 
         # 1. Keep _attr_device_info in sync (used when HA re-registers)
-        self._attr_device_info = DeviceInfo(
-            **{**(self._attr_device_info or {}), "name": name}
-        )
+        self._device_info_fields = {**self._device_info_fields, "name": name}
+        self._attr_device_info = _device_info(self._device_info_fields)
 
         # 2. Patch the live DeviceRegistry entry so the UI updates immediately
         registry = dr.async_get(self.hass)
