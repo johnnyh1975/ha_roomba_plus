@@ -1089,4 +1089,7 @@ class RoombaMaintenanceStatusSensor(IRobotEntity, SensorEntity):
                 level: sorted(i.id for i in items if i.level == level)
                 for level in (LEVEL_SOON, LEVEL_DUE, LEVEL_OVERDUE)
             },
+            # Whether the cleaning tasks (clean.*) are on: a card cannot
+            # tell "off" from "none for this robot" by their absence.
+            "care_reminders": care_reminders_enabled(self._config_entry.options),
         }

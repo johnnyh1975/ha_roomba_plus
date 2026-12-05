@@ -3049,6 +3049,23 @@ class TestErrorsPointToCareTasks:
         assert store.bin_cleaned_at is not None
         assert tracker.item("check.bin") is None
 
+    async def test_a_snoozed_check_stays_snoozed_until_another_error(self, hass):
+        """Card 3.3 (B): `maintenance_snooze` on a check entry snoozes it
+        while its error lasts; another error brings it back."""
+        state = self._state(1)
+        tracker = _tracker(hass, state=state)
+        await tracker.async_refresh()
+        assert tracker.item("check.wheel").snoozed_until is None
+        await tracker.async_snooze("check.wheel", 3)
+        assert tracker.item("check.wheel").snoozed_until is not None
+        assert mm.overall_level([tracker.item("check.wheel")]) == "ok"
+        await tracker.async_refresh()
+        assert tracker.item("check.wheel").snoozed_until is not None
+        state["cleanMissionStatus"] = {"cycle": "clean", "phase": "stuck", "error": 3}
+        await tracker.async_refresh()
+        assert tracker.item("check.wheel").snoozed_until is None
+        assert mm.overall_level([tracker.item("check.wheel")]) == "due"
+
     async def test_an_error_that_comes_back_soon_is_not_announced_again(self, hass):
         state = self._state(14)
         tracker = _tracker(hass, state=state)

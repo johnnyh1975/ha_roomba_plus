@@ -2675,6 +2675,15 @@ class TestMaintenanceStatusSensor:
         assert sensor.new_state_filter({"batPct": 1}) is False
         assert sensor._shows_maintenance is True
 
+    @pytest.mark.parametrize("on", [False, True])
+    def test_it_says_whether_care_reminders_are_on(self, on):
+        """Card 3.3 (C): no clean.* entry does not tell "off" from "none"."""
+        from types import SimpleNamespace
+
+        sensor = self._sensor(SimpleNamespace(level="ok", items=[]))
+        sensor._config_entry.options = {"care_reminders": on}
+        assert sensor.extra_state_attributes["care_reminders"] is on
+
     def test_nothing_without_entries(self):
         sensor = self._sensor(None)
         assert sensor.native_value is None

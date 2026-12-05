@@ -324,6 +324,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_init.py", "tests/test_capabilities.py"),
     ),
     Mutation(
+        "K1", "a snoozed check entry stays in the list and the warning (card 3.3)",
+        "maintenance_model.py",
+        "        snoozed_until=snoozed,\n    ))\n    return out\n",
+        "    ))\n    return out\n",
+        ("tests/test_maintenance_store.py",),
+    ),
+    Mutation(
         "N5", "a new Prime setup gets the prime_ id of an entity Classic has too (4.8-5)",
         "const.py",
         '    return key.removeprefix("prime_") if key in NEUTRAL_PRIME_KEYS else key\n',

@@ -453,8 +453,14 @@ def apply_error(
     if options.get(CONF_CARE_GUIDE_ON_ERROR, DEFAULT_CARE_GUIDE_ON_ERROR) != "list":
         return out
     item_id = f"{ACTION_CHECK}.{task}"
-    if (store.maintenance_state.get(item_id) or {}).get("error_dismissed") == error:
+    state = store.maintenance_state.get(item_id) or {}
+    if state.get("error_dismissed") == error:
         return out
+    # SNOOZED FOR THIS ERROR ONLY (4.8, card): another error is news.
+    snoozed = (
+        _snoozed(store.maintenance_state, item_id)
+        if state.get("snoozed_error") == error else None
+    )
     out.append(MaintenanceItem(
         id=item_id,
         action=ACTION_CHECK,
@@ -465,6 +471,7 @@ def apply_error(
         done="local" if hasattr(store, f"reset_{task}_cleaning") else "none",
         error=code,
         reason=reason,
+        snoozed_until=snoozed,
     ))
     return out
 
@@ -1434,6 +1441,9 @@ class MaintenanceTracker:
         until = dt_util.now() + timedelta(days=days)
         st = store.maintenance_state.setdefault(item.id, {})
         st["snoozed_until"] = until.isoformat()
+        if item.action == ACTION_CHECK:
+            # A check entry stands for one error; the snooze holds for it.
+            st["snoozed_error"] = item.error if item.error is not None else item.reason
         st.pop("notified", None)
         await store.async_save(self.hass, self.config_entry.entry_id)
         self._items = self.compute()

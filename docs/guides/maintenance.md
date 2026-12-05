@@ -28,11 +28,13 @@ Every part and care task is one **maintenance entry**, worked out once and shown
 | `done` | what marking it done writes: `local`, `cloud`, `both` |
 | `snoozed_until` | set by `maintenance_snooze` |
 
+Beside `items`, `soon`, `due` and `overdue` list the ids at each level, and `care_reminders` says whether the cleaning tasks (`clean.*`) are on (Configure → Maintenance).
+
 `event.{name}_maintenance` fires `due`, `overdue`, `done` and `snoozed` with the entry as data, once per change: a restart does not repeat it, and a reset in the iRobot app counts as done. Its `guide` is the signed link to the entry's care guide and `guide_title` the guide's title in Home Assistant's language ("Filter reinigen"), for a notification; the [maintenance blueprint](../AUTOMATIONS.md#maintenance-450) uses both.
 
 `binary_sensor.{name}_maintenance_due` is on when a part to replace is due or overdue, by the same rule. Its attributes `due` and `overdue_by_hours` say which; the default dashboard tile shows only on or off, so open the entity's dialog to see them. It is also the *Maintenance due* device trigger.
 
-**Marking done:** tick the item off in the to-do list, use Configure → Maintenance → *Report a part replaced or a task done*, press the part's reset button, or call `roomba_plus.maintenance_done` with `item` (and `action: clean` to report a part as only cleaned: its counter stays). `roomba_plus.maintenance_snooze` with `item` and `days` silences an entry for a while. On a Prime robot the reset is sent to iRobot the way the app sends it; if iRobot applies it to no part, the action fails with a message. Every reset writes a Logbook entry and fires `roomba_plus_maintenance_reset` ([Events](../reference/events.md)).
+**Marking done:** tick the item off in the to-do list, use Configure → Maintenance → *Report a part replaced or a task done*, press the part's reset button, or call `roomba_plus.maintenance_done` with `item` (and `action: clean` to report a part as only cleaned: its counter stays). `roomba_plus.maintenance_snooze` with `item` and `days` silences an entry for a while; a `check.*` entry stays silenced while its error lasts, and another error brings it back. On a Prime robot the reset is sent to iRobot the way the app sends it; if iRobot applies it to no part, the action fails with a message. Every reset writes a Logbook entry and fires `roomba_plus_maintenance_reset` ([Events](../reference/events.md)).
 
 **`maintenance_done` or a `reset_*` action?** They do the same. `roomba_plus.reset_filter`, `reset_brush` and the other `reset_*` actions are `maintenance_done` for one fixed entry (`replace.filter`, `replace.main_brush`, `replace.battery`, `replace.pad`, `clean.wheel`, `clean.contact`, `clean.bin`), on Prime too, where the reset goes to iRobot; they stay for automations that use them. `maintenance_done` takes any entry by `item` and can report a part as only cleaned. For anything new, use `maintenance_done`.
 
