@@ -10,25 +10,66 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
-| 4.6.12 | [4.6.13](#v4613--from-v4612) |
-| 4.6.11 | [4.6.12](#v4612--from-v4611), then 4.6.13 |
-| 4.6.10 | [4.6.11](#v4611--from-v4610), then 4.6.12 and 4.6.13 |
-| 4.6.9 | [4.6.10](#v4610--from-v469), then 4.6.11 to 4.6.13 |
-| 4.6.8 | [4.6.9](#v469--from-v468), then 4.6.10 to 4.6.13 |
-| 4.6.7 | [4.6.8](#v468--from-v467), then 4.6.9 to 4.6.13 |
-| 4.6.6 | [4.6.7](#v467--from-v466), then 4.6.8 to 4.6.13 |
-| 4.6.5 | [4.6.6](#v466--from-v465), then 4.6.7 to 4.6.13 |
-| 4.6.4 | [4.6.5](#v465--from-v464), then 4.6.6 to 4.6.13 |
-| 4.6.3 | [4.6.4](#v464--from-v463), then 4.6.5 to 4.6.13 |
-| 4.6.2 | [4.6.3](#v463--from-v462), then 4.6.4 to 4.6.13 |
-| 4.6.1 | [4.6.2](#v462--from-v461), then 4.6.3 to 4.6.13 |
-| 4.6.0 | [4.6.1](#v461--from-v460), then 4.6.2 to 4.6.13 |
-| 4.5.x | [4.6.0](#v460--from-v45x), then 4.6.1 to 4.6.13 |
-| 4.4.x | [4.5.0](#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13 below |
+| 4.6.13 | [4.7.0](#v470--from-v46x) |
+| 4.6.12 | [4.6.13](#v4613--from-v4612), then 4.7.0 |
+| 4.6.11 | [4.6.12](#v4612--from-v4611), then 4.6.13 and 4.7.0 |
+| 4.6.10 | [4.6.11](#v4611--from-v4610), then 4.6.12, 4.6.13 and 4.7.0 |
+| 4.6.9 | [4.6.10](#v4610--from-v469), then 4.6.11 to 4.6.13 and 4.7.0 |
+| 4.6.8 | [4.6.9](#v469--from-v468), then 4.6.10 to 4.6.13 and 4.7.0 |
+| 4.6.7 | [4.6.8](#v468--from-v467), then 4.6.9 to 4.6.13 and 4.7.0 |
+| 4.6.6 | [4.6.7](#v467--from-v466), then 4.6.8 to 4.6.13 and 4.7.0 |
+| 4.6.5 | [4.6.6](#v466--from-v465), then 4.6.7 to 4.6.13 and 4.7.0 |
+| 4.6.4 | [4.6.5](#v465--from-v464), then 4.6.6 to 4.6.13 and 4.7.0 |
+| 4.6.3 | [4.6.4](#v464--from-v463), then 4.6.5 to 4.6.13 and 4.7.0 |
+| 4.6.2 | [4.6.3](#v463--from-v462), then 4.6.4 to 4.6.13 and 4.7.0 |
+| 4.6.1 | [4.6.2](#v462--from-v461), then 4.6.3 to 4.6.13 and 4.7.0 |
+| 4.6.0 | [4.6.1](#v461--from-v460), then 4.6.2 to 4.6.13 and 4.7.0 |
+| 4.5.x | [4.6.0](#v460--from-v45x), then 4.6.1 to 4.6.13 and 4.7.0 |
+| 4.4.x | [4.5.0](#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13 and 4.7.0 below |
 | 4.3.x or older | The notes of your line under [Older versions](#older-versions), then everything above them |
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
+
+---
+## v4.7.0 — from v4.6.x
+
+Nothing to do, unless something of yours reads one of the values below.
+
+What you may notice:
+
+- **The tracker's `map_x_mm`/`map_y_mm` change** on Classic Smart Map robots
+  that are asked for their position (`position_source: request`): they now
+  give the point where `image.<robot>_rooms_map` draws the robot, without
+  the x/y swap of before. An automation or a card of your own that placed
+  the robot from them should now be right without a correction; one that
+  swapped them back has to stop doing so. `x_mm`/`y_mm` are unchanged.
+- **The rooms maps are transparent outside the rooms**, so they show your
+  dashboard's background instead of a dark square. Walls are mid-grey and
+  labels have a dark edge.
+- **Events that fire once per occurrence remember this over a restart**
+  (stuck pattern, error and cancellation recurrence, mission anomaly). Each
+  pattern that is current fires once more after the update, then stays
+  quiet until it changes.
+- **Commands.** Every start and room command is built in one place now:
+  - `vacuum.send_command` with rooms but no known map is refused; it used to
+    clean the whole house;
+  - a map version that cannot be found is left out of the command instead
+    of being sent empty;
+  - on Prime, a single `cleaning_mode` applies to every room, and a room
+    without one gets the select's mode;
+  - on Prime, a start the cloud does not confirm (pad drying, dirty-room
+    clean, smart start) raises an error.
+- **A 600-series Classic robot gets the 600 profile** (it got the 900's).
+  If it reports battery statistics, its battery capacity baseline is
+  learned again once.
+- **New actions**: `roomba_plus.mission_recording_start`, `…_stop`,
+  `…_get` and `roomba_plus.exclude_mission_from_learning`.
+- **New option and sensor** for Classic robots with a camera and an iRobot
+  account: *Fetch the obstacle review* (off by default) and
+  `sensor.<robot>_obstacle_review`. Switching the option reloads the
+  integration.
+- **Prime rooms that were merged in the app are no longer offered.**
 
 ---
 ## v4.6.13 — from v4.6.12

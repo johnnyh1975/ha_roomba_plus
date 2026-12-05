@@ -1,7 +1,7 @@
 # Roomba+ for Home Assistant
 
 [![Marketplace](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Default-blue.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/Version-4.7.0b17-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
+[![Version](https://img.shields.io/badge/Version-4.7.0-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
 [![HA Version](https://img.shields.io/badge/HA-2025.5%2B-blue.svg)](https://www.home-assistant.io/)
 [![Quality Scale](https://img.shields.io/badge/Quality%20Scale-Platinum-blueviolet.svg)](https://www.home-assistant.io/docs/quality_scale/)
 [![Local Push](https://img.shields.io/badge/IoT%20Class-Local%20Push-green.svg)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
@@ -32,7 +32,7 @@ history are made up.</sub>
 - [Installation](#installation)
 - [Setup](#setup)
 - [First steps](#first-steps)
-- [What's new in 4.6](#whats-new-in-46)
+- [What's new in 4.7](#whats-new-in-47)
 - [V4/Prime robots](#v4prime-robots)
 - [Known limitations](#known-limitations)
 - [Data privacy](#data-privacy)
@@ -182,27 +182,22 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
    maintenance with Done and Later buttons, a start when everyone has left.
 5. **Mark parts done** in `todo.<robot>_maintenance` when you replace or clean them.
 
-## What's new in 4.6
+## What's new in 4.7
 
-<a id="whats-new-in-46-beta"></a>
+<a id="whats-new-in-46"></a><a id="whats-new-in-46-beta"></a>
 
-Everything in 4.6 is additive: existing entities, events and their fields stay as they were.
+- **Fixes from the field**: no line or band to places the robot never went, no false route
+  after a tank refill, Prime room cleans with their rooms and remaining time, events that
+  stay quiet over a restart, a tracker that matches the rooms map.
+- **Mission recording**: `roomba_plus.mission_recording_start`, `…_stop` and `…_get` record a
+  mission, without names and relative to the dock, to attach to an issue.
+- **Take one mission out of the learning** with `roomba_plus.exclude_mission_from_learning`.
+- **Obstacle photos to review** (Classic robots with a camera): whether the iRobot app has
+  photos of the last mission to review, as a sensor.
+- **Rooms maps without a background of their own**, for light and dark dashboards.
+- Built on **roombapy-prime 1.0.0**.
 
-- **Prime robots get the entities Classic robots already had** — mission and history
-  sensors, the stuck event, room progress for missions started in the app, and more, each
-  once the robot reports its data.
-- **Mission events**: `roomba_plus_mission_started` and `roomba_plus_mission_result`, with
-  event entities, the rooms skipped or not reached, and `roomba_plus.retry_missed_rooms`.
-- **A start the robot ignored** is reported on `event.<robot>_command` and sent once more.
-- **Response actions** `get_rooms`, `get_missions`, `get_mission` and `plan_clean`.
-- **Current room and estimated end** as sensors (Prime, and Smart Map robots with an
-  account), and **when each Home Assistant area was last vacuumed and mopped**.
-- **Send home after a pause**, battery used per mission, and blueprints that install
-  themselves.
-- **Documentation arranged by task**: [Getting started](docs/getting-started.md), a guide per
-  task, and a reference of every entity, action and option built from the code.
-
-Details: release notes [4.6.0](release-notes/v4.6.0.md), [4.6.1](release-notes/v4.6.1.md), [4.6.2](release-notes/v4.6.2.md), [4.6.3](release-notes/v4.6.3.md), [4.6.4](release-notes/v4.6.4.md), [4.6.5](release-notes/v4.6.5.md), [4.6.6](release-notes/v4.6.6.md), [4.6.7](release-notes/v4.6.7.md), [4.6.8](release-notes/v4.6.8.md), [4.6.9](release-notes/v4.6.9.md), [4.6.10](release-notes/v4.6.10.md), [4.6.11](release-notes/v4.6.11.md), [4.6.12](release-notes/v4.6.12.md), [4.6.13](release-notes/v4.6.13.md) · [upgrade notes](docs/UPGRADING.md#v460--from-v45x).
+Details: [release notes 4.7.0](release-notes/v4.7.0.md) · [upgrade notes](docs/UPGRADING.md#v470--from-v46x).
 
 ## V4/Prime robots
 

@@ -44,9 +44,9 @@
   "quality_scale": "platinum",
   "requirements": [
     "roombapy>=2.0.2",
-    "roombapy-prime[map]==1.0.0rc3"
+    "roombapy-prime[map]==1.0.0"
   ],
-  "version": "4.7.0b17",
+  "version": "4.7.0",
   "zeroconf": [
     {
       "name": "irobot-*",
