@@ -1600,3 +1600,21 @@ def test_the_glossary_words_are_used():
         for lang, pattern in banned.items()
     }
     assert {lang: words for lang, words in found.items() if words} == {}
+
+
+def test_the_suction_select_names_the_level_as_the_sensor_does():
+    """4.8, Prime app 3.4.1: the select's levels 2, 3, 4 read as the
+    sensor reads them (Medium, High, Maximum), in every language."""
+    import json
+    from pathlib import Path
+
+    from custom_components.roomba_plus.select_prime import SUCTION_LEVELS
+
+    for path in [Path("custom_components/roomba_plus/strings.json"),
+                 *sorted(Path("custom_components/roomba_plus/translations").glob("*.json"))]:
+        entity = json.loads(path.read_text(encoding="utf-8"))["entity"]
+        sensor = entity["sensor"]["prime_suction_level"]["state"]
+        select = entity["select"]["prime_suction_level"]["state"]
+        by_level = {1: "low", 2: "medium", 3: "high", 4: "turbo"}
+        for level, key in SUCTION_LEVELS.items():
+            assert select[key] == sensor[by_level[level]], (path.name, key)

@@ -1392,7 +1392,7 @@
           "low": "Niski",
           "medium": "Średni",
           "high": "Wysoki",
-          "turbo": "Turbo"
+          "turbo": "Maksymalny"
         }
       },
       "prime_charge_cycles_ok": {
@@ -1834,9 +1834,9 @@
       "prime_suction_level": {
         "name": "Poziom ssania",
         "state": {
-          "light": "Lekkie",
-          "normal": "Normalne",
-          "deep": "Dokładne"
+          "light": "Średni",
+          "normal": "Wysoki",
+          "deep": "Maksymalny"
         }
       },
       "prime_map": {

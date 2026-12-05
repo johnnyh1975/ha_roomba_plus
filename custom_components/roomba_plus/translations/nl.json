@@ -1392,7 +1392,7 @@
           "low": "Laag",
           "medium": "Gemiddeld",
           "high": "Hoog",
-          "turbo": "Turbo"
+          "turbo": "Maximaal"
         }
       },
       "prime_charge_cycles_ok": {
@@ -1834,9 +1834,9 @@
       "prime_suction_level": {
         "name": "Zuigkracht",
         "state": {
-          "light": "Licht",
-          "normal": "Normaal",
-          "deep": "Diep"
+          "light": "Gemiddeld",
+          "normal": "Hoog",
+          "deep": "Maximaal"
         }
       },
       "prime_map": {

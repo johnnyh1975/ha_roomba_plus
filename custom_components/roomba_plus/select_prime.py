@@ -71,8 +71,14 @@ _LOGGER = logging.getLogger(__name__)
 #:     2 -> "light"    3 -> "normal"    4 -> "deep"
 #:
 #: The option strings are the profile names rather than the numbers,
-#: because that is what the iRobot app shows and what a user recognises.
+#: because that is what the iRobot app showed and what a user recognises.
 #: Automations should target them by name for the same reason.
+#:
+#: SHOWN BY THE LEVEL'S NAME (4.8). The app calls the levels Low, Medium,
+#: High, Maximum (3.4.1; the enum is LOW=1 .. TURBO=4), and its Standard
+#: is 2 (APK_SAUGSTUFE_RECHERCHE). So "light" (2) shows as Medium,
+#: "normal" (3) as High, "deep" (4) as Maximum, as the sensor names the
+#: same numbers. The option keys stay until 5.0: automations name them.
 SUCTION_LEVELS: dict[int, str] = {2: "light", 3: "normal", 4: "deep"}
 
 

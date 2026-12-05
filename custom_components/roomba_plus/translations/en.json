@@ -1392,7 +1392,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "turbo": "Turbo"
+          "turbo": "Maximum"
         }
       },
       "prime_charge_cycles_ok": {
@@ -1834,9 +1834,9 @@
       "prime_suction_level": {
         "name": "Suction level",
         "state": {
-          "light": "Light",
-          "normal": "Normal",
-          "deep": "Deep"
+          "light": "Medium",
+          "normal": "High",
+          "deep": "Maximum"
         }
       },
       "prime_map": {

@@ -181,10 +181,11 @@ but their effect on the robot has not been observed:
   robot's stored suction setting (`rw-settings`), which the iRobot app never
   writes: the app sends the suction with each clean. Whether a clean started without a suction level
   uses the stored one has not been seen. A lowered level is often reported
-  back one step higher by the robot itself (#279). Its names (`light`,
-  `normal`, `deep` for 2, 3, 4) come from stored room defaults, not from the
-  app, whose *Standard* is level 2; the suction level sensor names the same
-  values `medium`, `high` and `turbo`. No action sends the suction with a
+  back one step higher by the robot itself (#279). The select shows the
+  levels as the app names them since 3.4.1, as the suction level sensor
+  does: *Medium*, *High*, *Maximum* for 2, 3, 4. Its option keys stay
+  `light`, `normal`, `deep` (taken from stored room defaults) until 5.0,
+  for automations that name them. No action sends the suction with a
   clean yet;
 - the carpet boost setting;
 - whether the robot keeps to quiet hours;

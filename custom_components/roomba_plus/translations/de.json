@@ -1386,13 +1386,13 @@
         }
       },
       "prime_suction_level": {
-        "name": "Saugstärke",
+        "name": "Saugstufe",
         "state": {
           "invalid": "Ungültig",
           "low": "Niedrig",
           "medium": "Mittel",
           "high": "Hoch",
-          "turbo": "Turbo"
+          "turbo": "Maximal"
         }
       },
       "prime_charge_cycles_ok": {
@@ -1834,9 +1834,9 @@
       "prime_suction_level": {
         "name": "Saugstufe",
         "state": {
-          "light": "Leicht",
-          "normal": "Normal",
-          "deep": "Intensiv"
+          "light": "Mittel",
+          "normal": "Hoch",
+          "deep": "Maximal"
         }
       },
       "prime_map": {

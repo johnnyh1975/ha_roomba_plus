@@ -1392,7 +1392,7 @@
           "low": "Faible",
           "medium": "Moyen",
           "high": "Élevé",
-          "turbo": "Turbo"
+          "turbo": "Maximum"
         }
       },
       "prime_charge_cycles_ok": {
@@ -1834,9 +1834,9 @@
       "prime_suction_level": {
         "name": "Puissance d'aspiration",
         "state": {
-          "light": "Léger",
-          "normal": "Normal",
-          "deep": "Intensif"
+          "light": "Moyen",
+          "normal": "Élevé",
+          "deep": "Maximum"
         }
       },
       "prime_map": {
