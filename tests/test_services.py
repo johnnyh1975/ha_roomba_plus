@@ -498,12 +498,12 @@ class TestTheResetActionsAreMaintenanceDone:
         ):
             await svc._handle_reset_service(hass, call, part)
         await hass.async_block_till_done()
-        assert len(heard) == 1, (part, care)
+        assert [e.data["component"] for e in heard] == [part], (part, care)
 
     @pytest.mark.asyncio
     async def test_an_entry_the_list_has_goes_through_the_tracker(self):
         tracker = MagicMock()
-        tracker.item.return_value = object()
+        tracker.item.return_value = SimpleNamespace(id="replace.filter")
         tracker.async_done = AsyncMock()
         entry = SimpleNamespace(domain=DOMAIN, runtime_data=SimpleNamespace(maintenance=tracker))
         call = SimpleNamespace(hass=MagicMock(), service="reset_filter",
@@ -511,6 +511,40 @@ class TestTheResetActionsAreMaintenanceDone:
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
             await svc._handle_reset_service(call.hass, call, "filter")
         tracker.async_done.assert_awaited_once_with("replace.filter", via="action")
+
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("brushes,outcome", [
+        (("69",), "reset"), (("69", "71"), "refused"),
+    ])
+    async def test_a_prime_brush_is_reset_at_iRobot_or_the_action_says_which(
+        self, hass, brushes, outcome,
+    ):
+        """Two Prime parts of one role are listed by number; the action
+        reset the local store only and said it was done (review of
+        1706010, F4)."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        from tests.test_maintenance_store import _prime_part, _tracker
+
+        robot = MagicMock()
+        robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
+        tracker = _tracker(hass, prime=True, robot=robot,
+                           parts={pid: _prime_part(pid, used=10, left=0) for pid in brushes})
+        await tracker.async_refresh()
+        tracker.config_entry.runtime_data.maintenance = tracker
+        call = SimpleNamespace(hass=hass, service="reset_brush",
+                               data={"entity_id": ["vacuum.robo"]})
+        with patch.object(svc, "_resolve_config_entry_from_entity",
+                          return_value=tracker.config_entry):
+            if outcome == "reset":
+                await svc._handle_reset_service(hass, call, "brush")
+                robot.reset_robot_parts.assert_awaited_once_with(["69"])
+            else:
+                with pytest.raises(ServiceValidationError) as err:
+                    await svc._handle_reset_service(hass, call, "brush")
+                assert err.value.translation_key == "reset_ambiguous"
+                robot.reset_robot_parts.assert_not_awaited()
 
 
 class TestTheBatteryResetActionForgetsTheOldPack:

@@ -3031,7 +3031,13 @@
       "message": "Choisissez exactement un interrupteur de programmation Roomba+ comme cible de cette action ({count} choisis)."
     },
     "repeat_mission_unknown": {
-      "message": "La dernière mission a été enregistrée avant Roomba+ 4.8 et n'indique ni lesquelles de ses cibles étaient des zones ni sur quelle carte elle se trouvait. Lancez une mission depuis l'application iRobot ou avec clean_room ; celle-ci pourra être répétée."
+      "message": "L'enregistrement de la dernière mission n'indique ni lesquelles de ses cibles étaient des zones ni sur quelle carte elle se trouvait ; les missions enregistrées avant Roomba+ 4.8 ne l'indiquent jamais. Lancez une mission depuis l'application iRobot ou avec clean_room ; celle-ci pourra être répétée."
+    },
+    "target_no_robot": {
+      "message": "La cible de cette action ne contient aucun robot Roomba+."
+    },
+    "reset_ambiguous": {
+      "message": "Le robot a plusieurs composants de ce type ({items}). Marquez celui que vous avez changé avec maintenance_done."
     }
   },
   "selector": {

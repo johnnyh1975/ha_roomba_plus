@@ -1265,24 +1265,76 @@ class TestAPrimePartIsMarkedDoneByItsButton:
         listeners[0]()
         assert sorted(b._part_id for b in added) == ["67", "72"]
 
-    def test_none_for_a_part_the_dock_cannot_have_and_old_ones_go(self, monkeypatch):
-        """A dust bag on a dock that does not evacuate gets no button, as
-        it gets no list entry; buttons of parts gone are swept (review
-        4.8, C8)."""
-        from custom_components.roomba_plus import button_prime
+    @staticmethod
+    def _registered(hass, parts):
+        """A real config entry and registry; the coordinator's listener is
+        called by hand."""
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-        entry, listeners = self._entry({"147": object(), "72": object()})
-        entry.runtime_data.prime_status_coordinator = SimpleNamespace(
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        entry = MockConfigEntry(domain=DOMAIN, data={})
+        entry.add_to_hass(hass)
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+                          connection_type=ConnectionType.CLOUD_ONLY)
+        listeners = []
+        data.prime_parts_coordinator = SimpleNamespace(
+            data=parts, async_add_listener=lambda cb: listeners.append(cb) or (lambda: None),
+        )
+        entry.runtime_data = data
+        reg = er.async_get(hass)
+
+        def _add(buttons):
+            for button in buttons:
+                reg.async_get_or_create("button", DOMAIN, button.unique_id, config_entry=entry)
+
+        def _has(pid):
+            return reg.async_get_entity_id(
+                "button", DOMAIN, f"roomba_plus_0123456789ABCDEF_part_done_{pid}") is not None
+
+        return entry, data, listeners, _add, _has
+
+    @pytest.mark.asyncio
+    async def test_none_for_a_part_the_dock_cannot_have_and_old_ones_go(self, hass):
+        """A dust bag on a dock that does not evacuate gets no button, as
+        it gets no list entry; the button b1 made for it goes (review
+        4.8, C8)."""
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.roomba_plus import button_prime
+        from custom_components.roomba_plus.const import DOMAIN
+
+        entry, data, _listeners, add, has = self._registered(
+            hass, {"147": object(), "72": object()})
+        data.prime_status_coordinator = SimpleNamespace(
             data={"ro-currentstate": {"dock": {"cap": {"evac": 0}}}},
         )
-        swept = []
-        monkeypatch.setattr(button_prime, "async_remove_stale_entities",
-                            lambda _h, _e, **kw: swept.append(kw))
-        added = []
-        button_prime.async_add_prime_part_buttons(entry, lambda ents: added.extend(ents), object())
-        assert [b._part_id for b in added] == ["72"]
-        assert swept[-1]["prefix"] == "_part_done_"
-        assert swept[-1]["live_unique_ids"] == {"roomba_plus_0123456789ABCDEF_part_done_72"}
+        er.async_get(hass).async_get_or_create(
+            "button", DOMAIN, "roomba_plus_0123456789ABCDEF_part_done_147", config_entry=entry)
+        button_prime.async_add_prime_part_buttons(entry, add, hass)
+        assert has("72") and not has("147")
+
+    @pytest.mark.asyncio
+    async def test_a_part_missing_from_one_answer_keeps_its_button(self, hass):
+        """The sweep ran on every answer, and a part it swept never came
+        back (review of 1706010, F3)."""
+        from custom_components.roomba_plus import button_prime
+
+        entry, data, listeners, add, has = self._registered(
+            hass, {"67": object(), "72": object()})
+        button_prime.async_add_prime_part_buttons(entry, add, hass)
+        data.prime_parts_coordinator.data = {"72": object()}
+        listeners[0]()
+        assert has("67")
+        # Missing while another part appears: swept, and made again.
+        data.prime_parts_coordinator.data = {"72": object(), "68": object()}
+        listeners[0]()
+        assert not has("67")
+        data.prime_parts_coordinator.data = {"67": object(), "68": object(), "72": object()}
+        listeners[0]()
+        assert has("67") and has("68") and has("72")
 
 
 def test_the_locate_button_has_no_category():

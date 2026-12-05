@@ -58,6 +58,13 @@ _SWALLOW_WATCH = (
 )
 
 DELIBERATE: dict[str, dict[str, str]] = {
+    "services.py::reset_hours": {
+        # Two meters for one number: Classic's lifetime hours from its
+        # state, a Prime robot's runtime from its shadow, checked by
+        # const.prime_runtime_hours.
+        "lifetime_hours": "Prime reads prime_runtime_hours instead",
+        "roomba_reported_state": "a Prime robot has no Classic state",
+    },
     "capabilities.py::_map_tier": {
         # A Prime robot's maps live in the cloud and are always persistent;
         # the Classic tier is read from what the robot reports (4.7-4).

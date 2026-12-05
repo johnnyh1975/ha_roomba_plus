@@ -129,3 +129,180 @@ class TestATargetCanBeTheRobotsDevice:
             )
         assert err.value.translation_key == "target_one_robot"
         assert got == []
+
+
+class TestEveryActionTakesAnyTarget:
+    """Review of 1706010: only the actions on one robot took a device or
+    an area; the 22 that take several still refused them (F1), and
+    `clean_overdue_rooms` and `auto_clean_dirty_rooms` had taken their
+    robot as a field before 4.8. A schedule action counted every switch
+    of the robot (F5). A refusal came only inside the handler, so a
+    caller that did not wait never heard it (F6)."""
+
+    @staticmethod
+    async def _robot(hass, n=0, area_id=None, schedule=True, other_switches=0):
+        from homeassistant.config_entries import ConfigEntryState
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        from custom_components.roomba_plus.const import DOMAIN
+
+        entry = MockConfigEntry(domain=DOMAIN, data={"blid": f"B{n}"})
+        entry.add_to_hass(hass)
+        entry.mock_state(hass, ConfigEntryState.LOADED)
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"B{n}")},
+        )
+        if area_id:
+            dr.async_get(hass).async_update_device(device.id, area_id=area_id)
+        reg = er.async_get(hass)
+        reg.async_get_or_create("vacuum", DOMAIN, f"B{n}", device_id=device.id,
+                                config_entry=entry, suggested_object_id=f"robot_{n}")
+        if schedule:
+            reg.async_get_or_create("switch", DOMAIN, f"B{n}_schedule_s1", device_id=device.id,
+                                    config_entry=entry, translation_key="prime_schedule",
+                                    suggested_object_id=f"robot_{n}_schedule")
+        for k in range(other_switches):
+            reg.async_get_or_create("switch", DOMAIN, f"B{n}_other_{k}", device_id=device.id,
+                                    config_entry=entry, suggested_object_id=f"robot_{n}_other_{k}")
+        return device
+
+    @staticmethod
+    def _register(hass, service, schema):
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import register
+
+        got = []
+
+        async def _handler(call):
+            got.append(dict(call.data))
+
+        register(hass, DOMAIN, service, _handler, schema=schema)
+        return got
+
+    @pytest.mark.asyncio
+    async def test_no_registered_action_refuses_a_device(self, hass):
+        """Every action whose target is in services.yaml, as registered."""
+        import pathlib
+
+        import voluptuous as vol
+        import yaml
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.prime_schedule_services import (
+            async_register_prime_schedule_services,
+        )
+        from custom_components.roomba_plus.services import async_register_services
+
+        async_register_services(hass)
+        async_register_prime_schedule_services(hass)
+        device = await self._robot(hass)
+        described = yaml.safe_load(pathlib.Path(
+            "custom_components/roomba_plus/services.yaml").read_text())
+        targeted = sorted(n for n, d in described.items() if "target" in (d or {}))
+        registered = hass.services.async_services()[DOMAIN]
+        refused = []
+        for name in targeted:
+            try:
+                data = registered[name].schema({"device_id": [device.id]})
+            except ServiceValidationError as err:
+                refused.append((name, err.translation_key))
+            except vol.Invalid as err:
+                # A field the action needs may be missing; the device
+                # itself must not be what is wrong.
+                assert "device_id" not in str(err), (name, str(err))
+            else:
+                assert "device_id" not in data, name
+                assert data["entity_id"] in ("vacuum.robot_0", ["vacuum.robot_0"],
+                                             "switch.robot_0_schedule"), name
+        assert len(targeted) == 35
+        assert refused == []
+
+    @pytest.mark.asyncio
+    async def test_an_area_gives_an_action_on_several_robots_all_of_them(self, hass):
+        import voluptuous as vol
+        from homeassistant.helpers import area_registry as ar, config_validation as cv
+
+        from custom_components.roomba_plus.const import DOMAIN
+
+        area = ar.async_get(hass).async_create("Ground floor")
+        await self._robot(hass, 0, area_id=area.id)
+        await self._robot(hass, 1, area_id=area.id)
+        got = self._register(hass, "clean_overdue_rooms", vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids, vol.Optional("max_rooms"): int}))
+        await hass.services.async_call(DOMAIN, "clean_overdue_rooms",
+                                       {"area_id": area.id, "max_rooms": 2}, blocking=True)
+        assert got == [{"entity_id": ["vacuum.robot_0", "vacuum.robot_1"], "max_rooms": 2}]
+
+    @pytest.mark.asyncio
+    async def test_a_target_without_a_robot_is_refused_with_a_reason(self, hass):
+        import voluptuous as vol
+        from homeassistant.exceptions import ServiceValidationError
+        from homeassistant.helpers import area_registry as ar, config_validation as cv
+
+        from custom_components.roomba_plus.const import DOMAIN
+
+        empty = ar.async_get(hass).async_create("Attic")
+        got = self._register(hass, "clean_overdue_rooms", vol.Schema({
+            vol.Required("entity_id"): cv.entity_ids}))
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(DOMAIN, "clean_overdue_rooms",
+                                           {"area_id": empty.id}, blocking=True)
+        assert err.value.translation_key == "target_no_robot"
+        assert got == []
+
+    @pytest.mark.asyncio
+    async def test_a_floor_and_a_label_stand_for_their_robot(self, hass):
+        import voluptuous as vol
+        from homeassistant.helpers import (
+            area_registry as ar,
+            entity_registry as er,
+            floor_registry as fr,
+            label_registry as lr,
+        )
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        floor = fr.async_get(hass).async_create("Upstairs")
+        area = ar.async_get(hass).async_create("Bedroom", floor_id=floor.floor_id)
+        await self._robot(hass, area_id=area.id)
+        label = lr.async_get(hass).async_create("Cleaners")
+        er.async_get(hass).async_update_entity("vacuum.robot_0", labels={label.label_id})
+        got = self._register(hass, "get_rooms", vol.Schema({vol.Required("entity_id"): ONE_ROBOT}))
+        await hass.services.async_call(DOMAIN, "get_rooms", {"floor_id": floor.floor_id},
+                                       blocking=True)
+        await hass.services.async_call(DOMAIN, "get_rooms", {"label_id": label.label_id},
+                                       blocking=True)
+        assert got == [{"entity_id": "vacuum.robot_0"}] * 2
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_action_counts_schedule_switches_only(self, hass):
+        import voluptuous as vol
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass, other_switches=2)
+        got = self._register(hass, "delete_schedule", vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT}))
+        await hass.services.async_call(DOMAIN, "delete_schedule", {"device_id": device.id},
+                                       blocking=True)
+        assert got == [{"entity_id": "switch.robot_0_schedule"}]
+
+    @pytest.mark.asyncio
+    async def test_a_caller_that_does_not_wait_hears_the_refusal(self, hass):
+        import voluptuous as vol
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass)
+        got = self._register(hass, "get_rooms", vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT, vol.Optional("limit"): vol.Range(max=10)}))
+        with pytest.raises(vol.Invalid):
+            await hass.services.async_call(DOMAIN, "get_rooms",
+                                           {"device_id": device.id, "limit": 99}, blocking=False)
+        await hass.async_block_till_done()
+        assert got == []

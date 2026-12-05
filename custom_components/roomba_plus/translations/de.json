@@ -3031,7 +3031,13 @@
       "message": "Wähle genau einen Roomba+-Zeitplan-Schalter als Ziel dieser Aktion ({count} gewählt)."
     },
     "repeat_mission_unknown": {
-      "message": "Die letzte Mission wurde vor Roomba+ 4.8 aufgezeichnet und sagt nicht, welche ihrer Ziele Zonen waren und auf welcher Karte sie lag. Starte einmal eine Mission aus der iRobot-App oder mit clean_room; diese lässt sich wiederholen."
+      "message": "Der Datensatz der letzten Mission sagt nicht, welche ihrer Ziele Zonen waren und auf welcher Karte sie lag; vor Roomba+ 4.8 aufgezeichnete Missionen sagen das nie. Starte einmal eine Mission aus der iRobot-App oder mit clean_room; diese lässt sich wiederholen."
+    },
+    "target_no_robot": {
+      "message": "Das Ziel dieser Aktion enthält keinen Roomba+-Roboter."
+    },
+    "reset_ambiguous": {
+      "message": "Der Roboter hat mehrere Teile dieser Art ({items}). Markiere das gewechselte mit maintenance_done."
     }
   },
   "selector": {

@@ -107,8 +107,10 @@ def actions_page() -> str:
     lines.append(
         "Every action Roomba+ adds, as the action editor shows it "
         "(**Developer tools → Actions**, or an automation's *Add action*). "
-        "Most act on one robot: pick its vacuum entity as the target, or "
-        "give `entity_id`. *Returns data* says whether the action answers "
+        "The target is the robot: its vacuum entity, its device, or an "
+        "area, floor or label it is in; YAML can give `entity_id` instead. "
+        "An action that acts on one robot refuses a target with none or "
+        "several. *Returns data* says whether the action answers "
         "with a response you can use in a script (`response_variable`).\n\n"
         "Which robots each action works on, and examples: "
         "[Scripts and Assist](../guides/scripts-and-assist.md#which-robots-each-action-works-on), "

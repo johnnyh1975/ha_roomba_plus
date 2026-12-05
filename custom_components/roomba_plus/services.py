@@ -1757,10 +1757,39 @@ async def _handle_reset_service(
     """
     for tracker in _maintenance_trackers(call):
         item_id = _RESET_ITEM[part]
-        if tracker.item(item_id) is not None:
-            await tracker.async_done(item_id, via="action")
+        item = tracker.item(item_id)
+        if item is None and item_id.startswith("replace."):
+            # Two Prime parts of one role are listed by number, not by
+            # role; which of them was changed the action cannot tell
+            # (review of 1706010, F4).
+            role = item_id.split(".", 1)[1]
+            same = [i for i in tracker.items if i.action == "replace" and i.part == role]
+            if len(same) > 1:
+                raise ServiceValidationError(
+                    f"{call.service}: the robot has {len(same)} parts of this kind; "
+                    "mark the one changed with maintenance_done",
+                    translation_domain=DOMAIN,
+                    translation_key="reset_ambiguous",
+                    translation_placeholders={"items": ", ".join(i.id for i in same)},
+                )
+            item = same[0] if same else None
+        if item is not None:
+            await tracker.async_done(item.id, via="action")
         else:
             await _async_reset_in_store(hass, tracker.config_entry, part)
+
+
+def reset_hours(data: Any) -> int | None:
+    """The hour meter a reset is booked against and announced with.
+
+    Classic reads it from its state; a Prime robot's runtime meter is
+    announced only when it holds (const.prime_runtime_hours), None
+    otherwise."""
+    if data.connection_type is ConnectionType.CLOUD_ONLY:
+        coordinator = getattr(data, "prime_status_coordinator", None)
+        meter, why = prime_runtime_hours(getattr(coordinator, "data", None))
+        return meter if meter is not None and why is None else None
+    return lifetime_hours(data.roomba_reported_state())
 
 
 async def _async_reset_in_store(hass: HomeAssistant, config_entry: Any, part: str) -> None:
@@ -1778,17 +1807,8 @@ async def _async_reset_in_store(hass: HomeAssistant, config_entry: Any, part: st
         getattr(store, f"reset_{part}_cleaning")()
         hours: int | None = None
     else:
-        current, hours = 0, 0
-        if data.connection_type is ConnectionType.CLOUD_ONLY:
-            coordinator = getattr(data, "prime_status_coordinator", None)
-            meter, why = prime_runtime_hours(getattr(coordinator, "data", None))
-            if meter is not None and why is None:
-                current = hours = meter
-            else:
-                hours = None
-        else:
-            current = hours = lifetime_hours(data.roomba_reported_state())
-        getattr(store, f"reset_{part}")(current)
+        hours = reset_hours(data)
+        getattr(store, f"reset_{part}")(hours or 0)
     await store.async_save(hass, config_entry.entry_id)
     if part == "battery":
         await async_forget_old_battery(hass, config_entry)

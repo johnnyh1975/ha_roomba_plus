@@ -1604,16 +1604,13 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
 # failing map lookup must not take the room list with it.
 
 def _zone(segments=None, selected=None):
-    z = sp.PrimeZoneSelect.__new__(sp.PrimeZoneSelect)
-    z._config_entry = MagicMock()
-    z._config_entry.entry_id = "e1"
+    """Through the constructor (AGENTS.md rule 3; review of 1706010, F8)."""
+    entry = MagicMock()
+    entry.entry_id = "e1"
+    z = sp.PrimeZoneSelect("PRIMESEL01", entry)
     z.hass = MagicMock()
-    z._blid = "PRIMESEL01"
-    z._live_state = False
     z._segments = dict(segments or {})
     z._selected = selected
-    z._segment_maps, z._robot_on_map, z._robot_map_is_live = {}, None, False
-    z._written_zone_rooms = {}
     z.async_write_ha_state = MagicMock()
     z.async_on_remove = MagicMock()
     return z

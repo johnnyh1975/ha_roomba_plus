@@ -2802,6 +2802,27 @@ class TestMaintenanceTracker:
         await hass.async_block_till_done()
         assert [e.data["component"] for e in heard] == ["side_brush"]
 
+    async def test_a_prime_main_brush_reset_is_announced_as_before_48(self, hass):
+        """`brush` with the runtime hours, as the reset action announced
+        it in 4.7 and as Classic does; automations filter on it (review
+        of 1706010, F2)."""
+        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
+
+        robot = MagicMock()
+        robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
+        tracker = _tracker(hass, prime=True, robot=robot,
+                           parts={"69": _prime_part("69", used=10, left=0)})
+        tracker.config_entry.runtime_data.prime_status_coordinator = SimpleNamespace(data={
+            "ro-currentstate": {"runtimeStats": {"hr": 120}},
+            "ro-stats": {"bbsys": {"hr": 400}},
+        })
+        await tracker.async_refresh()
+        heard = []
+        hass.bus.async_listen(EVENT_MAINTENANCE_RESET, heard.append)
+        await tracker.async_done("replace.main_brush")
+        await hass.async_block_till_done()
+        assert [(e.data["component"], e.data["hours"]) for e in heard] == [("brush", 120)]
+
     @pytest.mark.parametrize("answer,key", [
         ({"num_parts": 0}, "maintenance_reset_not_applied"),
         ({}, "maintenance_reset_not_applied"),

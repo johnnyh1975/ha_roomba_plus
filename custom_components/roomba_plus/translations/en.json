@@ -3031,7 +3031,13 @@
       "message": "Choose exactly one Roomba+ schedule switch as the target of this action ({count} chosen)."
     },
     "repeat_mission_unknown": {
-      "message": "The last mission was recorded before Roomba+ 4.8 and does not say which of its targets were zones or on which map. Start a mission once from the iRobot app or with clean_room; that one can be repeated."
+      "message": "The record of the last mission does not say which of its targets were zones or on which map; missions recorded before Roomba+ 4.8 never do. Start a mission once from the iRobot app or with clean_room; that one can be repeated."
+    },
+    "target_no_robot": {
+      "message": "The target of this action contains no Roomba+ robot."
+    },
+    "reset_ambiguous": {
+      "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
     }
   },
   "selector": {

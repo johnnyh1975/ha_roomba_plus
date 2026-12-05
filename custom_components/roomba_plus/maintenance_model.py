@@ -88,6 +88,7 @@ from .services import (
     _async_push_part_reset_to_cloud,
     _fire_maintenance_reset_event,
     async_forget_old_battery,
+    reset_hours,
 )
 from .prime_parts import (
     _name_key,
@@ -1369,9 +1370,13 @@ class MaintenanceTracker:
                 translation_key="maintenance_reset_not_applied",
                 translation_placeholders={"item": item.id},
             )
-        # The Logbook event every reset fires; iRobot's counter has no
-        # hour meter to book it against (review 4.8, C7).
-        _fire_maintenance_reset_event(self.hass, self.config_entry, item.part, None)
+        # The Logbook event every reset fires (review 4.8, C7), named and
+        # with the hours as before 4.8 and as on Classic: the main brush
+        # is `brush` (review of 1706010, F2).
+        _fire_maintenance_reset_event(
+            self.hass, self.config_entry, _CLASSIC_RESET.get(item.part, item.part),
+            reset_hours(self._data),
+        )
         coordinator = getattr(self._data, "prime_parts_coordinator", None)
         if coordinator is not None:
             await coordinator.async_refresh()

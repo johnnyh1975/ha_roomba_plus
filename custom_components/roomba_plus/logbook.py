@@ -45,6 +45,8 @@ from .const import (
 _COMPONENT_LABELS: dict[str, str] = {
     "filter": "filter",
     "brush": "brush",
+    "side_brush": "side brush",
+    "clean_base_bag": "Clean Base bag",
     "battery": "battery",
     "pad": "mop pad",
     "wheel": "wheel cleaning",

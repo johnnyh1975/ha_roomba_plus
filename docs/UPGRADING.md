@@ -59,14 +59,17 @@ What you may notice:
   coverage ratio*, *Diagnostics reset counters*) start disabled. A robot
   you have now keeps them as they are; turn one on on the device page.
 - **Actions take the robot as their target.** The action editor offers
-  the robot, its device or its area; YAML with `entity_id` under `data`
-  keeps working.
+  the robot, its device or its area, also a floor or a label; YAML with
+  `entity_id` under `data` keeps working.
 - **Maintenance on Prime has a done button per part.** The `reset_*`
   actions do what `roomba_plus.maintenance_done` does for an entry the
   maintenance list shows; on Prime that reset goes to iRobot, as the app
   sends it, and fails with a message when iRobot cannot be reached. An
   entry the list does not show (the bin, or the wheels and contacts with
-  care reminders off) is reset as before.
+  care reminders off) is reset as before. A Prime robot with two parts of
+  one kind lists them by number; `reset_filter` and `reset_brush` then
+  refuse and name them, so mark the part with its button or
+  `maintenance_done`.
 - **A Prime robot set up from 4.8 on gets the Classic ids** for 13 entities
   both generations have: `sensor.<robot>_phase` instead of `_prime_phase`,
   `calendar.<robot>_schedule` instead of `_prime_schedule` and so on

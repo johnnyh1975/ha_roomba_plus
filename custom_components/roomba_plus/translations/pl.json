@@ -3031,7 +3031,13 @@
       "message": "Wybierz dokładnie jeden przełącznik harmonogramu Roomba+ jako cel tej akcji (wybrano: {count})."
     },
     "repeat_mission_unknown": {
-      "message": "Ostatnia misja została zapisana przed Roomba+ 4.8 i nie mówi, które jej cele były strefami ani na której mapie się znajdowała. Uruchom raz misję z aplikacji iRobot lub przez clean_room; tę będzie można powtórzyć."
+      "message": "Zapis ostatniej misji nie mówi, które jej cele były strefami ani na której mapie się znajdowała; misje zapisane przed Roomba+ 4.8 nigdy tego nie mówią. Uruchom raz misję z aplikacji iRobot lub przez clean_room; tę będzie można powtórzyć."
+    },
+    "target_no_robot": {
+      "message": "Cel tej akcji nie zawiera żadnego robota Roomba+."
+    },
+    "reset_ambiguous": {
+      "message": "Robot ma kilka części tego rodzaju ({items}). Oznacz wymienioną przez maintenance_done."
     }
   },
   "selector": {

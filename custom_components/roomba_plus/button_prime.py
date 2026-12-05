@@ -872,17 +872,22 @@ def async_add_prime_part_buttons(
         absent = parts_the_robot_cannot_have(config_entry)
         live = [pid for pid in sorted(parts) if str(pid) not in absent]
         new = [pid for pid in live if pid not in known]
-        if new:
-            known.update(new)
-            async_add_entities(
-                PrimePartDoneButton(data.blid, pid, config_entry) for pid in new
-            )
-        if hass is not None and parts:
+        if not new:
+            return
+        known.update(new)
+        async_add_entities(
+            PrimePartDoneButton(data.blid, pid, config_entry) for pid in new
+        )
+        # Swept when parts are added, as the part sensors are: an answer
+        # that misses a part once must not cost it its button. One swept
+        # is made again when its part is back (review of 1706010, F3).
+        if hass is not None:
             robot_uid = f"roomba_plus_{data.blid}"
             async_remove_stale_entities(
                 hass, config_entry, prefix="_part_done_",
                 live_unique_ids={f"{robot_uid}_part_done_{pid}" for pid in live},
             )
+            known.intersection_update(live)
 
     _add_new()
     config_entry.async_on_unload(coordinator.async_add_listener(_add_new))

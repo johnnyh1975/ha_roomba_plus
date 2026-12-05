@@ -3031,7 +3031,13 @@
       "message": "Kies precies één Roomba+-schemaschakelaar als doel van deze actie ({count} gekozen)."
     },
     "repeat_mission_unknown": {
-      "message": "De laatste missie is vóór Roomba+ 4.8 vastgelegd en zegt niet welke van haar doelen zones waren of op welke kaart ze lag. Start één keer een missie vanuit de iRobot-app of met clean_room; die kan worden herhaald."
+      "message": "De vastlegging van de laatste missie zegt niet welke van haar doelen zones waren of op welke kaart ze lag; missies die vóór Roomba+ 4.8 zijn vastgelegd zeggen dat nooit. Start één keer een missie vanuit de iRobot-app of met clean_room; die kan worden herhaald."
+    },
+    "target_no_robot": {
+      "message": "Het doel van deze actie bevat geen Roomba+-robot."
+    },
+    "reset_ambiguous": {
+      "message": "De robot heeft meerdere onderdelen van deze soort ({items}). Markeer het vervangen onderdeel met maintenance_done."
     }
   },
   "selector": {

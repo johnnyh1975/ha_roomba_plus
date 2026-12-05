@@ -3031,7 +3031,13 @@
       "message": "Escolha exatamente um interruptor de agendamento Roomba+ como destino desta ação ({count} escolhidos)."
     },
     "repeat_mission_unknown": {
-      "message": "A última missão foi registada antes do Roomba+ 4.8 e não indica quais dos seus destinos eram zonas nem em que mapa estava. Inicie uma missão a partir da app iRobot ou com clean_room; essa poderá ser repetida."
+      "message": "O registo da última missão não indica quais dos seus destinos eram zonas nem em que mapa estava; as missões registadas antes do Roomba+ 4.8 nunca o indicam. Inicie uma missão a partir da app iRobot ou com clean_room; essa poderá ser repetida."
+    },
+    "target_no_robot": {
+      "message": "O destino desta ação não contém nenhum robô Roomba+."
+    },
+    "reset_ambiguous": {
+      "message": "O robô tem várias peças deste tipo ({items}). Marque a que trocou com maintenance_done."
     }
   },
   "selector": {
