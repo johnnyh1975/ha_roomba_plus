@@ -216,6 +216,7 @@ class TestExtraStateAttributes:
 
         attrs = tracker.extra_state_attributes
         assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (450, 1200)
+        assert attrs["frame"] == "pose"
 
     def test_no_pose_data_omits_coordinates(self):
         tracker, roomba, entry = _make_tracker()
@@ -948,6 +949,7 @@ class TestRequestedPosition:
         aligner = SimpleNamespace(aligned=True, umf_to_pose=lambda x, y: (x + 500.0, -y))
         attrs = self._requested(1.2, 0.45, aligner=aligner)
         assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (1700, -450)
+        assert attrs["frame"] == "pose"
 
     def test_not_through_an_aligner_that_has_not_aligned(self):
         from types import SimpleNamespace
@@ -955,6 +957,8 @@ class TestRequestedPosition:
         aligner = SimpleNamespace(aligned=False, umf_to_pose=lambda x, y: None)
         attrs = self._requested(1.2, 0.45, aligner=aligner)
         assert (attrs["map_x_mm"], attrs["map_y_mm"]) == (1200, 450)
+        # Card I18: said, not left to `position_source`.
+        assert attrs["frame"] == "cloud_map"
 
     def test_the_shadow_pose_wins(self):
         tracker, roomba, entry = _make_tracker()

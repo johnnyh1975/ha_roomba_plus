@@ -1004,6 +1004,14 @@ DEFAULT_CLEAN_DELAY_MIN: Final = 0         # minutes
 # once given genuine millimetres.
 POSE_POINT_CM_TO_MM: Final = 10.0
 
+#: The `frame` attribute of the coverage map, the rooms map and the
+#: tracker (4.8, card I18): which millimetres a point or a picture is in.
+#: FRAME_POSE is the robot's own, axes as the maps draw them, and the
+#: rooms map's once it is aligned; FRAME_CLOUD_MAP is the cloud map's
+#: own, the rooms map's before that.
+FRAME_POSE: Final = "pose"
+FRAME_CLOUD_MAP: Final = "cloud_map"
+
 # ── ROOM-SEG Stage 6 — relocated from zone_store.py (deleted) ────────────────
 # Used by image.py's SMART-tier door-marker detection (inline gap-distance
 # check on the raw pose trajectory, independent of EPHEMERAL's RoomSegStore

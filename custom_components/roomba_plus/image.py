@@ -57,6 +57,8 @@ from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
 from .const import (
     CHARGING_PHASES,
+    FRAME_CLOUD_MAP,
+    FRAME_POSE,
     MISSION_SCOPE_ROOMS,
     CONF_MAP_SCALE,
     CONF_MAP_SIZE_PX,
@@ -3705,6 +3707,11 @@ class RoombaCoverageImage(IRobotEntity, ImageEntity):
             # The frame the image is drawn in, which the bounding box
             # above is not: the picture is square (4.2.19, I10).
             "render_extent_mm":  self._grid_store.render_extent_mm(),
+            # ALWAYS THE ROBOT'S FRAME (card I18): the grid takes the
+            # robot's own positions, and on a robot without them the
+            # cloud coverage turned into that frame by the alignment.
+            # Requested positions never reach it.
+            "frame":             FRAME_POSE,
             "last_mission_end":  self._attr_image_last_updated.isoformat()
                                  if self._attr_image_last_updated else None,
         }
@@ -4223,11 +4230,13 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
         if aligned:
             attrs["alignment_pending"] = False
+            attrs["frame"] = FRAME_POSE
         else:
             # Fallback mode: image is in UMF-space, calibration uses UMF coords.
             # Works with calibration_source: camera: true — the card reads our
             # calibration attribute directly and does not use robot pose coords.
             attrs["alignment_pending"] = True
+            attrs["frame"] = FRAME_CLOUD_MAP
 
         # calibration — 3 anchor points mapping vacuum coords → image pixels.
         # Aligned: vacuum coords are pose-space mm (dock-relative).

@@ -3312,7 +3312,7 @@ class TestMapAttributesStayOutOfTheRecorder:
         attrs = _rooms_attrs(hass)
         assert {"rooms", "calibration_points", "door_markers"} <= set(attrs)
         recorded = set(attrs) - img.RoombaRoomsImage._unrecorded_attributes
-        assert recorded == {"alignment_pending"}
+        assert recorded == {"alignment_pending", "frame"}
 
     @pytest.mark.parametrize("cls", ["RoombaMapImage", "RoombaRoomsImage", "PrimeRoomsImage"])
     def test_every_map_with_rooms_leaves_them_out(self, cls):
@@ -3719,6 +3719,7 @@ class TestRoomsImageAttributes:
     def test_rooms_zones_doors_and_furniture_for_the_card(self, hass):
         attrs = _rooms_attrs(hass)
         assert attrs["alignment_pending"] is False and attrs["calibration_points"] == [{"cal": 1}]
+        assert attrs["frame"] == "pose"
         assert list(attrs["rooms"]) == ["Kitchen"], "the room whose outline does not map back is left out"
         types = [z["type"] for z in attrs["zones"]]
         assert types.count("observed") == 1 and types.count("keepout") == 1
@@ -3728,6 +3729,7 @@ class TestRoomsImageAttributes:
     def test_an_unaligned_map_gives_provisional_calibration_and_no_zones(self, hass):
         attrs = _rooms_attrs(hass, aligned=False)
         assert attrs["alignment_pending"] is True
+        assert attrs["frame"] == "cloud_map"
         assert len(attrs["calibration_points"]) == 3
         assert "zones" not in attrs
 
@@ -6347,3 +6349,15 @@ class TestAReplayAfterARestartKeepsThePath:
         self._phase(fresh, "run", "clean")
 
         renderer.reset.assert_called_once()
+
+
+def test_the_coverage_map_says_its_frame():
+    """Card I18: the grid holds the robot's own frame only, so the card
+    need not infer it from the tracker's `position_source`."""
+    from custom_components.roomba_plus.grid_store import GridStore
+    from custom_components.roomba_plus.image import RoombaCoverageImage
+
+    entry = entry_mock()
+    entity = RoombaCoverageImage(robot_mock(), "0123456789ABCDEF", GridStore(), entry)
+
+    assert entity.extra_state_attributes["frame"] == "pose"

@@ -16,6 +16,8 @@ Frames, mirroring and rotation, the path of a robot that is asked for its positi
 
 **A path asked from a Smart Map robot is in the cloud map's frame**, not the dock's (seen on two i-series on lewis firmware). It is drawn as the rooms map draws the cloud map, so the path, the rooms map and the coverage map show the floor the same way round. The origin of that frame is not the dock, so the dock is drawn where the robot last drove home to and started charging; until it has, at the origin.
 
+**Which frame, said on each.** The coverage map, the rooms map and the tracker carry `frame`: `pose` for the robot's own frame, the one of `map_x_mm`/`map_y_mm` above, or `cloud_map` for the cloud map's own. The coverage map is always `pose`. The rooms map is `cloud_map` until it is aligned (`alignment_pending: true`) and `pose` after. The tracker is `pose` for a robot's own position, and for a position asked from the robot once the rooms map is aligned; before that `cloud_map`. A point belongs on a picture when the two say the same.
+
 **Turn the map to suit you.** The map has no north: its top is the way the robot faced as it left the dock, so it depends on how the dock stands. Configure → Connection settings → *Rotate the map picture* turns every picture clockwise by 90, 180 or 270 degrees: the cleaning path with the robot's heading, doors and overlays, the area map, the coverage map, the cloud coverage, and the rooms map with its published pixel positions. Nothing stored moves. A Smart Map's pictures start in the map's own orientation, the one it had right after mapping, not the turn set in the iRobot app; this option is how to match the app.
 
 ## The path of a robot that is asked for its position

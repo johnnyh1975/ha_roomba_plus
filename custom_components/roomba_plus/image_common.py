@@ -129,7 +129,7 @@ def _draw_polygon_walls(
 #: calibration points, zones, doors and furniture are rewritten with every
 #: image update, which is every state write of an image entity; the
 #: recorder stored them each time. Cards read the current state, not the
-#: history. Small flags (`alignment_pending`, `position_source`) stay.
+#: history. Small flags (`alignment_pending`, `frame`, `position_source`) stay.
 MAP_ATTRIBUTES_NOT_RECORDED: frozenset[str] = frozenset({
     "calibration_points", "rooms", "zones", "door_markers",
     "furniture_candidates", "room_preferences",
