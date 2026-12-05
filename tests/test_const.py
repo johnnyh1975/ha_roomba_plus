@@ -1822,3 +1822,21 @@ class TestHasPoseWithANullCapability:
         assert has_pose({"cap": {"pose": True}}) is False
         assert has_pose({"cap": None}) is False
         assert has_pose({"cap": {"pose": 2}}) is True
+
+
+def test_a_google_or_matter_start_is_named():
+    """4.8: a start from Google Home read "none", though the sensor has a
+    `google` state; the Prime app 3.4.1 added `matter`. Every slug is a
+    state the sensor names."""
+    import json
+    from pathlib import Path
+
+    from custom_components.roomba_plus.const import JOB_INITIATOR_LABELS, JOB_INITIATOR_SLUGS
+
+    assert JOB_INITIATOR_SLUGS["google"] == "google"
+    assert JOB_INITIATOR_SLUGS["matter"] == "matter"
+    assert JOB_INITIATOR_LABELS["matter"] == "Matter"
+    states = json.loads(
+        Path("custom_components/roomba_plus/strings.json").read_text(encoding="utf-8")
+    )["entity"]["sensor"]["job_initiator"]["state"]
+    assert set(JOB_INITIATOR_SLUGS.values()) <= set(states)

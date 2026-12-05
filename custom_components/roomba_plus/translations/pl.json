@@ -585,7 +585,8 @@
           "wifi": "Wi-Fi",
           "shell": "Powłoka",
           "internal": "Robot (wewnętrzne)",
-          "unknown": "Nieznany"
+          "unknown": "Nieznany",
+          "matter": "Matter"
         }
       },
       "clean_mode": {

@@ -2584,6 +2584,7 @@ JOB_INITIATOR_LABELS: Final[dict[str, str]] = {
     # until 0.6.0 resolved it from app 3.2.0 -- and this table, checked
     # against the library's enum, followed.
     "google": "Google",
+    "matter": "Matter",  # Prime app 3.4.1
     "ifttt": "IFTTT",
     "iftttc": "IFTTT",
     "homey": "Homey",
@@ -2683,6 +2684,12 @@ JOB_INITIATOR_SLUGS: Final[dict[str, str]] = {
     "none": "none",
     "dockBtn": "dock_button",
     "alexa": "alexa",
+    # BOTH WERE MISSING (4.8): a start from Google Home showed "None"
+    # although the sensor has a `google` state, and the Prime app 3.4.1
+    # added `matter` for a start through a Matter controller (Apple
+    # Home, Google Home, Home Assistant's Matter integration).
+    "google": "google",
+    "matter": "matter",
     "siri": "siri",
     "ifttt": "ifttt",
     "iftttc": "ifttt",
