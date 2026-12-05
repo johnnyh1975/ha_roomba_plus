@@ -560,16 +560,16 @@
         "name": "Missies – Gemiddelde duur"
       },
       "total_missions": {
-        "name": "Totale missies"
+        "name": "Missies – Totaal"
       },
       "successful_missions": {
-        "name": "Geslaagde missies"
+        "name": "Missies – Geslaagd"
       },
       "canceled_missions": {
-        "name": "Geannuleerde missies"
+        "name": "Missies – Geannuleerd"
       },
       "failed_missions": {
-        "name": "Mislukte missies"
+        "name": "Missies – Mislukt"
       },
       "total_cleaned_area": {
         "name": "Totaal schoongemaakt oppervlak"
@@ -663,7 +663,7 @@
         "name": "Vuildetecties"
       },
       "rssi": {
-        "name": "Wi-Fi-signaal"
+        "name": "Wi-Fi – Signaal"
       },
       "filter_remaining_hours": {
         "name": "Onderhoud – Filter"
@@ -700,13 +700,13 @@
         }
       },
       "dock_tank_level": {
-        "name": "Tankniveau basisstation"
+        "name": "Dock – Tankniveau"
       },
       "tank_level": {
         "name": "Tankniveau"
       },
       "mop_pad": {
-        "name": "Dweilpad",
+        "name": "Dweil – Pad",
         "state": {
           "reusable_dry": "Droog (herbruikbaar)",
           "reusable_wet": "Nat (herbruikbaar)",
@@ -729,7 +729,7 @@
         }
       },
       "mop_tank_level": {
-        "name": "Dweiltankniveau"
+        "name": "Dweil – Tankniveau"
       },
       "readiness": {
         "name": "Status – Gereedheid",
@@ -815,34 +815,34 @@
         "name": "Status – Volgende schoonmaak"
       },
       "nav_quality": {
-        "name": "Navigatiekwaliteit"
+        "name": "Navigatie – Kwaliteit"
       },
       "snr": {
-        "name": "SNR"
+        "name": "Wi-Fi – SNR"
       },
       "signal_noise": {
-        "name": "Signaalruis"
+        "name": "Wi-Fi – Signaalruis"
       },
       "ip_address": {
         "name": "IP-adres"
       },
       "mission_start_time": {
-        "name": "Missiestarttijd"
+        "name": "Missie – Start"
       },
       "mission_elapsed_time": {
-        "name": "Verstreken missietijd"
+        "name": "Missie – Verstreken tijd"
       },
       "mission_recharge_time": {
-        "name": "Oplaadtijd"
+        "name": "Missie – Oplaadtijd"
       },
       "mission_expire_time": {
-        "name": "Missieverlooptijd"
+        "name": "Missie – Verlooptijd"
       },
       "raw_state": {
         "name": "Ruwe status (foutopsporing)"
       },
       "lifetime_missions": {
-        "name": "Totale missies (levensduur)"
+        "name": "Missies – Levensduur"
       },
       "filter_last_replaced": {
         "name": "Onderhoud – Filter vervangen"
@@ -878,7 +878,7 @@
         "name": "Kamers – Schoonmaakgeschiedenis"
       },
       "last_mission_summary": {
-        "name": "Missies – Samenvatting laatste missie"
+        "name": "Missies – Laatste samenvatting"
       },
       "last_mission_result": {
         "name": "Missies – Laatste resultaat",
@@ -910,7 +910,7 @@
         "name": "Fout – Probleemzone"
       },
       "consecutive_mission_anomalies": {
-        "name": "Opeenvolgende afwijkende missies"
+        "name": "Missies – Opeenvolgende afwijkingen"
       },
       "presence_clean_opportunities_7d": {
         "name": "Aanwezigheid – Schoonmaakmogelijkheden (7 dagen)"
@@ -955,7 +955,7 @@
         "name": "Batterijcapaciteit"
       },
       "nav_panics": {
-        "name": "Navigatie paniek-gebeurtenissen"
+        "name": "Navigatie – Paniekgebeurtenissen"
       },
       "cliff_events_front": {
         "name": "Randdetecties – Voor"
@@ -1017,10 +1017,10 @@
         "name": "Prestaties – Opeenvolgende reinigingsoversiagen"
       },
       "recent_area_30d": {
-        "name": "Schoongemaakt oppervlak (30 d)"
+        "name": "Missies – Schoongemaakt oppervlak (30 dagen)"
       },
       "recent_time_30d": {
-        "name": "Reinigingstijd (30 d)"
+        "name": "Missies – Schoonmaaktijd (30 dagen)"
       },
       "optimal_clean_window": {
         "name": "Aanwezigheid – Optimaal reinigingsvenster"
@@ -1032,7 +1032,7 @@
         "name": "Totaal energieverbruik"
       },
       "mission_progress": {
-        "name": "Missievortgang"
+        "name": "Missie – Voortgang"
       },
       "map_learning": {
         "name": "Kaartleren"
@@ -1056,7 +1056,7 @@
         "name": "Schoonmaakanalyse (30 d)"
       },
       "wifi_health": {
-        "name": "Wi-Fi kwaliteit"
+        "name": "Wi-Fi – Kwaliteit"
       },
       "event_counts_30d": {
         "name": "Gebeurtenistelling (30 d)"
@@ -1065,7 +1065,7 @@
         "name": "Gezondheidsscore robot"
       },
       "lifetime_completion_rate": {
-        "name": "Voltooiingspercentage (leven)"
+        "name": "Missies – Voltooiingspercentage (levensduur)"
       },
       "battery_cycle_count_bms": {
         "name": "Batterijcycli (BMS)"
@@ -1074,19 +1074,19 @@
         "name": "Batterijleeftijd"
       },
       "wifi_last_channel": {
-        "name": "Wi-Fi laatste kanaal"
+        "name": "Wi-Fi – Laatste kanaal"
       },
       "wifi_channel_stability": {
-        "name": "Wi-Fi kanaalstabiliteit"
+        "name": "Wi-Fi – Kanaalstabiliteit"
       },
       "missions_per_charge": {
-        "name": "Missies per lading"
+        "name": "Missies – Per lading"
       },
       "nav_landmark_quality": {
-        "name": "Navigatie referentiekwaliteit"
+        "name": "Navigatie – Kwaliteit referentiepunten"
       },
       "nav_good_landmarks": {
-        "name": "Goede navigatiereferenties"
+        "name": "Navigatie – Goede referentiepunten"
       },
       "optical_dirt_detections": {
         "name": "Optische vuildetecties"
@@ -1095,16 +1095,16 @@
         "name": "Piezo vuildetecties"
       },
       "nav_orientations": {
-        "name": "Navigatieoriëntaties"
+        "name": "Navigatie – Oriëntaties"
       },
       "dock_contact_chatters": {
-        "name": "Dock contactproblemen"
+        "name": "Dock – Contactstoringen"
       },
       "dock_knockoffs": {
-        "name": "Dock loskoppelingen"
+        "name": "Dock – Loskoppelingen"
       },
       "dock_charge_aborts": {
-        "name": "Dock laadonderbrekingen"
+        "name": "Dock – Laadonderbrekingen"
       },
       "firmware_version": {
         "name": "Firmwareversie"
@@ -1113,10 +1113,10 @@
         "name": "Integratiegezondheid"
       },
       "dock_firmware_version": {
-        "name": "Dock-firmwareversie"
+        "name": "Dock – Firmwareversie"
       },
       "last_mission_team_id": {
-        "name": "Missies – Team-ID van laatste missie"
+        "name": "Missies – Laatste team-ID"
       },
       "health_score_trend": {
         "name": "Gezondheidsscore-trend",
@@ -1128,16 +1128,16 @@
         }
       },
       "room_accessibility_scores": {
-        "name": "Toegankelijkheidsscores per kamer"
+        "name": "Kamers – Toegankelijkheidsscores"
       },
       "rooms_overdue": {
-        "name": "Achterstallige kamers"
+        "name": "Kamers – Achterstallig"
       },
       "dirt_weather_correlation": {
         "name": "Vuilcorrelatie"
       },
       "prime_mission_event": {
-        "name": "Missiegebeurtenis"
+        "name": "Missie – Gebeurtenis"
       },
       "prime_connection_health": {
         "name": "Verbindingsstatus",
@@ -1165,7 +1165,7 @@
         "name": "Firmwareversie"
       },
       "prime_dock_status": {
-        "name": "Dockstatus",
+        "name": "Dock – Toestand",
         "state": {
           "dock_no_common_error": "Dock geen algemene fout",
           "pad_wash_unheated_water": "Doek wassen met onverwarmd water",
@@ -1466,7 +1466,7 @@
         "name": "Systeem-uptime"
       },
       "prime_navigation_resets": {
-        "name": "Navigatie-resets"
+        "name": "Navigatie – Resets"
       },
       "prime_serial_number": {
         "name": "Serienummer"
@@ -1522,7 +1522,7 @@
         "name": "Missies – Laatste oppervlakte"
       },
       "prime_dock_tank_level": {
-        "name": "Schoonwatertank basisstation"
+        "name": "Dock – Schoonwatertank"
       },
       "next_care": {
         "name": "Onderhoud – Volgende reiniging gepland"
@@ -1540,7 +1540,7 @@
         "name": "Huidige ruimte"
       },
       "estimated_end_time": {
-        "name": "Verwacht einde"
+        "name": "Missie – Verwacht einde"
       },
       "area_last_vacuumed": {
         "name": "{area} laatst gezogen"
@@ -1597,7 +1597,7 @@
         "name": "Waterreservoir in de robot"
       },
       "prime_dock_error": {
-        "name": "Dockfout"
+        "name": "Dock – Fout"
       },
       "mop_lid_closed": {
         "name": "Dweilklep open"
@@ -1721,10 +1721,10 @@
         "name": "Favoriet – {favorite}"
       },
       "prime_locate": {
-        "name": "Lokaliseren"
+        "name": "Actie – Robot zoeken"
       },
       "prime_empty_bin": {
-        "name": "Stofbak legen"
+        "name": "Actie – Stofbak leegmaken"
       },
       "prime_wash_pad": {
         "name": "Doek wassen"
@@ -1834,19 +1834,19 @@
         "name": "Schema – {schedule}"
       },
       "prime_child_lock": {
-        "name": "Kinderslot"
+        "name": "Instelling – Kinderslot"
       },
       "prime_eco_charge": {
-        "name": "Eco-laden"
+        "name": "Instelling – Eco-laden"
       },
       "prime_pad_dry_allowed": {
         "name": "Dweil drogen"
       },
       "prime_two_pass": {
-        "name": "Twee keer schoonmaken"
+        "name": "Instelling – Twee keer schoonmaken"
       },
       "prime_vac_high": {
-        "name": "Extra zuigkracht"
+        "name": "Instelling – Extra zuigkracht"
       },
       "prime_quiet_hours_active": {
         "name": "Niet storen"

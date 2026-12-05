@@ -156,7 +156,7 @@ Configure → Rooms & zones → **Zone management**
 - `clean_room` uses the account's names; a new map version is picked up at once.
 - Prime robots offer their zones beside their rooms in the area-mapping dialog, so a zone can be mapped to an area the same way a room can.
 
-**Listing rooms and zones in a template.** The *Rooms overdue* sensor carries a `rooms` attribute, rooms and zones together, keyed by the names `clean_room` and `clean_zone` expect, and `overdue_rooms`, a plain list sorted worst first:
+**Listing rooms and zones in a template.** The *Rooms – Overdue* sensor carries a `rooms` attribute, rooms and zones together, keyed by the names `clean_room` and `clean_zone` expect, and `overdue_rooms`, a plain list sorted worst first:
 
 ```jinja
 {% for name in state_attr('sensor.YOUR_ROBOT_rooms_overdue', 'overdue_rooms') %}

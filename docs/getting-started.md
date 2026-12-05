@@ -49,7 +49,7 @@ Every entity and its id: [Entities](reference/entities.md). The ids are English 
 Press **Start** on the vacuum, or call `vacuum.start`. While it runs:
 
 - the **map** (`image.<robot>_map` on Classic robots with position sensing, `image.<robot>_prime_cleaning_map` on Prime) draws the path;
-- *Mission progress* and *Current room* follow the robot ([how](explanations/estimates.md));
+- *Mission – Progress* and *Current room* follow the robot ([how](explanations/estimates.md));
 - when it docks, the mission lands in the history and `event.<robot>_mission_completed` fires.
 
 <img src="images/live-map.png" alt="The live map during a clean: room outlines with names, the robot's path in blue over the floor it has covered, and the robot's position" width="320">

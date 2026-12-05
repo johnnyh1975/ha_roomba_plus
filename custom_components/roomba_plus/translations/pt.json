@@ -560,16 +560,16 @@
         "name": "Missões – Duração média"
       },
       "total_missions": {
-        "name": "Missões totais"
+        "name": "Missões – Total"
       },
       "successful_missions": {
-        "name": "Missões bem-sucedidas"
+        "name": "Missões – Bem-sucedidas"
       },
       "canceled_missions": {
-        "name": "Missões canceladas"
+        "name": "Missões – Canceladas"
       },
       "failed_missions": {
-        "name": "Missões falhadas"
+        "name": "Missões – Falhadas"
       },
       "total_cleaned_area": {
         "name": "Área limpa total"
@@ -663,7 +663,7 @@
         "name": "Deteções de sujidade"
       },
       "rssi": {
-        "name": "Sinal Wi-Fi"
+        "name": "Wi-Fi – Sinal"
       },
       "filter_remaining_hours": {
         "name": "Manutenção – Filtro"
@@ -700,13 +700,13 @@
         }
       },
       "dock_tank_level": {
-        "name": "Nível do depósito da base"
+        "name": "Base – Nível do depósito"
       },
       "tank_level": {
         "name": "Nível do depósito"
       },
       "mop_pad": {
-        "name": "Mopa",
+        "name": "Esfrego – Mopa",
         "state": {
           "reusable_dry": "Seca (reutilizável)",
           "reusable_wet": "Húmida (reutilizável)",
@@ -729,7 +729,7 @@
         }
       },
       "mop_tank_level": {
-        "name": "Nível do depósito de esfregona"
+        "name": "Esfrego – Nível do depósito"
       },
       "readiness": {
         "name": "Estado – Disponibilidade",
@@ -815,34 +815,34 @@
         "name": "Estado – Próxima limpeza"
       },
       "nav_quality": {
-        "name": "Qualidade de navegação"
+        "name": "Navegação – Qualidade"
       },
       "snr": {
-        "name": "SNR"
+        "name": "Wi-Fi – SNR"
       },
       "signal_noise": {
-        "name": "Ruído de sinal"
+        "name": "Wi-Fi – Ruído de sinal"
       },
       "ip_address": {
         "name": "Endereço IP"
       },
       "mission_start_time": {
-        "name": "Início de missão"
+        "name": "Missão – Início"
       },
       "mission_elapsed_time": {
-        "name": "Tempo decorrido de missão"
+        "name": "Missão – Tempo decorrido"
       },
       "mission_recharge_time": {
-        "name": "Tempo de recarga"
+        "name": "Missão – Tempo de recarga"
       },
       "mission_expire_time": {
-        "name": "Expiração de missão"
+        "name": "Missão – Expiração"
       },
       "raw_state": {
         "name": "Estado bruto (depuração)"
       },
       "lifetime_missions": {
-        "name": "Missões totais (vida útil)"
+        "name": "Missões – Vida útil"
       },
       "filter_last_replaced": {
         "name": "Manutenção – Filtro substituído"
@@ -869,16 +869,16 @@
         "name": "Missões – Área limpa hoje"
       },
       "room_areas": {
-        "name": "Quartos – Áreas"
+        "name": "Divisões – Áreas"
       },
       "relocalisation_rate": {
         "name": "Navegação – Taxa de relocalização"
       },
       "room_cleaning_history": {
-        "name": "Quartos – Histórico de limpeza"
+        "name": "Divisões – Histórico de limpeza"
       },
       "last_mission_summary": {
-        "name": "Missões – Resumo da última missão"
+        "name": "Missões – Último resumo"
       },
       "last_mission_result": {
         "name": "Missões – Último resultado",
@@ -910,7 +910,7 @@
         "name": "Erro – Zona problemática"
       },
       "consecutive_mission_anomalies": {
-        "name": "Missões anómalas consecutivas"
+        "name": "Missões – Anomalias consecutivas"
       },
       "presence_clean_opportunities_7d": {
         "name": "Presença – Oportunidades de limpeza (7 dias)"
@@ -955,7 +955,7 @@
         "name": "Capacidade bateria"
       },
       "nav_panics": {
-        "name": "Eventos pânico navegação"
+        "name": "Navegação – Eventos de pânico"
       },
       "cliff_events_front": {
         "name": "Detecções borda – Frontal"
@@ -1017,10 +1017,10 @@
         "name": "Desempenho – Limpezas consecutivas ignoradas"
       },
       "recent_area_30d": {
-        "name": "Área limpa (30 d)"
+        "name": "Missões – Área limpa (30 dias)"
       },
       "recent_time_30d": {
-        "name": "Tempo de limpeza (30 d)"
+        "name": "Missões – Tempo de limpeza (30 dias)"
       },
       "optimal_clean_window": {
         "name": "Presença – Janela de limpeza ideal"
@@ -1032,7 +1032,7 @@
         "name": "Energia total consumida"
       },
       "mission_progress": {
-        "name": "Progresso da missão"
+        "name": "Missão – Progresso"
       },
       "map_learning": {
         "name": "Aprendizagem do mapa"
@@ -1056,7 +1056,7 @@
         "name": "Análise de limpeza (30 d)"
       },
       "wifi_health": {
-        "name": "Qualidade Wi-Fi"
+        "name": "Wi-Fi – Qualidade"
       },
       "event_counts_30d": {
         "name": "Contagem de eventos (30 d)"
@@ -1065,7 +1065,7 @@
         "name": "Pontuação de saúde do robô"
       },
       "lifetime_completion_rate": {
-        "name": "Taxa de conclusão (vida)"
+        "name": "Missões – Taxa de conclusão (vida útil)"
       },
       "battery_cycle_count_bms": {
         "name": "Ciclos bateria (BMS)"
@@ -1074,19 +1074,19 @@
         "name": "Idade bateria"
       },
       "wifi_last_channel": {
-        "name": "Último canal Wi-Fi"
+        "name": "Wi-Fi – Último canal"
       },
       "wifi_channel_stability": {
-        "name": "Estabilidade do canal Wi-Fi"
+        "name": "Wi-Fi – Estabilidade do canal"
       },
       "missions_per_charge": {
-        "name": "Missões por carga"
+        "name": "Missões – Por carga"
       },
       "nav_landmark_quality": {
-        "name": "Qualidade de referência de navegação"
+        "name": "Navegação – Qualidade das referências"
       },
       "nav_good_landmarks": {
-        "name": "Boas referências de navegação"
+        "name": "Navegação – Boas referências"
       },
       "optical_dirt_detections": {
         "name": "Deteções óticas de sujidade"
@@ -1095,16 +1095,16 @@
         "name": "Deteções piezo de sujidade"
       },
       "nav_orientations": {
-        "name": "Orientações de navegação"
+        "name": "Navegação – Orientações"
       },
       "dock_contact_chatters": {
-        "name": "Ressaltos de contacto da base"
+        "name": "Base – Ressaltos de contacto"
       },
       "dock_knockoffs": {
-        "name": "Desconexões da base"
+        "name": "Base – Desconexões"
       },
       "dock_charge_aborts": {
-        "name": "Interrupções de carga da base"
+        "name": "Base – Interrupções de carga"
       },
       "firmware_version": {
         "name": "Versão do firmware"
@@ -1113,10 +1113,10 @@
         "name": "Integridade da integração"
       },
       "dock_firmware_version": {
-        "name": "Versão do firmware da base"
+        "name": "Base – Versão do firmware"
       },
       "last_mission_team_id": {
-        "name": "Missões – ID da equipa da última missão"
+        "name": "Missões – Último ID da equipa"
       },
       "health_score_trend": {
         "name": "Tendência da pontuação de saúde",
@@ -1128,16 +1128,16 @@
         }
       },
       "room_accessibility_scores": {
-        "name": "Pontuações de acessibilidade por divisão"
+        "name": "Divisões – Pontuações de acessibilidade"
       },
       "rooms_overdue": {
-        "name": "Divisões em atraso"
+        "name": "Divisões – Em atraso"
       },
       "dirt_weather_correlation": {
         "name": "Correlação de sujidade"
       },
       "prime_mission_event": {
-        "name": "Evento da missão"
+        "name": "Missão – Evento"
       },
       "prime_connection_health": {
         "name": "Estado da conexão",
@@ -1165,7 +1165,7 @@
         "name": "Versão do firmware"
       },
       "prime_dock_status": {
-        "name": "Estado da base",
+        "name": "Base – Estado",
         "state": {
           "dock_no_common_error": "Base sem erro comum",
           "pad_wash_unheated_water": "Lavagem da mopa com água não aquecida",
@@ -1466,7 +1466,7 @@
         "name": "Tempo de atividade do sistema"
       },
       "prime_navigation_resets": {
-        "name": "Reinícios de navegação"
+        "name": "Navegação – Reinícios"
       },
       "prime_serial_number": {
         "name": "Número de série"
@@ -1522,7 +1522,7 @@
         "name": "Missões – Última área"
       },
       "prime_dock_tank_level": {
-        "name": "Depósito de água limpa da base"
+        "name": "Base – Depósito de água limpa"
       },
       "next_care": {
         "name": "Manutenção – Próxima limpeza prevista"
@@ -1540,7 +1540,7 @@
         "name": "Divisão atual"
       },
       "estimated_end_time": {
-        "name": "Fim estimado"
+        "name": "Missão – Fim estimado"
       },
       "area_last_vacuumed": {
         "name": "{area} aspirado pela última vez"
@@ -1597,7 +1597,7 @@
         "name": "Depósito de água do robô"
       },
       "prime_dock_error": {
-        "name": "Erro da base"
+        "name": "Base – Erro"
       },
       "mop_lid_closed": {
         "name": "Tampa de esfregona aberta"
@@ -1721,10 +1721,10 @@
         "name": "Favorito – {favorite}"
       },
       "prime_locate": {
-        "name": "Localizar"
+        "name": "Ação – Localizar robô"
       },
       "prime_empty_bin": {
-        "name": "Esvaziar depósito"
+        "name": "Ação – Esvaziar contentor"
       },
       "prime_wash_pad": {
         "name": "Lavar o pano"
@@ -1834,19 +1834,19 @@
         "name": "Agendamento – {schedule}"
       },
       "prime_child_lock": {
-        "name": "Bloqueio para crianças"
+        "name": "Definição – Bloqueio infantil"
       },
       "prime_eco_charge": {
-        "name": "Carregamento eco"
+        "name": "Definição – Carregamento eco"
       },
       "prime_pad_dry_allowed": {
         "name": "Secagem da mopa"
       },
       "prime_two_pass": {
-        "name": "Limpeza em duas passagens"
+        "name": "Definição – Duas passagens"
       },
       "prime_vac_high": {
-        "name": "Potência de sucção extra"
+        "name": "Definição – Sucção extra"
       },
       "prime_quiet_hours_active": {
         "name": "Não incomodar"

@@ -896,6 +896,8 @@ class RoombaMopTankPresentDirect(IRobotEntity, BinarySensorEntity):
         key="mop_tank_present_direct",
         name="Tank present",
         translation_key="mop_tank_present_direct",
+        # 4.8-3: Robot water tank covers this for everyday use.
+        entity_registry_enabled_default=False,
     )
 
     # CORRECTED (this session, real field report -- chairstacker):

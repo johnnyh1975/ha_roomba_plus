@@ -1493,3 +1493,11 @@ class TestRecordDockButton:
             await button.async_press()
 
         assert exc_info.value.translation_key == "record_dock_no_position"
+
+
+@pytest.mark.parametrize("key", ["evac", "locate"])
+def test_everyday_buttons_have_no_category(key):
+    """4.8-3: Empty bin and Find robot sit with the controls, as on Prime."""
+    from custom_components.roomba_plus.button import COMMAND_BUTTONS
+
+    assert next(d for d in COMMAND_BUTTONS if d.key == key).entity_category is None

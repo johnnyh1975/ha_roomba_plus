@@ -10,6 +10,7 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
+| 4.7.x | [4.8.0](#v480--from-v47x) |
 | 4.7.0 | Nothing to do for 4.7.1 |
 | 4.6.13 | [4.7.0](#v470--from-v46x) |
 | 4.6.12 | [4.6.13](#v4613--from-v4612), then 4.7.0 |
@@ -31,6 +32,39 @@ are listed; most releases need nothing beyond updating.
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
+
+---
+## v4.8.0 — from v4.7.x
+
+Nothing to do. Your entity ids, automations and options stay as they are.
+
+What you may notice:
+
+- **Configure has a shorter menu.** *Connection settings* is split into
+  *Map* and *Behavior*, and the room and zone steps are under *Rooms &
+  zones*. Every option keeps its value.
+- **Entity names follow one pattern**, *Group – Name*: *Missions –
+  Canceled* instead of *Missions canceled*, *Wi-Fi – Signal*, *Dock –
+  Knockoffs* and so on. Only the names change, not the ids; a name you gave
+  an entity yourself stays.
+- **The same thing sits in the same place on Classic and Prime.** On
+  Prime, *Status – Error* and the part sensors moved from *Diagnostic* to
+  the sensors, the *Cleaning mode* sensor went to *Diagnostic*, and *Action
+  – Find robot* and *Action – Empty bin* are with the controls on both.
+- **A new setup starts with fewer entities.** Sensors that repeat a select
+  (*Setting – Cleaning passes*, *Setting – Carpet boost*, *Suction level*),
+  repeat another sensor (*Tank level*, *Tank present*) or are rarely read
+  (*Mission – Recharge time*, *Dock – Firmware version*, *Recent edge
+  coverage ratio*, *Diagnostics reset counters*) start disabled. A robot
+  you have now keeps them as they are; turn one on on the device page.
+- **Actions take the robot as their target.** The action editor shows the
+  robot picker; YAML with `entity_id` under `data` keeps working.
+- **Maintenance on Prime has a done button per part**, and the
+  `reset_*` actions do what `roomba_plus.maintenance_done` does.
+- **A stuck pattern goes away** when the robot has not been stuck there
+  for 180 days.
+- **The Prime suction levels are called Medium, High and Maximum**, as in
+  the app. The select's option values stay `light`, `normal` and `deep`.
 
 ---
 ## v4.7.0 — from v4.6.x

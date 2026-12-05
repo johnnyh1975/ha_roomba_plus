@@ -560,16 +560,16 @@
         "name": "Missionen – Durchschn. Dauer"
       },
       "total_missions": {
-        "name": "Missionen gesamt"
+        "name": "Missionen – Gesamt"
       },
       "successful_missions": {
-        "name": "Missionen erfolgreich"
+        "name": "Missionen – Erfolgreich"
       },
       "canceled_missions": {
-        "name": "Missionen abgebrochen"
+        "name": "Missionen – Abgebrochen"
       },
       "failed_missions": {
-        "name": "Missionen fehlgeschlagen"
+        "name": "Missionen – Fehlgeschlagen"
       },
       "total_cleaned_area": {
         "name": "Gesamte gereinigte Fläche"
@@ -663,7 +663,7 @@
         "name": "Schmutzerkennungen"
       },
       "rssi": {
-        "name": "WLAN-Signal"
+        "name": "WLAN – Signal"
       },
       "filter_remaining_hours": {
         "name": "Wartung – Filter"
@@ -700,13 +700,13 @@
         }
       },
       "dock_tank_level": {
-        "name": "Tankfüllstand Station"
+        "name": "Station – Tankfüllstand"
       },
       "tank_level": {
         "name": "Tankfüllstand"
       },
       "mop_pad": {
-        "name": "Wischpad",
+        "name": "Wischen – Pad",
         "state": {
           "reusable_dry": "Trocken (wiederverwendbar)",
           "reusable_wet": "Nass (wiederverwendbar)",
@@ -729,7 +729,7 @@
         }
       },
       "mop_tank_level": {
-        "name": "Wischtank-Füllstand"
+        "name": "Wischen – Tankfüllstand"
       },
       "readiness": {
         "name": "Status – Bereitschaft",
@@ -815,34 +815,34 @@
         "name": "Status – Nächste Reinigung"
       },
       "nav_quality": {
-        "name": "Navigationsqualität"
+        "name": "Navigation – Qualität"
       },
       "snr": {
-        "name": "SNR"
+        "name": "WLAN – SNR"
       },
       "signal_noise": {
-        "name": "Signalrauschen"
+        "name": "WLAN – Signalrauschen"
       },
       "ip_address": {
         "name": "IP-Adresse"
       },
       "mission_start_time": {
-        "name": "Missionsstart"
+        "name": "Mission – Beginn"
       },
       "mission_elapsed_time": {
-        "name": "Missionsdauer"
+        "name": "Mission – Verstrichene Zeit"
       },
       "mission_recharge_time": {
-        "name": "Ladezeit"
+        "name": "Mission – Ladezeit"
       },
       "mission_expire_time": {
-        "name": "Missionsablauf"
+        "name": "Mission – Ablauf"
       },
       "raw_state": {
         "name": "Rohzustand (Debug)"
       },
       "lifetime_missions": {
-        "name": "Gesamte Reinigungen"
+        "name": "Missionen – Lebenszeit"
       },
       "filter_last_replaced": {
         "name": "Wartung – Filter zuletzt gewechselt"
@@ -878,7 +878,7 @@
         "name": "Räume – Reinigungshistorie"
       },
       "last_mission_summary": {
-        "name": "Missionen – Letzte Mission Zusammenfassung"
+        "name": "Missionen – Letzte Zusammenfassung"
       },
       "last_mission_result": {
         "name": "Missionen – Letztes Ergebnis",
@@ -910,7 +910,7 @@
         "name": "Fehler – Problemzone"
       },
       "consecutive_mission_anomalies": {
-        "name": "Aufeinanderfolgende anomale Missionen"
+        "name": "Missionen – Anomalien in Folge"
       },
       "presence_clean_opportunities_7d": {
         "name": "Anwesenheit – Reinigungsgelegenheiten (7 Tage)"
@@ -955,7 +955,7 @@
         "name": "Akkukapazität"
       },
       "nav_panics": {
-        "name": "Navigations-Panik-Ereignisse"
+        "name": "Navigation – Panik-Ereignisse"
       },
       "cliff_events_front": {
         "name": "Absturzsensoren – Vorne"
@@ -1017,10 +1017,10 @@
         "name": "Leistung – Aufeinanderfolgende Ausfälle"
       },
       "recent_area_30d": {
-        "name": "Gereinigte Fläche (30 T)"
+        "name": "Missionen – Gereinigte Fläche (30 Tage)"
       },
       "recent_time_30d": {
-        "name": "Reinigungszeit (30 T)"
+        "name": "Missionen – Reinigungszeit (30 Tage)"
       },
       "optimal_clean_window": {
         "name": "Anwesenheit – Optimales Reinigungsfenster"
@@ -1032,7 +1032,7 @@
         "name": "Gesamter Energieverbrauch"
       },
       "mission_progress": {
-        "name": "Missionsfortschritt"
+        "name": "Mission – Fortschritt"
       },
       "map_learning": {
         "name": "Kartenlernen"
@@ -1056,7 +1056,7 @@
         "name": "Reinigungsanalyse (30 T)"
       },
       "wifi_health": {
-        "name": "WLAN-Qualität"
+        "name": "WLAN – Qualität"
       },
       "event_counts_30d": {
         "name": "Ereignisanzahl (30 T)"
@@ -1065,7 +1065,7 @@
         "name": "Roboter-Gesundheitsscore"
       },
       "lifetime_completion_rate": {
-        "name": "Abschlussrate (Lebenszeit)"
+        "name": "Missionen – Abschlussrate (Lebenszeit)"
       },
       "battery_cycle_count_bms": {
         "name": "Akkuzyklen (BMS-Chip)"
@@ -1074,19 +1074,19 @@
         "name": "Akkualter"
       },
       "wifi_last_channel": {
-        "name": "WLAN letzter Kanal"
+        "name": "WLAN – Letzter Kanal"
       },
       "wifi_channel_stability": {
-        "name": "WLAN-Kanal-Stabilität"
+        "name": "WLAN – Kanalstabilität"
       },
       "missions_per_charge": {
-        "name": "Missionen pro Ladung"
+        "name": "Missionen – Pro Ladung"
       },
       "nav_landmark_quality": {
-        "name": "Navigations-Landmarken-Qualität"
+        "name": "Navigation – Landmarken-Qualität"
       },
       "nav_good_landmarks": {
-        "name": "Gute Navigations-Landmarken"
+        "name": "Navigation – Gute Landmarken"
       },
       "optical_dirt_detections": {
         "name": "Optische Schmutzerkennung"
@@ -1095,16 +1095,16 @@
         "name": "Piezo-Schmutzerkennung"
       },
       "nav_orientations": {
-        "name": "Navigations-Orientierungen"
+        "name": "Navigation – Orientierungen"
       },
       "dock_contact_chatters": {
-        "name": "Stationskontakt-Prellungen"
+        "name": "Station – Kontaktprellen"
       },
       "dock_knockoffs": {
-        "name": "Unbeabsichtigte Abdockungen"
+        "name": "Station – Unbeabsichtigte Abdockungen"
       },
       "dock_charge_aborts": {
-        "name": "Ladeabbrüche an der Station"
+        "name": "Station – Ladeabbrüche"
       },
       "firmware_version": {
         "name": "Firmware-Version"
@@ -1113,10 +1113,10 @@
         "name": "Integrationsgesundheit"
       },
       "dock_firmware_version": {
-        "name": "Firmware-Version der Station"
+        "name": "Station – Firmware-Version"
       },
       "last_mission_team_id": {
-        "name": "Missionen – Team-ID der letzten Mission"
+        "name": "Missionen – Letzte Team-ID"
       },
       "health_score_trend": {
         "name": "Gesundheits-Score-Trend",
@@ -1128,16 +1128,16 @@
         }
       },
       "room_accessibility_scores": {
-        "name": "Raum-Zugänglichkeits-Scores"
+        "name": "Räume – Zugänglichkeit"
       },
       "rooms_overdue": {
-        "name": "Überfällige Räume"
+        "name": "Räume – Überfällig"
       },
       "dirt_weather_correlation": {
         "name": "Schmutz-Korrelation"
       },
       "prime_mission_event": {
-        "name": "Missionsereignis"
+        "name": "Mission – Ereignis"
       },
       "prime_connection_health": {
         "name": "Verbindungsstatus",
@@ -1165,7 +1165,7 @@
         "name": "Firmware-Version"
       },
       "prime_dock_status": {
-        "name": "Stationsstatus",
+        "name": "Station – Status",
         "state": {
           "dock_no_common_error": "Station kein allgemeiner Fehler",
           "pad_wash_unheated_water": "Pad-Wäsche unerwärmtes Wasser",
@@ -1466,7 +1466,7 @@
         "name": "Systemlaufzeit"
       },
       "prime_navigation_resets": {
-        "name": "Navigations-Resets"
+        "name": "Navigation – Zurücksetzungen"
       },
       "prime_serial_number": {
         "name": "Seriennummer"
@@ -1522,7 +1522,7 @@
         "name": "Missionen – Zuletzt gereinigte Fläche"
       },
       "prime_dock_tank_level": {
-        "name": "Frischwassertank Station"
+        "name": "Station – Frischwassertank"
       },
       "next_care": {
         "name": "Wartung – Nächste Reinigung fällig"
@@ -1540,7 +1540,7 @@
         "name": "Aktueller Raum"
       },
       "estimated_end_time": {
-        "name": "Voraussichtliches Ende"
+        "name": "Mission – Voraussichtliches Ende"
       },
       "area_last_vacuumed": {
         "name": "{area} zuletzt gesaugt"
@@ -1597,7 +1597,7 @@
         "name": "Wassertank im Roboter"
       },
       "prime_dock_error": {
-        "name": "Stationsfehler"
+        "name": "Station – Fehler"
       },
       "mop_lid_closed": {
         "name": "Mop-Deckel offen"
@@ -1721,10 +1721,10 @@
         "name": "Favorit – {favorite}"
       },
       "prime_locate": {
-        "name": "Orten"
+        "name": "Aktion – Roboter suchen"
       },
       "prime_empty_bin": {
-        "name": "Behälter leeren"
+        "name": "Aktion – Behälter leeren"
       },
       "prime_wash_pad": {
         "name": "Wischtuch waschen"
@@ -1834,19 +1834,19 @@
         "name": "Zeitplan – {schedule}"
       },
       "prime_child_lock": {
-        "name": "Kindersicherung"
+        "name": "Einstellung – Kindersicherung"
       },
       "prime_eco_charge": {
-        "name": "Eco-Laden"
+        "name": "Einstellung – Eco-Laden"
       },
       "prime_pad_dry_allowed": {
         "name": "Wischtuch-Trocknung"
       },
       "prime_two_pass": {
-        "name": "Zwei Durchgänge"
+        "name": "Einstellung – Zwei Durchgänge"
       },
       "prime_vac_high": {
-        "name": "Erhöhte Saugkraft"
+        "name": "Einstellung – Erhöhte Saugkraft"
       },
       "prime_quiet_hours_active": {
         "name": "Nicht stören"

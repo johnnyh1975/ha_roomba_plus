@@ -1386,3 +1386,16 @@ class TestLifetimeCountersSurviveARestart:
         keys = {d.key for d in SENSORS}
         assert RoombaSensor._KEPT_ACROSS_RESTARTS <= keys
         assert not RoombaSensor._KEPT_ACROSS_RESTARTS & {"battery", "phase", "rssi", "nav_quality"}
+
+
+class TestNewSetupsStartWithoutTheRareSensors:
+    """4.8-3: duplicates of a select and rarely read sensors start
+    disabled; Home Assistant applies it to new registrations only."""
+
+    @pytest.mark.parametrize("key", [
+        "clean_mode", "carpet_boost_mode", "mission_recharge_time",
+        "dock_firmware_version", "tank_level",
+    ])
+    def test_starts_disabled(self, key):
+        description = next(d for d in sc.SENSORS if d.key == key)
+        assert description.entity_registry_enabled_default is False

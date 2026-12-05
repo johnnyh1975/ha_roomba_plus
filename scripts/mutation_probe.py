@@ -323,6 +323,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    return value  # type: ignore[no-any-return]\n",
         ("tests/test_init.py", "tests/test_capabilities.py"),
     ),
+    Mutation(
+        "U3", "the Prime error sensor is diagnostic while Classic's is not (4.8-3)",
+        "sensor_prime.py",
+        "    # 4.8-3: no category, like the Classic error sensor.\n",
+        "    _attr_entity_category = EntityCategory.DIAGNOSTIC\n",
+        ("tests/test_sensor_prime.py",),
+    ),
 )
 
 

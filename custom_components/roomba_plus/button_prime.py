@@ -422,7 +422,6 @@ class PrimeLocateButton(IRobotEntity, ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "prime_locate"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         IRobotEntity.__init__(

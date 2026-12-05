@@ -1264,3 +1264,10 @@ class TestAPrimePartIsMarkedDoneByItsButton:
         listeners[0]()
         listeners[0]()
         assert sorted(b._part_id for b in added) == ["67", "72"]
+
+
+def test_the_locate_button_has_no_category():
+    """4.8-3: like Classic's Find robot."""
+    from custom_components.roomba_plus.button_prime import PrimeLocateButton
+
+    assert PrimeLocateButton("BLID", _entry()).entity_category is None

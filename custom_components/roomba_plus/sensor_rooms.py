@@ -63,6 +63,7 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
         key="recent_edge_coverage_ratio",
         name="Recent edge coverage ratio",
         translation_key="recent_edge_coverage_ratio",
+        entity_registry_enabled_default=False,  # 4.8-3: rarely needed
     )
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -1083,7 +1084,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
 
     entity_description = SensorEntityDescription(
         key="mission_progress",
-        name="Mission progress",
+        name="Mission – Progress",
         translation_key="mission_progress",
     )
 
@@ -1722,7 +1723,7 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
 
     entity_description = SensorEntityDescription(
         key="rooms_overdue",
-        name="Rooms overdue",
+        name="Rooms – Overdue",
         translation_key="rooms_overdue",
     )
 

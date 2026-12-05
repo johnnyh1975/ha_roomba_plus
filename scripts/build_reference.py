@@ -739,7 +739,7 @@ def entity_rows() -> list[dict[str, str]]:
             # why); the to-do list writes them like this.
             "name": names["sensor"].get(tk, {}).get("name")
             or tk.removeprefix("prime_part_").replace("_", " ").title(),
-            "robots": "Prime", "enabled": "", "category": "Diagnostic",
+            "robots": "Prime", "enabled": "", "category": "",
         })
     # And its done button (4.8-11), for the parts that have a name.
     done_keys = vars(_module(CC / "button_prime.py"))["_PART_DONE_KEYS"]
@@ -750,11 +750,8 @@ def entity_rows() -> list[dict[str, str]]:
             "platform": "button", "key": done_keys[tk],
             "suffix": "|".join(f"part_done_{p}" for p in part_ids),
             "name": names["button"][done_keys[tk]]["name"],
-            "robots": "Prime", "enabled": "", "category": "Config",
+            "robots": "Prime", "enabled": "", "category": "Configuration",
         })
-    for row in rows:
-        if row["key"] == "prime_consumable_part":
-            row["category"] = "Diagnostic"  # set in __init__ with the part
     return rows
 
 

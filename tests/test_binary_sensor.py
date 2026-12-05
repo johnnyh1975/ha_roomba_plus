@@ -2533,3 +2533,10 @@ class TestSharedBinarySensorsOnPrime:
 
 async def _noop_added(self):
     return None
+
+
+def test_the_direct_tank_sensor_starts_disabled():
+    """4.8-3: Robot water tank covers it, so off on new setups."""
+    from custom_components.roomba_plus.binary_sensor import RoombaMopTankPresentDirect
+
+    assert RoombaMopTankPresentDirect.entity_description.entity_registry_enabled_default is False

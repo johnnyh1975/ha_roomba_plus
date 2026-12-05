@@ -3016,3 +3016,33 @@ def test_every_known_part_has_a_name_in_every_language():
         sensors = json.loads(path.read_text(encoding="utf-8"))["entity"]["sensor"]
         missing = sorted({key for key in sp._KNOWN_PARTS.values() if key not in sensors})
         assert not missing, (path.name, missing)
+
+
+class TestCategoriesMatchClassic:
+    """4.8-3: one concept, one category on both generations."""
+
+    def test_the_error_sensor_has_no_category(self):
+        from custom_components.roomba_plus.sensor_prime import PrimeErrorSensor
+
+        sensor = PrimeErrorSensor("BLID123", _make_settings_config_entry())
+        assert sensor.entity_category is None
+
+    @pytest.mark.parametrize("part_id", ["67", "999"])
+    def test_a_part_sensor_has_no_category(self, part_id):
+        from custom_components.roomba_plus.sensor_prime import PrimeConsumablePartSensor
+
+        sensor = PrimeConsumablePartSensor("BLID123", part_id, _make_settings_config_entry())
+        assert sensor.entity_category is None
+
+    def test_the_cleaning_mode_sensor_is_diagnostic_like_suction(self):
+        from homeassistant.const import EntityCategory
+
+        from custom_components.roomba_plus.sensor_prime import PrimeCleaningModeSensor
+
+        entry = _make_settings_config_entry()
+        assert PrimeCleaningModeSensor("BLID123", entry).entity_category is EntityCategory.DIAGNOSTIC
+        assert PrimeSuctionLevelSensor("BLID123", entry).entity_category is EntityCategory.DIAGNOSTIC
+
+    def test_the_suction_sensor_starts_disabled(self):
+        sensor = PrimeSuctionLevelSensor("BLID123", _make_settings_config_entry())
+        assert sensor.entity_registry_enabled_default is False

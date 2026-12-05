@@ -2308,3 +2308,10 @@ class TestThePrimeEstimateIsForTheMissionsSettings:
         entry = self._entry([self._region("15", operatingMode=2, suctionLevel=4, twoPass=False)])
 
         assert sr._prime_room_time_estimates(entry, ["15"]) == [808]
+
+
+def test_the_edge_coverage_sensor_starts_disabled():
+    """4.8-3: rarely read, so off on new setups."""
+    from custom_components.roomba_plus.sensor_rooms import RoombaEdgeCoverageSensor
+
+    assert RoombaEdgeCoverageSensor.entity_description.entity_registry_enabled_default is False

@@ -337,6 +337,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="clean_mode",
         name="Setting – Cleaning passes",
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,  # 4.8-3: the select of the same name shows and sets it
         value_fn=_clean_mode_slug,
     ),
     RoombaSensorDescription(
@@ -344,6 +345,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         translation_key="carpet_boost_mode",
         name="Setting – Carpet boost",
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,  # 4.8-3: the Carpet boost select shows and sets it
         filter_fn=lambda s: capabilities.of_state(s).carpet_boost,
         value_fn=_carpet_boost_mode_slug,
     ),
@@ -450,7 +452,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="total_missions",
         translation_key="total_missions",
-        name="Missions total",
+        name="Missions – Total",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda e: e.mission_stats.get("nMssn"),
@@ -458,7 +460,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="successful_missions",
         translation_key="successful_missions",
-        name="Missions successful",
+        name="Missions – Successful",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda e: e.mission_stats.get("nMssnOk"),
@@ -466,7 +468,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="canceled_missions",
         translation_key="canceled_missions",
-        name="Missions canceled",
+        name="Missions – Canceled",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda e: e.mission_stats.get("nMssnC"),
@@ -474,7 +476,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="failed_missions",
         translation_key="failed_missions",
-        name="Missions failed",
+        name="Missions – Failed",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda e: e.mission_stats.get("nMssnF"),
@@ -745,7 +747,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="rssi",
         live_state=True,
         translation_key="rssi",
-        name="Wi-Fi signal",
+        name="Wi-Fi – Signal",
         device_class=SensorDeviceClass.SIGNAL_STRENGTH,
         native_unit_of_measurement="dBm",
         state_class=SensorStateClass.MEASUREMENT,
@@ -758,7 +760,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="snr",
         live_state=True,
         translation_key="snr",
-        name="SNR",
+        name="Wi-Fi – SNR",
         device_class=SensorDeviceClass.SIGNAL_STRENGTH,
         native_unit_of_measurement="dB",
         state_class=SensorStateClass.MEASUREMENT,
@@ -798,7 +800,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="nav_quality",
         live_state=True,
         translation_key="nav_quality",
-        name="Navigation quality",
+        name="Navigation – Quality",
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -818,7 +820,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="mission_start_time",
         live_state=True,
         translation_key="mission_start_time",
-        name="Mission start",
+        name="Mission – Start",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         # No available_fn: between missions the robot is reachable, there is
@@ -839,7 +841,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="mission_elapsed_time",
         live_state=True,
         translation_key="mission_elapsed_time",
-        name="Mission elapsed time",
+        name="Mission – Elapsed time",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement="min",
         state_class=SensorStateClass.MEASUREMENT,
@@ -855,14 +857,15 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         value_fn=_mission_elapsed_value,
     ),
 
-    # SC2 (v2.7.0): TIMESTAMP is the preferred variant — enabled by default.
-    # mission_recharge_minutes (numeric) is disabled below.
+    # The timestamp variant of mission_recharge_minutes; only set while a
+    # mission waits on the dock to recharge.
     RoombaSensorDescription(
         key="mission_recharge_time",
         live_state=True,
         translation_key="mission_recharge_time",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,  # 4.8-3: set only during a mid-mission recharge
         value_fn=lambda e: _ts_or_none(e.clean_mission_status.get("rechrgTm")),
     ),
 
@@ -970,8 +973,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="dock_firmware_version",
         translation_key="dock_firmware_version",
-        name="Dock firmware version",
+        name="Dock – Firmware version",
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,  # 4.8-3: rarely needed; the robot's firmware sensor stays on
         filter_fn=lambda s: "fwVer" in (s.get("dock") or {}),
         value_fn=lambda e: (e.vacuum_state.get("dock") or {}).get("fwVer"),
     ),
@@ -979,7 +983,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="dock_tank_level",
         live_state=True,
         translation_key="dock_tank_level",
-        name="Dock tank level",
+        name="Dock – Tank level",
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
         filter_fn=lambda s: "tankLvl" in (s.get("dock") or {}),
@@ -995,6 +999,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Tank level",
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,  # 4.8-3: same value as Mop – Tank level
         filter_fn=lambda s: "tankLvl" in s and "detectedPad" in s,
         value_fn=lambda e: e.tank_level,
     ),
@@ -1002,7 +1007,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="mop_pad",
         live_state=True,
         translation_key="mop_pad",
-        name="Mop pad",
+        name="Mop – Pad",
         entity_category=EntityCategory.DIAGNOSTIC,
         filter_fn=lambda s: "detectedPad" in s,
         value_fn=lambda e: MOP_PAD_SLUGS.get(
@@ -1024,7 +1029,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         key="mop_tank_level",
         live_state=True,
         translation_key="mop_tank_level",
-        name="Mop tank level",
+        name="Mop – Tank level",
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
         filter_fn=lambda s: "tankLvl" in s and "detectedPad" in s,
@@ -1253,7 +1258,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="last_mission_team_id",
         translation_key="last_mission_team_id",
-        name="Missions – Last mission team ID",
+        name="Missions – Last team ID",
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,  # niche — Imprint Link team-clean users only
         value_fn=lambda e: _mission_store_value(e, _last_mission_team_id),
@@ -1657,7 +1662,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="nav_panics",
         translation_key="nav_panics",
-        name="Navigation panic events",
+        name="Navigation – Panic events",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -1692,7 +1697,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="nav_landmark_quality",
         translation_key="nav_landmark_quality",
-        name="Navigation landmark quality",
+        name="Navigation – Landmark quality",
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -1702,7 +1707,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="nav_good_landmarks",
         translation_key="nav_good_landmarks",
-        name="Navigation good landmarks",
+        name="Navigation – Good landmarks",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -1739,7 +1744,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="nav_orientations",
         translation_key="nav_orientations",
-        name="Navigation orientations",
+        name="Navigation – Orientations",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -1758,7 +1763,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="dock_contact_chatters",
         translation_key="dock_contact_chatters",
-        name="Dock contact chatters",
+        name="Dock – Contact chatters",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -1768,7 +1773,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="dock_knockoffs",
         translation_key="dock_knockoffs",
-        name="Dock knockoffs",
+        name="Dock – Knockoffs",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
@@ -1778,7 +1783,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="dock_charge_aborts",
         translation_key="dock_charge_aborts",
-        name="Dock charge aborts",
+        name="Dock – Charge aborts",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,

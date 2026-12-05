@@ -781,8 +781,13 @@ def _is_tier_pair(keys: list[str]) -> bool:
     found -- `bin_present` and `mop_tank_present_direct` both read
     "Depósito presente", on Combo robots that carry both.
     """
-    stripped = {k.removeprefix("prime_") for k in keys}
+    stripped = {_SAME_CONCEPT.get(k, k.removeprefix("prime_")) for k in keys}
     return len(stripped) == 1
+
+
+#: Classic and Prime forms of one concept whose keys differ by more than
+#: the prefix (4.8-3 gave them one name).
+_SAME_CONCEPT = {"prime_empty_bin": "evac"}
 
 
 class TestEntityNamesAreDistinctWithinAPlatform:

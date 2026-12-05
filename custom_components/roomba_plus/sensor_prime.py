@@ -446,6 +446,9 @@ class PrimeCleaningModeSensor(_PrimeCurrentStateSensorBase):
         device_class=SensorDeviceClass.ENUM,
         options=["vacuuming", "mopping", "vacuuming_and_mopping"],
     )
+    # 4.8-3: diagnostic, like the suction level sensor; the Cleaning mode
+    # select is the control.
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(
         self, blid: str, config_entry: RoombaConfigEntry, *, disabled: bool = False
@@ -892,6 +895,8 @@ class PrimeSuctionLevelSensor(_PrimeCurrentStateSensorBase):
         translation_key="prime_suction_level",
         device_class=SensorDeviceClass.ENUM,
         options=["invalid", "low", "medium", "high", "turbo"],
+        # 4.8-3: the Suction level select shows and sets it.
+        entity_registry_enabled_default=False,
     )
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -1453,7 +1458,7 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
         key="prime_error",
         translation_key="error",
     )
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # 4.8-3: no category, like the Classic error sensor.
 
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(blid, config_entry)
@@ -1948,14 +1953,12 @@ class PrimeConsumablePartSensor(IRobotEntity, SensorEntity):
         self.entity_description = SensorEntityDescription(
             key=f"prime_part_{part_id}",
             translation_key="prime_consumable_part",
-            entity_category=EntityCategory.DIAGNOSTIC,
         )
         known = _KNOWN_PARTS.get(part_id)
         if known:
             self.entity_description = SensorEntityDescription(
                 key=f"prime_part_{part_id}",
                 translation_key=known,
-                entity_category=EntityCategory.DIAGNOSTIC,
             )
         else:
             # Unknown part: keep the number visible. 202 and 212 have no

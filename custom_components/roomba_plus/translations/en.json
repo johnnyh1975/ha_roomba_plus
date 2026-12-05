@@ -560,16 +560,16 @@
         "name": "Missions – Avg. duration"
       },
       "total_missions": {
-        "name": "Missions total"
+        "name": "Missions – Total"
       },
       "successful_missions": {
-        "name": "Missions successful"
+        "name": "Missions – Successful"
       },
       "canceled_missions": {
-        "name": "Missions canceled"
+        "name": "Missions – Canceled"
       },
       "failed_missions": {
-        "name": "Missions failed"
+        "name": "Missions – Failed"
       },
       "total_cleaned_area": {
         "name": "Lifetime cleaned area"
@@ -663,7 +663,7 @@
         "name": "Dirt detect events"
       },
       "rssi": {
-        "name": "Wi-Fi signal"
+        "name": "Wi-Fi – Signal"
       },
       "filter_remaining_hours": {
         "name": "Maintenance – Filter"
@@ -700,13 +700,13 @@
         }
       },
       "dock_tank_level": {
-        "name": "Dock tank level"
+        "name": "Dock – Tank level"
       },
       "tank_level": {
         "name": "Tank level"
       },
       "mop_pad": {
-        "name": "Mop pad",
+        "name": "Mop – Pad",
         "state": {
           "reusable_dry": "Dry (reusable)",
           "reusable_wet": "Wet (reusable)",
@@ -729,7 +729,7 @@
         }
       },
       "mop_tank_level": {
-        "name": "Mop tank level"
+        "name": "Mop – Tank level"
       },
       "readiness": {
         "name": "Status – Readiness",
@@ -815,34 +815,34 @@
         "name": "Status – Next clean"
       },
       "nav_quality": {
-        "name": "Navigation quality"
+        "name": "Navigation – Quality"
       },
       "snr": {
-        "name": "SNR"
+        "name": "Wi-Fi – SNR"
       },
       "signal_noise": {
-        "name": "Signal noise"
+        "name": "Wi-Fi – Signal noise"
       },
       "ip_address": {
         "name": "IP address"
       },
       "mission_start_time": {
-        "name": "Mission start"
+        "name": "Mission – Start"
       },
       "mission_elapsed_time": {
-        "name": "Mission elapsed time"
+        "name": "Mission – Elapsed time"
       },
       "mission_recharge_time": {
-        "name": "Recharge time"
+        "name": "Mission – Recharge time"
       },
       "mission_expire_time": {
-        "name": "Mission expire time"
+        "name": "Mission – Expire time"
       },
       "raw_state": {
         "name": "Raw state (debug)"
       },
       "lifetime_missions": {
-        "name": "Lifetime missions"
+        "name": "Missions – Lifetime"
       },
       "filter_last_replaced": {
         "name": "Maintenance – Filter last replaced"
@@ -878,7 +878,7 @@
         "name": "Rooms – Cleaning history"
       },
       "last_mission_summary": {
-        "name": "Missions – Last mission summary"
+        "name": "Missions – Last summary"
       },
       "last_mission_result": {
         "name": "Missions – Last result",
@@ -910,7 +910,7 @@
         "name": "Error – Problem zone"
       },
       "consecutive_mission_anomalies": {
-        "name": "Consecutive anomalous missions"
+        "name": "Missions – Consecutive anomalies"
       },
       "presence_clean_opportunities_7d": {
         "name": "Presence – Clean opportunities (7 days)"
@@ -955,7 +955,7 @@
         "name": "Battery capacity"
       },
       "nav_panics": {
-        "name": "Navigation panic events"
+        "name": "Navigation – Panic events"
       },
       "cliff_events_front": {
         "name": "Cliff events – Front"
@@ -1017,10 +1017,10 @@
         "name": "Performance – Consecutive clean skips"
       },
       "recent_area_30d": {
-        "name": "Recent cleaned area (30 d)"
+        "name": "Missions – Area cleaned (30 days)"
       },
       "recent_time_30d": {
-        "name": "Recent cleaning time (30 d)"
+        "name": "Missions – Cleaning time (30 days)"
       },
       "optimal_clean_window": {
         "name": "Optimal clean window"
@@ -1032,7 +1032,7 @@
         "name": "Total energy consumed"
       },
       "mission_progress": {
-        "name": "Mission progress"
+        "name": "Mission – Progress"
       },
       "map_learning": {
         "name": "Map learning"
@@ -1056,7 +1056,7 @@
         "name": "Cleaning analytics (30 d)"
       },
       "wifi_health": {
-        "name": "Wi-Fi health"
+        "name": "Wi-Fi – Health"
       },
       "event_counts_30d": {
         "name": "Event counts (30 d)"
@@ -1065,7 +1065,7 @@
         "name": "Robot health score"
       },
       "lifetime_completion_rate": {
-        "name": "Lifetime completion rate"
+        "name": "Missions – Lifetime completion rate"
       },
       "battery_cycle_count_bms": {
         "name": "Battery BMS cycle count"
@@ -1074,19 +1074,19 @@
         "name": "Battery age"
       },
       "wifi_last_channel": {
-        "name": "Wi-Fi last channel"
+        "name": "Wi-Fi – Last channel"
       },
       "wifi_channel_stability": {
-        "name": "Wi-Fi channel stability"
+        "name": "Wi-Fi – Channel stability"
       },
       "missions_per_charge": {
-        "name": "Missions per charge"
+        "name": "Missions – Per charge"
       },
       "nav_landmark_quality": {
-        "name": "Navigation landmark quality"
+        "name": "Navigation – Landmark quality"
       },
       "nav_good_landmarks": {
-        "name": "Navigation good landmarks"
+        "name": "Navigation – Good landmarks"
       },
       "optical_dirt_detections": {
         "name": "Optical dirt detections"
@@ -1095,16 +1095,16 @@
         "name": "Piezo dirt detections"
       },
       "nav_orientations": {
-        "name": "Navigation orientations"
+        "name": "Navigation – Orientations"
       },
       "dock_contact_chatters": {
-        "name": "Dock contact chatters"
+        "name": "Dock – Contact chatters"
       },
       "dock_knockoffs": {
-        "name": "Dock knockoffs"
+        "name": "Dock – Knockoffs"
       },
       "dock_charge_aborts": {
-        "name": "Dock charge aborts"
+        "name": "Dock – Charge aborts"
       },
       "firmware_version": {
         "name": "Firmware version"
@@ -1113,10 +1113,10 @@
         "name": "Integration health"
       },
       "dock_firmware_version": {
-        "name": "Dock firmware version"
+        "name": "Dock – Firmware version"
       },
       "last_mission_team_id": {
-        "name": "Missions – Last mission team ID"
+        "name": "Missions – Last team ID"
       },
       "health_score_trend": {
         "name": "Health score trend",
@@ -1128,16 +1128,16 @@
         }
       },
       "room_accessibility_scores": {
-        "name": "Room accessibility scores"
+        "name": "Rooms – Accessibility scores"
       },
       "rooms_overdue": {
-        "name": "Rooms overdue"
+        "name": "Rooms – Overdue"
       },
       "dirt_weather_correlation": {
         "name": "Dirt correlation"
       },
       "prime_mission_event": {
-        "name": "Mission event"
+        "name": "Mission – Event"
       },
       "prime_connection_health": {
         "name": "Connection health",
@@ -1165,7 +1165,7 @@
         "name": "Firmware version"
       },
       "prime_dock_status": {
-        "name": "Dock status",
+        "name": "Dock – Status",
         "state": {
           "dock_no_common_error": "Dock no common error",
           "pad_wash_unheated_water": "Pad wash unheated water",
@@ -1466,7 +1466,7 @@
         "name": "System uptime"
       },
       "prime_navigation_resets": {
-        "name": "Navigation resets"
+        "name": "Navigation – Resets"
       },
       "prime_serial_number": {
         "name": "Serial number"
@@ -1522,7 +1522,7 @@
         "name": "Missions – Last area"
       },
       "prime_dock_tank_level": {
-        "name": "Dock clean water tank"
+        "name": "Dock – Clean water tank"
       },
       "next_care": {
         "name": "Maintenance – Next cleaning due"
@@ -1540,7 +1540,7 @@
         "name": "Current room"
       },
       "estimated_end_time": {
-        "name": "Estimated end"
+        "name": "Mission – Estimated end"
       },
       "area_last_vacuumed": {
         "name": "{area} last vacuumed"
@@ -1597,7 +1597,7 @@
         "name": "Robot water tank"
       },
       "prime_dock_error": {
-        "name": "Dock error"
+        "name": "Dock – Error"
       },
       "mop_lid_closed": {
         "name": "Mop lid open"
@@ -1721,10 +1721,10 @@
         "name": "Favorite – {favorite}"
       },
       "prime_locate": {
-        "name": "Locate"
+        "name": "Action – Find robot"
       },
       "prime_empty_bin": {
-        "name": "Empty bin"
+        "name": "Action – Empty bin"
       },
       "prime_wash_pad": {
         "name": "Wash pad"
@@ -1834,19 +1834,19 @@
         "name": "Schedule – {schedule}"
       },
       "prime_child_lock": {
-        "name": "Child lock"
+        "name": "Setting – Child lock"
       },
       "prime_eco_charge": {
-        "name": "Eco charging"
+        "name": "Setting – Eco charge"
       },
       "prime_pad_dry_allowed": {
         "name": "Pad drying"
       },
       "prime_two_pass": {
-        "name": "Two-pass cleaning"
+        "name": "Setting – Two-pass cleaning"
       },
       "prime_vac_high": {
-        "name": "Extra suction power"
+        "name": "Setting – Extra suction power"
       },
       "prime_quiet_hours_active": {
         "name": "Do not disturb"

@@ -246,3 +246,10 @@ class TestIntegrationHealthSensor:
         s.hass, s._entry = MagicMock(), MagicMock()
         monkeypatch.setattr(sd, "_compute_integration_health", lambda _h, _e: (87, {}))
         assert s.native_value == 87
+
+
+def test_the_reset_causes_sensor_starts_disabled():
+    """4.8-3: rarely read, so off on new setups."""
+    roomba = robot_mock()
+    roomba.master_state = {"state": {"reported": {}}}
+    assert RoombaResetDiagnosticsSensor(roomba, "test_blid").entity_registry_enabled_default is False
