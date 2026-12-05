@@ -57,12 +57,11 @@ smart_start:
         boolean:
 
 clean_sequence:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
     target_entity_id:
       required: true
       selector:
@@ -96,13 +95,11 @@ advance_room:
       domain: vacuum
 
 exclude_mission_from_learning:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     mission_id:
       required: true
       selector:
@@ -114,47 +111,39 @@ exclude_mission_from_learning:
         boolean:
 
 explain_mission:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
     mission_id:
       required: false
       selector:
         text:
 
 retry_missed_rooms:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     mission_id:
       required: false
       selector:
         text:
 
 get_rooms:
-  fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
 
 get_missions:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     limit:
       required: false
       default: 20
@@ -172,26 +161,22 @@ get_missions:
           mode: box
 
 get_mission:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     mission_id:
       required: false
       selector:
         text:
 
 plan_clean:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     room_name:
       required: false
       example: "Kitchen"
@@ -244,13 +229,11 @@ mission_recording_get:
       domain: vacuum
 
 clean_overdue_rooms:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     max_rooms:
       required: false
       selector:
@@ -260,13 +243,11 @@ clean_overdue_rooms:
           mode: box
 
 auto_clean_dirty_rooms:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     max_rooms:
       required: false
       selector:
@@ -280,13 +261,6 @@ create_backup:
     entity:
       integration: roomba_plus
       domain: vacuum
-  fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
 
 restore_backup:
   target:
@@ -294,12 +268,6 @@ restore_backup:
       integration: roomba_plus
       domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          domain: vacuum
-          integration: roomba_plus
     path:
       required: true
       selector:
@@ -375,12 +343,6 @@ create_schedule:
       integration: roomba_plus
       domain: vacuum
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          integration: roomba_plus
-          domain: vacuum
     name:
       example: Kitchen, weekday mornings
       selector:
@@ -423,12 +385,6 @@ update_schedule:
       integration: roomba_plus
       domain: switch
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          integration: roomba_plus
-          domain: switch
     name:
       selector:
         text:
@@ -465,13 +421,6 @@ delete_schedule:
     entity:
       integration: roomba_plus
       domain: switch
-  fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          integration: roomba_plus
-          domain: switch
 
 set_quiet_hours:
   target:

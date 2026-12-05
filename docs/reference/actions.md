@@ -61,18 +61,20 @@ No fields.
 
 **Clean dirty rooms.** Cleans the rooms that are dirtier than usual, on a route from the dock: on Classic the rooms above the household's average, on Prime the rooms the robot rates dirty. On Classic a whole-home clean starts when no room qualifies.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
 | `max_rooms` |  | **Maximum rooms.** Clean only this many of the dirtiest rooms. |  |
 
 ## `roomba_plus.clean_overdue_rooms`
 
 **Clean overdue rooms.** Cleans every room that is due by its set or learned rhythm, worst first, on a route from the dock. Does nothing when no room is due, so it is safe to call daily.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
 | `max_rooms` |  | **Maximum rooms.** Clean only this many of the most overdue rooms. |  |
 
 ## `roomba_plus.clean_room`
@@ -95,9 +97,10 @@ Target: a Roomba+ vacuum.
 
 **Start sequence clean.** Start robot B when robot A completes its current mission. The listener fires once and removes itself automatically.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Trigger robot.** Vacuum entity for robot A (must finish first). |  |
 | `target_entity_id` | Yes | **Target robot.** Vacuum entity for robot B (started after A finishes). |  |
 | `require_completed` |  | **Require completion.** When true, robot B starts only if robot A docked normally. |  |
 | `delay_minutes` |  | **Delay (minutes).** Wait this many minutes after robot A docks before starting robot B. |  |
@@ -125,9 +128,7 @@ Returns data, always: call it with `response_variable`.
 
 Target: a Roomba+ vacuum.
 
-| Field | Required | What it is | Example |
-|---|---|---|---|
-| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
+No fields.
 
 ## `roomba_plus.create_schedule`
 
@@ -139,7 +140,6 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** The Prime robot's vacuum entity. |  |
 | `name` |  | **Name.** A label of your choice; the iRobot app cannot rename schedules. | `Kitchen, weekday mornings` |
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
@@ -180,9 +180,7 @@ Returns data when you ask for it with `response_variable`.
 
 Target: a Roomba+ vacuum.
 
-| Field | Required | What it is | Example |
-|---|---|---|---|
-| `entity_id` | Yes | **Schedule.** The switch of the schedule to delete. |  |
+No fields.
 
 ## `roomba_plus.exclude_mission_from_learning`
 
@@ -190,9 +188,10 @@ Target: a Roomba+ vacuum.
 
 Returns data when you ask for it with `response_variable`.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
 | `mission_id` | Yes | **Mission ID.** The mission, its id from the mission history. |  |
 | `excluded` |  | **Exclude.** On: take the mission out of the learning. Off: put it back. |  |
 
@@ -202,9 +201,10 @@ Returns data when you ask for it with `response_variable`.
 
 Returns data, always: call it with `response_variable`.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
 | `mission_id` |  | **Mission ID.** The mission to explain, its id from the mission history. Empty: the latest. |  |
 
 ## `roomba_plus.get_mission`
@@ -213,9 +213,10 @@ Returns data, always: call it with `response_variable`.
 
 Returns data, always: call it with `response_variable`.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** Vacuum entity of the robot. |  |
 | `mission_id` |  | **Mission ID.** The mission to return (the id from get_missions). Empty: the latest mission. |  |
 
 ## `roomba_plus.get_missions`
@@ -224,9 +225,10 @@ Returns data, always: call it with `response_variable`.
 
 Returns data, always: call it with `response_variable`.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** Vacuum entity of the robot. |  |
 | `limit` |  | **Limit.** How many missions at most. |  |
 | `days` |  | **Days.** Only missions that ended within this many days. |  |
 
@@ -236,9 +238,9 @@ Returns data, always: call it with `response_variable`.
 
 Returns data, always: call it with `response_variable`.
 
-| Field | Required | What it is | Example |
-|---|---|---|---|
-| `entity_id` | Yes | **Robot.** Vacuum entity of the robot. |  |
+Target: a Roomba+ vacuum.
+
+No fields.
 
 ## `roomba_plus.maintenance_done`
 
@@ -308,9 +310,10 @@ No fields.
 
 Returns data, always: call it with `response_variable`.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** Vacuum entity of the robot. |  |
 | `room_name` |  | **Rooms.** A room name or a list of them, in the order to clean. Empty: the whole home. | `Kitchen` |
 | `end_by` |  | **End by.** When the clean has to be finished; the answer says whether it fits. |  |
 
@@ -388,16 +391,16 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** The robot's vacuum entity. |  |
 | `path` | Yes | **Backup file.** Full path of the backup ZIP, for example /config/roomba_plus_backups/backup.zip. |  |
 
 ## `roomba_plus.retry_missed_rooms`
 
 **Retry missed rooms.** Cleans the rooms a mission skipped or did not reach, in the order the mission asked for them. The latest mission unless a mission ID is given.
 
+Target: a Roomba+ vacuum.
+
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Robot.** Vacuum entity of the robot. |  |
 | `mission_id` |  | **Mission ID.** The mission whose rooms to clean again (the id from the mission history). Empty: the latest mission. |  |
 
 ## `roomba_plus.run_favorite`
@@ -443,7 +446,6 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `entity_id` | Yes | **Schedule.** The schedule's switch. |  |
 | `name` |  | **Name.** A new label. |  |
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |

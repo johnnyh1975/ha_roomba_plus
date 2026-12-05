@@ -2243,10 +2243,6 @@
       "name": "Reiniging na elkaar",
       "description": "Start robot B wanneer robot A zijn huidige missie voltooit. De luisteraar wordt één keer geactiveerd en verwijdert zichzelf.",
       "fields": {
-        "entity_id": {
-          "name": "Startende robot",
-          "description": "Stofzuigerentiteit voor robot A (moet eerst klaar zijn)."
-        },
         "target_entity_id": {
           "name": "Volgende robot",
           "description": "Stofzuigerentiteit voor robot B (start nadat A klaar is)."
@@ -2263,22 +2259,12 @@
     },
     "create_backup": {
       "name": "Back-up maken",
-      "description": "Exporteert alle opgeslagen gegevens van deze robot naar één ZIP-bestand.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de robot."
-        }
-      }
+      "description": "Exporteert alle opgeslagen gegevens van deze robot naar één ZIP-bestand."
     },
     "restore_backup": {
       "name": "Back-up herstellen",
       "description": "Herstelt alle gegevens uit een back-up ZIP. Werkt direct, geen herstart nodig.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de robot."
-        },
         "path": {
           "name": "Back-upbestand",
           "description": "Volledig pad van de back-up-ZIP, bijvoorbeeld /config/roomba_plus_backups/backup.zip."
@@ -2375,10 +2361,6 @@
       "name": "Overgeslagen kamers opnieuw",
       "description": "Reinigt de kamers die een missie heeft overgeslagen of niet bereikt, in de volgorde van de missie. De laatste missie, tenzij een missie-ID is opgegeven.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Stofzuigerentiteit van de robot."
-        },
         "mission_id": {
           "name": "Missie-ID",
           "description": "De missie waarvan de kamers opnieuw worden gereinigd (de ID uit de missiegeschiedenis). Leeg: de laatste missie."
@@ -2423,22 +2405,12 @@
     },
     "get_rooms": {
       "name": "Ruimtes ophalen",
-      "description": "Geeft de ruimtes en zones die de robot kent, elk met id, kaart, Home Assistant-gebied, tijdschatting en hoe goed die schatting is.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Stofzuigerentiteit van de robot."
-        }
-      }
+      "description": "Geeft de ruimtes en zones die de robot kent, elk met id, kaart, Home Assistant-gebied, tijdschatting en hoe goed die schatting is."
     },
     "get_missions": {
       "name": "Missies ophalen",
       "description": "Geeft de nieuwste opgeslagen missies, nieuwste eerst: wanneer, hoe ze eindigden, wie ze startte, welke ruimtes gevraagd, gereinigd, overgeslagen of niet bereikt werden, en de accu die ze gebruikten.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Stofzuigerentiteit van de robot."
-        },
         "limit": {
           "name": "Limiet",
           "description": "Hoeveel missies maximaal."
@@ -2453,10 +2425,6 @@
       "name": "Missie ophalen",
       "description": "Geeft één opgeslagen missie volledig, met de gebruikte accu en per ruimte of de tijd in de geleerde schattingen is meegenomen en waarom niet. De laatste missie tenzij een id is opgegeven.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Stofzuigerentiteit van de robot."
-        },
         "mission_id": {
           "name": "Missie-id",
           "description": "De missie om terug te geven (de id uit get_missions). Leeg: de laatste missie."
@@ -2467,10 +2435,6 @@
       "name": "Reiniging plannen",
       "description": "Geeft wat een nu gestarte reiniging zou kosten, zonder te starten: de ruimtes op volgorde met hun schattingen, het totaal en het einde. Zonder ruimtes de gemiddelde missieduur van de robot. Ritten en tussentijds laden zitten er niet in.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Stofzuigerentiteit van de robot."
-        },
         "room_name": {
           "name": "Ruimtes",
           "description": "Een ruimtenaam of een lijst, in de volgorde van reinigen. Leeg: het hele huis."
@@ -2493,10 +2457,6 @@
       "name": "Missie uitsluiten van leren",
       "description": "Haalt de kamertijden van één missie uit wat de robot heeft geleerd, bijvoorbeeld een ronde met een gesloten deur, of zet ze terug. De missie blijft in de geschiedenis. Geeft per kamer de geleerde tijd ervoor en erna terug.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de robot."
-        },
         "mission_id": {
           "name": "Missie-ID",
           "description": "De missie, haar ID uit de missiegeschiedenis."
@@ -2511,10 +2471,6 @@
       "name": "Missie uitleggen",
       "description": "Geeft terug waarom een missie als ongewoon is gemarkeerd: een obstakel, te veel bijladen, veel vuil of onvolledige dekking, met of de robot is opgetild en zijn fout. De laatste missie, tenzij een missie-ID is opgegeven.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de robot."
-        },
         "mission_id": {
           "name": "Missie-ID",
           "description": "De uit te leggen missie, haar id uit de missiegeschiedenis. Leeg: de laatste."
@@ -2525,10 +2481,6 @@
       "name": "Achterstallige ruimtes reinigen",
       "description": "Reinigt elke ruimte die volgens haar ingestelde of geleerde ritme aan de beurt is, de meest achterstallige eerst, op een route vanaf het dock. Doet niets als geen ruimte aan de beurt is, dus dagelijks aan te roepen.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de robot."
-        },
         "max_rooms": {
           "name": "Maximaal aantal ruimtes",
           "description": "Alleen dit aantal van de meest achterstallige ruimtes reinigen."
@@ -2539,10 +2491,6 @@
       "name": "Vuile ruimtes reinigen",
       "description": "Reinigt de ruimtes die vuiler zijn dan gewoonlijk, op een route vanaf het dock: bij Classic de ruimtes boven het gemiddelde van het huishouden, bij Prime de ruimtes die de robot als vuil beoordeelt. Bij Classic start een reiniging van het hele huis als geen ruimte in aanmerking komt.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de robot."
-        },
         "max_rooms": {
           "name": "Maximaal aantal ruimtes",
           "description": "Alleen dit aantal van de vuilste ruimtes reinigen."
@@ -2563,10 +2511,6 @@
       "name": "Schema aanmaken",
       "description": "Maakt een reinigingsschema op een Prime-robot dat zonder Home Assistant loopt. Er moet al minstens één schema in het huishouden zijn.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "De stofzuigerentiteit van de Prime-robot."
-        },
         "name": {
           "name": "Naam",
           "description": "Een label naar keuze; de iRobot-app kan schema's niet hernoemen."
@@ -2601,10 +2545,6 @@
       "name": "Schema wijzigen",
       "description": "Wijzigt een Prime-schema. Alleen de ingevulde velden veranderen; de rest houdt zijn waarden.",
       "fields": {
-        "entity_id": {
-          "name": "Schema",
-          "description": "De schakelaar van het schema."
-        },
         "name": {
           "name": "Naam",
           "description": "Een nieuw label."
@@ -2637,13 +2577,7 @@
     },
     "delete_schedule": {
       "name": "Schema verwijderen",
-      "description": "Verwijdert een Prime-schema. De schakelaar verdwijnt bij de volgende verversing; andere schema's blijven.",
-      "fields": {
-        "entity_id": {
-          "name": "Schema",
-          "description": "De schakelaar van het te verwijderen schema."
-        }
-      }
+      "description": "Verwijdert een Prime-schema. De schakelaar verdwijnt bij de volgende verversing; andere schema's blijven."
     },
     "reset_wheel_cleaning": {
       "name": "Wielen gereinigd",

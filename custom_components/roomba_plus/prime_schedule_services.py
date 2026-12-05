@@ -41,7 +41,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
-from .service_guard import register as register_guarded
+from .service_guard import ONE_ROBOT, register as register_guarded
 from .const import DOMAIN
 from .prime_schedule_switch import (
     _container_lock,
@@ -65,7 +65,7 @@ _FREQUENCIES = ("WEEKLY", "BI_WEEKLY", "MONTHLY", "ONCE")
 _FREQUENCY = vol.All(cv.string, vol.Upper, vol.In(_FREQUENCIES))
 
 _CREATE_SCHEMA = vol.Schema({
-    vol.Required("entity_id"): cv.entity_id,
+    vol.Required("entity_id"): ONE_ROBOT,
     vol.Optional("name"): cv.string,
     vol.Required("days"): vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)]),
     vol.Required("time"): cv.time,
@@ -76,7 +76,7 @@ _CREATE_SCHEMA = vol.Schema({
 })
 
 _UPDATE_SCHEMA = vol.Schema({
-    vol.Required("entity_id"): cv.entity_id,
+    vol.Required("entity_id"): ONE_ROBOT,
     vol.Optional("name"): cv.string,
     vol.Optional("days"): vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)]),
     vol.Optional("time"): cv.time,
@@ -87,7 +87,7 @@ _UPDATE_SCHEMA = vol.Schema({
 })
 
 _DELETE_SCHEMA = vol.Schema({
-    vol.Required("entity_id"): cv.entity_id,
+    vol.Required("entity_id"): ONE_ROBOT,
 })
 
 

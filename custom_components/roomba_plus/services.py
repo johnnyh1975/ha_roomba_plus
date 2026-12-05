@@ -40,7 +40,7 @@ from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
 from .prime_commands import raise_if_not_delivered
-from .service_guard import register as register_guarded
+from .service_guard import ONE_ROBOT, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
 from .const import (
@@ -2202,7 +2202,7 @@ async def async_handle_plan_clean(call: ServiceCall) -> dict[str, Any]:
 # ── F10d — clean_sequence ─────────────────────────────────────────────────────
 
 _CLEAN_SEQUENCE_SCHEMA = vol.Schema({
-    vol.Required("entity_id"): cv.entity_id,
+    vol.Required("entity_id"): ONE_ROBOT,
     vol.Required("target_entity_id"): cv.entity_id,
     vol.Optional("require_completed", default=True): bool,
     vol.Optional("delay_minutes", default=0): vol.All(int, vol.Range(min=0, max=60)),
@@ -2758,7 +2758,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             SERVICE_EXPLAIN_MISSION,
             async_handle_explain_mission,
             schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("entity_id"): ONE_ROBOT,
                 vol.Optional("mission_id"): cv.string,
             }),
             supports_response=SupportsResponse.ONLY,
@@ -2771,7 +2771,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             SERVICE_EXCLUDE_MISSION_FROM_LEARNING,
             async_handle_exclude_mission_from_learning,
             schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("entity_id"): ONE_ROBOT,
                 vol.Required("mission_id"): cv.string,
                 vol.Optional("excluded", default=True): cv.boolean,
             }),
@@ -2845,7 +2845,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             SERVICE_RETRY_MISSED_ROOMS,
             async_handle_retry_missed_rooms,
             schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("entity_id"): ONE_ROBOT,
                 vol.Optional("mission_id"): cv.string,
             }),
         )
@@ -2853,19 +2853,19 @@ def async_register_services(hass: HomeAssistant) -> None:
     # ── 4.6.0 B6, B8 — response actions ──────────────────────────────────────
     for _name, _handler, _schema in (
         (SERVICE_GET_ROOMS, async_handle_get_rooms, vol.Schema({
-            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("entity_id"): ONE_ROBOT,
         })),
         (SERVICE_GET_MISSIONS, async_handle_get_missions, vol.Schema({
-            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("entity_id"): ONE_ROBOT,
             vol.Optional("limit", default=20): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
             vol.Optional("days"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
         })),
         (SERVICE_GET_MISSION, async_handle_get_mission, vol.Schema({
-            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("entity_id"): ONE_ROBOT,
             vol.Optional("mission_id"): cv.string,
         })),
         (SERVICE_PLAN_CLEAN, async_handle_plan_clean, vol.Schema({
-            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("entity_id"): ONE_ROBOT,
             vol.Optional(ATTR_ROOM_NAME): vol.Any(cv.string, [cv.string]),
             vol.Optional("end_by"): cv.datetime,
         })),
@@ -2885,7 +2885,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             DOMAIN,
             SERVICE_CREATE_BACKUP,
             async_handle_create_backup,
-            schema=vol.Schema({vol.Required("entity_id"): cv.entity_id}),
+            schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
             supports_response=SupportsResponse.ONLY,
         )
         _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_CREATE_BACKUP)
@@ -2896,7 +2896,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             SERVICE_RESTORE_BACKUP,
             async_handle_restore_backup,
             schema=vol.Schema({
-                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("entity_id"): ONE_ROBOT,
                 vol.Required("path"): cv.string,
             }),
             supports_response=SupportsResponse.ONLY,

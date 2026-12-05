@@ -40,3 +40,17 @@ class TestServiceGuardEdges:
         call = SimpleNamespace(data={"entity_id": ["vacuum.unknown", "light.kitchen"]},
                                service="clean_room")
         service_guard.raise_if_target_not_loaded(hass, call)   # must not raise
+
+
+def test_one_robot_takes_the_old_field_and_the_target():
+    """4.8-4: `entity_id` as a field (a string, until 5.0) and as a
+    target (a list) give the handler one id; two robots are refused."""
+    import pytest
+    import voluptuous as vol
+
+    from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+    assert ONE_ROBOT("vacuum.roomba") == "vacuum.roomba"
+    assert ONE_ROBOT(["vacuum.roomba"]) == "vacuum.roomba"
+    with pytest.raises(vol.Invalid):
+        ONE_ROBOT(["vacuum.roomba", "vacuum.braava"])

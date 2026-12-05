@@ -33,8 +33,9 @@ Call them with `response_variable:` in a script.
 
 ```yaml
 - action: roomba_plus.plan_clean
-  data:
+  target:
     entity_id: vacuum.robbie
+  data:
     room_name: [Kitchen, Hall]
     end_by: "{{ today_at('17:00') }}"
   response_variable: plan

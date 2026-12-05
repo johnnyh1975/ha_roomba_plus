@@ -26,11 +26,21 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+import voluptuous as vol
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import DOMAIN
 
 Handler = Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]
+
+#: The robot of an action that acts on one, as its target (4.8-4). A
+#: target arrives as a list, the field `entity_id` it replaces as a
+#: string; both are taken until 5.0, and the handler gets the one id.
+ONE_ROBOT = vol.All(
+    cv.entity_ids,
+    vol.Length(min=1, max=1, msg="target exactly one Roomba+ vacuum"),
+    lambda ids: ids[0],
+)
 
 
 def _entity_ids(call: ServiceCall) -> list[str]:

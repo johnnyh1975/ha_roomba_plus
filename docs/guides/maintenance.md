@@ -34,6 +34,8 @@ Every part and care task is one **maintenance entry**, worked out once and shown
 
 **Marking done:** tick the item off in the to-do list, use Configure → Maintenance → *Report a part replaced or a task done*, press the part's reset button, or call `roomba_plus.maintenance_done` with `item` (and `action: clean` to report a part as only cleaned: its counter stays). `roomba_plus.maintenance_snooze` with `item` and `days` silences an entry for a while. On a Prime robot the reset is sent to iRobot the way the app sends it; if iRobot applies it to no part, the action fails with a message. Every reset writes a Logbook entry and fires `roomba_plus_maintenance_reset` ([Events](../reference/events.md)).
 
+**`maintenance_done` or a `reset_*` action?** They do the same. `roomba_plus.reset_filter`, `reset_brush` and the other `reset_*` actions each mark one fixed part done, as its button does; they stay for automations that use them. `maintenance_done` takes any entry by `item`, Prime parts and care tasks included, and can report a part as only cleaned. For anything new, use `maintenance_done`.
+
 On Prime, a part gets its name from iRobot's part name, as in the app: the first of mop washing system, dock washing system, main brush, side brush, detergent, filter, pad, bag, roller, sensor found in it. Care tasks on Prime use the 2025 lines' intervals: side brush, cliff sensors and charging contacts every two weeks.
 
 ## Configure → Maintenance

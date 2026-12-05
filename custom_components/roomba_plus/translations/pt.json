@@ -2243,10 +2243,6 @@
       "name": "Limpeza em sequência",
       "description": "Inicia o robô B quando o robô A termina a missão atual. O ouvinte dispara uma vez e remove-se sozinho.",
       "fields": {
-        "entity_id": {
-          "name": "Robô que dispara",
-          "description": "Entidade de aspirador do robô A (tem de terminar primeiro)."
-        },
         "target_entity_id": {
           "name": "Robô seguinte",
           "description": "Entidade de aspirador do robô B (arranca depois de A terminar)."
@@ -2263,22 +2259,12 @@
     },
     "create_backup": {
       "name": "Criar cópia de segurança",
-      "description": "Exporta todos os dados guardados deste robô para um único ficheiro ZIP.",
-      "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô."
-        }
-      }
+      "description": "Exporta todos os dados guardados deste robô para um único ficheiro ZIP."
     },
     "restore_backup": {
       "name": "Restaurar cópia de segurança",
       "description": "Restaura todos os dados de um ZIP de cópia de segurança. Efeito imediato, sem reiniciar.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô."
-        },
         "path": {
           "name": "Ficheiro de cópia",
           "description": "Caminho completo do ZIP de cópia, por exemplo /config/roomba_plus_backups/backup.zip."
@@ -2375,10 +2361,6 @@
       "name": "Repetir divisões em falta",
       "description": "Limpa as divisões que uma missão saltou ou não alcançou, pela ordem da missão. A última missão, salvo se for indicado um ID de missão.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "Entidade aspirador do robô."
-        },
         "mission_id": {
           "name": "ID da missão",
           "description": "A missão cujas divisões são limpas de novo (o ID do histórico de missões). Vazio: a última missão."
@@ -2423,22 +2405,12 @@
     },
     "get_rooms": {
       "name": "Obter divisões",
-      "description": "Devolve as divisões e zonas que o robô conhece, cada uma com id, mapa, área do Home Assistant, tempo estimado e a qualidade dessa estimativa.",
-      "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "Entidade aspirador do robô."
-        }
-      }
+      "description": "Devolve as divisões e zonas que o robô conhece, cada uma com id, mapa, área do Home Assistant, tempo estimado e a qualidade dessa estimativa."
     },
     "get_missions": {
       "name": "Obter missões",
       "description": "Devolve as missões guardadas mais recentes, a mais nova primeiro: quando, como terminaram, quem as iniciou, que divisões foram pedidas, limpas, saltadas ou não alcançadas, e a bateria que usaram.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "Entidade aspirador do robô."
-        },
         "limit": {
           "name": "Limite",
           "description": "Quantas missões no máximo."
@@ -2453,10 +2425,6 @@
       "name": "Obter missão",
       "description": "Devolve uma missão guardada completa, com a bateria usada e, por divisão, se o seu tempo entrou nas estimativas aprendidas e porque não. A última missão salvo indicação de um ID.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "Entidade aspirador do robô."
-        },
         "mission_id": {
           "name": "ID da missão",
           "description": "A missão a devolver (o id de get_missions). Vazio: a última missão."
@@ -2467,10 +2435,6 @@
       "name": "Planear uma limpeza",
       "description": "Devolve o que uma limpeza iniciada agora levaria, sem a iniciar: as divisões por ordem com as suas estimativas, o total e o fim. Sem divisões, a duração média de missão do robô. Deslocações e recargas não estão incluídas.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "Entidade aspirador do robô."
-        },
         "room_name": {
           "name": "Divisões",
           "description": "Um nome de divisão ou uma lista, pela ordem de limpeza. Vazio: a casa toda."
@@ -2493,10 +2457,6 @@
       "name": "Excluir missão da aprendizagem",
       "description": "Retira os tempos por divisão de uma missão do que o robô aprendeu, por exemplo uma passagem com uma porta fechada, ou volta a incluí-los. A missão continua no histórico. Devolve cada divisão com o tempo aprendido antes e depois.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô."
-        },
         "mission_id": {
           "name": "ID da missão",
           "description": "A missão, o seu ID do histórico de missões."
@@ -2511,10 +2471,6 @@
       "name": "Explicar a missão",
       "description": "Devolve porque uma missão foi marcada como invulgar: um obstáculo, demasiados carregamentos, muita sujidade ou cobertura incompleta, com se o robô foi levantado e o seu erro. A última missão, salvo se for indicado um ID.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô."
-        },
         "mission_id": {
           "name": "ID da missão",
           "description": "A missão a explicar, o seu id no histórico de missões. Vazio: a última."
@@ -2525,10 +2481,6 @@
       "name": "Limpar divisões em atraso",
       "description": "Limpa cada divisão em dia segundo o seu ritmo definido ou aprendido, a mais atrasada primeiro, numa rota a partir da base. Não faz nada se nenhuma estiver em dia, por isso pode ser chamada diariamente.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô."
-        },
         "max_rooms": {
           "name": "Máximo de divisões",
           "description": "Limpar só este número das divisões mais atrasadas."
@@ -2539,10 +2491,6 @@
       "name": "Limpar divisões sujas",
       "description": "Limpa as divisões mais sujas do que o habitual, numa rota a partir da base: no Classic as divisões acima da média da casa, no Prime as que o robô classifica como sujas. No Classic, inicia-se a limpeza de toda a casa se nenhuma divisão se qualificar.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô."
-        },
         "max_rooms": {
           "name": "Máximo de divisões",
           "description": "Limpar só este número das divisões mais sujas."
@@ -2563,10 +2511,6 @@
       "name": "Criar agendamento",
       "description": "Cria um agendamento de limpeza num robô Prime, que funciona sem o Home Assistant. Precisa de pelo menos um agendamento já existente na casa.",
       "fields": {
-        "entity_id": {
-          "name": "Robô",
-          "description": "A entidade aspirador do robô Prime."
-        },
         "name": {
           "name": "Nome",
           "description": "Uma etiqueta à escolha; a app iRobot não consegue renomear agendamentos."
@@ -2601,10 +2545,6 @@
       "name": "Alterar agendamento",
       "description": "Altera um agendamento Prime. Só mudam os campos preenchidos; o resto mantém os seus valores.",
       "fields": {
-        "entity_id": {
-          "name": "Agendamento",
-          "description": "O interruptor do agendamento."
-        },
         "name": {
           "name": "Nome",
           "description": "Uma nova etiqueta."
@@ -2637,13 +2577,7 @@
     },
     "delete_schedule": {
       "name": "Eliminar agendamento",
-      "description": "Remove um agendamento Prime. O seu interruptor desaparece na próxima atualização; os outros mantêm-se.",
-      "fields": {
-        "entity_id": {
-          "name": "Agendamento",
-          "description": "O interruptor do agendamento a eliminar."
-        }
-      }
+      "description": "Remove um agendamento Prime. O seu interruptor desaparece na próxima atualização; os outros mantêm-se."
     },
     "reset_wheel_cleaning": {
       "name": "Rodas limpas",

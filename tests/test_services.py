@@ -4650,3 +4650,20 @@ class TestCleanRoomTakesPrimeZones:
 
         assert err.value.translation_key == "unknown_rooms"
         backend.clean_rooms.assert_not_awaited()
+
+
+def test_every_action_on_a_robot_takes_it_as_its_target():
+    """4.8-4: the robot is the action's target, picked from Roomba+
+    vacuums only, never a field of its own (explain_mission offered every
+    vacuum, clean_sequence too)."""
+    import yaml
+
+    actions = yaml.safe_load(
+        Path("custom_components/roomba_plus/services.yaml").read_text(encoding="utf-8")
+    )
+    for name, action in actions.items():
+        fields = (action or {}).get("fields") or {}
+        assert "entity_id" not in fields, name
+        target = (action or {}).get("target")
+        if target is not None:
+            assert target["entity"]["integration"] == "roomba_plus", name

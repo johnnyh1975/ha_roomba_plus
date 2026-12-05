@@ -219,8 +219,9 @@ script:
   roomba_kitchen_before_five:
     sequence:
       - action: roomba_plus.plan_clean
-        data:
+        target:
           entity_id: vacuum.roomba
+        data:
           room_name: [Kitchen, Hall]
           end_by: "{{ today_at('17:00') }}"
         response_variable: plan
@@ -260,7 +261,7 @@ automation:
       before: "20:00:00"
   action:
     - action: roomba_plus.retry_missed_rooms
-      data:
+      target:
         entity_id: vacuum.roomba
 ```
 

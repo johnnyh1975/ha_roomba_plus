@@ -2213,10 +2213,6 @@
       "name": "Sequenzreinigung starten",
       "description": "Startet Roboter B, wenn Roboter A seine aktuelle Mission abgeschlossen hat. Der Listener wird einmalig ausgelöst und entfernt sich automatisch.",
       "fields": {
-        "entity_id": {
-          "name": "Auslöse-Roboter",
-          "description": "Vakuum-Entität für Roboter A (muss zuerst fertig sein)."
-        },
         "target_entity_id": {
           "name": "Ziel-Roboter",
           "description": "Vakuum-Entität für Roboter B (wird nach A gestartet)."
@@ -2263,22 +2259,12 @@
     },
     "create_backup": {
       "name": "Backup erstellen",
-      "description": "Exportiert alle gespeicherten Daten dieses Roboters in eine einzelne ZIP-Datei.",
-      "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Roboters."
-        }
-      }
+      "description": "Exportiert alle gespeicherten Daten dieses Roboters in eine einzelne ZIP-Datei."
     },
     "restore_backup": {
       "name": "Backup wiederherstellen",
       "description": "Stellt alle Daten aus einer Backup-ZIP wieder her. Wirkt sofort, kein Neustart nötig.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Roboters."
-        },
         "path": {
           "name": "Sicherungsdatei",
           "description": "Vollständiger Pfad der Sicherungs-ZIP, zum Beispiel /config/roomba_plus_backups/backup.zip."
@@ -2375,10 +2361,6 @@
       "name": "Ausgelassene Räume nachholen",
       "description": "Reinigt die Räume, die eine Mission übersprungen oder nicht erreicht hat, in der Reihenfolge der Mission. Die letzte Mission, wenn keine Missions-ID angegeben ist.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Staubsauger-Entität des Roboters."
-        },
         "mission_id": {
           "name": "Missions-ID",
           "description": "Die Mission, deren Räume nachgeholt werden (die ID aus dem Missionsverlauf). Leer: die letzte Mission."
@@ -2423,22 +2405,12 @@
     },
     "get_rooms": {
       "name": "Räume abrufen",
-      "description": "Gibt die Räume und Zonen zurück, die der Roboter kennt, jeweils mit ID, Karte, Home-Assistant-Bereich, Zeitschätzung und deren Güte.",
-      "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Staubsauger-Entität des Roboters."
-        }
-      }
+      "description": "Gibt die Räume und Zonen zurück, die der Roboter kennt, jeweils mit ID, Karte, Home-Assistant-Bereich, Zeitschätzung und deren Güte."
     },
     "get_missions": {
       "name": "Missionen abrufen",
       "description": "Gibt die neuesten gespeicherten Missionen zurück, die neueste zuerst: wann, wie sie endeten, wer sie gestartet hat, welche Räume angefordert, gereinigt, übersprungen oder nicht erreicht wurden und wie viel Akku sie verbraucht haben.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Staubsauger-Entität des Roboters."
-        },
         "limit": {
           "name": "Anzahl",
           "description": "Wie viele Missionen höchstens."
@@ -2453,10 +2425,6 @@
       "name": "Mission abrufen",
       "description": "Gibt eine gespeicherte Mission vollständig zurück, mit dem verbrauchten Akku und je Raum, ob seine Zeit in die gelernten Schätzungen eingegangen ist und warum nicht. Die letzte Mission, wenn keine ID angegeben ist.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Staubsauger-Entität des Roboters."
-        },
         "mission_id": {
           "name": "Missions-ID",
           "description": "Die gewünschte Mission (die ID aus get_missions). Leer: die letzte Mission."
@@ -2467,10 +2435,6 @@
       "name": "Reinigung planen",
       "description": "Gibt zurück, was eine jetzt gestartete Reinigung bräuchte, ohne sie zu starten: die Räume in Reihenfolge mit ihren Schätzungen, die Summe und das Ende. Ohne Räume die mittlere Missionsdauer des Roboters. Fahrten und Zwischenladen sind nicht enthalten.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Staubsauger-Entität des Roboters."
-        },
         "room_name": {
           "name": "Räume",
           "description": "Ein Raumname oder eine Liste, in der Reihenfolge der Reinigung. Leer: das ganze Zuhause."
@@ -2493,10 +2457,6 @@
       "name": "Mission vom Lernen ausschließen",
       "description": "Nimmt die Raumzeiten einer Mission aus dem heraus, was der Roboter gelernt hat, etwa bei einem Lauf mit geschlossener Tür, oder nimmt sie wieder auf. Die Mission bleibt im Verlauf. Gibt je Raum die gelernte Zeit vorher und nachher zurück.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Roboters."
-        },
         "mission_id": {
           "name": "Missions-ID",
           "description": "Die Mission, ihre ID aus dem Missionsverlauf."
@@ -2511,10 +2471,6 @@
       "name": "Mission erklären",
       "description": "Gibt zurück, warum eine Mission als ungewöhnlich markiert wurde: ein Hindernis, zu viel Nachladen, viel Schmutz oder unvollständige Abdeckung, dazu, ob der Roboter hochgehoben wurde, und sein Fehler. Die letzte Mission, wenn keine Missions-ID angegeben ist.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Roboters."
-        },
         "mission_id": {
           "name": "Missions-ID",
           "description": "Die zu erklärende Mission, ihre ID aus dem Missionsverlauf. Leer: die letzte."
@@ -2525,10 +2481,6 @@
       "name": "Überfällige Räume reinigen",
       "description": "Reinigt jeden Raum, der nach seinem eingestellten oder gelernten Rhythmus fällig ist, den dringendsten zuerst, auf einer Route ab der Basis. Tut nichts, wenn kein Raum fällig ist, kann also täglich aufgerufen werden.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Roboters."
-        },
         "max_rooms": {
           "name": "Höchstens Räume",
           "description": "Nur so viele der am längsten überfälligen Räume reinigen."
@@ -2539,10 +2491,6 @@
       "name": "Schmutzige Räume reinigen",
       "description": "Reinigt die Räume, die schmutziger sind als üblich, auf einer Route ab der Basis: bei Classic die Räume über dem Durchschnitt des Haushalts, bei Prime die Räume, die der Roboter als schmutzig einstuft. Bei Classic startet eine Reinigung des ganzen Zuhauses, wenn kein Raum infrage kommt.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Roboters."
-        },
         "max_rooms": {
           "name": "Höchstens Räume",
           "description": "Nur so viele der schmutzigsten Räume reinigen."
@@ -2563,10 +2511,6 @@
       "name": "Zeitplan anlegen",
       "description": "Legt auf einem Prime-Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Braucht bereits mindestens einen Zeitplan im Haushalt.",
       "fields": {
-        "entity_id": {
-          "name": "Roboter",
-          "description": "Die Staubsauger-Entität des Prime-Roboters."
-        },
         "name": {
           "name": "Name",
           "description": "Eine Bezeichnung nach Wahl; die iRobot-App kann Zeitpläne nicht umbenennen."
@@ -2601,10 +2545,6 @@
       "name": "Zeitplan ändern",
       "description": "Ändert einen Prime-Zeitplan. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
       "fields": {
-        "entity_id": {
-          "name": "Zeitplan",
-          "description": "Der Schalter des Zeitplans."
-        },
         "name": {
           "name": "Name",
           "description": "Eine neue Bezeichnung."
@@ -2637,13 +2577,7 @@
     },
     "delete_schedule": {
       "name": "Zeitplan löschen",
-      "description": "Entfernt einen Prime-Zeitplan. Sein Schalter verschwindet bei der nächsten Aktualisierung; andere Zeitpläne bleiben.",
-      "fields": {
-        "entity_id": {
-          "name": "Zeitplan",
-          "description": "Der Schalter des zu löschenden Zeitplans."
-        }
-      }
+      "description": "Entfernt einen Prime-Zeitplan. Sein Schalter verschwindet bei der nächsten Aktualisierung; andere Zeitpläne bleiben."
     },
     "reset_wheel_cleaning": {
       "name": "Räder gereinigt",

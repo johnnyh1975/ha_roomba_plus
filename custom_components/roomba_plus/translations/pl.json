@@ -2243,10 +2243,6 @@
       "name": "Uruchom sekwencyjne sprzątanie",
       "description": "Uruchom robota B po zakończeniu bieżącej misji robota A. Nasłuchiwacz uruchamia się raz i usuwa się automatycznie.",
       "fields": {
-        "entity_id": {
-          "name": "Robot wyzwalający",
-          "description": "Encja odkurzacza dla robota A (musi zakończyć pierwszy)."
-        },
         "target_entity_id": {
           "name": "Robot docelowy",
           "description": "Encja odkurzacza dla robota B (uruchamiany po zakończeniu A)."
@@ -2263,22 +2259,12 @@
     },
     "create_backup": {
       "name": "Utwórz kopię zapasową",
-      "description": "Eksportuje wszystkie zapisane dane tego robota do jednego pliku ZIP.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        }
-      }
+      "description": "Eksportuje wszystkie zapisane dane tego robota do jednego pliku ZIP."
     },
     "restore_backup": {
       "name": "Przywróć kopię zapasową",
       "description": "Przywraca wszystkie dane z kopii zapasowej ZIP. Działa natychmiast, bez restartu.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "path": {
           "name": "Plik kopii zapasowej",
           "description": "Pełna ścieżka pliku ZIP kopii, np. /config/roomba_plus_backups/backup.zip."
@@ -2375,10 +2361,6 @@
       "name": "Powtórz pominięte pokoje",
       "description": "Sprząta pokoje, które misja pominęła lub do których nie dotarła, w kolejności misji. Ostatnia misja, jeśli nie podano ID misji.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "mission_id": {
           "name": "ID misji",
           "description": "Misja, której pokoje mają zostać posprzątane ponownie (ID z historii misji). Puste: ostatnia misja."
@@ -2423,22 +2405,12 @@
     },
     "get_rooms": {
       "name": "Pobierz pomieszczenia",
-      "description": "Zwraca pomieszczenia i strefy znane robotowi, każde z identyfikatorem, mapą, obszarem Home Assistant, szacowanym czasem i jakością tego szacunku.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        }
-      }
+      "description": "Zwraca pomieszczenia i strefy znane robotowi, każde z identyfikatorem, mapą, obszarem Home Assistant, szacowanym czasem i jakością tego szacunku."
     },
     "get_missions": {
       "name": "Pobierz misje",
       "description": "Zwraca najnowsze zapisane misje, od najnowszej: kiedy, jak się zakończyły, kto je uruchomił, które pomieszczenia zlecono, posprzątano, pominięto lub do których nie dotarto, oraz zużytą baterię.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "limit": {
           "name": "Limit",
           "description": "Maksymalna liczba misji."
@@ -2453,10 +2425,6 @@
       "name": "Pobierz misję",
       "description": "Zwraca jedną zapisaną misję w całości, ze zużytą baterią i dla każdego pomieszczenia, czy jego czas trafił do wyuczonych szacunków i dlaczego nie. Ostatnia misja, chyba że podano ID.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "mission_id": {
           "name": "ID misji",
           "description": "Misja do zwrócenia (id z get_missions). Puste: ostatnia misja."
@@ -2467,10 +2435,6 @@
       "name": "Zaplanuj sprzątanie",
       "description": "Zwraca, ile trwałoby sprzątanie rozpoczęte teraz, bez jego uruchamiania: pomieszczenia w kolejności z szacunkami, sumę i koniec. Bez pomieszczeń średni czas misji robota. Przejazdy i doładowania nie są wliczone.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "room_name": {
           "name": "Pomieszczenia",
           "description": "Nazwa pomieszczenia lub lista, w kolejności sprzątania. Puste: cały dom."
@@ -2493,10 +2457,6 @@
       "name": "Wyklucz misję z uczenia",
       "description": "Usuwa czasy pomieszczeń jednej misji z tego, czego nauczył się robot, na przykład przejazdu przy zamkniętych drzwiach, albo je przywraca. Misja pozostaje w historii. Zwraca każde pomieszczenie z wyuczonym czasem przed i po.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "mission_id": {
           "name": "ID misji",
           "description": "Misja, jej identyfikator z historii misji."
@@ -2511,10 +2471,6 @@
       "name": "Wyjaśnij misję",
       "description": "Zwraca, dlaczego misja została oznaczona jako nietypowa: przeszkoda, zbyt wiele ładowań, dużo brudu lub niepełne pokrycie, wraz z informacją, czy robot był podniesiony, i jego błędem. Ostatnia misja, jeśli nie podano ID.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "mission_id": {
           "name": "ID misji",
           "description": "Misja do wyjaśnienia, jej id z historii misji. Puste: ostatnia."
@@ -2525,10 +2481,6 @@
       "name": "Posprzątaj zaległe pomieszczenia",
       "description": "Sprząta każde pomieszczenie, które według ustawionego lub wyuczonego rytmu jest do sprzątania, najbardziej zaległe najpierw, trasą od stacji. Nic nie robi, gdy żadne nie jest zaległe, więc można wywoływać codziennie.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "max_rooms": {
           "name": "Maksymalnie pomieszczeń",
           "description": "Sprzątać tylko tyle najbardziej zaległych pomieszczeń."
@@ -2539,10 +2491,6 @@
       "name": "Posprzątaj brudne pomieszczenia",
       "description": "Sprząta pomieszczenia brudniejsze niż zwykle, trasą od stacji: w Classic pomieszczenia powyżej średniej gospodarstwa, w Prime te, które robot ocenia jako brudne. W Classic, gdy żadne się nie kwalifikuje, rusza sprzątanie całego domu.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota."
-        },
         "max_rooms": {
           "name": "Maksymalnie pomieszczeń",
           "description": "Sprzątać tylko tyle najbrudniejszych pomieszczeń."
@@ -2563,10 +2511,6 @@
       "name": "Utwórz harmonogram",
       "description": "Tworzy harmonogram sprzątania na robocie Prime, działający bez Home Assistant. Wymaga co najmniej jednego istniejącego harmonogramu w gospodarstwie.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Encja odkurzacza robota Prime."
-        },
         "name": {
           "name": "Nazwa",
           "description": "Dowolna etykieta; aplikacja iRobot nie potrafi zmieniać nazw harmonogramów."
@@ -2601,10 +2545,6 @@
       "name": "Zmień harmonogram",
       "description": "Zmienia harmonogram Prime. Zmieniają się tylko wypełnione pola; reszta zachowuje wartości.",
       "fields": {
-        "entity_id": {
-          "name": "Harmonogram",
-          "description": "Przełącznik harmonogramu."
-        },
         "name": {
           "name": "Nazwa",
           "description": "Nowa etykieta."
@@ -2637,13 +2577,7 @@
     },
     "delete_schedule": {
       "name": "Usuń harmonogram",
-      "description": "Usuwa harmonogram Prime. Jego przełącznik znika przy następnym odświeżeniu; inne harmonogramy zostają.",
-      "fields": {
-        "entity_id": {
-          "name": "Harmonogram",
-          "description": "Przełącznik harmonogramu do usunięcia."
-        }
-      }
+      "description": "Usuwa harmonogram Prime. Jego przełącznik znika przy następnym odświeżeniu; inne harmonogramy zostają."
     },
     "reset_wheel_cleaning": {
       "name": "Koła wyczyszczone",

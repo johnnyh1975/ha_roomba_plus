@@ -2243,10 +2243,6 @@
       "name": "Limpieza en secuencia",
       "description": "Inicia el robot B cuando el robot A termina su misión actual. El escuchador se activa una vez y se elimina solo.",
       "fields": {
-        "entity_id": {
-          "name": "Robot que dispara",
-          "description": "Entidad de aspiradora del robot A (debe terminar primero)."
-        },
         "target_entity_id": {
           "name": "Robot siguiente",
           "description": "Entidad de aspiradora del robot B (se inicia cuando A termina)."
@@ -2263,22 +2259,12 @@
     },
     "create_backup": {
       "name": "Crear copia de seguridad",
-      "description": "Exporta todos los datos guardados de este robot en un único archivo ZIP.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot."
-        }
-      }
+      "description": "Exporta todos los datos guardados de este robot en un único archivo ZIP."
     },
     "restore_backup": {
       "name": "Restaurar copia de seguridad",
       "description": "Restaura todos los datos de un ZIP de copia de seguridad. Efecto inmediato, sin reinicio.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot."
-        },
         "path": {
           "name": "Archivo de copia",
           "description": "Ruta completa del ZIP de copia, por ejemplo /config/roomba_plus_backups/backup.zip."
@@ -2375,10 +2361,6 @@
       "name": "Repetir habitaciones omitidas",
       "description": "Limpia las habitaciones que una misión omitió o no alcanzó, en el orden de la misión. La última misión, salvo que se indique un ID de misión.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entidad aspirador del robot."
-        },
         "mission_id": {
           "name": "ID de misión",
           "description": "La misión cuyas habitaciones se limpian de nuevo (el ID del historial de misiones). Vacío: la última misión."
@@ -2423,22 +2405,12 @@
     },
     "get_rooms": {
       "name": "Obtener habitaciones",
-      "description": "Devuelve las habitaciones y zonas que conoce el robot, cada una con su id, mapa, área de Home Assistant, tiempo estimado y la calidad de esa estimación.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entidad aspiradora del robot."
-        }
-      }
+      "description": "Devuelve las habitaciones y zonas que conoce el robot, cada una con su id, mapa, área de Home Assistant, tiempo estimado y la calidad de esa estimación."
     },
     "get_missions": {
       "name": "Obtener misiones",
       "description": "Devuelve las misiones guardadas más recientes, la más nueva primero: cuándo, cómo terminaron, quién las inició, qué habitaciones se pidieron, limpiaron, omitieron o no se alcanzaron, y la batería que usaron.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entidad aspiradora del robot."
-        },
         "limit": {
           "name": "Límite",
           "description": "Cuántas misiones como máximo."
@@ -2453,10 +2425,6 @@
       "name": "Obtener misión",
       "description": "Devuelve una misión guardada completa, con la batería que usó y, por habitación, si su tiempo entró en las estimaciones aprendidas y por qué no. La última misión salvo que se indique un ID.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entidad aspiradora del robot."
-        },
         "mission_id": {
           "name": "ID de misión",
           "description": "La misión a devolver (el id de get_missions). Vacío: la última misión."
@@ -2467,10 +2435,6 @@
       "name": "Planificar una limpieza",
       "description": "Devuelve lo que tardaría una limpieza iniciada ahora, sin iniciarla: las habitaciones en orden con sus estimaciones, el total y el final. Sin habitaciones, la duración media de misión del robot. Los trayectos y recargas no están incluidos.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entidad aspiradora del robot."
-        },
         "room_name": {
           "name": "Habitaciones",
           "description": "Un nombre de habitación o una lista, en el orden de limpieza. Vacío: toda la casa."
@@ -2493,10 +2457,6 @@
       "name": "Excluir misión del aprendizaje",
       "description": "Quita los tiempos por habitación de una misión de lo que el robot ha aprendido, por ejemplo una pasada con una puerta cerrada, o los vuelve a incluir. La misión sigue en el historial. Devuelve cada habitación con su tiempo aprendido antes y después.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot."
-        },
         "mission_id": {
           "name": "ID de misión",
           "description": "La misión, su ID del historial de misiones."
@@ -2511,10 +2471,6 @@
       "name": "Explicar la misión",
       "description": "Devuelve por qué una misión se marcó como inusual: un obstáculo, demasiadas recargas, mucha suciedad o cobertura incompleta, con si el robot fue levantado y su error. La última misión salvo que se indique un ID.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot."
-        },
         "mission_id": {
           "name": "ID de misión",
           "description": "La misión a explicar, su id en el historial de misiones. Vacío: la última."
@@ -2525,10 +2481,6 @@
       "name": "Limpiar habitaciones atrasadas",
       "description": "Limpia cada habitación que toca según su ritmo fijado o aprendido, la más atrasada primero, en una ruta desde la base. No hace nada si no toca ninguna, así que puede llamarse a diario.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot."
-        },
         "max_rooms": {
           "name": "Máximo de habitaciones",
           "description": "Limpiar solo este número de las habitaciones más atrasadas."
@@ -2539,10 +2491,6 @@
       "name": "Limpiar habitaciones sucias",
       "description": "Limpia las habitaciones más sucias de lo habitual, en una ruta desde la base: en Classic las que superan la media del hogar, en Prime las que el robot califica de sucias. En Classic se inicia una limpieza de toda la casa si ninguna habitación cumple.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot."
-        },
         "max_rooms": {
           "name": "Máximo de habitaciones",
           "description": "Limpiar solo este número de las habitaciones más sucias."
@@ -2563,10 +2511,6 @@
       "name": "Crear programación",
       "description": "Crea una programación de limpieza en un robot Prime, que funciona sin Home Assistant. Necesita al menos una programación ya existente en el hogar.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "La entidad aspiradora del robot Prime."
-        },
         "name": {
           "name": "Nombre",
           "description": "Una etiqueta a elección; la app de iRobot no puede renombrar programaciones."
@@ -2601,10 +2545,6 @@
       "name": "Cambiar programación",
       "description": "Cambia una programación Prime. Solo cambian los campos que rellenes; el resto conserva sus valores.",
       "fields": {
-        "entity_id": {
-          "name": "Programación",
-          "description": "El interruptor de la programación."
-        },
         "name": {
           "name": "Nombre",
           "description": "Una etiqueta nueva."
@@ -2637,13 +2577,7 @@
     },
     "delete_schedule": {
       "name": "Eliminar programación",
-      "description": "Elimina una programación Prime. Su interruptor desaparece en la siguiente actualización; las demás se mantienen.",
-      "fields": {
-        "entity_id": {
-          "name": "Programación",
-          "description": "El interruptor de la programación a eliminar."
-        }
-      }
+      "description": "Elimina una programación Prime. Su interruptor desaparece en la siguiente actualización; las demás se mantienen."
     },
     "reset_wheel_cleaning": {
       "name": "Ruedas limpiadas",

@@ -2243,10 +2243,6 @@
       "name": "Nettoyage en séquence",
       "description": "Démarrer le robot B lorsque le robot A termine sa mission. L'écouteur se déclenche une fois et se supprime automatiquement.",
       "fields": {
-        "entity_id": {
-          "name": "Robot déclencheur",
-          "description": "Entité aspirateur du robot A (doit terminer en premier)."
-        },
         "target_entity_id": {
           "name": "Robot suivant",
           "description": "Entité aspirateur du robot B (démarre après la fin de A)."
@@ -2263,22 +2259,12 @@
     },
     "create_backup": {
       "name": "Créer une sauvegarde",
-      "description": "Exporte toutes les données enregistrées de ce robot dans un seul fichier ZIP.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot."
-        }
-      }
+      "description": "Exporte toutes les données enregistrées de ce robot dans un seul fichier ZIP."
     },
     "restore_backup": {
       "name": "Restaurer une sauvegarde",
       "description": "Restaure toutes les données d'une sauvegarde ZIP. Effet immédiat, aucun redémarrage requis.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot."
-        },
         "path": {
           "name": "Fichier de sauvegarde",
           "description": "Chemin complet du ZIP de sauvegarde, par exemple /config/roomba_plus_backups/backup.zip."
@@ -2375,10 +2361,6 @@
       "name": "Reprendre les pièces manquées",
       "description": "Nettoie les pièces qu’une mission a sautées ou n’a pas atteintes, dans l’ordre de la mission. La dernière mission, sauf si un ID de mission est indiqué.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entité aspirateur du robot."
-        },
         "mission_id": {
           "name": "ID de mission",
           "description": "La mission dont les pièces sont à nettoyer à nouveau (l’ID de l’historique des missions). Vide : la dernière mission."
@@ -2423,22 +2405,12 @@
     },
     "get_rooms": {
       "name": "Obtenir les pièces",
-      "description": "Renvoie les pièces et zones que le robot connaît, chacune avec son id, sa carte, sa zone Home Assistant, son estimation de durée et la qualité de cette estimation.",
-      "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entité aspirateur du robot."
-        }
-      }
+      "description": "Renvoie les pièces et zones que le robot connaît, chacune avec son id, sa carte, sa zone Home Assistant, son estimation de durée et la qualité de cette estimation."
     },
     "get_missions": {
       "name": "Obtenir les missions",
       "description": "Renvoie les missions enregistrées les plus récentes, la plus récente d'abord : quand, comment elles se sont terminées, qui les a lancées, quelles pièces ont été demandées, nettoyées, sautées ou non atteintes, et la batterie utilisée.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entité aspirateur du robot."
-        },
         "limit": {
           "name": "Limite",
           "description": "Nombre maximal de missions."
@@ -2453,10 +2425,6 @@
       "name": "Obtenir une mission",
       "description": "Renvoie une mission enregistrée complète, avec la batterie utilisée et, par pièce, si son temps est entré dans les estimations apprises et pourquoi pas. La dernière mission sauf si un ID est donné.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entité aspirateur du robot."
-        },
         "mission_id": {
           "name": "ID de mission",
           "description": "La mission à renvoyer (l'id de get_missions). Vide : la dernière mission."
@@ -2467,10 +2435,6 @@
       "name": "Planifier un nettoyage",
       "description": "Renvoie ce que prendrait un nettoyage lancé maintenant, sans le lancer : les pièces dans l'ordre avec leurs estimations, le total et la fin. Sans pièces, la durée moyenne de mission du robot. Les trajets et recharges ne sont pas compris.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "Entité aspirateur du robot."
-        },
         "room_name": {
           "name": "Pièces",
           "description": "Un nom de pièce ou une liste, dans l'ordre du nettoyage. Vide : tout le logement."
@@ -2493,10 +2457,6 @@
       "name": "Exclure une mission de l'apprentissage",
       "description": "Retire les durées par pièce d'une mission de ce que le robot a appris, par exemple un passage avec une porte fermée, ou les réintègre. La mission reste dans l'historique. Renvoie chaque pièce avec sa durée apprise avant et après.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot."
-        },
         "mission_id": {
           "name": "ID de mission",
           "description": "La mission, son identifiant dans l'historique des missions."
@@ -2511,10 +2471,6 @@
       "name": "Expliquer la mission",
       "description": "Indique pourquoi une mission a été signalée inhabituelle : un obstacle, trop de recharges, beaucoup de saleté ou une couverture incomplète, avec le fait que le robot a été soulevé et son erreur. La dernière mission sauf si un ID de mission est donné.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot."
-        },
         "mission_id": {
           "name": "ID de mission",
           "description": "La mission à expliquer, son id dans l'historique des missions. Vide : la dernière."
@@ -2525,10 +2481,6 @@
       "name": "Nettoyer les pièces en retard",
       "description": "Nettoie chaque pièce due selon son rythme réglé ou appris, la plus en retard d'abord, sur un trajet depuis la base. Ne fait rien si aucune pièce n'est due : on peut l'appeler chaque jour.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot."
-        },
         "max_rooms": {
           "name": "Pièces au maximum",
           "description": "Ne nettoyer que ce nombre de pièces parmi les plus en retard."
@@ -2539,10 +2491,6 @@
       "name": "Nettoyer les pièces sales",
       "description": "Nettoie les pièces plus sales que d'habitude, sur un trajet depuis la base : sur Classic les pièces au-dessus de la moyenne du foyer, sur Prime les pièces que le robot juge sales. Sur Classic, un nettoyage de toute la maison démarre si aucune pièce ne convient.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot."
-        },
         "max_rooms": {
           "name": "Pièces au maximum",
           "description": "Ne nettoyer que ce nombre des pièces les plus sales."
@@ -2563,10 +2511,6 @@
       "name": "Créer un programme",
       "description": "Crée un programme de nettoyage sur un robot Prime, qui fonctionne sans Home Assistant. Il faut déjà au moins un programme dans le foyer.",
       "fields": {
-        "entity_id": {
-          "name": "Robot",
-          "description": "L'entité aspirateur du robot Prime."
-        },
         "name": {
           "name": "Nom",
           "description": "Un libellé de votre choix ; l'application iRobot ne peut pas renommer les programmes."
@@ -2601,10 +2545,6 @@
       "name": "Modifier un programme",
       "description": "Modifie un programme Prime. Seuls les champs remplis changent ; le reste garde ses valeurs.",
       "fields": {
-        "entity_id": {
-          "name": "Programme",
-          "description": "L'interrupteur du programme."
-        },
         "name": {
           "name": "Nom",
           "description": "Un nouveau libellé."
@@ -2637,13 +2577,7 @@
     },
     "delete_schedule": {
       "name": "Supprimer un programme",
-      "description": "Supprime un programme Prime. Son interrupteur disparaît à la prochaine actualisation ; les autres programmes restent.",
-      "fields": {
-        "entity_id": {
-          "name": "Programme",
-          "description": "L'interrupteur du programme à supprimer."
-        }
-      }
+      "description": "Supprime un programme Prime. Son interrupteur disparaît à la prochaine actualisation ; les autres programmes restent."
     },
     "reset_wheel_cleaning": {
       "name": "Roues nettoyées",
