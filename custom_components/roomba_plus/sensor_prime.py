@@ -64,6 +64,7 @@ from .maintenance_model import MaintenanceItem
 from .prime_dirt import unfinished_missions
 from .const import (
     DOMAIN,
+    neutral_object_id,
     prime_runtime_hours,
     PHASE_LABELS,
     CLEANING_PHASES,
@@ -120,7 +121,7 @@ class PrimeMissionEventSensor(IRobotEntity, SensorEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        return self.entity_description.key
+        return neutral_object_id(self.entity_description.key)
 
     @property
     def _report(self) -> Any | None:
@@ -308,7 +309,7 @@ class PrimeConnectionHealthSensor(IRobotEntity, SensorEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        return self.entity_description.key
+        return neutral_object_id(self.entity_description.key)
 
     @property
     def _coordinator(self) -> Any | None:
@@ -353,7 +354,7 @@ class _PrimeCurrentStateSensorBase(IRobotEntity, SensorEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        return self.entity_description.key
+        return neutral_object_id(self.entity_description.key)
 
     @property
     def _current_state(self) -> Any:
@@ -1076,7 +1077,7 @@ class _PrimeStatsSensorBase(IRobotEntity, SensorEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        return self.entity_description.key
+        return neutral_object_id(self.entity_description.key)
 
     @property
     def _stats(self) -> Any:
@@ -1359,7 +1360,7 @@ class PrimeSerialNumberSensor(IRobotEntity, SensorEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        return self.entity_description.key
+        return neutral_object_id(self.entity_description.key)
 
     @property
     def native_value(self) -> str | None:

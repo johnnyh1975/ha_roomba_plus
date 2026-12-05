@@ -17,6 +17,7 @@ from .availability import is_locally_available, local_availability_signal
 from .const import (
     MISSION_STOPPED_PHASES,
     DOMAIN,
+    neutral_object_id,
     maintenance_changed_signal,
     maintenance_items_signal,
     mission_store_changed_signal,
@@ -260,7 +261,7 @@ class IRobotEntity(Entity):
         if uid:
             prefix = f"{self.robot_unique_id}_"
             if uid.startswith(prefix):
-                return uid[len(prefix):]
+                return neutral_object_id(uid[len(prefix):])
         return None
 
     # ── State sub-dict properties ─────────────────────────────────────────────

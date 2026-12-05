@@ -10,7 +10,7 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 ![The robot's cleaning schedule in Home Assistant's calendar, as recurring cleaning events on three weekdays](../images/schedule-calendar.png)
 
-`calendar.{name}_schedule` (`calendar.{name}_prime_schedule` on Prime) shows the robot's cleaning schedule as recurring Home Assistant calendar events. An empty calendar means no schedule is set. Each event lasts a fixed 60 minutes: iRobot's schedule carries a start time only, never a duration.
+`calendar.{name}_schedule` (`calendar.{name}_prime_schedule` on a Prime robot set up before 4.8) shows the robot's cleaning schedule as recurring Home Assistant calendar events. An empty calendar means no schedule is set. Each event lasts a fixed 60 minutes: iRobot's schedule carries a start time only, never a duration.
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
 

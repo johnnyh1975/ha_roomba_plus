@@ -80,7 +80,7 @@ On Home Assistant 2026.3 and later, also match the robot's rooms to your Home As
 
 - **A blueprint is the quickest way.** Settings → Automations & scenes → **Blueprints**: *Roomba+ Smart Start on Away* starts cleaning when everyone leaves; *Roomba+ Curated Notifications* tells you when a mission ends or the robot is stuck. Fill in the robot and your notification action. [All blueprints](guides/notifications.md).
 - **Hold a start back** while a door is open or someone is home: Configure → *Blocking sensors*, then start with `roomba_plus.smart_start` instead of `vacuum.start`. [Start only when the house is ready](guides/start-conditions.md).
-- **The robot's own schedule** is a calendar, `calendar.<robot>_schedule` (`calendar.<robot>_prime_schedule` on Prime); create, move or delete a cleaning there and it reaches the robot. [Schedules](guides/schedules.md).
+- **The robot's own schedule** is a calendar, `calendar.<robot>_schedule` (`calendar.<robot>_prime_schedule` on a Prime robot set up before 4.8); create, move or delete a cleaning there and it reaches the robot. [Schedules](guides/schedules.md).
 
 ## Then: maintenance
 

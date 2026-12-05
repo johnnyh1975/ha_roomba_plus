@@ -547,12 +547,13 @@ class TestPrimeSettingSwitches:
         the entity_id from the TRANSLATED name."""
         from unittest.mock import MagicMock
 
+        from custom_components.roomba_plus.const import neutral_object_id
         from custom_components.roomba_plus.switch import PrimeSettingSwitch
 
         for description in self._descriptions():
-            switch = object.__new__(PrimeSettingSwitch)
-            switch.entity_description = description
-            assert switch.suggested_object_id == description.key
+            switch = PrimeSettingSwitch("B", MagicMock(), description)
+            # 4.8-5: child lock and eco charge get the Classic ids.
+            assert switch.suggested_object_id == neutral_object_id(description.key)
 
     def test_an_unread_setting_is_unavailable_not_off(self):
         """Rendering unknown as off would have someone believe child lock

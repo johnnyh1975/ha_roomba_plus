@@ -324,6 +324,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_init.py", "tests/test_capabilities.py"),
     ),
     Mutation(
+        "N5", "a new Prime setup gets the prime_ id of an entity Classic has too (4.8-5)",
+        "const.py",
+        '    return key.removeprefix("prime_") if key in NEUTRAL_PRIME_KEYS else key\n',
+        "    return key\n",
+        ("tests/test_entity.py",),
+    ),
+    Mutation(
         "P7", "a Prime robot gets no cloud-history analytics from its mission store (4.8-7)",
         "sensor_prime_analytics.py",
         "    return [raw_record(r) for r in reversed(store.query(days))]\n",

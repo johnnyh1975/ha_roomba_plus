@@ -50,9 +50,9 @@ data:
 ```
 
 *(Looking for your robot's existing iRobot-app schedule instead of building
-a new HA-side one? That's `calendar.{name}_schedule` on Classic robots and
-`calendar.{name}_prime_schedule` on Prime ones, which appears
-automatically. On both you can create, edit and delete entries there, and
+a new HA-side one? That's `calendar.{name}_schedule`
+(`calendar.{name}_prime_schedule` on a Prime robot set up before 4.8),
+which appears automatically. On both you can create, edit and delete entries there, and
 they are written back to the robot.
 This recipe is for building something the app itself can't express, like
 room-specific timing.)*

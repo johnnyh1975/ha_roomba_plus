@@ -25,7 +25,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .reported_state import roomba_reported_state
 from .entity import IRobotEntity
 from .models import ConnectionType, RoombaConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, neutral_object_id
 from .prime_commands import _send_confirmed
 from .select_prime import _settings_keys
 
@@ -863,7 +863,7 @@ class PrimeSettingSwitch(IRobotEntity, SwitchEntity):
         """Locale-independent slug. has_entity_name plus translation_key
         otherwise makes HA derive the entity_id from the TRANSLATED name,
         producing different ids per language on first registration."""
-        return self.entity_description.key
+        return neutral_object_id(self.entity_description.key)
 
     @property
     def is_on(self) -> bool | None:

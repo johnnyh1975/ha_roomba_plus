@@ -611,6 +611,9 @@ def entity_rows() -> list[dict[str, str]]:
     def add(platform: str, tk: str, suffix: str | None, gens: set[str],
             enabled: Any, category: Any) -> None:
         suffix = suffix or ""  # built at run time: DYNAMIC has its pattern
+        # A Prime entity with a Classic twin gets the Classic id on a new
+        # setup (4.8-5); the page lists the id a new setup gets.
+        suffix = vars(_module(CC / "const.py"))["neutral_object_id"](suffix)
         # Keyed on how the entity starts too: the same id can be a
         # diagnostic on one generation and not on the other.
         flags = (enabled is not False, _category_of(category))
@@ -763,6 +766,19 @@ PLATFORM_TITLES = {
 }
 
 
+def _neutral_keys() -> frozenset[str]:
+    return vars(_module(CC / "const.py"))["NEUTRAL_PRIME_KEYS"]
+
+
+#: The twins that are not sensors (const.NEUTRAL_PRIME_KEYS).
+_TWIN_PLATFORMS = {"prime_schedule": "calendar", "prime_child_lock": "switch",
+                   "prime_eco_charge": "switch"}
+
+
+def _neutral_domain(key: str) -> str:
+    return _TWIN_PLATFORMS.get(key, "sensor")
+
+
 def entities_page() -> str:
     rows = entity_rows()
     lines = [HEADER.format(title="Entities")]
@@ -781,7 +797,12 @@ def entities_page() -> str:
         "entities that are created disabled: turn them on on the device "
         "page. **Category** is where the device page lists them.\n\n"
         "An entity whose id ends in `<…>` exists once per room, area, "
-        "part, favourite or schedule.\n\n"
+        "part, favorite or schedule.\n\n"
+        "**A Prime robot set up before 4.8** keeps `prime_` in the ids of "
+        "the entities Classic has as well: "
+        + ", ".join(f"`{_neutral_domain(k)}.<robot>_{k}`" for k in sorted(_neutral_keys()))
+        + ". A new setup gets the ids in the tables below, as Classic does, "
+        "so one automation fits both. The `prime_` ids go in 5.0.\n\n"
     )
     by_platform: dict[str, list[dict[str, str]]] = {}
     for row in rows:

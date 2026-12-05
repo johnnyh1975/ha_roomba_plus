@@ -66,7 +66,7 @@ There is nothing to discover on your network for a Prime robot, so the
   extra suction, and one switch per schedule.
 - **Empty bin**, as a button, where the dock can empty the robot.
 - **Quiet hours** (do not disturb) and the schedule as a calendar you can edit:
-  `calendar.<robot>_prime_schedule`. Weekly schedules only; others are skipped
+  `calendar.<robot>_schedule` (`_prime_schedule` if the robot was set up before 4.8). Weekly schedules only; others are skipped
   rather than shown on a guessed date.
 
 **Maps**
@@ -141,7 +141,7 @@ several are declared by the Prime app and not yet seen from a robot.
 - **The last error** is the newest stored mission that ended in error: a Prime mission
   record has no error result of its own, only the error the mission timeline raised on
   a mission that ended stuck. It is read at startup and after each history sync. The
-  error the robot reports right now is `sensor.*_prime_error`.
+  error the robot reports right now is `sensor.*_error` (`sensor.*_prime_error` if the robot was set up before 4.8).
 - **Binary sensors**: mission active, mid-mission recharge, firmware updated (the version
   read at startup is the baseline), maintenance due, start blocked (blocking sensors
   configured), demand clean blocked (demand cleaning on). The Prime start-blocked sensor

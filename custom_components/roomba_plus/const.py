@@ -3604,6 +3604,27 @@ def maintenance_changed_signal(blid: str) -> str:
     return f"{DOMAIN}_maintenance_changed_{blid}"
 
 
+#: PRIME ENTITIES WITH A CLASSIC TWIN (4.8-5). A new registration gets
+#: the Classic id -- `sensor.<robot>_phase`, not `_prime_phase` -- so one
+#: automation, dashboard or blueprint fits both generations. The key is
+#: the part of the unique id after the robot's; the unique id, the name
+#: and the translation key stay. Entities registered before 4.8 keep the
+#: id they have; the `_prime_` ids go in 5.0.
+NEUTRAL_PRIME_KEYS: frozenset[str] = frozenset({
+    "prime_phase", "prime_error", "prime_readiness", "prime_firmware_version",
+    "prime_canceled_missions", "prime_failed_missions",
+    "prime_successful_missions", "prime_total_missions",
+    "prime_rooms_overdue", "prime_dock_tank_level", "prime_schedule",
+    "prime_child_lock", "prime_eco_charge",
+})
+
+
+
+def neutral_object_id(key: str) -> str:
+    """The object id a new registration of `key` gets (4.8-5)."""
+    return key.removeprefix("prime_") if key in NEUTRAL_PRIME_KEYS else key
+
+
 def prime_room_outlines_signal(blid: str) -> str:
     """Dispatcher signal: the Prime rooms map read its room outlines
     (4.8-9); the room area sensors re-read them."""

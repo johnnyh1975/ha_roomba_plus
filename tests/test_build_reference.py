@@ -35,12 +35,13 @@ def _rows(key: str) -> list[dict[str, str]]:
     return [r for r in build_reference.entity_rows() if r["key"] == key]
 
 
-def test_one_name_two_ids_by_generation() -> None:
-    """`Status` is `sensor.<robot>_phase` on Classic and `_prime_phase` on
-    Prime: same translation, different entity, each with its robots."""
+def test_one_name_one_id_on_both_generations() -> None:
+    """`Status` is `sensor.<robot>_phase` on both since 4.8-5: a new Prime
+    setup gets the Classic id, and the page says so once for all twins."""
     ids = {(r["suffix"], r["robots"]) for r in _rows("phase") + _rows("prime_phase")}
-    assert ("phase", "Classic") in ids
-    assert ("prime_phase", "Prime") in ids
+    assert ("phase", "Both") in ids
+    assert not any(suffix == "prime_phase" for suffix, _ in ids)
+    assert "`sensor.<robot>_prime_phase`" in build_reference.entities_page()
 
 
 def test_prime_takes_classic_descriptions_by_key() -> None:

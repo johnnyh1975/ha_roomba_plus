@@ -866,3 +866,43 @@ class TestDeviceInfoAsADataclass:
         assert isinstance(entity._attr_device_info, cls)
         assert entity._attr_device_info.name == "Robbie"
         assert entity._attr_device_info.model == "V185020"
+
+
+class TestPrimeTwinsGetTheClassicId:
+    """4.8-5: a new registration of a Prime entity with a Classic twin
+    gets the Classic id; the unique id stays."""
+
+    @pytest.mark.parametrize("key", sorted(__import__(
+        "custom_components.roomba_plus.const", fromlist=["NEUTRAL_PRIME_KEYS"]
+    ).NEUTRAL_PRIME_KEYS))
+    def test_the_twins(self, key):
+        from custom_components.roomba_plus.const import neutral_object_id
+
+        assert neutral_object_id(key) == key.removeprefix("prime_")
+
+    def test_other_prime_ids_keep_the_prefix(self):
+        from custom_components.roomba_plus.const import neutral_object_id
+
+        assert neutral_object_id("prime_suction_level") == "prime_suction_level"
+        assert neutral_object_id("phase") == "phase"
+
+    def test_the_phase_sensor_and_the_calendar(self):
+        from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
+        from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
+
+        entry = MagicMock()
+        phase = PrimePhaseSensor("0123456789ABCDEF", entry)
+        assert phase.unique_id == "roomba_plus_0123456789ABCDEF_prime_phase"
+        assert phase.suggested_object_id == "phase"
+        assert PrimeScheduleCalendar("0123456789ABCDEF", entry).suggested_object_id == "schedule"
+
+    def test_the_child_lock_switch(self):
+        from custom_components.roomba_plus.switch import (
+            PRIME_SETTING_SWITCHES,
+            PrimeSettingSwitch,
+        )
+
+        description = next(d for d in PRIME_SETTING_SWITCHES if d.key == "prime_child_lock")
+        switch = PrimeSettingSwitch("B", MagicMock(), description)
+        assert switch.suggested_object_id == "child_lock"
+        assert switch.unique_id == "roomba_plus_B_prime_child_lock"

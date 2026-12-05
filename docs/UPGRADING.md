@@ -61,6 +61,12 @@ What you may notice:
   robot picker; YAML with `entity_id` under `data` keeps working.
 - **Maintenance on Prime has a done button per part**, and the
   `reset_*` actions do what `roomba_plus.maintenance_done` does.
+- **A Prime robot set up from 4.8 on gets the Classic ids** for the 13
+  entities both generations have: `sensor.<robot>_phase` instead of
+  `_prime_phase`, `calendar.<robot>_schedule` instead of `_prime_schedule`
+  and so on ([the list](reference/entities.md)). A robot you have now keeps
+  its ids. If you remove a Prime robot and add it again, it comes back
+  with the new ids: check automations that name a `_prime_` id.
 - **New on Prime:** the 30-day analytics (cleaning performance, cleaning
   analytics, event counts, missions per charge, stuck events), the robot
   health score and its trend, room areas and accessibility, the dirt
