@@ -2318,3 +2318,15 @@ class TestADriveThroughARegionIsNoRoomChange:
         self._feed(c, [{"travel": {"dest": "dock", "reason": 6}, "ts": 1796309668, "type": "travel"}])
 
         assert c.hass.bus.async_fire.call_args[0][1]["room_id"] == "14"
+
+
+@pytest.mark.asyncio
+async def test_a_prime_start_keeps_the_correlation_snapshot():
+    """4.8-10: the outside sensors at the start, as on Classic."""
+    from custom_components.roomba_plus import prime_coordinator as pc
+
+    with patch.object(pc, "fire_mission_started"), patch.object(
+        pc, "prime_start_details", return_value=("rmtApp", "rooms", []),
+    ), patch.object(pc, "capture_snapshot") as capture:
+        await TestMissionStartForPresence()._run(["none", "clean", "none", "clean"])
+    assert capture.call_count == 2

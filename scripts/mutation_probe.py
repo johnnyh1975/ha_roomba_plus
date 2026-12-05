@@ -324,6 +324,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_init.py", "tests/test_capabilities.py"),
     ),
     Mutation(
+        "P7", "a Prime robot gets no cloud-history analytics from its mission store (4.8-7)",
+        "sensor_prime_analytics.py",
+        "    return [raw_record(r) for r in reversed(store.query(days))]\n",
+        "    return []\n",
+        ("tests/test_sensor_prime_analytics.py",),
+    ),
+    Mutation(
+        "R10", "Repeat last mission on Prime cleans a zone as the room of its number (4.8-10)",
+        "button_prime.py",
+        "(f\"zid_{rid}\" if rid in zones else rid)",
+        "rid",
+        ("tests/test_button_prime.py",),
+    ),
+    Mutation(
         "U3", "the Prime error sensor is diagnostic while Classic's is not (4.8-3)",
         "sensor_prime.py",
         "    # 4.8-3: no category, like the Classic error sensor.\n",

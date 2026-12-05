@@ -440,6 +440,78 @@ class PrimeLocateButton(IRobotEntity, ButtonEntity):
             await _send_confirmed(robot, "find")
 
 
+class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
+    """Repeat the last mission that was sent to the robot (4.8-10).
+
+    Classic repeats `lastCommand`, which carries the rooms. Prime's
+    carries three scalars, so the rooms come from the newest mission
+    record that says what it was asked to clean: its rooms and zones,
+    on its map, in its order, in its cleaning mode. A whole-home mission
+    is a plain start.
+    """
+
+    _live_state = True   # sends a command to the robot; unavailable when it cannot be reached
+    _attr_translation_key = "repeat_mission"
+    _attr_entity_category = None
+
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
+        IRobotEntity.__init__(self, roomba=None, blid=blid, config_entry=config_entry)
+        self._config_entry = config_entry
+        self._attr_unique_id = f"{self.robot_unique_id}_repeat_mission"
+
+    def _last_mission(self) -> dict[str, Any] | None:
+        store = getattr(self._config_entry.runtime_data, "mission_store", None)
+        for record in reversed(list(store.records if store is not None else [])):
+            if record.get("scope") in ("rooms", "whole_home"):
+                return dict(record)
+        return None
+
+    async def async_press(self) -> None:
+        record = self._last_mission()
+        if record is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_last_mission",
+            )
+        if record["scope"] == "whole_home":
+            await self._async_start_whole_home()
+            return
+        from .room_cleaning import async_get_room_cleaning_backend  # noqa: PLC0415
+
+        backend = async_get_room_cleaning_backend(self._config_entry, self.hass)
+        if backend is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_last_mission",
+            )
+        zones = set(record.get("requested_zone_ids") or [])
+        map_id = record.get("requested_map_id")
+        room_ids = [
+            (f"{map_id}/" if map_id else "") + (f"zid_{rid}" if rid in zones else rid)
+            for rid in record.get("requested_region_ids") or []
+        ]
+        mode = (record.get("cmd") or {}).get("operatingMode")
+        modes: list[int | None] | None = (
+            [mode] * len(room_ids) if isinstance(mode, int) else None
+        )
+        await async_send_watched(
+            self.hass, self._config_entry, "repeat_last_mission",
+            lambda: backend.clean_rooms(room_ids, operating_mode=modes),
+        )
+
+    async def _async_start_whole_home(self) -> None:
+        from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+        vacuum_id = er.async_get(self.hass).async_get_entity_id(
+            "vacuum", DOMAIN, self.robot_unique_id
+        )
+        if vacuum_id is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_last_mission",
+            )
+        await self.hass.services.async_call(
+            "vacuum", "start", {"entity_id": vacuum_id}, blocking=True,
+        )
+
+
 async def async_build_prime_buttons(
     config_entry: RoombaConfigEntry,
 ) -> list[ButtonEntity]:
@@ -456,6 +528,7 @@ async def async_build_prime_buttons(
 
     entities: list[ButtonEntity] = [
         PrimeLocateButton(data.blid, config_entry),
+        PrimeRepeatMissionButton(data.blid, config_entry),
         # The other half of the room/zone selector -- Classic has had
         # this pair for years and Prime had only the services.
         PrimeZoneCleanButton(data.blid, config_entry),

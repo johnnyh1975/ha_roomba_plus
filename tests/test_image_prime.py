@@ -1531,3 +1531,24 @@ async def test_each_zone_is_noted_under_the_room_it_lies_in(hass, monkeypatch):
     await r._async_refresh_rooms()
 
     assert r._config_entry.runtime_data.prime_zone_rooms == {"m1": {"Rug": "R3"}}
+
+
+class TestTheRoomsMapHandsItsOutlinesOn:
+    """4.8-9: the room area sensors read what the rooms map read."""
+
+    @pytest.mark.asyncio
+    async def test_outlines_and_a_signal_once_per_change(self, hass, monkeypatch):
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+        from custom_components.roomba_plus.const import prime_room_outlines_signal
+
+        square = [(0, 0), (1000, 0), (1000, 1000), (0, 1000)]
+        r, _ = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1",
+                            polygons={"7": square})
+        heard = []
+        async_dispatcher_connect(hass, prime_room_outlines_signal("PB"), lambda: heard.append(1))
+        await r._async_refresh_rooms()
+        await r._async_refresh_rooms()
+        await hass.async_block_till_done()
+        assert r._config_entry.runtime_data.prime_room_outlines == {"7": ("R7", square)}
+        assert heard == [1]

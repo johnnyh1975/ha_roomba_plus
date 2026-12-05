@@ -38,6 +38,7 @@ from .const import (
     DEFAULT_MAP_ROTATION,
     DEFAULT_MAP_ZONES,
     DOMAIN,
+    prime_room_outlines_signal,
 )
 from .entity import IRobotEntity
 from .geometry_utils import room_of_zone
@@ -1423,11 +1424,23 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         )
         self._note_zone_rooms(p2map_id, polygons, names, floor_plan)
         self._names = names
+        self._publish_room_outlines(polygons, names)
         self._preferences = preferences
         self._floor_plan = floor_plan
         if self._polygons:
             self._png = await self.hass.async_add_executor_job(self._render_png)
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
+
+    def _publish_room_outlines(
+        self, polygons: dict[str, list[tuple[float, float]]], names: dict[str, str],
+    ) -> None:
+        """Hand the outlines to the room area sensors (4.8-9)."""
+        outlines = {rid: (names.get(rid) or rid, ring) for rid, ring in polygons.items()}
+        data = self._config_entry.runtime_data
+        if outlines == getattr(data, "prime_room_outlines", None):
+            return
+        data.prime_room_outlines = outlines
+        async_dispatcher_send(self.hass, prime_room_outlines_signal(self._blid))
 
     @staticmethod
     def _draw_zone_layer(draw: Any, to_px: Any, layer: Any, *, outline: Any, scale: float = 1000.0) -> None:

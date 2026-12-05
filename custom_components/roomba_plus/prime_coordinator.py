@@ -60,6 +60,7 @@ from . import cloud_errors
 from . import mission_battery, mission_recorder
 from .area_resolver import async_room_area_fields
 from .command_watch import note_prime_shadows
+from .correlation import capture_snapshot
 from .mission_started import fire_mission_started, prime_start_details
 from .const import DOMAIN, EVENT_ROOM_COMPLETED, EVENT_STUCK
 
@@ -1228,6 +1229,8 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             initiator=initiator, scope=scope, rooms=rooms,
             mission_number=status.get("nMssn"),
         )
+        # 4.8-10: the outside sensors at the start, for the dirt correlation.
+        capture_snapshot(self.hass, self.entry)
         manager = getattr(self.entry.runtime_data, "presence_manager", None)
         if manager is None:
             return

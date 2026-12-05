@@ -426,7 +426,12 @@ class TestAsyncSetupEntryCloudOnlyBranch:
         # 52 with current_room and estimated_end_time (B5), created
         # with mission_progress.
         # 56 with one stream sensor per Prime cloud stream (B16).
-        assert len(created) == 56, (
+        # 67 with the Classic analytics on the mission store (4.8-7:
+        # stuck count and four cloud-history sensors), the health score
+        # and its trend (4.8-8), room areas and accessibility (4.8-9),
+        # the dirt correlation (a MagicMock entry has options) and the
+        # next clean (4.8-10).
+        assert len(created) == 67, (
             "rooms-overdue was added for Prime: it reads the mission "
             "store and cloud regions, both of which Prime has, and it "
             "was missing only because of the order things were built in"
@@ -3046,3 +3051,49 @@ class TestCategoriesMatchClassic:
     def test_the_suction_sensor_starts_disabled(self):
         sensor = PrimeSuctionLevelSensor("BLID123", _make_settings_config_entry())
         assert sensor.entity_registry_enabled_default is False
+
+
+class TestPrimeNextClean:
+    """4.8-10: Status – Next clean from the Prime schedules."""
+
+    @staticmethod
+    def _entry(*days_enabled):
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        schedules = [
+            HouseholdSchedule.from_json({
+                "schedule_id": f"s{n}",
+                "options": {
+                    "name": f"S{n}", "enabled": enabled, "deleted": False,
+                    "frequency": "WEEKLY",
+                    "start": {"day": [0, 1, 2, 3, 4, 5, 6], "hour": hour, "min": 0},
+                    "commands": [{"command": "start"}],
+                },
+            })
+            for n, (hour, enabled) in enumerate(days_enabled)
+        ]
+        entry = MagicMock()
+        entry.runtime_data.prime_schedule_coordinator.data = [("hs1", schedules)]
+        return entry
+
+    def test_the_next_start_of_any_enabled_schedule(self):
+        from custom_components.roomba_plus.sensor_prime import PrimeNextCleanSensor
+
+        from datetime import timedelta
+
+        from homeassistant.util import dt as dt_util
+
+        sensor = PrimeNextCleanSensor("0123456789ABCDEF", self._entry((3, True), (15, True)))
+        value = sensor.native_value
+        now = dt_util.now()
+        assert value is not None and now < value <= now + timedelta(hours=24)
+        assert value.hour in (3, 15) and value.minute == 0
+        assert sensor.unique_id == "roomba_plus_0123456789ABCDEF_next_clean"
+
+    def test_no_enabled_schedule_no_value(self):
+        from custom_components.roomba_plus.sensor_prime import PrimeNextCleanSensor
+
+        assert PrimeNextCleanSensor("B", self._entry((3, False))).native_value is None
+        empty = MagicMock()
+        empty.runtime_data.prime_schedule_coordinator.data = []
+        assert PrimeNextCleanSensor("B", empty).native_value is None

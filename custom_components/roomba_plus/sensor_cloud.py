@@ -838,10 +838,12 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
         self,
         roomba: Any,
         blid: str,
-        coordinator: IrobotCloudCoordinator,
+        coordinator: IrobotCloudCoordinator | None,
         config_entry: RoombaConfigEntry,
     ) -> None:
-        super().__init__(roomba, blid)
+        # coordinator is None on Prime (4.8-8): the mission store's change
+        # signal re-reads the entity there (entity.py).
+        super().__init__(roomba, blid, config_entry)
         self._coordinator = coordinator
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_robot_health_score"
@@ -928,6 +930,8 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        if self._coordinator is None:
+            return
 
         @callback
         def _on_coordinator_update() -> None:
@@ -963,10 +967,12 @@ class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
         self,
         roomba: Any,
         blid: str,
-        coordinator: IrobotCloudCoordinator,
+        coordinator: IrobotCloudCoordinator | None,
         config_entry: RoombaConfigEntry,
     ) -> None:
-        super().__init__(roomba, blid)
+        # coordinator is None on Prime (4.8-8): the mission store's change
+        # signal re-reads the entity there (entity.py).
+        super().__init__(roomba, blid, config_entry)
         self._coordinator = coordinator
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_health_score_trend"
@@ -1012,6 +1018,8 @@ class RoombaHealthScoreTrendSensor(IRobotEntity, SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        if self._coordinator is None:
+            return
 
         @callback
         def _on_coordinator_update() -> None:

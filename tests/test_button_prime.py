@@ -108,7 +108,7 @@ class TestFavouriteButtons:
             _entry([_favorite("f1"), _favorite("f2")])
         )
 
-        assert len(entities) == 4  # two favourites + locate + clean-zone
+        assert len(entities) == 5  # two favourites + locate + clean-zone + repeat
 
     @pytest.mark.asyncio
     async def test_pressing_sends_every_command_in_order(self):
@@ -144,7 +144,7 @@ class TestFavouriteButtons:
             _favorite("f2", hidden=True),
         ]))
 
-        assert len(entities) == 2  # locate + clean-zone
+        assert len(entities) == 3  # locate + clean-zone
 
     @pytest.mark.asyncio
     async def test_a_favourite_with_no_commands_warns_rather_than_silently_failing(self):
@@ -190,7 +190,7 @@ class TestFavouriteButtons:
 
         # Locate and the clean-zone button, neither of which depends on
         # favourites existing.
-        assert len(entities) == 2
+        assert len(entities) == 3
 
     @pytest.mark.asyncio
     async def test_buttons_do_not_re_read_the_favourites(self):
@@ -319,7 +319,7 @@ class TestFavoriteButtonsAreOptional:
         )
 
         # One favourite, plus locate and the clean-zone button.
-        assert len(await async_build_prime_buttons(_entry([_favorite("f1")]))) == 3
+        assert len(await async_build_prime_buttons(_entry([_favorite("f1")]))) == 4
 
     @pytest.mark.asyncio
     async def test_the_option_suppresses_only_the_favourites(self):
@@ -336,7 +336,7 @@ class TestFavoriteButtonsAreOptional:
 
         # The option suppresses the favourite buttons and nothing else:
         # locate and the clean-zone button stay.
-        assert len(entities) == 2
+        assert len(entities) == 3
         assert not any(hasattr(e, "_favorite_id") for e in entities)
 
     def test_the_default_is_on(self):
@@ -1271,3 +1271,76 @@ def test_the_locate_button_has_no_category():
     from custom_components.roomba_plus.button_prime import PrimeLocateButton
 
     assert PrimeLocateButton("BLID", _entry()).entity_category is None
+
+
+class TestRepeatLastMissionOnPrime:
+    """4.8-10: the newest mission that says what it was asked to clean."""
+
+    @staticmethod
+    def _button(*records):
+        from custom_components.roomba_plus.button_prime import PrimeRepeatMissionButton
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        for n, record in enumerate(records):
+            assert store.append_validated({"id": f"p_{n}", "result": "completed", **record})
+        entry = _entry()
+        entry.runtime_data.mission_store = store
+        button = PrimeRepeatMissionButton("BLID", entry)
+        button.hass = MagicMock()
+        return button, entry
+
+    @pytest.mark.asyncio
+    async def test_rooms_and_zones_on_their_map_in_their_mode(self, monkeypatch):
+        from custom_components.roomba_plus import room_cleaning
+
+        button, _entry_ = self._button(
+            {"scope": "rooms", "requested_region_ids": ["7", "3"],
+             "requested_zone_ids": ["3"], "requested_map_id": "M1",
+             "cmd": {"operatingMode": 6}},
+            {"scope": None},  # a record that says nothing is skipped
+        )
+        backend = MagicMock(clean_rooms=AsyncMock())
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
+        sent = []
+
+        async def _watched(_hass, _entry, what, send):
+            sent.append(what)
+            return await send()
+
+        monkeypatch.setattr("custom_components.roomba_plus.button_prime.async_send_watched", _watched)
+        await button.async_press()
+        backend.clean_rooms.assert_awaited_once_with(["M1/7", "M1/zid_3"], operating_mode=[6, 6])
+        assert sent == ["repeat_last_mission"]
+
+    @pytest.mark.asyncio
+    async def test_a_whole_home_mission_is_a_start(self, monkeypatch):
+        button, _ = self._button({"scope": "whole_home"})
+        registry = MagicMock()
+        registry.async_get_entity_id.return_value = "vacuum.robot"
+        monkeypatch.setattr(
+            "homeassistant.helpers.entity_registry.async_get", lambda _hass: registry
+        )
+        button.hass.services.async_call = AsyncMock()
+        await button.async_press()
+        button.hass.services.async_call.assert_awaited_once_with(
+            "vacuum", "start", {"entity_id": "vacuum.robot"}, blocking=True,
+        )
+
+    @pytest.mark.asyncio
+    async def test_no_mission_no_repeat(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        button, _ = self._button()
+        with pytest.raises(ServiceValidationError):
+            await button.async_press()
+
+    @pytest.mark.asyncio
+    async def test_it_is_among_the_prime_buttons(self):
+        from custom_components.roomba_plus.button_prime import (
+            PrimeRepeatMissionButton,
+            async_build_prime_buttons,
+        )
+
+        entities = await async_build_prime_buttons(_entry())
+        assert any(isinstance(e, PrimeRepeatMissionButton) for e in entities)

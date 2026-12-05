@@ -29,11 +29,12 @@ from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
 from .area_resolver import async_room_area_fields
-from .const import CONF_ROOM_SCHEDULE
+from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry
+from .robot_profile_store import RobotProfileStore
 from .prime_coordinator import prime_current_state, prime_last_command
 from .room_times import STAT_SUFFIXES, current_cleaning_mode, measured_room_seconds, typical_room_seconds
 from .room_cleaning import CommandRegionNames, region_names_across_maps
@@ -2312,6 +2313,116 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, dict[str, Any]]:
         return self._scores
+def _ring_area_m2(ring_mm: list[tuple[float, float]]) -> float:
+    """Shoelace area of a ring in millimetres, in m²."""
+    twice = sum(
+        x1 * y2 - x2 * y1
+        for (x1, y1), (x2, y2) in zip(ring_mm, ring_mm[1:] + ring_mm[:1], strict=True)
+    )
+    return abs(twice) / 2 / 1_000_000
+
+
+class _PrimeRoomOutlineSensor(IRobotEntity, SensorEntity):
+    """Reads the outlines the Prime rooms map published (4.8-9).
+
+    The rooms map fetches the map once for its picture; these sensors
+    take its outlines rather than fetching it a second time. They are
+    empty while that image entity is disabled.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _key: str
+
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
+        super().__init__(None, blid, config_entry)
+        self._entry = config_entry
+        self._attr_translation_key = self._key
+        self._attr_unique_id = f"{self.robot_unique_id}_{self._key}"
+
+    @property
+    def suggested_object_id(self) -> str:
+        return self._key
+
+    @property
+    def _outlines(self) -> dict[str, tuple[str, list[tuple[float, float]]]]:
+        return getattr(self._entry.runtime_data, "prime_room_outlines", None) or {}
+
+    def _areas_by_rid(self) -> dict[str, float]:
+        return {
+            rid: _ring_area_m2(ring)
+            for rid, (_name, ring) in self._outlines.items()
+            if len(ring) >= 3
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, prime_room_outlines_signal(self._blid), self.async_write_ha_state
+            )
+        )
+
+
+class PrimeRoomAreasSensor(_PrimeRoomOutlineSensor):
+    """Floor area per room on Prime, from the rooms map's outlines."""
+
+    _key = "room_areas"
+
+    @property
+    def native_value(self) -> int:
+        return len(self.extra_state_attributes)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, float]:
+        outlines = self._outlines
+        return {
+            outlines[rid][0]: round(area, 2) for rid, area in self._areas_by_rid().items()
+        }
+
+
+class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
+    """Accessibility per room on Prime: the time per m² only.
+
+    Classic adds coverage and stuck spots from its coverage grid, which
+    Prime has no counterpart of; the score here compares each room's
+    cleaning time per m² with this robot's other rooms.
+    """
+
+    _key = "room_accessibility_scores"
+
+    @property
+    def _scores(self) -> dict[str, dict[str, Any]]:
+        areas = self._areas_by_rid()
+        store = getattr(self._entry.runtime_data, "mission_store", None)
+        if not areas or store is None:
+            return {}
+        seconds: dict[str, float] = {}
+        for record in store.records:
+            for rid, value in (record.get("room_durations_sec") or {}).items():
+                if isinstance(value, (int, float)) and value > 0:
+                    seconds[str(rid)] = seconds.get(str(rid), 0.0) + value
+        time_per_area = {
+            rid: total / areas[rid] for rid, total in seconds.items() if areas.get(rid)
+        }
+        raw = RobotProfileStore.room_accessibility_scores({}, {}, time_per_area)
+        outlines = self._outlines
+        return {
+            outlines[rid][0]: value
+            for rid, value in raw.items()
+            if value.get("score") is not None and rid in outlines
+        }
+
+    @property
+    def native_value(self) -> int:
+        return len(self._scores)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, dict[str, Any]]:
+        return self._scores
+
+
 class RoombaRelocalisationRateSensor(IRobotEntity, SensorEntity):
     """L9-MAP (v3.1.0) — self-calibrating relocalisation rate sensor.
 

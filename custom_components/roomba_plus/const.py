@@ -3604,6 +3604,12 @@ def maintenance_changed_signal(blid: str) -> str:
     return f"{DOMAIN}_maintenance_changed_{blid}"
 
 
+def prime_room_outlines_signal(blid: str) -> str:
+    """Dispatcher signal: the Prime rooms map read its room outlines
+    (4.8-9); the room area sensors re-read them."""
+    return f"{DOMAIN}_prime_room_outlines_{blid}"
+
+
 def mission_store_changed_signal(blid: str) -> str:
     """Dispatcher signal: this robot's mission records changed outside a
     robot message -- the cloud's data was merged in after a mission.

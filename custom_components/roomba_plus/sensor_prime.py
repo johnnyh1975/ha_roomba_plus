@@ -79,6 +79,7 @@ from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry
 from .prime_coordinator import prime_last_command
+from .schedule_parser import parse_prime_schedule_occurrences
 
 #: RE-EXPORTED ON PURPOSE. `binary_sensor.py` imports this helper from
 #: here; it lives in this module because the Prime error sensor is its
@@ -2698,3 +2699,57 @@ class PrimeRegionLastCleanedSensor(IRobotEntity, SensorEntity):
             self.async_on_remove(
                 coordinator.async_add_listener(self.schedule_update_ha_state)
             )
+
+
+class PrimeNextCleanSensor(IRobotEntity, SensorEntity):
+    """Status – Next clean on Prime, from the robot's schedules (4.8-10).
+
+    The same schedules and the same occurrence rules as the Prime
+    schedule calendar, so the two never disagree; only weekly schedules
+    have occurrences there, and so here. Unknown when none is on.
+    """
+
+    _attr_translation_key = "next_clean"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
+        IRobotEntity.__init__(self, roomba=None, blid=blid, config_entry=config_entry)
+        self._config_entry = config_entry
+        self._attr_unique_id = f"{self.robot_unique_id}_next_clean"
+
+    @property
+    def suggested_object_id(self) -> str:
+        return "next_clean"
+
+    @property
+    def _coordinator(self) -> Any:
+        return getattr(self._config_entry.runtime_data, "prime_schedule_coordinator", None)
+
+    @property
+    def native_value(self) -> datetime | None:
+        coordinator = self._coordinator
+        if coordinator is None or not coordinator.data:
+            return None
+        schedules = [s for _cid, container in coordinator.data for s in container]
+        now = dt_util.now()
+        starts = [
+            start for start, *_rest in parse_prime_schedule_occurrences(
+                schedules, now, now + timedelta(days=8),
+            )
+            if start > now
+        ]
+        return min(starts) if starts else None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        coordinator = self._coordinator
+        if coordinator is not None:
+            self.async_on_remove(coordinator.async_add_listener(self.async_write_ha_state))
+        # The next start moves on when one passes, without a new fetch.
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._tick, timedelta(minutes=5))
+        )
+
+    @callback
+    def _tick(self, _now: datetime) -> None:
+        self.async_write_ha_state()

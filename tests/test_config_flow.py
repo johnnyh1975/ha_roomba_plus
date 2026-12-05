@@ -603,7 +603,8 @@ class TestAsyncStepSettingsBranchesByConnectionType:
         schema_keys = {str(k) for k in result["data_schema"].schema.keys()}
         assert any("enable_schedule_calendar" in k for k in schema_keys)
         assert not any("map_size_px" in k for k in schema_keys)
-        assert not any("correlation_entities" in k for k in schema_keys)
+        # 4.8-10: Prime keeps mission dirt detects, so it may correlate them.
+        assert any("correlation_entities" in k for k in schema_keys)
 
     @pytest.mark.asyncio
     async def test_classic_shows_existing_fields_plus_the_calendar_toggle(self):
@@ -4689,6 +4690,17 @@ class TestEveryMenuEntryIsReachable:
             encoding="utf-8"))["options"]["step"]["rooms_menu"]["menu_options"])
         offered = set(self._rooms_menu("SMART")) | set(self._rooms_menu("EPHEMERAL"))
         assert listed == offered
+
+    @pytest.mark.asyncio
+    async def test_prime_offers_the_dirt_correlation(self):
+        """4.8-10: Prime keeps mission dirt detects, so it gets the option."""
+        from custom_components.roomba_plus.models import ConnectionType
+
+        flow = _make_options_flow()
+        flow._config_entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        flow.async_show_form = MagicMock(side_effect=lambda **kw: kw)
+        form = await flow.async_step_behavior_settings()
+        assert "correlation_entities" in {str(k) for k in form["data_schema"].schema}
 
     def test_map_and_behavior_split_the_old_settings_form(self):
         """4.8-1: every field of the settings form is in exactly one of the

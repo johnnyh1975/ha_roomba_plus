@@ -2315,3 +2315,57 @@ def test_the_edge_coverage_sensor_starts_disabled():
     from custom_components.roomba_plus.sensor_rooms import RoombaEdgeCoverageSensor
 
     assert RoombaEdgeCoverageSensor.entity_description.entity_registry_enabled_default is False
+
+
+class TestPrimeRoomSensors:
+    """4.8-9: room areas and accessibility on Prime, from the rooms map."""
+
+    @staticmethod
+    def _entry(outlines, *records):
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        for record in records:
+            assert store.append_validated(record)
+        entry = MagicMock()
+        entry.runtime_data.prime_room_outlines = outlines
+        entry.runtime_data.mission_store = store
+        return entry
+
+    # 4 m × 3 m and 2 m × 2 m, in millimetres
+    OUTLINES = {
+        "1": ("Kitchen", [(0, 0), (4000, 0), (4000, 3000), (0, 3000)]),
+        "2": ("Hall", [(0, 0), (2000, 0), (2000, 2000), (0, 2000)]),
+    }
+
+    def test_areas_by_room_name(self):
+        from custom_components.roomba_plus.sensor_rooms import PrimeRoomAreasSensor
+
+        sensor = PrimeRoomAreasSensor("0123456789ABCDEF", self._entry(self.OUTLINES))
+        assert sensor.extra_state_attributes == {"Kitchen": 12.0, "Hall": 4.0}
+        assert sensor.native_value == 2
+        assert sensor.unique_id == "roomba_plus_0123456789ABCDEF_room_areas"
+        assert sensor.suggested_object_id == "room_areas"
+
+    def test_no_outlines_no_areas(self):
+        from custom_components.roomba_plus.sensor_rooms import PrimeRoomAreasSensor
+
+        assert PrimeRoomAreasSensor("B", self._entry({})).native_value == 0
+
+    def test_the_slow_room_per_m2_scores_lower(self):
+        from custom_components.roomba_plus.sensor_rooms import (
+            PrimeRoomAccessibilityScoresSensor,
+        )
+
+        record = {
+            "id": "p_1", "started_at": "2026-12-01T08:00:00+00:00",
+            "ended_at": "2026-12-01T09:00:00+00:00", "result": "completed",
+            # 60 s/m² in the kitchen, 150 s/m² in the hall
+            "room_durations_sec": {"1": 720, "2": 600},
+        }
+        sensor = PrimeRoomAccessibilityScoresSensor("B", self._entry(self.OUTLINES, record))
+        scores = sensor.extra_state_attributes
+        assert set(scores) == {"Kitchen", "Hall"}
+        assert scores["Hall"]["score"] < scores["Kitchen"]["score"]
+        assert scores["Hall"]["limiting_factor"] == "narrow_passages"
+        assert sensor.native_value == 2

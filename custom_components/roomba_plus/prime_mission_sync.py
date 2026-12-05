@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 
 from .const import EVENT_MISSION_COMPLETED, mission_store_changed_signal
 from .mission_result import note_last_error
-from . import mission_battery, mission_recorder
+from . import correlation, mission_battery, mission_recorder
 from .room_times import region_visits, visit_learning
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
@@ -336,6 +336,17 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         if region_ids:
             record["requested_region_ids"] = region_ids
             record["scope"] = "rooms"
+            # WHAT REPEATING IT NEEDS (4.8-10): which ids were zones, and
+            # the map. A zone sent as a room cleans the room of its number.
+            zones = [
+                str(region.region_id) for region in command.regions
+                if str(getattr(region, "region_type", "")).lower().endswith("zid")
+            ]
+            if zones:
+                record["requested_zone_ids"] = zones
+            map_id = getattr(command, "map_id", None)
+            if map_id:
+                record["requested_map_id"] = str(map_id)
         elif getattr(command, "command", None) == "start":
             record["scope"] = "whole_home"
         # WHAT THE ROBOT WAS TOLD TO DO (4.6.0, B14): `operatingMode`, in
@@ -615,6 +626,7 @@ async def _async_sync_locked(
     added = 0
     backfilled = 0
     newest: dict[str, Any] | None = None
+    paired = False
     # Oldest first, so the store's own ordering assumptions and any
     # rolling statistics see missions in the order they happened.
     for entry in sorted(
@@ -647,6 +659,9 @@ async def _async_sync_locked(
         if await store.async_append(record):
             added += 1
             newest = record
+            # 4.8-10: the mission's dirt detects against the snapshot of
+            # the outside sensors taken at its start.
+            paired = correlation.pair_with_record(config_entry, record) or paired
 
     # SAVED ONCE, AFTER THE LOOP.
     #
@@ -747,7 +762,7 @@ async def _async_sync_locked(
 
     if added:
         _LOGGER.debug("roomba_plus: added %d mission record(s) from Prime history", added)
-        await _async_update_profile(config_entry, store)
+        await _async_update_profile(config_entry, store, save=paired)
 
         # TELL THE SENSORS TO RE-READ.
         #
@@ -835,7 +850,9 @@ def _hass_of(config_entry: RoombaConfigEntry) -> Any:
     return getattr(runtime, "hass_ref", None)
 
 
-async def _async_update_profile(config_entry: RoombaConfigEntry, store: Any) -> None:
+async def _async_update_profile(
+    config_entry: RoombaConfigEntry, store: Any, *, save: bool = False,
+) -> None:
     """Recomputes rolling mission statistics after new records arrive.
 
     Same 30-day window Classic uses, and only when something was added:
@@ -848,17 +865,18 @@ async def _async_update_profile(config_entry: RoombaConfigEntry, store: Any) -> 
     two missions is not a baseline, and the anomaly detectors that read
     it would flag ordinary variation.
 
-    Only mission statistics are updated here. update_coverage_baseline,
-    update_room_dirt_index and finalize_correlation need per-room dirt
-    and zone data that Prime does not report, and calling them with
-    nothing would establish an empty baseline that later real data would
-    be compared against.
+    Only mission statistics are updated here. update_coverage_baseline
+    and update_room_dirt_index need per-room dirt and zone data that
+    Prime does not report, and calling them with nothing would establish
+    an empty baseline that later real data would be compared against.
+    `save` says the sync paired a correlation sample (4.8-10), which
+    has to be kept even when the statistics did not move.
     """
     profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
     if profile is None:
         return
     try:
-        if profile.update_mission_stats(store.query(days=30)):
+        if profile.update_mission_stats(store.query(days=30)) or save:
             await profile.async_save(
                 _hass_of(config_entry),
                 config_entry.entry_id,

@@ -69,7 +69,7 @@ On a Classic robot the dirt count arrives with iRobot's mission history, minutes
 
 ## Performance and map statistics
 
-**Applies to:** Classic robots with the iRobot account
+**Applies to:** Classic robots with the iRobot account; on Prime the performance, analytics, event counts and health score, from the mission history
 
 | Sensor | State | Attributes |
 |---|---|---|
@@ -80,6 +80,8 @@ On a Classic robot the dirt count arrives with iRobot's mission history, minutes
 | `sensor.{name}_robot_health_score` | 0–100 from battery retention, navigation, cleaning speed trend, unusual missions and stuck rate | `status_text`, `recommendation`; Unknown until 20 missions |
 | `sensor.{name}_map_learning` | how complete the Smart Map is (0–100 %), from the iRobot cloud | |
 | `sensor.{name}_zone_summary` | number of clean zones | `keepout_zones`, `observed_zones` |
+
+On Prime they read the last 30 days of the mission history. Prime reports how long a mission recharged, not how often, so *Event counts* has no `recharges`, and the health score has no battery retention or navigation part.
 
 `sensor.{name}_integration_health` has the same `status_text` and `recommendation`. The single `recent_*` sensors are off by default; the four above hold the same figures.
 

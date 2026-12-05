@@ -84,6 +84,7 @@ from .sensor_prime import (
     PrimeDetectedPadSensor,
     PrimeDockStatusSensor,
     PrimeErrorSensor,
+    PrimeNextCleanSensor,
     PrimePhaseSensor,
     PrimeReadinessSensor,
     PrimeFailedMissionsSensor,
@@ -141,6 +142,12 @@ from .sensor_helpers import (
     _robot_health_plain_status,  # noqa: F401 — SENSOR-SPLIT facade re-export, see tests/test_repo_shape_guards.py
     _total_energy_consumed_kwh,  # noqa: F401 — SENSOR-SPLIT facade re-export, see tests/test_repo_shape_guards.py
     _ts_or_none,  # noqa: F401 — SENSOR-SPLIT facade re-export, see tests/test_repo_shape_guards.py
+)
+from .sensor_prime_analytics import (
+    PrimeCleaningAnalytics30dSensor,
+    PrimeCleaningPerformanceSensor,
+    PrimeEventCounts30dSensor,
+    PrimeMissionsPerChargeSensor,
 )
 from .sensor_cloud import (
     CLOUD_HISTORY_SENSORS,
@@ -295,6 +302,9 @@ async def async_setup_entry(
             entities.append(PrimeDetectedPadSensor(data.blid, config_entry))
         if cap is None or cap.suction_lvl != 0:
             entities.append(PrimeSuctionLevelSensor(data.blid, config_entry))
+        # 4.8-10: Status – Next clean, from the schedules.
+        if getattr(data, "prime_schedule_coordinator", None) is not None:
+            entities.append(PrimeNextCleanSensor(data.blid, config_entry))
         # A PRESENT dock.cap WITHOUT the key means the dock cannot do
         # it -- which is different from having no dock.cap at all.
         #
@@ -762,6 +772,8 @@ _PRIME_MISSION_SENSOR_KEYS: frozenset[str] = frozenset({
     "next_likely_clean_window",
     "completion_rate_30d",
     "last_mission_area",
+    # 4.8-7: Prime records carry stuck results since 4.6.3.
+    "stuck_count_30d",
 })
 
 #: SHARED SENSORS FROM THE PRIME SHADOWS (4.6.0, parity inventory P1).
@@ -786,8 +798,8 @@ _PRIME_MISSION_SENSOR_KEYS: frozenset[str] = frozenset({
 #:     declares `bbchg.aborts`; same thing or not is unknown;
 #:   - `bbrun`, `bbnav`, `mssnNavStats`, `bbchg3.estCap`, `batInfo`
 #:     sensors: their meaning on Prime is unconfirmed beyond the name;
-#:   - `stuck_count_30d`, `last_error_code`, `last_error_at`: see the
-#:     inventory (no stuck result on Prime; Classic-only source).
+#:   - `last_error_code`, `last_error_at`: from the mission store on
+#:     Prime (_PRIME_MISSION_SENSOR_KEYS), not from a shadow.
 _PRIME_SHADOW_SENSOR_FIELDS: dict[str, tuple[str, str]] = {
     "mission_start_time": ("cleanMissionStatus", "mssnStrtTm"),
     "mission_elapsed_time": ("cleanMissionStatus", "mssnStrtTm"),
@@ -933,6 +945,35 @@ def _add_prime_mission_sensors(
         for description in SENSORS
         if description.key in wanted
     ]
+    if getattr(data, "mission_store", None) is not None:
+        # 4.8-7: the Classic cloud analytics, from the mission store.
+        entities += [
+            PrimeCleaningPerformanceSensor(data.blid, config_entry),
+            PrimeCleaningAnalytics30dSensor(data.blid, config_entry),
+            PrimeEventCounts30dSensor(data.blid, config_entry),
+            PrimeMissionsPerChargeSensor(data.blid, config_entry),
+        ]
+        # 4.8-9: room areas and accessibility from the rooms map's outlines.
+        from .sensor_rooms import (  # noqa: PLC0415
+            PrimeRoomAccessibilityScoresSensor,
+            PrimeRoomAreasSensor,
+        )
+
+        entities += [
+            PrimeRoomAreasSensor(data.blid, config_entry),
+            PrimeRoomAccessibilityScoresSensor(data.blid, config_entry),
+        ]
+        # 4.8-10: dirt against outside sensors, when some are chosen.
+        if config_entry.options.get(CONF_CORRELATION_ENTITIES):
+            entities.append(RoombaDirtCorrelationSensor(None, data.blid, config_entry))
+        # 4.8-8: the health score from what Prime has: the speed trend,
+        # anomalous missions and stucks. Battery and edge coverage are
+        # Classic readings, so the score's breakdown lacks them.
+        if getattr(data, "robot_profile_store", None) is not None:
+            entities += [
+                RoombaRobotHealthSensor(None, data.blid, None, config_entry),
+                RoombaHealthScoreTrendSensor(None, data.blid, None, config_entry),
+            ]
 
     # Mission progress: elapsed time, current room, remaining estimate.
     # Not part of SENSORS -- it is its own entity class, and Classic

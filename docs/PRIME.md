@@ -122,10 +122,26 @@ several are declared by the Prime app and not yet seen from a robot.
   mission summary (rooms named as on the map), the last error code and time, and the
   presence sensors. Also the optional raw state (the shadows, merged as the diagnostics
   show them).
+- **Analytics from the mission history**, the same formulas as on Classic over the last
+  30 days: cleaning performance, cleaning analytics, event counts, missions per charge
+  and stuck events. Prime reports how long a mission recharged, not how often, so a
+  mission with recharge time counts as one recharge and *Event counts* has no
+  `recharges`.
+- **Robot health score and its trend**, from the speed trend, anomalous missions and
+  stucks. Battery capacity and edge coverage are Classic readings, so the breakdown
+  lacks them.
+- **Room areas and room accessibility**, from the room outlines the rooms map reads;
+  both stay empty while `image.*_rooms_map` is disabled. Accessibility compares each
+  room's cleaning time per m² with the robot's other rooms; Classic adds coverage and
+  stuck spots from its position grid.
+- **Dirt correlation** with outside sensors (Configure → Behavior), from the mission
+  records' dirt detects, **Status – Next clean** from the weekly schedules, and
+  **Repeat last mission**: the rooms and zones of the newest mission that named them,
+  on its map and in its cleaning mode, or a plain start after a whole-home mission.
 - **The last error** is the newest stored mission that ended in error: a Prime mission
-  record has no error result of its own, only the end code `unknown` with the error the
-  mission timeline raised. It is read at startup and after each history sync. The error
-  the robot reports right now is `sensor.*_prime_error`.
+  record has no error result of its own, only the error the mission timeline raised on
+  a mission that ended stuck. It is read at startup and after each history sync. The
+  error the robot reports right now is `sensor.*_prime_error`.
 - **Binary sensors**: mission active, mid-mission recharge, firmware updated (the version
   read at startup is the baseline), maintenance due, start blocked (blocking sensors
   configured), demand clean blocked (demand cleaning on). The Prime start-blocked sensor
@@ -145,7 +161,6 @@ several are declared by the Prime app and not yet seen from a robot.
 
 | Entity | Why not on Prime |
 |---|---|
-| `stuck_count_30d` | A Prime mission record has no stuck result: the history's end codes say completed or cancelled, and a stuck mission ends as `unknown` |
 | `dock_charge_aborts` | `bbchg.aborts` is declared by the app and not seen from a robot |
 | `problem_zone`, `consecutive_clean_skips` | No room per stuck mission; no schedule skip detection on Prime |
 | `mqtt_stale`, `cloud_connected` | A Prime robot has no local connection to fall silent; `binary_sensor.*_connected` covers the cloud side |

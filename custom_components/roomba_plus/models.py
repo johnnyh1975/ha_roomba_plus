@@ -217,6 +217,11 @@ class RoombaData:
     #: absence from the file was repeatedly read as the robot not having
     #: one, which is a different thing entirely.
     prime_map_versions: dict[str, str] = field(default_factory=dict)
+    #: {room id: (name, ring in mm)} of the map the Prime rooms map shows,
+    #: for the room area sensors (4.8-9).
+    prime_room_outlines: dict[str, tuple[str, list[tuple[float, float]]]] = field(
+        default_factory=dict
+    )
 
     #: The last map the robot said it was standing on.
     #:

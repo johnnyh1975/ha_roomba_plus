@@ -241,6 +241,7 @@ EXPECTED_LIVE_CLASSES = {
     "RoombaCommandButton", "RepeatLastMissionButton", "SkipRoomButton",
     "SmartZoneButton", "FavoriteButton",
     "PrimeFavoriteButton", "PrimeDockButton", "PrimeLocateButton", "PrimeZoneCleanButton",
+    "PrimeRepeatMissionButton",
 }
 EXPECTED_LIVE_SENSOR_KEYS = {
     "battery", "phase", "error", "readiness", "job_initiator",

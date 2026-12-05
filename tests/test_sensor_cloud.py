@@ -1586,3 +1586,56 @@ class TestTrendHelpers:
         # The result is a trend word either way; the point is that the gap
         # is handled without error and yields one of the known answers.
         assert sc._raw_dirt_density_trend(records) in ("rising", "falling", "stable", "unknown")
+
+
+class TestTheHealthScoreOnPrime:
+    """4.8-8: without a cloud coordinator, from the mission store."""
+
+    @staticmethod
+    def _entry(trend="stable"):
+        import datetime as _dt
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+
+        store = MissionStore()
+        now = _dt.datetime.now(_dt.UTC)
+        for n in range(24):
+            end = now - _dt.timedelta(hours=n * 20 + 1)
+            store.append_validated({
+                "id": f"p_{n}", "started_at": (end - _dt.timedelta(minutes=50)).isoformat(),
+                "ended_at": end.isoformat(), "duration_min": 50, "area_sqft": 500,
+                "result": "stuck" if n % 6 == 0 else "completed",
+            })
+        entry = MagicMock()
+        data = entry.runtime_data
+        data.mission_store = store
+        data.robot_profile_store = RobotProfileStore()
+        data.grid_store = None
+        data.battery_retention_value = None
+        data.cleaning_speed_trend_value = trend
+        return entry
+
+    def test_the_score_comes_without_battery_and_coverage(self):
+        from custom_components.roomba_plus.sensor_cloud import RoombaRobotHealthSensor
+
+        sensor = RoombaRobotHealthSensor(None, "0123456789ABCDEF", None, self._entry())
+        assert sensor.native_value is not None
+        assert sensor.unique_id == "roomba_plus_0123456789ABCDEF_robot_health_score"
+
+    @pytest.mark.asyncio
+    async def test_no_coordinator_is_no_listener(self, hass):
+        from unittest.mock import AsyncMock, patch
+
+        from custom_components.roomba_plus.sensor_cloud import (
+            RoombaHealthScoreTrendSensor,
+            RoombaRobotHealthSensor,
+        )
+
+        from custom_components.roomba_plus.entity import IRobotEntity
+
+        with patch.object(IRobotEntity, "async_added_to_hass", AsyncMock()):
+            for cls in (RoombaRobotHealthSensor, RoombaHealthScoreTrendSensor):
+                sensor = cls(None, "B", None, self._entry())
+                sensor.hass = hass
+                await sensor.async_added_to_hass()  # nothing to listen to

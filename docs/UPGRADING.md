@@ -61,6 +61,11 @@ What you may notice:
   robot picker; YAML with `entity_id` under `data` keeps working.
 - **Maintenance on Prime has a done button per part**, and the
   `reset_*` actions do what `roomba_plus.maintenance_done` does.
+- **New on Prime:** the 30-day analytics (cleaning performance, cleaning
+  analytics, event counts, missions per charge, stuck events), the robot
+  health score and its trend, room areas and accessibility, the dirt
+  correlation (Configure → Behavior), *Status – Next clean* and *Repeat
+  last mission* ([Prime](PRIME.md#what-prime-shares-with-classic)).
 - **A stuck pattern goes away** when the robot has not been stuck there
   for 180 days.
 - **The Prime suction levels are called Medium, High and Maximum**, as in

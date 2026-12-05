@@ -2045,9 +2045,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         BRANCHES ON connection_type (this session): a CLOUD_ONLY (Prime)
         entry used to land on this SAME form as Classic, showing fields
-        that mean nothing for Prime at all (CONF_MAP_SIZE_PX/CONF_MAP_SCALE/
-        CONF_CORRELATION_ENTITIES -- all Classic-only rendering/correlation
-        concepts). Prime now gets its own, deliberately minimal form
+        that mean nothing for Prime at all (CONF_MAP_SIZE_PX/CONF_MAP_SCALE --
+        Classic-only rendering concepts). Prime now gets its own, deliberately minimal form
         instead -- today that's just CONF_ENABLE_SCHEDULE_CALENDAR, the
         only cross-tier preference that exists so far (see that constant's
         own docstring, const.py, for why it defaults to True)."""
@@ -2113,6 +2112,14 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                             ),
                         ): bool,
                         # Send a robot left paused home (4.6.0, B15).
+                        # 4.8-10: dirt against outside sensors, from the
+                        # mission records' dirt detects.
+                        vol.Optional(
+                            CONF_CORRELATION_ENTITIES,
+                            default=options.get(CONF_CORRELATION_ENTITIES, []),
+                        ): SelectorEntitySelector(
+                            SelectorEntitySelectorConfig(domain="sensor", multiple=True)
+                        ),
                         vol.Optional(
                             CONF_PAUSE_TIMEOUT_MIN,
                             default=options.get(

@@ -39,9 +39,9 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_clean_base_status` | Clean Base status | Classic |  | Diagnostic |
 | `sensor.<robot>_clean_mode` | Setting – Cleaning passes | Classic | Off | Diagnostic |
 | `sensor.<robot>_clean_streak` | Missions – Clean streak | Both |  | Diagnostic |
-| `sensor.<robot>_cleaning_analytics_30d` | Cleaning analytics (30 d) | Classic |  | Diagnostic |
+| `sensor.<robot>_cleaning_analytics_30d` | Cleaning analytics (30 d) | Both |  | Diagnostic |
 | `sensor.<robot>_cleaning_mode` | Cleaning mode | Prime |  | Diagnostic |
-| `sensor.<robot>_cleaning_performance` | Cleaning performance | Classic |  | Diagnostic |
+| `sensor.<robot>_cleaning_performance` | Cleaning performance | Both |  | Diagnostic |
 | `sensor.<robot>_cliff_events_front` | Cliff events – Front | Classic | Off | Diagnostic |
 | `sensor.<robot>_cliff_events_rear` | Cliff events – Rear | Classic | Off | Diagnostic |
 | `sensor.<robot>_completion_rate_30d` | Missions – Completion rate | Both |  | Diagnostic |
@@ -49,7 +49,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_consecutive_mission_anomalies` | Missions – Consecutive anomalies | Both | Off | Diagnostic |
 | `sensor.<robot>_contact_last_cleaned` | Maintenance – Contacts last cleaned | Classic | Off | Diagnostic |
 | `sensor.<robot>_current_room` | Current room | Both |  |  |
-| `sensor.<robot>_dirt_weather_correlation` | Dirt correlation | Classic |  | Diagnostic |
+| `sensor.<robot>_dirt_weather_correlation` | Dirt correlation | Both |  | Diagnostic |
 | `sensor.<robot>_dock_charge_aborts` | Dock – Charge aborts | Classic | Off | Diagnostic |
 | `sensor.<robot>_dock_contact_chatters` | Dock – Contact chatters | Both | Off | Diagnostic |
 | `sensor.<robot>_dock_firmware_version` | Dock – Firmware version | Both | Off | Diagnostic |
@@ -58,14 +58,14 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_error` | Status – Error | Classic |  |  |
 | `sensor.<robot>_estimated_battery_eol` | Maintenance – Battery life estimate | Classic |  | Diagnostic |
 | `sensor.<robot>_estimated_end_time` | Mission – Estimated end | Both |  |  |
-| `sensor.<robot>_event_counts_30d` | Event counts (30 d) | Classic |  | Diagnostic |
+| `sensor.<robot>_event_counts_30d` | Event counts (30 d) | Both |  | Diagnostic |
 | `sensor.<robot>_failed_missions` | Missions – Failed | Classic |  | Diagnostic |
 | `sensor.<robot>_filter_days_until_due` | Maintenance – Filter days until due | Classic | Off |  |
 | `sensor.<robot>_filter_last_replaced` | Maintenance – Filter last replaced | Both | Off | Diagnostic |
 | `sensor.<robot>_filter_remaining_hours` | Maintenance – Filter | Classic |  |  |
 | `sensor.<robot>_filter_wear_rate` | Maintenance – Filter wear rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_firmware_version` | Firmware version | Classic |  | Diagnostic |
-| `sensor.<robot>_health_score_trend` | Health score trend | Classic |  | Diagnostic |
+| `sensor.<robot>_health_score_trend` | Health score trend | Both |  | Diagnostic |
 | `sensor.<robot>_integration_health` | Integration health | Classic |  | Diagnostic |
 | `sensor.<robot>_ip_address` | IP address | Classic | Off | Diagnostic |
 | `sensor.<robot>_job_initiator` | Status – Started by | Both |  | Diagnostic |
@@ -92,7 +92,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_mission_recharge_time` | Mission – Recharge time | Both | Off | Diagnostic |
 | `sensor.<robot>_mission_start_time` | Mission – Start | Both |  | Diagnostic |
 | `sensor.<robot>_missions_last_30d` | Missions – Last 30 days | Both |  | Diagnostic |
-| `sensor.<robot>_missions_per_charge` | Missions – Per charge | Classic | Off | Diagnostic |
+| `sensor.<robot>_missions_per_charge` | Missions – Per charge | Both | Off | Diagnostic |
 | `sensor.<robot>_mop_ars_behavior` | Mop – ARS behavior | Classic |  | Diagnostic |
 | `sensor.<robot>_mop_behavior` | Mop – Clean passes (legacy) | Classic | Off | Diagnostic |
 | `sensor.<robot>_mop_clean_mode` | Mop – Clean mode | Classic |  | Diagnostic |
@@ -105,7 +105,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_nav_panics` | Navigation – Panic events | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_quality` | Navigation – Quality | Classic | Off | Diagnostic |
 | `sensor.<robot>_next_care` | Maintenance – Next cleaning due | Classic |  |  |
-| `sensor.<robot>_next_clean` | Status – Next clean | Classic |  |  |
+| `sensor.<robot>_next_clean` | Status – Next clean | Both |  |  |
 | `sensor.<robot>_next_likely_clean_window` | Presence – Next clean window | Both |  | Diagnostic |
 | `sensor.<robot>_obstacle_review` | Obstacle review | Classic |  |  |
 | `sensor.<robot>_optical_dirt_detections` | Optical dirt detections | Classic | Off | Diagnostic |
@@ -166,7 +166,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_recent_time_30d` | Missions – Cleaning time (30 days) | Classic | Off | Diagnostic |
 | `sensor.<robot>_relocalisation_rate` | Navigation – Relocalisation rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_reset_diagnostics` | Diagnostics reset counters | Classic | Off | Diagnostic |
-| `sensor.<robot>_robot_health_score` | Robot health score | Classic |  |  |
+| `sensor.<robot>_robot_health_score` | Robot health score | Both |  |  |
 | `sensor.<robot>_room_accessibility_scores` | Rooms – Accessibility scores | Classic |  | Diagnostic |
 | `sensor.<robot>_room_areas` | Rooms – Floor areas | Classic |  | Diagnostic |
 | `sensor.<robot>_room_cleaning_history` | Rooms – Cleaning history | Both |  | Diagnostic |
@@ -177,7 +177,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `sensor.<robot>_side_brush_wear_rate` | Maintenance – Side brush wear rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_signal_noise` | Wi-Fi – Signal noise | Classic | Off | Diagnostic |
 | `sensor.<robot>_snr` | Wi-Fi – SNR | Classic | Off | Diagnostic |
-| `sensor.<robot>_stuck_count_30d` | Error – Stuck events (30 days) | Classic |  | Diagnostic |
+| `sensor.<robot>_stuck_count_30d` | Error – Stuck events (30 days) | Both |  | Diagnostic |
 | `sensor.<robot>_successful_missions` | Missions – Successful | Classic |  | Diagnostic |
 | `sensor.<robot>_tank_level` | Tank level | Classic | Off | Diagnostic |
 | `sensor.<robot>_total_cleaned_area` | Lifetime cleaned area | Classic |  | Diagnostic |
@@ -248,7 +248,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `button.<robot>_prime_wash_pad` | Wash pad | Prime |  |  |
 | `button.<robot>_quick` | Quick clean (experimental) | Classic | Off | Configuration |
 | `button.<robot>_record_dock` | Record dock here | Classic |  | Configuration |
-| `button.<robot>_repeat_mission` | Repeat last mission | Classic |  |  |
+| `button.<robot>_repeat_mission` | Repeat last mission | Both |  |  |
 | `button.<robot>_reset_battery` | Maintenance – Confirm battery replacement | Classic | Off | Configuration |
 | `button.<robot>_reset_bin_cleaning` | Bin cleaned | Classic | Off | Configuration |
 | `button.<robot>_reset_brush` | Maintenance – Confirm brush replacement | Classic |  | Configuration |

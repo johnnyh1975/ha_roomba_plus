@@ -2781,3 +2781,29 @@ class TestSharedSensorsOnPrime:
         added = MagicMock()
         _add_prime_shared_sensors(entry, added)
         added.assert_not_called()
+
+
+def test_a_prime_robot_with_a_mission_store_gets_the_analytics():
+    """4.8-7: the Classic cloud analytics and the stuck count on Prime."""
+    from custom_components.roomba_plus.sensor import _add_prime_mission_sensors
+
+    data = MagicMock()
+    data.blid = "B"
+    from custom_components.roomba_plus.mission_store import MissionStore
+
+    data.mission_store = MissionStore()
+    data.maintenance_store = None
+    data.mission_timer_store = None
+    entry = MagicMock()
+    entry.runtime_data = data
+    added: list = []
+    _add_prime_mission_sensors(data, entry, added.extend)
+    keys = {getattr(e, "_key", None) or e.entity_description.key for e in added}
+    assert {"cleaning_performance", "cleaning_analytics_30d", "event_counts_30d",
+            "missions_per_charge", "stuck_count_30d",
+            # 4.8-8, with the robot profile store
+            "robot_health_score", "health_score_trend",
+            # 4.8-9
+            "room_areas", "room_accessibility_scores",
+            # 4.8-10, with outside sensors chosen
+            "dirt_weather_correlation"} <= keys

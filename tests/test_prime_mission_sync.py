@@ -202,6 +202,24 @@ class TestReconciliation:
         assert store.async_append.await_count == 2
 
     @pytest.mark.asyncio
+    async def test_a_synced_mission_pairs_the_correlation_and_is_kept(self):
+        """4.8-10: the sync pairs the start's snapshot with the mission's
+        dirt detects and saves the profile store for it."""
+        from custom_components.roomba_plus import prime_mission_sync as sync
+
+        entry, store = self._config_entry([self._hist("a", 27)])
+        store.async_append.return_value = True
+        store.query.return_value = []
+        profile = MagicMock()
+        profile.update_mission_stats.return_value = False
+        profile.async_save = AsyncMock()
+        entry.runtime_data.robot_profile_store = profile
+        with patch.object(sync.correlation, "pair_with_record", return_value=True) as pair:
+            assert await sync.async_sync_prime_missions(entry) == 1
+        pair.assert_called_once()
+        profile.async_save.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_the_last_error_follows_the_sync(self):
         """4.6.0: a newly synced mission that ended in error is the robot's
         last error, before the entities re-read their stores."""
@@ -438,6 +456,8 @@ class TestMissionSensorsExistForPrime:
         "presence_clean_opportunities_7d",
         "presence_clean_utilisation_7d",
         "next_likely_clean_window",
+        # 4.8-7: Prime records carry stuck results since 4.6.3.
+        "stuck_count_30d",
     }
 
     def test_the_expected_keys_are_wired(self):
@@ -2055,3 +2075,22 @@ class TestTheArchiveFollowsTheSync:
         await async_sync_prime_missions(entry)
         assert [r["id"] for r in archive.records] == ["p_a", "p_b"]
         archive.async_save.assert_awaited_once()
+
+
+class TestWhatARepeatNeeds:
+    """4.8-10: which requested ids were zones, and the map."""
+
+    def test_zones_and_the_map_are_kept(self):
+        record = TestTheCommandOfAPrimeMission._record({
+            "command": "start", "initiator": "rmtApp", "p2map_id": "M1",
+            "regions": [{"region_id": "10", "type": "rid"}, {"region_id": "3", "type": "zid"}],
+        })
+        assert record["requested_region_ids"] == ["10", "3"]
+        assert record["requested_zone_ids"] == ["3"]
+        assert record["requested_map_id"] == "M1"
+
+    def test_rooms_only_have_no_zone_list(self):
+        record = TestTheCommandOfAPrimeMission._record({
+            "command": "start", "regions": [{"region_id": "10", "type": "rid"}],
+        })
+        assert "requested_zone_ids" not in record
