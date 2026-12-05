@@ -180,17 +180,16 @@
       "init": {
         "title": "Configurar Roomba+",
         "menu_options": {
-          "settings": "Configuración de conexión",
-          "smart_zones_manual": "Introducir zonas Smart Map manualmente",
+          "map_settings": "Mapa",
+          "behavior_settings": "Comportamiento",
           "cloud_credentials": "Credenciales cloud de iRobot",
           "blocking_sensors": "Sensores de bloqueo",
-          "map_management": "Gestión de zonas",
           "presence_scheduling": "Programación según presencia",
           "demand_cleaning": "Limpieza por demanda",
           "room_schedule": "Frecuencia de limpieza por habitación",
-          "rooms": "Habitaciones y zonas",
           "rest980_migrate": "Importar habitaciones desde roomba_rest980",
-          "maintenance": "Mantenimiento"
+          "maintenance": "Mantenimiento",
+          "rooms_menu": "Habitaciones y zonas"
         }
       },
       "zones": {
@@ -449,6 +448,68 @@
         "data_description": {
           "done": "Registra la tarea como hecha, igual que marcarla en la lista de mantenimiento."
         }
+      },
+      "map_settings": {
+        "title": "Mapa",
+        "data": {
+          "map_enabled": "Activar mapa en tiempo real",
+          "live_position_requests": "Preguntar al robot su posición",
+          "live_path_turn": "Alinear el recorrido con las habitaciones",
+          "map_size_px": "Tamaño del mapa (píxeles)",
+          "map_scale_mm_per_px": "Escala (mm/píxel)",
+          "map_rotation": "Girar la imagen del mapa",
+          "wall_thickness_cm": "Grosor de pared (cm)",
+          "door_width_cm": "Ancho de puerta (cm)",
+          "map_room_labels": "Dibujar los nombres de las habitaciones en el mapa",
+          "map_clean_zones": "Dibujar zonas de limpieza",
+          "map_keepout_zones": "Dibujar zonas prohibidas",
+          "map_nomop_zones": "Dibujar zonas sin fregado"
+        },
+        "data_description": {
+          "map_enabled": "Activar el mapa de limpieza en tiempo real para robots con detección de posición (Roomba 900, i, s, j, Braava m).",
+          "live_position_requests": "Solo se ofrece para robots que no informan de su posición por sí mismos. Pregunta al robot aproximadamente una vez por segundo durante la limpieza para dibujar el recorrido en directo. Desactivado: el mapa muestra en su lugar la última misión terminada desde la nube de iRobot, si el acceso a la nube está configurado.",
+          "live_path_turn": "Solo con la opción de arriba. Gira el recorrido de limpieza respecto al plano hasta que quede sobre sus habitaciones. La detección de habitación usa las mismas posiciones giradas, así que un ángulo incorrecto también indica la habitación equivocada. No es lo mismo que «Girar la imagen del mapa», que gira la imagen entera y nunca mueve el recorrido respecto a las habitaciones. Automático parte del giro del mapa que guardó el robot, incluido un giro ajustado en la app de iRobot, y pasa al ángulo que coloca el recorrido del robot sobre las habitaciones en cuanto una limpieza lo ha mostrado con claridad; el recorrido ya dibujado gira con él. Si el recorrido sigue atravesando paredes o queda junto a sus habitaciones, elige un ángulo: el recorrido ya dibujado gira en cuanto guardas.",
+          "map_size_px": "Tamaño del lienzo del mapa en píxeles (400–1200). Predeterminado: 600.",
+          "map_scale_mm_per_px": "Milímetros por píxel (5–30). Predeterminado 10 = 6 m × 6 m a 600 px.",
+          "map_rotation": "Gira cada imagen del mapa entera en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Nunca mueve el recorrido respecto a las habitaciones; para eso está «Alinear el recorrido con las habitaciones». El mapa no tiene norte: arriba es hacia donde mira el robot al salir de la base, así que depende de cómo esté colocada la base.",
+          "wall_thickness_cm": "Grosor con el que se dibujan las paredes en los mapas. En un robot de la serie 900 también decide qué bordes de dos estancias son una sola pared. Por defecto 15.",
+          "door_width_cm": "Ancho con el que se dibuja una puerta en los mapas; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map busca además puertas de aproximadamente este ancho al alinear su recorrido con sus estancias. Por defecto 80.",
+          "map_room_labels": "Escribe el nombre de cada habitación en la imagen del mapa.",
+          "map_clean_zones": "Marca el contorno de las zonas de limpieza en la imagen del mapa.",
+          "map_keepout_zones": "Marca el contorno de las zonas prohibidas en la imagen del mapa.",
+          "map_nomop_zones": "Marca el contorno de las zonas sin fregado en la imagen del mapa."
+        }
+      },
+      "behavior_settings": {
+        "title": "Comportamiento",
+        "data": {
+          "resend_swallowed_command": "Reenviar una vez un comando ignorado",
+          "pause_timeout_minutes": "Enviar a la base tras una pausa (minutos)",
+          "prime_favorite_buttons": "Crear un botón para cada favorito guardado",
+          "enable_schedule_calendar": "Mostrar las programaciones de limpieza como calendario",
+          "region_sensors": "Sensor propio por habitación y zona",
+          "floor_label": "Planta (p. ej. Planta baja)",
+          "correlation_entities": "Correlacionar suciedad con sensores (opcional)",
+          "obstacle_review": "Obtener la revisión de obstáculos"
+        },
+        "data_description": {
+          "resend_swallowed_command": "Si el robot acepta un comando de inicio, de habitación o de zona y no empieza ninguna misión, Roomba+ lo envía una vez más. Solo si el robot no indica ningún motivo para rechazarlo.",
+          "pause_timeout_minutes": "Un robot que lleve este tiempo en pausa vuelve a su base. 0 lo desactiva.",
+          "prime_favorite_buttons": "Un botón por cada favorito guardado en la app de iRobot. Con muchas rutinas son muchos botones.",
+          "enable_schedule_calendar": "Muestra las programaciones de limpieza del robot como un calendario.",
+          "region_sensors": "Crea un sensor independiente para cada habitación y zona.",
+          "floor_label": "Texto libre, por ejemplo Planta baja. Agrupa los robots en la vista de flota.",
+          "correlation_entities": "Sensores como humedad o polen. Tras 30 misiones, Roomba+ indica si el robot recoge más suciedad cuando sus valores son altos. Se calcula en local.",
+          "obstacle_review": "Después de cada misión, leer en la cuenta de iRobot si el robot fotografió obstáculos y de qué tipos. Para robots Classic con cámara. Las fotos y su revisión siguen en la app de iRobot."
+        }
+      },
+      "rooms_menu": {
+        "title": "Habitaciones y zonas",
+        "menu_options": {
+          "rooms": "Habitaciones y zonas",
+          "map_management": "Gestión de zonas",
+          "smart_zones_manual": "Introducir zonas Smart Map manualmente"
+        }
       }
     },
     "error": {
@@ -480,10 +541,10 @@
       "rest980_rooms_already_imported": "Todas las habitaciones de roomba_rest980 ya están nombradas en Roomba+.",
       "room_schedule_not_supported": "Las frecuencias por habitación requieren un robot con Smart Map y credenciales de nube.",
       "room_schedule_no_rooms": "Aún no se han encontrado habitaciones con nombre en el Smart Map.",
-      "all_rooms_named": "Todas las habitaciones y áreas de este robot ya tienen nombre. Para mostrar otro nombre en Home Assistant, use Configurar → Gestión de zonas.",
-      "naming_needs_account": "Roomba+ solo conoce las habitaciones de este robot por su número y, sin un mapa, no hay forma de saber qué número es cada habitación. Añada su cuenta de iRobot a este robot (Configurar → Credenciales cloud de iRobot): Roomba+ tomará entonces todos los nombres de habitaciones y zonas de la cuenta y dibujará el mapa de habitaciones. Si ya conoce el número de una habitación, puede introducirlo en Configurar → Introducir zonas Smart Map manualmente.",
+      "all_rooms_named": "Todas las habitaciones y áreas de este robot ya tienen nombre. Para mostrar otro nombre en Home Assistant, use Configurar → Habitaciones y zonas → Gestión de zonas.",
+      "naming_needs_account": "Roomba+ solo conoce las habitaciones de este robot por su número y, sin un mapa, no hay forma de saber qué número es cada habitación. Añada su cuenta de iRobot a este robot (Configurar → Credenciales cloud de iRobot): Roomba+ tomará entonces todos los nombres de habitaciones y zonas de la cuenta y dibujará el mapa de habitaciones. Si ya conoce el número de una habitación, puede introducirlo en Configurar → Habitaciones y zonas → Introducir zonas Smart Map manualmente.",
       "account_rooms_not_loaded": "Roomba+ aún no ha leído las habitaciones de su cuenta de iRobot. Inténtelo de nuevo en un minuto; si sigue así, el registro de Home Assistant indica por qué no se pudo leer la cuenta.",
-      "naming_needs_map": "Para nombrar hace falta el mapa del robot, para ver qué número es cada habitación o área, y Roomba+ todavía no tiene un mapa que mostrar. En un robot con Smart Map es el Mapa de habitaciones, obtenido de su cuenta de iRobot. En un robot sin Smart Map es el mapa «Recorrido de limpieza»: active «Activar mapa en tiempo real» en Configurar → Configuración de conexión y deje que el robot limpie una vez. En ambos casos, la entidad de imagen del mapa debe estar habilitada.",
+      "naming_needs_map": "Para nombrar hace falta el mapa del robot, para ver qué número es cada habitación o área, y Roomba+ todavía no tiene un mapa que mostrar. En un robot con Smart Map es el Mapa de habitaciones, obtenido de su cuenta de iRobot. En un robot sin Smart Map es el mapa «Recorrido de limpieza»: active «Activar mapa en tiempo real» en Configurar → Mapa y deje que el robot limpie una vez. En ambos casos, la entidad de imagen del mapa debe estar habilitada.",
       "care_guides_unavailable": "No se pudieron cargar las guías de cuidado. El registro indica el motivo."
     }
   },

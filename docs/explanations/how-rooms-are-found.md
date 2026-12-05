@@ -26,7 +26,7 @@ A new area raises a repair issue asking for a name (Configure → *Rooms & zones
 
 **Applies to:** 900-series
 
-Where the robot's lanes run along two axes, the map draws each room as a rectangle at the outermost floor driven, one wall between two neighbouring rooms, doors as gaps where the robot went through (an opening much wider than a door as an open passage), and floor inside a room that was never driven as furniture. *Wall thickness* and *Door width* under Configure → Connection settings tune which sides are one wall and how wide a door is drawn. The diagnostics' `rooms.layout` says whether it is drawn and why not.
+Where the robot's lanes run along two axes, the map draws each room as a rectangle at the outermost floor driven, one wall between two neighbouring rooms, doors as gaps where the robot went through (an opening much wider than a door as an open passage), and floor inside a room that was never driven as furniture. *Wall thickness* and *Door width* under Configure → Map tune which sides are one wall and how wide a door is drawn. The diagnostics' `rooms.layout` says whether it is drawn and why not.
 
 ## What this can and cannot give you
 

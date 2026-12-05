@@ -180,17 +180,16 @@
       "init": {
         "title": "Configurer Roomba+",
         "menu_options": {
-          "settings": "Paramètres de connexion",
-          "smart_zones_manual": "Saisir manuellement les zones Smart Map",
+          "map_settings": "Carte",
+          "behavior_settings": "Comportement",
           "cloud_credentials": "Identifiants cloud iRobot",
           "blocking_sensors": "Capteurs de blocage",
-          "map_management": "Gestion des zones",
           "presence_scheduling": "Planification selon la présence",
           "demand_cleaning": "Nettoyage à la demande",
           "room_schedule": "Fréquence de nettoyage par pièce",
-          "rooms": "Pièces et zones",
           "rest980_migrate": "Importer les pièces depuis roomba_rest980",
-          "maintenance": "Entretien"
+          "maintenance": "Entretien",
+          "rooms_menu": "Pièces et zones"
         }
       },
       "zones": {
@@ -449,6 +448,68 @@
         "data_description": {
           "done": "Enregistre la tâche comme faite, comme la cocher dans la liste d'entretien."
         }
+      },
+      "map_settings": {
+        "title": "Carte",
+        "data": {
+          "map_enabled": "Activer la carte en direct",
+          "live_position_requests": "Demander sa position au robot",
+          "live_path_turn": "Aligner le trajet sur les pièces",
+          "map_size_px": "Taille de la carte (pixels)",
+          "map_scale_mm_per_px": "Échelle (mm/pixel)",
+          "map_rotation": "Faire pivoter l’image de la carte",
+          "wall_thickness_cm": "Épaisseur des murs (cm)",
+          "door_width_cm": "Largeur des portes (cm)",
+          "map_room_labels": "Afficher les noms des pièces sur l'image de la carte",
+          "map_clean_zones": "Afficher les zones de nettoyage",
+          "map_keepout_zones": "Afficher les zones interdites",
+          "map_nomop_zones": "Afficher les zones sans lavage"
+        },
+        "data_description": {
+          "map_enabled": "Activer la carte de nettoyage en direct pour les robots avec détection de position (Roomba 900, i, s, j, Braava m).",
+          "live_position_requests": "Proposé uniquement pour les robots qui ne signalent pas eux-mêmes leur position. Interroge le robot environ une fois par seconde pendant le nettoyage pour tracer le trajet en direct. Désactivé : la carte affiche à la place la dernière mission terminée depuis le cloud iRobot, si l'accès au cloud est configuré.",
+          "live_path_turn": "Uniquement avec l’option ci-dessus. Fait pivoter le trajet de nettoyage par rapport au plan jusqu’à ce qu’il se superpose à ses pièces. La détection de la pièce utilise les mêmes positions pivotées : un mauvais angle donne donc aussi la mauvaise pièce. Ce n’est pas la même chose que « Faire pivoter l’image de la carte », qui fait pivoter toute l’image et ne déplace jamais le trajet par rapport aux pièces. Automatique part de la rotation de la carte que le robot a enregistrée, y compris une rotation réglée dans l’application iRobot, et passe à l’angle qui place le trajet du robot dans les pièces dès qu’un nettoyage l’a clairement montré ; le trajet déjà dessiné pivote avec lui. Si le trajet traverse encore les murs ou passe à côté de ses pièces, choisissez un angle : le trajet déjà dessiné pivote dès que vous enregistrez.",
+          "map_size_px": "Taille du canevas de la carte en pixels (400–1200). Par défaut : 600.",
+          "map_scale_mm_per_px": "Millimètres par pixel (5–30). Par défaut 10 = 6 m × 6 m à 600 px.",
+          "map_rotation": "Fait pivoter chaque image de carte en entier dans le sens horaire, pièces et trajet ensemble, par exemple pour correspondre à l’application iRobot. Elle ne déplace jamais le trajet par rapport aux pièces : pour cela, utilisez « Aligner le trajet sur les pièces ». La carte n'a pas de nord : son haut est la direction du robot quand il quitte la base, elle dépend donc de l'orientation de la base.",
+          "wall_thickness_cm": "Épaisseur des murs dessinés sur les cartes. Sur un robot de la série 900, elle décide aussi quels bords de deux pièces forment un seul mur. Par défaut 15.",
+          "door_width_cm": "Largeur à laquelle une porte est dessinée sur les cartes ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map cherche aussi des portes de cette largeur environ pour aligner son trajet sur ses pièces. Par défaut 80.",
+          "map_room_labels": "Écrit le nom de chaque pièce sur l'image de la carte.",
+          "map_clean_zones": "Trace le contour des zones de nettoyage sur l'image de la carte.",
+          "map_keepout_zones": "Trace le contour des zones interdites sur l'image de la carte.",
+          "map_nomop_zones": "Trace le contour des zones sans lavage sur l'image de la carte."
+        }
+      },
+      "behavior_settings": {
+        "title": "Comportement",
+        "data": {
+          "resend_swallowed_command": "Renvoyer une fois une commande ignorée",
+          "pause_timeout_minutes": "Renvoyer à la base après une pause (minutes)",
+          "prime_favorite_buttons": "Créer un bouton pour chaque favori enregistré",
+          "enable_schedule_calendar": "Afficher les programmes de nettoyage dans un calendrier",
+          "region_sensors": "Capteur distinct par pièce et zone",
+          "floor_label": "Étage (ex. : Rez-de-chaussée)",
+          "correlation_entities": "Corréler la saleté avec des capteurs (optionnel)",
+          "obstacle_review": "Récupérer la revue des obstacles"
+        },
+        "data_description": {
+          "resend_swallowed_command": "Si le robot accepte une commande de démarrage, de pièce ou de zone sans lancer de mission, Roomba+ la renvoie une fois. Uniquement si le robot n’indique aucune raison de refus.",
+          "pause_timeout_minutes": "Un robot resté en pause aussi longtemps est renvoyé à sa base. 0 désactive cette fonction.",
+          "prime_favorite_buttons": "Un bouton par favori enregistré dans l'application iRobot. Avec beaucoup de favoris, cela fait beaucoup de boutons.",
+          "enable_schedule_calendar": "Affiche les programmations de nettoyage du robot sous forme de calendrier.",
+          "region_sensors": "Crée un capteur distinct pour chaque pièce et zone.",
+          "floor_label": "Texte libre, par exemple Rez-de-chaussée. Regroupe les robots dans la vue de flotte.",
+          "correlation_entities": "Capteurs comme l'humidité ou le pollen. Après 30 missions, Roomba+ indique si le robot ramasse plus de saleté quand leurs valeurs sont élevées. Calculé en local.",
+          "obstacle_review": "Après chaque mission, lire dans le compte iRobot si le robot a photographié des obstacles et de quels types. Pour les robots Classic avec caméra. Les photos elles-mêmes et leur revue restent dans l'application iRobot."
+        }
+      },
+      "rooms_menu": {
+        "title": "Pièces et zones",
+        "menu_options": {
+          "rooms": "Pièces et zones",
+          "map_management": "Gestion des zones",
+          "smart_zones_manual": "Saisir manuellement les zones Smart Map"
+        }
       }
     },
     "error": {
@@ -480,10 +541,10 @@
       "rest980_rooms_already_imported": "Toutes les pièces de roomba_rest980 sont déjà nommées dans Roomba+.",
       "room_schedule_not_supported": "Les fréquences par pièce nécessitent un robot Smart Map avec identifiants cloud.",
       "room_schedule_no_rooms": "Aucune pièce nommée trouvée sur la Smart Map.",
-      "all_rooms_named": "Toutes les pièces et zones de ce robot ont déjà un nom. Pour afficher un autre nom dans Home Assistant, utilisez Configurer → Gestion des zones.",
-      "naming_needs_account": "Roomba+ ne connaît les pièces de ce robot que par leur numéro et, sans carte, impossible de savoir quel numéro correspond à quelle pièce. Ajoutez votre compte iRobot à ce robot (Configurer → Identifiants cloud iRobot) : Roomba+ reprend alors tous les noms de pièces et de zones du compte et dessine la carte des pièces. Si vous connaissez déjà le numéro d'une pièce, vous pouvez le saisir sous Configurer → Saisir manuellement les zones Smart Map.",
+      "all_rooms_named": "Toutes les pièces et zones de ce robot ont déjà un nom. Pour afficher un autre nom dans Home Assistant, utilisez Configurer → Pièces et zones → Gestion des zones.",
+      "naming_needs_account": "Roomba+ ne connaît les pièces de ce robot que par leur numéro et, sans carte, impossible de savoir quel numéro correspond à quelle pièce. Ajoutez votre compte iRobot à ce robot (Configurer → Identifiants cloud iRobot) : Roomba+ reprend alors tous les noms de pièces et de zones du compte et dessine la carte des pièces. Si vous connaissez déjà le numéro d'une pièce, vous pouvez le saisir sous Configurer → Pièces et zones → Saisir manuellement les zones Smart Map.",
       "account_rooms_not_loaded": "Roomba+ n'a pas encore lu les pièces de votre compte iRobot. Réessayez dans une minute ; si cela persiste, le journal de Home Assistant indique pourquoi le compte n'a pas pu être lu.",
-      "naming_needs_map": "Pour nommer, il faut la carte du robot, afin de voir quel numéro correspond à quelle pièce ou zone, et Roomba+ n'a encore aucune carte à afficher. Sur un robot avec Smart Map, c'est la Carte des pièces, issue de votre compte iRobot. Sur un robot sans Smart Map, c'est la carte « Trajet de nettoyage » : activez « Activer la carte en direct » sous Configurer → Paramètres de connexion et laissez le robot nettoyer une fois. Dans les deux cas, l'entité image de la carte doit être activée.",
+      "naming_needs_map": "Pour nommer, il faut la carte du robot, afin de voir quel numéro correspond à quelle pièce ou zone, et Roomba+ n'a encore aucune carte à afficher. Sur un robot avec Smart Map, c'est la Carte des pièces, issue de votre compte iRobot. Sur un robot sans Smart Map, c'est la carte « Trajet de nettoyage » : activez « Activer la carte en direct » sous Configurer → Carte et laissez le robot nettoyer une fois. Dans les deux cas, l'entité image de la carte doit être activée.",
       "care_guides_unavailable": "Les guides d'entretien n'ont pas pu être chargés. Le journal en donne la raison."
     }
   },

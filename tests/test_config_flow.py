@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -4665,10 +4666,61 @@ class TestEveryMenuEntryIsReachable:
         assert listed - offered == set()
 
     @pytest.mark.asyncio
+    def _rooms_menu(self, capability, *, prime=False):
+        from custom_components.roomba_plus.models import MapCapability
+
+        flow = _make_options_flow()
+        data = flow._config_entry.runtime_data
+        data.map_capability = getattr(MapCapability, capability)
+        data.prime_robot = MagicMock() if prime else None
+        return flow._rooms_menu()
+
     async def test_a_classic_smart_map_robot_can_enter_room_numbers(self):
-        assert "smart_zones_manual" in await self._menu("SMART", cloud=False, prime=False, rest980=False)
-        assert "smart_zones_manual" in await self._menu("SMART", cloud=True, prime=False, rest980=False)
-        assert "smart_zones_manual" not in await self._menu("EPHEMERAL", cloud=False, prime=False, rest980=False)
+        """Under Configure → Rooms & zones since 4.8-1."""
+        assert "rooms_menu" in await self._menu("SMART", cloud=False, prime=False, rest980=False)
+        assert "smart_zones_manual" in self._rooms_menu("SMART")
+        assert "smart_zones_manual" not in self._rooms_menu("SMART", prime=True)
+        assert "smart_zones_manual" not in self._rooms_menu("EPHEMERAL")
+
+    def test_every_rooms_entry_is_offered_somewhere(self):
+        import json
+
+        listed = set(json.loads(Path("custom_components/roomba_plus/strings.json").read_text(
+            encoding="utf-8"))["options"]["step"]["rooms_menu"]["menu_options"])
+        offered = set(self._rooms_menu("SMART")) | set(self._rooms_menu("EPHEMERAL"))
+        assert listed == offered
+
+    def test_map_and_behavior_split_the_old_settings_form(self):
+        """4.8-1: every field of the settings form is in exactly one of the
+        two sections, and each section's texts name its own fields."""
+        import json
+
+        from custom_components.roomba_plus.config_flow import SETTINGS_SECTIONS
+
+        steps = json.loads(Path("custom_components/roomba_plus/strings.json").read_text(
+            encoding="utf-8"))["options"]["step"]
+        fields = set(steps["settings"]["data"])
+        assert SETTINGS_SECTIONS["map"] | SETTINGS_SECTIONS["behavior"] == fields
+        assert not SETTINGS_SECTIONS["map"] & SETTINGS_SECTIONS["behavior"]
+        for section in ("map", "behavior"):
+            assert set(steps[f"{section}_settings"]["data"]) == SETTINGS_SECTIONS[section]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("prime", [False, True])
+    async def test_each_section_shows_its_own_fields(self, prime):
+        from custom_components.roomba_plus.config_flow import SETTINGS_SECTIONS
+        from custom_components.roomba_plus.models import ConnectionType, MapCapability
+
+        flow = _make_options_flow()
+        data = flow._config_entry.runtime_data
+        data.map_capability = MapCapability.SMART
+        data.connection_type = ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH
+        flow.async_show_form = MagicMock(side_effect=lambda **kw: kw)
+        for section in ("map", "behavior"):
+            form = await getattr(flow, f"async_step_{section}_settings")()
+            keys = {str(k) for k in form["data_schema"].schema}
+            assert form["step_id"] == f"{section}_settings"
+            assert keys and keys <= SETTINGS_SECTIONS[section], (section, keys)
 
 
 class TestObstacleReviewOption:

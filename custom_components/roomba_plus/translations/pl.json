@@ -180,17 +180,16 @@
       "init": {
         "title": "Konfiguruj Roomba+",
         "menu_options": {
-          "settings": "Ustawienia połączenia",
-          "smart_zones_manual": "Ręczne wprowadzenie stref Smart Map",
+          "map_settings": "Mapa",
+          "behavior_settings": "Zachowanie",
           "cloud_credentials": "Dane logowania do chmury iRobot",
           "blocking_sensors": "Czujniki blokujące",
-          "map_management": "Zarządzanie strefami",
           "presence_scheduling": "Harmonogramowanie zależne od obecności",
           "demand_cleaning": "Sprzątanie na żądanie",
           "room_schedule": "Częstotliwość sprzątania na pokój",
-          "rooms": "Pomieszczenia i strefy",
           "rest980_migrate": "Importuj pomieszczenia z roomba_rest980",
-          "maintenance": "Konserwacja"
+          "maintenance": "Konserwacja",
+          "rooms_menu": "Pomieszczenia i strefy"
         }
       },
       "zones": {
@@ -449,6 +448,68 @@
         "data_description": {
           "done": "Zapisuje zadanie jako zrobione, tak jak odhaczenie go na liście konserwacji."
         }
+      },
+      "map_settings": {
+        "title": "Mapa",
+        "data": {
+          "map_enabled": "Włącz mapę na żywo",
+          "live_position_requests": "Pytaj robota o pozycję",
+          "live_path_turn": "Dopasuj trasę do pomieszczeń",
+          "map_size_px": "Rozmiar mapy (piksele)",
+          "map_scale_mm_per_px": "Skala (mm/piksel)",
+          "map_rotation": "Obróć obraz mapy",
+          "wall_thickness_cm": "Grubość ścian (cm)",
+          "door_width_cm": "Szerokość drzwi (cm)",
+          "map_room_labels": "Rysuj nazwy pomieszczeń na obrazie mapy",
+          "map_clean_zones": "Pokaż strefy sprzątania",
+          "map_keepout_zones": "Pokaż strefy zakazane",
+          "map_nomop_zones": "Pokaż strefy bez mopowania"
+        },
+        "data_description": {
+          "map_enabled": "Włącz mapę sprzątania na żywo dla robotów z wykrywaniem pozycji (Roomba 900, i, s, j, Braava m).",
+          "live_position_requests": "Dostępne tylko dla robotów, które same nie podają swojej pozycji. Podczas sprzątania pyta robota mniej więcej raz na sekundę, aby rysować trasę na żywo. Wyłączone: mapa pokazuje zamiast tego ostatnią zakończoną misję z chmury iRobot, jeśli dostęp do chmury jest skonfigurowany.",
+          "live_path_turn": "Tylko z opcją powyżej. Obraca trasę sprzątania względem planu, aż leży na swoich pomieszczeniach. Rozpoznawanie pomieszczenia używa tych samych obróconych pozycji, więc zły kąt wskazuje też złe pomieszczenie. To nie to samo co „Obróć obraz mapy”, które obraca cały obraz i nigdy nie przesuwa trasy względem pomieszczeń. Automatycznie zaczyna od obrotu z mapy zapisanej przez robota, łącznie z obrotem ustawionym w aplikacji iRobot, i przechodzi na kąt, który kładzie trasę robota w pomieszczeniach, gdy tylko sprzątanie wyraźnie to pokaże; narysowana już trasa obraca się razem z nim. Jeśli trasa nadal przechodzi przez ściany lub leży obok swoich pomieszczeń, wybierz kąt: narysowana już trasa obraca się zaraz po zapisaniu.",
+          "map_size_px": "Rozmiar płótna mapy w pikselach (400–1200). Domyślnie: 600.",
+          "map_scale_mm_per_px": "Milimetry na piksel (5–30). Domyślnie 10 = 6 m × 6 m przy 600 px.",
+          "map_rotation": "Obraca każdy obraz mapy w całości zgodnie z ruchem wskazówek zegara, pomieszczenia i trasę razem, na przykład tak, aby pasował do aplikacji iRobot. Nigdy nie przesuwa trasy względem pomieszczeń; do tego służy „Dopasuj trasę do pomieszczeń”. Mapa nie ma północy: góra to kierunek, w którym robot był zwrócony, opuszczając stację, więc zależy od ustawienia stacji.",
+          "wall_thickness_cm": "Grubość, z jaką ściany są rysowane na mapach. W robocie serii 900 decyduje też, które krawędzie dwóch pomieszczeń są jedną ścianą. Domyślnie 15.",
+          "door_width_cm": "Szerokość, z jaką drzwi są rysowane na mapach; wyraźnie szerszy otwór jest rysowany jako otwarte przejście. Robot ze Smart Map szuka też drzwi mniej więcej tej szerokości, gdy dopasowuje swoją trasę do pomieszczeń. Domyślnie 80.",
+          "map_room_labels": "Wpisuje nazwę każdego pomieszczenia na obraz mapy.",
+          "map_clean_zones": "Obrysowuje strefy sprzątania na obrazie mapy.",
+          "map_keepout_zones": "Obrysowuje strefy zakazane na obrazie mapy.",
+          "map_nomop_zones": "Obrysowuje strefy bez mopowania na obrazie mapy."
+        }
+      },
+      "behavior_settings": {
+        "title": "Zachowanie",
+        "data": {
+          "resend_swallowed_command": "Wyślij zignorowane polecenie jeszcze raz",
+          "pause_timeout_minutes": "Odeślij do bazy po pauzie (minuty)",
+          "prime_favorite_buttons": "Utwórz przycisk dla każdego zapisanego ulubionego",
+          "enable_schedule_calendar": "Pokaż harmonogramy sprzątania jako kalendarz",
+          "region_sensors": "Osobny czujnik dla każdego pomieszczenia i strefy",
+          "floor_label": "Etykieta piętra (np. Parter)",
+          "correlation_entities": "Koreluj brud z czujnikami (opcjonalne)",
+          "obstacle_review": "Pobieraj przegląd przeszkód"
+        },
+        "data_description": {
+          "resend_swallowed_command": "Jeśli robot przyjmie polecenie startu, pokoju lub strefy i nie rozpocznie misji, Roomba+ wyśle je jeszcze raz. Tylko gdy robot nie podaje powodu odmowy.",
+          "pause_timeout_minutes": "Robot, który tak długo stoi w pauzie, zostaje odesłany do bazy. 0 wyłącza tę funkcję.",
+          "prime_favorite_buttons": "Jeden przycisk na każdy ulubiony zapisany w aplikacji iRobot. Przy wielu ulubionych to dużo przycisków.",
+          "enable_schedule_calendar": "Pokazuje harmonogramy sprzątania robota jako kalendarz.",
+          "region_sensors": "Tworzy osobny czujnik dla każdego pomieszczenia i strefy.",
+          "floor_label": "Dowolny tekst, np. Parter. Grupuje roboty w widoku floty.",
+          "correlation_entities": "Czujniki, np. wilgotności lub pyłków. Po 30 misjach Roomba+ pokazuje, czy robot zbiera więcej brudu, gdy ich wartości są wysokie. Obliczane lokalnie.",
+          "obstacle_review": "Po każdej misji odczytuje z konta iRobot, czy robot sfotografował przeszkody i jakiego rodzaju. Dla robotów Classic z kamerą. Same zdjęcia i ich przegląd pozostają w aplikacji iRobot."
+        }
+      },
+      "rooms_menu": {
+        "title": "Pomieszczenia i strefy",
+        "menu_options": {
+          "rooms": "Pomieszczenia i strefy",
+          "map_management": "Zarządzanie strefami",
+          "smart_zones_manual": "Ręczne wprowadzenie stref Smart Map"
+        }
       }
     },
     "error": {
@@ -480,10 +541,10 @@
       "rest980_rooms_already_imported": "Wszystkie pomieszczenia z roomba_rest980 są już nazwane w Roomba+.",
       "room_schedule_not_supported": "Częstotliwości dla poszczególnych pomieszczeń wymagają robota z Smart Map i danymi logowania do chmury.",
       "room_schedule_no_rooms": "Nie znaleziono jeszcze nazwanych pomieszczeń na Smart Map.",
-      "all_rooms_named": "Wszystkie pomieszczenia i obszary tego robota mają już nazwę. Aby w Home Assistant wyświetlać inną nazwę, użyj Konfiguruj → Zarządzanie strefami.",
-      "naming_needs_account": "Roomba+ zna pomieszczenia tego robota tylko jako numery, a bez mapy nie da się ustalić, który numer jest którym pomieszczeniem. Dodaj do tego robota swoje konto iRobot (Konfiguruj → Dane logowania do chmury iRobot): Roomba+ przejmie wtedy wszystkie nazwy pomieszczeń i stref z konta i narysuje mapę pomieszczeń. Jeśli znasz już numer pomieszczenia, możesz go wpisać w Konfiguruj → Ręczne wprowadzenie stref Smart Map.",
+      "all_rooms_named": "Wszystkie pomieszczenia i obszary tego robota mają już nazwę. Aby w Home Assistant wyświetlać inną nazwę, użyj Konfiguruj → Pomieszczenia i strefy → Zarządzanie strefami.",
+      "naming_needs_account": "Roomba+ zna pomieszczenia tego robota tylko jako numery, a bez mapy nie da się ustalić, który numer jest którym pomieszczeniem. Dodaj do tego robota swoje konto iRobot (Konfiguruj → Dane logowania do chmury iRobot): Roomba+ przejmie wtedy wszystkie nazwy pomieszczeń i stref z konta i narysuje mapę pomieszczeń. Jeśli znasz już numer pomieszczenia, możesz go wpisać w Konfiguruj → Pomieszczenia i strefy → Ręczne wprowadzenie stref Smart Map.",
       "account_rooms_not_loaded": "Roomba+ nie odczytał jeszcze pomieszczeń z Twojego konta iRobot. Spróbuj ponownie za minutę; jeśli to się nie zmieni, dziennik Home Assistant podaje, dlaczego nie udało się odczytać konta.",
-      "naming_needs_map": "Do nadawania nazw potrzebna jest mapa robota, aby było widać, który numer jest którym pomieszczeniem lub obszarem, a Roomba+ nie ma jeszcze mapy do pokazania. W robocie ze Smart Map jest to Mapa pomieszczeń z Twojego konta iRobot. W robocie bez Smart Map jest to mapa „Trasa sprzątania”: włącz „Włącz mapę na żywo” w Konfiguruj → Ustawienia połączenia i pozwól robotowi raz posprzątać. W obu przypadkach encja obrazu mapy musi być włączona.",
+      "naming_needs_map": "Do nadawania nazw potrzebna jest mapa robota, aby było widać, który numer jest którym pomieszczeniem lub obszarem, a Roomba+ nie ma jeszcze mapy do pokazania. W robocie ze Smart Map jest to Mapa pomieszczeń z Twojego konta iRobot. W robocie bez Smart Map jest to mapa „Trasa sprzątania”: włącz „Włącz mapę na żywo” w Konfiguruj → Mapa i pozwól robotowi raz posprzątać. W obu przypadkach encja obrazu mapy musi być włączona.",
       "care_guides_unavailable": "Nie udało się wczytać instrukcji pielęgnacji. Przyczyna jest w dzienniku."
     }
   },

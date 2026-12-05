@@ -40,7 +40,7 @@ data:
 
 *New in 4.6.* **Applies to:** all robots · off by default
 
-Configure → Connection settings → *Send home after a pause (minutes)*. A robot that
+Configure → Behavior → *Send home after a pause (minutes)*. A robot that
 stands paused that long is sent back to its base through
 `vacuum.return_to_base`. 0, the default, turns it off. By the vacuum's state,
 so both generations behave the same; the timer restarts on every change of

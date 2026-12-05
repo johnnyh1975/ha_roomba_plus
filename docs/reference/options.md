@@ -10,29 +10,28 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 
 | Menu entry | Step |
 |---|---|
-| Configure → Connection settings | [Connection settings](#connection-settings) |
-| Configure → Manually enter Smart Map zones | [Manually enter Smart Map zones](#manually-enter-smart-map-zones) |
+| Configure → Map | [Map](#map) |
+| Configure → Behavior | [Behavior](#behavior) |
 | Configure → iRobot cloud credentials | [iRobot cloud credentials](#irobot-cloud-credentials) |
 | Configure → iRobot cloud credentials (after saving) | [Testing connection](#testing-connection) |
 | Configure → Blocking sensors | [Blocking sensors](#blocking-sensors) |
-| Configure → Zone management | [Zone management](#zone-management) |
-| Configure → Zone management (after picking a zone) | [Edit zone: {zone_name}](#edit-zone-zone_name) |
 | Configure → Presence-aware scheduling | [Presence-aware scheduling](#presence-aware-scheduling) |
 | Configure → Demand cleaning | [Demand cleaning](#demand-cleaning) |
 | Configure → Demand cleaning (Prime robots) | [Demand cleaning](#demand-cleaning-1) |
 | Configure → Cleaning frequency per room | [Per-room cleaning frequency](#per-room-cleaning-frequency) |
-| Configure → Rooms & zones (robots without a Smart Map) | [Name detected rooms](#name-detected-rooms) |
-| Configure → Rooms & zones (Smart Map robots) | [Name rooms](#name-rooms) |
 | Configure → Import rooms from roomba_rest980 | [Import rooms from roomba_rest980](#import-rooms-from-roomba_rest980) |
 | Configure → Maintenance | [Maintenance](#maintenance) |
 | Configure → Maintenance → Settings | [Maintenance settings](#maintenance-settings) |
 | Configure → Maintenance → Report a part replaced or a task done | [Report maintenance done](#report-maintenance-done) |
 | Configure → Maintenance → Forget learned intervals | [Forget learned intervals](#forget-learned-intervals) |
 | Configure → Maintenance → Care guides | [Care guides](#care-guides) |
+| Configure → Rooms & zones | [Rooms & zones](#rooms--zones) |
+| Configure → Rooms & zones → Zone management | [Zone management](#zone-management) |
+| Configure → Rooms & zones → Manually enter Smart Map zones | [Manually enter Smart Map zones](#manually-enter-smart-map-zones) |
 
-## Connection settings
+## Map
 
-*Configure → Connection settings*
+*Configure → Map*
 
 | Option | What it does |
 |---|---|
@@ -41,32 +40,28 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 | **Align the path with the rooms** | Only with the option above. Turns the cleaning path against the floor plan until it lies on its rooms. Room tracking uses the same turned positions, so a wrong angle also names the wrong room. Not the same as “Rotate the map picture”, which turns the whole picture and never moves the path against the rooms. Automatic starts from the turn of the map the robot saved, including one set in the iRobot app, and changes to the angle that puts the robot’s path in the rooms once a run has shown it clearly; the path already drawn turns with it. If the path still runs through walls or beside its rooms, set an angle: the path already drawn turns as soon as you save. |
 | **Map size (pixels)** | Map canvas size in pixels (400–1200). Default: 600. |
 | **Scale (mm/pixel)** | Millimetres per pixel (5–30). Default 10 = 6 m × 6 m at 600 px. |
-| **Floor label (e.g. Ground Floor)** | Free text, for example Ground Floor. Groups robots in the fleet view. |
-| **Correlate dirt with sensors (optional)** | Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally. |
-| **Draw room names on the map image** | Writes each room's name onto the map image. |
-| **Create a button for each saved favorite** | One button for each favorite saved in the iRobot app. On a busy account that is a lot of buttons. |
-| **Show cleaning schedules as a calendar** | Shows the robot's cleaning schedules as a calendar. |
-| **Draw clean zones** | Outlines the clean zones on the map image. |
-| **Draw keep-out zones** | Outlines the keep-out zones on the map image. |
-| **Draw no-mop zones** | Outlines the no-mop zones on the map image. |
-| **Separate sensor per room and zone** | Creates a separate sensor for every room and zone. |
 | **Rotate the map picture** | Turns every map picture clockwise as a whole, rooms and path together, for example to match the iRobot app. It never moves the path against the rooms; for that, use “Align the path with the rooms”. The map has no north: its top is the way the robot faced when it left the dock, so it depends on how the dock stands. |
 | **Wall thickness (cm)** | How thick walls are drawn on the maps. On a 900-series robot it also decides which two rooms' edges are one wall. Default 15. |
 | **Door width (cm)** | How wide a door is drawn on the maps; an opening clearly wider is drawn as an open passage. A Smart Map robot also looks for doors of about this width when it lines its path up with its rooms. Default 80. |
-| **Send an ignored command once more** | If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it. |
-| **Send home after a pause (minutes)** | A robot that stands paused this long is sent back to its base. 0 turns this off. |
-| **Fetch the obstacle review** | After each mission, read from the iRobot account whether the robot photographed obstacles and of which kinds. For Classic robots with a camera. The photos themselves and their review stay in the iRobot app. |
+| **Draw room names on the map image** | Writes each room's name onto the map image. |
+| **Draw clean zones** | Outlines the clean zones on the map image. |
+| **Draw keep-out zones** | Outlines the keep-out zones on the map image. |
+| **Draw no-mop zones** | Outlines the no-mop zones on the map image. |
 
-## Manually enter Smart Map zones
+## Behavior
 
-*Configure → Manually enter Smart Map zones*
-
-Enter your room region IDs as a comma-separated list (e.g. 5, 12, 7). Find them in the HA diagnostics download under options → discovered_zone_ids, or start a room-specific clean from the iRobot app while HA is connected and check the diagnostics afterwards.
+*Configure → Behavior*
 
 | Option | What it does |
 |---|---|
-| **Region IDs (comma-separated)** | Example: 5, 12, 7 |
-| **Zone name assignments** | One entry per line: 21=Corridor, 22=Kitchen, etc. |
+| **Send an ignored command once more** | If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it. |
+| **Send home after a pause (minutes)** | A robot that stands paused this long is sent back to its base. 0 turns this off. |
+| **Create a button for each saved favorite** | One button for each favorite saved in the iRobot app. On a busy account that is a lot of buttons. |
+| **Show cleaning schedules as a calendar** | Shows the robot's cleaning schedules as a calendar. |
+| **Separate sensor per room and zone** | Creates a separate sensor for every room and zone. |
+| **Floor label (e.g. Ground Floor)** | Free text, for example Ground Floor. Groups robots in the fleet view. |
+| **Correlate dirt with sensors (optional)** | Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally. |
+| **Fetch the obstacle review** | After each mission, read from the iRobot account whether the robot photographed obstacles and of which kinds. For Classic robots with a camera. The photos themselves and their review stay in the iRobot app. |
 
 ## iRobot cloud credentials
 
@@ -101,35 +96,6 @@ Configure sensors that must be inactive before a smart_start can begin.
 | **Blocking sensors** | Binary sensors that block a start when ON (e.g. door open, motion detected). |
 | **Behavior when blocked** | Abort immediately or queue the start until sensors clear. |
 | **Queue timeout (minutes)** | How long to wait for sensors to clear before giving up. |
-
-## Zone management
-
-*Configure → Zone management*
-
-{map}
-
-
-
-Select a zone to rename or hide. Submit with no zone selected to save changes.
-
-
-
-{zone_summary}
-
-| Option | What it does |
-|---|---|
-| **Zone to edit** | The zone to rename or hide. Submit without a zone to save your changes. |
-
-## Edit zone: {zone_name}
-
-*Configure → Zone management (after picking a zone)*
-
-Set a display name and visibility for this zone.
-
-| Option | What it does |
-|---|---|
-| **Display name** | Custom name shown in selectors. Leave blank to use the default name. |
-| **Hide this zone** | Hidden zones are removed from selectors and will not trigger naming repair issues. |
 
 ## Presence-aware scheduling
 
@@ -171,40 +137,6 @@ Your robot rates how dirty each room is and says from which value a room needs c
 *Configure → Cleaning frequency per room*
 
 Set how often each room should be cleaned. 'Learned' keeps the room's own self-calibrated interval from its cleaning history.
-
-
-## Name detected rooms
-
-*Configure → Rooms & zones (robots without a Smart Map)*
-
-{map}
-
-
-
-{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.
-
-
-
-On the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.
-
-
-
-Type a name into the field for each room you want to name, and leave the rest empty. Named rooms appear in the “Select zone” list and in the mission history.
-
-
-## Name rooms
-
-*Configure → Rooms & zones (Smart Map robots)*
-
-{map}
-
-
-
-{robot}: these rooms on the robot's map have no name yet: {zone_ids}. The map above shows each one with its number; the field with the same number names it. All other rooms already have their name from your iRobot account.
-
-
-
-Type a name into the field for each room you want to name, and leave the rest empty. The names stay in Home Assistant — nothing is renamed in your iRobot account.
 
 
 ## Import rooms from roomba_rest980
@@ -279,6 +211,40 @@ How to clean or replace each part of this robot, with a drawing of where it is.
 | Option | What it does |
 |---|---|
 | **Guide** | The guides for this robot's parts and care tasks, those due first. |
+
+## Rooms & zones
+
+*Configure → Rooms & zones*
+
+
+## Zone management
+
+*Configure → Rooms & zones → Zone management*
+
+{map}
+
+
+
+Select a zone to rename or hide. Submit with no zone selected to save changes.
+
+
+
+{zone_summary}
+
+| Option | What it does |
+|---|---|
+| **Zone to edit** | The zone to rename or hide. Submit without a zone to save your changes. |
+
+## Manually enter Smart Map zones
+
+*Configure → Rooms & zones → Manually enter Smart Map zones*
+
+Enter your room region IDs as a comma-separated list (e.g. 5, 12, 7). Find them in the HA diagnostics download under options → discovered_zone_ids, or start a room-specific clean from the iRobot app while HA is connected and check the diagnostics afterwards.
+
+| Option | What it does |
+|---|---|
+| **Region IDs (comma-separated)** | Example: 5, 12, 7 |
+| **Zone name assignments** | One entry per line: 21=Corridor, 22=Kitchen, etc. |
 
 ---
 

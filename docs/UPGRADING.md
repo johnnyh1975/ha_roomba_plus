@@ -79,7 +79,7 @@ Nothing to do.
 
 What you may notice:
 
-- **Configure → Manually enter Smart Map zones** is in the menu of Classic
+- **Configure → Rooms & zones → Manually enter Smart Map zones** is in the menu of Classic
   Smart Map robots; it was described here before but not offered.
 - **On a Prime robot, the binary sensor for a fault that stops a start is
   called *Fault blocks start*** instead of a second *Start blocked*. Its
@@ -837,7 +837,7 @@ it failed the reload; a restart had already set that right.
 
 **Room names on the Classic rooms map are off by default,** as they
 always were; the feature guide had said otherwise. Switch them on under
-Configure → Connection settings → *Draw room names on the map image*.
+Configure → Map → *Draw room names on the map image*.
 
 ## v4.2.17 — from v4.2.16
 

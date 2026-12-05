@@ -180,17 +180,16 @@
       "init": {
         "title": "Roomba+ configureren",
         "menu_options": {
-          "settings": "Verbindingsinstellingen",
-          "smart_zones_manual": "Smart Map-zones handmatig invoeren",
+          "map_settings": "Kaart",
+          "behavior_settings": "Gedrag",
           "cloud_credentials": "iRobot cloud-inloggegevens",
           "blocking_sensors": "Blokkerende sensoren",
-          "map_management": "Zonebeheer",
           "presence_scheduling": "Aanwezigheidsgestuurde planning",
           "demand_cleaning": "Reinigen op aanvraag",
           "room_schedule": "Schoonmaakfrequentie per kamer",
-          "rooms": "Kamers en zones",
           "rest980_migrate": "Kamers importeren uit roomba_rest980",
-          "maintenance": "Onderhoud"
+          "maintenance": "Onderhoud",
+          "rooms_menu": "Kamers en zones"
         }
       },
       "zones": {
@@ -449,6 +448,68 @@
         "data_description": {
           "done": "Meldt de taak als gedaan, net als afvinken in de onderhoudslijst."
         }
+      },
+      "map_settings": {
+        "title": "Kaart",
+        "data": {
+          "map_enabled": "Live kaart inschakelen",
+          "live_position_requests": "Robot naar zijn positie vragen",
+          "live_path_turn": "Pad uitlijnen op de kamers",
+          "map_size_px": "Kaartgrootte (pixels)",
+          "map_scale_mm_per_px": "Schaal (mm/pixel)",
+          "map_rotation": "Kaartafbeelding draaien",
+          "wall_thickness_cm": "Wanddikte (cm)",
+          "door_width_cm": "Deurbreedte (cm)",
+          "map_room_labels": "Kamernamen op de kaartafbeelding tekenen",
+          "map_clean_zones": "Reinigingszones tonen",
+          "map_keepout_zones": "Verboden zones tonen",
+          "map_nomop_zones": "Zones zonder dweilen tonen"
+        },
+        "data_description": {
+          "map_enabled": "De live reinigingskaart inschakelen voor robots met positiebepaling (Roomba 900, i, s, j, Braava m).",
+          "live_position_requests": "Alleen aangeboden voor robots die hun positie niet zelf doorgeven. Vraagt de robot tijdens het schoonmaken ongeveer eens per seconde naar zijn positie om de route live te tekenen. Uit: de kaart toont in plaats daarvan de laatste voltooide missie uit de iRobot-cloud, als cloudtoegang is ingesteld.",
+          "live_path_turn": "Alleen met de optie hierboven. Draait het schoonmaakpad ten opzichte van de plattegrond tot het op zijn kamers ligt. Kamerherkenning gebruikt dezelfde gedraaide posities, dus een verkeerde hoek noemt ook de verkeerde kamer. Niet hetzelfde als ‘Kaartafbeelding draaien’, dat de hele afbeelding draait en het pad nooit ten opzichte van de kamers verschuift. Automatisch begint met de draaiing uit de kaart die de robot heeft opgeslagen, inclusief een draaiing uit de iRobot-app, en gaat over op de hoek die het pad van de robot in de kamers legt zodra een schoonmaakbeurt dat duidelijk heeft laten zien; het al getekende pad draait mee. Loopt het pad nog steeds door muren of naast zijn kamers, kies dan een hoek: het al getekende pad draait zodra je opslaat.",
+          "map_size_px": "Kaartcanvasgrootte in pixels (400–1200). Standaard: 600.",
+          "map_scale_mm_per_px": "Millimeter per pixel (5–30). Standaard 10 = 6 m × 6 m bij 600 px.",
+          "map_rotation": "Draait elke kaartafbeelding als geheel met de klok mee, kamers en pad samen, bijvoorbeeld zodat ze overeenkomt met de iRobot-app. Het pad verschuift nooit ten opzichte van de kamers; daarvoor is ‘Pad uitlijnen op de kamers’. De kaart heeft geen noorden: boven is de richting waarin de robot keek toen hij het dock verliet, dus het hangt af van hoe het dock staat.",
+          "wall_thickness_cm": "Hoe dik wanden op de kaarten worden getekend. Bij een robot uit de 900-serie bepaalt dit ook welke randen van twee ruimtes één wand zijn. Standaard 15.",
+          "door_width_cm": "Hoe breed een deur op de kaarten wordt getekend; een duidelijk bredere opening wordt als open doorgang getekend. Een robot met Smart Map zoekt bovendien naar deuren van ongeveer deze breedte wanneer hij zijn route op zijn ruimtes uitlijnt. Standaard 80.",
+          "map_room_labels": "Zet de naam van elke kamer op de kaartafbeelding.",
+          "map_clean_zones": "Tekent de reinigingszones op de kaartafbeelding.",
+          "map_keepout_zones": "Tekent de verboden zones op de kaartafbeelding.",
+          "map_nomop_zones": "Tekent de zones zonder dweilen op de kaartafbeelding."
+        }
+      },
+      "behavior_settings": {
+        "title": "Gedrag",
+        "data": {
+          "resend_swallowed_command": "Genegeerde opdracht één keer opnieuw sturen",
+          "pause_timeout_minutes": "Na een pauze naar huis sturen (minuten)",
+          "prime_favorite_buttons": "Een knop maken voor elke opgeslagen favoriet",
+          "enable_schedule_calendar": "Schoonmaakschema's als agenda tonen",
+          "region_sensors": "Aparte sensor per kamer en zone",
+          "floor_label": "Verdieping (bijv. Begane grond)",
+          "correlation_entities": "Vuil correleren met sensoren (optioneel)",
+          "obstacle_review": "Obstakelcontrole ophalen"
+        },
+        "data_description": {
+          "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
+          "pause_timeout_minutes": "Een robot die zo lang gepauzeerd staat, wordt naar zijn basis teruggestuurd. 0 schakelt dit uit.",
+          "prime_favorite_buttons": "Eén knop per favoriet die in de iRobot-app is opgeslagen. Bij veel favorieten zijn dat veel knoppen.",
+          "enable_schedule_calendar": "Toont de reinigingsschema's van de robot als agenda.",
+          "region_sensors": "Maakt een aparte sensor voor elke kamer en zone.",
+          "floor_label": "Vrije tekst, bijvoorbeeld Begane grond. Groepeert robots in het vlootoverzicht.",
+          "correlation_entities": "Sensoren zoals luchtvochtigheid of pollen. Na 30 missies meldt Roomba+ of de robot meer vuil verzamelt als ze hoog zijn. Lokaal berekend.",
+          "obstacle_review": "Na elke missie uit het iRobot-account lezen of de robot obstakels heeft gefotografeerd en welke soorten. Voor Classic-robots met een camera. De foto's zelf en hun controle blijven in de iRobot-app."
+        }
+      },
+      "rooms_menu": {
+        "title": "Kamers en zones",
+        "menu_options": {
+          "rooms": "Kamers en zones",
+          "map_management": "Zonebeheer",
+          "smart_zones_manual": "Smart Map-zones handmatig invoeren"
+        }
       }
     },
     "error": {
@@ -480,10 +541,10 @@
       "rest980_rooms_already_imported": "Alle kamers van roomba_rest980 hebben al een naam in Roomba+.",
       "room_schedule_not_supported": "Frequenties per kamer vereisen een Smart Map-robot met cloudgegevens.",
       "room_schedule_no_rooms": "Nog geen benoemde kamers op de Smart Map gevonden.",
-      "all_rooms_named": "Alle kamers en gebieden van deze robot hebben al een naam. Om in Home Assistant een andere naam te tonen, gebruikt u Configureren → Zonebeheer.",
-      "naming_needs_account": "Roomba+ kent de kamers van deze robot alleen als nummer, en zonder kaart is niet te zien welk nummer welke kamer is. Voeg uw iRobot-account toe aan deze robot (Configureren → iRobot cloud-inloggegevens): Roomba+ neemt dan alle kamer- en zonenamen uit het account over en tekent de kamerkaart. Kent u het nummer van een kamer al, dan kunt u het invoeren onder Configureren → Smart Map-zones handmatig invoeren.",
+      "all_rooms_named": "Alle kamers en gebieden van deze robot hebben al een naam. Om in Home Assistant een andere naam te tonen, gebruikt u Configureren → Kamers en zones → Zonebeheer.",
+      "naming_needs_account": "Roomba+ kent de kamers van deze robot alleen als nummer, en zonder kaart is niet te zien welk nummer welke kamer is. Voeg uw iRobot-account toe aan deze robot (Configureren → iRobot cloud-inloggegevens): Roomba+ neemt dan alle kamer- en zonenamen uit het account over en tekent de kamerkaart. Kent u het nummer van een kamer al, dan kunt u het invoeren onder Configureren → Kamers en zones → Smart Map-zones handmatig invoeren.",
       "account_rooms_not_loaded": "Roomba+ heeft de kamers uit uw iRobot-account nog niet gelezen. Probeer het over een minuut opnieuw; blijft dit zo, dan staat in het Home Assistant-logboek waarom het account niet gelezen kon worden.",
-      "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer of welk gebied is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Verbindingsinstellingen en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn.",
+      "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer of welk gebied is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Kaart en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn.",
       "care_guides_unavailable": "De onderhoudsgidsen konden niet worden geladen. Het logboek zegt waarom."
     }
   },

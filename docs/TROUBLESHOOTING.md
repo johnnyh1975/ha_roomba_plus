@@ -1079,9 +1079,9 @@ Go to Settings → Roomba+ → Configure → iRobot cloud credentials, re-save y
 **Applies to:** Prime robots
 
 **Cause:** Prime favorite buttons are off by default, or none reached the integration.  
-**Fix:** Configure → Connection settings → *Create a button for each saved favorite*; the diagnostics' `favourites` block says which reason applies.
+**Fix:** Configure → Behavior → *Create a button for each saved favorite*; the diagnostics' `favourites` block says which reason applies.
 
-Favorites from the iRobot app appear as one button each on Prime robots when *Create a button for each saved favorite* is on (Configure → Connection settings). If they are missing,
+Favorites from the iRobot app appear as one button each on Prime robots when *Create a button for each saved favorite* is on (Configure → Behavior). If they are missing,
 **download diagnostics** — the `favourites` block reports how many reached the integration and
 whether the buttons are switched on, which tells apart the two reasons they could be absent.
 

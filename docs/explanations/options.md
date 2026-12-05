@@ -4,8 +4,6 @@
 
 Nothing under **Configure** is required; the defaults are what a robot does out of the box. This page says what the optional features cost and why some are off. Every option with its text and menu path: [Options](../reference/options.md). How often each part talks to the cloud: [Data privacy](../DATA_PRIVACY.md).
 
-<img src="../images/connection-settings.png" alt="The Connection settings step of the Configure dialog, with the map options, wall thickness and door width, the repeat for an ignored command and the pause timeout" width="420">
-
 ## The map
 
 **Applies to:** Classic robots with position sensing; rotation, names and zone layers on every map

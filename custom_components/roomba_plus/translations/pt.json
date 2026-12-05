@@ -180,17 +180,16 @@
       "init": {
         "title": "Configurar Roomba+",
         "menu_options": {
-          "settings": "Definições de ligação",
-          "smart_zones_manual": "Introduzir zonas Smart Map manualmente",
+          "map_settings": "Mapa",
+          "behavior_settings": "Comportamento",
           "cloud_credentials": "Credenciais cloud iRobot",
           "blocking_sensors": "Sensores de bloqueio",
-          "map_management": "Gestão de zonas",
           "presence_scheduling": "Agendamento por presença",
           "demand_cleaning": "Limpeza sob demanda",
           "room_schedule": "Frequência de limpeza por divisão",
-          "rooms": "Divisões e zonas",
           "rest980_migrate": "Importar cómodos do roomba_rest980",
-          "maintenance": "Manutenção"
+          "maintenance": "Manutenção",
+          "rooms_menu": "Divisões e zonas"
         }
       },
       "zones": {
@@ -449,6 +448,68 @@
         "data_description": {
           "done": "Regista a tarefa como feita, tal como marcá-la na lista de manutenção."
         }
+      },
+      "map_settings": {
+        "title": "Mapa",
+        "data": {
+          "map_enabled": "Ativar mapa em tempo real",
+          "live_position_requests": "Perguntar a posição ao robô",
+          "live_path_turn": "Alinhar o percurso com as divisões",
+          "map_size_px": "Tamanho do mapa (píxeis)",
+          "map_scale_mm_per_px": "Escala (mm/píxel)",
+          "map_rotation": "Rodar a imagem do mapa",
+          "wall_thickness_cm": "Espessura das paredes (cm)",
+          "door_width_cm": "Largura das portas (cm)",
+          "map_room_labels": "Desenhar os nomes dos quartos na imagem do mapa",
+          "map_clean_zones": "Mostrar zonas de limpeza",
+          "map_keepout_zones": "Mostrar zonas proibidas",
+          "map_nomop_zones": "Mostrar zonas sem esfregar"
+        },
+        "data_description": {
+          "map_enabled": "Ativar o mapa de limpeza em tempo real para robôs com deteção de posição (Roomba 900, i, s, j, Braava m).",
+          "live_position_requests": "Apenas para robôs que não informam a sua posição por si próprios. Pergunta ao robô cerca de uma vez por segundo durante a limpeza para desenhar o percurso em direto. Desligado: o mapa mostra em vez disso a última missão concluída a partir da cloud da iRobot, se o acesso à cloud estiver configurado.",
+          "live_path_turn": "Só com a opção acima. Roda o percurso de limpeza em relação à planta até ficar sobre as suas divisões. A deteção da divisão usa as mesmas posições rodadas, por isso um ângulo errado também indica a divisão errada. Não é o mesmo que «Rodar a imagem do mapa», que roda a imagem inteira e nunca move o percurso em relação às divisões. Automático parte da rotação do mapa que o robô guardou, incluindo uma rotação definida na app iRobot, e passa para o ângulo que coloca o percurso do robô nas divisões assim que uma limpeza o tenha mostrado claramente; o percurso já desenhado roda com ele. Se o percurso continuar a atravessar paredes ou a ficar ao lado das suas divisões, escolha um ângulo: o percurso já desenhado roda assim que guardar.",
+          "map_size_px": "Tamanho do canvas do mapa em píxeis (400–1200). Predefinição: 600.",
+          "map_scale_mm_per_px": "Milímetros por píxel (5–30). Predefinição 10 = 6 m × 6 m a 600 px.",
+          "map_rotation": "Roda cada imagem do mapa por inteiro no sentido dos ponteiros do relógio, divisões e percurso juntos, por exemplo para coincidir com a app iRobot. Nunca move o percurso em relação às divisões; para isso existe «Alinhar o percurso com as divisões». O mapa não tem norte: o topo é a direção em que o robô estava virado ao sair da base, por isso depende de como a base está colocada.",
+          "wall_thickness_cm": "Espessura com que as paredes são desenhadas nos mapas. Num robô da série 900 decide também que limites de duas divisões são uma única parede. Predefinição 15.",
+          "door_width_cm": "Largura com que uma porta é desenhada nos mapas; uma abertura claramente mais larga é desenhada como passagem aberta. Um robô com Smart Map procura também portas com cerca desta largura quando alinha o seu percurso com as divisões. Predefinição 80.",
+          "map_room_labels": "Escreve o nome de cada divisão na imagem do mapa.",
+          "map_clean_zones": "Contorna as zonas de limpeza na imagem do mapa.",
+          "map_keepout_zones": "Contorna as zonas proibidas na imagem do mapa.",
+          "map_nomop_zones": "Contorna as zonas sem lavagem na imagem do mapa."
+        }
+      },
+      "behavior_settings": {
+        "title": "Comportamento",
+        "data": {
+          "resend_swallowed_command": "Reenviar uma vez um comando ignorado",
+          "pause_timeout_minutes": "Enviar para a base após uma pausa (minutos)",
+          "prime_favorite_buttons": "Criar um botão para cada favorito guardado",
+          "enable_schedule_calendar": "Mostrar os agendamentos de limpeza como calendário",
+          "region_sensors": "Sensor separado por divisão e zona",
+          "floor_label": "Andar (ex.: Rés do chão)",
+          "correlation_entities": "Correlacionar sujidade com sensores (opcional)",
+          "obstacle_review": "Obter a revisão de obstáculos"
+        },
+        "data_description": {
+          "resend_swallowed_command": "Se o robô aceitar um comando de início, divisão ou zona e nenhuma missão começar, o Roomba+ envia-o mais uma vez. Apenas quando o robô não indica nenhum motivo para a recusa.",
+          "pause_timeout_minutes": "Um robô que fique em pausa este tempo é enviado de volta à base. 0 desativa.",
+          "prime_favorite_buttons": "Um botão por cada favorito guardado na app iRobot. Com muitos favoritos, são muitos botões.",
+          "enable_schedule_calendar": "Mostra os agendamentos de limpeza do robô como um calendário.",
+          "region_sensors": "Cria um sensor próprio para cada divisão e zona.",
+          "floor_label": "Texto livre, por exemplo Rés-do-chão. Agrupa os robôs na vista de frota.",
+          "correlation_entities": "Sensores como humidade ou pólen. Após 30 missões, o Roomba+ indica se o robô recolhe mais sujidade quando estão altos. Calculado localmente.",
+          "obstacle_review": "Após cada missão, ler na conta iRobot se o robô fotografou obstáculos e de que tipos. Para robôs Classic com câmara. As fotos e a sua revisão continuam na aplicação iRobot."
+        }
+      },
+      "rooms_menu": {
+        "title": "Divisões e zonas",
+        "menu_options": {
+          "rooms": "Divisões e zonas",
+          "map_management": "Gestão de zonas",
+          "smart_zones_manual": "Introduzir zonas Smart Map manualmente"
+        }
       }
     },
     "error": {
@@ -480,10 +541,10 @@
       "rest980_rooms_already_imported": "Todos os cómodos do roomba_rest980 já estão nomeados no Roomba+.",
       "room_schedule_not_supported": "As frequências por divisão exigem um robô Smart Map com credenciais de nuvem.",
       "room_schedule_no_rooms": "Ainda não foram encontradas divisões com nome no Smart Map.",
-      "all_rooms_named": "Todas as divisões e áreas deste robô já têm nome. Para mostrar outro nome no Home Assistant, use Configurar → Gestão de zonas.",
-      "naming_needs_account": "O Roomba+ só conhece as divisões deste robô pelo número e, sem um mapa, não há forma de saber que número é cada divisão. Adicione a sua conta iRobot a este robô (Configurar → Credenciais cloud iRobot): o Roomba+ passa a usar todos os nomes de divisões e zonas da conta e desenha o mapa de divisões. Se já souber o número de uma divisão, pode introduzi-lo em Configurar → Introduzir zonas Smart Map manualmente.",
+      "all_rooms_named": "Todas as divisões e áreas deste robô já têm nome. Para mostrar outro nome no Home Assistant, use Configurar → Divisões e zonas → Gestão de zonas.",
+      "naming_needs_account": "O Roomba+ só conhece as divisões deste robô pelo número e, sem um mapa, não há forma de saber que número é cada divisão. Adicione a sua conta iRobot a este robô (Configurar → Credenciais cloud iRobot): o Roomba+ passa a usar todos os nomes de divisões e zonas da conta e desenha o mapa de divisões. Se já souber o número de uma divisão, pode introduzi-lo em Configurar → Divisões e zonas → Introduzir zonas Smart Map manualmente.",
       "account_rooms_not_loaded": "O Roomba+ ainda não leu as divisões da sua conta iRobot. Tente novamente dentro de um minuto; se continuar assim, o registo do Home Assistant indica porque não foi possível ler a conta.",
-      "naming_needs_map": "Para nomear é preciso o mapa do robô, para ver que número é cada divisão ou área, e o Roomba+ ainda não tem um mapa para mostrar. Num robô com Smart Map é o Mapa de divisões, obtido da sua conta iRobot. Num robô sem Smart Map é o mapa «Percurso de limpeza»: ative «Ativar mapa em tempo real» em Configurar → Definições de ligação e deixe o robô limpar uma vez. Em ambos os casos, a entidade de imagem do mapa tem de estar ativada.",
+      "naming_needs_map": "Para nomear é preciso o mapa do robô, para ver que número é cada divisão ou área, e o Roomba+ ainda não tem um mapa para mostrar. Num robô com Smart Map é o Mapa de divisões, obtido da sua conta iRobot. Num robô sem Smart Map é o mapa «Percurso de limpeza»: ative «Ativar mapa em tempo real» em Configurar → Mapa e deixe o robô limpar uma vez. Em ambos os casos, a entidade de imagem do mapa tem de estar ativada.",
       "care_guides_unavailable": "Não foi possível carregar os guias de cuidados. O registo indica o motivo."
     }
   },

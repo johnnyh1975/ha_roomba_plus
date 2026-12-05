@@ -185,6 +185,24 @@ from .todo import MaintenanceWording
 
 _LOGGER = logging.getLogger(__name__)
 
+#: The two halves of the old "Connection settings" form (4.8-1), by
+#: option key. Every field of that form is in exactly one (a test
+#: holds it); the keys themselves are unchanged.
+SETTINGS_SECTIONS: dict[str, frozenset[str]] = {
+    "map": frozenset({
+        "map_enabled", "live_position_requests", "live_path_turn",
+        "map_size_px", "map_scale_mm_per_px", "map_rotation",
+        "wall_thickness_cm", "door_width_cm", "map_room_labels",
+        "map_clean_zones", "map_keepout_zones", "map_nomop_zones",
+    }),
+    "behavior": frozenset({
+        "resend_swallowed_command", "pause_timeout_minutes",
+        "prime_favorite_buttons", "enable_schedule_calendar",
+        "region_sensors", "floor_label", "correlation_entities",
+        "obstacle_review",
+    }),
+}
+
 #: Minutes a robot may stand paused before it is sent home; 0 is off
 #: (4.6.0, B15, pause_timeout.py).
 _PAUSE_MINUTES = vol.All(vol.Coerce(int), vol.Range(min=0, max=240))
@@ -1849,7 +1867,9 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         data = self.config_entry.runtime_data
 
         # ── ⚙  Connection ──────────────────────────────────────────────────
-        menu: list[str] = ["settings"]
+        # MAP AND BEHAVIOR, not "Connection settings" (4.8-1): that form
+        # held twenty fields and none about the connection.
+        menu: list[str] = ["map_settings", "behavior_settings"]
         if data.map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
             menu.append("cloud_credentials")
 
@@ -1871,17 +1891,9 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         if data.map_capability == MapCapability.SMART and data.has_cloud:
             menu.append("room_schedule")
 
-        # ── 🗺  Map ────────────────────────────────────────────────────────
-        if data.map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
-            menu.append("map_management")
-        # CF4: single "rooms" entry routes internally to zones/smart_zones
-        if data.map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
-            menu.append("rooms")
-        # ROOM NUMBERS BY HAND (4.6.13). The step existed and the docs sent
-        # Smart Map owners without an iRobot account here, but no menu
-        # offered it. A Classic Smart Map robot is the only one it serves.
-        if data.map_capability == MapCapability.SMART and getattr(data, "prime_robot", None) is None:
-            menu.append("smart_zones_manual")
+        # ── 🗺  Rooms and zones: one entry, its own menu (4.8-1) ──────────
+        if self._rooms_menu():
+            menu.append("rooms_menu")
 
         # ── 🔧  Maintenance (4.5.0): every maintenance setting in one place.
         # Last of the regular entries: it was second, right under the
@@ -1903,6 +1915,28 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             menu_options=menu,
             description_placeholders={},
         )
+
+    def _rooms_menu(self) -> list[str]:
+        """The entries under Configure → Rooms & zones (4.8-1): naming,
+        zone management and, on a Classic Smart Map robot, room numbers
+        by hand. Three entries of the main menu before."""
+        data = self.config_entry.runtime_data
+        entries: list[str] = []
+        if data.map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
+            # CF4: single "rooms" entry routes internally to zones/smart_zones
+            entries.extend(["rooms", "map_management"])
+        # ROOM NUMBERS BY HAND (4.6.13). The step existed and the docs sent
+        # Smart Map owners without an iRobot account here, but no menu
+        # offered it. A Classic Smart Map robot is the only one it serves.
+        if data.map_capability == MapCapability.SMART and getattr(data, "prime_robot", None) is None:
+            entries.append("smart_zones_manual")
+        return entries
+
+    async def async_step_rooms_menu(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Configure → Rooms & zones (4.8-1)."""
+        return self.async_show_menu(step_id="rooms_menu", menu_options=self._rooms_menu())
 
     async def async_step_rooms(
         self, user_input: dict[str, Any] | None = None
@@ -1976,8 +2010,36 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             },
         )
 
-    async def async_step_settings(
+    async def async_step_map_settings(
         self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Configure → Map: how the maps are drawn (4.8-1)."""
+        return await self.async_step_settings(user_input, section="map")
+
+    async def async_step_behavior_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Configure → Behavior: what Roomba+ does and offers (4.8-1)."""
+        return await self.async_step_settings(user_input, section="behavior")
+
+    def _show_settings(self, schema: dict[Any, Any], section: str | None) -> ConfigFlowResult:
+        """The settings form, or one section of it (4.8-1).
+
+        ONE FORM BUILT, TWO SHOWN. "Connection settings" held the map's
+        drawing and the integration's behaviour together, twenty fields
+        and none about the connection. The fields and their conditions
+        stay where they are; a section keeps its own keys, in order.
+        """
+        if section is None:
+            return self.async_show_form(step_id="settings", data_schema=vol.Schema(schema))
+        keys = SETTINGS_SECTIONS[section]
+        return self.async_show_form(
+            step_id=f"{section}_settings",
+            data_schema=vol.Schema({k: v for k, v in schema.items() if str(k) in keys}),
+        )
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None, section: str | None = None
     ) -> ConfigFlowResult:
         """Connection and map settings form.
 
@@ -1998,9 +2060,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 updated = dict(options)
                 updated.update(user_input)
                 return self.async_create_entry(title="", data=updated)
-            return self.async_show_form(
-                step_id="settings",
-                data_schema=vol.Schema(
+            return self._show_settings(
                     {
                         vol.Optional(
                             CONF_ENABLE_SCHEDULE_CALENDAR,
@@ -2093,8 +2153,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                         ): bool,
                         # Walls and doors on the rooms map (4.5.0).
                         **_wall_and_door_fields(options),
-                    }
-                ),
+                    },
+                    section,
             )
 
         if user_input is not None:
@@ -2266,9 +2326,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 if key == CONF_MAP_ROTATION:
                     ordered.update(layout_fields)
             schema = ordered
-        return self.async_show_form(
-            step_id="settings", data_schema=vol.Schema(schema)
-        )
+        return self._show_settings(schema, section)
 
     def _robot_has_camera(self) -> bool:
         """True when the robot's SKU is one the app reviews images for."""

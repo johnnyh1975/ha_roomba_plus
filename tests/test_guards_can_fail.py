@@ -176,7 +176,7 @@ class TestDocNameGuard:
             "Configure → Maintenance → Show maintenance as a to-do list\n"
             "Configure → Settings → *Cleaning reminders*\n"
             "Configure → Maintenance → Settings → *Cleaning reminders* and\n"
-            "Configure → Connection settings → *Send home after a pause (minutes)*.\n",
+            "Configure → Behavior → *Send home after a pause (minutes)*.\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(guard, "ROOT", tmp_path)

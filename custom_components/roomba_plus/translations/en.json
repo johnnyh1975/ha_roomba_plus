@@ -180,17 +180,16 @@
       "init": {
         "title": "Configure Roomba+",
         "menu_options": {
-          "settings": "Connection settings",
-          "smart_zones_manual": "Manually enter Smart Map zones",
+          "map_settings": "Map",
+          "behavior_settings": "Behavior",
           "cloud_credentials": "iRobot cloud credentials",
           "blocking_sensors": "Blocking sensors",
-          "map_management": "Zone management",
           "presence_scheduling": "Presence-aware scheduling",
           "demand_cleaning": "Demand cleaning",
           "room_schedule": "Cleaning frequency per room",
-          "rooms": "Rooms & zones",
           "rest980_migrate": "Import rooms from roomba_rest980",
-          "maintenance": "Maintenance"
+          "maintenance": "Maintenance",
+          "rooms_menu": "Rooms & zones"
         }
       },
       "zones": {
@@ -449,6 +448,68 @@
         "data_description": {
           "done": "Records the task as done, the same as ticking it off in the maintenance list."
         }
+      },
+      "map_settings": {
+        "title": "Map",
+        "data": {
+          "map_enabled": "Enable live map",
+          "live_position_requests": "Ask the robot for its position",
+          "live_path_turn": "Align the path with the rooms",
+          "map_size_px": "Map size (pixels)",
+          "map_scale_mm_per_px": "Scale (mm/pixel)",
+          "map_rotation": "Rotate the map picture",
+          "wall_thickness_cm": "Wall thickness (cm)",
+          "door_width_cm": "Door width (cm)",
+          "map_room_labels": "Draw room names on the map image",
+          "map_clean_zones": "Draw clean zones",
+          "map_keepout_zones": "Draw keep-out zones",
+          "map_nomop_zones": "Draw no-mop zones"
+        },
+        "data_description": {
+          "map_enabled": "Enable the live cleaning map for robots with position sensing (Roomba 900, i, s, j, Braava m).",
+          "live_position_requests": "Only offered for robots that do not report their position on their own. Asks the robot about once a second while it cleans, to draw the cleaning path live. Off: the map shows the last finished mission from the iRobot cloud instead, if cloud access is set up.",
+          "live_path_turn": "Only with the option above. Turns the cleaning path against the floor plan until it lies on its rooms. Room tracking uses the same turned positions, so a wrong angle also names the wrong room. Not the same as “Rotate the map picture”, which turns the whole picture and never moves the path against the rooms. Automatic starts from the turn of the map the robot saved, including one set in the iRobot app, and changes to the angle that puts the robot’s path in the rooms once a run has shown it clearly; the path already drawn turns with it. If the path still runs through walls or beside its rooms, set an angle: the path already drawn turns as soon as you save.",
+          "map_size_px": "Map canvas size in pixels (400–1200). Default: 600.",
+          "map_scale_mm_per_px": "Millimetres per pixel (5–30). Default 10 = 6 m × 6 m at 600 px.",
+          "map_rotation": "Turns every map picture clockwise as a whole, rooms and path together, for example to match the iRobot app. It never moves the path against the rooms; for that, use “Align the path with the rooms”. The map has no north: its top is the way the robot faced when it left the dock, so it depends on how the dock stands.",
+          "wall_thickness_cm": "How thick walls are drawn on the maps. On a 900-series robot it also decides which two rooms' edges are one wall. Default 15.",
+          "door_width_cm": "How wide a door is drawn on the maps; an opening clearly wider is drawn as an open passage. A Smart Map robot also looks for doors of about this width when it lines its path up with its rooms. Default 80.",
+          "map_room_labels": "Writes each room's name onto the map image.",
+          "map_clean_zones": "Outlines the clean zones on the map image.",
+          "map_keepout_zones": "Outlines the keep-out zones on the map image.",
+          "map_nomop_zones": "Outlines the no-mop zones on the map image."
+        }
+      },
+      "behavior_settings": {
+        "title": "Behavior",
+        "data": {
+          "resend_swallowed_command": "Send an ignored command once more",
+          "pause_timeout_minutes": "Send home after a pause (minutes)",
+          "prime_favorite_buttons": "Create a button for each saved favorite",
+          "enable_schedule_calendar": "Show cleaning schedules as a calendar",
+          "region_sensors": "Separate sensor per room and zone",
+          "floor_label": "Floor label (e.g. Ground Floor)",
+          "correlation_entities": "Correlate dirt with sensors (optional)",
+          "obstacle_review": "Fetch the obstacle review"
+        },
+        "data_description": {
+          "resend_swallowed_command": "If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it.",
+          "pause_timeout_minutes": "A robot that stands paused this long is sent back to its base. 0 turns this off.",
+          "prime_favorite_buttons": "One button for each favorite saved in the iRobot app. On a busy account that is a lot of buttons.",
+          "enable_schedule_calendar": "Shows the robot's cleaning schedules as a calendar.",
+          "region_sensors": "Creates a separate sensor for every room and zone.",
+          "floor_label": "Free text, for example Ground Floor. Groups robots in the fleet view.",
+          "correlation_entities": "Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally.",
+          "obstacle_review": "After each mission, read from the iRobot account whether the robot photographed obstacles and of which kinds. For Classic robots with a camera. The photos themselves and their review stay in the iRobot app."
+        }
+      },
+      "rooms_menu": {
+        "title": "Rooms & zones",
+        "menu_options": {
+          "rooms": "Rooms & zones",
+          "map_management": "Zone management",
+          "smart_zones_manual": "Manually enter Smart Map zones"
+        }
       }
     },
     "error": {
@@ -480,10 +541,10 @@
       "rest980_rooms_already_imported": "All rooms from roomba_rest980 are already named in Roomba+.",
       "room_schedule_not_supported": "Per-room frequencies require a Smart Map robot with cloud credentials.",
       "room_schedule_no_rooms": "No named rooms found on the Smart Map yet.",
-      "all_rooms_named": "Every room and zone of this robot already has a name. To show a different name in Home Assistant, use Configure → Zone management.",
-      "naming_needs_account": "Roomba+ knows this robot's rooms only by number, and without a map there is no way to tell which number is which room. Add your iRobot account to this robot (Configure → iRobot cloud credentials): Roomba+ then takes every room and zone name from the account and draws the room map. If you already know a room's number, you can enter it under Configure → Manually enter Smart Map zones.",
+      "all_rooms_named": "Every room and zone of this robot already has a name. To show a different name in Home Assistant, use Configure → Rooms & zones → Zone management.",
+      "naming_needs_account": "Roomba+ knows this robot's rooms only by number, and without a map there is no way to tell which number is which room. Add your iRobot account to this robot (Configure → iRobot cloud credentials): Roomba+ then takes every room and zone name from the account and draws the room map. If you already know a room's number, you can enter it under Configure → Rooms & zones → Manually enter Smart Map zones.",
       "account_rooms_not_loaded": "Roomba+ has not read the rooms from your iRobot account yet. Try again in a minute; if this stays, the Home Assistant log says why the account could not be read.",
-      "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Connection settings and let the robot clean once. Either way the map's image entity must be enabled.",
+      "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Map and let the robot clean once. Either way the map's image entity must be enabled.",
       "care_guides_unavailable": "The care guides could not be loaded. The log says why."
     }
   },

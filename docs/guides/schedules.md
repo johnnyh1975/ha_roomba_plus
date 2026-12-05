@@ -6,7 +6,7 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 ## The schedule as a calendar
 
-**Applies to:** all robots · on by default (Configure → Connection settings → *Show cleaning schedules as a calendar*)
+**Applies to:** all robots · on by default (Configure → Behavior → *Show cleaning schedules as a calendar*)
 
 ![The robot's cleaning schedule in Home Assistant's calendar, as recurring cleaning events on three weekdays](../images/schedule-calendar.png)
 
@@ -76,7 +76,7 @@ Configure → **Demand cleaning**
 - **`sensor.{name}_rooms_overdue`** lists the rooms due for a clean. Each room's rhythm is learned from its own history; Configure → *Cleaning frequency per room* sets a fixed one (daily, every 2 days, 3× a week, weekly). The attributes carry a suggested interval per room and `daily_suggested`, the rooms that get dirty fast.
 - **`roomba_plus.clean_overdue_rooms`** cleans everything that is due, worst first, in a route planned from the dock. It does nothing when nothing is due, so it is safe to call daily from an automation.
 - **Cleaning cadence health**: a room that has gone clearly longer than its own usual rhythm without a clean gets a repair issue. The same is in the [REST API](../API.md) as `format=zone_coverage_health`.
-- **Dirt and other sensors** (optional): pick sensors such as humidity or pollen under Configure → Connection settings → *Correlate dirt with sensors*. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally.
+- **Dirt and other sensors** (optional): pick sensors such as humidity or pollen under Configure → Behavior → *Correlate dirt with sensors*. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally.
 
 ---
 
