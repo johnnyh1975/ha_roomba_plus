@@ -103,14 +103,17 @@ from .position_room import (
 from .room_layout import (
     DEFAULT_ROBOT_DIAMETER_MM,
     RoomLayout,
+    cells_outlines,
     layout_from_stores,
 )
+from .geometry_utils import label_point
 from .live_position import LivePositionStream, requested_position_mm
 from .room_cleaning import region_names_across_maps
 from .segment_anchoring import anchor_segment
 from .trajectory_segments import split_into_segments
 from .grid_store import GridStore, CELL_SIZE_MM, DECAY, VISIT_INCREMENT
 from .map_renderer import (
+    ROBOT_DIAMETER_MM_900_SERIES,
     MapRenderer,
     _load_font,
     label_font,
@@ -135,6 +138,7 @@ from .image_common import (
     _turn_px,
     _wall_and_door_mm,
     async_remove_deleted_floor_plans,
+    draw_local_layout_png,
     draw_room_layout_png,
     render_floor_plan_png,
 )
@@ -155,6 +159,51 @@ PARALLEL_UPDATES = 0
 
 
 
+
+
+#: The rooms map's `layout_source` (4.8, card I24).
+LAYOUT_SOURCE_CLOUD = "cloud"
+LAYOUT_SOURCE_LOCAL = "local"
+
+
+def _local_room_name(key: str, area_ids: list[str]) -> str:
+    """A room of the local layout by its name, or by its area's number
+    while it has none, as the naming form and the cleaning path show it."""
+    return area_number(key) if key in area_ids else key
+
+
+def _local_room_layout(holder: Any, config_entry: Any, robot_mm: float) -> RoomLayout | None:
+    """A 900-series' layout from its areas, rebuilt only on a change.
+
+    Shared by the cleaning path and the rooms map (4.8), which keep a
+    cache each on `holder`. None where there are no areas, or where the
+    robot's travel does not run along two axes
+    (room_layout.MIN_AXIS_SHARE).
+    """
+    data = getattr(config_entry, "runtime_data", None) if config_entry is not None else None
+    seg = getattr(data, "room_seg_store", None)
+    if seg is None or not isinstance(getattr(seg, "revision", None), int):
+        return None
+    wall_mm, door_mm = _wall_and_door_mm(getattr(config_entry, "options", None))
+    trajectories = getattr(data, "trajectory_store", None)
+    missions = (
+        trajectories.missions
+        if trajectories is not None and isinstance(getattr(trajectories, "missions", None), list)
+        else []
+    )
+    key = (
+        id(seg), seg.revision, wall_mm, door_mm, robot_mm,
+        tuple(str(m.get("mission_key", "")) for m in missions),
+    )
+    cached = getattr(holder, "_room_layout_cache", None)
+    if cached is not None and cached[0] == key:
+        layout: RoomLayout | None = cached[1]
+        return layout
+    layout = layout_from_stores(
+        seg, trajectories, wall_mm=wall_mm, door_mm=door_mm, robot_mm=robot_mm,
+    )
+    holder._room_layout_cache = (key, layout)
+    return layout
 
 
 # CLEANING_PHASES and MISSION_END_PHASES moved to const.py (v2.3.0 Step 1)
@@ -290,9 +339,11 @@ async def async_setup_entry(
     # Extended from SMART-only to include EPHEMERAL when UmfAligner is present:
     # 900-series robots (e.g. 980) have cloud UMF geometry and a functioning
     # aligner but were excluded by the SMART gate despite having all required data.
+    # AND A 900-SERIES THAT LEARNS ITS ROOMS ITSELF (4.8, card I24): the
+    # areas give it a layout without any cloud map.
     if data.map_capability == MapCapability.SMART or (
         data.map_capability == MapCapability.EPHEMERAL
-        and data.umf_aligner is not None
+        and (data.umf_aligner is not None or data.room_seg_store is not None)
     ):
         entities.append(
             RoombaRoomsImage(
@@ -1949,39 +2000,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         """
         if getattr(self, "_map_capability", None) != MapCapability.EPHEMERAL:
             return None
-        data = (
-            getattr(self._config_entry, "runtime_data", None)
-            if self._config_entry is not None
-            else None
+        return _local_room_layout(
+            self, self._config_entry,
+            float(self._renderer._cfg.robot_diameter_mm)
+            if self._renderer is not None else DEFAULT_ROBOT_DIAMETER_MM,
         )
-        seg = getattr(data, "room_seg_store", None)
-        if seg is None or not isinstance(getattr(seg, "revision", None), int):
-            return None
-        wall_mm, door_mm = _wall_and_door_mm(getattr(self._config_entry, "options", None))
-        trajectories = getattr(data, "trajectory_store", None)
-        missions = (
-            trajectories.missions
-            if trajectories is not None and isinstance(getattr(trajectories, "missions", None), list)
-            else []
-        )
-        key = (
-            id(seg), seg.revision, wall_mm, door_mm,
-            tuple(str(m.get("mission_key", "")) for m in missions),
-        )
-        cached = getattr(self, "_room_layout_cache", None)
-        if cached is not None and cached[0] == key:
-            layout: RoomLayout | None = cached[1]
-            return layout
-        layout = layout_from_stores(
-            seg, trajectories,
-            wall_mm=wall_mm, door_mm=door_mm,
-            robot_mm=(
-                float(self._renderer._cfg.robot_diameter_mm)
-                if self._renderer is not None else DEFAULT_ROBOT_DIAMETER_MM
-            ),
-        )
-        self._room_layout_cache = (key, layout)
-        return layout
 
     def _cloud_map_placement(
         self, aligner: Any
@@ -4032,6 +4055,9 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         """
         if self._config_entry is None:
             return self._blank_png()
+        source = self._layout_source()
+        if source is not None and source[0] == LAYOUT_SOURCE_LOCAL:
+            return self._render_local_png(source[1], force_labels=force_labels)
         data    = self._config_entry.runtime_data
         aligner = data.umf_aligner
         if not aligner:
@@ -4183,6 +4209,162 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         }
         return png_bytes
 
+    def _local_layout(self) -> RoomLayout | None:
+        """The 900-series' own layout, with at least one room, or None."""
+        data = getattr(self._config_entry, "runtime_data", None)
+        if getattr(data, "map_capability", None) != MapCapability.EPHEMERAL:
+            return None
+        layout = _local_room_layout(self, self._config_entry, float(ROBOT_DIAMETER_MM_900_SERIES))
+        return layout if layout is not None and layout.rooms else None
+
+    def _layout_source(self) -> tuple[str, Any] | None:
+        """Which rooms this map draws: (source, aligner or layout).
+
+        THE CLOUD MAP WHEN IT IS ALIGNED, ELSE THE ROBOT'S OWN LAYOUT,
+        ELSE THE CLOUD MAP AS IT IS (4.8, card I24, decided 5.12.). An
+        aligned cloud map has the app's rooms and names in the robot's
+        frame; a 900-series' own layout is in that frame from the start,
+        where the unaligned cloud map is not.
+        """
+        data = getattr(self._config_entry, "runtime_data", None)
+        aligner = getattr(data, "umf_aligner", None)
+        has_cloud = bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
+        if has_cloud and getattr(aligner, "aligned", False) is True:
+            return LAYOUT_SOURCE_CLOUD, aligner
+        layout = self._local_layout()
+        if layout is not None:
+            return LAYOUT_SOURCE_LOCAL, layout
+        if has_cloud:
+            return LAYOUT_SOURCE_CLOUD, aligner
+        return None
+
+    def _local_frame(
+        self, layout: RoomLayout
+    ) -> tuple[tuple[float, float, float, float], Callable[[float, float], tuple[int, int]], float]:
+        """The extent in the robot's frame, the step to pixels, the scale.
+
+        MIRRORED AND TURNED AS THE CLEANING PATH IS: the robot's frame is
+        a mirror image of the floor (map_renderer.map_mm_to_view). Only
+        the pixels are; the millimetres of the attributes stay in the
+        robot's frame, and the calibration points carry the mirror.
+        """
+        cells = [c for room in layout.rooms.values() for c in room]
+        margin = 50.0
+        x_min = min(x for x, _ in cells) * ROOM_SEG_CELL_MM - margin
+        x_max = (max(x for x, _ in cells) + 1) * ROOM_SEG_CELL_MM + margin
+        y_min = min(y for _, y in cells) * ROOM_SEG_CELL_MM - margin
+        y_max = (max(y for _, y in cells) + 1) * ROOM_SEG_CELL_MM + margin
+        size = 600
+        scale = size / max(x_max - x_min, y_max - y_min, 1.0)
+        turns = quarter_turns(
+            self._config_entry.options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION)
+        )
+        view_x_min = map_mm_to_view(x_max, 0.0)[0]
+
+        def to_px(x: float, y: float) -> tuple[int, int]:
+            vx, vy = map_mm_to_view(x, y)
+            return _turn_px(
+                int((vx - view_x_min) * scale),
+                int(size - (vy - y_min) * scale),
+                size, turns,
+            )
+
+        return (x_min, x_max, y_min, y_max), to_px, scale
+
+    def _local_labels(self, layout: RoomLayout, *, force: bool) -> dict[str, str]:
+        """Room key -> the name drawn on it: with the option only, as on
+        the cloud rooms map, or for the naming form."""
+        if not (force or self._config_entry.options.get(
+            CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS
+        )):
+            return {}
+        area_ids = self._local_area_ids()
+        return {key: _local_room_name(key, area_ids.get(key) or [key]) for key in layout.rooms}
+
+    def _local_area_ids(self) -> dict[str, list[str]]:
+        seg = getattr(self._config_entry.runtime_data, "room_seg_store", None)
+        ids = getattr(seg, "layout_area_ids", None)
+        return ids() if callable(ids) else {}
+
+    def _render_local_png(self, layout: RoomLayout, *, force_labels: bool = False) -> bytes:
+        """The rooms map from a 900-series' own layout (4.8, card I24)."""
+        extent, to_px, scale = self._local_frame(layout)
+        labels = self._local_labels(layout, force=force_labels)
+        turns = quarter_turns(
+            self._config_entry.options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION)
+        )
+        key = (id(layout), tuple(sorted(labels.items())), turns, extent)
+        cached = getattr(self, "_local_render_cache", None)
+        if cached is not None and cached[0] == key:
+            return bytes(cached[1])
+        # SHARED WITH THE CLEANING PATH, as the aligned cloud map's is, so
+        # both pictures fit one extent and their calibration agrees.
+        self._config_entry.runtime_data.room_map_extent_mm = extent
+        png = draw_local_layout_png(layout, labels, to_px, 600, scale)
+        self._local_render_cache = (key, png)
+        return png
+
+    def _local_attributes(self, layout: RoomLayout) -> dict[str, Any]:
+        """The rooms map's attributes from a 900-series' own layout.
+
+        The contract of the aligned cloud map: calibration from the
+        robot's frame to the picture, rooms with outline and label point
+        in the robot's frame, no alignment pending. Each room is one room
+        of the layout: areas sharing a name are one room, with the
+        smallest of their ids as its id and all of them in `region_ids`.
+        """
+        extent, to_px, _scale = self._local_frame(layout)
+        x_min, x_max, y_min, y_max = extent
+        attrs: dict[str, Any] = {
+            "alignment_pending": False,
+            "frame": FRAME_POSE,
+            "layout_source": LAYOUT_SOURCE_LOCAL,
+            "calibration_points": [
+                {"vacuum": {"x": x, "y": y}, "map": {"x": px, "y": py}}
+                for x, y in ((x_min, y_min), (x_max, y_min), (x_min, y_max))
+                for px, py in [to_px(x, y)]
+            ],
+        }
+        area_ids = self._local_area_ids()
+        rooms: dict[str, dict[str, Any]] = {}
+        for key, cells in layout.rooms.items():
+            outlines = cells_outlines(cells)
+            if not outlines:
+                continue
+            ids = area_ids.get(key) or [key]
+            name = _local_room_name(key, ids)
+            x, y = label_point(outlines[0])
+            rooms[name] = {
+                "outline": [[px, py] for px, py in outlines[0]],
+                "name": name,
+                "room_id": ids[0],
+                "region_id": ids[0],
+                "region_ids": list(ids),
+                "icon": REGION_TYPE_ICONS["default"],
+                "x": x,
+                "y": y,
+                "area_m2": round(len(cells) * (ROOM_SEG_CELL_MM / 1000.0) ** 2, 1),
+            }
+        if rooms:
+            attrs["rooms"] = rooms
+        geometry_store = getattr(self._config_entry.runtime_data, "geometry_store", None)
+        if geometry_store is not None and geometry_store.door_markers:
+            attrs["door_markers"] = [
+                {
+                    "id": m.id, "cx": m.cx, "cy": m.cy,
+                    "label": m.label, "mission_count": m.mission_count,
+                }
+                for m in geometry_store.door_markers
+            ]
+        grid_store = getattr(self._config_entry.runtime_data, "grid_store", None)
+        if grid_store is not None:
+            candidates = grid_store.furniture_candidates()
+            if candidates:
+                attrs["furniture_candidates"] = [
+                    {"x_mm": c["x_mm"], "y_mm": c["y_mm"]} for c in candidates
+                ]
+        return attrs
+
     def _to_px_last(self, x_mm: float, y_mm: float) -> tuple[int, int]:
         """Reproduce to_px() using persisted transform for attribute consistency."""
         scale = self._last_size / max(
@@ -4211,6 +4393,9 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         attrs: dict[str, Any] = {}
         if self._config_entry is None:
             return attrs
+        source = self._layout_source()
+        if source is not None and source[0] == LAYOUT_SOURCE_LOCAL:
+            return self._local_attributes(source[1])
         data    = self._config_entry.runtime_data
         aligner = data.umf_aligner
         if not aligner:
@@ -4228,6 +4413,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         if not rendered:
             return attrs
 
+        attrs["layout_source"] = LAYOUT_SOURCE_CLOUD
         if aligned:
             attrs["alignment_pending"] = False
             attrs["frame"] = FRAME_POSE
@@ -4309,10 +4495,11 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             room_name = room_display_name(
                 str(rid), rid_to_name.get(rid), self._config_entry.options
             )
-            # XVMC-COORDS: outline and centroid in vacuum mm (pose or UMF space).
-            # XVMC applies calibration (vacuum mm → display px) itself.
-            cx = sum(x for x, _ in poly_coords) / len(poly_coords)
-            cy = sum(y for _, y in poly_coords) / len(poly_coords)
+            # XVMC-COORDS: outline and label point in vacuum mm (pose or
+            # UMF space). XVMC applies calibration (vacuum mm → display px)
+            # itself. The point lies inside the room (4.8), where the mean
+            # of the corners of an L-shaped one does not.
+            cx, cy = label_point(poly_coords)
             icon = REGION_TYPE_ICONS.get(
                 rid_to_type.get(rid, "default"), REGION_TYPE_ICONS["default"]
             )
@@ -4440,6 +4627,14 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         one this image stayed black for good, and the zone-naming notice
         sent people here to identify their zones (a tester)."""
         runtime = getattr(self._config_entry, "runtime_data", None)
+        if getattr(runtime, "map_capability", None) == MapCapability.EPHEMERAL and getattr(
+            runtime, "umf_aligner", None
+        ) is None:
+            return self._blank_png((
+                "No room layout yet.",
+                "A 900 series learns its rooms",
+                "from its cleaning runs.",
+            ))
         if getattr(runtime, "cloud_coordinator", None) is None:
             return self._blank_png((
                 "No room layout.",

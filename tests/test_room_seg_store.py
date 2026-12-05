@@ -2310,3 +2310,18 @@ class TestADividerSeparatesTwoSides:
         big = [(0, 0), (3000, 0), (3000, 3000), (0, 3000)]
         inner = [(1000, 0), (2000, 0), (2000, 1000), (1000, 1000)]
         assert polygon_walls({"a": big, "b": inner}).openings == ()
+
+
+def test_layout_area_ids_group_by_name_smallest_number_first():
+    """4.8, card I24: areas under one name are one room of the layout,
+    known by the smallest of their ids; hidden and empty ones are none."""
+    from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
+
+    seg = RoomSegStore()
+    seg.rooms["room_10"] = SegRoom(id="room_10", cells={(0, 0)}, name="Bed", confirmed=True)
+    seg.rooms["room_2"] = SegRoom(id="room_2", cells={(1, 0)}, name="Bed", confirmed=True)
+    seg.rooms["room_3"] = SegRoom(id="room_3", cells={(5, 0)})
+    seg.rooms["room_4"] = SegRoom(id="room_4", cells={(7, 0)}, hidden=True)
+    seg.rooms["room_5"] = SegRoom(id="room_5")
+
+    assert seg.layout_area_ids() == {"Bed": ["room_2", "room_10"], "room_3": ["room_3"]}

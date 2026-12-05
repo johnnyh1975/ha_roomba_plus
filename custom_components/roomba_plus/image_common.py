@@ -18,8 +18,12 @@ from .const import (
     DEFAULT_DOOR_WIDTH_CM,
     DEFAULT_WALL_THICKNESS_CM,
 )
+from .geometry_utils import label_point
 from .room_layout import (
+    CELL_MM as LAYOUT_CELL_MM,
     PolygonWalls,
+    RoomLayout,
+    cells_outlines,
     polygon_walls,
 )
 from .map_renderer import (
@@ -129,7 +133,8 @@ def _draw_polygon_walls(
 #: calibration points, zones, doors and furniture are rewritten with every
 #: image update, which is every state write of an image entity; the
 #: recorder stored them each time. Cards read the current state, not the
-#: history. Small flags (`alignment_pending`, `frame`, `position_source`) stay.
+#: history. Small flags (`alignment_pending`, `frame`, `layout_source`,
+#: `position_source`) stay.
 MAP_ATTRIBUTES_NOT_RECORDED: frozenset[str] = frozenset({
     "calibration_points", "rooms", "zones", "door_markers",
     "furniture_candidates", "room_preferences",
@@ -145,6 +150,69 @@ def _turn_px(px: int, py: int, size: int, turns: int) -> tuple[int, int]:
     for _ in range(turns % 4):
         px, py = size - py, px
     return px, py
+
+
+def _draw_label(draw: Any, at: tuple[float, float], name: str) -> None:
+    """A room's name, light with a dark edge, centred on `at`."""
+    draw.text(
+        at, name, fill=(230, 230, 230),
+        anchor="mm", font=label_font(name, LABEL_FONT),
+        stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
+    )
+
+
+#: Floor inside a room of the local layout that nothing drove: furniture.
+ROOMS_MAP_FURNITURE = (120, 104, 84)
+
+
+def draw_local_layout_png(
+    layout: RoomLayout,
+    labels: Mapping[str, str],
+    to_px: Callable[[float, float], tuple[int, int]],
+    size: int,
+    scale: float,
+) -> bytes:
+    """A 900-series' own layout as the rooms map draws it (4.8, card I24).
+
+    The rooms map's look, from the robot's areas rather than a cloud map:
+    rooms filled from their cells, furniture, the layout's straight walls
+    and its doors. Transparent outside the rooms, like every rooms map.
+    """
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
+    draw = ImageDraw.Draw(img)
+    named: list[tuple[list[tuple[float, float]], str]] = []
+    for idx, (key, cells) in enumerate(layout.rooms.items()):
+        outlines = cells_outlines(cells)
+        fill = ROOM_FILL_PALETTE[idx % len(ROOM_FILL_PALETTE)]
+        for outline in outlines:
+            draw.polygon([to_px(x, y) for x, y in outline], outline=(100, 149, 237), fill=fill)
+        if outlines and labels.get(key):
+            named.append((outlines[0], labels[key]))
+    for x, y in layout.furniture:
+        a = to_px(x * LAYOUT_CELL_MM, y * LAYOUT_CELL_MM)
+        b = to_px((x + 1) * LAYOUT_CELL_MM, (y + 1) * LAYOUT_CELL_MM)
+        draw.rectangle(
+            [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])],
+            fill=ROOMS_MAP_FURNITURE,
+        )
+    width = max(2, int(round(layout.wall_mm * scale)))
+    for wall in layout.walls:
+        draw.line([to_px(wall.x1, wall.y1), to_px(wall.x2, wall.y2)], fill=ROOMS_MAP_WALL, width=width)
+    for door in layout.doors:
+        if door.open:
+            continue
+        half = door.width_mm / 2
+        if door.along_x:
+            ends = [(door.cx - half, door.cy), (door.cx + half, door.cy)]
+        else:
+            ends = [(door.cx, door.cy - half), (door.cx, door.cy + half)]
+        draw.line([to_px(*ends[0]), to_px(*ends[1])], fill=ROOMS_MAP_DOOR, width=2)
+    for outline, name in named:
+        _draw_label(draw, to_px(*label_point(outline)), name)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def draw_room_layout_png(
@@ -199,13 +267,9 @@ def draw_room_layout_png(
         # you see which room a number is.
         name = labels.get(str(rid))
         if name:
-            cx = sum(x for x, _ in poly_px) / len(poly_px)
-            cy = sum(y for _, y in poly_px) / len(poly_px)
-            draw.text(
-                (cx, cy), name, fill=(230, 230, 230),
-                anchor="mm", font=label_font(name, LABEL_FONT),
-                stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
-            )
+            # INSIDE THE ROOM (4.8), where the mean of its corners lies
+            # outside an L- or U-shaped one.
+            _draw_label(draw, label_point([(float(x), float(y)) for x, y in poly_px]), name)
 
     # WALLS AND DOORS (4.5.0). The rooms are iRobot's; the walls
     # between them and the doors are not in its map, and come from

@@ -77,3 +77,20 @@ class TestRoomOfZone:
 
         assert room_of_zone([(50, 50), (60, 50), (60, 60)], self._ROOMS) is None
         assert room_of_zone([], self._ROOMS) is None
+
+
+class TestLabelPoint:
+    """4.8, card I24: a room's name sits inside it."""
+
+    def test_the_mean_where_it_is_inside(self):
+        from custom_components.roomba_plus.geometry_utils import label_point
+
+        assert label_point([(0, 0), (4, 0), (4, 2), (0, 2)]) == (2, 1)
+
+    def test_inside_an_l_and_a_u(self):
+        from custom_components.roomba_plus.geometry_utils import label_point, point_in_polygon
+
+        l_shape = [(0, 0), (90, 0), (90, 10), (10, 10), (10, 90), (0, 90)]
+        u_shape = [(0, 0), (30, 0), (30, 30), (20, 30), (20, 10), (10, 10), (10, 30), (0, 30)]
+        for poly in (l_shape, u_shape):
+            assert point_in_polygon(*label_point(poly), poly)

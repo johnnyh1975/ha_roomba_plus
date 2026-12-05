@@ -1340,9 +1340,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # supported version.
         Segment: Any  # noqa: N806
         try:
-            from homeassistant.components import vacuum  # noqa: PLC0415
+            from homeassistant.components import vacuum as vacuum_platform  # noqa: PLC0415
 
-            Segment = vacuum.Segment  # noqa: N806
+            Segment = vacuum_platform.Segment  # noqa: N806
         except AttributeError:
             Segment = _SegmentId  # noqa: N806
 

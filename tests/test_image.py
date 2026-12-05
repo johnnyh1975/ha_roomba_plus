@@ -3312,7 +3312,7 @@ class TestMapAttributesStayOutOfTheRecorder:
         attrs = _rooms_attrs(hass)
         assert {"rooms", "calibration_points", "door_markers"} <= set(attrs)
         recorded = set(attrs) - img.RoombaRoomsImage._unrecorded_attributes
-        assert recorded == {"alignment_pending", "frame"}
+        assert recorded == {"alignment_pending", "frame", "layout_source"}
 
     @pytest.mark.parametrize("cls", ["RoombaMapImage", "RoombaRoomsImage", "PrimeRoomsImage"])
     def test_every_map_with_rooms_leaves_them_out(self, cls):
@@ -6361,3 +6361,197 @@ def test_the_coverage_map_says_its_frame():
     entity = RoombaCoverageImage(robot_mock(), "0123456789ABCDEF", GridStore(), entry)
 
     assert entity.extra_state_attributes["frame"] == "pose"
+
+
+class TestTheRoomsMapOfA900WithoutCloud:
+    """4.8, card I24: a 900-series without a cloud map gets a rooms map
+    from its own layout, in the robot's frame, under the contract of the
+    aligned cloud map. The cloud map still wins once aligned (A′)."""
+
+    #: Pose cells (150 mm). Hall on the left, Bed in two areas in the
+    #: middle, an unnamed area on the right.
+    _AREAS = {
+        "room_1": ("Hall", {(x, y) for x in range(0, 8) for y in range(0, 8)}),
+        "room_4": ("Bed", {(x, y) for x in range(9, 17) for y in range(0, 5)}),
+        "room_2": ("Bed", {(x, y) for x in range(9, 17) for y in range(5, 8)}),
+        "room_3": ("", {(x, y) for x in range(18, 26) for y in range(0, 8)}),
+    }
+
+    def _entity(self, options=None, aligner=None, seg_rooms=None):
+        from custom_components.roomba_plus.image import RoombaRoomsImage
+        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
+
+        seg = RoomSegStore()
+        for room_id, (name, cells) in (seg_rooms or self._AREAS).items():
+            seg.rooms[room_id] = SegRoom(id=room_id, cells=set(cells), name=name, confirmed=bool(name))
+        lanes = MagicMock(missions=[{
+            "mission_key": "m1",
+            "points": [[float(x), 0.0] for x in range(0, 30_000, 100)],
+        }])
+        entry = entry_mock()
+        entry.options = options or {}
+        data = entry.runtime_data
+        data.map_capability = MapCapability.EPHEMERAL
+        data.umf_aligner = aligner
+        data.room_seg_store = seg
+        data.trajectory_store = lanes
+        data.geometry_store = None
+        data.grid_store = None
+        data.room_map_extent_mm = None
+        roomba = robot_mock()
+        roomba.master_state = {"state": {"reported": {}}}
+        return RoombaRoomsImage(roomba, "0123456789ABCDEF", entry), seg
+
+    @staticmethod
+    def _pixel_of(attrs, x, y):
+        """Where the calibration puts (x, y): the affine map through the
+        three published points, as a card computes it."""
+        import numpy as np
+
+        cal = attrs["calibration_points"]
+        a = np.array([[p["vacuum"]["x"], p["vacuum"]["y"], 1.0] for p in cal])
+        px = np.linalg.solve(a, np.array([p["map"]["x"] for p in cal]))
+        py = np.linalg.solve(a, np.array([p["map"]["y"] for p in cal]))
+        return (
+            int(round(px @ np.array([x, y, 1.0]))),
+            int(round(py @ np.array([x, y, 1.0]))),
+        )
+
+    def test_rooms_in_the_robots_frame_without_alignment(self):
+        entity, _seg = self._entity()
+        attrs = entity.extra_state_attributes
+        assert attrs["alignment_pending"] is False
+        assert attrs["frame"] == "pose"
+        assert attrs["layout_source"] == "local"
+        assert len(attrs["calibration_points"]) == 3
+        assert set(attrs["rooms"]) == {"Hall", "Bed", "3"}
+
+    def test_merged_areas_are_one_room_with_the_smallest_id(self):
+        entity, _seg = self._entity()
+        bed = entity.extra_state_attributes["rooms"]["Bed"]
+        assert (bed["room_id"], bed["region_id"]) == ("room_2", "room_2")
+        assert bed["region_ids"] == ["room_2", "room_4"]
+        assert bed["area_m2"] > 0
+
+    def test_the_label_point_lies_in_the_room(self):
+        from custom_components.roomba_plus.geometry_utils import point_in_polygon
+
+        entity, _seg = self._entity()
+        for room in entity.extra_state_attributes["rooms"].values():
+            outline = [tuple(p) for p in room["outline"]]
+            assert len(outline) >= 3
+            assert point_in_polygon(room["x"], room["y"], outline)
+
+    @pytest.mark.parametrize("rotation", ["0", "90"])
+    def test_a_point_lands_in_its_room_through_the_calibration(self, rotation):
+        """Abnahme 2: a tracker point (map_x_mm/map_y_mm, the robot's
+        frame) in the hall lands on the hall's fill in the picture,
+        mirrored as a 900-series' pictures are and turned as chosen."""
+        from PIL import Image
+
+        from custom_components.roomba_plus.image_common import ROOM_FILL_PALETTE
+
+        entity, _seg = self._entity(options={"map_rotation": rotation})
+        attrs = entity.extra_state_attributes
+        png = Image.open(io.BytesIO(entity._render_rooms_png()))
+        assert png.size == (600, 600) and png.mode == "RGBA"
+        assert png.getpixel((0, 0))[3] == 0, "transparent outside the rooms"
+
+        def colour_at(xy):
+            inside = all(0 <= v < 600 for v in xy)
+            return png.getpixel(xy)[:3] if inside else None
+
+        hall_index = list(entity._local_layout().rooms).index("Hall")
+        hall = (2 * 150 + 75, 2 * 150 + 75)
+        assert colour_at(self._pixel_of(attrs, *hall)) == ROOM_FILL_PALETTE[hall_index]
+
+        # NEGATIVE CONTROL: calibration points that leave out the mirror
+        # the picture has (across the picture's x, or its y once turned a
+        # quarter) send the same point to the other end of the flat.
+        axis = "x" if rotation == "0" else "y"
+        mirror_free = {"calibration_points": [
+            {"vacuum": p["vacuum"], "map": {**p["map"], axis: 600 - p["map"][axis]}}
+            for p in attrs["calibration_points"]
+        ]}
+        elsewhere = colour_at(self._pixel_of(mirror_free, *hall))
+        assert elsewhere is not None and elsewhere != ROOM_FILL_PALETTE[hall_index]
+
+    def test_names_in_the_picture_only_with_the_option(self):
+        entity, _seg = self._entity()
+        plain = entity._render_rooms_png()
+        entity._config_entry.options = {"map_room_labels": True}
+        assert entity._render_rooms_png() != plain
+
+    def test_a_rename_changes_the_name_not_the_id(self):
+        entity, seg = self._entity()
+        before = entity._render_rooms_png()
+        seg.rename_room("room_3", "Office")
+        rooms = entity.extra_state_attributes["rooms"]
+        assert "Office" in rooms and "3" not in rooms
+        assert rooms["Office"]["room_id"] == "room_3"
+        entity._config_entry.options = {"map_room_labels": True}
+        assert entity._render_rooms_png() != before
+
+    def test_no_layout_publishes_nothing(self):
+        """Abnahme 3: too little travel along the axes, or every area
+        hidden: the card stays on the coverage map."""
+        entity, seg = self._entity()
+        for room in seg.rooms.values():
+            room.hidden = True
+        assert entity.extra_state_attributes == {}
+
+    def test_an_aligned_cloud_map_wins(self):
+        aligner = SimpleNamespace(
+            aligned=True, room_polygons_umf={"7": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
+        )
+        entity, _seg = self._entity(aligner=aligner)
+        source, _ = entity._layout_source()
+        assert source == "cloud"
+
+    def test_an_unaligned_cloud_map_gives_way_to_the_layout(self):
+        aligner = SimpleNamespace(
+            aligned=False, room_polygons_umf={"7": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
+        )
+        entity, _seg = self._entity(aligner=aligner)
+        source, _ = entity._layout_source()
+        assert source == "local"
+
+    def test_the_cleaning_path_shares_its_extent(self):
+        entity, _seg = self._entity()
+        entity._render_rooms_png()
+        x_min, x_max, y_min, y_max = entity._config_entry.runtime_data.room_map_extent_mm
+        assert x_min < 0 < x_max and y_min < 0 < y_max
+
+
+@pytest.mark.asyncio
+async def test_a_900_without_cloud_but_with_areas_gets_a_rooms_map(hass):
+    """4.8, card I24: the gate asked for the cloud alignment only."""
+    from custom_components.roomba_plus.room_seg_store import RoomSegStore
+
+    entry, _s = _entry()
+    data = entry.runtime_data
+    data.connection_type = ConnectionType.LOCAL_PUSH
+    data.prime_robot = None
+    data.map_capability = MapCapability.EPHEMERAL
+    data.grid_store = None
+    data.umf_aligner = None
+    data.room_seg_store = RoomSegStore()
+    data.renderer = _renderer()
+    data.roomba = MagicMock(master_state={"state": {"reported": {}}})
+    data.blid = "0123456789ABCDEF"
+    added = []
+    await img.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
+    assert "RoombaRoomsImage" in {type(e).__name__ for e in added}
+
+
+def test_a_cloud_rooms_label_point_lies_inside_an_l_shaped_room(hass):
+    """4.8 (decided with I24): the label point of a cloud room is inside
+    it, where the mean of an L's corners is not."""
+    from custom_components.roomba_plus.geometry_utils import point_in_polygon
+
+    l_shape = [(0.0, 0.0), (9.0, 0.0), (9.0, 1.0), (1.0, 1.0), (1.0, 9.0), (0.0, 9.0)]
+    attrs = _rooms_attrs(hass, polygons={"3": l_shape})
+    room = attrs["rooms"]["Kitchen"]
+    outline = [tuple(p) for p in room["outline"]]
+    assert point_in_polygon(room["x"], room["y"], outline)
+    assert attrs["layout_source"] == "cloud"

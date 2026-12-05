@@ -35,6 +35,34 @@ def point_in_polygon(
     return inside
 
 
+def label_point(polygon: list[tuple[float, float]]) -> tuple[float, float]:
+    """A point inside the polygon for its name (4.8, card I24).
+
+    The mean of the corners where that lies inside; otherwise (an L, a
+    U) the middle of the widest stretch inside along the line through
+    that mean, or along the nearest line that crosses the polygon.
+    """
+    cx = sum(x for x, _ in polygon) / len(polygon)
+    cy = sum(y for _, y in polygon) / len(polygon)
+    if point_in_polygon(cx, cy, polygon):
+        return cx, cy
+    ys = sorted({y for _, y in polygon})
+    levels = [cy] + sorted(
+        ((a + b) / 2 for a, b in zip(ys, ys[1:])), key=lambda y: abs(y - cy)
+    )
+    for y in levels:
+        crossings = sorted(
+            ax + (y - ay) * (bx - ax) / (by - ay)
+            for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1])
+            if (ay > y) != (by > y)
+        )
+        spans = list(zip(crossings[::2], crossings[1::2]))
+        if spans:
+            a, b = max(spans, key=lambda span: span[1] - span[0])
+            return (a + b) / 2, y
+    return cx, cy
+
+
 def room_of_zone(
     zone: list[tuple[float, float]],
     rooms: Mapping[str, list[tuple[float, float]]],

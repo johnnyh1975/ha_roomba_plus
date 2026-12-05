@@ -172,6 +172,17 @@ def area_number(room_id: str) -> str:
     return room_id.removeprefix("room_")
 
 
+def _layout_key(room: SegRoom) -> str:
+    """The layout's key for an area: its name once it has one, else its id."""
+    return room.name if (room.confirmed and room.name) else room.id
+
+
+def _area_order(room_id: str) -> tuple[int, str]:
+    """Areas in the order of their numbers: `room_2` before `room_10`."""
+    number = area_number(room_id)
+    return (int(number) if number.isdigit() else 1 << 30, room_id)
+
+
 @dataclass
 class SegRoom:
     id: str
@@ -648,7 +659,7 @@ class RoomSegStore:
         for room in self.rooms.values():
             if room.hidden or not room.cells:
                 continue
-            key = room.name if (room.confirmed and room.name) else room.id
+            key = _layout_key(room)
             key_of[room.id] = key
             areas.append(AreaInput(key=key, cells=frozenset(room.cells)))
         doors: list[DoorInput] = []
@@ -663,6 +674,22 @@ class RoomSegStore:
                 ),
             ))
         return areas, doors
+
+    def layout_area_ids(self) -> dict[str, list[str]]:
+        """{layout room key: the ids of its areas, smallest number first}.
+
+        The rooms map names a room of the layout by its areas (4.8, card
+        I24): several areas under one name are one room, and its id is
+        the smallest of theirs.
+        """
+        out: dict[str, list[str]] = {}
+        for room in self.rooms.values():
+            if room.hidden or not room.cells:
+                continue
+            out.setdefault(_layout_key(room), []).append(room.id)
+        for ids in out.values():
+            ids.sort(key=_area_order)
+        return out
 
     def _door_at_boundary(self, door: SegDoor) -> bool:
         """Whether a door still lies where its two areas meet."""

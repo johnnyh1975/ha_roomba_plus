@@ -481,6 +481,76 @@ def build_layout(
     )
 
 
+def cells_outlines(cells: Iterable[Cell]) -> list[list[tuple[float, float]]]:
+    """The outer edge of each piece of a room, in mm, largest first (4.8).
+
+    For the rooms map of a 900-series (card I24): a room of the layout is
+    a set of cells, a card wants an outline. Each piece's edge runs along
+    the cell borders, with the corners only (straight runs merged), and
+    counter-clockwise. A room in two pieces (two areas with one name that
+    do not touch) gives two outlines. Edges round a hole inside a room
+    are left out: the room is filled over it.
+    """
+    cell_set = set(cells)
+    # Each cell's edges counter-clockwise; an edge two cells share runs
+    # both ways and cancels, which leaves the boundary.
+    edges: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for cx, cy in cell_set:
+        corners = [(cx, cy), (cx + 1, cy), (cx + 1, cy + 1), (cx, cy + 1)]
+        for i, a in enumerate(corners):
+            b = corners[(i + 1) % 4]
+            step = (b[0] - a[0], b[1] - a[1])
+            # Outward neighbour across this edge: right of the direction.
+            neighbour = (cx + step[1], cy - step[0])
+            if neighbour not in cell_set:
+                edges.setdefault(a, []).append(b)
+    loops: list[list[tuple[int, int]]] = []
+    while edges:
+        start = next(iter(edges))
+        loop = [start]
+        here = start
+        came: tuple[int, int] | None = None
+        while True:
+            options = edges[here]
+            if came is None or len(options) == 1:
+                nxt = options[0]
+            else:
+                # WHERE TWO PIECES TOUCH AT A CORNER, keep to this one:
+                # the sharpest left turn keeps the inside on the left.
+                def turn(b: tuple[int, int], a: tuple[int, int] = here) -> int:
+                    d = (a[0] - came[0], a[1] - came[1])  # type: ignore[index]
+                    o = (b[0] - a[0], b[1] - a[1])
+                    return d[0] * o[1] - d[1] * o[0]
+                nxt = max(options, key=turn)
+            options.remove(nxt)
+            if not options:
+                del edges[here]
+            came, here = here, nxt
+            if here == start:
+                break
+            loop.append(here)
+        loops.append(loop)
+
+    def area(loop: list[tuple[int, int]]) -> float:
+        return sum(
+            a[0] * b[1] - b[0] * a[1]
+            for a, b in zip(loop, loop[1:] + loop[:1], strict=True)
+        ) / 2
+
+    outer = [loop for loop in loops if area(loop) > 0]
+    outer.sort(key=area, reverse=True)
+    out: list[list[tuple[float, float]]] = []
+    for loop in outer:
+        corners = [
+            q for i, q in enumerate(loop)
+            if (loop[i - 1][0] - q[0]) * (loop[(i + 1) % len(loop)][1] - q[1])
+            != (loop[i - 1][1] - q[1]) * (loop[(i + 1) % len(loop)][0] - q[0])
+        ]
+        if len(corners) >= 3:
+            out.append([(x * CELL_MM, y * CELL_MM) for x, y in corners])
+    return out
+
+
 def _missions(trajectory_store: object) -> list[dict[str, object]]:
     missions = getattr(trajectory_store, "missions", None)
     return missions if isinstance(missions, list) else []
