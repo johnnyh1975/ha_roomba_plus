@@ -31,6 +31,9 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+    env:
+      # No __pycache__ in the checkout the ZIPs are built from.
+      PYTHONDONTWRITEBYTECODE: "1"
 
     steps:
       - name: Checkout repository
@@ -180,76 +183,22 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build HACS-install ZIP
-        # CRITICAL: zip_release extracts the ENTIRE zip content directly
-        # into custom_components/roomba_plus/ with NO path stripping
-        # (see hacs/integration's async_download_zip_file — unlike the
-        # non-zip_release archive path, which does strip a custom_components/
-        # <domain> prefix, zip_release does not). The zip root must
-        # therefore contain the integration's bare files (__init__.py,
-        # manifest.json, etc.) directly — NOT wrapped in a
-        # custom_components/roomba_plus/ folder. Wrapping it caused a
-        # doubled-nesting bug (custom_components/roomba_plus/
-        # custom_components/roomba_plus/...) for every user updating
-        # through the zip_release path — fixed here for v3.1.2.
-        # hacs.json is intentionally NOT included: HACS reads it directly
-        # from the repo root via the GitHub API, never from this zip.
+      # BOTH ZIPS FROM ONE SCRIPT, WITHOUT BYTECODE. The test suite above
+      # runs from this checkout and leaves __pycache__ beside every
+      # module; the shell steps that stood here copied it into both ZIPs
+      # (4.8.0b3: 121 .pyc entries among 290 files in the HACS ZIP). The
+      # script leaves caches out and refuses a ZIP that has them, a
+      # wrapped custom_components/ folder (v3.1.2) or hacs.json.
+      - name: Build and check the release ZIPs
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES: ${{ steps.notes.outputs.found == 'true' && steps.notes.outputs.path || '' }}
         run: |
-          mkdir -p /tmp/hacs-package
-          cp -r custom_components/roomba_plus/. /tmp/hacs-package/
-          cd /tmp/hacs-package
-          zip -r "${GITHUB_WORKSPACE}/ha_roomba_plus.zip" .
-
-      # ── Added (session: CI pipeline review) ────────────────────────────
-      # Directly motivated by a near-miss during this project's own v3.4.2
-      # work: a build was produced with custom_components/roomba_plus/
-      # wrapped inside the zip PLUS hacs.json included — exactly the
-      # doubled-nesting bug the comment above says was already fixed once,
-      # in v3.1.2. Caught only because the packaging logic above was
-      # checked by hand against what had been built; this makes that
-      # check automatic instead of relying on a human noticing again.
-      - name: Validate HACS ZIP structure
-        run: |
-          echo "Checking ha_roomba_plus.zip structure..."
-          FILE_LIST=$(unzip -l ha_roomba_plus.zip | awk 'NR>3 {print $4}' | grep -v '^$')
-
-          if ! echo "$FILE_LIST" | grep -qx "manifest.json"; then
-            echo "::error::manifest.json not found at zip root — is custom_components/roomba_plus/ wrapped instead of flattened?"
-            echo "$FILE_LIST"
-            exit 1
+          if [ -n "$NOTES" ]; then
+            python scripts/build_release_zips.py "$TAG" --notes "$NOTES"
+          else
+            python scripts/build_release_zips.py "$TAG"
           fi
-
-          if echo "$FILE_LIST" | grep -q "custom_components"; then
-            echo "::error::Found a 'custom_components' path inside the zip — this is the doubled-nesting bug fixed in v3.1.2. The zip must contain the bare files of custom_components/roomba_plus/ directly, not the folder itself."
-            echo "$FILE_LIST" | grep "custom_components"
-            exit 1
-          fi
-
-          if echo "$FILE_LIST" | grep -qx "hacs.json"; then
-            echo "::error::hacs.json found inside the zip — it must NOT be included; HACS reads it from the repo root via the GitHub API, never from this zip."
-            exit 1
-          fi
-
-          echo "ha_roomba_plus.zip structure OK: manifest.json at root, no custom_components/ wrapper, no hacs.json."
-      # ── End added section ───────────────────────────────────────────────
-
-      - name: Build full-review ZIP
-        run: |
-          mkdir -p /tmp/full-package
-          cp -r custom_components /tmp/full-package/
-          cp -r tests /tmp/full-package/
-          cp -r docs /tmp/full-package/
-          cp -r blueprints /tmp/full-package/
-          cp -r scripts /tmp/full-package/
-          cp -r .github /tmp/full-package/
-          cp hacs.json /tmp/full-package/
-          cp README.md /tmp/full-package/
-          cp pyproject.toml /tmp/full-package/
-          if [ "${{ steps.notes.outputs.found }}" = "true" ]; then
-            cp "${{ steps.notes.outputs.path }}" "/tmp/full-package/RELEASE_NOTES_${{ steps.version.outputs.tag }}.md"
-          fi
-          cd /tmp/full-package
-          zip -r "${GITHUB_WORKSPACE}/ha_roomba_plus-${{ steps.version.outputs.tag }}-full.zip" .
 
       # Signed build provenance: anyone can check that a ZIP was built
       # here, from this commit, with `gh attestation verify <zip> -R
