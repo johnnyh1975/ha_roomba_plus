@@ -1369,6 +1369,9 @@ class MaintenanceTracker:
                 translation_key="maintenance_reset_not_applied",
                 translation_placeholders={"item": item.id},
             )
+        # The Logbook event every reset fires; iRobot's counter has no
+        # hour meter to book it against (review 4.8, C7).
+        _fire_maintenance_reset_event(self.hass, self.config_entry, item.part, None)
         coordinator = getattr(self._data, "prime_parts_coordinator", None)
         if coordinator is not None:
             await coordinator.async_refresh()

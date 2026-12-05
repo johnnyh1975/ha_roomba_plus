@@ -81,7 +81,7 @@ One page for maintenance, on both generations:
 - **A robot error that points to a care task** brings a "check" item while the robot reports it ("Check the main brushes" for a brush error, "Check the bin" for a bin error), and it goes when the error does. Where the task has an item of its own, that item carries the error instead: never two items for one task. With care reminders on, a dirt error (filter, main brushes, side brush, cliff sensors) makes the cleaning due until it is ticked off; a wheel or contact error only points to the task, and so do a Classic robot's 6 and 25 ("stuck near a cliff", usually a real edge). Which error points to which task follows iRobot's help page for the code; on Prime errors 2, 4, 5, 6, 14, 26, 104, 105, 119, 121, 201, 517, 1000 and 1001.
 - Item ids: `filter_maintenance`, `care_wheel`, `part_147`, …; newer kinds use the entry id (`check.bin`).
 
-Smart Map robots also get a **Reconfigure rooms** item while a room on the map has no name anywhere. It cannot be ticked off: it goes by itself once every room has a name (Configure → *Rooms & zones*).
+Smart Map robots also get a **Reconfigure rooms** item while a room on the map has no name anywhere. It cannot be ticked off: it goes by itself once every room has a name (Configure → Rooms & zones → *Name rooms and zones*).
 
 ## Care guides
 

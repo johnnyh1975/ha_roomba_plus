@@ -506,7 +506,7 @@
       "rooms_menu": {
         "title": "Räume & Zonen",
         "menu_options": {
-          "rooms": "Räume & Zonen",
+          "rooms": "Räume und Zonen benennen",
           "map_management": "Zonenverwaltung",
           "smart_zones_manual": "Smart Map Zonen manuell eingeben"
         }
@@ -842,7 +842,7 @@
         "name": "Rohzustand (Debug)"
       },
       "lifetime_missions": {
-        "name": "Missionen – Lebenszeit"
+        "name": "Missionen – Seit Inbetriebnahme"
       },
       "filter_last_replaced": {
         "name": "Wartung – Filter zuletzt gewechselt"
@@ -1065,7 +1065,7 @@
         "name": "Roboter-Gesundheitsscore"
       },
       "lifetime_completion_rate": {
-        "name": "Missionen – Abschlussrate (Lebenszeit)"
+        "name": "Missionen – Abschlussrate (gesamt)"
       },
       "battery_cycle_count_bms": {
         "name": "Akkuzyklen (BMS-Chip)"
@@ -1769,7 +1769,7 @@
         "name": "Absturzsensoren gereinigt"
       },
       "record_dock": {
-        "name": "Ladestation hier eintragen"
+        "name": "Station hier eintragen"
       },
       "part_done_edge_brush": {
         "name": "Wartung – Seitenbürste: erledigt"
@@ -1837,7 +1837,7 @@
         "name": "Einstellung – Kindersicherung"
       },
       "prime_eco_charge": {
-        "name": "Einstellung – Eco-Laden"
+        "name": "Einstellung – Öko-Laden"
       },
       "prime_pad_dry_allowed": {
         "name": "Wischtuch-Trocknung"
@@ -2309,11 +2309,11 @@
     },
     "clean_sequence": {
       "name": "Sequenzreinigung starten",
-      "description": "Startet Roboter B, wenn Roboter A seine aktuelle Mission abgeschlossen hat. Der Listener wird einmalig ausgelöst und entfernt sich automatisch.",
+      "description": "Startet Roboter B, wenn Roboter A seine aktuelle Mission abgeschlossen hat. Das Ziel ist Roboter A. Der Listener wird einmalig ausgelöst und entfernt sich automatisch.",
       "fields": {
         "target_entity_id": {
-          "name": "Ziel-Roboter",
-          "description": "Vakuum-Entität für Roboter B (wird nach A gestartet)."
+          "name": "Roboter B (startet danach)",
+          "description": "Staubsauger-Entität für Roboter B (wird nach A gestartet)."
         },
         "delay_minutes": {
           "name": "Verzögerung (Minuten)",
@@ -3023,6 +3023,15 @@
     },
     "no_mission_recording": {
       "message": "Für {entity_id} wurde nichts aufgezeichnet. Starte zuerst eine Aufzeichnung."
+    },
+    "target_one_robot": {
+      "message": "Wähle genau einen Roomba+-Roboter als Ziel dieser Aktion ({count} gewählt)."
+    },
+    "target_one_schedule": {
+      "message": "Wähle genau einen Roomba+-Zeitplan-Schalter als Ziel dieser Aktion ({count} gewählt)."
+    },
+    "repeat_mission_unknown": {
+      "message": "Die letzte Mission wurde vor Roomba+ 4.8 aufgezeichnet und sagt nicht, welche ihrer Ziele Zonen waren und auf welcher Karte sie lag. Starte einmal eine Mission aus der iRobot-App oder mit clean_room; diese lässt sich wiederholen."
     }
   },
   "selector": {
@@ -3085,7 +3094,7 @@
         "clean_contact": "Ladekontakte reinigen",
         "every_days": "Alle {days} Tage, wie iRobot es empfiehlt.",
         "reconfigure_rooms": "Räume benennen",
-        "reconfigure_rooms_description": "Einige Räume haben noch keinen Namen. Öffne Konfigurieren → Räume & Zonen: Dort siehst du die Karte des Roboters mit ihren Nummern, oder was noch fehlt. Dieser Eintrag verschwindet von selbst, sobald jeder Raum einen Namen hat.",
+        "reconfigure_rooms_description": "Einige Räume haben noch keinen Namen. Öffne Konfigurieren → Räume & Zonen → Räume und Zonen benennen: Dort siehst du die Karte des Roboters mit ihren Nummern, oder was noch fehlt. Dieser Eintrag verschwindet von selbst, sobald jeder Raum einen Namen hat.",
         "replace_dust_bag": "Staubbeutel ersetzen",
         "replace_detergent": "Reinigungsmittel ersetzen",
         "replace_roller": "Walzenmopp ersetzen",

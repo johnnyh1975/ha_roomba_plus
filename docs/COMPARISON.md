@@ -204,7 +204,7 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 | Weekday-aware dirt baseline | ✅ ★ | ❌ | ❌ |
 | Optimal clean window sensor | ✅ ★ | ❌ | ❌ |
 | Mission anomaly detection | ✅ ★ | ❌ | ❌ |
-| Stuck pattern time-correlation | ✅ Repair Issue when the same spot and time recur ★ | ❌ | ❌ |
+| Stuck pattern time-correlation | ✅ Event when the same spot and time recur ★ | ❌ | ❌ |
 | Robot health score (0–100) | ✅ from battery, navigation, trend, anomalies and stuck rate ★ | ❌ | ❌ |
 | Self-calibrating maintenance thresholds | ✅ ★ | ❌ | ❌ |
 | Performance sensors (speed, dirt density, coverage) | ✅ cloud, opt-in ★ | ❌ | ❌ |
@@ -215,7 +215,7 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 | Self-calibrated per-room cleaning rhythm | ✅ Smart Map with the account, and Prime ★ | ❌ | ❌ |
 | One-call overdue/dirty-room cleaning, route-optimized | ✅ Smart Map with the account, and Prime ★ | ❌ | ❌ |
 | Mission cleaning maps (per-mission coordinate replay) | ✅ Smart Map with the account ★ | ❌ | ❌ |
-| Dirt ↔ external-sensor correlation (opt-in, local) | ✅ Smart Map with the account ★ | ❌ | ❌ |
+| Dirt ↔ external-sensor correlation (opt-in, local) | ✅ Smart Map with the account, and Prime ★ | ❌ | ❌ |
 | Cleaning schedule as native HA calendar | ✅ editable, both generations ★ | ❌ | ❌ |
 | Maintenance tasks as native HA to-do list | ✅ both generations, with care guides ★ | ❌ | ❌ |
 | Coverage analytics on Smart Map robots that send no position | ✅ from the cloud's data ★ | ❌ — no coverage analytics at all | ❌ |

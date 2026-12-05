@@ -193,8 +193,8 @@
         }
       },
       "zones": {
-        "title": "Assegna un nome alle aree rilevate",
-        "description": "{map}\n\n{robot}: queste aree dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le aree sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni area è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. Le aree con nome compaiono nell'elenco «Seleziona zona» e nella cronologia delle missioni."
+        "title": "Assegna un nome alle stanze rilevate",
+        "description": "{map}\n\n{robot}: queste stanze dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le stanze sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni stanza è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. Le stanze con nome compaiono nell'elenco «Seleziona zona» e nella cronologia delle missioni."
       },
       "smart_zones": {
         "title": "Assegna un nome alle stanze",
@@ -506,7 +506,7 @@
       "rooms_menu": {
         "title": "Stanze e zone",
         "menu_options": {
-          "rooms": "Stanze e zone",
+          "rooms": "Assegna i nomi a stanze e zone",
           "map_management": "Gestione zone",
           "smart_zones_manual": "Inserisci manualmente le zone Smart Map"
         }
@@ -541,10 +541,10 @@
       "rest980_rooms_already_imported": "Tutte le stanze di roomba_rest980 sono già denominate in Roomba+.",
       "room_schedule_not_supported": "Le frequenze per stanza richiedono un robot Smart Map con credenziali cloud.",
       "room_schedule_no_rooms": "Nessuna stanza con nome trovata sulla Smart Map.",
-      "all_rooms_named": "Tutte le stanze e le aree di questo robot hanno già un nome. Per mostrare un nome diverso in Home Assistant, usa Configura → Stanze e zone → Gestione zone.",
+      "all_rooms_named": "Tutte le stanze e le zone di questo robot hanno già un nome. Per mostrare un nome diverso in Home Assistant, usa Configura → Stanze e zone → Gestione zone.",
       "naming_needs_account": "Roomba+ conosce le stanze di questo robot solo per numero e, senza una mappa, non c'è modo di capire quale numero sia quale stanza. Aggiungi il tuo account iRobot a questo robot (Configura → Credenziali cloud iRobot): Roomba+ prenderà allora tutti i nomi di stanze e zone dall'account e disegnerà la mappa delle stanze. Se conosci già il numero di una stanza, puoi inserirlo in Configura → Stanze e zone → Inserisci manualmente le zone Smart Map.",
       "account_rooms_not_loaded": "Roomba+ non ha ancora letto le stanze dal tuo account iRobot. Riprova tra un minuto; se la situazione resta questa, il registro di Home Assistant indica perché non è stato possibile leggere l'account.",
-      "naming_needs_map": "Per assegnare i nomi serve la mappa del robot, per vedere quale numero è quale stanza o area, e Roomba+ non ha ancora una mappa da mostrare. Su un robot con Smart Map è la Mappa delle stanze, ricavata dal tuo account iRobot. Su un robot senza Smart Map è la mappa «Percorso di pulizia»: attiva «Abilita mappa in tempo reale» in Configura → Mappa e lascia che il robot pulisca una volta. In entrambi i casi l'entità immagine della mappa deve essere abilitata.",
+      "naming_needs_map": "Per assegnare i nomi serve la mappa del robot, per vedere quale numero è quale stanza, e Roomba+ non ha ancora una mappa da mostrare. Su un robot con Smart Map è la Mappa delle stanze, ricavata dal tuo account iRobot. Su un robot senza Smart Map è la mappa «Percorso di pulizia»: attiva «Abilita mappa in tempo reale» in Configura → Mappa e lascia che il robot pulisca una volta. In entrambi i casi l'entità immagine della mappa deve essere abilitata.",
       "care_guides_unavailable": "Non è stato possibile caricare le guide alla cura. Il registro indica il motivo."
     }
   },
@@ -842,7 +842,7 @@
         "name": "Stato grezzo (debug)"
       },
       "lifetime_missions": {
-        "name": "Missioni – Vita"
+        "name": "Missioni – Dall'inizio"
       },
       "filter_last_replaced": {
         "name": "Manutenzione – Filtro sostituito"
@@ -1065,7 +1065,7 @@
         "name": "Punteggio di salute del robot"
       },
       "lifetime_completion_rate": {
-        "name": "Missioni – Tasso di completamento (vita)"
+        "name": "Missioni – Tasso di completamento (totale)"
       },
       "battery_cycle_count_bms": {
         "name": "Cicli batteria (BMS)"
@@ -1837,7 +1837,7 @@
         "name": "Impostazione – Blocco bambini"
       },
       "prime_eco_charge": {
-        "name": "Impostazione – Ricarica eco"
+        "name": "Impostazione – Carica eco"
       },
       "prime_pad_dry_allowed": {
         "name": "Asciugatura del panno"
@@ -2134,7 +2134,7 @@
         "step": {
           "init": {
             "title": "Nomina le stanze rilevate",
-            "description": "Roomba+ ha rilevato nuove aree. Apri le impostazioni per nominarle."
+            "description": "Roomba+ ha rilevato nuove stanze. Apri le impostazioni per nominarle."
           }
         }
       }
@@ -2339,7 +2339,7 @@
     },
     "clean_sequence": {
       "name": "Pulizia in sequenza",
-      "description": "Avvia il robot B quando il robot A completa la missione in corso. L'ascoltatore scatta una volta e si rimuove da solo.",
+      "description": "Avvia il robot B quando il robot A completa la missione in corso. La destinazione è il robot A. L'ascoltatore scatta una volta e si rimuove da solo.",
       "fields": {
         "target_entity_id": {
           "name": "Robot successivo",
@@ -3023,6 +3023,15 @@
     },
     "no_mission_recording": {
       "message": "Non è stato registrato nulla per {entity_id}. Avvia prima una registrazione."
+    },
+    "target_one_robot": {
+      "message": "Scegli esattamente un robot Roomba+ come destinazione di questa azione ({count} scelti)."
+    },
+    "target_one_schedule": {
+      "message": "Scegli esattamente un interruttore di programmazione Roomba+ come destinazione di questa azione ({count} scelti)."
+    },
+    "repeat_mission_unknown": {
+      "message": "L'ultima missione è stata registrata prima di Roomba+ 4.8 e non indica quali delle sue destinazioni erano zone né su quale mappa si trovava. Avvia una missione dall'app iRobot o con clean_room; quella potrà essere ripetuta."
     }
   },
   "selector": {
@@ -3085,7 +3094,7 @@
         "clean_contact": "Pulire i contatti di ricarica",
         "every_days": "Ogni {days} giorni, come consiglia iRobot.",
         "reconfigure_rooms": "Dare un nome alle stanze",
-        "reconfigure_rooms_description": "Alcune stanze non hanno ancora un nome. Apri Configura → Stanze e zone: mostra la mappa del robot con i loro numeri, oppure cosa manca. Questa voce scompare da sola quando ogni stanza ha un nome.",
+        "reconfigure_rooms_description": "Alcune stanze non hanno ancora un nome. Apri Configura → Stanze e zone → Assegna i nomi a stanze e zone: mostra la mappa del robot con i loro numeri, oppure cosa manca. Questa voce scompare da sola quando ogni stanza ha un nome.",
         "replace_dust_bag": "Sostituisci il sacchetto della polvere",
         "replace_detergent": "Sostituisci il detergente",
         "replace_roller": "Sostituisci il mop a rullo",

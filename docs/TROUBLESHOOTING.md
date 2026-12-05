@@ -76,7 +76,7 @@ with a [diagnostics download](#sending-a-diagnostics-download).
 - <a id="cloud-authentication-fails"></a>[Cloud authentication fails](troubleshooting/cloud-and-prime.md#cloud-authentication-fails)
 - <a id="the-irobot-account-lists-no-robots"></a>[The iRobot account lists no robots](troubleshooting/cloud-and-prime.md#the-irobot-account-lists-no-robots)
 - <a id="cloud-mission-history-not-available-for-my-roomba-980"></a>[Cloud mission history not available for my Roomba 980](troubleshooting/cloud-and-prime.md#cloud-mission-history-not-available-for-my-roomba-980)
-- <a id="no-favorite-buttons"></a>[No favorite buttons](troubleshooting/cloud-and-prime.md#no-favorite-buttons)
+- <a id="no-favourite-buttons"></a><a id="no-favorite-buttons"></a>[No favorite buttons](troubleshooting/cloud-and-prime.md#no-favorite-buttons)
 - <a id="a-prime-robot-that-says-it-is-cleaning-and-is-not"></a>[A Prime robot that says it is cleaning and is not](troubleshooting/cloud-and-prime.md#a-prime-robot-that-says-it-is-cleaning-and-is-not)
 - <a id="mission-history-export"></a>[Mission history export](troubleshooting/cloud-and-prime.md#mission-history-export)
 - <a id="mission-history-import"></a>[Mission history import](troubleshooting/cloud-and-prime.md#mission-history-import)

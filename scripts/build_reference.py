@@ -191,6 +191,23 @@ def _anchor(title: str) -> str:
     return slug
 
 
+def _prime_settings() -> set[str]:
+    """The option keys the settings form shows a Prime robot: the fields
+    of its CLOUD_ONLY branch in config_flow.async_step_settings."""
+    tree = ast.parse((CC / "config_flow.py").read_text(encoding="utf-8"))
+    step = next(n for n in ast.walk(tree)
+                if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_settings")
+    branch = next(n for n in step.body
+                  if isinstance(n, ast.If) and "CLOUD_ONLY" in ast.unparse(n.test))
+    const = vars(_module(CC / "const.py"))
+    return {
+        const[call.args[0].id]
+        for node in branch.body for call in ast.walk(node)
+        if isinstance(call, ast.Call) and getattr(call.func, "attr", None) == "Optional"
+        and call.args and isinstance(call.args[0], ast.Name) and call.args[0].id in const
+    }
+
+
 def options_page() -> str:
     steps = _strings()["options"]["step"]
     menu = steps["init"]["menu_options"]
@@ -238,6 +255,13 @@ def options_page() -> str:
             lines.append(desc.replace("\n", "\n\n") + "\n\n")
         data = step.get("data") or {}
         explain = step.get("data_description") or {}
+        if key in ("map_settings", "behavior_settings"):
+            on_prime = [label for field, label in data.items() if field in _prime_settings()]
+            lines.append(
+                "**Applies to:** Classic robots; a Prime robot shows "
+                + (", ".join(f"*{_cell(label)}*" for label in on_prime) or "none of them")
+                + ".\n\n"
+            )
         if data:
             lines.append("| Option | What it does |\n|---|---|\n")
             for field, label in data.items():

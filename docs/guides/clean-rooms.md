@@ -120,7 +120,7 @@ On Classic robots Roomba+ sends what the iRobot app sends: the mission's map and
 
 **Applies to:** Classic robots · Prime robots take their names from the account.
 
-Configure → **Rooms & zones**
+Configure → Rooms & zones → **Name rooms and zones**
 
 The form shows the robot's map, with each unnamed room or area drawn with its number, and one empty field per number. Type a name into the fields you want and leave the rest empty. Nothing outside Home Assistant is needed: the iRobot app shows no room numbers, so the map in the form is where they are.
 

@@ -44,6 +44,8 @@ from .service_guard import ONE_ROBOT, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
 from .const import (
+    lifetime_hours,
+    prime_runtime_hours,
     SERVICE_DEBUG_CAPTURE_GET,
     SERVICE_DEBUG_CAPTURE_START,
     SERVICE_DEBUG_CAPTURE_STOP,
@@ -1747,9 +1749,51 @@ async def _handle_reset_service(
     the list and `maintenance_done` go through: two paths for one act,
     and on Prime a reset that stayed local while the list's went to
     iRobot.
+
+    AN ENTRY THE LIST DOES NOT SHOW is still reset, as before 4.8: the
+    bin has no care task, the wheels and contacts have one only with
+    care reminders on, a pad only on a Braava (review 4.8, C2). Those
+    go to the store as the robot's button does.
     """
     for tracker in _maintenance_trackers(call):
-        await tracker.async_done(_RESET_ITEM[part], via="action")
+        item_id = _RESET_ITEM[part]
+        if tracker.item(item_id) is not None:
+            await tracker.async_done(item_id, via="action")
+        else:
+            await _async_reset_in_store(hass, tracker.config_entry, part)
+
+
+async def _async_reset_in_store(hass: HomeAssistant, config_entry: Any, part: str) -> None:
+    """The 4.7 reset: the store, its event and the change signal."""
+    data: RoombaData = config_entry.runtime_data
+    store = data.maintenance_store
+    if store is None:
+        raise ServiceValidationError(
+            f"Maintenance store not available for {config_entry.title}",
+            translation_domain=DOMAIN,
+            translation_key="maintenance_store_unavailable",
+            translation_placeholders={"entity_id": str(config_entry.title)},
+        )
+    if part in ("wheel", "contact", "bin"):
+        getattr(store, f"reset_{part}_cleaning")()
+        hours: int | None = None
+    else:
+        current, hours = 0, 0
+        if data.connection_type is ConnectionType.CLOUD_ONLY:
+            coordinator = getattr(data, "prime_status_coordinator", None)
+            meter, why = prime_runtime_hours(getattr(coordinator, "data", None))
+            if meter is not None and why is None:
+                current = hours = meter
+            else:
+                hours = None
+        else:
+            current = hours = lifetime_hours(data.roomba_reported_state())
+        getattr(store, f"reset_{part}")(current)
+    await store.async_save(hass, config_entry.entry_id)
+    if part == "battery":
+        await async_forget_old_battery(hass, config_entry)
+    _fire_maintenance_reset_event(hass, config_entry, part, hours)
+    _async_signal_maintenance_changed(hass, config_entry)
 
 
 async def _handle_inspect_reset_service(

@@ -54,3 +54,78 @@ def test_one_robot_takes_the_old_field_and_the_target():
     assert ONE_ROBOT(["vacuum.roomba"]) == "vacuum.roomba"
     with pytest.raises(vol.Invalid):
         ONE_ROBOT(["vacuum.roomba", "vacuum.braava"])
+
+
+class TestATargetCanBeTheRobotsDevice:
+    """The action editor offers device, area, floor and label as a target
+    too; an action that is no entity service gets them as they are. A
+    device failed the action's schema (review 4.8, C4)."""
+
+    @staticmethod
+    async def _setup(hass, robots=1):
+        import voluptuous as vol
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT, register
+
+        devices = []
+        for n in range(robots):
+            from homeassistant.config_entries import ConfigEntryState
+
+            entry = MockConfigEntry(domain=DOMAIN, data={"blid": f"B{n}"})
+            entry.add_to_hass(hass)
+            entry.mock_state(hass, ConfigEntryState.LOADED)
+            device = dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"B{n}")},
+            )
+            reg = er.async_get(hass)
+            reg.async_get_or_create("vacuum", DOMAIN, f"B{n}", device_id=device.id,
+                                    config_entry=entry, suggested_object_id=f"robot_{n}")
+            reg.async_get_or_create("sensor", DOMAIN, f"B{n}_battery", device_id=device.id,
+                                    config_entry=entry, suggested_object_id=f"robot_{n}_battery")
+            devices.append(device)
+        got = []
+
+        async def _handler(call):
+            got.append(dict(call.data))
+
+        register(hass, DOMAIN, "get_rooms", _handler,
+                 schema=vol.Schema({vol.Required("entity_id"): ONE_ROBOT,
+                                    vol.Optional("limit", default=3): int}))
+        return devices, got
+
+    @pytest.mark.asyncio
+    async def test_the_device_stands_for_its_robot(self, hass):
+        from custom_components.roomba_plus.const import DOMAIN
+
+        devices, got = await self._setup(hass)
+        await hass.services.async_call(DOMAIN, "get_rooms", {"device_id": devices[0].id},
+                                       blocking=True)
+        assert got == [{"entity_id": "vacuum.robot_0", "limit": 3}]
+
+    @pytest.mark.asyncio
+    async def test_the_old_field_still_works(self, hass):
+        from custom_components.roomba_plus.const import DOMAIN
+
+        _devices, got = await self._setup(hass)
+        await hass.services.async_call(DOMAIN, "get_rooms", {"entity_id": "vacuum.robot_0"},
+                                       blocking=True)
+        await hass.services.async_call(DOMAIN, "get_rooms", {"entity_id": ["vacuum.robot_0"]},
+                                       blocking=True)
+        assert [g["entity_id"] for g in got] == ["vacuum.robot_0", "vacuum.robot_0"]
+
+    @pytest.mark.asyncio
+    async def test_two_robots_are_refused_with_a_translated_reason(self, hass):
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus.const import DOMAIN
+
+        devices, got = await self._setup(hass, robots=2)
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(
+                DOMAIN, "get_rooms", {"device_id": [d.id for d in devices]}, blocking=True,
+            )
+        assert err.value.translation_key == "target_one_robot"
+        assert got == []

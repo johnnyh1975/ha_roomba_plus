@@ -49,7 +49,8 @@ The mission log is populated going forward only. Streak, completion rate, and ar
 
 The error state clears automatically when the next mission completes successfully. If it persists, restart HA to force re-reading the mission log from storage.
 
-## Recent cleaned area / cleaning time show lower values than expected
+<a id="recent-cleaned-area--cleaning-time-show-lower-values-than-expected"></a>
+## Missions – Area cleaned / Cleaning time (30 days) show lower values than expected
 
 **Applies to:** Classic robots with an iRobot account
 

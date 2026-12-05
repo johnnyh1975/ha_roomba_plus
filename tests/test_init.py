@@ -1810,6 +1810,27 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         hass.config_entries.async_reload.assert_awaited_once_with("entry1")
 
     @pytest.mark.asyncio
+    async def test_choosing_correlation_sensors_reloads(self):
+        """The dirt correlation sensor is made at setup when sensors are
+        chosen (review 4.8, U7); the same list again does not reload."""
+        from custom_components.roomba_plus import _async_reload_on_options_change
+
+        for data, options, reloads in (
+            ({}, {"correlation_entities": ["sensor.humidity"]}, True),
+            ({"correlation_entities": ["sensor.humidity"]},
+             {"correlation_entities": ["sensor.humidity"]}, False),
+            ({}, {"correlation_entities": []}, False),
+        ):
+            config_entry = MagicMock()
+            config_entry.data = data
+            config_entry.options = options
+            config_entry.entry_id = "entry1"
+            hass = MagicMock()
+            hass.config_entries.async_reload = AsyncMock()
+            await _async_reload_on_options_change(hass, config_entry)
+            assert hass.config_entries.async_reload.await_count == (1 if reloads else 0)
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "key", ["presence_scheduling_enabled", "demand_cleaning_enabled", "obstacle_review"]
     )

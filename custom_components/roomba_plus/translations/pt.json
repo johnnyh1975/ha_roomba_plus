@@ -187,14 +187,14 @@
           "presence_scheduling": "Agendamento por presença",
           "demand_cleaning": "Limpeza sob demanda",
           "room_schedule": "Frequência de limpeza por divisão",
-          "rest980_migrate": "Importar cómodos do roomba_rest980",
+          "rest980_migrate": "Importar divisões do roomba_rest980",
           "maintenance": "Manutenção",
           "rooms_menu": "Divisões e zonas"
         }
       },
       "zones": {
-        "title": "Nomear áreas detetadas",
-        "description": "{map}\n\n{robot}: estas áreas dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as áreas são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada área é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada área que pretende nomear e deixe as restantes vazias. As áreas com nome aparecem na lista «Selecionar zona» e no histórico de missões."
+        "title": "Nomear divisões detetadas",
+        "description": "{map}\n\n{robot}: estas divisões dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as divisões são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada divisão é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada divisão que pretende nomear e deixe as restantes vazias. As divisões com nome aparecem na lista «Selecionar zona» e no histórico de missões."
       },
       "smart_zones": {
         "title": "Nomear divisões",
@@ -352,10 +352,10 @@
         "description": "A verificar as suas credenciais iRobot cloud…"
       },
       "rest980_migrate": {
-        "title": "Importar cómodos do roomba_rest980",
-        "description": "Foram encontrados {room_count} cómodo(s) na sua instalação roomba_rest980 que ainda não têm nome no Roomba+: {room_names}. Importar agora? Os cómodos já nomeados aqui não serão alterados.",
+        "title": "Importar divisões do roomba_rest980",
+        "description": "Foram encontrados {room_count} divisão(ões) na sua instalação roomba_rest980 que ainda não têm nome no Roomba+: {room_names}. Importar agora? Os divisões já nomeados aqui não serão alterados.",
         "data": {
-          "confirm_import": "Importar estes cómodos"
+          "confirm_import": "Importar estes divisões"
         },
         "data_description": {
           "confirm_import": "Importa os nomes das divisões da sua instalação roomba_rest980. As divisões já nomeadas no Roomba+ mantêm o nome."
@@ -506,7 +506,7 @@
       "rooms_menu": {
         "title": "Divisões e zonas",
         "menu_options": {
-          "rooms": "Divisões e zonas",
+          "rooms": "Nomear divisões e zonas",
           "map_management": "Gestão de zonas",
           "smart_zones_manual": "Introduzir zonas Smart Map manualmente"
         }
@@ -538,13 +538,13 @@
       "integration_not_loaded": "A integração não pôde ser carregada. Verifique os registos e recarregue antes de abrir as definições.",
       "demand_cleaning_not_supported": "A limpeza por demanda requer um robô SMART com credenciais de nuvem configuradas.",
       "no_rest980_rooms_found": "Nenhum cómodo encontrado na sua instalação roomba_rest980.",
-      "rest980_rooms_already_imported": "Todos os cómodos do roomba_rest980 já estão nomeados no Roomba+.",
+      "rest980_rooms_already_imported": "Todos os divisões do roomba_rest980 já estão nomeados no Roomba+.",
       "room_schedule_not_supported": "As frequências por divisão exigem um robô Smart Map com credenciais de nuvem.",
       "room_schedule_no_rooms": "Ainda não foram encontradas divisões com nome no Smart Map.",
-      "all_rooms_named": "Todas as divisões e áreas deste robô já têm nome. Para mostrar outro nome no Home Assistant, use Configurar → Divisões e zonas → Gestão de zonas.",
+      "all_rooms_named": "Todas as divisões e zonas deste robô já têm nome. Para mostrar outro nome no Home Assistant, use Configurar → Divisões e zonas → Gestão de zonas.",
       "naming_needs_account": "O Roomba+ só conhece as divisões deste robô pelo número e, sem um mapa, não há forma de saber que número é cada divisão. Adicione a sua conta iRobot a este robô (Configurar → Credenciais cloud iRobot): o Roomba+ passa a usar todos os nomes de divisões e zonas da conta e desenha o mapa de divisões. Se já souber o número de uma divisão, pode introduzi-lo em Configurar → Divisões e zonas → Introduzir zonas Smart Map manualmente.",
       "account_rooms_not_loaded": "O Roomba+ ainda não leu as divisões da sua conta iRobot. Tente novamente dentro de um minuto; se continuar assim, o registo do Home Assistant indica porque não foi possível ler a conta.",
-      "naming_needs_map": "Para nomear é preciso o mapa do robô, para ver que número é cada divisão ou área, e o Roomba+ ainda não tem um mapa para mostrar. Num robô com Smart Map é o Mapa de divisões, obtido da sua conta iRobot. Num robô sem Smart Map é o mapa «Percurso de limpeza»: ative «Ativar mapa em tempo real» em Configurar → Mapa e deixe o robô limpar uma vez. Em ambos os casos, a entidade de imagem do mapa tem de estar ativada.",
+      "naming_needs_map": "Para nomear é preciso o mapa do robô, para ver que número é cada divisão, e o Roomba+ ainda não tem um mapa para mostrar. Num robô com Smart Map é o Mapa de divisões, obtido da sua conta iRobot. Num robô sem Smart Map é o mapa «Percurso de limpeza»: ative «Ativar mapa em tempo real» em Configurar → Mapa e deixe o robô limpar uma vez. Em ambos os casos, a entidade de imagem do mapa tem de estar ativada.",
       "care_guides_unavailable": "Não foi possível carregar os guias de cuidados. O registo indica o motivo."
     }
   },
@@ -706,7 +706,7 @@
         "name": "Nível do depósito"
       },
       "mop_pad": {
-        "name": "Esfrego – Mopa",
+        "name": "Mopa – Pano",
         "state": {
           "reusable_dry": "Seca (reutilizável)",
           "reusable_wet": "Húmida (reutilizável)",
@@ -719,7 +719,7 @@
         }
       },
       "mop_behavior": {
-        "name": "Esfrego – Intensidade (legacy)",
+        "name": "Mopa – Intensidade (legacy)",
         "state": {
           "no_mop": "Sem mopa",
           "extended": "Alargado",
@@ -729,7 +729,7 @@
         }
       },
       "mop_tank_level": {
-        "name": "Esfrego – Nível do depósito"
+        "name": "Mopa – Nível do depósito"
       },
       "readiness": {
         "name": "Estado – Disponibilidade",
@@ -842,7 +842,7 @@
         "name": "Estado bruto (depuração)"
       },
       "lifetime_missions": {
-        "name": "Missões – Vida útil"
+        "name": "Missões – Desde o início"
       },
       "filter_last_replaced": {
         "name": "Manutenção – Filtro substituído"
@@ -973,7 +973,7 @@
         "name": "Missão – ID"
       },
       "mop_clean_mode": {
-        "name": "Esfrego – Modo de limpeza",
+        "name": "Mopa – Modo de limpeza",
         "state": {
           "dry": "Seco",
           "wet": "Húmido",
@@ -981,7 +981,7 @@
         }
       },
       "mop_tank_status": {
-        "name": "Esfrego – Estado do depósito",
+        "name": "Mopa – Estado do depósito",
         "state": {
           "ready": "Pronto",
           "fill_tank": "Encher depósito",
@@ -991,7 +991,7 @@
         }
       },
       "mop_ars_behavior": {
-        "name": "Esfrego – Comportamento ARS",
+        "name": "Mopa – Comportamento ARS",
         "state": {
           "no_mop": "Sem esfregão",
           "extended": "Estendido",
@@ -1065,7 +1065,7 @@
         "name": "Pontuação de saúde do robô"
       },
       "lifetime_completion_rate": {
-        "name": "Missões – Taxa de conclusão (vida útil)"
+        "name": "Missões – Taxa de conclusão (total)"
       },
       "battery_cycle_count_bms": {
         "name": "Ciclos bateria (BMS)"
@@ -1567,7 +1567,7 @@
         "name": "Manutenção – Sistema de lavagem (base)"
       },
       "prime_part_mop_washing_system": {
-        "name": "Manutenção – Sistema de lavagem (esfregona)"
+        "name": "Manutenção – Sistema de lavagem (mopa)"
       },
       "obstacle_review": {
         "name": "Revisão de obstáculos",
@@ -1802,7 +1802,7 @@
         "name": "Manutenção – Sistema de lavagem (base): feito"
       },
       "part_done_mop_washing_system": {
-        "name": "Manutenção – Sistema de lavagem (esfregona): feito"
+        "name": "Manutenção – Sistema de lavagem (mopa): feito"
       },
       "part_done": {
         "name": "Manutenção – {part}: feito"
@@ -1828,7 +1828,7 @@
         "name": "Definição – Modo suave"
       },
       "prime_carpet_boost": {
-        "name": "Configuração – Reforço para tapetes"
+        "name": "Definição – Reforço para tapetes"
       },
       "prime_schedule": {
         "name": "Agendamento – {schedule}"
@@ -1837,7 +1837,7 @@
         "name": "Definição – Bloqueio infantil"
       },
       "prime_eco_charge": {
-        "name": "Definição – Carregamento eco"
+        "name": "Definição – Carga eco"
       },
       "prime_pad_dry_allowed": {
         "name": "Secagem da mopa"
@@ -2134,7 +2134,7 @@
         "step": {
           "init": {
             "title": "Nomear divisões detetadas",
-            "description": "O Roomba+ detetou novas áreas. Abre as definições para as nomear."
+            "description": "O Roomba+ detetou novas divisões. Abre as definições para as nomear."
           }
         }
       }
@@ -2339,7 +2339,7 @@
     },
     "clean_sequence": {
       "name": "Limpeza em sequência",
-      "description": "Inicia o robô B quando o robô A termina a missão atual. O ouvinte dispara uma vez e remove-se sozinho.",
+      "description": "Inicia o robô B quando o robô A termina a missão atual. O destino é o robô A. O ouvinte dispara uma vez e remove-se sozinho.",
       "fields": {
         "target_entity_id": {
           "name": "Robô seguinte",
@@ -3023,6 +3023,15 @@
     },
     "no_mission_recording": {
       "message": "Nada foi gravado para {entity_id}. Inicie primeiro uma gravação."
+    },
+    "target_one_robot": {
+      "message": "Escolha exatamente um robô Roomba+ como destino desta ação ({count} escolhidos)."
+    },
+    "target_one_schedule": {
+      "message": "Escolha exatamente um interruptor de agendamento Roomba+ como destino desta ação ({count} escolhidos)."
+    },
+    "repeat_mission_unknown": {
+      "message": "A última missão foi registada antes do Roomba+ 4.8 e não indica quais dos seus destinos eram zonas nem em que mapa estava. Inicie uma missão a partir da app iRobot ou com clean_room; essa poderá ser repetida."
     }
   },
   "selector": {
@@ -3085,7 +3094,7 @@
         "clean_contact": "Limpar os contactos de carga",
         "every_days": "A cada {days} dias, como a iRobot recomenda.",
         "reconfigure_rooms": "Dar nome às divisões",
-        "reconfigure_rooms_description": "Algumas divisões ainda não têm nome. Abra Configurar → Divisões e zonas: mostra o mapa do robô com os seus números, ou o que falta. Este item desaparece sozinho quando todas as divisões tiverem nome.",
+        "reconfigure_rooms_description": "Algumas divisões ainda não têm nome. Abra Configurar → Divisões e zonas → Nomear divisões e zonas: mostra o mapa do robô com os seus números, ou o que falta. Este item desaparece sozinho quando todas as divisões tiverem nome.",
         "replace_dust_bag": "Substituir o saco do pó",
         "replace_detergent": "Substituir o detergente",
         "replace_roller": "Substituir a esfregona de rolo",

@@ -95,13 +95,13 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.clean_sequence`
 
-**Start sequence clean.** Start robot B when robot A completes its current mission. The listener fires once and removes itself automatically.
+**Start sequence clean.** Start robot B when robot A completes its current mission. The target is robot A. The listener fires once and removes itself automatically.
 
 Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `target_entity_id` | Yes | **Target robot.** Vacuum entity for robot B (started after A finishes). |  |
+| `target_entity_id` | Yes | **Robot B (starts next).** Vacuum entity for robot B (started after A finishes). |  |
 | `require_completed` |  | **Require completion.** When true, robot B starts only if robot A docked normally. |  |
 | `delay_minutes` |  | **Delay (minutes).** Wait this many minutes after robot A docks before starting robot B. |  |
 

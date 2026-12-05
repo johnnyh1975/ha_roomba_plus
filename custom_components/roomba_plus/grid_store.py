@@ -324,6 +324,7 @@ class GridStore:
                 "10x too small) — starting empty", entry_id,
             )
             return
+        date_undated = False
         try:
             raw_cells = data.get("cells") or {}
             self._cells = {
@@ -354,9 +355,10 @@ class GridStore:
                 self._stuck_undated_day = (
                     int(stored_day) if isinstance(stored_day, int) else today_epoch_day()
                 )
-                if not isinstance(stored_day, int):
-                    # SAVED AT ONCE, or every restart would date them anew.
-                    await self.async_save(hass, entry_id)
+                # SAVED AT ONCE, or every restart would date them anew --
+                # but after the whole payload is read: a save from here
+                # wrote the fields below at their start values.
+                date_undated = not isinstance(stored_day, int)
             # v3.2.0 FURNITURE — additive field, no PAYLOAD_VERSION bump
             # needed: a payload saved before this existed simply has no
             # "coverage_history" key, which is indistinguishable from (and
@@ -428,6 +430,9 @@ class GridStore:
             self._last_processed_nmssn = 0
             self._missions_learned = 0
             self._last_valid_edge_coverage_ratio = None
+            return
+        if date_undated:
+            await self.async_save(hass, entry_id)
 
     async def async_save(self, hass: Any, entry_id: str) -> None:
         """Persist current grid to hass.storage."""

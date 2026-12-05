@@ -79,7 +79,7 @@ The card also has zone and go-to-point modes. iRobot robots clean whole rooms on
 Two things the room mode needs:
 
 - **A Smart Map robot.** `clean_room` works on i, s and j robots, the Braava jet m6 and Prime robots. On a 900 series or another robot without Smart Maps it stops with an error: those robots clean the whole floor.
-- **Room names the robot knows.** The name the card sends must be a room on the robot's map, as listed under Configure → **Rooms & zones**. A name only typed into the card is refused.
+- **Room names the robot knows.** The name the card sends must be a room on the robot's map, as listed under Configure → Rooms & zones → **Name rooms and zones**. A name only typed into the card is refused.
 
 ## Room names and ids
 
@@ -120,7 +120,7 @@ On a Prime robot, renaming a room in the iRobot app does not break a saved card:
 
 **Tapping a room does nothing or shows an error**
 - Run the action on its own to see the real message: Developer Tools → Actions → `roomba_plus.clean_room` with `room_name: <your room>`.
-- *Unknown room*: the name is not a room on the robot's map. Check the spelling under Configure → Rooms & zones. Accents and spaces are forgiven (`kuche` finds `Küche`); a room that is not on the map is not.
+- *Unknown room*: the name is not a room on the robot's map. Check the spelling under Configure → Rooms & zones → Name rooms and zones. Accents and spaces are forgiven (`kuche` finds `Küche`); a room that is not on the map is not.
 - *Not supported*: the robot has no Smart Maps (see [What works and what doesn't](#what-works-and-what-doesnt)).
 
 **A zone or pin-and-go mode does nothing**

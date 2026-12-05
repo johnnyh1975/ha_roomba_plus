@@ -2786,6 +2786,22 @@ class TestMaintenanceTracker:
         robot.reset_robot_parts.assert_awaited_once_with(["67"])
         tracker.config_entry.runtime_data.prime_parts_coordinator.async_refresh.assert_awaited()
 
+    async def test_a_prime_reset_fires_the_logbook_event(self, hass):
+        """As every reset does (review 4.8, C7); before 4.8 the Prime
+        reset actions fired it, the cloud path did not."""
+        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
+
+        robot = MagicMock()
+        robot.reset_robot_parts = AsyncMock(return_value={"num_parts": 1})
+        tracker = _tracker(hass, prime=True, robot=robot,
+                           parts={"67": _prime_part("67", used=10, left=0)})
+        await tracker.async_refresh()
+        heard = []
+        hass.bus.async_listen(EVENT_MAINTENANCE_RESET, heard.append)
+        await tracker.async_done("replace.side_brush")
+        await hass.async_block_till_done()
+        assert [e.data["component"] for e in heard] == ["side_brush"]
+
     @pytest.mark.parametrize("answer,key", [
         ({"num_parts": 0}, "maintenance_reset_not_applied"),
         ({}, "maintenance_reset_not_applied"),

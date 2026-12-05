@@ -161,7 +161,6 @@ Settings → Devices & services → **Add integration** → **Roomba+**.
 You can add or change the iRobot account later: Roomba+ → **Configure** → *iRobot cloud
 credentials*. A new IP address or password: ⋮ → **Reconfigure**.
 
-<img src="docs/images/options-menu.png" alt="The Configure dialog of Roomba+ with its sections: connection settings, iRobot cloud credentials, blocking sensors, presence-aware scheduling, zone management, rooms and zones, maintenance" width="480">
 
 Every option and what it does: [Options](docs/reference/options.md); what leaving one off costs: [here](docs/explanations/options.md).
 
@@ -175,7 +174,7 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
 
 1. **Look at the device page**: the controls, *Status*, *Readiness*, the parts, and the map.
 2. **Name your rooms.** Smart Map and Prime robots take the names from your iRobot account; a
-   900-series asks after three missions (Configure → *Rooms & zones*).
+   900-series asks after three missions (Configure → Rooms & zones → *Name rooms and zones*).
 3. **Clean a room** with `roomba_plus.clean_room`, or by area with `vacuum.clean_area` once
    the rooms are matched to areas (Home Assistant 2026.3 and later).
 4. **Pick a blueprint** under Settings → Automations & scenes → Blueprints: notifications,

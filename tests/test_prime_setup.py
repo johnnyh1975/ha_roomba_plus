@@ -1188,8 +1188,14 @@ class TestClassicShapedReadsOnPrime:
         # 40 again with 4.8-11: the reset actions go through the
         # maintenance tracker, whose Classic replacement reads the hours
         # there; their own read went.
-        assert count == 40, (
-            f"{count} call sites, expected 40 — a new one needs a decision "
+        # 41 with services._async_reset_in_store (review 4.8, C2): a
+        # reset action for an entry the list does not show resets the
+        # store as before 4.8, with the hour meter.
+        #
+        # DECIDED: Prime reaches it and reads its own meter first
+        # (prime_runtime_hours); the Classic read is the else branch.
+        assert count == 41, (
+            f"{count} call sites, expected 41 — a new one needs a decision "
             "about whether a Prime entry reaches it, and a Prime fallback "
             "if it does. Four of the 39 are inside the fallback helpers "
             "themselves, which read Classic first on purpose."

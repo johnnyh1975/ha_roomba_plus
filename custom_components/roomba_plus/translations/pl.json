@@ -193,8 +193,8 @@
         }
       },
       "zones": {
-        "title": "Nazwij wykryte obszary",
-        "description": "{map}\n\n{robot}: te obszary z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc obszary pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każdy obszar to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje obszarowi nazwę.\n\nWpisz nazwę w polu każdego obszaru, który chcesz nazwać, a pozostałe zostaw puste. Nazwane obszary pojawiają się na liście „Wybierz strefę” i w historii misji."
+        "title": "Nazwij wykryte pomieszczenia",
+        "description": "{map}\n\n{robot}: te pomieszczenia z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc pomieszczenia pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każde pomieszczenie to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje pomieszczeniu nazwę.\n\nWpisz nazwę w polu każdego pomieszczenia, które chcesz nazwać, a pozostałe zostaw puste. Nazwane pomieszczenia pojawiają się na liście „Wybierz strefę” i w historii misji."
       },
       "smart_zones": {
         "title": "Nazwij pomieszczenia",
@@ -506,7 +506,7 @@
       "rooms_menu": {
         "title": "Pomieszczenia i strefy",
         "menu_options": {
-          "rooms": "Pomieszczenia i strefy",
+          "rooms": "Nazwij pomieszczenia i strefy",
           "map_management": "Zarządzanie strefami",
           "smart_zones_manual": "Ręczne wprowadzenie stref Smart Map"
         }
@@ -541,10 +541,10 @@
       "rest980_rooms_already_imported": "Wszystkie pomieszczenia z roomba_rest980 są już nazwane w Roomba+.",
       "room_schedule_not_supported": "Częstotliwości dla poszczególnych pomieszczeń wymagają robota z Smart Map i danymi logowania do chmury.",
       "room_schedule_no_rooms": "Nie znaleziono jeszcze nazwanych pomieszczeń na Smart Map.",
-      "all_rooms_named": "Wszystkie pomieszczenia i obszary tego robota mają już nazwę. Aby w Home Assistant wyświetlać inną nazwę, użyj Konfiguruj → Pomieszczenia i strefy → Zarządzanie strefami.",
+      "all_rooms_named": "Wszystkie pomieszczenia i strefy tego robota mają już nazwę. Aby w Home Assistant wyświetlać inną nazwę, użyj Konfiguruj → Pomieszczenia i strefy → Zarządzanie strefami.",
       "naming_needs_account": "Roomba+ zna pomieszczenia tego robota tylko jako numery, a bez mapy nie da się ustalić, który numer jest którym pomieszczeniem. Dodaj do tego robota swoje konto iRobot (Konfiguruj → Dane logowania do chmury iRobot): Roomba+ przejmie wtedy wszystkie nazwy pomieszczeń i stref z konta i narysuje mapę pomieszczeń. Jeśli znasz już numer pomieszczenia, możesz go wpisać w Konfiguruj → Pomieszczenia i strefy → Ręczne wprowadzenie stref Smart Map.",
       "account_rooms_not_loaded": "Roomba+ nie odczytał jeszcze pomieszczeń z Twojego konta iRobot. Spróbuj ponownie za minutę; jeśli to się nie zmieni, dziennik Home Assistant podaje, dlaczego nie udało się odczytać konta.",
-      "naming_needs_map": "Do nadawania nazw potrzebna jest mapa robota, aby było widać, który numer jest którym pomieszczeniem lub obszarem, a Roomba+ nie ma jeszcze mapy do pokazania. W robocie ze Smart Map jest to Mapa pomieszczeń z Twojego konta iRobot. W robocie bez Smart Map jest to mapa „Trasa sprzątania”: włącz „Włącz mapę na żywo” w Konfiguruj → Mapa i pozwól robotowi raz posprzątać. W obu przypadkach encja obrazu mapy musi być włączona.",
+      "naming_needs_map": "Do nadawania nazw potrzebna jest mapa robota, aby było widać, który numer jest którym pomieszczeniem, a Roomba+ nie ma jeszcze mapy do pokazania. W robocie ze Smart Map jest to Mapa pomieszczeń z Twojego konta iRobot. W robocie bez Smart Map jest to mapa „Trasa sprzątania”: włącz „Włącz mapę na żywo” w Konfiguruj → Mapa i pozwól robotowi raz posprzątać. W obu przypadkach encja obrazu mapy musi być włączona.",
       "care_guides_unavailable": "Nie udało się wczytać instrukcji pielęgnacji. Przyczyna jest w dzienniku."
     }
   },
@@ -830,7 +830,7 @@
         "name": "Misja – Start"
       },
       "mission_elapsed_time": {
-        "name": "Misja – Upłynęło"
+        "name": "Misja – Czas, który upłynął"
       },
       "mission_recharge_time": {
         "name": "Misja – Czas ładowania"
@@ -1065,7 +1065,7 @@
         "name": "Ocena kondycji robota"
       },
       "lifetime_completion_rate": {
-        "name": "Misje – Wskaźnik ukończenia (od początku)"
+        "name": "Misje – Wskaźnik ukończenia (łącznie)"
       },
       "battery_cycle_count_bms": {
         "name": "Liczba cykli BMS akumulatora"
@@ -1162,7 +1162,7 @@
         "name": "Łączny czas pracy"
       },
       "prime_firmware_version": {
-        "name": "Wersja oprogramowania układowego"
+        "name": "Wersja oprogramowania"
       },
       "prime_dock_status": {
         "name": "Stacja – Stan",
@@ -1837,7 +1837,7 @@
         "name": "Ustawienie – Blokada dla dzieci"
       },
       "prime_eco_charge": {
-        "name": "Ustawienie – Ładowanie eko"
+        "name": "Ustawienie – Ładowanie Eco"
       },
       "prime_pad_dry_allowed": {
         "name": "Suszenie nakładki"
@@ -2134,7 +2134,7 @@
         "step": {
           "init": {
             "title": "Nazwij wykryte pomieszczenia",
-            "description": "Roomba+ wykrył nowe obszary. Otwórz ustawienia, aby je nazwać."
+            "description": "Roomba+ wykrył nowe pomieszczenia. Otwórz ustawienia, aby je nazwać."
           }
         }
       }
@@ -2339,10 +2339,10 @@
     },
     "clean_sequence": {
       "name": "Uruchom sekwencyjne sprzątanie",
-      "description": "Uruchom robota B po zakończeniu bieżącej misji robota A. Nasłuchiwacz uruchamia się raz i usuwa się automatycznie.",
+      "description": "Uruchom robota B po zakończeniu bieżącej misji robota A. Celem jest robot A. Nasłuchiwacz uruchamia się raz i usuwa się automatycznie.",
       "fields": {
         "target_entity_id": {
-          "name": "Robot docelowy",
+          "name": "Robot B (startuje potem)",
           "description": "Encja odkurzacza dla robota B (uruchamiany po zakończeniu A)."
         },
         "require_completed": {
@@ -3023,6 +3023,15 @@
     },
     "no_mission_recording": {
       "message": "Dla {entity_id} nic nie zostało nagrane. Najpierw rozpocznij nagrywanie."
+    },
+    "target_one_robot": {
+      "message": "Wybierz dokładnie jednego robota Roomba+ jako cel tej akcji (wybrano: {count})."
+    },
+    "target_one_schedule": {
+      "message": "Wybierz dokładnie jeden przełącznik harmonogramu Roomba+ jako cel tej akcji (wybrano: {count})."
+    },
+    "repeat_mission_unknown": {
+      "message": "Ostatnia misja została zapisana przed Roomba+ 4.8 i nie mówi, które jej cele były strefami ani na której mapie się znajdowała. Uruchom raz misję z aplikacji iRobot lub przez clean_room; tę będzie można powtórzyć."
     }
   },
   "selector": {
@@ -3085,7 +3094,7 @@
         "clean_contact": "Wyczyść styki ładowania",
         "every_days": "Co {days} dni, zgodnie z zaleceniem iRobot.",
         "reconfigure_rooms": "Nazwij pomieszczenia",
-        "reconfigure_rooms_description": "Niektóre pomieszczenia nie mają jeszcze nazwy. Otwórz Konfiguruj → Pomieszczenia i strefy: pokazuje mapę robota z ich numerami albo informuje, czego brakuje. Ta pozycja zniknie sama, gdy każde pomieszczenie będzie miało nazwę.",
+        "reconfigure_rooms_description": "Niektóre pomieszczenia nie mają jeszcze nazwy. Otwórz Konfiguruj → Pomieszczenia i strefy → Nazwij pomieszczenia i strefy: pokazuje mapę robota z ich numerami albo informuje, czego brakuje. Ta pozycja zniknie sama, gdy każde pomieszczenie będzie miało nazwę.",
         "replace_dust_bag": "Wymień worek na kurz",
         "replace_detergent": "Wymień detergent",
         "replace_roller": "Wymień mop wałkowy",

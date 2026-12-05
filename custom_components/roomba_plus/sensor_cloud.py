@@ -667,7 +667,7 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
 
     entity_description = SensorEntityDescription(
         key="cleaning_analytics_30d",
-        name="Cleaning analytics (30 d)",
+        name="Cleaning analytics (30 days)",
         translation_key="cleaning_analytics_30d",
     )
     _attr_native_unit_of_measurement = "m²"
@@ -777,7 +777,7 @@ class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
 
     entity_description = SensorEntityDescription(
         key="event_counts_30d",
-        name="Event counts (30 d)",
+        name="Event counts (30 days)",
         translation_key="event_counts_30d",
     )
 

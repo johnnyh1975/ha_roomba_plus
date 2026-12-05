@@ -38,6 +38,8 @@ from .const import (
     DOMAIN,
 )
 from .entity import IRobotEntity
+from .prime_parts import parts_the_robot_cannot_have
+from .entity_cleanup import async_remove_stale_entities
 from .favorites import async_run_favorite
 from .prime_commands import _send_confirmed
 from .services import async_send_watched
@@ -482,10 +484,17 @@ class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="no_last_mission",
             )
-        zones = set(record.get("requested_zone_ids") or [])
         map_id = record.get("requested_map_id")
+        if not map_id:
+            # Stored before 4.8 and older than the cloud history the sync
+            # rereads: which ids were zones is not known, and a zone sent
+            # as a room cleans the room of its number (review 4.8, C6).
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="repeat_mission_unknown",
+            )
+        zones = set(record.get("requested_zone_ids") or [])
         room_ids = [
-            (f"{map_id}/" if map_id else "") + (f"zid_{rid}" if rid in zones else rid)
+            f"{map_id}/" + (f"zid_{rid}" if rid in zones else rid)
             for rid in record.get("requested_region_ids") or []
         ]
         mode = (record.get("cmd") or {}).get("operatingMode")
@@ -845,9 +854,12 @@ class PrimePartDoneButton(IRobotEntity, ButtonEntity):
 def async_add_prime_part_buttons(
     config_entry: RoombaConfigEntry,
     async_add_entities: Callable[..., None],
+    hass: Any = None,
 ) -> None:
     """A done button for each consumable part, now and as they appear,
-    as the part sensors are made (sensor.py)."""
+    as the part sensors are made (sensor.py). Not for a part the robot
+    says its dock cannot have, which the list leaves out too; and the
+    button of a part the robot stopped reporting goes (review 4.8, C8)."""
     data = config_entry.runtime_data
     coordinator = getattr(data, "prime_parts_coordinator", None)
     if coordinator is None:
@@ -856,11 +868,20 @@ def async_add_prime_part_buttons(
 
     @callback
     def _add_new() -> None:
-        new = [pid for pid in sorted(coordinator.data or {}) if pid not in known]
+        parts = coordinator.data or {}
+        absent = parts_the_robot_cannot_have(config_entry)
+        live = [pid for pid in sorted(parts) if str(pid) not in absent]
+        new = [pid for pid in live if pid not in known]
         if new:
             known.update(new)
             async_add_entities(
                 PrimePartDoneButton(data.blid, pid, config_entry) for pid in new
+            )
+        if hass is not None and parts:
+            robot_uid = f"roomba_plus_{data.blid}"
+            async_remove_stale_entities(
+                hass, config_entry, prefix="_part_done_",
+                live_unique_ids={f"{robot_uid}_part_done_{pid}" for pid in live},
             )
 
     _add_new()

@@ -545,8 +545,12 @@ class MissionStore:
             return True
         return False
 
-    #: The command fields a Prime record gained in 4.6.0.
-    COMMAND_KEYS: tuple[str, ...] = ("initiator", "requested_region_ids", "scope", "cmd")
+    #: The command fields a Prime record gained in 4.6.0, and in 4.8 what
+    #: repeating it needs: which ids were zones, and the map.
+    COMMAND_KEYS: tuple[str, ...] = (
+        "initiator", "requested_region_ids", "scope", "cmd",
+        "requested_zone_ids", "requested_map_id",
+    )
 
     def add_missing_command_data(self, record: dict[str, Any]) -> bool:
         """Give a stored Prime record the command fields of 4.6.0.
@@ -564,7 +568,9 @@ class MissionStore:
             if existing.get("id") != record_id:
                 continue
             broken = str(existing.get("initiator") or "").startswith("MissionCommandRecord(")
-            if not broken and "scope" in existing:
+            # A record of rooms stored before 4.8 has no map (review 4.8, C6).
+            no_map = "requested_map_id" in record and "requested_map_id" not in existing
+            if not broken and "scope" in existing and not no_map:
                 return False
             changed = False
             if broken:

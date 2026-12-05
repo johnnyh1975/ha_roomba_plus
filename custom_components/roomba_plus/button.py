@@ -218,7 +218,7 @@ async def async_setup_entry(
         # A DONE BUTTON PER PART, as Classic has its reset buttons (4.8-11).
         from .button_prime import async_add_prime_part_buttons  # noqa: PLC0415
 
-        async_add_prime_part_buttons(config_entry, async_add_entities)
+        async_add_prime_part_buttons(config_entry, async_add_entities, hass)
 
         # DOCK BUTTONS SEPARATELY, because they are the ones whose gate
         # depends on a shadow field that moves. Same rule as before --

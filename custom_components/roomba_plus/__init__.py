@@ -87,6 +87,7 @@ from .const import (
     CONF_IROBOT_USERNAME,
     CONF_LIVE_POSITION_REQUESTS,
     CONF_OBSTACLE_REVIEW,
+    CONF_CORRELATION_ENTITIES,
     DEFAULT_OBSTACLE_REVIEW,
     CONF_MAP_ENABLED,
     CONF_MAP_ROTATION,
@@ -2741,6 +2742,9 @@ async def _async_reload_on_options_change(
         # the option was on at setup (@Jamd-PT, #271: saved, nothing
         # appeared until a manual reload).
         CONF_OBSTACLE_REVIEW,
+        # The dirt correlation sensor exists when sensors are chosen at
+        # setup; new on Prime in 4.8 (review 4.8, U7).
+        CONF_CORRELATION_ENTITIES,
     }
     # EVERY KEY WITH ITS DEFAULT, on both sides. The maintenance list was
     # missing above, so switching it on reloaded only by accident: the
@@ -2767,7 +2771,7 @@ async def _async_reload_on_options_change(
         # EVERY existing installation's first-ever options save (even an
         # unrelated one) look like a change and trigger a spurious extra
         # reload -- harmless, but avoidable.
-        if key == CONF_BLOCKING_SENSORS:
+        if key in (CONF_BLOCKING_SENSORS, CONF_CORRELATION_ENTITIES):
             return list(source.get(key) or [])
         return source.get(key, _DEFAULTS.get(key))
 

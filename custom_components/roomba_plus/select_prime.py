@@ -1450,6 +1450,10 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         self._selected: str | None = None
         #: name -> segment id, refreshed on every read.
         self._segments: dict[str, str] = {}
+        #: The zone rooms last written to the state: the rooms map
+        #: changes prime_zone_rooms before it signals, so a comparison
+        #: made after the signal saw no change (review 4.8, C5).
+        self._written_zone_rooms: dict[str, str] = {}
         self._segment_maps: dict[str, str] = {}
         self._robot_on_map: str | None = None
         self._robot_map_is_live: bool = False
@@ -1549,9 +1553,11 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
 
     async def _async_reload_segments(self) -> None:
         """Reload, then tell Home Assistant only if something changed."""
-        before = (dict(self._segments), self._zone_rooms())
+        before = dict(self._segments)
         await self._async_load_segments()
-        if (self._segments, self._zone_rooms()) != before:
+        zone_rooms = self._zone_rooms()
+        if self._segments != before or zone_rooms != self._written_zone_rooms:
+            self._written_zone_rooms = zone_rooms
             self.async_write_ha_state()
 
     async def _async_load_segments(self) -> None:

@@ -193,8 +193,8 @@
         }
       },
       "zones": {
-        "title": "Nombrar áreas detectadas",
-        "description": "{map}\n\n{robot}: estas áreas de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las áreas son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada área es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada área que quiera nombrar y deje vacíos los demás. Las áreas con nombre aparecen en la lista «Seleccionar zona» y en el historial de misiones."
+        "title": "Nombrar habitaciones detectadas",
+        "description": "{map}\n\n{robot}: estas habitaciones de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las habitaciones son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada habitación es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. Las habitaciones con nombre aparecen en la lista «Seleccionar zona» y en el historial de misiones."
       },
       "smart_zones": {
         "title": "Nombrar habitaciones",
@@ -506,7 +506,7 @@
       "rooms_menu": {
         "title": "Habitaciones y zonas",
         "menu_options": {
-          "rooms": "Habitaciones y zonas",
+          "rooms": "Nombrar habitaciones y zonas",
           "map_management": "Gestión de zonas",
           "smart_zones_manual": "Introducir zonas Smart Map manualmente"
         }
@@ -541,10 +541,10 @@
       "rest980_rooms_already_imported": "Todas las habitaciones de roomba_rest980 ya están nombradas en Roomba+.",
       "room_schedule_not_supported": "Las frecuencias por habitación requieren un robot con Smart Map y credenciales de nube.",
       "room_schedule_no_rooms": "Aún no se han encontrado habitaciones con nombre en el Smart Map.",
-      "all_rooms_named": "Todas las habitaciones y áreas de este robot ya tienen nombre. Para mostrar otro nombre en Home Assistant, use Configurar → Habitaciones y zonas → Gestión de zonas.",
+      "all_rooms_named": "Todas las habitaciones y zonas de este robot ya tienen nombre. Para mostrar otro nombre en Home Assistant, use Configurar → Habitaciones y zonas → Gestión de zonas.",
       "naming_needs_account": "Roomba+ solo conoce las habitaciones de este robot por su número y, sin un mapa, no hay forma de saber qué número es cada habitación. Añada su cuenta de iRobot a este robot (Configurar → Credenciales cloud de iRobot): Roomba+ tomará entonces todos los nombres de habitaciones y zonas de la cuenta y dibujará el mapa de habitaciones. Si ya conoce el número de una habitación, puede introducirlo en Configurar → Habitaciones y zonas → Introducir zonas Smart Map manualmente.",
       "account_rooms_not_loaded": "Roomba+ aún no ha leído las habitaciones de su cuenta de iRobot. Inténtelo de nuevo en un minuto; si sigue así, el registro de Home Assistant indica por qué no se pudo leer la cuenta.",
-      "naming_needs_map": "Para nombrar hace falta el mapa del robot, para ver qué número es cada habitación o área, y Roomba+ todavía no tiene un mapa que mostrar. En un robot con Smart Map es el Mapa de habitaciones, obtenido de su cuenta de iRobot. En un robot sin Smart Map es el mapa «Recorrido de limpieza»: active «Activar mapa en tiempo real» en Configurar → Mapa y deje que el robot limpie una vez. En ambos casos, la entidad de imagen del mapa debe estar habilitada.",
+      "naming_needs_map": "Para nombrar hace falta el mapa del robot, para ver qué número es cada habitación, y Roomba+ todavía no tiene un mapa que mostrar. En un robot con Smart Map es el Mapa de habitaciones, obtenido de su cuenta de iRobot. En un robot sin Smart Map es el mapa «Recorrido de limpieza»: active «Activar mapa en tiempo real» en Configurar → Mapa y deje que el robot limpie una vez. En ambos casos, la entidad de imagen del mapa debe estar habilitada.",
       "care_guides_unavailable": "No se pudieron cargar las guías de cuidado. El registro indica el motivo."
     }
   },
@@ -842,7 +842,7 @@
         "name": "Estado sin procesar (depuración)"
       },
       "lifetime_missions": {
-        "name": "Misiones – Vida útil"
+        "name": "Misiones – Desde el inicio"
       },
       "filter_last_replaced": {
         "name": "Mantenimiento – Filtro reemplazado"
@@ -1065,7 +1065,7 @@
         "name": "Puntuación de salud del robot"
       },
       "lifetime_completion_rate": {
-        "name": "Misiones – Tasa de finalización (vida útil)"
+        "name": "Misiones – Tasa de finalización (total)"
       },
       "battery_cycle_count_bms": {
         "name": "Ciclos batería (BMS)"
@@ -1162,7 +1162,7 @@
         "name": "Tiempo de funcionamiento total"
       },
       "prime_firmware_version": {
-        "name": "Versión del firmware"
+        "name": "Versión de firmware"
       },
       "prime_dock_status": {
         "name": "Base – Estado",
@@ -1478,10 +1478,10 @@
         "name": "Mantenimiento – Cepillo lateral"
       },
       "prime_part_multi_surface_brush": {
-        "name": "Mantenimiento – cepillos multisuperficie"
+        "name": "Mantenimiento – Cepillos multisuperficie"
       },
       "prime_part_filter": {
-        "name": "Mantenimiento – filtro de alta eficiencia"
+        "name": "Mantenimiento – Filtro de alta eficiencia"
       },
       "prime_part_dirt_bag": {
         "name": "Mantenimiento – Bolsa para polvo"
@@ -1493,7 +1493,7 @@
         "name": "Mantenimiento – Sensores de desnivel"
       },
       "prime_part_pad_wash_cleaning": {
-        "name": "Mantenimiento – sistema de lavado de la base"
+        "name": "Mantenimiento – Sistema de lavado de la base"
       },
       "prime_part_pad_wash_replacement": {
         "name": "Mantenimiento – Mopa lavable"
@@ -1775,10 +1775,10 @@
         "name": "Mantenimiento – Cepillo lateral: hecho"
       },
       "part_done_multi_surface_brush": {
-        "name": "Mantenimiento – cepillos multisuperficie: hecho"
+        "name": "Mantenimiento – Cepillos multisuperficie: hecho"
       },
       "part_done_filter": {
-        "name": "Mantenimiento – filtro de alta eficiencia: hecho"
+        "name": "Mantenimiento – Filtro de alta eficiencia: hecho"
       },
       "part_done_dirt_bag": {
         "name": "Mantenimiento – Bolsa para polvo: hecho"
@@ -1790,7 +1790,7 @@
         "name": "Mantenimiento – Sensores de desnivel: hecho"
       },
       "part_done_pad_wash_cleaning": {
-        "name": "Mantenimiento – sistema de lavado de la base: hecho"
+        "name": "Mantenimiento – Sistema de lavado de la base: hecho"
       },
       "part_done_pad_wash_replacement": {
         "name": "Mantenimiento – Mopa lavable: hecho"
@@ -2134,7 +2134,7 @@
         "step": {
           "init": {
             "title": "Nombrar habitaciones detectadas",
-            "description": "Roomba+ ha detectado nuevas áreas. Abre la configuración para nombrarlas."
+            "description": "Roomba+ ha detectado nuevas habitaciones. Abre la configuración para nombrarlas."
           }
         }
       }
@@ -2339,7 +2339,7 @@
     },
     "clean_sequence": {
       "name": "Limpieza en secuencia",
-      "description": "Inicia el robot B cuando el robot A termina su misión actual. El escuchador se activa una vez y se elimina solo.",
+      "description": "Inicia el robot B cuando el robot A termina su misión actual. El destino es el robot A. El escuchador se activa una vez y se elimina solo.",
       "fields": {
         "target_entity_id": {
           "name": "Robot siguiente",
@@ -3023,6 +3023,15 @@
     },
     "no_mission_recording": {
       "message": "No se ha grabado nada para {entity_id}. Inicia primero una grabación."
+    },
+    "target_one_robot": {
+      "message": "Elige exactamente un robot Roomba+ como destino de esta acción ({count} elegidos)."
+    },
+    "target_one_schedule": {
+      "message": "Elige exactamente un interruptor de programación Roomba+ como destino de esta acción ({count} elegidos)."
+    },
+    "repeat_mission_unknown": {
+      "message": "La última misión se registró antes de Roomba+ 4.8 y no indica cuáles de sus destinos eran zonas ni en qué mapa estaba. Inicia una misión desde la app de iRobot o con clean_room; esa se podrá repetir."
     }
   },
   "selector": {
@@ -3085,7 +3094,7 @@
         "clean_contact": "Limpiar los contactos de carga",
         "every_days": "Cada {days} días, como recomienda iRobot.",
         "reconfigure_rooms": "Poner nombre a las habitaciones",
-        "reconfigure_rooms_description": "Algunas habitaciones aún no tienen nombre. Abre Configurar → Habitaciones y zonas: muestra el mapa del robot con sus números, o indica qué falta. Esta tarea desaparece sola cuando todas las habitaciones tienen nombre.",
+        "reconfigure_rooms_description": "Algunas habitaciones aún no tienen nombre. Abre Configurar → Habitaciones y zonas → Nombrar habitaciones y zonas: muestra el mapa del robot con sus números, o indica qué falta. Esta tarea desaparece sola cuando todas las habitaciones tienen nombre.",
         "replace_dust_bag": "Sustituir la bolsa de polvo",
         "replace_detergent": "Sustituir el detergente",
         "replace_roller": "Sustituir el mopa de rodillo",

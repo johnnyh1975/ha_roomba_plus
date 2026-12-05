@@ -35,14 +35,16 @@ Release notes, with everything that changed in each version:
 ---
 ## v4.8.0 — from v4.7.x
 
-Nothing to do. Your entity ids, automations and options stay as they are.
+Your entity ids, options and automations stay as they are. Check an
+automation only if it compares one of the values below.
 
 What you may notice:
 
 - **Configure has a shorter menu.** *Connection settings* is split into
-  *Map* and *Behavior*, and the room and zone steps are under *Rooms &
-  zones*. Every option keeps its value.
-- **Entity names follow one pattern**, *Group – Name*: *Missions –
+  *Map* and *Behavior*. The room and zone steps are under *Rooms & zones*,
+  where naming the rooms is *Name rooms and zones*. Every option keeps its
+  value.
+- **Many entity names follow one pattern**, *Group – Name*: *Missions –
   Canceled* instead of *Missions canceled*, *Wi-Fi – Signal*, *Dock –
   Knockoffs* and so on. Only the names change, not the ids; a name you gave
   an entity yourself stays.
@@ -56,25 +58,36 @@ What you may notice:
   (*Mission – Recharge time*, *Dock – Firmware version*, *Recent edge
   coverage ratio*, *Diagnostics reset counters*) start disabled. A robot
   you have now keeps them as they are; turn one on on the device page.
-- **Actions take the robot as their target.** The action editor shows the
-  robot picker; YAML with `entity_id` under `data` keeps working.
-- **Maintenance on Prime has a done button per part**, and the
-  `reset_*` actions do what `roomba_plus.maintenance_done` does.
-- **A Prime robot set up from 4.8 on gets the Classic ids** for the 13
-  entities both generations have: `sensor.<robot>_phase` instead of
-  `_prime_phase`, `calendar.<robot>_schedule` instead of `_prime_schedule`
-  and so on ([the list](reference/entities.md)). A robot you have now keeps
-  its ids. If you remove a Prime robot and add it again, it comes back
-  with the new ids: check automations that name a `_prime_` id.
+- **Actions take the robot as their target.** The action editor offers
+  the robot, its device or its area; YAML with `entity_id` under `data`
+  keeps working.
+- **Maintenance on Prime has a done button per part.** The `reset_*`
+  actions do what `roomba_plus.maintenance_done` does for an entry the
+  maintenance list shows; on Prime that reset goes to iRobot, as the app
+  sends it, and fails with a message when iRobot cannot be reached. An
+  entry the list does not show (the bin, or the wheels and contacts with
+  care reminders off) is reset as before.
+- **A Prime robot set up from 4.8 on gets the Classic ids** for 13 entities
+  both generations have: `sensor.<robot>_phase` instead of `_prime_phase`,
+  `calendar.<robot>_schedule` instead of `_prime_schedule` and so on
+  ([the list](reference/entities.md)). A robot you have now keeps its ids.
+  A Prime robot you remove and add again may come back with either: Home
+  Assistant gives a removed entity its old id back for a while. Check
+  automations that name a `_prime_` id after doing so.
 - **New on Prime:** the 30-day analytics (cleaning performance, cleaning
   analytics, event counts, missions per charge, stuck events), the robot
   health score and its trend, room areas and accessibility, the dirt
   correlation (Configure → Behavior), *Status – Next clean* and *Repeat
   last mission* ([Prime](PRIME.md#what-prime-shares-with-classic)).
+- **A rooms map on a 900 series** without the iRobot cloud:
+  `image.<robot>_rooms_map` appears once the cleaning path draws straight
+  walls.
 - **A stuck pattern goes away** when the robot has not been stuck there
   for 180 days.
 - **The Prime suction levels are called Medium, High and Maximum**, as in
   the app. The select's option values stay `light`, `normal` and `deep`.
+- **`sensor.<robot>_job_initiator`** says `google` for a start from Google
+  Home (it said `none`) and has a new state, `matter`.
 
 ---
 ## v4.7.0 — from v4.6.x

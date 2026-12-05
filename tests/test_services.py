@@ -461,26 +461,56 @@ class TestHandleSmartStartConnectionTypeBranching:
 
 
 class TestTheResetActionsAreMaintenanceDone:
-    """4.8-11: `reset_*` are aliases of `maintenance_done`. They wrote the
-    store themselves beside the tracker the buttons, the list and
-    `maintenance_done` use; the battery forgetting its old pack, the
-    hours and the event are the tracker's now."""
+    """4.8-11: `reset_*` are aliases of `maintenance_done` where the list
+    has the entry. The bin has no care task, the wheels and contacts have
+    one only with care reminders on: those still reset in the store, as
+    before 4.8 (review 4.8, C2). A real tracker, not a mock -- the mock
+    is what let the failing aliases through."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(("part", "item"), [
-        ("filter", "replace.filter"), ("brush", "replace.main_brush"),
-        ("battery", "replace.battery"), ("pad", "replace.pad"),
-        ("wheel", "clean.wheel"), ("contact", "clean.contact"), ("bin", "clean.bin"),
-    ])
-    async def test_each_marks_its_entry_done(self, part, item):
+    @pytest.mark.parametrize("care", [False, True])
+    @pytest.mark.parametrize("part", ["filter", "brush", "battery", "pad", "wheel", "contact", "bin"])
+    async def test_every_alias_resets_and_announces(self, hass, part, care):
+        from datetime import timedelta
+
+        from homeassistant.util import dt as dt_util
+
+        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
+        from custom_components.roomba_plus.maintenance_store import MaintenanceStore
+        from tests.test_maintenance_store import _tracker
+
+        store = MaintenanceStore(care_since=(dt_util.now() - timedelta(days=40)).isoformat())
+        tracker = _tracker(hass, store=store, options={"care_reminders": care})
+        await tracker.async_refresh()
+        data = tracker.config_entry.runtime_data
+        data.maintenance = tracker
+        data.maintenance_store = store
+        entry = tracker.config_entry
+        heard = []
+        hass.bus.async_listen(EVENT_MAINTENANCE_RESET, heard.append)
+        call = SimpleNamespace(hass=hass, service=f"reset_{part}",
+                               data={"entity_id": ["vacuum.robo"]})
+        with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry), patch(
+            "custom_components.roomba_plus.maintenance_model._async_push_part_reset_to_cloud",
+            AsyncMock(),
+        ), patch.object(svc, "async_forget_old_battery", AsyncMock()), patch(
+            "custom_components.roomba_plus.maintenance_model.async_forget_old_battery", AsyncMock(),
+        ):
+            await svc._handle_reset_service(hass, call, part)
+        await hass.async_block_till_done()
+        assert len(heard) == 1, (part, care)
+
+    @pytest.mark.asyncio
+    async def test_an_entry_the_list_has_goes_through_the_tracker(self):
         tracker = MagicMock()
+        tracker.item.return_value = object()
         tracker.async_done = AsyncMock()
         entry = SimpleNamespace(domain=DOMAIN, runtime_data=SimpleNamespace(maintenance=tracker))
-        call = SimpleNamespace(hass=MagicMock(), service=f"reset_{part}",
+        call = SimpleNamespace(hass=MagicMock(), service="reset_filter",
                                data={"entity_id": ["vacuum.robo"]})
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
-            await svc._handle_reset_service(call.hass, call, part)
-        tracker.async_done.assert_awaited_once_with(item, via="action")
+            await svc._handle_reset_service(call.hass, call, "filter")
+        tracker.async_done.assert_awaited_once_with("replace.filter", via="action")
 
 
 class TestTheBatteryResetActionForgetsTheOldPack:

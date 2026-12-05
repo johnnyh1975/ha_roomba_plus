@@ -41,7 +41,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_clean_base_status` | Clean Base status | Classic |  | Diagnostic |
 | `sensor.<robot>_clean_mode` | Setting – Cleaning passes | Classic | Off | Diagnostic |
 | `sensor.<robot>_clean_streak` | Missions – Clean streak | Both |  | Diagnostic |
-| `sensor.<robot>_cleaning_analytics_30d` | Cleaning analytics (30 d) | Both |  | Diagnostic |
+| `sensor.<robot>_cleaning_analytics_30d` | Cleaning analytics (30 days) | Both |  | Diagnostic |
 | `sensor.<robot>_cleaning_mode` | Cleaning mode | Prime |  | Diagnostic |
 | `sensor.<robot>_cleaning_performance` | Cleaning performance | Both |  | Diagnostic |
 | `sensor.<robot>_cliff_events_front` | Cliff events – Front | Classic | Off | Diagnostic |
@@ -61,7 +61,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_error` | Status – Error | Both |  |  |
 | `sensor.<robot>_estimated_battery_eol` | Maintenance – Battery life estimate | Classic |  | Diagnostic |
 | `sensor.<robot>_estimated_end_time` | Mission – Estimated end | Both |  |  |
-| `sensor.<robot>_event_counts_30d` | Event counts (30 d) | Both |  | Diagnostic |
+| `sensor.<robot>_event_counts_30d` | Event counts (30 days) | Both |  | Diagnostic |
 | `sensor.<robot>_failed_missions` | Missions – Failed | Both |  | Diagnostic |
 | `sensor.<robot>_filter_days_until_due` | Maintenance – Filter days until due | Classic | Off |  |
 | `sensor.<robot>_filter_last_replaced` | Maintenance – Filter last replaced | Both | Off | Diagnostic |
@@ -122,7 +122,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_phase` | Status | Both |  |  |
 | `sensor.<robot>_piezo_dirt_detections` | Piezo dirt detections | Classic | Off | Diagnostic |
 | `sensor.<robot>_presence_clean_opportunities_7d` | Presence – Clean opportunities (7 days) | Both |  | Diagnostic |
-| `sensor.<robot>_presence_clean_utilisation_7d` | Presence – Clean utilisation (7 days) | Both |  | Diagnostic |
+| `sensor.<robot>_presence_clean_utilisation_7d` | Presence – Clean utilization (7 days) | Both |  | Diagnostic |
 | `sensor.<robot>_prime_charge_cycles_error` | Charge cycles (failed) | Prime | Off | Diagnostic |
 | `sensor.<robot>_prime_charge_cycles_ok` | Charge cycles (successful) | Prime | Off | Diagnostic |
 | `sensor.<robot>_prime_connection_health` | Connection health | Prime |  | Diagnostic |
@@ -158,7 +158,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_recent_area_30d` | Missions – Area cleaned (30 days) | Classic | Off | Diagnostic |
 | `sensor.<robot>_recent_edge_coverage_ratio` | Recent edge coverage ratio | Classic | Off | Diagnostic |
 | `sensor.<robot>_recent_time_30d` | Missions – Cleaning time (30 days) | Classic | Off | Diagnostic |
-| `sensor.<robot>_relocalisation_rate` | Navigation – Relocalisation rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_relocalisation_rate` | Navigation – Relocalization rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_reset_diagnostics` | Diagnostics reset counters | Classic | Off | Diagnostic |
 | `sensor.<robot>_robot_health_score` | Robot health score | Both |  |  |
 | `sensor.<robot>_room_accessibility_scores` | Rooms – Accessibility scores | Classic |  | Diagnostic |

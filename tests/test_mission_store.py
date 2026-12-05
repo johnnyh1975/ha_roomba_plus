@@ -5716,6 +5716,22 @@ class TestMissingCommandData:
         assert store.add_missing_command_data({"scope": "rooms"}) is False
         assert store._records[0]["initiator"] == "schedule"
 
+    def test_a_rooms_record_from_before_4_8_gains_its_map_and_zones(self):
+        """What repeating it needs (review 4.8, C6), from the same mission
+        read again; and once only."""
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        assert store.append_validated({"id": "p_m1", "initiator": "rmtApp", "scope": "rooms",
+                                       "requested_region_ids": ["10", "200"]})
+        fresh = {"id": "p_m1", "initiator": "rmtApp", "scope": "rooms",
+                 "requested_region_ids": ["10", "200"],
+                 "requested_zone_ids": ["200"], "requested_map_id": "M1"}
+        assert store.add_missing_command_data(fresh) is True
+        assert store.find_by_id("p_m1")["requested_zone_ids"] == ["200"]
+        assert store.find_by_id("p_m1")["requested_map_id"] == "M1"
+        assert store.add_missing_command_data(fresh) is False
+
     def test_a_record_without_scope_gains_it(self):
         from custom_components.roomba_plus.mission_store import MissionStore
 

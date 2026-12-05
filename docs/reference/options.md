@@ -33,6 +33,8 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 
 *Configure → Map*
 
+**Applies to:** Classic robots; a Prime robot shows *Draw room names on the map image*, *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
+
 | Option | What it does |
 |---|---|
 | **Enable live map** | Enable the live cleaning map for robots with position sensing (Roomba 900, i, s, j, Braava m). |
@@ -51,6 +53,8 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 ## Behavior
 
 *Configure → Behavior*
+
+**Applies to:** Classic robots; a Prime robot shows *Send an ignored command once more*, *Send home after a pause (minutes)*, *Create a button for each saved favorite*, *Show cleaning schedules as a calendar*, *Separate sensor per room and zone*, *Correlate dirt with sensors (optional)*.
 
 | Option | What it does |
 |---|---|

@@ -2011,6 +2011,34 @@ class TestTheStuckPatternAges:
         assert gs.stuck_pattern_details(today=self.TODAY) == {}
 
     @pytest.mark.asyncio
+    async def test_dating_the_stucks_keeps_everything_else_on_disk(self):
+        """The save that dates undated stucks came halfway through the
+        load and wrote the coverage history, the structure, the learned
+        missions and the mission watermark at their start values
+        (review 4.8, C1). It saves the payload as it was loaded."""
+        payload = {
+            "version": PAYLOAD_VERSION, "cells": {"1,1": 0.5},
+            "stuck": {"1,1": {"count": 2, "times": [[3, 15], [3, 15]]}},
+            "coverage_history": {"1,1": 7}, "coverage_history_age": {"1,1": 2},
+            "structure_cells": {"1,1": 0.9}, "last_processed_nmssn": 412,
+            "missions_learned": 57, "last_valid_edge_coverage_ratio": 0.4,
+        }
+        saved: dict = {}
+
+        async def _save(data):
+            saved.update(data)
+
+        store = AsyncMock()
+        store.async_save = _save
+        store.async_load = AsyncMock(return_value=payload)
+        with patch("homeassistant.helpers.storage.Store", return_value=store):
+            await GridStore().async_load(MagicMock(), "test_entry")
+
+        for key in ("coverage_history", "coverage_history_age", "structure_cells",
+                    "last_processed_nmssn", "missions_learned",
+                    "last_valid_edge_coverage_ratio"):
+            assert saved[key] == payload[key], key
+
     async def test_stucks_saved_without_a_date_age_from_their_first_load(self):
         """Entries saved before 4.8 carry no date. They get the day they
         were first loaded, saved at once, so they age out 180 days

@@ -1265,6 +1265,25 @@ class TestAPrimePartIsMarkedDoneByItsButton:
         listeners[0]()
         assert sorted(b._part_id for b in added) == ["67", "72"]
 
+    def test_none_for_a_part_the_dock_cannot_have_and_old_ones_go(self, monkeypatch):
+        """A dust bag on a dock that does not evacuate gets no button, as
+        it gets no list entry; buttons of parts gone are swept (review
+        4.8, C8)."""
+        from custom_components.roomba_plus import button_prime
+
+        entry, listeners = self._entry({"147": object(), "72": object()})
+        entry.runtime_data.prime_status_coordinator = SimpleNamespace(
+            data={"ro-currentstate": {"dock": {"cap": {"evac": 0}}}},
+        )
+        swept = []
+        monkeypatch.setattr(button_prime, "async_remove_stale_entities",
+                            lambda _h, _e, **kw: swept.append(kw))
+        added = []
+        button_prime.async_add_prime_part_buttons(entry, lambda ents: added.extend(ents), object())
+        assert [b._part_id for b in added] == ["72"]
+        assert swept[-1]["prefix"] == "_part_done_"
+        assert swept[-1]["live_unique_ids"] == {"roomba_plus_0123456789ABCDEF_part_done_72"}
+
 
 def test_the_locate_button_has_no_category():
     """4.8-3: like Classic's Find robot."""
@@ -1326,6 +1345,22 @@ class TestRepeatLastMissionOnPrime:
         button.hass.services.async_call.assert_awaited_once_with(
             "vacuum", "start", {"entity_id": "vacuum.robot"}, blocking=True,
         )
+
+    @pytest.mark.asyncio
+    async def test_a_record_from_before_4_8_is_not_guessed(self, monkeypatch):
+        """No map and no zone list: a zone would be sent as the room of
+        its number (review 4.8, C6)."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import room_cleaning
+
+        button, _ = self._button({"scope": "rooms", "requested_region_ids": ["200"]})
+        backend = MagicMock(clean_rooms=AsyncMock())
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
+        with pytest.raises(ServiceValidationError) as err:
+            await button.async_press()
+        assert err.value.translation_key == "repeat_mission_unknown"
+        backend.clean_rooms.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_no_mission_no_repeat(self):

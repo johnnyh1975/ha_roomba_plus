@@ -1613,6 +1613,7 @@ def _zone(segments=None, selected=None):
     z._segments = dict(segments or {})
     z._selected = selected
     z._segment_maps, z._robot_on_map, z._robot_map_is_live = {}, None, False
+    z._written_zone_rooms = {}
     z.async_write_ha_state = MagicMock()
     z.async_on_remove = MagicMock()
     return z
@@ -2016,3 +2017,25 @@ def test_the_zone_select_names_each_zones_room():
     select._segments = {"Living room": "rid_MAP-1/3", "Rug": "zid_MAP-1/200"}
 
     assert select.extra_state_attributes["zone_room"] == {"Rug": "Living room"}
+
+
+@pytest.mark.asyncio
+async def test_a_new_zone_room_is_written_after_the_rooms_map_signals():
+    """The rooms map changes prime_zone_rooms and then signals; the
+    reload compared after the change and wrote nothing (review 4.8, C5)."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+
+    data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+                      connection_type=ConnectionType.CLOUD_ONLY)
+    entry = MagicMock(runtime_data=data, options={}, data={})
+    select = PrimeZoneSelect("0123456789ABCDEF", entry)
+    select._segments = {"Living room": "rid_MAP-1/3", "Rug": "zid_MAP-1/200"}
+    select._async_load_segments = AsyncMock()   # the segments stay
+    select.async_write_ha_state = MagicMock()
+
+    data.prime_zone_rooms["MAP-1"] = {"Rug": "Living room"}
+    await select._async_reload_segments()
+    assert select.async_write_ha_state.call_count == 1
+    await select._async_reload_segments()   # nothing new
+    assert select.async_write_ha_state.call_count == 1

@@ -193,8 +193,8 @@
         }
       },
       "zones": {
-        "title": "Gedetecteerde gebieden benoemen",
-        "description": "{map}\n\n{robot}: deze gebieden uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de gebieden zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elk gebied een gekleurd vlak met zijn nummer, of met zijn naam zodra het er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft het gebied een naam.\n\nTyp een naam in het veld van elk gebied dat u wilt benoemen en laat de rest leeg. Benoemde gebieden verschijnen in de lijst ‘Zone selecteren’ en in de missiegeschiedenis."
+        "title": "Gedetecteerde kamers benoemen",
+        "description": "{map}\n\n{robot}: deze kamers uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de kamers zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elke kamer een gekleurd vlak met haar nummer, of met haar naam zodra ze er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft de kamer een naam.\n\nTyp een naam in het veld van elke kamer die u wilt benoemen en laat de rest leeg. Benoemde kamers verschijnen in de lijst ‘Zone selecteren’ en in de missiegeschiedenis."
       },
       "smart_zones": {
         "title": "Kamers benoemen",
@@ -506,7 +506,7 @@
       "rooms_menu": {
         "title": "Kamers en zones",
         "menu_options": {
-          "rooms": "Kamers en zones",
+          "rooms": "Kamers en zones benoemen",
           "map_management": "Zonebeheer",
           "smart_zones_manual": "Smart Map-zones handmatig invoeren"
         }
@@ -541,10 +541,10 @@
       "rest980_rooms_already_imported": "Alle kamers van roomba_rest980 hebben al een naam in Roomba+.",
       "room_schedule_not_supported": "Frequenties per kamer vereisen een Smart Map-robot met cloudgegevens.",
       "room_schedule_no_rooms": "Nog geen benoemde kamers op de Smart Map gevonden.",
-      "all_rooms_named": "Alle kamers en gebieden van deze robot hebben al een naam. Om in Home Assistant een andere naam te tonen, gebruikt u Configureren → Kamers en zones → Zonebeheer.",
+      "all_rooms_named": "Alle kamers en zones van deze robot hebben al een naam. Om in Home Assistant een andere naam te tonen, gebruikt u Configureren → Kamers en zones → Zonebeheer.",
       "naming_needs_account": "Roomba+ kent de kamers van deze robot alleen als nummer, en zonder kaart is niet te zien welk nummer welke kamer is. Voeg uw iRobot-account toe aan deze robot (Configureren → iRobot cloud-inloggegevens): Roomba+ neemt dan alle kamer- en zonenamen uit het account over en tekent de kamerkaart. Kent u het nummer van een kamer al, dan kunt u het invoeren onder Configureren → Kamers en zones → Smart Map-zones handmatig invoeren.",
       "account_rooms_not_loaded": "Roomba+ heeft de kamers uit uw iRobot-account nog niet gelezen. Probeer het over een minuut opnieuw; blijft dit zo, dan staat in het Home Assistant-logboek waarom het account niet gelezen kon worden.",
-      "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer of welk gebied is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Kaart en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn.",
+      "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Kaart en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn.",
       "care_guides_unavailable": "De onderhoudsgidsen konden niet worden geladen. Het logboek zegt waarom."
     }
   },
@@ -842,7 +842,7 @@
         "name": "Ruwe status (foutopsporing)"
       },
       "lifetime_missions": {
-        "name": "Missies – Levensduur"
+        "name": "Missies – Sinds ingebruikname"
       },
       "filter_last_replaced": {
         "name": "Onderhoud – Filter vervangen"
@@ -1065,7 +1065,7 @@
         "name": "Gezondheidsscore robot"
       },
       "lifetime_completion_rate": {
-        "name": "Missies – Voltooiingspercentage (levensduur)"
+        "name": "Missies – Voltooiingspercentage (totaal)"
       },
       "battery_cycle_count_bms": {
         "name": "Batterijcycli (BMS)"
@@ -1493,7 +1493,7 @@
         "name": "Onderhoud – Valsensoren"
       },
       "prime_part_pad_wash_cleaning": {
-        "name": "Onderhoud – BasisDock wassysteem"
+        "name": "Onderhoud – Wassysteem van het dock"
       },
       "prime_part_pad_wash_replacement": {
         "name": "Onderhoud – Wasbaar dweilpad"
@@ -1790,7 +1790,7 @@
         "name": "Onderhoud – Valsensoren: gedaan"
       },
       "part_done_pad_wash_cleaning": {
-        "name": "Onderhoud – BasisDock wassysteem: gedaan"
+        "name": "Onderhoud – Wassysteem van het dock: gedaan"
       },
       "part_done_pad_wash_replacement": {
         "name": "Onderhoud – Wasbaar dweilpad: gedaan"
@@ -1837,7 +1837,7 @@
         "name": "Instelling – Kinderslot"
       },
       "prime_eco_charge": {
-        "name": "Instelling – Eco-laden"
+        "name": "Instelling – Eco opladen"
       },
       "prime_pad_dry_allowed": {
         "name": "Dweil drogen"
@@ -2134,7 +2134,7 @@
         "step": {
           "init": {
             "title": "Gevonden kamers een naam geven",
-            "description": "Roomba+ heeft nieuwe gebieden gedetecteerd. Open de instellingen om ze een naam te geven."
+            "description": "Roomba+ heeft nieuwe kamers gedetecteerd. Open de instellingen om ze een naam te geven."
           }
         }
       }
@@ -2339,7 +2339,7 @@
     },
     "clean_sequence": {
       "name": "Reiniging na elkaar",
-      "description": "Start robot B wanneer robot A zijn huidige missie voltooit. De luisteraar wordt één keer geactiveerd en verwijdert zichzelf.",
+      "description": "Start robot B wanneer robot A zijn huidige missie voltooit. Het doel is robot A. De luisteraar wordt één keer geactiveerd en verwijdert zichzelf.",
       "fields": {
         "target_entity_id": {
           "name": "Volgende robot",
@@ -3023,6 +3023,15 @@
     },
     "no_mission_recording": {
       "message": "Er is niets opgenomen voor {entity_id}. Start eerst een opname."
+    },
+    "target_one_robot": {
+      "message": "Kies precies één Roomba+-robot als doel van deze actie ({count} gekozen)."
+    },
+    "target_one_schedule": {
+      "message": "Kies precies één Roomba+-schemaschakelaar als doel van deze actie ({count} gekozen)."
+    },
+    "repeat_mission_unknown": {
+      "message": "De laatste missie is vóór Roomba+ 4.8 vastgelegd en zegt niet welke van haar doelen zones waren of op welke kaart ze lag. Start één keer een missie vanuit de iRobot-app of met clean_room; die kan worden herhaald."
     }
   },
   "selector": {
@@ -3085,7 +3094,7 @@
         "clean_contact": "Laadcontacten reinigen",
         "every_days": "Elke {days} dagen, zoals iRobot aanraadt.",
         "reconfigure_rooms": "Kamers een naam geven",
-        "reconfigure_rooms_description": "Sommige kamers hebben nog geen naam. Open Configureren → Kamers en zones: daar zie je de kaart van de robot met hun nummers, of wat er ontbreekt. Dit item verdwijnt vanzelf zodra elke kamer een naam heeft.",
+        "reconfigure_rooms_description": "Sommige kamers hebben nog geen naam. Open Configureren → Kamers en zones → Kamers en zones benoemen: daar zie je de kaart van de robot met hun nummers, of wat er ontbreekt. Dit item verdwijnt vanzelf zodra elke kamer een naam heeft.",
         "replace_dust_bag": "Stofzak vervangen",
         "replace_detergent": "Reinigingsmiddel vervangen",
         "replace_roller": "Roldweil vervangen",

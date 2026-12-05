@@ -1500,7 +1500,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     RoombaSensorDescription(
         key="presence_clean_utilisation_7d",
         translation_key="presence_clean_utilisation_7d",
-        name="Presence – Clean utilisation (7 days)",
+        name="Presence – Clean utilization (7 days)",
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=0,
         state_class=SensorStateClass.MEASUREMENT,
