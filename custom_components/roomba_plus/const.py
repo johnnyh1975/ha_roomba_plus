@@ -121,12 +121,13 @@ PRIME_PLATFORMS: Final[list[Platform]] = [
 #: rather than inline so it stays in step with manifest.json.
 ISSUE_TRACKER_URL: Final = "https://github.com/johnnyh1975/ha_roomba_plus/issues"
 
-#: The troubleshooting guide. The library-conflict abort links to it: the
+#: The troubleshooting page about installing (4.8-6 split the guide by
+#: area). The library-conflict abort links to it: the
 #: way out when the built-in Roomba integration keeps loading roombapy 1.x
 #: (its discovery does that even with no entry of its own) takes two files
 #: and their caveats, which do not fit in a setup dialog.
 TROUBLESHOOTING_URL: Final = (
-    "https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/TROUBLESHOOTING.md"
+    "https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/troubleshooting/installing.md"
 )
 
 CONF_IROBOT_USERNAME: Final = "irobot_username"

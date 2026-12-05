@@ -27,7 +27,7 @@ a **Discovered** Roomba card appears that does not open (`Invalid handler
 specified`) and cannot be ignored, and the log repeats
 `Error occurred loading flow for integration roomba`. Both are harmless. What
 you can do about them, including a workaround that removes the card:
-[Troubleshooting](TROUBLESHOOTING.md#error-occurred-loading-flow-for-integration-roomba-in-your-log-or-a-roomba-card-you-cannot-dismiss).
+[Troubleshooting](troubleshooting/installing.md#error-occurred-loading-flow-for-integration-roomba-in-your-log-or-a-roomba-card-you-cannot-dismiss).
 
 ---
 

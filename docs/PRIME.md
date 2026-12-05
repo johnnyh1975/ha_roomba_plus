@@ -15,6 +15,10 @@ Classic robot has wherever it reports the data; what still differs, and why,
 is listed per section in
 [Which generation has what](reference/robots.md#which-generation-has-what).
 
+**Applies to:** Prime robots. Their entity ids are those of Classic where
+Classic has the same entity; a Prime robot set up before 4.8 keeps `prime_`
+in 13 of them ([the list](reference/entities.md)).
+
 ---
 
 ## Contents

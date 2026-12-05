@@ -148,7 +148,9 @@ def problems() -> list[str]:
     found: list[str] = []
     docs = [ROOT / "README.md", *sorted(
         p for p in (ROOT / "docs").rglob("*.md")
-        if p.relative_to(ROOT / "docs").parts[0] != "care"
+        # The care guides, and the older upgrade notes (4.8-6), which
+        # record the names of their time as UPGRADING.md does.
+        if p.relative_to(ROOT / "docs").parts[0] not in ("care", "upgrading")
     )]
     entity = re.compile(rf"\b({PLATFORMS})\.{ROBOT}_([a-z0-9_{{}}]+(?:<[a-z ]+>)?)")
     for doc in docs:

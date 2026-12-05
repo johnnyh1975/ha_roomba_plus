@@ -192,7 +192,7 @@ class TestDocNameGuard:
         monkeypatch.setattr(guard, "ROOT", tmp_path)  # a repository without docs/
 
         found = guard.broken_product_links()
-        assert any("docs/TROUBLESHOOTING.md" in f for f in found), found
+        assert any("docs/troubleshooting/installing.md" in f for f in found), found
         assert any("docs/care/de/README.md" in f for f in found), found
 
 

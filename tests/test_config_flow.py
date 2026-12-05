@@ -1712,8 +1712,8 @@ class TestAWrongLibrarySaysSo:
         assert "finds your robot on the network" in text
         assert "{troubleshooting_url}" in text
         assert "A workaround, if you do not use the built-in integration" in text
-        guide = pathlib.Path("docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
-        assert "#### A workaround, if you do not use the built-in integration" in guide
+        guide = pathlib.Path("docs/troubleshooting/installing.md").read_text(encoding="utf-8")
+        assert "### A workaround, if you do not use the built-in integration" in guide
 
     def test_setup_fails_with_the_reason_too(self) -> None:
         """An existing install that breaks after an update never reaches
@@ -2846,7 +2846,7 @@ class TestUserAndManual:
             "error": "roombapy 1.9 found",
             "troubleshooting_url": (
                 "https://github.com/johnnyh1975/ha_roomba_plus/blob/main/"
-                "docs/TROUBLESHOOTING.md"
+                "docs/troubleshooting/installing.md"
             ),
         }
 

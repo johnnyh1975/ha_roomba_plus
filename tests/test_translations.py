@@ -712,7 +712,8 @@ class TestLifecycleDoc:
         assert "Replacing or selling a robot" in content
         assert "Factory reset" in content
         assert "format=export" in content
-        with open(os.path.join(docs, "TROUBLESHOOTING.md")) as f:
+        # The entry is on the setup page since the guide was split (4.8-6).
+        with open(os.path.join(docs, "troubleshooting", "setup-and-connection.md")) as f:
             assert "MIGRATING.md#replacing-or-selling-a-robot" in f.read()
 
 

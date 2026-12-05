@@ -34,7 +34,7 @@ Where the robot's lanes run along two axes, the map draws each room as a rectang
 
 A room here is the set of cells the robot drove over, so its shape follows coverage rather than walls: furniture leaves holes, edges sit about one robot radius short of the wall, and boundaries fall at narrow points in the coverage rather than at doorways. More missions fix the *count*; they do not fix the shape, because the sofa is in the same place every time. Outlines along the walls would need obstacle data the 900-series does not export.
 
-A 900-series cannot be sent to an area: the robot has no command for it. The areas name where the robot is, what a mission covered and where it got stuck. If the rooms look wrong: [Troubleshooting](../TROUBLESHOOTING.md#rooms-are-wrong-or-fewer-than-expected).
+A 900-series cannot be sent to an area: the robot has no command for it. The areas name where the robot is, what a mission covered and where it got stuck. If the rooms look wrong: [Troubleshooting](../troubleshooting/map-and-rooms.md#rooms-are-wrong-or-fewer-than-expected).
 
 ---
 

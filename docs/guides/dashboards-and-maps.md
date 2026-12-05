@@ -114,7 +114,7 @@ Clean zones and keep-out zones are outlines, because they have shapes you drew. 
 
 **Applies to:** all robots that have a map
 
-The labels are drawn with DejaVu Sans. For names in a script it lacks, a label uses the first font that has all its characters: the fonts in `roomba_plus/fonts` in the configuration folder, then the system's. Roomba+ ships none for these scripts; see [Troubleshooting](../TROUBLESHOOTING.md#room-names-show-as-boxes-on-the-map).
+The labels are drawn with DejaVu Sans. For names in a script it lacks, a label uses the first font that has all its characters: the fonts in `roomba_plus/fonts` in the configuration folder, then the system's. Roomba+ ships none for these scripts; see [Troubleshooting](../troubleshooting/map-and-rooms.md#room-names-show-as-boxes-on-the-map).
 
 ## Where the robot is: the device tracker
 

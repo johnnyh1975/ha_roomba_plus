@@ -769,7 +769,7 @@ class TestCleaningAMapTheRobotIsNotOn:
         import pathlib
 
         doc = (
-            pathlib.Path(__file__).parent.parent / "docs" / "TROUBLESHOOTING.md"
+            pathlib.Path(__file__).parent.parent / "docs" / "troubleshooting" / "commands.md"
         ).read_text(encoding="utf-8")
 
         assert "sent it to a room on another floor and it got lost" in doc
