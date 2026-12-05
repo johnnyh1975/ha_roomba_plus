@@ -71,7 +71,7 @@ history are made up.</sub>
 - **Answers for scripts and Assist** *(4.6, beta)*. `plan_clean` says whether a clean started
   now would be done in time; `get_rooms`, `get_missions` and `get_mission` return the rest.
 - **Local first.** Classic robots work without an iRobot account; the account adds cloud
-  room names, favourites and history. Nothing goes anywhere but your Home Assistant and
+  room names, favorites and history. Nothing goes anywhere but your Home Assistant and
   iRobot — see [data privacy](docs/DATA_PRIVACY.md).
 
 ## Supported robots
@@ -91,7 +91,7 @@ history are made up.</sub>
 |---|---|---|---|---|---|
 | Live map and cleaning path | — | ✅ | ✅ | ✅ | ✅ |
 | Clean by room | — | — rooms are found and tracked, the robot cannot be sent to one | ✅ | ✅ | ✅ |
-| Room names, favourites, history from the iRobot cloud | — | history | ✅ with account | ✅ with account | ✅ |
+| Room names, favorites, history from the iRobot cloud | — | history | ✅ with account | ✅ with account | ✅ |
 | Presence-aware scheduling, demand cleaning | — | ✅ | ✅ | ✅ | ✅ |
 | Room rhythms, overdue rooms, mission maps | — | — | ✅ with account | ✅ with account | ✅ |
 | Maintenance reminders, to-do list, calendar | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -111,7 +111,7 @@ Prime robots have their own page: [V4/Prime robots](docs/PRIME.md).
 | Robots | 600, 900, i, s, j, Braava m6 and Prime | Classic robots; it lists 690, 890, 960, 980, s9+, Braava m6 | Smart Map robots (i, s, j) |
 | Map and rooms | Live path, rooms map, cleaning by room and area | — | Floor plan from the cloud, no live path |
 | Automation | Blocking sensors, presence, demand cleaning, mission events, response actions | Start, stop, return | Room selection, cloud routines |
-| Entities | 270+ kinds across both generations, maintenance and history included | 13 | About 30, plus room selects and favourite buttons |
+| Entities | 270+ kinds across both generations, maintenance and history included | 13 | About 30, plus room selects and favorite buttons |
 
 Neither of the other two supports Prime robots. The full comparison, with when to choose
 which: [Roomba+, the built-in integration and roomba_rest980](docs/COMPARISON.md).
@@ -203,7 +203,7 @@ Details: [release notes 4.7.0](release-notes/v4.7.0.md) · [upgrade notes](docs/
 
 The newer robots — Combo and Plus 400 series, Combo 105 and 505, Roomba Max — have no
 local connection; Roomba+ reaches them through iRobot's cloud, so they need your iRobot
-account and internet. Rooms, zones, favourites, the live map, maintenance and mission
+account and internet. Rooms, zones, favorites, the live map, maintenance and mission
 history work on them, and since 4.6 they get the entities Classic robots have wherever the
 robot reports the data. Power off, spot cleaning and map training have no Prime command.
 Details, and what is not yet confirmed on a robot: [V4/Prime robots](docs/PRIME.md).

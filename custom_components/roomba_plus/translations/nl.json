@@ -536,7 +536,7 @@
           "base_unplugged": "Basis zonder stroom",
           "charging": "Opladen",
           "running": "Aan het schoonmaken",
-          "emptying_bin": "Bak legen",
+          "emptying_bin": "Stofbak legen",
           "stopped": "Gestopt",
           "stuck": "Vastgelopen",
           "sent_home": "Naar huis gestuurd",
@@ -707,7 +707,7 @@
           "invalid_cal": "Kalibratie ongeldig – herstart nodig",
           "in_dock_halo": "In dockzone",
           "pad_detection_timeout": "Doek niet herkend (time-out)",
-          "auto_evacuation_clogged": "Kan bak niet legen: verstopt",
+          "auto_evacuation_clogged": "Kan stofbak niet legen: verstopt",
           "sm_bus_permanent_failure": "SM-bus permanente storing",
           "charge_timeout": "Time-out bij opladen",
           "saving_map": "Kaart opslaan",
@@ -985,7 +985,7 @@
         "name": "Onderhoud – Contacten laatst gereinigd"
       },
       "bin_last_cleaned": {
-        "name": "Onderhoud – Bak laatst gereinigd"
+        "name": "Onderhoud – Stofbak laatst gereinigd"
       },
       "cleaning_performance": {
         "name": "Schoonmaakprestaties"
@@ -1520,13 +1520,13 @@
     },
     "binary_sensor": {
       "bin_full": {
-        "name": "Bak vol"
+        "name": "Stofbak vol"
       },
       "connected": {
         "name": "Verbonden"
       },
       "bin_present": {
-        "name": "Bak aanwezig"
+        "name": "Stofbak aanwezig"
       },
       "mop_ready": {
         "name": "Dweilprobleem"
@@ -1617,7 +1617,7 @@
     },
     "button": {
       "evac": {
-        "name": "Actie – Bak leegmaken"
+        "name": "Actie – Stofbak leegmaken"
       },
       "locate": {
         "name": "Actie – Robot zoeken"
@@ -1662,7 +1662,7 @@
         "name": "Lokaliseren"
       },
       "prime_empty_bin": {
-        "name": "Bak legen"
+        "name": "Stofbak legen"
       },
       "prime_wash_pad": {
         "name": "Doek wassen"
@@ -2162,7 +2162,7 @@
       "cleaning_started": "Reinigen gestart",
       "cleaning_finished": "Reinigen voltooid",
       "stuck": "Robot vast",
-      "bin_full": "Bak vol",
+      "bin_full": "Stofbak vol",
       "docked": "Gedockt",
       "error": "Fout gemeld",
       "room_completed": "Kamer voltooid",

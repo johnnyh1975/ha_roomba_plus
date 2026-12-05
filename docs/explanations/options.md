@@ -20,7 +20,7 @@ Nothing under **Configure** is required; the defaults are what a robot does out 
 
 ## Entities that take space
 
-**Applies to:** all robots; the favourite buttons option on Prime
+**Applies to:** all robots; the favorite buttons option on Prime
 
 | Option | Default | What it costs, or why it is set so |
 |---|---|---|
@@ -30,7 +30,7 @@ Nothing under **Configure** is required; the defaults are what a robot does out 
 | Pets in the household | off | With cleaning reminders on: filter and main brushes twice a week instead of once |
 | Maintenance calendar | off | A second calendar, read-only due dates as all-day events |
 | Hide the maintenance diagnostic entities | off | "Last replaced", "wear rate" and "days until due" per part; a new installation creates them disabled anyway |
-| Create a button for each saved favorite | off | Prime robots: one button per favourite, a lot of buttons on a busy account. Classic robots get their favourites' buttons without asking |
+| Create a button for each saved favorite | off | Prime robots: one button per favorite, a lot of buttons on a busy account. Classic robots get their favorites' buttons without asking |
 | Separate sensor per room and zone | off | One "last cleaned" sensor per room and saved zone; the cleaning history sensor holds the same in one entity |
 
 The calendar and the to-do list are the same kind of thing and default differently on purpose: the calendar existed before its option did, and switching it off for people already using it would have taken something away. **Both take a place in Home Assistant's sidebar**, which is the user's space rather than an integration's; that is why the list is asked for.

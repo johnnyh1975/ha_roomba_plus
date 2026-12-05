@@ -644,7 +644,7 @@
         "name": "Nível do depósito"
       },
       "mop_pad": {
-        "name": "Almofada de esfregona",
+        "name": "Mopa",
         "state": {
           "reusable_dry": "Seca (reutilizável)",
           "reusable_wet": "Húmida (reutilizável)",
@@ -1085,7 +1085,7 @@
         }
       },
       "prime_detected_pad": {
-        "name": "Almofada detectada",
+        "name": "Mopa detectada",
         "state": {
           "pad_plate": "Todos os panos colocados",
           "no_pad": "Falta um pano",
@@ -1197,7 +1197,7 @@
         }
       },
       "prime_pad_wash_status": {
-        "name": "Estado de lavagem da almofada",
+        "name": "Estado de lavagem da mopa",
         "state": {
           "dock_no_common_error": "Base sem erro comum",
           "pad_wash_unheated_water": "Lavagem da mopa com água não aquecida",
@@ -1291,7 +1291,7 @@
         }
       },
       "prime_pad_dry_status": {
-        "name": "Estado de secagem da almofada",
+        "name": "Estado de secagem da mopa",
         "state": {
           "dock_no_common_error": "Base sem erro comum",
           "pad_wash_unheated_water": "Lavagem da mopa com água não aquecida",
@@ -2200,8 +2200,8 @@
           "description": "Esfrega adicional, só nesta passagem, nos robôs de lavagem que a oferecem."
         },
         "pad_wetness": {
-          "name": "Humidade da almofada",
-          "description": "Humidade da almofada, só nesta passagem. Robôs de lavagem Classic."
+          "name": "Humidade da mopa",
+          "description": "Humidade da mopa, só nesta passagem. Robôs de lavagem Classic."
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
@@ -2222,7 +2222,7 @@
       "description": "Regista a hora atual como data de substituição da bateria."
     },
     "reset_pad": {
-      "name": "Repor a almofada",
+      "name": "Repor a mopa",
       "description": "Regista a hora atual como data de substituição do pano (apenas Braava)."
     },
     "smart_start": {
@@ -2314,8 +2314,8 @@
           "description": "Esfrega adicional, só nesta passagem, nos robôs de lavagem que a oferecem."
         },
         "pad_wetness": {
-          "name": "Humidade da almofada",
-          "description": "Humidade da almofada, só nesta passagem. Robôs de lavagem Classic."
+          "name": "Humidade da mopa",
+          "description": "Humidade da mopa, só nesta passagem. Robôs de lavagem Classic."
         }
       }
     },
@@ -2532,7 +2532,7 @@
           "description": "Nomes das divisões como nos interruptores de agendamento. Vazio: em todo o lado."
         },
         "pad_wetness": {
-          "name": "Humidade da almofada",
+          "name": "Humidade da mopa",
           "description": "De 1 a 3, por divisão. Substitui a definição do robô neste agendamento."
         },
         "enabled": {
@@ -2566,7 +2566,7 @@
           "description": "Substitui as divisões."
         },
         "pad_wetness": {
-          "name": "Humidade da almofada",
+          "name": "Humidade da mopa",
           "description": "De 1 a 3, para cada divisão do agendamento."
         },
         "enabled": {

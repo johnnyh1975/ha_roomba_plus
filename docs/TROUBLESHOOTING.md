@@ -76,7 +76,7 @@ with a [diagnostics download](#sending-a-diagnostics-download).
 - [Cloud authentication fails](#cloud-authentication-fails)
 - [The iRobot account lists no robots](#the-irobot-account-lists-no-robots)
 - [Cloud mission history not available for my Roomba 980](#cloud-mission-history-not-available-for-my-roomba-980)
-- [No favourite buttons](#no-favourite-buttons)
+- [No favorite buttons](#no-favorite-buttons)
 - [A Prime robot that says it is cleaning and is not](#a-prime-robot-that-says-it-is-cleaning-and-is-not)
 - [Mission history export](#mission-history-export)
 - [Mission history import](#mission-history-import)
@@ -421,10 +421,10 @@ A start, a room clean or a command that is accepted and then nothing happens, or
 
 **Applies to:** Prime robots
 
-**Cause:** The iRobot app dropped zone favourites; it offers rooms only.  
+**Cause:** The iRobot app dropped zone favorites; it offers rooms only.  
 **Fix:** Use `roomba_plus.clean_zone` with the zone's name or id.
 
-The iRobot app dropped zone favourites — rooms only. Use
+The iRobot app dropped zone favorites — rooms only. Use
 `roomba_plus.clean_zone` instead:
 
 ```yaml
@@ -617,7 +617,7 @@ Observed by @AlakazipLabs across two weeks of lossless shadow logs.
 **Applies to:** Robots with several maps
 
 **Cause:** A robot cleans only the map it stands on; elsewhere it searches for landmarks that are not there (Prime: error 69).  
-**Fix:** Carry it to that floor first, or use a favourite made for that map in the iRobot app.
+**Fix:** Carry it to that floor first, or use a favorite made for that map in the iRobot app.
 
 Expected, and not something this integration can prevent.
 
@@ -630,7 +630,7 @@ about three minutes of wandering, then "Roomba is a little lost" and
 
 **Why the command is not blocked.** This integration knows which map the
 robot last *reported*, and that value is routinely stale. Another tester
-ran a favourite for a map we did not consider active and the robot went
+ran a favorite for a map we did not consider active and the robot went
 straight there — because it was physically on that floor, whatever the
 flag said. Refusing on a stale flag would block missions that work.
 
@@ -639,8 +639,8 @@ sent, naming both maps, so an unexplained navigation error a
 few minutes later has something to connect it to.
 
 **What actually works across floors:** carry the robot to that floor
-first, or use a **favourite** created in the iRobot app for that map.
-Favourites carry their own map, which is what makes them the shortest
+first, or use a **favorite** created in the iRobot app for that map.
+Favorites carry their own map, which is what makes them the shortest
 route to a one-press control for another floor.
 
 **On Prime error numbers.** Prime robots report a different error
@@ -1074,18 +1074,18 @@ the account already has its entry here.
 
 Go to Settings → Roomba+ → Configure → iRobot cloud credentials, re-save your credentials, then restart HA.
 
-### No favourite buttons
+### No favorite buttons
 
 **Applies to:** Prime robots
 
-**Cause:** Prime favourite buttons are off by default, or none reached the integration.  
+**Cause:** Prime favorite buttons are off by default, or none reached the integration.  
 **Fix:** Configure → Connection settings → *Create a button for each saved favorite*; the diagnostics' `favourites` block says which reason applies.
 
-Favourites from the iRobot app appear as one button each on Prime robots when *Create a button for each saved favorite* is on (Configure → Connection settings). If they are missing,
+Favorites from the iRobot app appear as one button each on Prime robots when *Create a button for each saved favorite* is on (Configure → Connection settings). If they are missing,
 **download diagnostics** — the `favourites` block reports how many reached the integration and
 whether the buttons are switched on, which tells apart the two reasons they could be absent.
 
-A count of zero on an account that has favourites is worth reporting.
+A count of zero on an account that has favorites is worth reporting.
 
 ### A Prime robot that says it is cleaning and is not
 

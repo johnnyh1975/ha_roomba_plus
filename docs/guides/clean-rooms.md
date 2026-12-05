@@ -152,7 +152,7 @@ Configure → **Zone management**
 
 - Room and zone names come from the Smart Map; there is nothing to name by hand.
 - One select entity per floor; several Smart Maps are supported.
-- Each routine saved in the iRobot app (a *favourite*) appears as a button; on a Prime robot when *Create a button for each saved favorite* is on.
+- Each routine saved in the iRobot app (a *favorite*) appears as a button; on a Prime robot when *Create a button for each saved favorite* is on.
 - `clean_room` uses the account's names; a new map version is picked up at once.
 - Prime robots offer their zones beside their rooms in the area-mapping dialog, so a zone can be mapped to an area the same way a room can.
 
@@ -196,13 +196,13 @@ Keys are room ids. Each value carries only what that room reports (`profile`, `s
 
 Use it to honour a room's own configuration instead of overriding it; see [Automations](../AUTOMATIONS.md#cleaning-a-room-the-way-it-is-set-up). A diagnostics download includes it and says why when it is empty.
 
-## Favourites are per robot
+## Favorites are per robot
 
 **Applies to:** robots with the iRobot account
 
-Your iRobot account's favourites are shared across every robot on it, but each favourite names the robot it was built for. **Only that robot gets a button.** A favourite that names no robot is shown under all of them. Pressing a favourite meant for another robot would send that robot's map regions to this one.
+Your iRobot account's favorites are shared across every robot on it, but each favorite names the robot it was built for. **Only that robot gets a button.** A favorite that names no robot is shown under all of them. Pressing a favorite meant for another robot would send that robot's map regions to this one.
 
-`roomba_plus.run_favorite` runs a favourite by its id. A favourite carries its own map, so it is the shortest way to a room on another floor.
+`roomba_plus.run_favorite` runs a favorite by its id. A favorite carries its own map, so it is the shortest way to a room on another floor.
 
 ---
 

@@ -194,8 +194,8 @@
         }
       },
       "zones": {
-        "title": "Name detected areas",
-        "description": "{map}\n\n{robot}: these areas from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the areas are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each area is a coloured patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the area.\n\nType a name into the field for each area you want to name, and leave the rest empty. Named areas appear in the “Select zone” list and in the mission history."
+        "title": "Name detected rooms",
+        "description": "{map}\n\n{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.\n\nType a name into the field for each room you want to name, and leave the rest empty. Named rooms appear in the “Select zone” list and in the mission history."
       },
       "smart_zones": {
         "title": "Name rooms",
@@ -234,7 +234,7 @@
           "floor_label": "Free text, for example Ground Floor. Groups robots in the fleet view.",
           "correlation_entities": "Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally.",
           "map_room_labels": "Writes each room's name onto the map image.",
-          "prime_favorite_buttons": "One button for each favourite saved in the iRobot app. On a busy account that is a lot of buttons.",
+          "prime_favorite_buttons": "One button for each favorite saved in the iRobot app. On a busy account that is a lot of buttons.",
           "enable_schedule_calendar": "Shows the robot's cleaning schedules as a calendar.",
           "map_clean_zones": "Outlines the clean zones on the map image.",
           "map_keepout_zones": "Outlines the keep-out zones on the map image.",
@@ -480,10 +480,10 @@
       "rest980_rooms_already_imported": "All rooms from roomba_rest980 are already named in Roomba+.",
       "room_schedule_not_supported": "Per-room frequencies require a Smart Map robot with cloud credentials.",
       "room_schedule_no_rooms": "No named rooms found on the Smart Map yet.",
-      "all_rooms_named": "Every room and area of this robot already has a name. To show a different name in Home Assistant, use Configure → Zone management.",
+      "all_rooms_named": "Every room and zone of this robot already has a name. To show a different name in Home Assistant, use Configure → Zone management.",
       "naming_needs_account": "Roomba+ knows this robot's rooms only by number, and without a map there is no way to tell which number is which room. Add your iRobot account to this robot (Configure → iRobot cloud credentials): Roomba+ then takes every room and zone name from the account and draws the room map. If you already know a room's number, you can enter it under Configure → Manually enter Smart Map zones.",
       "account_rooms_not_loaded": "Roomba+ has not read the rooms from your iRobot account yet. Try again in a minute; if this stays, the Home Assistant log says why the account could not be read.",
-      "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room or area, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Connection settings and let the robot clean once. Either way the map's image entity must be enabled.",
+      "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Connection settings and let the robot clean once. Either way the map's image entity must be enabled.",
       "care_guides_unavailable": "The care guides could not be loaded. The log says why."
     }
   },
@@ -517,7 +517,7 @@
         "name": "Missions – Last",
         "state": {
           "completed": "Completed",
-          "cancelled": "Cancelled",
+          "cancelled": "Canceled",
           "error": "Error",
           "stuck": "Stuck",
           "stuck_and_resumed": "Stuck, then resumed",
@@ -531,7 +531,7 @@
           "resumed": "Resumed",
           "recharging": "Recharging",
           "mission_completed": "Mission completed",
-          "cancelled": "Cancelled",
+          "cancelled": "Canceled",
           "paused": "Paused",
           "base_unplugged": "Base unplugged",
           "charging": "Charging",
@@ -690,7 +690,7 @@
           "nav_comms_down": "Nav comms down",
           "in_cloud_upgrade": "In cloud upgrade",
           "charging_sleep": "Charging sleep",
-          "invalid_pad": "Cleaning pad not recognised",
+          "invalid_pad": "Cleaning pad not recognized",
           "safety_offline": "Safety system offline — reboot required",
           "gyro": "Gyro",
           "lid_open": "Lid open",
@@ -706,7 +706,7 @@
           "mobility_offline": "Mobility offline",
           "invalid_cal": "Calibration invalid — reboot required",
           "in_dock_halo": "In dock halo",
-          "pad_detection_timeout": "Cleaning pad not recognised (timeout)",
+          "pad_detection_timeout": "Cleaning pad not recognized (timeout)",
           "auto_evacuation_clogged": "Cannot empty bin: clog",
           "sm_bus_permanent_failure": "SM bus permanent failure",
           "charge_timeout": "Charge timeout",
@@ -822,7 +822,7 @@
         "name": "Missions – Last result",
         "state": {
           "completed": "Completed",
-          "cancelled": "Cancelled",
+          "cancelled": "Canceled",
           "error": "Error",
           "stuck": "Stuck",
           "stuck_and_resumed": "Stuck, then resumed",
@@ -1093,7 +1093,7 @@
           "disp_wet": "Single-use wet pad",
           "reusable_dry": "Reusable dry pad",
           "reusable_wet": "Reusable wet pad",
-          "invalid": "Pad not recognised"
+          "invalid": "Pad not recognized"
         }
       },
       "prime_runtime_hours": {
@@ -1163,14 +1163,14 @@
           "pad_wash_clear_fluid_tank_missing_error": "Pad wash clear fluid tank missing error",
           "pad_wash_clear_fluid_tank_level_too_low_error": "Pad wash clear fluid tank level too low error",
           "pad_wash_clear_fluid_tank_level_sensor_issue_error": "Pad wash clear fluid tank level sensor issue error",
-          "pad_wash_grey_water_tank_missing_error": "Pad wash grey water tank missing error",
-          "pad_wash_grey_water_tank_level_too_full_error": "Pad wash grey water tank level too full error",
+          "pad_wash_grey_water_tank_missing_error": "Pad wash gray water tank missing error",
+          "pad_wash_grey_water_tank_level_too_full_error": "Pad wash gray water tank level too full error",
           "pad_wash_hardware_error": "Pad wash hardware error",
           "pad_wash_communication_failure_error": "Pad wash communication failure error",
-          "pad_wash_grey_water_tank_level_not_decreasing_error": "Pad wash grey water tank level not decreasing error",
-          "pad_wash_grey_water_tank_level_not_increasing_error": "Pad wash grey water tank level not increasing error",
+          "pad_wash_grey_water_tank_level_not_decreasing_error": "Pad wash gray water tank level not decreasing error",
+          "pad_wash_grey_water_tank_level_not_increasing_error": "Pad wash gray water tank level not increasing error",
           "pad_wash_clear_fluid_tank_level_decreasing_error": "Pad wash clear fluid tank level decreasing error",
-          "pad_wash_grey_water_tank_level_decreasing_error": "Pad wash grey water tank level decreasing error",
+          "pad_wash_grey_water_tank_level_decreasing_error": "Pad wash gray water tank level decreasing error",
           "pad_wash_hardware_issue_error": "Pad wash hardware issue error",
           "pad_wash_no_pad_attached_error": "Pad wash no pad attached error",
           "pad_wash_pad_actuator_stall_error": "Pad wash pad actuator stall error",
@@ -1257,14 +1257,14 @@
           "pad_wash_clear_fluid_tank_missing_error": "Pad wash clear fluid tank missing error",
           "pad_wash_clear_fluid_tank_level_too_low_error": "Pad wash clear fluid tank level too low error",
           "pad_wash_clear_fluid_tank_level_sensor_issue_error": "Pad wash clear fluid tank level sensor issue error",
-          "pad_wash_grey_water_tank_missing_error": "Pad wash grey water tank missing error",
-          "pad_wash_grey_water_tank_level_too_full_error": "Pad wash grey water tank level too full error",
+          "pad_wash_grey_water_tank_missing_error": "Pad wash gray water tank missing error",
+          "pad_wash_grey_water_tank_level_too_full_error": "Pad wash gray water tank level too full error",
           "pad_wash_hardware_error": "Pad wash hardware error",
           "pad_wash_communication_failure_error": "Pad wash communication failure error",
-          "pad_wash_grey_water_tank_level_not_decreasing_error": "Pad wash grey water tank level not decreasing error",
-          "pad_wash_grey_water_tank_level_not_increasing_error": "Pad wash grey water tank level not increasing error",
+          "pad_wash_grey_water_tank_level_not_decreasing_error": "Pad wash gray water tank level not decreasing error",
+          "pad_wash_grey_water_tank_level_not_increasing_error": "Pad wash gray water tank level not increasing error",
           "pad_wash_clear_fluid_tank_level_decreasing_error": "Pad wash clear fluid tank level decreasing error",
-          "pad_wash_grey_water_tank_level_decreasing_error": "Pad wash grey water tank level decreasing error",
+          "pad_wash_grey_water_tank_level_decreasing_error": "Pad wash gray water tank level decreasing error",
           "pad_wash_hardware_issue_error": "Pad wash hardware issue error",
           "pad_wash_no_pad_attached_error": "Pad wash no pad attached error",
           "pad_wash_pad_actuator_stall_error": "Pad wash pad actuator stall error",
@@ -1351,14 +1351,14 @@
           "pad_wash_clear_fluid_tank_missing_error": "Pad wash clear fluid tank missing error",
           "pad_wash_clear_fluid_tank_level_too_low_error": "Pad wash clear fluid tank level too low error",
           "pad_wash_clear_fluid_tank_level_sensor_issue_error": "Pad wash clear fluid tank level sensor issue error",
-          "pad_wash_grey_water_tank_missing_error": "Pad wash grey water tank missing error",
-          "pad_wash_grey_water_tank_level_too_full_error": "Pad wash grey water tank level too full error",
+          "pad_wash_grey_water_tank_missing_error": "Pad wash gray water tank missing error",
+          "pad_wash_grey_water_tank_level_too_full_error": "Pad wash gray water tank level too full error",
           "pad_wash_hardware_error": "Pad wash hardware error",
           "pad_wash_communication_failure_error": "Pad wash communication failure error",
-          "pad_wash_grey_water_tank_level_not_decreasing_error": "Pad wash grey water tank level not decreasing error",
-          "pad_wash_grey_water_tank_level_not_increasing_error": "Pad wash grey water tank level not increasing error",
+          "pad_wash_grey_water_tank_level_not_decreasing_error": "Pad wash gray water tank level not decreasing error",
+          "pad_wash_grey_water_tank_level_not_increasing_error": "Pad wash gray water tank level not increasing error",
           "pad_wash_clear_fluid_tank_level_decreasing_error": "Pad wash clear fluid tank level decreasing error",
-          "pad_wash_grey_water_tank_level_decreasing_error": "Pad wash grey water tank level decreasing error",
+          "pad_wash_grey_water_tank_level_decreasing_error": "Pad wash gray water tank level decreasing error",
           "pad_wash_hardware_issue_error": "Pad wash hardware issue error",
           "pad_wash_no_pad_attached_error": "Pad wash no pad attached error",
           "pad_wash_pad_actuator_stall_error": "Pad wash pad actuator stall error",
@@ -1656,7 +1656,7 @@
         "name": "Action – Start map training"
       },
       "prime_favorite": {
-        "name": "Favourite – {favorite}"
+        "name": "Favorite – {favorite}"
       },
       "prime_locate": {
         "name": "Locate"
@@ -2010,7 +2010,7 @@
             "state": {
               "completed": "Completed",
               "completed_with_skips": "Completed, rooms left out",
-              "cancelled": "Cancelled",
+              "cancelled": "Canceled",
               "stuck_abandoned": "Stuck, not resumed",
               "error": "Error"
             }
@@ -2036,7 +2036,7 @@
         "step": {
           "init": {
             "title": "Name detected rooms",
-            "description": "Roomba+ has detected new areas. Open the settings to name them."
+            "description": "Roomba+ has detected new rooms. Open the settings to name them."
           }
         }
       }
@@ -2672,7 +2672,7 @@
       "message": "One or more zone names were not found on the map."
     },
     "favorite_needs_cloud": {
-      "message": "Favourites are stored in your iRobot account, so this needs cloud credentials. Add them in the integration options and the favourites will appear."
+      "message": "Favorites are stored in your iRobot account, so this needs cloud credentials. Add them in the integration options and the favorites will appear."
     },
     "no_zone_selected": {
       "message": "No room is selected. Pick one in the zone selector first."
@@ -2819,7 +2819,7 @@
       "message": "The robot has not reported a previous cleaning command to repeat."
     },
     "favorite_has_no_commands": {
-      "message": "The favourite {name} contains no commands to run."
+      "message": "The favorite {name} contains no commands to run."
     },
     "cloud_connection_failed": {
       "message": "Could not reach iRobot's cloud. Check that Home Assistant is connected to the internet; if it is, iRobot's servers may be unreachable for a while."

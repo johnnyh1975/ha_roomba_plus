@@ -51,12 +51,12 @@ There is nothing to discover on your network for a Prime robot, so the
   robot is parked on. Names match accent-tolerantly
   ("kuche" finds "Küche").
 - **Zones** — `roomba_plus.clean_zone`, by name or id. The iRobot app no
-  longer makes zone favourites; this is the way to send a robot to a zone from
+  longer makes zone favorites; this is the way to send a robot to a zone from
   Home Assistant.
 - **A room and zone select with a clean button**, across every map.
-- **Favourites** — a button each, a `favorites` attribute on the vacuum, and
-  `roomba_plus.run_favorite` keyed on the favourite's id, so renaming it in the
-  app does not break an automation. A favourite carries its map, so it reaches
+- **Favorites** — a button each, a `favorites` attribute on the vacuum, and
+  `roomba_plus.run_favorite` keyed on the favorite's id, so renaming it in the
+  app does not break an automation. A favorite carries its map, so it reaches
   a room on another floor.
 - **Cleaning mode** (vacuum, mop, both) as a select that the next start uses
   for every room; **pad wetness** where the robot reports a wetness range;
@@ -205,7 +205,7 @@ Uploading a changed map is not built.
 | Status, activity, live map and position | Pushed by iRobot's cloud as they change |
 | Mission history | At startup, after each mission and every 6 hours |
 | Consumable parts | Every 6 hours |
-| Schedules, room names, quiet hours, favourites | Every 15 minutes |
+| Schedules, room names, quiet hours, favorites | Every 15 minutes |
 
 A command sent from Home Assistant goes out at once; the state change it causes
 arrives by push. All the Prime robots of one iRobot account share one cloud

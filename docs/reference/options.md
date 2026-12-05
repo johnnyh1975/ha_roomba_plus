@@ -21,7 +21,7 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 | Configure → Demand cleaning | [Demand cleaning](#demand-cleaning) |
 | Configure → Demand cleaning (Prime robots) | [Demand cleaning](#demand-cleaning-1) |
 | Configure → Cleaning frequency per room | [Per-room cleaning frequency](#per-room-cleaning-frequency) |
-| Configure → Rooms & zones (robots without a Smart Map) | [Name detected areas](#name-detected-areas) |
+| Configure → Rooms & zones (robots without a Smart Map) | [Name detected rooms](#name-detected-rooms) |
 | Configure → Rooms & zones (Smart Map robots) | [Name rooms](#name-rooms) |
 | Configure → Import rooms from roomba_rest980 | [Import rooms from roomba_rest980](#import-rooms-from-roomba_rest980) |
 | Configure → Maintenance | [Maintenance](#maintenance) |
@@ -44,7 +44,7 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 | **Floor label (e.g. Ground Floor)** | Free text, for example Ground Floor. Groups robots in the fleet view. |
 | **Correlate dirt with sensors (optional)** | Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally. |
 | **Draw room names on the map image** | Writes each room's name onto the map image. |
-| **Create a button for each saved favorite** | One button for each favourite saved in the iRobot app. On a busy account that is a lot of buttons. |
+| **Create a button for each saved favorite** | One button for each favorite saved in the iRobot app. On a busy account that is a lot of buttons. |
 | **Show cleaning schedules as a calendar** | Shows the robot's cleaning schedules as a calendar. |
 | **Draw clean zones** | Outlines the clean zones on the map image. |
 | **Draw keep-out zones** | Outlines the keep-out zones on the map image. |
@@ -173,7 +173,7 @@ Your robot rates how dirty each room is and says from which value a room needs c
 Set how often each room should be cleaned. 'Learned' keeps the room's own self-calibrated interval from its cleaning history.
 
 
-## Name detected areas
+## Name detected rooms
 
 *Configure → Rooms & zones (robots without a Smart Map)*
 
@@ -181,15 +181,15 @@ Set how often each room should be cleaned. 'Learned' keeps the room's own self-c
 
 
 
-{robot}: these areas from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the areas are Roomba+'s: it divides the floor the robot has covered at its narrow points.
+{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.
 
 
 
-On the map above, each area is a coloured patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the area.
+On the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.
 
 
 
-Type a name into the field for each area you want to name, and leave the rest empty. Named areas appear in the “Select zone” list and in the mission history.
+Type a name into the field for each room you want to name, and leave the rest empty. Named rooms appear in the “Select zone” list and in the mission history.
 
 
 ## Name rooms

@@ -644,7 +644,7 @@
         "name": "Nivel del depósito"
       },
       "mop_pad": {
-        "name": "Almohadilla de fregona",
+        "name": "Mopa",
         "state": {
           "reusable_dry": "Seca (reutilizable)",
           "reusable_wet": "Húmeda (reutilizable)",
@@ -1085,7 +1085,7 @@
         }
       },
       "prime_detected_pad": {
-        "name": "Almohadilla detectada",
+        "name": "Mopa detectada",
         "state": {
           "pad_plate": "Todas las mopas colocadas",
           "no_pad": "Falta una mopa",
@@ -1197,7 +1197,7 @@
         }
       },
       "prime_pad_wash_status": {
-        "name": "Estado de lavado de la almohadilla",
+        "name": "Estado de lavado de la mopa",
         "state": {
           "dock_no_common_error": "Base sin error común",
           "pad_wash_unheated_water": "Lavado de mopa con agua sin calentar",
@@ -1291,7 +1291,7 @@
         }
       },
       "prime_pad_dry_status": {
-        "name": "Estado de secado de la almohadilla",
+        "name": "Estado de secado de la mopa",
         "state": {
           "dock_no_common_error": "Base sin error común",
           "pad_wash_unheated_water": "Lavado de mopa con agua sin calentar",
@@ -1555,7 +1555,7 @@
             "state": {
               "replace_filter": "Sustituya el filtro.",
               "replace_main_brushes": "Sustituya los cepillos principales.",
-              "replace_mop_pad": "Sustituya la almohadilla de fregado.",
+              "replace_mop_pad": "Sustituya la mopa de fregado.",
               "replace_side_brush": "Sustituya el cepillo lateral.",
               "replace_clean_base_bag": "Sustituya la bolsa de la Clean Base."
             }
@@ -2976,7 +2976,7 @@
       "options": {
         "replace_filter": "Sustituir el filtro",
         "replace_main_brushes": "Sustituir los cepillos principales",
-        "replace_mop_pad": "Sustituir la almohadilla de fregado",
+        "replace_mop_pad": "Sustituir la mopa de fregado",
         "replace_side_brush": "Sustituir el cepillo lateral",
         "replace_clean_base_bag": "Sustituir la bolsa de la Clean Base",
         "clean_filter": "Limpiar el filtro",

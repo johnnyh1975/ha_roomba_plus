@@ -78,7 +78,7 @@ Four diagnostic sensors: when the state shadows, the mission timeline, the live 
 | Evacuate bin | Button | Empties the bin into the Clean Base |
 | Select room or zone | Select | Rooms and zones from every map in one list, on both generations. Each id carries its map, so a room upstairs can be mapped to an area and cleaned by name; rooms from two maps in one command are refused rather than half done. Attributes: `segment_type` (`room` or `zone`); `zone_room` (zone → the room it lies in, for the maps the rooms map has drawn); and `segment_map`, `robot_on_map`, `robot_map_is_live` where the floors can be read |
 | Clean selected room | Button | Sends the robot to whatever the select holds, on whichever map |
-| *(one per favourite)* | Button | Runs a favourite saved in the iRobot app; it carries its own map, the shortest way to a room on another floor |
+| *(one per favorite)* | Button | Runs a favorite saved in the iRobot app; it carries its own map, the shortest way to a room on another floor |
 
 **A setting with an unusual value** shows that value rather than going unavailable. One Combo 515 holds a pad wash interval from another series, which the iRobot app shows as "not set"; selecting it again changes nothing.
 

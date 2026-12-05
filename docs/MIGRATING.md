@@ -51,7 +51,7 @@ running the last time Home Assistant started, and the steps below keep them.
 2. **Stop the rest980 server container.** Leave the integration installed.
 3. Set Roomba+ up. It connects to the robot directly.
 4. Enter your iRobot account in the setup to get the cloud room names and
-   favourites back.
+   favorites back.
 5. Settings → Devices & services → Roomba+ → Configure → **Import rooms from
    roomba_rest980**. This entry appears only when roomba_rest980 is installed
    and the robot has a Smart Map. It reads the room names from its `select.*`

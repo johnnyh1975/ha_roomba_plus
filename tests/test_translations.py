@@ -1563,3 +1563,40 @@ def test_every_choice_in_an_action_is_translated(lang):
                 if isinstance(option, dict) or not options.get(str(value)):
                     gaps.append(f"{action}.{field}: {value}")
     assert not gaps, gaps
+
+
+def test_the_glossary_words_are_used():
+    """4.8-2: one word per thing. English as Home Assistant writes it
+    (favorite, gray, canceled); in German the robot's base is the
+    Station; Spanish and Portuguese call the mop pad mopa, Dutch the
+    bin stofbak; a 900 series' learned areas are rooms, `area` being a
+    Home Assistant area."""
+    import json
+    import re
+    from pathlib import Path
+
+    def values(lang):
+        def walk(node):
+            if isinstance(node, dict):
+                for v in node.values():
+                    yield from walk(v)
+            elif isinstance(node, str):
+                yield node
+        path = Path("custom_components/roomba_plus") / (
+            "strings.json" if lang == "strings" else f"translations/{lang}.json"
+        )
+        return list(walk(json.loads(path.read_text(encoding="utf-8"))))
+
+    banned = {
+        "strings": r"\b(favourites?|Favourites?|grey|Grey|cancelled|Cancelled|detected areas)\b",
+        "en": r"\b(favourites?|Favourites?|grey|Grey|cancelled|Cancelled|detected areas)\b",
+        "de": r"\bDock(?!ing)\w*\b|Dockingstation|Erkannte Bereiche",
+        "es": r"\balmohadillas?\b",
+        "pt": r"\balmofadas?\b",
+        "nl": r"(?<!stof)\b[Bb]ak\b",
+    }
+    found = {
+        lang: sorted({m.group(0) for v in values(lang) for m in re.finditer(pattern, v)})
+        for lang, pattern in banned.items()
+    }
+    assert {lang: words for lang, words in found.items() if words} == {}

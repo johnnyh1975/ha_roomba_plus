@@ -125,7 +125,7 @@ Up to 4.6.0b2 this page held everything in one. Each of its sections now lives o
 | <a id="demand-cleaning--smart-robots-with-cloud-v24"></a>Demand cleaning | [schedules](guides/schedules.md#demand-cleaning) |
 | <a id="presence-analytics"></a>Presence analytics | [schedules](guides/schedules.md#presence-aware-scheduling) |
 | <a id="mission-progress-is-an-estimate-not-coverage"></a>Mission progress is an estimate, not coverage | [estimates](explanations/estimates.md#progress-is-an-estimate-not-coverage) |
-| <a id="favourites-are-per-robot"></a>Favourites are per robot | [clean-rooms](guides/clean-rooms.md#favourites-are-per-robot) |
+| <a id="favorites-are-per-robot"></a>Favorites are per robot | [clean-rooms](guides/clean-rooms.md#favorites-are-per-robot) |
 | <a id="pad-washing-allowed-v4prime"></a>Pad washing allowed | [robots](reference/robots.md#pad-washing-and-drying) |
 | <a id="pad-wash-interval-what-the-numbers-mean"></a>Pad wash interval: what the numbers mean | [robots](reference/robots.md#pad-wash-interval-what-the-numbers-mean) |
 | <a id="pad-wetness-v4prime-a35"></a>Pad wetness | [robots](reference/robots.md#pad-wetness) |

@@ -194,8 +194,8 @@
         }
       },
       "zones": {
-        "title": "Erkannte Bereiche benennen",
-        "description": "{map}\n\n{robot}: Diese Bereiche aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Bereiche stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Bereich eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Bereich.\n\nTrag für jeden Bereich, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Benannte Bereiche erscheinen in der Liste „Zone auswählen“ und im Reinigungsverlauf."
+        "title": "Erkannte Räume benennen",
+        "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Benannte Räume erscheinen in der Liste „Zone auswählen“ und im Reinigungsverlauf."
       },
       "smart_zones": {
         "title": "Räume benennen",
@@ -240,7 +240,7 @@
           "map_keepout_zones": "Umrandet die Sperrzonen im Kartenbild.",
           "map_nomop_zones": "Umrandet die Nicht-Wischen-Zonen im Kartenbild.",
           "region_sensors": "Legt für jeden Raum und jede Zone einen eigenen Sensor an.",
-          "map_rotation": "Dreht jedes Kartenbild als Ganzes im Uhrzeigersinn, Räume und Weg gemeinsam, etwa passend zur iRobot-App. Den Weg gegen die Räume verschiebt es nie, dafür gibt es „Weg an den Räumen ausrichten“. Die Karte hat keine Nordrichtung: Oben ist die Richtung, in die der Roboter beim Verlassen des Docks schaut. Sie hängt davon ab, wie das Dock steht.",
+          "map_rotation": "Dreht jedes Kartenbild als Ganzes im Uhrzeigersinn, Räume und Weg gemeinsam, etwa passend zur iRobot-App. Den Weg gegen die Räume verschiebt es nie, dafür gibt es „Weg an den Räumen ausrichten“. Die Karte hat keine Nordrichtung: Oben ist die Richtung, in die der Roboter beim Verlassen der Station schaut. Sie hängt davon ab, wie die Station steht.",
           "wall_thickness_cm": "Wie dick Wände auf den Karten gezeichnet werden. Bei einem Roboter der 900er-Serie entscheidet der Wert auch, welche Ränder zweier Räume eine gemeinsame Wand sind. Standard 15.",
           "door_width_cm": "Wie breit eine Tür auf den Karten gezeichnet wird; eine deutlich breitere Öffnung erscheint als offener Durchgang. Ein Roboter mit Smart Map sucht außerdem Türen etwa dieser Breite, wenn er seine Fahrspur an seinen Räumen ausrichtet. Standard 80.",
           "resend_swallowed_command": "Nimmt der Roboter einen Start-, Raum- oder Zonenbefehl an und beginnt keine Mission, sendet Roomba+ ihn noch einmal. Nur wenn der Roboter keinen Grund für die Ablehnung meldet.",
@@ -480,10 +480,10 @@
       "rest980_rooms_already_imported": "Alle Räume von roomba_rest980 sind in Roomba+ bereits benannt.",
       "room_schedule_not_supported": "Raum-Frequenzen erfordern einen Smart-Map-Roboter mit Cloud-Zugangsdaten.",
       "room_schedule_no_rooms": "Noch keine benannten Räume auf der Smart Map gefunden.",
-      "all_rooms_named": "Alle Räume und Bereiche dieses Roboters haben bereits einen Namen. Einen anderen Namen in Home Assistant vergibst du unter Konfigurieren → Zonenverwaltung.",
+      "all_rooms_named": "Alle Räume und Zonen dieses Roboters haben bereits einen Namen. Einen anderen Namen in Home Assistant vergibst du unter Konfigurieren → Zonenverwaltung.",
       "naming_needs_account": "Roomba+ kennt die Räume dieses Roboters nur als Nummern, und ohne Karte lässt sich nicht erkennen, welche Nummer welcher Raum ist. Füge diesem Roboter dein iRobot-Konto hinzu (Konfigurieren → iRobot Cloud-Zugangsdaten): Roomba+ übernimmt dann alle Raum- und Zonennamen aus dem Konto und zeichnet die Raumkarte. Wenn du die Nummer eines Raums schon kennst, kannst du sie unter Konfigurieren → Smart Map Zonen manuell eingeben eintragen.",
       "account_rooms_not_loaded": "Roomba+ hat die Räume aus deinem iRobot-Konto noch nicht gelesen. Versuch es in einer Minute noch einmal; bleibt es dabei, steht im Home-Assistant-Protokoll, warum das Konto nicht gelesen werden konnte.",
-      "naming_needs_map": "Zum Benennen braucht es die Karte des Roboters, damit du siehst, welche Nummer welcher Raum oder Bereich ist – und Roomba+ hat noch keine Karte zum Anzeigen. Bei einem Smart-Map-Roboter ist das die Raumkarte aus deinem iRobot-Konto. Bei einem Roboter ohne Smart Map ist es die Karte „Reinigungspfad“: Schalte „Live-Karte aktivieren“ unter Konfigurieren → Verbindungseinstellungen ein und lass den Roboter einmal reinigen. In beiden Fällen muss die Bild-Entity der Karte aktiviert sein.",
+      "naming_needs_map": "Zum Benennen braucht es die Karte des Roboters, damit du siehst, welche Nummer welcher Raum ist – und Roomba+ hat noch keine Karte zum Anzeigen. Bei einem Smart-Map-Roboter ist das die Raumkarte aus deinem iRobot-Konto. Bei einem Roboter ohne Smart Map ist es die Karte „Reinigungspfad“: Schalte „Live-Karte aktivieren“ unter Konfigurieren → Verbindungseinstellungen ein und lass den Roboter einmal reinigen. In beiden Fällen muss die Bild-Entity der Karte aktiviert sein.",
       "care_guides_unavailable": "Die Pflegeanleitungen konnten nicht geladen werden. Der Grund steht im Protokoll."
     }
   },
@@ -638,7 +638,7 @@
         }
       },
       "dock_tank_level": {
-        "name": "Tankfüllstand Dockingstation"
+        "name": "Tankfüllstand Station"
       },
       "tank_level": {
         "name": "Tankfüllstand"
@@ -1036,13 +1036,13 @@
         "name": "Navigations-Orientierungen"
       },
       "dock_contact_chatters": {
-        "name": "Dock-Kontakt-Prellungen"
+        "name": "Stationskontakt-Prellungen"
       },
       "dock_knockoffs": {
-        "name": "Dock-Abdock-Ereignisse"
+        "name": "Unbeabsichtigte Abdockungen"
       },
       "dock_charge_aborts": {
-        "name": "Dock-Ladeabbrüche"
+        "name": "Ladeabbrüche an der Station"
       },
       "firmware_version": {
         "name": "Firmware-Version"
@@ -1051,7 +1051,7 @@
         "name": "Integrationsgesundheit"
       },
       "dock_firmware_version": {
-        "name": "Dock-Firmware-Version"
+        "name": "Firmware-Version der Station"
       },
       "last_mission_team_id": {
         "name": "Missionen – Team-ID der letzten Mission"
@@ -1103,7 +1103,7 @@
         "name": "Firmware-Version"
       },
       "prime_dock_status": {
-        "name": "Dockstatus",
+        "name": "Stationsstatus",
         "state": {
           "dock_no_common_error": "Station kein allgemeiner Fehler",
           "pad_wash_unheated_water": "Pad-Wäsche unerwärmtes Wasser",
@@ -1431,7 +1431,7 @@
         "name": "Wartung – Absturzsensoren"
       },
       "prime_part_pad_wash_cleaning": {
-        "name": "Wartung – DockingDock-Waschsystem"
+        "name": "Wartung – Waschsystem der Station"
       },
       "prime_part_pad_wash_replacement": {
         "name": "Wartung – Waschbares Wischtuch"
@@ -1460,7 +1460,7 @@
         "name": "Missionen – Zuletzt gereinigte Fläche"
       },
       "prime_dock_tank_level": {
-        "name": "Frischwassertank Dockingstation"
+        "name": "Frischwassertank Station"
       },
       "next_care": {
         "name": "Wartung – Nächste Reinigung fällig"
@@ -1535,7 +1535,7 @@
         "name": "Wassertank im Roboter"
       },
       "prime_dock_error": {
-        "name": "Dock-Fehler"
+        "name": "Stationsfehler"
       },
       "mop_lid_closed": {
         "name": "Mop-Deckel offen"
@@ -2036,7 +2036,7 @@
         "step": {
           "init": {
             "title": "Räume benennen",
-            "description": "Roomba+ hat nach der letzten Mission neue Bereiche erkannt. Öffne die Einstellungen um sie zu benennen."
+            "description": "Roomba+ hat nach der letzten Mission neue Räume erkannt. Öffne die Einstellungen um sie zu benennen."
           }
         }
       }
@@ -2075,8 +2075,8 @@
       "description": "Die iRobot-Cloud-Karte zeigt {zone_count} vom Roboter erkannte Hindernis-Zone(n), Roomba+ hat aber noch keine eigenen Daten, die sie bestätigen. Lass den Roboter ein paar Mal reinigen — dieser Hinweis verschwindet, sobald seine eigenen Aufzeichnungen die Hindernisse bestätigen. Soll ein Hindernis dauerhaft gemieden werden, lege in der iRobot-App eine Sperrzone an."
     },
     "dock_contact_health": {
-      "title": "{name}: Dock-Kontaktprobleme nehmen zu",
-      "description": "**{name}** hatte in den letzten {days} Tagen mehr Probleme mit den Dock-Kontakten als üblich:\n\n- Kontakt-Prellungen: +{chatters} ({chatters_total} insgesamt)\n- Unbeabsichtigte Abdockungen: +{knockoffs} ({knockoffs_total} insgesamt)\n- Ladeabbrüche: +{aborts} ({aborts_total} insgesamt)\n- SMBus-Fehler (Akku-Kommunikation): {smberr}\n\nDer Roboter zählt diese Werte über seine gesamte Lebensdauer; nur der Anstieg löst diese Meldung aus.\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Dock mit einem leicht feuchten Tuch abwischen, trocknen lassen und die Kontakte als gereinigt markieren: Ab dann wird neu gezählt.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Wenn die Abdockungen weiter steigen: Hindernisse in der Nähe der Station prüfen."
+      "title": "{name}: Kontaktprobleme an der Station nehmen zu",
+      "description": "**{name}** hatte in den letzten {days} Tagen mehr Probleme mit den Kontakten an der Station als üblich:\n\n- Kontakt-Prellungen: +{chatters} ({chatters_total} insgesamt)\n- Unbeabsichtigte Abdockungen: +{knockoffs} ({knockoffs_total} insgesamt)\n- Ladeabbrüche: +{aborts} ({aborts_total} insgesamt)\n- SMBus-Fehler (Akku-Kommunikation): {smberr}\n\nDer Roboter zählt diese Werte über seine gesamte Lebensdauer; nur der Anstieg löst diese Meldung aus.\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Station mit einem leicht feuchten Tuch abwischen, trocknen lassen und die Kontakte als gereinigt markieren: Ab dann wird neu gezählt.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Wenn die Abdockungen weiter steigen: Hindernisse in der Nähe der Station prüfen."
     },
     "mqtt_watchdog": {
       "title": "{name}: Roboter-MQTT-Verbindung während Mission verloren",
@@ -3004,7 +3004,7 @@
         "check_contact": "Ladekontakte prüfen",
         "check_bin": "Behälter prüfen",
         "check_camera": "Kamerafenster prüfen",
-        "check_wash_dock": "Wasch-Dock prüfen",
+        "check_wash_dock": "Waschstation prüfen",
         "left": "noch {value} {unit}",
         "unit_hours": "Stunden",
         "unit_days": "Tage",

@@ -39,9 +39,9 @@ comparison below does not apply to those robots at all.
 |---|---|---|---|
 | 🔌 [Setup & prerequisites](#setup--prerequisites) | Local MQTT push, auto-discovery, no extras | Local MQTT push, built-in | HTTP poll to Docker container, cloud required |
 | 🗺️ [Map & rooms](#map--rooms) | Live path, floor plan with rooms, walls and doors, zone overlays, rooms found on a 900-series, per-room history | None | Static UMF floor plan + zone overlays, no live path |
-| 🎮 [Control](#controls) | Room targeting, blocking sensors, favourites, sequences | Start / stop / return | Per-room staging select + cloud routines |
+| 🎮 [Control](#controls) | Room targeting, blocking sensors, favorites, sequences | Start / stop / return | Per-room staging select + cloud routines |
 | 🧠 [Intelligence](#intelligence--scheduling) | Presence scheduling, demand cleaning, anomaly detection, learned per-room rhythms, mission maps | None | None |
-| 📊 [Monitoring](#sensors--monitoring) | 270+ entity types across both generations: maintenance, performance, error detail | 13 entities | ~29 base sensors + dynamic room selects and favourite buttons |
+| 📊 [Monitoring](#sensors--monitoring) | 270+ entity types across both generations: maintenance, performance, error detail | 13 entities | ~29 base sensors + dynamic room selects and favorite buttons |
 | 🏆 [HA quality](#ha-integration-quality) | Platinum, 10,000+ tests, 8 languages, CI/CD | built-in, no quality scale declared | Bronze, EN only |
 
 ---
@@ -151,7 +151,7 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 | Repeat last mission | ✅ Button ★ | ❌ | ❌ |
 | Evacuate Clean Base | ✅ ★ | ❌ | ❌ |
 | Maintenance reset | ✅ with persistence ★ | ❌ | ❌ |
-| Favourites / cloud routines | ✅ Button per favourite, **filtered to the robot it belongs to** ★ | ❌ | ✅ Button per favourite |
+| Favorites / cloud routines | ✅ Button per favorite, **filtered to the robot it belongs to** ★ | ❌ | ✅ Button per favorite |
 | Schedule create / edit / delete | ✅ plus an editable HA calendar ★ | ❌ | ❌ |
 | **AutoWash dock controls** | ✅ six: wash frequency, area and time intervals, dry duration, wash and dry permissions ★ | ❌ | ❌ |
 | **Do Not Disturb** | ✅ write the window, switch it on now, read whether one covers this moment ★ | ❌ | ❌ |

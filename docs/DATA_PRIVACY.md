@@ -30,7 +30,7 @@ For V4/Prime robots:
   identity provider and auth service, exactly as their app does
 - AWS Cognito for temporary credentials, on **iRobot's** AWS account
 - AWS IoT over MQTT for the live connection, and iRobot's REST API for maps,
-  schedules, favourites and history
+  schedules, favorites and history
 
 For Classic robots the local connection talks **only to the robot on your own
 network**. Cloud features are optional and off unless you enter credentials.
@@ -79,7 +79,7 @@ become unavailable until it reconnects, rather than showing old values as
 current.
 
 **Classic robots with an iRobot account (optional).** Mission history, Smart
-Map rooms, favourites and consumable parts are read from iRobot's cloud once a
+Map rooms, favorites and consumable parts are read from iRobot's cloud once a
 day and right after each mission: about 90 seconds after it ends, and once more
 10 minutes after the end if iRobot's cloud had not caught up by then. A change made only in the
 iRobot app, such as a renamed room, can therefore take up to a day to appear.
@@ -92,7 +92,7 @@ The robot itself stays on the local connection either way.
 | Status, activity, live map and position | Pushed by iRobot's cloud as they change |
 | Mission history | At startup, after each mission and every 6 hours |
 | Consumable parts | Every 6 hours |
-| Schedules, room names, quiet hours, favourites | Every 15 minutes |
+| Schedules, room names, quiet hours, favorites | Every 15 minutes |
 
 A command from Home Assistant goes out at once; the state change it causes
 arrives by push. A Classic robot without an account generates no traffic beyond

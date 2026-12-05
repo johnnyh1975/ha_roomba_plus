@@ -52,7 +52,7 @@ protocol does not give the data. Where that is so, the reason is in
 | Mission anomaly detection | ✓ | the count sensor; the repair issue and events are not checked on Prime |
 | Room intelligence, map intelligence, performance sensors | ✓ | — (read Classic cloud history; a Prime variant is planned) |
 | [Rhythms, overdue rooms, cadence health](../guides/schedules.md#rooms-that-are-due) | ✓ | ✓ |
-| [Schedule calendar, presence scheduling, demand cleaning](../guides/schedules.md), favourites | ✓ | ✓ |
+| [Schedule calendar, presence scheduling, demand cleaning](../guides/schedules.md), favorites | ✓ | ✓ |
 | Pad wash and dry, pad wetness, per-room preferences, [quiet hours, the robot's start-blocking codes](../guides/start-conditions.md) | not recorded on Classic | ✓ |
 | [Braava / mop sensors](#braava) | ✓ | tank present |
 | [Events and device triggers](events.md) | ✓ | ✓ (map retrain: Classic) |

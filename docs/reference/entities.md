@@ -224,7 +224,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `button.<robot>_clean_smart_zone` | Clean zone (Smart Map) | Classic |  |  |
 | `button.<robot>_evac` | Action – Empty bin | Classic |  | Configuration |
 | `button.<robot>_fav_<favourite id>` | (the favourite's name) | Classic |  |  |
-| `button.<robot>_favorite_<favourite id>` | Favourite – {favorite} | Prime |  |  |
+| `button.<robot>_favorite_<favourite id>` | Favorite – {favorite} | Prime |  |  |
 | `button.<robot>_locate` | Action – Find robot | Classic |  | Configuration |
 | `button.<robot>_locate` | Locate | Prime |  | Diagnostic |
 | `button.<robot>_map_training` | Action – Start map training | Classic |  | Configuration |

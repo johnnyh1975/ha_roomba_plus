@@ -194,8 +194,8 @@ What you may notice:
 
 Nothing to do. What you may notice:
 
-- **Favourites and *Repeat last mission* send the map's current version.**
-  A favourite that stopped working after a map retrain starts again.
+- **Favorites and *Repeat last mission* send the map's current version.**
+  A favorite that stopped working after a map retrain starts again.
 - **On the cleaning path of a Smart Map robot without its own position,**
   the dock moves to where the robot docks, after its first drive home.
 
@@ -281,7 +281,7 @@ Nothing to do. What you will notice:
   turns this off. Prime is watched as well now, with 60 s instead of 20 s, and
   every start Roomba+ sends is: also `vacuum.clean_area`, `send_command`
   with `start`, `run_favorite`, `smart_start`, `auto_clean_dirty_rooms`,
-  demand cleaning, the zone and favourite buttons and *Repeat last mission*.
+  demand cleaning, the zone and favorite buttons and *Repeat last mission*.
 - **Fewer device triggers in the picker.** Triggers that could never fire for a
   robot are no longer offered: on Prime `bin_full`, `health_score_drop` and the map
   retrain triggers, and `start_blocked`, `maintenance_due` or `firmware_updated`
@@ -1279,8 +1279,8 @@ on both generations. If you use it, switch it back on in the integration options
 — it takes a place in the sidebar, and it should be asked for rather than
 assumed.
 
-**If you have several Prime robots:** expect **fewer** favourite buttons per
-robot from v4.0.0a41 on. Favourites are an account-level list and every robot
+**If you have several Prime robots:** expect **fewer** favorite buttons per
+robot from v4.0.0a41 on. Favorites are an account-level list and every robot
 was previously shown all of them; the ones that disappear belonged to a
 different robot, and pressing them sent that robot's map regions to this one.
 

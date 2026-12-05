@@ -302,7 +302,7 @@ automation:
 
 **Applies to:** Smart Map robots · Prime
 
-The iRobot app no longer lets you save a zone as a favourite — only
+The iRobot app no longer lets you save a zone as a favorite — only
 rooms. `roomba_plus.clean_zone` is how you send the robot to a zone from
 Home Assistant instead.
 

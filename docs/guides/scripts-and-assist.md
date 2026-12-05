@@ -133,7 +133,7 @@ Every field of every action, and which return data: [Actions](../reference/actio
 | `roomba_plus.clean_zone` | Smart Map, Prime | Clean saved zones by name or id |
 | `vacuum.clean_area` | Smart Map with the account, Prime; HA 2026.3 | Clean by Home Assistant area ([guide](clean-rooms.md#clean-by-home-assistant-area)) |
 | `roomba_plus.smart_start` | all | Start, held back by the blocking sensors ([guide](start-conditions.md)) |
-| `roomba_plus.run_favorite` | with the account | Run a favourite saved in the iRobot app; it carries its own map |
+| `roomba_plus.run_favorite` | with the account | Run a favorite saved in the iRobot app; it carries its own map |
 | `roomba_plus.clean_sequence` | all | Start robot B when robot A finishes |
 | `roomba_plus.clean_overdue_rooms` | Smart Map with the account, Prime | Clean every room that is due, worst first ([guide](schedules.md#rooms-that-are-due)) |
 | `roomba_plus.auto_clean_dirty_rooms` | Smart Map with the account, Prime | Clean the dirty rooms ([guide](schedules.md#demand-cleaning)) |
