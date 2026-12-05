@@ -306,3 +306,38 @@ class TestEveryActionTakesAnyTarget:
                                            {"device_id": device.id, "limit": 99}, blocking=False)
         await hass.async_block_till_done()
         assert got == []
+
+    @pytest.mark.asyncio
+    async def test_two_schedules_on_the_device_are_refused(self, hass):
+        import voluptuous as vol
+        from homeassistant.exceptions import ServiceValidationError
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass)
+        entry_id = er.async_get(hass).async_get("vacuum.robot_0").config_entry_id
+        er.async_get(hass).async_get_or_create(
+            "switch", DOMAIN, "B0_schedule_s2", device_id=device.id,
+            config_entry=hass.config_entries.async_get_entry(entry_id),
+            translation_key="prime_schedule",
+        )
+        got = self._register(hass, "update_schedule", vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT}))
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(DOMAIN, "update_schedule", {"device_id": device.id},
+                                           blocking=True)
+        assert err.value.translation_key == "target_one_schedule"
+        assert err.value.translation_placeholders == {"count": "2"}
+        assert got == []
+
+    def test_data_that_is_no_mapping_is_refused_by_the_actions_schema(self, hass):
+        import voluptuous as vol
+
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT, target_schema
+
+        schema = target_schema(hass, "get_rooms", vol.Schema({vol.Required("entity_id"): ONE_ROBOT}),
+                               one=True)
+        with pytest.raises(vol.Invalid):
+            schema(["vacuum.robot_0"])
