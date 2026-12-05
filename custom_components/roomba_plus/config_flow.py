@@ -57,6 +57,7 @@ from homeassistant.const import CONF_DELAY, CONF_HOST, CONF_NAME, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -71,6 +72,7 @@ from .entity_cleanup import (
 from . import capabilities
 from .const import (
     CARE_GUIDE_ON_ERROR_CHOICES,
+    SIGNAL_MAP_IMAGES_UPDATED,
     TROUBLESHOOTING_URL,
     CONF_BRUSH_HOURS,
     CONF_CARE_GUIDE_ON_ERROR,
@@ -2944,6 +2946,14 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             return False
         return zone_id in options.get(CONF_SMART_ZONE_HIDDEN, [])
 
+    def _redraw_map_images(self) -> None:
+        """Have the map pictures fetched again: an area named or hidden
+        here changes them, and the options may not change with it, so no
+        update listener runs (4.8, card I24)."""
+        async_dispatcher_send(
+            self.hass, SIGNAL_MAP_IMAGES_UPDATED.format(self.config_entry.entry_id)
+        )
+
     def _save_zone_edits_atomic(self) -> ConfigFlowResult:
         """Apply all pending zone edits atomically in a single options write."""
 
@@ -2968,6 +2978,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 data.room_seg_store.async_save(self.hass, self.config_entry.entry_id),
                 name="roomba_plus_room_seg_store_save",
             )
+            self._redraw_map_images()
         else:
             # SMART: alias layer in options
             aliases: dict[str, Any] = dict(options.get(CONF_SMART_ZONE_ALIASES, {}))
@@ -3034,6 +3045,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 self.hass,
                 room_seg_store.async_save(self.hass, self.config_entry.entry_id),
             )
+            self._redraw_map_images()
             return self.async_create_entry(title="", data=self.config_entry.options)
 
         if not unconfirmed:

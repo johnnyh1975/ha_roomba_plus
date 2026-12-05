@@ -1010,6 +1010,11 @@ POSE_POINT_CM_TO_MM: Final = 10.0
 #: rooms map's once it is aligned; FRAME_CLOUD_MAP is the cloud map's
 #: own, the rooms map's before that.
 FRAME_POSE: Final = "pose"
+
+#: Fired when the map pictures should be fetched again: after a mission
+#: end, and since 4.8 after areas are named or hidden (the rooms map of a
+#: 900 series draws them, card I24).
+SIGNAL_MAP_IMAGES_UPDATED: Final = "roomba_plus_coverage_updated_{}"
 FRAME_CLOUD_MAP: Final = "cloud_map"
 
 # ── ROOM-SEG Stage 6 — relocated from zone_store.py (deleted) ────────────────

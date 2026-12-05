@@ -60,6 +60,7 @@ from .const import (
     FRAME_CLOUD_MAP,
     FRAME_POSE,
     MISSION_SCOPE_ROOMS,
+    SIGNAL_MAP_IMAGES_UPDATED,
     CONF_MAP_SCALE,
     CONF_MAP_SIZE_PX,
     DEFAULT_MAP_SCALE,
@@ -227,7 +228,7 @@ def _mission_checkpoint_storage_key(entry_id: str) -> str:
 # terminal mission, including pose-less ones GridStore never sees — the
 # only way RoombaRoomsImage (new_state_filter always False) ever learns a
 # mission ended.
-_SIGNAL_COVERAGE_UPDATED = "roomba_plus_coverage_updated_{}"
+_SIGNAL_COVERAGE_UPDATED = SIGNAL_MAP_IMAGES_UPDATED
 
 
 async def _async_send_coverage_signal(hass: HomeAssistant, entry_id: str) -> None:

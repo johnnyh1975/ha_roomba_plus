@@ -420,10 +420,17 @@ class TestAsyncStepZonesEphemeral:
         flow = _make_options_flow(rss)
         flow.async_create_entry = MagicMock(side_effect=lambda **kw: kw)
 
-        await flow.async_step_zones({"Area 1": "Kitchen"})
+        with patch(
+            "custom_components.roomba_plus.config_flow.async_dispatcher_send"
+        ) as send:
+            await flow.async_step_zones({"Area 1": "Kitchen"})
 
         assert rss.rooms["room_1"].name == "Kitchen"
         assert rss.rooms["room_1"].confirmed is True
+        # 4.8 (card I24): the rooms map draws the name, so it is fetched
+        # again although the options did not change.
+        send.assert_called_once()
+        assert send.call_args.args[1].startswith("roomba_plus_coverage_updated_")
 
     @pytest.mark.asyncio
     async def test_no_room_seg_store_closes_silently(self):
