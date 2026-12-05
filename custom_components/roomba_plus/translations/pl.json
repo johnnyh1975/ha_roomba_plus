@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Zapisz stację dokującą tutaj"
+      },
+      "part_done_edge_brush": {
+        "name": "Konserwacja – Szczotka boczna: wykonano"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Konserwacja – Szczotki główne: wykonano"
+      },
+      "part_done_filter": {
+        "name": "Konserwacja – Filtr wysokowydajny: wykonano"
+      },
+      "part_done_dirt_bag": {
+        "name": "Konserwacja – Worek na kurz: wykonano"
+      },
+      "part_done_mop_pads": {
+        "name": "Konserwacja – Nakładki mopujące DualClean: wykonano"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Konserwacja – Czujniki krawędzi: wykonano"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Konserwacja – System mycia stacji dokującej: wykonano"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Konserwacja – Nakładka mopująca z możliwością prania: wykonano"
+      },
+      "part_done_battery": {
+        "name": "Konserwacja – Akumulator: wykonano"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Konserwacja – System mycia (stacja): wykonano"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Konserwacja – System mycia (mop): wykonano"
+      },
+      "part_done": {
+        "name": "Konserwacja – {part}: wykonano"
       }
     },
     "switch": {

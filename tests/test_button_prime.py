@@ -1201,3 +1201,66 @@ class TestPrimeStartButtonsAreWatched:
 async def _through(hass, entry, what, send):
     """An `async_send_watched` that only sends."""
     return await send()
+
+
+class TestAPrimePartIsMarkedDoneByItsButton:
+    """4.8-11: a done button per Prime part, as Classic has its reset
+    buttons, through the same path as the to-do list."""
+
+    @staticmethod
+    def _entry(parts, tracker=None):
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=MagicMock(),
+            connection_type=ConnectionType.CLOUD_ONLY,
+        )
+        data.maintenance = tracker
+        listeners = []
+        data.prime_parts_coordinator = SimpleNamespace(
+            data=parts, async_add_listener=lambda cb: listeners.append(cb) or (lambda: None),
+        )
+        entry = MagicMock(runtime_data=data, options={}, data={})
+        return entry, listeners
+
+    @pytest.mark.asyncio
+    async def test_pressing_it_marks_the_parts_entry_done(self):
+        from custom_components.roomba_plus.button_prime import PrimePartDoneButton
+
+        tracker = MagicMock()
+        tracker.item_for_part.return_value = SimpleNamespace(id="replace.filter")
+        tracker.async_done = AsyncMock()
+        entry, _ = self._entry({}, tracker)
+        button = PrimePartDoneButton("0123456789ABCDEF", "72", entry)
+
+        await button.async_press()
+
+        tracker.item_for_part.assert_called_once_with("72")
+        tracker.async_done.assert_awaited_once_with("replace.filter", via="button")
+        assert button.translation_key == "part_done_filter"
+        assert "_prime_part_" not in button.unique_id, "the part sensors sweep that prefix"
+
+    @pytest.mark.asyncio
+    async def test_a_part_without_an_entry_is_refused(self):
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.roomba_plus.button_prime import PrimePartDoneButton
+
+        tracker = MagicMock()
+        tracker.item_for_part.return_value = None
+        entry, _ = self._entry({}, tracker)
+        button = PrimePartDoneButton("0123456789ABCDEF", "999", entry)
+        assert button.translation_key == "part_done"
+        with pytest.raises(HomeAssistantError):
+            await button.async_press()
+
+    def test_one_per_part_as_the_parts_appear(self):
+        from custom_components.roomba_plus.button_prime import async_add_prime_part_buttons
+
+        entry, listeners = self._entry({"72": object()})
+        added = []
+        async_add_prime_part_buttons(entry, lambda ents: added.extend(ents))
+        entry.runtime_data.prime_parts_coordinator.data = {"72": object(), "67": object()}
+        listeners[0]()
+        listeners[0]()
+        assert sorted(b._part_id for b in added) == ["67", "72"]

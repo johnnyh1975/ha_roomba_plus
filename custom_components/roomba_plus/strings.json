@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Record dock here"
+      },
+      "part_done_edge_brush": {
+        "name": "Maintenance – Edge sweeping brush: done"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Maintenance – Main Brush(es): done"
+      },
+      "part_done_filter": {
+        "name": "Maintenance – High-Efficiency Filter: done"
+      },
+      "part_done_dirt_bag": {
+        "name": "Maintenance – Dust Bag: done"
+      },
+      "part_done_mop_pads": {
+        "name": "Maintenance – DualClean Mop Pads: done"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Maintenance – Cliff sensors: done"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Maintenance – Dock Washing System: done"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Maintenance – Washable Mop Pad: done"
+      },
+      "part_done_battery": {
+        "name": "Maintenance – Battery: done"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Maintenance – Washing system (dock): done"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Maintenance – Washing system (mop): done"
+      },
+      "part_done": {
+        "name": "Maintenance – {part}: done"
       }
     },
     "switch": {

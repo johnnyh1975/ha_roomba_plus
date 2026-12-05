@@ -571,6 +571,13 @@ _DYNAMIC_ICON_KEYS = frozenset({
     "area_last_vacuumed", "area_last_mopped",
     "prime_stream_shadows", "prime_stream_timeline",
     "prime_stream_live_map", "prime_stream_rejections",
+    # 4.8-11: a Prime part's done button, named from its part sensor's
+    # key through button_prime._PART_DONE_KEYS.
+    "part_done_battery", "part_done_cliff_sensors", "part_done_dirt_bag",
+    "part_done_dock_washing_system", "part_done_edge_brush", "part_done_filter",
+    "part_done_mop_pads", "part_done_mop_washing_system",
+    "part_done_multi_surface_brush", "part_done_pad_wash_cleaning",
+    "part_done_pad_wash_replacement",
 })
 
 

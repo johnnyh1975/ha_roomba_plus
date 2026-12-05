@@ -277,6 +277,7 @@ DYNAMIC: dict[tuple[str, str], tuple[str, str, str]] = {
         "area_last_mopped_<area id>", "Both", "RoombaAreaLastCleanedSensor"),
     ("sensor", "prime_consumable_part"): ("prime_part_<part id>", "Prime", ""),
     ("button", "prime_favorite"): ("favorite_<favourite id>", "Prime", ""),
+    ("button", "part_done"): ("part_done_<part id>", "Prime", ""),
     ("image", "floor_plan"): ("floor_plan_<map id>", "Classic", ""),
     ("select", "cloud_smart_zone_select"): ("cloud_zone_<map id>", "Classic", ""),
     ("switch", "prime_schedule"): ("schedule_<schedule id>", "Prime", ""),
@@ -739,6 +740,17 @@ def entity_rows() -> list[dict[str, str]]:
             "name": names["sensor"].get(tk, {}).get("name")
             or tk.removeprefix("prime_part_").replace("_", " ").title(),
             "robots": "Prime", "enabled": "", "category": "Diagnostic",
+        })
+    # And its done button (4.8-11), for the parts that have a name.
+    done_keys = vars(_module(CC / "button_prime.py"))["_PART_DONE_KEYS"]
+    for tk, part_ids in sorted(by_role.items()):
+        if tk not in done_keys:
+            continue
+        rows.append({
+            "platform": "button", "key": done_keys[tk],
+            "suffix": "|".join(f"part_done_{p}" for p in part_ids),
+            "name": names["button"][done_keys[tk]]["name"],
+            "robots": "Prime", "enabled": "", "category": "Config",
         })
     for row in rows:
         if row["key"] == "prime_consumable_part":

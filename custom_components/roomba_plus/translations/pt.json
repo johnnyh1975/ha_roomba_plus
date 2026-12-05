@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Registar a base aqui"
+      },
+      "part_done_edge_brush": {
+        "name": "Manutenção – Escova lateral: feito"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Manutenção – Escova(s) principal(is): feito"
+      },
+      "part_done_filter": {
+        "name": "Manutenção – Filtro de alta eficiência: feito"
+      },
+      "part_done_dirt_bag": {
+        "name": "Manutenção – Saco de pó: feito"
+      },
+      "part_done_mop_pads": {
+        "name": "Manutenção – Mopas DualClean: feito"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Manutenção – Sensores de precipício: feito"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Manutenção – Sistema de lavagem da base: feito"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Manutenção – Mopa lavável: feito"
+      },
+      "part_done_battery": {
+        "name": "Manutenção – Bateria: feito"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Manutenção – Sistema de lavagem (base): feito"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Manutenção – Sistema de lavagem (esfregona): feito"
+      },
+      "part_done": {
+        "name": "Manutenção – {part}: feito"
       }
     },
     "switch": {

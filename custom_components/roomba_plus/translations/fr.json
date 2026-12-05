@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Enregistrer la base ici"
+      },
+      "part_done_edge_brush": {
+        "name": "Maintenance – Brosse latérale: fait"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Maintenance – Brosse(s) principale(s): fait"
+      },
+      "part_done_filter": {
+        "name": "Maintenance – Filtre haute efficacité: fait"
+      },
+      "part_done_dirt_bag": {
+        "name": "Maintenance – Sac à poussière: fait"
+      },
+      "part_done_mop_pads": {
+        "name": "Maintenance – Lingettes de lavage DualClean: fait"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Entretien – Capteurs de vide: fait"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Maintenance – Système de lavage de la Dock d’accueil: fait"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Maintenance – Lingette de lavage lavable: fait"
+      },
+      "part_done_battery": {
+        "name": "Maintenance – Batterie: fait"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Maintenance – Système de lavage (station): fait"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Maintenance – Système de lavage (serpillière): fait"
+      },
+      "part_done": {
+        "name": "Entretien – {part}: fait"
       }
     },
     "switch": {

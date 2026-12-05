@@ -460,61 +460,31 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry.runtime_data.blocking_manager.check_and_start.assert_awaited_once_with(None, True)
 
 
-class TestHandleResetServiceFiresEvent:
-    """v2.9.0 LOGBOOK — _handle_reset_service() fires maintenance_reset."""
-
-    async def _run(self, part="filter"):
-        from custom_components.roomba_plus.services import _handle_reset_service
-        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
-
-        hass = hass_mock()
-        entry = _make_config_entry(entry_id="e1", title="Roomba 980")
-        hass.config_entries.async_get_entry.return_value = entry
-
-        ent_reg = MagicMock()
-        ent_reg.async_get.return_value = _make_entity_registry_entry("e1")
-        with patch(
-            "custom_components.roomba_plus.services.er.async_get",
-            return_value=ent_reg,
-        ), patch(
-            "custom_components.roomba_plus.services._async_signal_maintenance_changed",
-        ):
-            call = MagicMock()
-            call.hass = hass
-            call.data = {"entity_id": ["sensor.x_filter_remaining_hours"]}
-            await _handle_reset_service(hass, call, part)
-
-        return hass, entry, EVENT_MAINTENANCE_RESET
+class TestTheResetActionsAreMaintenanceDone:
+    """4.8-11: `reset_*` are aliases of `maintenance_done`. They wrote the
+    store themselves beside the tracker the buttons, the list and
+    `maintenance_done` use; the battery forgetting its old pack, the
+    hours and the event are the tracker's now."""
 
     @pytest.mark.asyncio
-    async def test_fires_event_with_current_hr(self):
-        hass, entry, event = await self._run("filter")
-        hass.bus.async_fire.assert_called_once_with(
-            event,
-            {"entry_id": "e1", "name": "Roomba 980", "component": "filter", "hours": 42},
-        )
-
-    @pytest.mark.asyncio
-    async def test_works_for_each_resettable_part(self):
-        for part in ("filter", "brush", "battery", "pad"):
-            hass, _, event = await self._run(part)
-            payload = hass.bus.async_fire.call_args[0][1]
-            assert payload["component"] == part
+    @pytest.mark.parametrize(("part", "item"), [
+        ("filter", "replace.filter"), ("brush", "replace.main_brush"),
+        ("battery", "replace.battery"), ("pad", "replace.pad"),
+        ("wheel", "clean.wheel"), ("contact", "clean.contact"), ("bin", "clean.bin"),
+    ])
+    async def test_each_marks_its_entry_done(self, part, item):
+        tracker = MagicMock()
+        tracker.async_done = AsyncMock()
+        entry = SimpleNamespace(domain=DOMAIN, runtime_data=SimpleNamespace(maintenance=tracker))
+        call = SimpleNamespace(hass=MagicMock(), service=f"reset_{part}",
+                               data={"entity_id": ["vacuum.robo"]})
+        with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
+            await svc._handle_reset_service(call.hass, call, part)
+        tracker.async_done.assert_awaited_once_with(item, via="action")
 
 
 class TestTheBatteryResetActionForgetsTheOldPack:
     """4.4.1, @azrael: the action and the button reset the same way."""
-
-    @pytest.mark.asyncio
-    async def test_only_the_battery_reaches_the_profile(self):
-        with patch(
-            "custom_components.roomba_plus.services.async_forget_old_battery",
-            new=AsyncMock(),
-        ) as forget:
-            await TestHandleResetServiceFiresEvent()._run("filter")
-            forget.assert_not_awaited()
-            await TestHandleResetServiceFiresEvent()._run("battery")
-            forget.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_the_profile_forgets_and_is_saved(self):
@@ -531,39 +501,6 @@ class TestTheBatteryResetActionForgetsTheOldPack:
         profile.async_save.assert_awaited_once()
         entry.runtime_data.robot_profile_store = None
         await async_forget_old_battery(MagicMock(), entry)   # nothing to forget
-
-
-class TestHandleInspectResetServiceFiresEvent:
-    """v2.9.0 LOGBOOK — _handle_inspect_reset_service() fires
-    maintenance_reset with hours=None (no hr-counter baseline for
-    calendar-based wheel/contact/bin cleaning resets)."""
-
-    @pytest.mark.asyncio
-    async def test_fires_event_with_hours_none(self):
-        from custom_components.roomba_plus.services import _handle_inspect_reset_service
-        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
-
-        hass = hass_mock()
-        entry = _make_config_entry(entry_id="e1", title="Roomba 980")
-        hass.config_entries.async_get_entry.return_value = entry
-
-        ent_reg = MagicMock()
-        ent_reg.async_get.return_value = _make_entity_registry_entry("e1")
-        with patch(
-            "custom_components.roomba_plus.services.er.async_get",
-            return_value=ent_reg,
-        ), patch(
-            "custom_components.roomba_plus.services._async_signal_maintenance_changed",
-        ):
-            call = MagicMock()
-            call.hass = hass
-            call.data = {"entity_id": ["sensor.x_wheel_last_cleaned"]}
-            await _handle_inspect_reset_service(hass, call, "wheel")
-
-        hass.bus.async_fire.assert_called_once_with(
-            EVENT_MAINTENANCE_RESET,
-            {"entry_id": "e1", "name": "Roomba 980", "component": "wheel", "hours": None},
-        )
 
 
 # ── CLEAN-ROOM-PER-ROOM-PASSES (v2.9.0) ──────────────────────────────────────
@@ -3570,7 +3507,7 @@ def _robot_entity(hass, *, prime=True):
 
 
 def _call(hass, **data):
-    return SimpleNamespace(hass=hass, data=data)
+    return SimpleNamespace(hass=hass, service="test", data=data)
 
 
 def _two_vacuums(hass):
@@ -3920,38 +3857,6 @@ async def test_an_unknown_robot_given_as_a_string_is_refused_with_a_translated_m
         await handler(_call(hass, entity_id="vacuum.nobody"))
     assert exc.value.translation_key, f"{name}: refusal without a translation key"
     assert exc.value.translation_domain == DOMAIN
-
-
-class TestMaintenanceResetHours:
-
-    @pytest.mark.parametrize("prime", [True, False], ids=["prime_from_the_cloud", "classic_from_mqtt"])
-    @pytest.mark.asyncio
-    async def test_the_reset_is_booked_against_the_robots_hour_meter(self, hass, monkeypatch, prime):
-        monkeypatch.setattr(svc, "_fire_maintenance_reset_event", lambda *a: None)
-        monkeypatch.setattr(svc, "_async_push_part_reset_to_cloud", AsyncMock(), raising=False)
-        eid, maint = _maint_entity(hass, prime=prime, hours=412)
-        await svc._handle_reset_service(hass, _call(hass, entity_id=eid), "filter")
-        maint.reset_filter.assert_called_once_with(412)
-        maint.async_save.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_a_prime_meter_that_cannot_be_true_is_not_the_baseline(self, hass, monkeypatch):
-        """@jdmasuta's 497874 hours beside 7354 powered-on hours: booked at
-        0 and announced without hours, never written in as the baseline."""
-        announced = []
-        monkeypatch.setattr(svc, "_fire_maintenance_reset_event", lambda *a: announced.append(a[3]))
-        monkeypatch.setattr(svc, "_async_push_part_reset_to_cloud", AsyncMock(), raising=False)
-        eid, maint = _maint_entity(hass, prime=True, hours=497874)
-        await svc._handle_reset_service(hass, _call(hass, entity_id=eid), "filter")
-        maint.reset_filter.assert_called_once_with(0)
-        assert announced == [None]
-
-    @pytest.mark.asyncio
-    async def test_no_maintenance_store_is_a_translated_refusal(self, hass):
-        eid, _m = _maint_entity(hass, prime=False, store=False)
-        with pytest.raises(ServiceValidationError_m) as exc:
-            await svc._handle_reset_service(hass, _call(hass, entity_id=[eid]), "filter")
-        assert exc.value.translation_key == "maintenance_store_unavailable"
 
 
 class TestRouteOrder:

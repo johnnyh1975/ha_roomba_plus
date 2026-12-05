@@ -57,8 +57,6 @@ from .const import (
     SERVICE_PLAN_CLEAN,
     CONF_RESEND_SWALLOWED,
     DEFAULT_RESEND_SWALLOWED,
-    lifetime_hours,
-    prime_runtime_hours,
     CONF_SMART_ZONE_ALIASES,
     maintenance_changed_signal,
     error_label,
@@ -1725,132 +1723,40 @@ async def async_forget_old_battery(hass: HomeAssistant, config_entry: Any) -> No
         await profile.async_save(hass, config_entry.entry_id)
 
 
+#: The maintenance entry each `reset_*` action marks done (4.8-11): the
+#: actions are aliases of `maintenance_done`, one path for buttons,
+#: list, actions and the options form.
+_RESET_ITEM: dict[str, str] = {
+    "filter": f"replace.{IROBOT_PART_ROLE_FILTER}",
+    "brush": f"replace.{IROBOT_PART_ROLE_MAIN_BRUSH}",
+    "battery": "replace.battery",
+    "pad": "replace.pad",
+    "wheel": "clean.wheel",
+    "contact": "clean.contact",
+    "bin": "clean.bin",
+}
+
+
 async def _handle_reset_service(
     hass: HomeAssistant, call: ServiceCall, part: str
 ) -> None:
-    """Handle roomba_plus.reset_{filter|brush|battery|pad}."""
-    entity_ids: list[str] = call.data.get("entity_id", [])
-    if isinstance(entity_ids, str):
-        entity_ids = [entity_ids]
+    """roomba_plus.reset_{filter|brush|battery|pad} and
+    reset_{wheel|contact|bin}_cleaning: `maintenance_done` for that entry.
 
-    ent_reg = er.async_get(hass)
+    THEY WROTE THE STORE THEMSELVES, beside the tracker that the buttons,
+    the list and `maintenance_done` go through: two paths for one act,
+    and on Prime a reset that stayed local while the list's went to
+    iRobot.
+    """
+    for tracker in _maintenance_trackers(call):
+        await tracker.async_done(_RESET_ITEM[part], via="action")
 
-    for eid in entity_ids:
-        entry_reg = ent_reg.async_get(eid)
-        if entry_reg is None:
-            # Refuse, as every cleaning action does: logging and carrying on
-            # reported success for a reset that never happened.
-            raise ServiceValidationError(
-                f"Entity {eid} not found",
-                translation_domain=DOMAIN,
-                translation_key="entity_not_found",
-                translation_placeholders={"entity_id": eid},
-            )
-        config_entry = hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
-        if config_entry is None:
-            raise ServiceValidationError(
-                f"No config entry for {eid}",
-                translation_domain=DOMAIN,
-                translation_key="config_entry_not_found",
-                translation_placeholders={"entity_id": eid},
-            )
-
-        data: RoombaData = config_entry.runtime_data
-        if data.maintenance_store is None:
-            raise ServiceValidationError(
-                f"Maintenance store not available for {eid}",
-                translation_domain=DOMAIN,
-                translation_key="maintenance_store_unavailable",translation_placeholders={"entity_id": str(eid)}
-            )
-
-        # The hour meter the reset is recorded against, so "hours since
-        # the filter was changed" can be computed later.
-        #
-        # Classic reads it from the MQTT state; Prime reports the same
-        # thing in a named shadow instead.
-        #
-        # THE PRIME BRANCH READ A KEY NO ROBOT SENDS, from 4.0.0a14 to
-        # 4.5.0b3: `ro-stats` -> `runtimeStats` -> `hours`. That shadow
-        # spells it `runtimestats`, the field is `hr`, and so every Prime
-        # reset was booked at 0 -- what the comment here said the branch
-        # prevented. Its test built the same wrong shape. Now the meter
-        # the Lifetime runtime sensor shows, with its check
-        # (const.prime_runtime_hours): a value that cannot be true is
-        # booked as 0 and announced without hours rather than written in
-        # as a baseline (@jdmasuta's robot reports 497874).
-        current_hr = 0
-        announced_hr: int | None = 0
-        if data.connection_type is ConnectionType.CLOUD_ONLY:
-            coordinator = getattr(data, "prime_status_coordinator", None)
-            hours, why = prime_runtime_hours(getattr(coordinator, "data", None))
-            if hours is not None and why is None:
-                current_hr = announced_hr = hours
-            else:
-                announced_hr = None
-        else:
-            current_hr = announced_hr = lifetime_hours(data.roomba_reported_state())
-        getattr(data.maintenance_store, f"reset_{part}")(current_hr)
-        await data.maintenance_store.async_save(hass, config_entry.entry_id)
-        if part == "battery":
-            await async_forget_old_battery(hass, config_entry)
-        _fire_maintenance_reset_event(hass, config_entry, part, announced_hr)
-
-        # PUSH THE RESET TO IROBOT TOO, so the app and this integration
-        # do not disagree about a part the user just replaced. Best
-        # effort by design: the local reset above is already recorded and
-        # persisted, so a cloud failure must not undo it or fail the
-        # service call. Robots whose account does not serve the parts
-        # endpoint simply have no role mapping and skip this entirely.
-        await _async_push_part_reset_to_cloud(config_entry, data, part)
-        _async_signal_maintenance_changed(hass, config_entry)
-        _LOGGER.info("reset_%s: executed for %s at %dh", part, eid, current_hr)
-
-
-# ── IA74-MAINT (v2.7.0) — calendar-based inspect reset services ───────────────
 
 async def _handle_inspect_reset_service(
     hass: HomeAssistant, call: ServiceCall, component: str
 ) -> None:
-    """Handle roomba_plus.reset_{wheel|contact|bin}_cleaning."""
-    entity_ids: list[str] = call.data.get("entity_id", [])
-    if isinstance(entity_ids, str):
-        entity_ids = [entity_ids]
-
-    ent_reg = er.async_get(hass)
-
-    for eid in entity_ids:
-        entry_reg = ent_reg.async_get(eid)
-        if entry_reg is None:
-            # Refuse, as every cleaning action does: logging and carrying on
-            # reported success for a reset that never happened.
-            raise ServiceValidationError(
-                f"Entity {eid} not found",
-                translation_domain=DOMAIN,
-                translation_key="entity_not_found",
-                translation_placeholders={"entity_id": eid},
-            )
-        config_entry = hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
-        if config_entry is None:
-            raise ServiceValidationError(
-                f"No config entry for {eid}",
-                translation_domain=DOMAIN,
-                translation_key="config_entry_not_found",
-                translation_placeholders={"entity_id": eid},
-            )
-
-        data: RoombaData = config_entry.runtime_data
-        if data.maintenance_store is None:
-            raise ServiceValidationError(
-                f"Maintenance store not available for {eid}",
-                translation_domain=DOMAIN,
-                translation_key="maintenance_store_unavailable",translation_placeholders={"entity_id": str(eid)}
-            )
-
-        getattr(data.maintenance_store, f"reset_{component}_cleaning")()
-        await data.maintenance_store.async_save(hass, config_entry.entry_id)
-        _fire_maintenance_reset_event(hass, config_entry, component, None)
-        _async_signal_maintenance_changed(hass, config_entry)
-        _LOGGER.info("reset_%s_cleaning: executed for %s", component, eid)
+    """roomba_plus.reset_{wheel|contact|bin}_cleaning: see above."""
+    await _handle_reset_service(hass, call, component)
 
 
 async def async_handle_reset_robot_profile(call: ServiceCall) -> None:
@@ -2972,7 +2878,8 @@ def _maintenance_trackers(call: ServiceCall) -> list[Any]:
     """The maintenance tracker of every robot the call names, refusing
     an entity that is not a robot's."""
     trackers: list[Any] = []
-    for entity_id in call.data["entity_id"]:
+    entity_ids = call.data["entity_id"]
+    for entity_id in [entity_ids] if isinstance(entity_ids, str) else entity_ids:
         config_entry = _resolve_config_entry_from_entity(call.hass, entity_id, call.service)
         tracker = getattr(getattr(config_entry, "runtime_data", None), "maintenance", None)
         if config_entry.domain != DOMAIN or tracker is None:

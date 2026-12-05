@@ -23,10 +23,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
@@ -49,6 +51,7 @@ from .prime_favorites import (  # noqa: F401
     async_favorites_attribute,
 )
 from .robot_log import robot_logger
+from .sensor_prime import _KNOWN_PARTS
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -712,3 +715,81 @@ class PrimeZoneCleanButton(IRobotEntity, ButtonEntity):
             self.hass, self._config_entry, "zone_button",
             lambda: backend.clean_segments([segment_id]),
         )
+
+
+#: The done button's name beside each named part sensor's (4.8-11).
+_PART_DONE_KEYS: dict[str, str] = {
+    "prime_part_battery": "part_done_battery",
+    "prime_part_cliff_sensors": "part_done_cliff_sensors",
+    "prime_part_dirt_bag": "part_done_dirt_bag",
+    "prime_part_dock_washing_system": "part_done_dock_washing_system",
+    "prime_part_edge_brush": "part_done_edge_brush",
+    "prime_part_filter": "part_done_filter",
+    "prime_part_mop_pads": "part_done_mop_pads",
+    "prime_part_mop_washing_system": "part_done_mop_washing_system",
+    "prime_part_multi_surface_brush": "part_done_multi_surface_brush",
+    "prime_part_pad_wash_cleaning": "part_done_pad_wash_cleaning",
+    "prime_part_pad_wash_replacement": "part_done_pad_wash_replacement",
+}
+
+
+class PrimePartDoneButton(IRobotEntity, ButtonEntity):
+    """Mark one Prime consumable done, as its Classic counterpart's
+    reset button does (4.8-11).
+
+    One per part the robot reports, beside its part sensor and named
+    like it. Pressing it marks the part's maintenance entry done through
+    the same path as the to-do list and `maintenance_done`, so iRobot's
+    counter is reset the way the app resets it.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, blid: str, part_id: str, config_entry: RoombaConfigEntry) -> None:
+        super().__init__(None, blid, config_entry)
+        self._part_id = part_id
+        known = _PART_DONE_KEYS.get(_KNOWN_PARTS.get(part_id, ""))
+        if known is not None:
+            self._attr_translation_key = known
+        else:
+            self._attr_translation_key = "part_done"
+            self._attr_translation_placeholders = {"part": part_id}
+        # Not `_prime_part_`: the part sensors sweep that prefix.
+        self._attr_unique_id = f"{self.robot_unique_id}_part_done_{part_id}"
+
+    async def async_press(self) -> None:
+        tracker = getattr(self._config_entry.runtime_data, "maintenance", None)
+        item = tracker.item_for_part(self._part_id) if tracker is not None else None
+        if tracker is None or item is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="cloud_part_unknown",
+                translation_placeholders={"part": self._part_id},
+            )
+        await tracker.async_done(item.id, via="button")
+
+
+@callback
+def async_add_prime_part_buttons(
+    config_entry: RoombaConfigEntry,
+    async_add_entities: Callable[..., None],
+) -> None:
+    """A done button for each consumable part, now and as they appear,
+    as the part sensors are made (sensor.py)."""
+    data = config_entry.runtime_data
+    coordinator = getattr(data, "prime_parts_coordinator", None)
+    if coordinator is None:
+        return
+    known: set[str] = set()
+
+    @callback
+    def _add_new() -> None:
+        new = [pid for pid in sorted(coordinator.data or {}) if pid not in known]
+        if new:
+            known.update(new)
+            async_add_entities(
+                PrimePartDoneButton(data.blid, pid, config_entry) for pid in new
+            )
+
+    _add_new()
+    config_entry.async_on_unload(coordinator.async_add_listener(_add_new))

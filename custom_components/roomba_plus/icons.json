@@ -560,6 +560,42 @@
       },
       "record_dock": {
         "default": "mdi:home-map-marker"
+      },
+      "part_done_edge_brush": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_multi_surface_brush": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_filter": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_dirt_bag": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_mop_pads": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_cliff_sensors": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_pad_wash_cleaning": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_pad_wash_replacement": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_battery": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_dock_washing_system": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done_mop_washing_system": {
+        "default": "mdi:check-circle-outline"
+      },
+      "part_done": {
+        "default": "mdi:check-circle-outline"
       }
     },
     "select": {

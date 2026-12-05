@@ -228,6 +228,18 @@ An entity whose id ends in `<…>` exists once per room, area, part, favourite o
 | `button.<robot>_locate` | Action – Find robot | Classic |  | Configuration |
 | `button.<robot>_locate` | Locate | Prime |  | Diagnostic |
 | `button.<robot>_map_training` | Action – Start map training | Classic |  | Configuration |
+| `button.<robot>_part_done_147` or `button.<robot>_part_done_bag` | Maintenance – Dust Bag: done | Prime |  | Config |
+| `button.<robot>_part_done_148` or `button.<robot>_part_done_149` or `button.<robot>_part_done_pad` | Maintenance – DualClean Mop Pads: done | Prime |  | Config |
+| `button.<robot>_part_done_202` | Maintenance – Dock Washing System: done | Prime |  | Config |
+| `button.<robot>_part_done_212` | Maintenance – Washable Mop Pad: done | Prime |  | Config |
+| `button.<robot>_part_done_213` or `button.<robot>_part_done_sensor` | Maintenance – Cliff sensors: done | Prime |  | Config |
+| `button.<robot>_part_done_67` or `button.<robot>_part_done_side_brush` | Maintenance – Edge sweeping brush: done | Prime |  | Config |
+| `button.<robot>_part_done_68` or `button.<robot>_part_done_72` or `button.<robot>_part_done_filter` | Maintenance – High-Efficiency Filter: done | Prime |  | Config |
+| `button.<robot>_part_done_69` or `button.<robot>_part_done_71` or `button.<robot>_part_done_main_brush` | Maintenance – Main Brush(es): done | Prime |  | Config |
+| `button.<robot>_part_done_<part id>` | Maintenance – {part}: done | Prime |  | Configuration |
+| `button.<robot>_part_done_battery` | Maintenance – Battery: done | Prime |  | Config |
+| `button.<robot>_part_done_dock_washing_system` | Maintenance – Washing system (dock): done | Prime |  | Config |
+| `button.<robot>_part_done_mop_washing_system` | Maintenance – Washing system (mop): done | Prime |  | Config |
 | `button.<robot>_power_off` | Power off (experimental) | Classic | Off | Configuration |
 | `button.<robot>_prime_clean_zone` | Clean selected room | Prime |  |  |
 | `button.<robot>_prime_empty_bin` | Empty bin | Prime |  |  |

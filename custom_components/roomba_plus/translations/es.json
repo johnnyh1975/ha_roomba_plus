@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Registrar la base aquí"
+      },
+      "part_done_edge_brush": {
+        "name": "Mantenimiento – Cepillo lateral: hecho"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Mantenimiento – cepillos multisuperficie: hecho"
+      },
+      "part_done_filter": {
+        "name": "Mantenimiento – filtro de alta eficiencia: hecho"
+      },
+      "part_done_dirt_bag": {
+        "name": "Mantenimiento – Bolsa para polvo: hecho"
+      },
+      "part_done_mop_pads": {
+        "name": "Mantenimiento – Mopas DualClean: hecho"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Mantenimiento – Sensores de desnivel: hecho"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Mantenimiento – sistema de lavado de la base: hecho"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Mantenimiento – Mopa lavable: hecho"
+      },
+      "part_done_battery": {
+        "name": "Mantenimiento – Batería: hecho"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Mantenimiento – Sistema de lavado (base): hecho"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Mantenimiento – Sistema de lavado (mopa): hecho"
+      },
+      "part_done": {
+        "name": "Mantenimiento – {part}: hecho"
       }
     },
     "switch": {

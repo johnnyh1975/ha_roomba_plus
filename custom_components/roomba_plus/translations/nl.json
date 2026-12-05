@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Basisstation hier vastleggen"
+      },
+      "part_done_edge_brush": {
+        "name": "Onderhoud – Zijborstel: gedaan"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Onderhoud – Hoofdborstel(s): gedaan"
+      },
+      "part_done_filter": {
+        "name": "Onderhoud – Hoogrendementsfilter: gedaan"
+      },
+      "part_done_dirt_bag": {
+        "name": "Onderhoud – Stofzak: gedaan"
+      },
+      "part_done_mop_pads": {
+        "name": "Onderhoud – DualClean-dweilpads: gedaan"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Onderhoud – Valsensoren: gedaan"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Onderhoud – BasisDock wassysteem: gedaan"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Onderhoud – Wasbaar dweilpad: gedaan"
+      },
+      "part_done_battery": {
+        "name": "Onderhoud – Accu: gedaan"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Onderhoud – Wassysteem (dock): gedaan"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Onderhoud – Wassysteem (mop): gedaan"
+      },
+      "part_done": {
+        "name": "Onderhoud – {part}: gedaan"
       }
     },
     "switch": {

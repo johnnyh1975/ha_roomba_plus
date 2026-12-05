@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Registra la base qui"
+      },
+      "part_done_edge_brush": {
+        "name": "Manutenzione – Spazzola laterale: fatto"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Manutenzione – Spazzole multiuso: fatto"
+      },
+      "part_done_filter": {
+        "name": "Manutenzione – Filtro ad alta efficienza: fatto"
+      },
+      "part_done_dirt_bag": {
+        "name": "Manutenzione – Sacchetto della polvere: fatto"
+      },
+      "part_done_mop_pads": {
+        "name": "Manutenzione – Panni DualClean: fatto"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Manutenzione – Sensori di dislivello: fatto"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Manutenzione – Sistema di lavaggio base: fatto"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Manutenzione – Panno lavabile: fatto"
+      },
+      "part_done_battery": {
+        "name": "Manutenzione – Batteria: fatto"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Manutenzione – Sistema di lavaggio (base): fatto"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Manutenzione – Sistema di lavaggio (mop): fatto"
+      },
+      "part_done": {
+        "name": "Manutenzione – {part}: fatto"
       }
     },
     "switch": {

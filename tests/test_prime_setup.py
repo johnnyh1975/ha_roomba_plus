@@ -1185,8 +1185,11 @@ class TestClassicShapedReadsOnPrime:
         # DECIDED: no Prime entry reaches it. Both checks run from the
         # Classic mission callbacks; and if one did, the empty state
         # gives "–", which is what the text shows for "not reported".
-        assert count == 41, (
-            f"{count} call sites, expected 41 — a new one needs a decision "
+        # 40 again with 4.8-11: the reset actions go through the
+        # maintenance tracker, whose Classic replacement reads the hours
+        # there; their own read went.
+        assert count == 40, (
+            f"{count} call sites, expected 40 — a new one needs a decision "
             "about whether a Prime entry reaches it, and a Prime fallback "
             "if it does. Four of the 39 are inside the fallback helpers "
             "themselves, which read Classic first on purpose."

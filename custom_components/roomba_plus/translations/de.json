@@ -1708,6 +1708,42 @@
       },
       "record_dock": {
         "name": "Ladestation hier eintragen"
+      },
+      "part_done_edge_brush": {
+        "name": "Wartung – Seitenbürste: erledigt"
+      },
+      "part_done_multi_surface_brush": {
+        "name": "Wartung – Hauptbürste(n): erledigt"
+      },
+      "part_done_filter": {
+        "name": "Wartung – Hocheffizienz-Filter: erledigt"
+      },
+      "part_done_dirt_bag": {
+        "name": "Wartung – Staubbeutel: erledigt"
+      },
+      "part_done_mop_pads": {
+        "name": "Wartung – DualClean-Wischtücher: erledigt"
+      },
+      "part_done_cliff_sensors": {
+        "name": "Wartung – Absturzsensoren: erledigt"
+      },
+      "part_done_pad_wash_cleaning": {
+        "name": "Wartung – Waschsystem der Station: erledigt"
+      },
+      "part_done_pad_wash_replacement": {
+        "name": "Wartung – Waschbares Wischtuch: erledigt"
+      },
+      "part_done_battery": {
+        "name": "Wartung – Akku: erledigt"
+      },
+      "part_done_dock_washing_system": {
+        "name": "Wartung – Waschsystem (Station): erledigt"
+      },
+      "part_done_mop_washing_system": {
+        "name": "Wartung – Waschsystem (Mopp): erledigt"
+      },
+      "part_done": {
+        "name": "Wartung – {part}: erledigt"
       }
     },
     "switch": {
