@@ -44,7 +44,7 @@
   "quality_scale": "platinum",
   "requirements": [
     "roombapy>=2.0.2",
-    "roombapy-prime[map]==1.0.0"
+    "roombapy-prime[map]==1.0.1"
   ],
   "version": "4.8.0b2",
   "zeroconf": [

@@ -155,7 +155,7 @@ jobs:
 
       - name: Install roombapy and roombapy-prime
         run: |
-          uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.0.0"
+          uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.0.1"
 
       - name: Run full test suite (release gate — must pass before packaging)
         run: |
