@@ -36,6 +36,7 @@ import logging
 from .prime_coordinator import prime_region_names_from_command
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
+from .prime_rest import prime_rest
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -171,13 +172,13 @@ async def async_build_prime_room_polygons(
     outline to highlight.
     """
     data = config_entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
-    if robot is None:
+    rest = prime_rest(data)
+    if rest is None:
         return {}, {}, {}
 
     preferences: dict[str, dict[str, Any]] = {}
     try:
-        map_data = await robot.get_map_metadata(p2map_id)
+        map_data = await rest.get_map_metadata(p2map_id)
         # PREFERENCES COME FROM THIS SAME RESPONSE. Reading them in a
         # separate function meant a second get_map_metadata() per map
         # refresh -- for identical data, while the comment beside it
@@ -579,25 +580,25 @@ async def async_build_prime_floor_plan(
     plan and not the rooms -- the rooms are what the map is for.
     """
     data = config_entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
+    rest = prime_rest(data)
     empty = PrimeFloorPlan(
         room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
         furniture=[], dock=None, p2map_id=p2map_id,
     )
-    if robot is None:
+    if rest is None:
         return empty
 
     try:
         from roombapy_prime.models.map_bundle import parse_map_bundle  # noqa: PLC0415
 
-        link = await robot.get_map_geojson_link(p2map_id, p2mapv_id)
+        link = await rest.get_map_geojson_link(p2map_id, p2mapv_id)
         url = link.get("map_url") or next(
             (v for v in link.values() if isinstance(v, str) and v.startswith("http")),
             None,
         )
         if not url:
             return empty
-        parsed = parse_map_bundle(await robot.download_map_bundle(url))
+        parsed = parse_map_bundle(await rest.download_map_bundle(url))
         record_success("map bundle read")
     except Exception:  # noqa: BLE001
         record_failure("map bundle read", "downloading the bundle")

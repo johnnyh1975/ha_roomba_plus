@@ -1157,6 +1157,7 @@ def _make_cloud_only_config_entry() -> MagicMock:
     data.blid = "TESTBLID"
     data.roomba = None
     data.prime_robot = MagicMock()
+    data.prime_rest = data.prime_robot
     data.prime_coordinator = MagicMock()
     data.prime_status_coordinator = MagicMock()
     data.prime_status_coordinator.data = {}

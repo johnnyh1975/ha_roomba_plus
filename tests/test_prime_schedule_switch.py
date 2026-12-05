@@ -55,6 +55,7 @@ def _entry(containers=None, raises=False):
     entry.runtime_data.blid = "BLID"
     entry.runtime_data.prime_household_id = "HH"
     robot = entry.runtime_data.prime_robot
+    entry.runtime_data.prime_rest = robot
     if raises:
         robot.get_schedules = AsyncMock(side_effect=RuntimeError("boom"))
     else:
@@ -140,7 +141,7 @@ class TestTogglingASchedule:
 
         await self._switch(entry).async_turn_off()
 
-        sent = entry.runtime_data.prime_robot.update_schedules.await_args.args[2]
+        sent = entry.runtime_data.prime_rest.update_schedules.await_args.args[2]
         assert len(sent) == 2
         assert {s.schedule_id: s.options.enabled for s in sent} == {
             "s1": False, "s2": True,
@@ -152,7 +153,7 @@ class TestTogglingASchedule:
 
         await self._switch(entry).async_turn_on()
 
-        sent = entry.runtime_data.prime_robot.update_schedules.await_args.args[2]
+        sent = entry.runtime_data.prime_rest.update_schedules.await_args.args[2]
         assert sent[0].options.enabled is True
 
     @pytest.mark.asyncio
@@ -161,7 +162,7 @@ class TestTogglingASchedule:
 
         await self._switch(entry, container="c-real").async_turn_off()
 
-        assert entry.runtime_data.prime_robot.update_schedules.await_args.args[1] == (
+        assert entry.runtime_data.prime_rest.update_schedules.await_args.args[1] == (
             "c-real"
         )
 
@@ -173,7 +174,7 @@ class TestTogglingASchedule:
 
         await self._switch(entry, schedule="s1").async_turn_off()
 
-        entry.runtime_data.prime_robot.update_schedules.assert_not_awaited()
+        entry.runtime_data.prime_rest.update_schedules.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_a_schedule_whose_state_was_never_sent_is_left_alone(self):
@@ -183,7 +184,7 @@ class TestTogglingASchedule:
 
         await self._switch(entry).async_turn_off()
 
-        entry.runtime_data.prime_robot.update_schedules.assert_not_awaited()
+        entry.runtime_data.prime_rest.update_schedules.assert_not_awaited()
 
 
 class TestSwitchState:
@@ -414,7 +415,7 @@ class TestTheSchedulesAreParsedNotReadOffDicts:
 
         await self._turn_off(entry)
 
-        sent = entry.runtime_data.prime_robot.update_schedules.await_args.args[2]
+        sent = entry.runtime_data.prime_rest.update_schedules.await_args.args[2]
         assert [s.to_json()["schedule_id"] for s in sent] == ["s1", "s2"]
         assert sent[0].to_json()["options"]["enabled"] is False
         assert sent[1].to_json()["options"]["enabled"] is True
@@ -500,7 +501,7 @@ class TestAFailedReadIsNotAnEmptyOne:
 
         await self._switch(entry).async_turn_off()
 
-        entry.runtime_data.prime_robot.update_schedules.assert_not_awaited()
+        entry.runtime_data.prime_rest.update_schedules.assert_not_awaited()
 
 
 class TestTheSwitchBelongsToTheRobotDevice:
@@ -582,8 +583,8 @@ class TestConcurrentTogglesDoNotOverwriteEachOther:
         entry.entry_id = "E1"
         entry.runtime_data.blid = "BLID"
         entry.runtime_data.prime_household_id = "HH"
-        entry.runtime_data.prime_robot.get_schedules = AsyncMock(side_effect=slow_read)
-        entry.runtime_data.prime_robot.update_schedules = AsyncMock(side_effect=record)
+        entry.runtime_data.prime_rest.get_schedules = AsyncMock(side_effect=slow_read)
+        entry.runtime_data.prime_rest.update_schedules = AsyncMock(side_effect=record)
         return entry, state, writes
 
     def _switch(self, entry, schedule_id):
@@ -1358,7 +1359,7 @@ class TestScheduleContainers:
             SimpleNamespace(household_schedule_id=None, schedules=[{"x": 1}]),
             SimpleNamespace(household_schedule_id="c1", schedules=[{"y": 2}]),
         ]))
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_household_id="h1"))
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="h1"))
         containers = await pss.async_read_schedule_containers(entry)
         assert [cid for cid, _ in containers] == ["c1"]
 

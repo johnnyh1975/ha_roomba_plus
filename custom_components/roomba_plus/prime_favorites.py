@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -116,11 +117,11 @@ async def async_favorites_attribute(
     written against the name does not, and the name is the only thing a
     button or a select could offer.
     """
-    robot = getattr(config_entry.runtime_data, "prime_robot", None)
-    if robot is None:
+    rest = prime_rest(config_entry.runtime_data)
+    if rest is None:
         return []
     try:
-        favorites = await robot.get_favorites()
+        favorites = await rest.get_favorites()
         record_success("favourite list")
     except Exception:  # noqa: BLE001
         # A key-name mismatch dropped every favourite for weeks while

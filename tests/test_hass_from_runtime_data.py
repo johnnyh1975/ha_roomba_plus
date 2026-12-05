@@ -36,7 +36,7 @@ def _entry(hass):
     robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
     robot.download_map_bundle = AsyncMock(return_value=b"tgz")
     runtime = SimpleNamespace(
-        prime_robot=robot,
+        prime_robot=robot, prime_rest=robot,
         prime_room_names={},
         prime_room_map_ids={},
         hass_ref=hass,

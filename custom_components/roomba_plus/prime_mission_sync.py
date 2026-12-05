@@ -55,6 +55,7 @@ from . import mission_battery, mission_recorder
 from .room_times import region_visits, visit_learning
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
+from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -526,18 +527,18 @@ async def async_sync_prime_missions(config_entry: RoombaConfigEntry) -> int:
     mission.
     """
     data = config_entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
+    rest = prime_rest(data)
     store = getattr(data, "mission_store", None)
-    if robot is None or store is None:
+    if rest is None or store is None:
         return 0
 
     lock = _SYNC_LOCKS.setdefault(config_entry.entry_id, asyncio.Lock())
     async with lock:
-        return await _async_sync_locked(config_entry, robot, store)
+        return await _async_sync_locked(config_entry, rest, store)
 
 
 async def _async_sync_locked(
-    config_entry: RoombaConfigEntry, robot: Any, store: Any
+    config_entry: RoombaConfigEntry, rest: Any, store: Any
 ) -> int:
     """The read-then-append sequence, holding the entry's lock.
 
@@ -578,7 +579,7 @@ async def _async_sync_locked(
         # fault of its own: `record_success` fires after the fetch,
         # which did succeed. The loss happens past the exception
         # boundary, in data nothing watches.
-        raw_history = await robot.get_mission_history(robot.blid)
+        raw_history = await rest.get_mission_history(rest.blid)
         mission_recorder.note(
             getattr(config_entry.runtime_data, "hass_ref", None),
             config_entry.entry_id, "history", raw_history,

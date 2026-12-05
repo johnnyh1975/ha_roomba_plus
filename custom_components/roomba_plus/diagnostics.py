@@ -56,6 +56,7 @@ from .cloud_coordinator import (
 )
 from .room_cleaning import resolve_user_pmapv_id
 from .reported_state import roomba_reported_state
+from .prime_rest import prime_rest
 
 _CLOUD_REDACT = DIAG_REDACT_KEYS | {"irobot_username", "irobot_password"}
 
@@ -511,14 +512,14 @@ async def _favourites_diagnostics(data: Any, config_entry: Any) -> dict[str, Any
         ),
     }
 
-    robot = getattr(data, "prime_robot", None)
-    if robot is not None:
+    rest = prime_rest(data)
+    if rest is not None:
         result["source"] = "prime_robot.get_favorites()"
         result["count"] = len(getattr(data, "prime_favorites", None) or [])
         # THE COUNT ALONE CANNOT DISTINGUISH the causes that produce an
         # empty list, so the raw response goes in beside it.
         try:
-            result["raw"] = await robot.get_favorites_raw()
+            result["raw"] = await rest.get_favorites_raw()
         except Exception as err:  # noqa: BLE001
             # Never raises: a diagnostics download that fails because
             # one section failed is worse than a section reporting why.
@@ -622,9 +623,9 @@ async def _prime_schedule_summary(data: Any) -> Any:
     rule for this section: no schedule names, no room ids, no household
     id -- only the fields that decide whether an occurrence is computed.
     """
-    robot = getattr(data, "prime_robot", None)
+    rest = prime_rest(data)
     household_id = getattr(data, "prime_household_id", None)
-    if robot is None or not household_id:
+    if rest is None or not household_id:
         return {
             "household_id_resolved": bool(household_id),
             "note": (
@@ -634,7 +635,7 @@ async def _prime_schedule_summary(data: Any) -> Any:
         }
 
     try:
-        raw = await robot.get_schedules_raw(household_id)
+        raw = await rest.get_schedules_raw(household_id)
     except Exception as exc:  # noqa: BLE001
         return {"household_id_resolved": True, "error": f"{type(exc).__name__}: {exc}"}
 

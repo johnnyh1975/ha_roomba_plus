@@ -376,7 +376,7 @@ class TestPrimeScheduleCalendarFetchOccurrences:
         )
 
         assert result == []
-        cal._config_entry.runtime_data.prime_robot.get_schedules.assert_not_called()
+        cal._config_entry.runtime_data.prime_rest.get_schedules.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_get_schedules_failure_returns_empty_not_raises(self):

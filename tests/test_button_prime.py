@@ -69,6 +69,7 @@ def _entry(favorites=None, raises=False, dock=False):
         if not f.is_deleted and not f.is_hidden
     ]
     robot = entry.runtime_data.prime_robot
+    entry.runtime_data.prime_rest = robot
     if raises:
         robot.get_favorites = AsyncMock(side_effect=RuntimeError("boom"))
     else:
@@ -203,7 +204,7 @@ class TestFavouriteButtons:
         entry = _entry([_favorite("f1")])
         await async_build_prime_buttons(entry)
 
-        entry.runtime_data.prime_robot.get_favorites.assert_not_awaited()
+        entry.runtime_data.prime_rest.get_favorites.assert_not_awaited()
 
 
 class TestLocateButton:
@@ -300,7 +301,7 @@ class TestFavoritesAttributeAndService:
             assert await async_favorites_attribute(entry) == [{"id": "f2", "name": "Evening"}]
         assert caplog.text.count("1 of 2 favourite(s) carry no usable id") == 1
 
-        entry.runtime_data.prime_robot.get_favorites.return_value = [_favorite(None)]
+        entry.runtime_data.prime_rest.get_favorites.return_value = [_favorite(None)]
         await async_favorites_attribute(entry)
         assert caplog.text.count("1 of 1 favourite(s) carry no usable id") == 1
 
@@ -1088,6 +1089,7 @@ class TestDockButtonLifecycle:
     async def test_pressing_without_a_robot_does_nothing(self):
         b = self._bare()
         b._config_entry.runtime_data.prime_robot = None
+        b._config_entry.runtime_data.prime_rest = b._config_entry.runtime_data.prime_robot
         with pytest.raises(HomeAssistantError) as exc_info:
             await b.async_press()
         assert exc_info.value.translation_key == "robot_not_connected"

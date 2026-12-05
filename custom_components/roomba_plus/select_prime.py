@@ -56,6 +56,7 @@ from .structural_failures import record_failure, record_success
 from .const import DOMAIN
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -1012,11 +1013,11 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
         wrong trade -- the same reasoning the rooms map itself uses for
         its version check.
         """
-        robot = self._config_entry.runtime_data.prime_robot
-        if robot is None:
+        rest = prime_rest(self._config_entry.runtime_data)
+        if rest is None:
             return
         try:
-            versions = await robot.get_active_map_versions()
+            versions = await rest.get_active_map_versions()
             record_success("map name read")
         except Exception:  # noqa: BLE001
             record_failure("map name read", "listing map names")

@@ -58,7 +58,7 @@ class _Harness:
         self.reads = 0
 
         data = SimpleNamespace(
-            blid="BLID", prime_robot=self.robot,
+            blid="BLID", prime_robot=self.robot, prime_rest=self.robot,
             prime_household_id="HH", prime_schedule_coordinator=MagicMock(),
         )
         data.prime_schedule_coordinator.async_request_refresh = AsyncMock()
@@ -270,7 +270,7 @@ class TestFourSilentSignatureBugs:
         entry.entry_id = "E1"
         robot = AsyncMock()
         entry.runtime_data = SimpleNamespace(
-            prime_robot=robot, prime_household_id="HH",
+            prime_robot=robot, prime_rest=robot, prime_household_id="HH",
             prime_schedule_coordinator=MagicMock(),
         )
         entry.runtime_data.prime_schedule_coordinator.async_request_refresh = (
@@ -721,7 +721,7 @@ def _entry(containers):
     robot.delete_schedule = AsyncMock()
     entry = MagicMock()
     entry.entry_id = "e1"
-    entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_household_id="h1",
+    entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="h1",
                                          prime_room_names={"11": "Kitchen", "13": "Hall"},
                                          prime_schedule_coordinator=None)
     return entry, robot
@@ -826,7 +826,7 @@ class TestPrimeEntryFor:
 
         reg_entry = None if case == "unknown" else SimpleNamespace(config_entry_id="e1")
         cfg = SimpleNamespace(domain="hue" if case == "foreign" else pss.DOMAIN,
-                              runtime_data=SimpleNamespace(prime_robot=None, prime_household_id=None))
+                              runtime_data=SimpleNamespace(prime_robot=None, prime_rest=None, prime_household_id=None))
         monkeypatch.setattr(er, "async_get", lambda _h: MagicMock(async_get=lambda _e: reg_entry))
         hass = MagicMock()
         hass.config_entries.async_get_entry.return_value = cfg

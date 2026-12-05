@@ -129,6 +129,7 @@ from .cloud_coordinator import IrobotCloudCoordinator
 from .blocking_manager import BlockingManager
 from .dirt_threshold_manager import DirtThresholdManager
 from .prime_favorites import async_favorites_attribute
+from .prime_rest import PrimeRest, prime_rest
 from .outline_store import OutlineStore
 from .mission_trajectory_store import MissionTrajectoryStore
 from .freeze_snapshot_store import FreezeSnapshotStore
@@ -1738,11 +1739,11 @@ async def _async_fetch_prime_time_estimates(config_entry: RoombaConfigEntry) -> 
     """
     from roombapy_prime.models import TimeEstimates  # noqa: PLC0415
 
-    robot = config_entry.runtime_data.prime_robot if config_entry.runtime_data else None
-    if robot is None:
+    rest = prime_rest(config_entry.runtime_data) if config_entry.runtime_data else None
+    if rest is None:
         return
     try:
-        raw = await robot.get_time_estimates()
+        raw = await rest.get_time_estimates()
         record_success("time estimates")
         config_entry.runtime_data.prime_time_estimates = TimeEstimates.from_json(raw)
 
@@ -1888,6 +1889,7 @@ class _PrimeSetupContext:
     blid: str = ""
     username: str = ""
     prime_robot: Any = None
+    prime_rest: Any = None
     coordinator: PrimeCoordinator = dataclasses.field(init=False)
     status_coordinator: PrimeStatusCoordinator = dataclasses.field(init=False)
     # ── Phase 2: cloud ────────────────────────────────────────────────────────
@@ -2004,6 +2006,7 @@ async def _prime_phase_connect(ctx: _PrimeSetupContext) -> None:
 
     ctx.blid, ctx.username = blid, username
     ctx.prime_robot = prime_robot
+    ctx.prime_rest = PrimeRest(account.prime_rest(), blid)
     ctx.coordinator, ctx.status_coordinator = coordinator, status_coordinator
 
 
@@ -2016,10 +2019,10 @@ async def _prime_phase_cloud(ctx: _PrimeSetupContext) -> None:
     # setting up with everything else working. Same reasoning as the
     # household lookup below.
     schedule_coordinator = PrimeScheduleCoordinator(
-        hass, prime_robot, blid, config_entry
+        hass, ctx.prime_rest, blid, config_entry
     )
 
-    parts_coordinator = PrimePartsCoordinator(hass, prime_robot, blid, config_entry)
+    parts_coordinator = PrimePartsCoordinator(hass, ctx.prime_rest, blid, config_entry)
     try:
         await parts_coordinator.async_config_entry_first_refresh()
     except Exception as exc:  # noqa: BLE001
@@ -2061,7 +2064,7 @@ async def _prime_phase_cloud(ctx: _PrimeSetupContext) -> None:
     # page missing model/serial is a far better failure mode than blocking
     # the entire V4/Prime setup over it.
     try:
-        serial_info = await prime_robot.get_serial_number_data()
+        serial_info = await ctx.prime_rest.get_serial_number_data()
     except Exception:  # noqa: BLE001
         _LOGGER.warning(
             "roomba_plus: could not resolve serial/model info for %s -- device "
@@ -2252,6 +2255,7 @@ def _build_prime_runtime_data(ctx: _PrimeSetupContext) -> RoombaData:
         setup_ts=time.time(),
         connection_type=ConnectionType.CLOUD_ONLY,
         prime_robot=prime_robot,
+        prime_rest=ctx.prime_rest,
         prime_coordinator=coordinator,
         mission_store=prime_mission_store,
         maintenance_store=prime_maintenance_store,

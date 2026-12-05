@@ -136,7 +136,7 @@ class TestRoomNamesSurviveARestart:
         return SimpleNamespace(
             entry_id="E1",
             runtime_data=SimpleNamespace(
-                prime_robot=robot,
+                prime_robot=robot, prime_rest=robot,
                 prime_room_names=dict(names or {}),
                 prime_room_map_ids={},
                 hass_ref=hass,

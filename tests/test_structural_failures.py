@@ -200,7 +200,7 @@ class TestTheSitesThatWereActuallyBroken:
         robot = AsyncMock()
         robot.get_favorites.side_effect = KeyError("favoriteid")
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, blid="B")
+        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, blid="B")
 
         for _ in range(2):
             asyncio.run(async_favorites_attribute(entry))

@@ -310,7 +310,7 @@ class TestFavouritesAreReportedInDiagnostics:
 
         robot = SimpleNamespace(get_favorites_raw=AsyncMock(return_value={}))
         data = SimpleNamespace(
-            prime_robot=robot,
+            prime_robot=robot, prime_rest=robot,
             prime_favorites=[{"id": "F1"}, {"id": "F2"}],
             blid="B",
         )
@@ -329,7 +329,7 @@ class TestFavouritesAreReportedInDiagnostics:
         from unittest.mock import AsyncMock
 
         robot = SimpleNamespace(get_favorites_raw=AsyncMock(return_value={}))
-        data = SimpleNamespace(prime_robot=robot, prime_favorites=[], blid="B")
+        data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B")
 
         assert self._run(data)["count"] == 0
 
@@ -338,7 +338,7 @@ class TestFavouritesAreReportedInDiagnostics:
         from types import SimpleNamespace
 
         data = SimpleNamespace(
-            prime_robot=None,
+            prime_robot=None, prime_rest=None,
             blid="B",
             cloud_coordinator=SimpleNamespace(data={"favorites": [{"n": 1}]}),
         )

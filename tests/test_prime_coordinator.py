@@ -637,6 +637,7 @@ class TestPrimePushFeedsTheFreshnessSignal:
         coordinator = object.__new__(PrimeCoordinator)
         coordinator.blid = "B"
         coordinator.prime_robot = robot
+        coordinator.prime_rest = coordinator.prime_robot
         # BOTH, because `__new__` skips the constructor that sets them.
         #
         # The three coordinators narrow `config_entry` to `self.entry`
@@ -1218,7 +1219,7 @@ def _sched(hass, **runtime):
     c = pc.PrimeScheduleCoordinator.__new__(pc.PrimeScheduleCoordinator)
     c.hass = hass
     c.entry = MagicMock()
-    c.prime_robot = MagicMock()
+    c.rest = MagicMock()
     c.blid = "PRIMECOORD"
     c.weekday_names, c.room_names, c.quiet_hours = {}, {}, None
     for k, v in runtime.items():
@@ -1240,6 +1241,7 @@ class TestRejectedCommandWatch:
     def _coord(self, streams):
         c = pc.PrimeCoordinator.__new__(pc.PrimeCoordinator)
         c.prime_robot = MagicMock()
+        c.prime_rest = c.prime_robot
         it = iter(streams)
 
         def _watch():
@@ -1299,9 +1301,9 @@ class TestPartsCoordinator:
 
     def _coord(self, parts=None, error=None, entry=True):
         c = pc.PrimePartsCoordinator.__new__(pc.PrimePartsCoordinator)
-        c.prime_robot = MagicMock()
-        c.prime_robot.get_robot_parts = AsyncMock(side_effect=error,
-                                                  return_value=SimpleNamespace(parts=parts or []))
+        c.rest = MagicMock()
+        c.rest.get_robot_parts = AsyncMock(side_effect=error,
+                                           return_value=SimpleNamespace(parts=parts or []))
         c.config_entry = MagicMock() if entry else None
         return c
 
@@ -1337,7 +1339,7 @@ class TestScheduleCoordinator:
     async def test_no_schedules_readable_is_an_update_failure(self, hass, monkeypatch):
         from custom_components.roomba_plus import prime_schedule_switch
 
-        c = _sched(hass, prime_robot=None, prime_household_id=None)
+        c = _sched(hass, prime_robot=None, prime_rest=None, prime_household_id=None)
         c._async_load_weekday_names = AsyncMock()
         c._async_refresh_room_names = AsyncMock()
         monkeypatch.setattr(prime_schedule_switch, "async_read_schedule_containers", AsyncMock(return_value=None))
@@ -1381,10 +1383,10 @@ class TestScheduleCoordinator:
 
         c = _sched(hass)
         c.room_names = {"3": "Kitchen"}
-        c.prime_robot.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
+        c.rest.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
         await c._async_refresh_room_names()
         assert c.room_names == {"3": "Kitchen"}
-        c.prime_robot.get_active_map_versions = AsyncMock(return_value=[])
+        c.rest.get_active_map_versions = AsyncMock(return_value=[])
         monkeypatch.setattr(models, "build_room_name_map", lambda *_a, **_k: {})
         monkeypatch.setattr(models, "parse_active_map_versions", lambda r: r)
         await c._async_refresh_room_names()
@@ -1412,11 +1414,11 @@ class TestScheduleCoordinator:
 
     @pytest.mark.asyncio
     async def test_quiet_hours_need_a_robot_and_a_household(self, hass):
-        assert await _sched(hass, prime_robot=None, prime_household_id="h")._async_read_quiet_hours() is None
+        assert await _sched(hass, prime_robot=None, prime_rest=None, prime_household_id="h")._async_read_quiet_hours() is None
         robot = MagicMock(get_dnd_settings=AsyncMock(side_effect=RuntimeError()))
-        assert await _sched(hass, prime_robot=robot, prime_household_id="h")._async_read_quiet_hours() is None
+        assert await _sched(hass, prime_robot=robot, prime_rest=robot, prime_household_id="h")._async_read_quiet_hours() is None
         robot = MagicMock(get_dnd_settings=AsyncMock(return_value="dnd"))
-        assert await _sched(hass, prime_robot=robot, prime_household_id="h")._async_read_quiet_hours() == "dnd"
+        assert await _sched(hass, prime_robot=robot, prime_rest=robot, prime_household_id="h")._async_read_quiet_hours() == "dnd"
 
 
 class TestStatusStart:

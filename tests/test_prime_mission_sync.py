@@ -173,7 +173,7 @@ class TestReconciliation:
 
     def _config_entry(self, history, existing=()):
         entry = MagicMock()
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=list(history)
         )
         store = MagicMock()
@@ -291,7 +291,7 @@ class TestReconciliation:
         )
 
         entry, store = self._config_entry([])
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             side_effect=RuntimeError("boom")
         )
 
@@ -346,7 +346,7 @@ class TestFallbackMissionIdentity:
         entry = close_entry_tasks(MagicMock())
         entry.runtime_data.mission_store = store
         entry.runtime_data.robot_profile_store = None
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=[self._payload()]
         )
 
@@ -598,7 +598,7 @@ class TestRecordsAreActuallyPersisted:
         from unittest.mock import AsyncMock, MagicMock
 
         entry = MagicMock()
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=list(history)
         )
         entry.runtime_data.robot_profile_store = None
@@ -726,7 +726,7 @@ class TestLongTermStatisticsAreBackfilled:
         from unittest.mock import AsyncMock, MagicMock
 
         entry = MagicMock(title="Numero 5")
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=list(history)
         )
         entry.runtime_data.robot_profile_store = None
@@ -1187,7 +1187,7 @@ class TestStoredRecordsGetTheirRooms:
         entry.title = "Roomba"
         entry.runtime_data.blid = "BLID1"
         entry.runtime_data.mission_store = store
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=self._history()
         )
         return entry, store
@@ -1421,7 +1421,7 @@ class TestQueryIsCalledWithItsRequiredArgument:
         store.async_save = _AsyncMock()
         entry = MagicMock()
         entry.runtime_data.mission_store = store
-        entry.runtime_data.prime_robot.get_mission_history = _AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = _AsyncMock(
             return_value=[_entry(mission_id="old", timestamp=alt, done_code="ok")]
         )
 
@@ -1782,7 +1782,7 @@ class TestALegacyRecordIsNotReAddedEveryHour:
         entry.entry_id = "e1"
         entry.title = "Roomba"
         entry.runtime_data.mission_store = store
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=[_entry(mission_id=self.MISSION, timestamp=self.ENDED,
                                  done_code="ok")]
         )
@@ -1861,7 +1861,7 @@ class TestOnlyStoredRecordsCount:
         store.async_save = _AsyncMock()
         entry = MagicMock()
         entry.runtime_data.mission_store = store
-        entry.runtime_data.prime_robot.get_mission_history = _AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = _AsyncMock(
             return_value=[_entry(mission_id="z",
                                  timestamp=datetime(2026, 9, 20, tzinfo=timezone.utc),
                                  done_code="ok")]
@@ -1900,7 +1900,7 @@ class TestPrimeMissionCompletedHasTheClassicShape:
         entry.entry_id = "e1"
         entry.title = "Combo"
         entry.runtime_data.mission_store = store
-        entry.runtime_data.prime_robot.get_mission_history = AsyncMock(
+        entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=[
                 _entry(mission_id="old", done_code="ok",
                        timestamp=datetime(2026, 9, 19, 9, tzinfo=timezone.utc)),

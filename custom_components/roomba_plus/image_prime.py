@@ -73,6 +73,7 @@ from .room_layout import (
     polygon_walls,
 )
 from .structural_failures import record_failure, record_success
+from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -557,7 +558,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                             # GET of the presigned URL, with its timeout
                             # and its error types. Our own GET had no
                             # timeout.
-                            raw = await self._prime_robot.download_map_bundle(
+                            raw = await prime_rest(self._config_entry.runtime_data).download_map_bundle(
                                 message.livemap_url
                             )
                             record_success("live bundle fetch")
@@ -607,7 +608,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                         # an HTTP error arrives as RestHTTPError with its
                         # status and body.
                         try:
-                            raw_bytes = await self._prime_robot.download_map_bundle(
+                            raw_bytes = await prime_rest(self._config_entry.runtime_data).download_map_bundle(
                                 message.livemap_url_raw
                             )
                             http_status, content_type = 200, "-"
@@ -888,12 +889,12 @@ async def _async_prime_floor_plans(
     a missing list says nothing about which maps are gone.
     """
     data = config_entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
-    if robot is None:
+    rest = prime_rest(data)
+    if rest is None:
         return []
     try:
         async with asyncio.timeout(_PRIME_MAP_LIST_TIMEOUT_S):
-            versions = await robot.get_active_map_versions()
+            versions = await rest.get_active_map_versions()
         record_success("map list read (floor plans)")
     except Exception:  # noqa: BLE001 -- an unreachable cloud costs only the floor plans
         record_failure("map list read (floor plans)", "listing maps for the floor plans")
@@ -1335,8 +1336,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # than widening that helper, whose callers all want ids.
         version = ""
         try:
-            robot = self._config_entry.runtime_data.prime_robot
-            versions = await robot.get_active_map_versions() if robot else []
+            rest = prime_rest(self._config_entry.runtime_data)
+            versions = await rest.get_active_map_versions() if rest else []
             record_success("map version read")
             # KEEP WHAT WE JUST READ, so a download can show it.
             with contextlib.suppress(Exception):

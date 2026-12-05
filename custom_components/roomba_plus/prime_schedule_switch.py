@@ -43,6 +43,7 @@ from homeassistant.components.switch import SwitchEntity
 from .entity import IRobotEntity
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -112,13 +113,13 @@ async def async_read_schedule_containers(
     every bug this feature has had.
     """
     data = config_entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
+    rest = prime_rest(data)
     household_id = getattr(data, "prime_household_id", None)
-    if robot is None or not household_id:
+    if rest is None or not household_id:
         return None
 
     try:
-        response = await robot.get_schedules(household_id)
+        response = await rest.get_schedules(household_id)
         record_success("schedule read")
     except Exception:  # noqa: BLE001
         record_failure("schedule read", "get_schedules()")
@@ -596,9 +597,9 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         from dataclasses import replace  # noqa: PLC0415
 
         data = self._config_entry.runtime_data
-        robot = data.prime_robot
+        rest = prime_rest(data)
         household_id = data.prime_household_id
-        if robot is None or not household_id:
+        if rest is None or not household_id:
             return
 
         # THE READ AND THE WRITE MUST NOT BE SEPARATED. See
@@ -608,10 +609,10 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         async with _container_lock(
             self._config_entry.entry_id, self._container_id
         ):
-            await self._async_set_enabled_locked(robot, household_id, enabled, replace)
+            await self._async_set_enabled_locked(rest, household_id, enabled, replace)
 
     async def _async_set_enabled_locked(
-        self, robot: Any, household_id: str, enabled: bool, replace: Any
+        self, rest: Any, household_id: str, enabled: bool, replace: Any
     ) -> None:
         containers = await async_read_schedule_containers(self._config_entry)
         if containers is None:
@@ -654,7 +655,7 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
                 )
                 return
 
-            await robot.update_schedules(household_id, container_id, updated)
+            await rest.update_schedules(household_id, container_id, updated)
             self._attr_is_on = enabled
             self.async_write_ha_state()
             return

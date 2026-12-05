@@ -1074,7 +1074,7 @@ class TestSuctionOnTheVacuumCard:
         entity._prime_robot = MagicMock() if prime else None
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(
-            prime_robot=entity._prime_robot,
+            prime_robot=entity._prime_robot, prime_rest=entity._prime_robot,
             prime_status_coordinator=SimpleNamespace(
                 data={"rw-settings": {"suctionLevel": suction}}
                 if suction is not None else {}
@@ -1224,7 +1224,7 @@ def _map_select(*, versions=None, selected=None, restore=None):
     robot.get_active_map_versions.return_value = versions or []
     entry = MagicMock()
     entry.runtime_data = SimpleNamespace(
-        prime_robot=robot, prime_selected_map_id=selected
+        prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
     )
     entity._config_entry = entry
     entity.async_write_ha_state = MagicMock()
@@ -1267,7 +1267,7 @@ class TestTheOptionsAreMapNames:
         from unittest.mock import AsyncMock  # noqa: PLC0415
 
         entity = _map_select()
-        entity._config_entry.runtime_data.prime_robot.get_active_map_versions = (
+        entity._config_entry.runtime_data.prime_rest.get_active_map_versions = (
             AsyncMock(side_effect=TimeoutError())
         )
 
@@ -1760,6 +1760,7 @@ class TestSettingSelect:
         s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
         s._config_entry = MagicMock()
         s._config_entry.runtime_data.prime_robot = robot
+        s._config_entry.runtime_data.prime_rest = s._config_entry.runtime_data.prime_robot
         s.entity_description = SimpleNamespace(key="clean_mode", wire_key="cleanMode", model_attr="clean_mode")
         s._values = {1: "quiet", 2: "max"}
         s.async_write_ha_state = MagicMock()
@@ -1953,6 +1954,7 @@ class TestASuctionWriteIsWrittenOnce:
         )
         robot = MagicMock(set_setting=AsyncMock())
         entry.runtime_data.prime_robot = robot
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_suction_level")
         entity = sp.PrimeSettingSelect("0123456789ABCDEF", entry, description)
         entity.hass = MagicMock()

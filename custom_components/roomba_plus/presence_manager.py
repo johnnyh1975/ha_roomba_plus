@@ -54,6 +54,7 @@ from .const import (
     EVENT_PERSON_DETECTED_DURING_CLEAN,
 )
 from .robot_log import robot_logger
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -488,7 +489,7 @@ class PresenceManager:
                     changed = True
             if changed:
                 assert data.prime_robot is not None  # noqa: S101 - branched above
-                await data.prime_robot.update_schedules(
+                await prime_rest(data).update_schedules(
                     # `prime_household_id` is Optional; the API needs a
                     # string. No household means no schedules to pause.
                     data.prime_household_id or "", container_id, schedules

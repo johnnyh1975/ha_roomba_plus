@@ -25,11 +25,12 @@ class TestBackendSelection:
     paths that do not exist for Prime. "Is there a backend" answers the
     narrow question directly and cannot be misread at 32 call sites."""
 
-    def _entry(self, *, connection_type, prime_robot=None,
+    def _entry(self, *, connection_type, prime_robot=None, prime_rest=None,
                map_capability=None, has_cloud=False):
         entry = entry_mock()
         entry.runtime_data.connection_type = connection_type
         entry.runtime_data.prime_robot = prime_robot
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         entry.runtime_data.map_capability = map_capability
         entry.runtime_data.has_cloud = has_cloud
         return entry
@@ -135,7 +136,7 @@ class TestPrimeRoomCleaning:
         robot.get_map_metadata = AsyncMock(return_value=map_data)
         robot.send_routine_command_via_cmd_topic = AsyncMock()
 
-        data = MagicMock(blid="BLID123", prime_robot=robot)
+        data = MagicMock(blid="BLID123", prime_robot=robot, prime_rest=robot)
         data.prime_status_coordinator.data = (
             {"ro-currentstate": {"cleanMissionStatus": {"p2mapId": current_map}}}
             if current_map else {}
@@ -152,7 +153,7 @@ class TestPrimeRoomCleaning:
 
         robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=published))
         data = RoombaData(
-            blid="0123456789ABCDEF", prime_robot=robot,
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
         entry = SimpleNamespace(runtime_data=data, options={})
@@ -1072,10 +1073,10 @@ class TestPrimeMapConsistency:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         data = MagicMock(blid="BLID")
-        data.prime_robot.get_active_map_versions = AsyncMock(return_value=maps)
+        data.prime_rest.get_active_map_versions = AsyncMock(return_value=maps)
         room = MagicMock(room_id="1")
         room.name = "Kitchen"
-        data.prime_robot.get_map_metadata = AsyncMock(
+        data.prime_rest.get_map_metadata = AsyncMock(
             return_value=MagicMock(rooms_metadata=[room])
         )
         data.prime_robot.send_routine_command_via_cmd_topic = AsyncMock()
@@ -1164,14 +1165,14 @@ class TestRoomIdsAreQualifiedByTheirMap:
             return room
 
         data = MagicMock(blid="BLID")
-        data.prime_robot.get_active_map_versions = AsyncMock(return_value=maps)
+        data.prime_rest.get_active_map_versions = AsyncMock(return_value=maps)
 
         async def _meta(map_id):
             return MagicMock(
                 rooms_metadata=[_room(r, n) for r, n in rooms_by_map.get(map_id, [])]
             )
 
-        data.prime_robot.get_map_metadata = AsyncMock(side_effect=_meta)
+        data.prime_rest.get_map_metadata = AsyncMock(side_effect=_meta)
         data.prime_robot.send_routine_command_via_cmd_topic = AsyncMock()
         data.prime_status_coordinator.data = (
             {"ro-currentstate": {"cleanMissionStatus": {"p2mapId": current}}}
@@ -1265,12 +1266,12 @@ class TestTheMissionPlanReachesTheTimerStore:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         data = MagicMock(blid="BLID")
-        data.prime_robot.get_active_map_versions = AsyncMock(
+        data.prime_rest.get_active_map_versions = AsyncMock(
             return_value=[{"p2map_id": "M1"}]
         )
         room = MagicMock(room_id="13")
         room.name = "Salon"
-        data.prime_robot.get_map_metadata = AsyncMock(
+        data.prime_rest.get_map_metadata = AsyncMock(
             return_value=MagicMock(rooms_metadata=[room])
         )
         data.prime_robot.send_routine_command_via_cmd_topic = AsyncMock()
@@ -1343,7 +1344,7 @@ class TestTheMissionPlanReachesTheTimerStore:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         data = MagicMock(blid="B")
-        data.prime_robot.get_active_map_versions = AsyncMock(return_value=[])
+        data.prime_rest.get_active_map_versions = AsyncMock(return_value=[])
 
         backend = PrimeRoomCleaning(data)
 
@@ -1508,7 +1509,7 @@ class TestTheFactoryNeverReadsHassOffTheConfigEntry:
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         data = MagicMock(blid="B")
-        data.prime_robot.get_active_map_versions = AsyncMock(return_value=[])
+        data.prime_rest.get_active_map_versions = AsyncMock(return_value=[])
 
         backend = PrimeRoomCleaning(data)
 
@@ -1686,7 +1687,7 @@ class TestCleanZoneOnATwoMapRobot:
         robot.get_map_metadata = AsyncMock(side_effect=_metadata)
         robot.send_routine_command_via_cmd_topic = AsyncMock()
 
-        data = MagicMock(blid="BLID123", prime_robot=robot)
+        data = MagicMock(blid="BLID123", prime_robot=robot, prime_rest=robot)
         data.prime_status_coordinator.data = {}  # no current map reported
         return PrimeRoomCleaning(data), robot
 
@@ -4031,6 +4032,7 @@ def _prime(*, versions, metadata=None, region_names=None, meta_error=None, names
     robot.get_map_region_names = AsyncMock(side_effect=_names)
     data = MagicMock()
     data.prime_robot = robot
+    data.prime_rest = data.prime_robot
     return rc.PrimeRoomCleaning(data, MagicMock())
 
 
@@ -4886,7 +4888,7 @@ async def test_prime_select_mode_reaches_every_room(monkeypatch):
 
     robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=True))
     data = RoombaData(
-        blid="0123456789ABCDEF", prime_robot=robot,
+        blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     backend = rc.PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
@@ -4916,7 +4918,7 @@ class TestSilentFailuresSayWhichRobot:
         )
         robot.get_map_metadata = AsyncMock(side_effect=[RuntimeError("boom"), good])
         entry = SimpleNamespace(title="Upstairs", entry_id="e1")
-        backend = PrimeRoomCleaning(MagicMock(blid="BLID", prime_robot=robot), entry)
+        backend = PrimeRoomCleaning(MagicMock(blid="BLID", prime_robot=robot, prime_rest=robot), entry)
         caplog.set_level("DEBUG", logger="custom_components.roomba_plus.room_cleaning")
         await backend._named_regions_across_maps()
         assert robot.get_map_metadata.await_count == 2
@@ -4968,7 +4970,7 @@ class TestRoomsMergedAwayAreNotOffered:
         ]
         robot.get_map_metadata = AsyncMock(return_value=map_data)
         robot.get_map_region_names = AsyncMock(**version_regions)
-        data = MagicMock(blid="0123456789ABCDEF", prime_robot=robot)
+        data = MagicMock(blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot)
         data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": {"p2mapId": "MAP-1"}}
         }
@@ -5052,7 +5054,7 @@ async def test_prime_zones_by_name_needs_no_segment_type(monkeypatch):
     )
     robot.get_map_region_names = AsyncMock(return_value={})
     data = RoombaData(
-        blid="0123456789ABCDEF", prime_robot=robot,
+        blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     data.prime_room_names = {"12": "Kitchen", "100": "Foyer Zone"}

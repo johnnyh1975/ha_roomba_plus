@@ -74,6 +74,7 @@ from .zone_naming import map_room_label
 from .models import ConnectionType, MapCapability
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -625,7 +626,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         (arielgr) has two maps, "1st floor" and "2nd floor".
         """
         try:
-            versions = await self._robot.get_active_map_versions()
+            versions = await prime_rest(self._data).get_active_map_versions()
         except Exception:  # noqa: BLE001
             _LOGGER.warning(
                 "roomba_plus: could not read map versions for %s",
@@ -1234,7 +1235,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             cache = {}
             self._map_meta_cache = cache
         if p2map_id not in cache:
-            cache[p2map_id] = await self._robot.get_map_metadata(p2map_id)
+            cache[p2map_id] = await prime_rest(self._data).get_map_metadata(p2map_id)
         return cache[p2map_id]
 
     async def _version_regions(self, p2map_id: str, version: str) -> dict[str, str]:
@@ -1252,7 +1253,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             self._version_regions_cache = cache
         key = (p2map_id, version)
         if key not in cache:
-            found = await self._robot.get_map_region_names(p2map_id, version)
+            found = await prime_rest(self._data).get_map_region_names(p2map_id, version)
             if len(cache) >= _VERSION_REGIONS_KEPT:
                 cache.pop(next(iter(cache)))
             cache[key] = dict(found or {})
@@ -1303,11 +1304,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         on before someone presses the button. A raw p2map id means
         nothing to a person; "Upstairs" does.
         """
-        robot = getattr(self, "_robot", None)
-        if robot is None:
+        rest = prime_rest(getattr(self, "_data", None))
+        if rest is None:
             return {}
         try:
-            versions = await robot.get_active_map_versions()
+            versions = await rest.get_active_map_versions()
         except Exception:  # noqa: BLE001
             _LOGGER.debug(
                 "roomba_plus: could not read map names for %s",

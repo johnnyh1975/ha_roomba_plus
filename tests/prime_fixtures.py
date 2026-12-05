@@ -183,6 +183,7 @@ def cloud_only_config_entry() -> MagicMock:
     data.blid = "TESTBLID"
     data.roomba = None
     data.prime_robot = prime_robot()
+    data.prime_rest = data.prime_robot
     data.prime_household_id = "HH-1"
     data.prime_favorites = favorites_attribute()
 

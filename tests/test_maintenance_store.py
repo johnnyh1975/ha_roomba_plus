@@ -2653,7 +2653,7 @@ def _tracker(hass, *, store=None, state=None, options=None, prime=False, parts=N
         parts_catalogue={},
         prime_parts_coordinator=coordinator,
         prime_status_coordinator=None,
-        prime_robot=robot,
+        prime_robot=robot, prime_rest=robot,
     )
     return mm.MaintenanceTracker(hass, entry)
 

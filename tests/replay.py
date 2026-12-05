@@ -392,6 +392,24 @@ class FakePrimeRobot:
 _PRIME_ROBOTS = "roomba_plus_replay_prime_robots"
 
 
+class _ReplayRest:
+    """Stands in for `account.prime_rest()` (4.8-12): a call that names
+    a robot's BLID goes to that robot, which answers as the REST client
+    would; anything else has nothing to say in a replay."""
+
+    def __init__(self, robots: dict[str, FakePrimeRobot]) -> None:
+        self._robots = robots
+
+    def __getattr__(self, name: str) -> Any:
+        async def call(*args: Any, **kwargs: Any) -> Any:
+            robot = self._robots.get(args[0]) if args and isinstance(args[0], str) else None
+            if robot is None:
+                return None
+            return await getattr(robot, name)(*args[1:], **kwargs)
+
+        return call
+
+
 class _ReplayAccount:
     """Stands in for `cloud_account.async_acquire`: the shared account."""
 
@@ -404,6 +422,7 @@ class _ReplayAccount:
             return robots[blid]
 
         self.account.prime_robot = _robot
+        self.account.prime_rest = lambda: _ReplayRest(robots)
 
     async def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
         return self.account

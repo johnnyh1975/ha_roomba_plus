@@ -861,6 +861,7 @@ class TestPrimePadDrySwitch:
         await sw.async_turn_on()
 
         robot = sw._config_entry.runtime_data.prime_robot
+        sw._config_entry.runtime_data.prime_rest = robot
         robot.send_simple_command.assert_awaited_once_with("drypad")
 
     @pytest.mark.asyncio
@@ -885,6 +886,7 @@ class TestPrimePadDrySwitch:
         await sw.async_turn_off()
 
         robot = sw._config_entry.runtime_data.prime_robot
+        sw._config_entry.runtime_data.prime_rest = robot
         robot.send_simple_command.assert_awaited_once_with("stoppaddry")
 
 

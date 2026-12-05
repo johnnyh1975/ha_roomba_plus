@@ -174,7 +174,7 @@ class TestThePrimeEvaluationPath:
         robot.get_clean_score_raw.return_value = scores
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(
-            prime_robot=robot, prime_selected_map_id=selected
+            prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
         )
         mgr._entry = entry
         mgr._hass = MagicMock()

@@ -67,6 +67,7 @@ def _prime_rooms(hass, monkeypatch, *, map_ids, current=None, chosen=None, versi
     entry.runtime_data.prime_selected_map_id = chosen
     robot = MagicMock(get_active_map_versions=AsyncMock(return_value=versions or []))
     entry.runtime_data.prime_robot = robot
+    entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
     backend = MagicMock()
     backend._all_map_ids = AsyncMock(return_value=map_ids)
     backend._current_map_id = AsyncMock(return_value=current)
@@ -123,7 +124,7 @@ class TestPrimeMapImageWatchRetry:
     from PRIME_PLATFORMS the whole time), so the bug never had a
     chance to surface via real usage the way the other two did."""
 
-    def _entity(self, prime_robot=None, config_entry=None):
+    def _entity(self, prime_robot=None, prime_rest=None, config_entry=None):
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
@@ -701,6 +702,7 @@ def _prime_map(hass, monkeypatch, streams, *, status=200, decode=b"PNG"):
         return _gen()
 
     robot.watch_live_map = _watch
+    entry.runtime_data.prime_rest = robot
     m = img.PrimeMapImage(robot, "PB", entry)
     m.hass = hass
     m.async_write_ha_state = MagicMock()
@@ -1108,7 +1110,7 @@ class TestPrimeRoomsRefresh:
     @pytest.mark.asyncio
     async def test_a_failing_version_read_still_draws_the_rooms(self, hass, monkeypatch):
         r, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1", polygons={"3": _square(0, 0)})
-        r._config_entry.runtime_data.prime_robot.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
+        r._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
         await r._async_refresh_rooms()
         assert r._png == b"PNG"
 
@@ -1312,7 +1314,7 @@ class TestPrimeBorderInteriorRendering:
             download_map_bundle=AsyncMock(return_value=archive.getvalue()),
         )
         entry = MockConfigEntry(domain="roomba_plus", title="Synthetic robot", data={})
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_positions=[],
+        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_positions=[],
             prime_serial_info=None, prime_status_coordinator=None)
         plan = await prime_room_map.async_build_prime_floor_plan(entry, "synthetic-map", "v1")
         entity = img.PrimeRoomsImage("0123456789ABCDEF", entry, hass, include_live=include_live)
@@ -1376,6 +1378,7 @@ class TestTheFloorPlanOfEachPrimeMap:
             if isinstance(versions, Exception)
             else AsyncMock(return_value=versions),
         )
+        data.prime_rest = data.prime_robot
         return entry
 
     async def _setup(self, entry, hass=None):

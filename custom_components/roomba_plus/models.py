@@ -126,6 +126,11 @@ class RoombaData:
     # NEW (V4/Prime): populated only for CLOUD_ONLY entries, by
     # _async_setup_entry_prime() in __init__.py.
     prime_robot: "PrimeRobot | None" = None
+    #: The robot's REST calls on the account's REST client (4.8-12,
+    #: prime_rest.PrimeRest), set up beside the robot. Calls that go to
+    #: the cloud's REST interface use this, not the robot's deprecated
+    #: passthroughs.
+    prime_rest: Any = None
     #: Saved favourites as [{id, name}], read once at setup. Exposed as
     #: a vacuum attribute so automations and the map card can use them
     #: without an entity each.

@@ -2030,8 +2030,9 @@ class TestQuietHoursAreReadOnly:
         base = pathlib.Path("custom_components/roomba_plus")
         writers = []
         for path in base.glob("*.py"):
-            # services.py owns the write path on purpose.
-            if path.name == "services.py":
+            # services.py owns the write path on purpose; prime_rest.py
+            # only carries the call to the REST client (4.8-12).
+            if path.name in ("services.py", "prime_rest.py"):
                 continue
             for node in ast.walk(ast.parse(path.read_text())):
                 if (

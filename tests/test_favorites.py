@@ -28,7 +28,7 @@ def _favorite(fav_id="f1", name="Evening", commands=None, robot="BLID"):
 def _entry(favorites=None):
     entry = MagicMock()
     entry.runtime_data.blid = "BLID"
-    entry.runtime_data.prime_robot.get_favorites = AsyncMock(return_value=favorites or [])
+    entry.runtime_data.prime_rest.get_favorites = AsyncMock(return_value=favorites or [])
     entry.runtime_data.prime_robot.send_routine_command_via_cmd_topic = AsyncMock(return_value=True)
     return entry
 
@@ -81,7 +81,7 @@ class TestPrimeFavorites:
     async def test_running_a_favorite_without_a_robot_reports_failure(self):
         from custom_components.roomba_plus.favorites import async_run_favorite
 
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None))
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None, prime_rest=None))
         assert await async_run_favorite(entry, "Kitchen") is False
 
     @pytest.mark.asyncio
@@ -90,7 +90,7 @@ class TestPrimeFavorites:
 
         robot = MagicMock()
         robot.get_favorites = AsyncMock(side_effect=RuntimeError("cloud down"))
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot))
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot))
         assert await async_run_favorite(entry, "Kitchen") is False
 
 

@@ -50,6 +50,7 @@ from .prime_dirt import dirty_rooms
 from .room_cleaning import async_get_room_cleaning_backend
 from .structural_failures import record_failure, record_success
 from .prime_coordinator import prime_current_state, prime_mission_cycle
+from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -583,8 +584,8 @@ async def async_read_prime_clean_scores(
     for two readers would double a cloud call to answer one question.
     """
     data = entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
-    if robot is None:
+    rest = prime_rest(data)
+    if rest is None:
         return None
     if backend is None:
         _LOGGER.debug("DirtThresholdManager (Prime): no room cleaning backend")
@@ -600,7 +601,7 @@ async def async_read_prime_clean_scores(
         _LOGGER.debug("DirtThresholdManager (Prime): no active map yet")
         return None
     try:
-        response = await robot.get_clean_score_raw(p2map_id)
+        response = await rest.get_clean_score_raw(p2map_id)
     except Exception:  # noqa: BLE001
         record_failure("prime clean score", "reading per-room dirtiness")
         _LOGGER.debug(

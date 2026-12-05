@@ -72,6 +72,10 @@ def _account():
     login_result is a marker, so a test can see it handed on."""
     account = MagicMock()
     account.login_result = MagicMock(name="shared_login_result")
+    # The REST client (4.8-12): the test's robot stands in for it, as the
+    # adapter keeps the robot's method names and the robot mocks take
+    # the BLID the client is passed.
+    account.prime_rest.side_effect = lambda: account.prime_robot.return_value
     _CURRENT["account"] = account
     with patch(
         "custom_components.roomba_plus.async_acquire",
@@ -150,6 +154,12 @@ class TestAsyncSetupEntryPrime:
         assert runtime_data.roomba is None
         assert runtime_data.connection_type is ConnectionType.CLOUD_ONLY
         assert runtime_data.prime_robot is fake_prime_robot
+        # 4.8-12: the REST calls go to the account's REST client, bound
+        # to this robot, not through the robot's deprecated passthroughs.
+        from custom_components.roomba_plus.prime_rest import PrimeRest
+
+        assert isinstance(runtime_data.prime_rest, PrimeRest)
+        assert runtime_data.prime_rest.blid == "BLID123"
         assert runtime_data.prime_coordinator is not None
         assert runtime_data.prime_status_coordinator is not None
         assert runtime_data.prime_household_id == "hh1"
@@ -489,7 +499,7 @@ class TestAsyncUnloadEntryCloudOnly:
             blid="BLID123",
             roomba=None,
             connection_type=ConnectionType.CLOUD_ONLY,
-            prime_robot=fake_prime_robot,
+            prime_robot=fake_prime_robot, prime_rest=fake_prime_robot,
         )
 
         result = await async_unload_entry(hass, config_entry)
@@ -514,7 +524,7 @@ class TestAsyncUnloadEntryCloudOnly:
             blid="BLID123",
             roomba=None,
             connection_type=ConnectionType.CLOUD_ONLY,
-            prime_robot=fake_prime_robot,
+            prime_robot=fake_prime_robot, prime_rest=fake_prime_robot,
             mission_timer_store=mts,
         )
 
@@ -533,7 +543,7 @@ class TestAsyncUnloadEntryCloudOnly:
         config_entry = entry_mock()
         config_entry.runtime_data = RoombaData(
             blid="BLID123", roomba=None,
-            connection_type=ConnectionType.CLOUD_ONLY, prime_robot=None,
+            connection_type=ConnectionType.CLOUD_ONLY, prime_robot=None, prime_rest=None,
         )
 
         result = await async_unload_entry(hass, config_entry)
@@ -552,7 +562,7 @@ class TestAsyncUnloadEntryCloudOnly:
         fake_prime_robot.disconnect = AsyncMock()
         config_entry.runtime_data = RoombaData(
             blid="BLID123", roomba=None,
-            connection_type=ConnectionType.CLOUD_ONLY, prime_robot=fake_prime_robot,
+            connection_type=ConnectionType.CLOUD_ONLY, prime_robot=fake_prime_robot, prime_rest=fake_prime_robot,
         )
 
         result = await async_unload_entry(hass, config_entry)
@@ -1248,7 +1258,7 @@ class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:
         )
         result = asyncio.run(
             _favourites_diagnostics(
-                SimpleNamespace(prime_robot=robot, prime_favorites=[], blid="B"),
+                SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B"),
                 SimpleNamespace(options={}),
             )
         )
@@ -1269,7 +1279,7 @@ class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:
         )
         result = asyncio.run(
             _favourites_diagnostics(
-                SimpleNamespace(prime_robot=robot, prime_favorites=[], blid="B"),
+                SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B"),
                 SimpleNamespace(options={}),
             )
         )

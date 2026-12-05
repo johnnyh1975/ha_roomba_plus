@@ -75,6 +75,7 @@ from roombapy_prime.mqtt_client import SubscriptionRejectedError
 from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
 from .prime_favorites import async_favorites_attribute
+from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1691,11 +1692,11 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(
         self,
         hass: HomeAssistant,
-        prime_robot: Any,
+        rest: Any,
         blid: str,
         config_entry: ConfigEntry,
     ) -> None:
-        self.prime_robot = prime_robot
+        self.rest = rest
         self.blid = blid
         super().__init__(
             hass,
@@ -1729,7 +1730,7 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hardware nobody here owns.
         """
         try:
-            info = await self.prime_robot.get_robot_parts()
+            info = await self.rest.get_robot_parts()
         except Exception as exc:  # noqa: BLE001
             raise UpdateFailed(f"could not fetch consumable parts: {exc}", translation_domain=DOMAIN, translation_key="parts_unreadable", translation_placeholders={"error": str(exc)}) from exc
 
@@ -1829,7 +1830,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
     def __init__(
         self,
         hass: HomeAssistant,
-        prime_robot: Any,
+        rest: Any,
         blid: str,
         config_entry: ConfigEntry,
     ) -> None:
@@ -1845,7 +1846,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         #: and rewrote the reads in all of them. A test caught it
         #: immediately. Three classes, three declarations.
         self.entry: ConfigEntry = config_entry
-        self.prime_robot = prime_robot
+        self.rest = rest
         self.blid = blid
 
         #: {region_id: room name}, refreshed alongside the schedules.
@@ -1923,7 +1924,7 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
                 parse_active_map_versions,
             )
 
-            raw = await self.prime_robot.get_active_map_versions()
+            raw = await self.rest.get_active_map_versions()
             names = build_room_name_map(
                 parse_active_map_versions(raw), blid=self.blid
             )
@@ -1995,12 +1996,12 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         here would not be.
         """
         data = self.entry.runtime_data
-        robot = getattr(data, "prime_robot", None)
+        rest = prime_rest(data)
         household = getattr(data, "prime_household_id", None)
-        if robot is None or household is None:
+        if rest is None or household is None:
             return None
         try:
-            return await robot.get_dnd_settings(household)
+            return await rest.get_dnd_settings(household)
         except Exception:  # noqa: BLE001
             _LOGGER.debug("roomba_plus: could not read quiet hours", exc_info=True)
             return None

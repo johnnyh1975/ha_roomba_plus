@@ -64,6 +64,9 @@ asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
     "error::RuntimeWarning",
     "error::pytest.PytestUnraisableExceptionWarning",
+    # A roombapy-prime form deprecated in 1.0 is a failure, not a
+    # warning: the move to the 1.0 forms is complete (4.8-12).
+    "error:.*deprecated since roombapy-prime:DeprecationWarning",
 ]
 markers = [
     # ASSERTS ON SOMETHING NOT FIELD-CONFIRMED.

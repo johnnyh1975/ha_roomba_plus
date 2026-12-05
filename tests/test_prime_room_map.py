@@ -38,6 +38,7 @@ def _room(room_id, name, ring, simplified=None):
 def _entry(rooms=None, raises=False):
     entry = MagicMock()
     robot = entry.runtime_data.prime_robot
+    entry.runtime_data.prime_rest = robot
     if raises:
         robot.get_map_metadata = AsyncMock(side_effect=RuntimeError("boom"))
     else:
@@ -191,6 +192,7 @@ class TestRoomsThatCannotBeDrawn:
 
         entry = MagicMock()
         entry.runtime_data.prime_robot = None
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
 
         assert await async_build_prime_room_polygons(entry, "M") == ({}, {}, {})
 
@@ -357,7 +359,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity._preferences = {"room": {"profile": "normal"}}
         entity._floor_plan = SimpleNamespace(borders=[[(0.0, 0.0)]])
         entity._config_entry = MagicMock()
-        entity._config_entry.runtime_data.prime_robot.get_active_map_versions = AsyncMock(
+        entity._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(
             return_value=[]
         )
         backend = MagicMock()
@@ -479,6 +481,7 @@ class TestFloorPlanFromTheMapBundle:
 
         entry = MagicMock()
         robot = entry.runtime_data.prime_robot
+        entry.runtime_data.prime_rest = robot
         robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
         robot.download_map_bundle = AsyncMock(return_value=b"tgz")
 
@@ -516,10 +519,10 @@ class TestFloorPlanFromTheMapBundle:
         if include_interior:
             parsed["borders"]["features"][0]["geometry"]["coordinates"][0].append(interior)
         entry = MagicMock()
-        entry.runtime_data.prime_robot.get_map_geojson_link = AsyncMock(
+        entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             return_value={"map_url": "https://x"}
         )
-        entry.runtime_data.prime_robot.download_map_bundle = AsyncMock(return_value=b"x")
+        entry.runtime_data.prime_rest.download_map_bundle = AsyncMock(return_value=b"x")
 
         with patch(
             "roombapy_prime.models.map_bundle.parse_map_bundle", return_value=parsed
@@ -551,10 +554,10 @@ class TestFloorPlanFromTheMapBundle:
              "properties": {"type": "hardfloor"}},
         ]}}
         entry = MagicMock()
-        entry.runtime_data.prime_robot.get_map_geojson_link = AsyncMock(
+        entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             return_value={"map_url": "https://x"}
         )
-        entry.runtime_data.prime_robot.download_map_bundle = AsyncMock(return_value=b"x")
+        entry.runtime_data.prime_rest.download_map_bundle = AsyncMock(return_value=b"x")
 
         with patch(
             "roombapy_prime.models.map_bundle.parse_map_bundle", return_value=parsed
@@ -578,10 +581,10 @@ class TestFloorPlanFromTheMapBundle:
             "properties": {"orientation": 1.57},
         }]}}
         entry = MagicMock()
-        entry.runtime_data.prime_robot.get_map_geojson_link = AsyncMock(
+        entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             return_value={"map_url": "https://x"}
         )
-        entry.runtime_data.prime_robot.download_map_bundle = AsyncMock(return_value=b"x")
+        entry.runtime_data.prime_rest.download_map_bundle = AsyncMock(return_value=b"x")
 
         with patch(
             "roombapy_prime.models.map_bundle.parse_map_bundle", return_value=parsed
@@ -601,7 +604,7 @@ class TestFloorPlanFromTheMapBundle:
         )
 
         entry = MagicMock()
-        entry.runtime_data.prime_robot.get_map_geojson_link = AsyncMock(
+        entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             side_effect=RuntimeError("boom")
         )
 
@@ -2407,6 +2410,7 @@ class TestZoneNamesReachTheRenderedMap:
         entry = MagicMock()
         entry.runtime_data.prime_room_names = stored_names
         robot = entry.runtime_data.prime_robot
+        entry.runtime_data.prime_rest = robot
         robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
         robot.download_map_bundle = AsyncMock(return_value=b"tgz")
 
@@ -2674,7 +2678,7 @@ class TestFloorPlanBuild:
     async def test_no_robot_gives_an_empty_plan(self):
         from custom_components.roomba_plus.prime_room_map import async_build_prime_floor_plan
 
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None))
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None, prime_rest=None))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
         assert plan.room_names == {} and plan.floor_plan == []
 
@@ -2684,7 +2688,7 @@ class TestFloorPlanBuild:
 
         robot = MagicMock()
         robot.get_map_geojson_link = AsyncMock(return_value={"expires": 3600})
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot))
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
         assert plan.room_polygons == {}
         robot.download_map_bundle.assert_not_called()

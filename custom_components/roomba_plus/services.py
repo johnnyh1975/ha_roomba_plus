@@ -115,6 +115,7 @@ from .models import ConnectionType, RoombaConfigEntry, RoombaData
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     pass
@@ -2442,9 +2443,9 @@ async def async_handle_set_quiet_hours(call: ServiceCall) -> None:
                 translation_key="entity_not_found",translation_placeholders={"entity_id": str(entity_id)}
             )
         data = entry.runtime_data
-        robot = getattr(data, "prime_robot", None)
+        rest = prime_rest(data)
         household = getattr(data, "prime_household_id", None)
-        if robot is None or household is None:
+        if rest is None or household is None:
             raise ServiceValidationError(
                 f"{entity_id} is not a V4/Prime robot with a household.",
                 translation_domain=DOMAIN,
@@ -2479,7 +2480,7 @@ async def async_handle_set_quiet_hours(call: ServiceCall) -> None:
                 daily_end=end.hour * 60 + end.minute,
             ).to_json()
 
-        await robot.set_dnd_settings(household, body)
+        await rest.set_dnd_settings(household, body)
         robot_logger(_LOGGER, entry).warning(
             "Roomba+: wrote quiet hours %s for household %s. The robot "
             "accepting this setting is not the same as honouring it -- one "
@@ -3265,8 +3266,8 @@ async def _async_prime_snapshot(config_entry: Any) -> dict[str, Any]:
     the room names that could.
     """
     data = getattr(config_entry, "runtime_data", None)
-    robot = getattr(data, "prime_robot", None)
-    if robot is None:
+    rest = prime_rest(data)
+    if rest is None:
         return {}
 
     snapshot: dict[str, Any] = {}
@@ -3279,11 +3280,11 @@ async def _async_prime_snapshot(config_entry: Any) -> dict[str, Any]:
             failed.append(name)
             _LOGGER.debug("roomba_plus: backup could not read %s", name, exc_info=True)
 
-    await _capture("map_versions", robot.get_active_map_versions())
-    await _capture("favorites", robot.get_favorites_raw())
+    await _capture("map_versions", rest.get_active_map_versions())
+    await _capture("favorites", rest.get_favorites_raw())
     household = getattr(data, "prime_household_id", None)
     if household:
-        await _capture("schedules", robot.get_schedules(household))
+        await _capture("schedules", rest.get_schedules(household))
 
     if failed:
         # NAMED IN THE FILE ITSELF, so a restore knows what it does not

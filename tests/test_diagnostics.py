@@ -448,7 +448,7 @@ class TestPrimeConnectionDiagnostics:
                  "backoff_s": 0.0, "subscriptions_s": 1.3}
         data = SimpleNamespace(prime_robot=SimpleNamespace(reconnect_log=(entry, "odd")))
         assert _prime_reconnect_log(data) == [entry]
-        assert _prime_reconnect_log(SimpleNamespace(prime_robot=None)) == []
+        assert _prime_reconnect_log(SimpleNamespace(prime_robot=None, prime_rest=None)) == []
         assert _prime_reconnect_log(SimpleNamespace(prime_robot=SimpleNamespace())) == []
 
     def test_no_robot_at_all_does_not_raise(self):
@@ -460,6 +460,7 @@ class TestPrimeConnectionDiagnostics:
 
         data = MagicMock()
         data.prime_robot = None
+        data.prime_rest = data.prime_robot
 
         assert _prime_token_expiry(data)["known"] is False
 
@@ -807,7 +808,7 @@ class TestThePrimeScheduleProbe:
 
         robot = AsyncMock()
         robot.get_schedules_raw.return_value = self._RAW if raw is None else raw
-        return SimpleNamespace(prime_robot=robot, prime_household_id=household_id)
+        return SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id=household_id)
 
     def _run(self, data):
         import asyncio
@@ -896,7 +897,7 @@ class TestThePrimeScheduleProbeSurvivesAnUnexpectedShape:
         robot = AsyncMock()
         robot.get_schedules_raw.return_value = raw
         return asyncio.run(_prime_schedule_summary(
-            SimpleNamespace(prime_robot=robot, prime_household_id="HH-1")
+            SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="HH-1")
         ))
 
     def test_a_non_dict_response_is_named_as_such(self):
@@ -1200,7 +1201,7 @@ class TestFavouritesReportTheTierInUse:
             {"name": "Unattributed"},
         ]
         data = SimpleNamespace(
-            prime_robot=None,
+            prime_robot=None, prime_rest=None,
             blid="MYBLID",
             cloud_coordinator=SimpleNamespace(data={"favorites": favourites}),
         )
@@ -1224,7 +1225,7 @@ class TestFavouritesReportTheTierInUse:
         from custom_components.roomba_plus.diagnostics import _favourites_diagnostics
 
         data = SimpleNamespace(
-            prime_robot=None, blid="B", cloud_coordinator=SimpleNamespace(data=None)
+            prime_robot=None, prime_rest=None, blid="B", cloud_coordinator=SimpleNamespace(data=None)
         )
 
         result = await _favourites_diagnostics(data, SimpleNamespace(options={}))
@@ -1241,7 +1242,7 @@ class TestFavouritesReportTheTierInUse:
 
         robot = SimpleNamespace(get_favorites_raw=AsyncMock(return_value={"favorites": []}))
         data = SimpleNamespace(
-            prime_robot=robot,
+            prime_robot=robot, prime_rest=robot,
             prime_favorites=[{"name": "a"}, {"name": "b"}],
             blid="MYBLID",
         )
@@ -1264,7 +1265,7 @@ class TestFavouritesReportTheTierInUse:
         robot = SimpleNamespace(
             get_favorites_raw=AsyncMock(side_effect=RuntimeError("cloud down"))
         )
-        data = SimpleNamespace(prime_robot=robot, prime_favorites=[], blid="B")
+        data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B")
 
         result = await _favourites_diagnostics(data, SimpleNamespace(options={}))
 
@@ -1276,7 +1277,7 @@ class TestFavouritesReportTheTierInUse:
 
         from custom_components.roomba_plus.diagnostics import _favourites_diagnostics
 
-        data = SimpleNamespace(prime_robot=None, blid="B", cloud_coordinator=None)
+        data = SimpleNamespace(prime_robot=None, prime_rest=None, blid="B", cloud_coordinator=None)
 
         result = await _favourites_diagnostics(data, SimpleNamespace(options={}))
 

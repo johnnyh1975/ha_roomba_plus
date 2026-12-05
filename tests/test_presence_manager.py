@@ -1278,7 +1278,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         robot = AsyncMock()
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(
-            prime_robot=robot, prime_household_id="HH"
+            prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
         mgr._entry = entry
         mgr._hass = MagicMock()
@@ -1354,7 +1354,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
 
         mgr = PresenceManager(MagicMock(), MagicMock())
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_robot=None)
+        entry.runtime_data = SimpleNamespace(prime_robot=None, prime_rest=None)
         mgr._entry = entry
         mgr._set_sched_hold = AsyncMock()
 
@@ -1673,7 +1673,7 @@ class TestPrimeSchedulesAfterAFailure:
         manager = PresenceManager(MagicMock(), MagicMock())
         robot = AsyncMock()
         manager._entry.runtime_data = SimpleNamespace(
-            roomba=None, prime_robot=robot, prime_household_id="HH"
+            roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
         manager._entry.options = {"presence_mode": "away_only", "clean_delay_min": 0}
         manager._robot_unreachable = MagicMock()

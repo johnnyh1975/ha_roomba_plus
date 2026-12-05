@@ -347,6 +347,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blocking_manager = None
         entry.runtime_data.prime_robot = AsyncMock()
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         hass.config_entries.async_get_entry.return_value = entry
 
         with self._patch_entity_registry("entry1"):
@@ -368,6 +369,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blocking_manager = None
         entry.runtime_data.prime_robot = AsyncMock()
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         entry.runtime_data.prime_robot.send_simple_command.return_value = False
         hass.config_entries.async_get_entry.return_value = entry
         with self._patch_entity_registry("entry1"), pytest.raises(HomeAssistantError):
@@ -425,6 +427,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry = _make_config_entry(entry_id="entry1")
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.prime_robot = MagicMock()
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         # No blocking manager: sends smart_start down the delegating
         # branch, which is the one this test is about.
         entry.runtime_data.blocking_manager = None
@@ -1648,6 +1651,7 @@ class TestAutoCleanDirtyRooms:
         # branch and awaited a Mock. The fixture was describing a robot
         # that is both generations at once.
         data.prime_robot = None
+        data.prime_rest = data.prime_robot
         # And the local client is awaited since roombapy 2.x -- the same
         # kind of mismatch as the one above, one layer down.
         data.roomba = robot_mock()
@@ -1779,6 +1783,7 @@ class TestAutoCleanDirtyRooms:
         robot.get_clean_score_raw = AsyncMock(return_value=scores)
         robot.send_simple_command = AsyncMock(return_value=True)
         entry.runtime_data.prime_robot = robot
+        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         entry.runtime_data.prime_selected_map_id = "M1"
         backend = MagicMock()
         backend.clean_rooms = AsyncMock()
@@ -2210,7 +2215,7 @@ class TestPrimeBackupsCaptureTheCloud:
 
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(
-            prime_robot=robot, prime_household_id=household
+            prime_robot=robot, prime_rest=robot, prime_household_id=household
         )
         return entry
 
@@ -3557,7 +3562,7 @@ def _robot_entity(hass, *, prime=True):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "PB"})
     entry.add_to_hass(hass)
     robot = MagicMock(set_dnd_settings=AsyncMock())
-    entry.runtime_data = SimpleNamespace(prime_robot=robot if prime else None,
+    entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot if prime else None,
                                          prime_household_id="h1" if prime else None)
     eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "PB_vac", config_entry=entry,
                                                  suggested_object_id="robbie").entity_id
@@ -4604,7 +4609,7 @@ class TestCleanRoomTakesPrimeZones:
         robot.get_map_metadata = AsyncMock(return_value=map_data)
         robot.get_map_region_names = AsyncMock(return_value={})
         data = RoombaData(
-            blid="0123456789ABCDEF", prime_robot=robot,
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
         )
         # Known only by name, as on @chairstacker's robot.

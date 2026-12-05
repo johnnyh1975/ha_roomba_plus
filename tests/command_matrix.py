@@ -273,6 +273,7 @@ def prime_entry(hass: Any) -> tuple[Any, Any]:
     data.blid = BLID
     data.roomba = None
     data.prime_robot = robot
+    data.prime_rest = robot
     data.hass_ref = hass
     data.connection_type = ConnectionType.CLOUD_ONLY
     data.prime_status_coordinator = SimpleNamespace(data={})

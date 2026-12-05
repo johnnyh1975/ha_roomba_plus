@@ -96,6 +96,7 @@ from .prime_parts import (
     parts_the_robot_cannot_have,
     prime_part_role,
 )
+from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -1326,9 +1327,9 @@ class MaintenanceTracker:
         nothing applied is an error, not a success wearing a 200. On a
         Classic robot too: this entry has no local counter to fall back
         on, so a silent failure would leave it due."""
-        robot = getattr(self._data, "prime_robot", None)
+        rest = prime_rest(self._data)
         cloud = getattr(self._data, "cloud_coordinator", None)
-        if item.part_id is None or (robot is None and cloud is None):
+        if item.part_id is None or (rest is None and cloud is None):
             raise HomeAssistantError(
                 "The robot is not connected",
                 translation_domain=DOMAIN,
@@ -1336,8 +1337,8 @@ class MaintenanceTracker:
                 translation_placeholders={"item": item.id, "error": "not connected"},
             )
         try:
-            if robot is not None:
-                result = await robot.reset_robot_parts([item.part_id])
+            if rest is not None:
+                result = await rest.reset_robot_parts([item.part_id])
             else:
                 assert cloud is not None
                 result = await cloud.api.set_robot_part_counter(
