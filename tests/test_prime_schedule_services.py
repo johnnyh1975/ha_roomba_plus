@@ -730,7 +730,8 @@ def _entry(containers):
     entry.entry_id = "e1"
     entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="h1",
                                          prime_room_names={"11": "Kitchen", "13": "Hall"},
-                                         prime_schedule_coordinator=None)
+                                         prime_schedule_coordinator=None,
+                                         roomba_reported_state=dict)
     return entry, robot
 
 
@@ -1393,6 +1394,75 @@ class TestRoomsReview49Round2:
         )
         written = robot.create_schedules.await_args.args[1][0]
         assert "regions" not in written.commands[0]
+
+
+class TestRoomsReview49Round2Code:
+    """Second review of 4.9.0b1, the code review (S1, S2, S5)."""
+
+    @staticmethod
+    def _entry():
+        entry = MagicMock()
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={"11": "Kitchen"})
+        return entry
+
+    @staticmethod
+    def _mode(options, rid="11"):
+        return next(r for r in options.commands[0]["regions"] if r["region_id"] == rid)["params"]["operatingMode"]
+
+    @pytest.mark.parametrize("room", ["map1/11", "Kitchen", "11"])
+    def test_a_room_keeps_this_schedule_s_settings(self, room):
+        """S1: room 11 took its mode from the household's first schedule
+        with room 11, so an edit changed this schedule's mode."""
+        first, second = _options("S1", regions=("11",)), copy.deepcopy(_options("S2", regions=("11",)))
+        second.options.commands[0]["regions"][0]["params"]["operatingMode"] = 4
+        options = pss._reshaped_options(
+            second.options, {"rooms": [room]}, [("c1", [first, second])], self._entry()
+        )
+        assert self._mode(options) == 4
+
+    def test_a_new_room_takes_a_shape_from_the_schedule_s_map(self):
+        """S1: a name has no map; the schedule's own map is meant."""
+        upstairs = copy.deepcopy(_options("U", regions=("12",)))
+        upstairs.options.commands[0]["p2map_id"] = "map2"
+        upstairs.options.commands[0]["regions"][0]["params"]["operatingMode"] = 4
+        ground = _options("G", regions=("12",))
+        target = _options("S", regions=("11",))
+        options = pss._reshaped_options(
+            target.options, {"rooms": ["12"]}, [("c0", [upstairs]), ("c1", [ground, target])], self._entry()
+        )
+        assert self._mode(options, "12") == 2
+
+    @pytest.mark.parametrize("handler", ["_async_update", "_async_delete"])
+    @pytest.mark.asyncio
+    async def test_quiet_hours_are_out_of_reach(self, hass, monkeypatch, handler):
+        """S2: by its id an action changed or deleted quiet hours, which
+        GET does not list and no switch offers."""
+        from dataclasses import replace
+
+        base = _options("Q")
+        quiet = replace(base, options=replace(base.options, end=SimpleNamespace(day=[1], hour=7, min=0)))
+        entry, robot = _wire(monkeypatch, [[("cq", [quiet])]])
+        with pytest.raises(ServiceValidationError) as err:
+            await getattr(pss, handler)(hass, _call_m(schedule_id="Q", name="x"))
+        assert err.value.translation_key == "schedule_id_gone"
+        robot.update_schedules.assert_not_awaited()
+        robot.delete_schedule.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_calendar_edit_of_a_whole_home_schedule_keeps_it(self, hass, monkeypatch):
+        """S5: the calendar finds rooms in the title too, and a schedule
+        called "Kitchen first" could no longer be moved."""
+        whole = _whole_home("W")
+        entry, robot = _entry(None)
+        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(return_value=[("c1", [whole])]))
+        monkeypatch.setattr(pss, "_refresh", AsyncMock())
+        await pss.async_update_schedule_from_calendar(
+            hass, entry, "W", name="Kitchen first", weekday=1, hour=10, minute=0,
+            frequency="WEEKLY", room_ids=["11"], note="",
+        )
+        written = robot.update_schedules.await_args.args[2][0]
+        assert written.options.start.hour == 10
+        assert "regions" not in written.options.commands[0]
 
 
 @pytest.mark.parametrize("schema", [pss._CREATE_SCHEMA, pss._UPDATE_SCHEMA])

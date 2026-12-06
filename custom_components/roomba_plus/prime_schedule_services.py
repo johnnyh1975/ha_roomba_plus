@@ -50,7 +50,7 @@ from .prime_schedule_switch import (
     async_read_schedule_containers,
 )
 from .prime_rest import prime_rest
-from .schedules import prime_schedule, schedule_templates
+from .schedules import is_listed, prime_schedule, prime_zone_names, schedule_templates
 from . import classic_schedule_actions
 
 _LOGGER = logging.getLogger(__name__)
@@ -218,16 +218,27 @@ def _resolve_rooms(
                         on_maps.setdefault((on_map, kind, rid), region)
                         anywhere.setdefault((kind, rid), region)
 
-    def stored(map_id: str | None, kind: str, rid: str) -> dict[str, Any] | None:
-        if map_id is None:
-            return anywhere.get((kind, rid))
-        return on_maps.get((map_id, kind, rid)) or on_maps.get((None, kind, rid))
+    # THE SCHEDULE'S OWN REGIONS FIRST (review S1): a room it already
+    # cleans keeps its own settings; taken from the household's first
+    # schedule with that room, an edit changed the mode without a word.
+    own_regions: dict[tuple[str, str], dict[str, Any]] = {}
+    for command in own or []:
+        for region in _regions_of(command):
+            own_regions.setdefault(
+                (str(region.get("type") or "rid"), str(region.get("region_id", ""))), region
+            )
+    own_map = next((m for m in map(command_map, own or []) if m), None)
 
-    in_own = {
-        (str(region.get("type") or "rid"), str(region.get("region_id", "")))
-        for command in own or []
-        for region in _regions_of(command)
-    }
+    def stored(map_id: str | None, kind: str, rid: str) -> dict[str, Any] | None:
+        if map_id in (None, own_map) and (kind, rid) in own_regions:
+            return own_regions[(kind, rid)]
+        # A name carries no map: the schedule's own map is meant.
+        look = map_id or own_map
+        if look is None:
+            return anywhere.get((kind, rid))
+        return on_maps.get((look, kind, rid)) or on_maps.get((None, kind, rid))
+
+    in_own = set(own_regions)
 
     def untyped(rid: str) -> str:
         for known in (in_own, anywhere):
@@ -523,7 +534,9 @@ def _as_stored(
     switch = er.async_get(hass).async_get_entity_id(
         "switch", DOMAIN, f"{data.blid}_schedule_{schedule.schedule_id}"
     )
-    shown = prime_schedule(schedule, room_names, switch) or {"id": str(schedule.schedule_id)}
+    shown = prime_schedule(
+        schedule, room_names, switch, prime_zone_names(data)
+    ) or {"id": str(schedule.schedule_id)}
     # `ids` as on Classic (review W3): a Prime write leaves one schedule.
     return {**shown, "confirmed": confirmed, "ids": [shown["id"]]}
 
@@ -796,6 +809,19 @@ async def async_update_schedule_from_calendar(
             weekday,
             explicit_days,
         )
+        # A WHOLE-HOME SCHEDULE KEEPS ITS COMMANDS IN THE CALENDAR (review
+        # S5). The calendar finds rooms in the title too, so a schedule
+        # called "Kitchen first" could no longer be moved at all; the
+        # actions still refuse rooms there, a calendar edit drops them, as
+        # before 4.9.
+        if "rooms" in call_data and not _with_rooms(
+            list(getattr(target.options, "commands", None) or [])
+        ):
+            del call_data["rooms"]
+            _LOGGER.info(
+                "roomba_plus: schedule %s cleans the whole home; the rooms "
+                "named in its calendar event are not added", schedule_id,
+            )
         options = _reshaped_options(
             target.options, call_data, containers, config_entry
         )
@@ -880,10 +906,12 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     # Same lock discipline as toggling: the read and the write stay
     # inseparable per container.
     containers = await _read_containers_or_error(config_entry)
+    # ONLY WHAT GET /schedules LISTS (review S2): by its id an action
+    # reached quiet hours and schedules whose on/off nobody has seen.
     container_id = next(
         (
             cid for cid, schedules in containers
-            if any(s.schedule_id == schedule_id for s in schedules)
+            if any(s.schedule_id == schedule_id and is_listed(s) for s in schedules)
         ),
         None,
     )
@@ -934,7 +962,7 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     target = next(
         (
             (cid, schedules) for cid, schedules in containers
-            if any(s.schedule_id == schedule_id for s in schedules)
+            if any(s.schedule_id == schedule_id and is_listed(s) for s in schedules)
         ),
         None,
     )

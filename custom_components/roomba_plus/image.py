@@ -4006,7 +4006,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             await self.hass.async_add_executor_job(self._render_rooms_png)
 
         if getattr(data, "map_capability", None) == MapCapability.EPHEMERAL:
-            await self.hass.async_add_executor_job(self._refresh_local_attributes)
+            await self._async_refresh_local_attributes()
 
         @callback
         def _on_mission_images_updated() -> None:
@@ -4053,8 +4053,10 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             else None
         )
 
-    async def _async_write_with_local_attributes(self) -> None:
-        """Rework the local attributes, then write the state."""
+    async def _async_refresh_local_attributes(self) -> None:
+        """Rework the local attributes in the executor. A layout that
+        fails leaves the picture: on adding too (review S9), where it
+        failed the whole entity."""
         try:
             await self.hass.async_add_executor_job(self._refresh_local_attributes)
         except Exception:  # noqa: BLE001 - the picture still updates
@@ -4062,6 +4064,10 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
                 "Roomba+ rooms map: the room layout could not be worked out",
                 exc_info=True,
             )
+
+    async def _async_write_with_local_attributes(self) -> None:
+        """Rework the local attributes, then write the state."""
+        await self._async_refresh_local_attributes()
         self.async_write_ha_state()
 
     async def async_image(self) -> bytes | None:

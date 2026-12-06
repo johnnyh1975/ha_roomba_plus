@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import patch, MagicMock
 
 import pytest
 from homeassistant.helpers import entity_registry as er
@@ -143,6 +143,31 @@ class TestPrime:
         assert [r["id"] for r in shown["rooms"]] == ["1", "2"], "no map id, no temporary area"
         assert (shown["mode"], shown["pad_wetness"]) == (None, None)
 
+    def test_a_room_without_a_mode_makes_no_single_mode(self) -> None:
+        """Review round 2 (C2): one room's mode stood for all."""
+        schedule = _prime("S1", commands=[{"command": {"regions": [
+            {"type": "rid", "region_id": "1", "params": {"operatingMode": 2}},
+            {"type": "rid", "region_id": "2"},
+        ]}}])
+        shown = sch.prime_schedule(schedule, {}, None)
+        assert shown is not None and shown["mode"] is None
+
+    def test_a_zone_is_not_named_like_the_room_of_its_number(self) -> None:
+        """Review S3: the room names hold rooms only, by their number."""
+        shown = sch.prime_schedule(_prime("S1"), {"3": "Kitchen"}, None)
+        assert shown is not None
+        assert shown["rooms"][1] == {"id": "map1/zid_3", "name": None, "kind": "zone"}
+        named = sch.prime_schedule(_prime("S1"), {"3": "Kitchen"}, None, {"3": "Litter"})
+        assert named is not None and named["rooms"][1]["name"] == "Litter"
+
+    def test_zone_names_come_from_the_last_command(self) -> None:
+        data = SimpleNamespace()
+        with patch.object(sch, "prime_last_command", return_value={"regions": [
+            {"type": "zid", "region_id": "3", "region_name": "Litter"},
+            {"type": "rid", "region_id": "4", "region_name": "Hall"},
+        ]}):
+            assert sch.prime_zone_names(data) == {"3": "Litter"}
+
     def test_not_weekly_has_no_next_run_and_off_none_either(self) -> None:
         monthly = sch.prime_schedule(_prime("S1", frequency="MONTHLY"), {}, None)
         off = sch.prime_schedule(_prime("S2", enabled=False), {}, None)
@@ -216,6 +241,7 @@ class TestThePayload:
         runtime = SimpleNamespace(
             connection_type=ConnectionType.CLOUD_ONLY, roomba=None, blid="0123456789ABCDEF",
             presence_manager=None, prime_schedule_coordinator=coordinator,
+            roomba_reported_state=dict,
         )
         return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
 
@@ -234,6 +260,15 @@ class TestThePayload:
         assert body["quiet_hours"] == [
             {"start": "22:00", "end": "07:00", "enabled": None, "frequency": None, "schedule_id": None},
         ]
+
+    def test_quiet_hours_without_an_id_say_null(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Review round 2 (C9): an empty id reached the card as ""."""
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        monkeypatch.setattr(sch, "prime_quiet_hours_windows", lambda _e: [
+            {"start": "22:00", "end": "07:00", "enabled": True, "frequency": "WEEKLY", "schedule_id": ""},
+        ])
+        body = sch.schedules_payload(hass, self._prime_entry(hass, [("C1", [_prime("S1")])]))
+        assert body["quiet_hours"][0]["schedule_id"] is None
 
     def test_prime_hold_is_the_presence_pause(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         """Review U8: Prime ignores `schedHold`; presence pauses by

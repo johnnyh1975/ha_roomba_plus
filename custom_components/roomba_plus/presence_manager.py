@@ -21,9 +21,11 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
@@ -448,6 +450,7 @@ class PresenceManager:
         # LATE ON PURPOSE: prime_schedule_switch imports back into the
         # presence chain, so a module-level import here is a real cycle.
         from .prime_schedule_switch import (  # noqa: PLC0415
+            _container_lock,
             async_read_schedule_containers,
         )
 
@@ -461,41 +464,65 @@ class PresenceManager:
             self._robot_reached()
             return
 
-        # ONLY SCHEDULES WE PAUSED GET RESUMED. Turning everything back
-        # on would enable a schedule the user had deliberately switched
-        # off before leaving -- the robot would then run on a day they
-        # had opted out of, and nothing in Home Assistant would explain
-        # why.
-        for container_id, schedules in containers:
-            changed = False
-            # FORGOTTEN ONLY ONCE WRITTEN: a resume that fails must leave
-            # the ids for the next attempt, or those schedules stay off.
-            resumed: set[str] = set()
-            for schedule in schedules or []:
-                options = getattr(schedule, "options", None)
-                if options is None or getattr(options, "deleted", None):
-                    continue
-                sid = getattr(schedule, "schedule_id", None)
-                if paused:
-                    if getattr(options, "enabled", None) is not True:
-                        continue
-                    if sid is not None:
-                        self._paused_schedule_ids.add(sid)
-                    options.enabled = False
-                    changed = True
-                elif sid in self._paused_schedule_ids:
-                    options.enabled = True
-                    resumed.add(sid)
-                    changed = True
-            if changed:
-                assert data.prime_robot is not None  # noqa: S101 - branched above
-                await prime_rest(data).update_schedules(
-                    # `prime_household_id` is Optional; the API needs a
-                    # string. No household means no schedules to pause.
-                    data.prime_household_id or "", container_id, schedules
+        # UNDER THE CONTAINER LOCKS, READ AGAIN (review 4.9.0b1, S13): the
+        # switches, the calendar and the schedule actions write these
+        # containers too, and a write from the read above could undo
+        # theirs. Taken in one order, so no writer waits on another in
+        # a circle.
+        async with contextlib.AsyncExitStack() as locks:
+            for container_id in sorted({cid for cid, _ in containers}):
+                await locks.enter_async_context(
+                    _container_lock(self._entry.entry_id, container_id)
                 )
-                self._paused_schedule_ids -= resumed
+            containers = await async_read_schedule_containers(self._entry)
+            if containers is None:
+                raise SchedulesUnavailable("the schedules could not be read")
+            for container_id, schedules in containers:
+                await self._pause_container(data, container_id, schedules or [], paused)
         self._robot_reached()
+
+    async def _pause_container(
+        self, data: Any, container_id: str, schedules: list[Any], paused: bool,
+    ) -> None:
+        """One container with its schedules switched off or back on.
+
+        ONLY SCHEDULES WE PAUSED GET RESUMED. Turning everything back on
+        would enable a schedule the user had deliberately switched off
+        before leaving -- the robot would then run on a day they had
+        opted out of, and nothing in Home Assistant would explain why.
+
+        NEW SCHEDULES, NOT CHANGED ONES (review 4.9.0b1): the library's
+        schedules are frozen, and setting `enabled` on one raised, so a
+        Prime robot's schedules were never paused.
+        """
+        written: list[Any] = []
+        stopped: set[str] = set()
+        resumed: set[str] = set()
+        for schedule in schedules:
+            options = getattr(schedule, "options", None)
+            sid = getattr(schedule, "schedule_id", None)
+            if options is None or getattr(options, "deleted", None):
+                written.append(schedule)
+            elif paused and getattr(options, "enabled", None) is True:
+                written.append(replace(schedule, options=replace(options, enabled=False)))
+                if sid is not None:
+                    stopped.add(sid)
+            elif not paused and sid in self._paused_schedule_ids:
+                written.append(replace(schedule, options=replace(options, enabled=True)))
+                resumed.add(sid)
+            else:
+                written.append(schedule)
+        if not (stopped or resumed):
+            return
+        await prime_rest(data).update_schedules(
+            # `prime_household_id` is Optional; the API needs a string.
+            # No household means no schedules to pause.
+            data.prime_household_id or "", container_id, written
+        )
+        # FORGOTTEN ONLY ONCE WRITTEN: a resume that fails must leave the
+        # ids for the next attempt, or those schedules stay off.
+        self._paused_schedule_ids |= stopped
+        self._paused_schedule_ids -= resumed
 
     async def _set_sched_hold(self, value: bool) -> None:
         """Write schedHold preference to the robot.

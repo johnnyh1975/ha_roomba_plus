@@ -1554,3 +1554,8 @@ class TestTheRoomsMapHandsItsOutlinesOn:
         assert heard == [1]
         # And the map they are of (review 4.8, C10).
         assert r._config_entry.runtime_data.prime_room_outlines_map == "m1"
+        # The same outlines on another map are a change (review round 2, F2).
+        r._publish_room_outlines({"7": square}, {"7": "R7"}, "m2")
+        await hass.async_block_till_done()
+        assert heard == [1, 1]
+        assert r._config_entry.runtime_data.prime_room_outlines_map == "m2"

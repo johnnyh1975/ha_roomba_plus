@@ -171,16 +171,26 @@ def _legacy_days(schedule: dict[str, Any]) -> set[int]:
 
 
 def _entry_days(entry: Any) -> set[int]:
-    if not isinstance(entry, dict):
+    """The days of an entry GET /schedules shows; none for one it does not
+    (review S6): a hidden entry neither takes a day nor is changed."""
+    if not schedule2_schedules([entry]):
         return set()
-    days = (entry.get("start") or {}).get("day") if isinstance(entry.get("start"), dict) else None
-    return {d for d in days if isinstance(d, int)} if isinstance(days, list) else set()
+    days = entry["start"]["day"]
+    return {d for d in days if isinstance(d, int)}
 
 
 def _without_days(entries: list[Any], days: set[int]) -> list[Any]:
-    for day in sorted(days):
-        entries = schedule2_without_day(entries, day)
-    return entries
+    """The entries with these days removed from those GET shows."""
+    kept: list[Any] = []
+    for entry in entries:
+        if not _entry_days(entry):
+            kept.append(entry)
+            continue
+        trimmed = [entry]
+        for day in sorted(days):
+            trimmed = schedule2_without_day(trimmed, day)
+        kept.extend(trimmed)
+    return kept
 
 
 def _check_size(entries: list[Any]) -> None:
@@ -250,7 +260,8 @@ def _answer(
     match = (
         next((s for s in holding if s["time"] == clock), None)
         or next(iter(holding), None)
-        or next((s for s in shown if DAY_KEYS[days[0]] in s["days"]), None)
+        # The first day Monday first, as the ids count (review S15).
+        or next((s for s in shown if DAY_KEYS[day_numbers(days)[0]] in s["days"]), None)
     )
     if match is None and confirmed:
         # Not stored at all: say what was sent, unconfirmed.
@@ -341,7 +352,10 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                 raise _gone(schedule_id)
             before, after = current[:index], current[index + 1:]
             others = set().union(set(), *(_entry_days(e) for e in before + after))
-            taken = others & set(days)
+            # ONLY THE DAYS IT GAINS (review S7): two entries the app put
+            # on one day could otherwise not be switched or moved.
+            gained = set(days) - old_days
+            taken = others & gained
             if taken and not call.get("replace_day"):
                 raise _day_taken(taken)
             entry = copy.deepcopy(current[index])
@@ -349,7 +363,7 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
             schedule = [
-                *_without_days(before, set(days)), entry, *_without_days(after, set(days)),
+                *_without_days(before, gained), entry, *_without_days(after, gained),
             ]
     except ScheduleFormatError as err:
         raise _rejected(err) from err

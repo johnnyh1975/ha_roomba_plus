@@ -582,6 +582,8 @@ class TestRoomNameMatching:
         classic = {"Kitchen": "12", "Bath": "B/12"}
         assert match_room_names(classic, ["A/12", "B/12"], "A") == (["12", "B/12"], [])
         assert match_room_names({"Kitchen": "12"}, ["C/12"], "A") == ([], ["C/12"])
+        # The map unknown: the part after it never names another map's room.
+        assert match_room_names({"Kitchen": "12", "Bed": "B/7"}, ["C/7"]) == ([], ["C/7"])
 
     def test_case_does_not_matter(self):
         """Automations and voice assistants are inconsistent about it."""

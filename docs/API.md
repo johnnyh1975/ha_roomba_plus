@@ -473,7 +473,7 @@ GET /api/roomba_plus/{entry_id}/schedules
 | `hold` | The pause of all schedules. Classic: the robot's `schedHold`, `source` `presence_manager` or `manual` while it is on, `entity_id` the *Schedule hold* switch. Prime: on while presence-aware scheduling has switched the schedules off (the robot ignores `schedHold`), `entity_id` `null`; after a restart of Home Assistant it shows off until presence-aware scheduling switches them again |
 | `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
 | `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |
-| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map |
+| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` comes from the zone names of the robot's last command, else `null` |
 | `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
 | `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
 

@@ -40,7 +40,7 @@ from homeassistant.util import dt as dt_util
 from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
 from .const import DOMAIN, extract_region_id
 from .models import ConnectionType
-from .prime_coordinator import prime_reported_state
+from .prime_coordinator import prime_last_command, prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
 from .reported_state import roomba_reported_state
 from .room_cleaning import region_names_across_maps
@@ -293,8 +293,36 @@ def _one(values: list[Any]) -> Any:
     return present[0] if present and all(v == present[0] for v in present) and len(present) == len(values) else None
 
 
+def is_listed(schedule: Any) -> bool:
+    """Whether GET /schedules lists this Prime schedule, and so whether
+    the schedule actions may change it (review S2): not deleted, no quiet
+    hours (they carry an end), its on/off sent by the cloud."""
+    options = getattr(schedule, "options", None)
+    if options is None or not getattr(schedule, "schedule_id", None):
+        return False
+    if getattr(options, "deleted", False):
+        return False
+    if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
+        return False
+    return getattr(options, "enabled", None) is not None
+
+
+def prime_zone_names(data: Any) -> dict[str, str]:
+    """Zone id → name, from the zones of the last command, the one place
+    a Prime zone is named (prime_region_names_from_command). Kept apart
+    from the room names (review S3): zone 3 is not called like room 3."""
+    names: dict[str, str] = {}
+    for region in (prime_last_command(data) or {}).get("regions") or []:
+        if isinstance(region, dict) and region.get("type") == "zid":
+            rid, label = region.get("region_id"), region.get("region_name")
+            if rid and label:
+                names[str(rid)] = str(label)
+    return names
+
+
 def prime_schedule(
     schedule: Any, room_names: dict[str, str], switch: str | None,
+    zone_names: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """One Prime schedule, or None for what is no cleaning schedule.
 
@@ -303,14 +331,10 @@ def prime_schedule(
     on/off the cloud did not send -- writing it back would overwrite
     settings nobody has seen.
     """
-    options = getattr(schedule, "options", None)
-    schedule_id = getattr(schedule, "schedule_id", None)
-    if options is None or not schedule_id or getattr(options, "deleted", False):
+    if not is_listed(schedule):
         return None
-    if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
-        return None
-    if getattr(options, "enabled", None) is None:
-        return None
+    options = schedule.options
+    schedule_id = schedule.schedule_id
     start = getattr(options, "start", None)
     rooms: list[dict[str, Any]] = []
     modes: list[Any] = []
@@ -324,7 +348,10 @@ def prime_schedule(
         local = f"zid_{rid}" if kind == "zone" else rid
         rooms.append({
             "id": f"{pmap}/{local}" if pmap else local,
-            "name": room_names.get(rid),
+            "name": (
+                (region.get("region_name") or (zone_names or {}).get(rid))
+                if kind == "zone" else room_names.get(rid)
+            ),
             "kind": kind,
         })
         params = _dict(region.get("params"))
@@ -459,12 +486,13 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         if containers is None:
             raise SchedulesNotLoaded
         room_names = dict(getattr(coordinator, "room_names", None) or {})
+        zones = prime_zone_names(data)
         for _cid, items in containers:
             for item in items:
                 switch = _entity_id(
                     hass, "switch", f"{data.blid}_schedule_{getattr(item, 'schedule_id', '')}"
                 )
-                built = prime_schedule(item, room_names, switch)
+                built = prime_schedule(item, room_names, switch, zones)
                 if built is not None:
                     schedules.append(built)
         quiet = [

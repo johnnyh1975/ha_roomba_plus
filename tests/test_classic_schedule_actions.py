@@ -306,6 +306,41 @@ class TestTheAnswerIsWhatTheRobotStored:
         assert await csa.write_schedule(_entry(robot), "cleanSchedule2", []) is True
 
 
+class TestReview49Round2:
+    """Second review of 4.9.0b1 (S6, S7, S15)."""
+
+    @pytest.mark.asyncio
+    async def test_an_entry_get_does_not_show_takes_no_day(self, hass: Any) -> None:
+        """S6: an entry with no valid time blocked its days and was then
+        rewritten by replace_day, though every write leaves it alone."""
+        hidden = {"enabled": True, "start": {"day": [1, 2], "hour": 99, "min": 0}}
+        robot = _Robot({"cleanSchedule2": [copy.deepcopy(hidden)]})
+        await csa.async_create(hass, _entry(robot), {"days": ["mon"], "time": dt.time(7, 0)})
+        _key, sent = robot.sent[0]
+        assert sent[0] == hidden
+
+    @pytest.mark.asyncio
+    async def test_two_entries_on_a_day_can_each_be_switched(self, hass: Any) -> None:
+        """S7: the entry's own days were checked against the other's."""
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "start": {"day": [1], "hour": 9, "min": 0}},
+            {"enabled": True, "start": {"day": [1], "hour": 18, "min": 0}},
+        ]})
+        result = await csa.async_update(hass, _entry(robot), {"schedule_id": "mon~2", "enabled": False})
+        _key, sent = robot.sent[0]
+        assert [(e["start"]["day"], e["enabled"]) for e in sent] == [([1], True), ([1], False)]
+        assert result["confirmed"]
+
+    @pytest.mark.asyncio
+    async def test_days_over_two_schedules_answer_with_monday(self, hass: Any) -> None:
+        """S15: Sunday and Monday answered with Sunday."""
+        robot = _legacy_robot()
+        result = await csa.async_create(hass, _entry(robot), {
+            "days": ["sun", "tue"], "time": dt.time(6, 0),
+        })
+        assert result["id"] == "tue"
+
+
 class TestUpdate:
 
     @pytest.mark.asyncio

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import datetime
 import collections
+import datetime as dt
+
 import pytest
 
 from tests.conftest import robot_mock, hass_mock, entry_mock
@@ -1693,6 +1695,39 @@ class TestMissionCheckpointV282:
             c.args[0].close()  # avoid "coroutine was never awaited" warnings
 
         assert gs.last_processed_nmssn == 77
+
+    def test_a_stuck_is_dated_by_the_local_day(self):
+        """Review round 2 (F6): 00:30 in Berlin is the next day, not the
+        UTC one before it; the callbacks path had a test, this none."""
+        from custom_components.roomba_plus.grid_store import epoch_day
+        from custom_components.roomba_plus.image import RoombaMapImage
+
+        gs = MagicMock()
+        entity = RoombaMapImage.__new__(RoombaMapImage)
+        entity.hass = hass_mock()
+        entity.hass.loop = MagicMock()
+        entity._config_entry = entry_mock()
+        entity._config_entry.entry_id = "test_entry"
+        entity._config_entry.runtime_data.grid_store = gs
+        entity._renderer = MagicMock()
+        entity._renderer._cfg.robot_diameter_mm = 300
+        entity._zone_store = None
+        entity._map_capability = None
+        entity._mission_points = [(0.0, 0.0), (100.0, 100.0)]
+        entity._mission_thetas = [0.0, 0.0]
+        entity._stuck_mission_points = [(0.0, 0.0)]
+        entity._mission_start_ts = "2026-06-17T22:30:00+00:00"
+        entity.vacuum_state = {}
+        berlin = dt.timezone(dt.timedelta(hours=2))
+        with (
+            patch("custom_components.roomba_plus.image.dt_util.as_local",
+                  side_effect=lambda t: t.astimezone(berlin)),
+            patch.object(entity._config_entry, "async_create_task",
+                         side_effect=lambda _hass, coro, *a, **k: coro.close()),
+        ):
+            entity._handle_mission_end(ending_phase="")
+        stuck_day = gs.update_from_mission.call_args.kwargs["stuck_day"]
+        assert stuck_day == epoch_day(dt.date(2026, 6, 18))
 
     def test_gs_smart_coverage_missing_nmssn_does_not_crash(self):
         """No bbmssn.nMssn on this firmware/state — record_processed_nmssn()
@@ -6512,6 +6547,16 @@ class TestTheRoomsMapOfA900WithoutCloud:
         source, _ = entity._layout_source()
         assert source == "cloud"
 
+    def test_attributes_kept_from_the_layout_give_way_to_an_aligned_map(self):
+        """Review round 2 (F1): attributes worked out before the cloud map
+        was aligned outlived the alignment."""
+        aligner = SimpleNamespace(aligned=False, room_polygons_umf={})
+        entity, _seg = self._entity(aligner=aligner)
+        assert "rooms" in entity.extra_state_attributes
+        aligner.aligned = True
+        aligner.room_polygons_umf = {"7": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]}
+        assert "3" not in entity.extra_state_attributes.get("rooms", {})
+
     def test_an_unaligned_cloud_map_gives_way_to_the_layout(self):
         aligner = SimpleNamespace(
             aligned=False, room_polygons_umf={"7": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
@@ -6582,6 +6627,23 @@ class TestTheRoomsMapOfA900WithoutCloud:
         monkeypatch.setattr(entity, "_refresh_local_attributes", MagicMock(side_effect=ValueError))
         await entity._async_write_with_local_attributes()
         entity.async_write_ha_state.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_layout_that_fails_does_not_fail_the_add(self, hass, monkeypatch):
+        """Review 4.9.0b1 round 2, S9: the add awaited it unguarded."""
+        entity, _seg = self._entity()
+        entity.hass = hass
+        entity._config_entry.entry_id = "e1"
+        monkeypatch.setattr(entity, "_refresh_local_attributes", MagicMock(side_effect=ValueError))
+        with (
+            patch.object(IRobotEntity, "async_added_to_hass", new=AsyncMock()),
+            patch("custom_components.roomba_plus.image.async_dispatcher_connect",
+                  return_value=lambda: None),
+        ):
+            entity.async_update_token = MagicMock()
+            entity.async_on_remove = MagicMock()
+            await entity.async_added_to_hass()
+        entity._refresh_local_attributes.assert_called_once()
 
     def test_the_cleaning_path_shares_its_extent(self):
         entity, _seg = self._entity()
