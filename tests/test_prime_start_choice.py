@@ -72,6 +72,22 @@ class TestTheLevel:
         assert send.call_args.args[1] == f"roomba_plus_suction_pick_{BLID}"
 
 
+class TestAPickIsSentOnlyWhereItCan:
+    def test_the_last_starts_level_is_shown_not_sent(self):
+        """Review before 4.8.0 (F2)."""
+        entry = _entry({"command": "start", "time": 1, "params": {"suctionLevel": 4}})
+        assert choice.prime_suction_choice(entry) == 4
+        assert choice.prime_suction_pick_level(entry) is None
+
+    def test_a_robot_without_suction_levels_carries_none(self):
+        """Review before 4.8.0 (F8): the app sends none there."""
+        entry = _entry({"command": "start", "time": 1}, pick=(3, 1))
+        with patch.object(choice, "get_prime_capability_flags",
+                   return_value=(SimpleNamespace(suction_lvl=0), None)):
+            assert choice.prime_suction_pick_level(entry) is None
+        assert choice.prime_suction_pick_level(entry) == 3
+
+
 class TestARestartKeepsThePick:
     """The select stores the pick and the start it was made after."""
 

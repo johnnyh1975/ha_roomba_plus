@@ -8,19 +8,27 @@ each clean, at the top of the start command and per region
 a lowered level written there came back one step higher, from the robot
 itself, more often than not.
 
-So the level is now a choice of ours, like the cleaning mode, and goes
-out with every region start Home Assistant sends (`commands.
-region_suction`). What it shows, in this order:
+So the level is now a pick of ours, and goes out with every region
+start Home Assistant sends (`commands.region_suction`).
 
-  1. the level picked in Home Assistant since the robot's last start;
-  2. the level of the robot's last start, from wherever it came;
-  3. nothing: the start then carries no level, and the robot uses its
-     own.
+ONLY A PICK IS SENT (review before 4.8.0, F1/F2). The select SHOWS the
+level of the robot's last start when nothing was picked since, but that
+level is not sent: the last start's first room's level would override
+each room's own level in the app, and turn a vacuum-only robot's bare
+start into a room start without anyone asking. What it shows:
+
+  1. the level picked in Home Assistant since the robot's last start
+     (`prime_suction_pick_level`: the one that is sent);
+  2. else the level of the robot's last start, from wherever it came;
+  3. else nothing.
 
 A pick is tied to the robot's last start at that moment, as the
 cleaning mode's is (4.5.3): a start after it, from the app or from here,
-is what the robot did and shows instead. The pick lives in the runtime
-data; the select restores it after a restart.
+ends it. A last command that is not a start (dock, pause) hides the
+last start; the pick then stands, as the cleaning mode's does. A robot
+that reports no suction levels (`cap.suctionLvl` 0) gets no level: the
+app sends none there either. The pick lives in the runtime data; the
+select restores it after a restart.
 """
 
 from __future__ import annotations
@@ -31,10 +39,12 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from .prime_coordinator import get_prime_capability_flags
 from .reported_state import roomba_reported_state
 
 __all__ = [
     "SIGNAL_SUCTION_PICK",
+    "prime_suction_pick_level",
     "last_start_command",
     "prime_suction_choice",
     "set_prime_suction_pick",
@@ -103,12 +113,37 @@ def suction_from_last_start(config_entry: Any) -> int | None:
     return None
 
 
-def prime_suction_choice(config_entry: Any) -> int | None:
-    """The level a start from Home Assistant carries: the pick since the
-    robot's last start, else that start's level, else None."""
+def _has_suction_levels(config_entry: Any) -> bool:
+    """False only when the robot says it has none (`cap.suctionLvl` 0);
+    unknown counts as having them, as for the select."""
+    try:
+        cap, _dock = get_prime_capability_flags(config_entry)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # No coordinator, or a shadow the model cannot read: unknown.
+        return True
+    return cap is None or getattr(cap, "suction_lvl", None) != 0
+
+
+def prime_suction_pick_level(config_entry: Any) -> int | None:
+    """The level picked in Home Assistant that the next start carries,
+    or None. A start since the pick ends it; a robot without suction
+    levels never carries one."""
     pick = getattr(getattr(config_entry, "runtime_data", None), "prime_suction_pick", None)
-    if pick is not None and pick[1] == start_marker(config_entry):
-        return int(pick[0])
+    if not isinstance(pick, tuple) or not isinstance(pick[0], int):
+        return None
+    marker = start_marker(config_entry)
+    if marker is not None and pick[1] != marker:
+        return None
+    if not _has_suction_levels(config_entry):
+        return None
+    return int(pick[0])
+
+
+def prime_suction_choice(config_entry: Any) -> int | None:
+    """The level the select shows: the pick, else the last start's."""
+    picked = prime_suction_pick_level(config_entry)
+    if picked is not None:
+        return picked
     return suction_from_last_start(config_entry)
 
 

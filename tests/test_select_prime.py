@@ -1086,38 +1086,8 @@ class TestSuctionOnTheVacuumCard:
     def test_the_three_levels_are_offered(self):
         assert self._vacuum().fan_speed_list == ["light", "normal", "deep"]
 
-    @pytest.mark.parametrize(("wire", "name"), [(2, "light"), (3, "normal"), (4, "deep")])
-    def test_the_current_level_is_the_last_starts(self, wire, name):
-        """4.8-13: the level a start carries, not the stored setting."""
-        vacuum = self._vacuum(suction=1)
-        vacuum._config_entry.runtime_data.prime_suction_pick = None
-        vacuum._config_entry.runtime_data.prime_status_coordinator.data["rw-software"] = {
-            "lastCommand": {"command": "start", "time": 7, "params": {"suctionLevel": wire}}}
-        assert vacuum.fan_speed == name
-
-    def test_an_unknown_level_reads_as_unknown(self):
-        """Rather than defaulting to one the robot may not be using."""
-        vacuum = self._vacuum(suction=3)
-        vacuum._config_entry.runtime_data.prime_suction_pick = None
-        assert vacuum.fan_speed is None
-
-    @pytest.mark.asyncio
-    async def test_setting_picks_what_the_select_shows(self):
-        """The card and the select cannot disagree: both show and pick
-        the level the next start carries."""
-        from unittest.mock import AsyncMock
-
-        vacuum = self._vacuum()
-        vacuum._config_entry.runtime_data.prime_suction_pick = None
-        vacuum._config_entry.runtime_data.blid = "0123456789ABCDEF"
-        vacuum._prime_robot.set_setting = AsyncMock()
-        vacuum.async_write_ha_state = MagicMock()
-        vacuum.hass = None
-
-        await vacuum.async_set_fan_speed("deep")
-
-        vacuum._prime_robot.set_setting.assert_not_awaited()
-        assert vacuum._config_entry.runtime_data.prime_suction_pick[0] == 4
+    # What the card shows and picks since 4.8-13 is tested in
+    # tests/test_vacuum.py, on a vacuum built through its constructor.
 
     @pytest.mark.asyncio
     async def test_an_unknown_level_is_refused(self):
@@ -1888,14 +1858,32 @@ class TestTheZoneListIsReadWhenAMapChanges:
 
         z._schedule_segment_reload.assert_not_called()
 
-    def test_a_new_map_version_reads_the_list(self):
+    def test_a_new_map_version_reads_the_list_once(self):
         z = self._z(self._shadow("v1"))
         z._config_entry.runtime_data.prime_status_coordinator = _status(self._shadow("v2"))
+        z._schedule_segment_reload.side_effect = lambda *_a: setattr(z, "_reload_running", True)
 
         z._on_status_update()
         z._on_status_update()
 
+        z._schedule_segment_reload.assert_called_once_with((("m1", "v2"),))
+
+    @pytest.mark.asyncio
+    async def test_a_failed_read_is_tried_again_at_the_next_status(self):
+        """Review before 4.8.0 (F4): the map's state and the time counted
+        as read before the read; a failed one waited 15 minutes."""
+        z = self._z(self._shadow("v1"))
+        z._config_entry.runtime_data.prime_status_coordinator = _status(self._shadow("v2"))
+        z.async_write_ha_state = MagicMock()
+        z._async_load_segments = AsyncMock(side_effect=[False, True])
+
+        await z._async_reload_segments((("m1", "v2"),))
+        assert z._map_signature == (("m1", "v1"),)
+        z._on_status_update()
         z._schedule_segment_reload.assert_called_once()
+
+        await z._async_reload_segments((("m1", "v2"),))
+        assert z._map_signature == (("m1", "v2"),)
 
     def test_without_p2maps_the_list_is_read_every_15_minutes(self, monkeypatch):
         z = self._z({"ro-currentstate": {}})

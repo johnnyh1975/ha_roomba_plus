@@ -1039,6 +1039,18 @@ class TestSensorAttributes:
         assert attrs["label"] == "Gummibürsten müssen gereinigt werden"
         assert attrs["action"]
 
+    def test_a_prime_robots_code_is_read_in_the_prime_table(self, monkeypatch):
+        """Review before 4.8.0 (F6): this sensor is on Prime too, and its
+        texts came from the Classic table: code 2 is another error there."""
+        from custom_components.roomba_plus.const import get_localized_error_entry
+        from custom_components.roomba_plus.models import ConnectionType
+
+        monkeypatch.setattr(sc, "help_url_for", lambda *_a, **_k: None)
+        sensor = _full_sensor("last_error_code", value=2)
+        sensor._config_entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        assert sensor.extra_state_attributes["label"] == get_localized_error_entry(
+            2, "de", prime=True)["label"]
+
     def test_no_error_code_has_no_text(self):
         assert _full_sensor("last_error_code", value=None).extra_state_attributes == {}
 

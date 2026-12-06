@@ -202,18 +202,21 @@ but their effect on the robot has not been observed:
 - the **suction level select** and the vacuum's **fan speed**. Since 4.8
   they no longer write the robot's stored suction setting (`rw-settings`),
   which the iRobot app never writes and where a lowered level often came
-  back one step higher (#279). The level goes with each start from Home
-  Assistant instead, as the app sends it: per room, for every room that is
-  vacuumed (a room that is only mopped gets none), whole home included; a
-  robot that only vacuums is then started in vacuum. A level given to
-  `clean_room` for a room wins. The select shows the level picked since
-  the robot's last start, else the level of that start, wherever it came
-  from; with neither, nothing is sent and the robot uses its own. The
-  stored setting is the suction level sensor's. Whether the robot cleans
-  with the level sent has not been seen yet. The select names the levels
-  as the app does since 3.4.1: *Medium*, *High*, *Maximum* for 2, 3, 4;
-  its option keys stay `light`, `normal`, `deep` until 5.0, for
-  automations that name them;
+  back one step higher (#279). A level picked on either goes with the next
+  starts from Home Assistant instead, per room, as the app sends it: room
+  starts (`clean_room`, room buttons, zones, *Repeat last mission*) and a
+  whole-home *Start* in a cleaning mode or on a robot that only vacuums.
+  Every room that is vacuumed gets it, a room that is only mopped gets
+  none. A resume of an open mission, `smart_start` without rooms and a
+  start while the robot's rooms are not known stay bare starts without a
+  level. Without a pick nothing is sent and each room keeps its own level
+  from the app. The pick holds until the robot starts again, from here or
+  the app. The select shows it, else the level of the robot's last start
+  for information; the stored setting is the suction level sensor's.
+  Whether the robot cleans with the level sent has not been seen yet. The
+  select names the levels as the app does since 3.4.1: *Medium*, *High*,
+  *Maximum* for 2, 3, 4; its option keys stay `light`, `normal`, `deep`
+  until 5.0, for automations that name them;
 - the carpet boost setting;
 - whether the robot keeps to quiet hours;
 - marking a part done, which resets it at iRobot as the app does;

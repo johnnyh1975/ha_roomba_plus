@@ -4230,11 +4230,24 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
         assert vacuum.fan_speed == "light"
         assert "suction level 2 (light) picked for the next start, was deep" in caplog.text
 
-    def test_a_robot_that_only_vacuums_starts_in_vacuum_to_carry_it(self):
+    @pytest.mark.asyncio
+    async def test_a_robot_that_only_vacuums_starts_in_vacuum_to_carry_a_pick(self):
         """The level goes with a region start; a bare start carries
-        none. Without a level, the bare start as always."""
+        none. The last start's level is shown, not sent: without a pick
+        the bare start as always (review before 4.8.0, F1)."""
         vacuum, _robot = self._vacuum({"command": "start", "time": 1, "params": {"suctionLevel": 3}})
+        assert vacuum._start_mode() is None
+
+        await vacuum.async_set_fan_speed("deep")
         assert vacuum._start_mode() == 2
 
-        vacuum, _robot = self._vacuum(None)
-        assert vacuum._start_mode() is None
+    @pytest.mark.asyncio
+    async def test_a_pick_stands_while_the_last_command_is_no_start(self):
+        """Review before 4.8.0 (F3): a `dock` after the start hid it,
+        and the pick was dropped."""
+        vacuum, _robot = self._vacuum({"command": "start", "time": 1})
+        await vacuum.async_set_fan_speed("light")
+        shadows = vacuum._config_entry.runtime_data.prime_status_coordinator.data
+        shadows["rw-software"] = {"lastCommand": {"command": "dock", "time": 2}}
+
+        assert vacuum.fan_speed == "light"

@@ -180,7 +180,7 @@ Configure → Rooms & zones → **Zone management**
 | `zone_room` | `dict[str, str]` | Zone name → the room it lies in, from the zones' outlines in the floor plan. Present only where the floor plan carries them, and only for the map it was built for; a zone in no room is left out |
 | `is_active_map` | `bool` | Whether this is the robot's current map. For information only: a robot takes a room command for any of its maps |
 
-On Prime, the *Select room or zone* carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it. Its list is read from the iRobot cloud when the robot reports a changed map, when room names arrive, and otherwise every 15 minutes, so a map edited in the app can take that long to show.
+On Prime, the *Select room or zone* carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it. Its list is read from the iRobot cloud when the robot reports a changed map, when room names arrive, and otherwise at most every 15 minutes, at the next status message the robot sends, so a map edited in the app can take that long to show, longer while the robot sends nothing.
 
 ## Per-room preferences
 

@@ -206,6 +206,27 @@ class TestPrimeRoomCleaning:
         assert [r["params"].get("suctionLevel") for r in regions] == [4, 2, None]
 
     @pytest.mark.asyncio
+    async def test_without_a_pick_each_room_keeps_its_own_level(self):
+        """Review before 4.8.0 (F2): the last start's level is shown, not
+        sent; sent, it overrode each room's own level in the app."""
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=True))
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data={"rw-software": {"lastCommand": {
+                "command": "start", "time": 5, "regions": [{"params": {"suctionLevel": 4}}]}}}),
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+        await backend.clean_rooms(["MAP-1/12"], ordered=False, operating_mode=[2])
+
+        regions = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()["regions"]
+        assert "suctionLevel" not in regions[0]["params"]
+
+    @pytest.mark.asyncio
     async def test_room_names_come_back_mapped_to_ids(self):
         backend, _robot = self._backend()
 

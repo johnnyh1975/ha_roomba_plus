@@ -101,12 +101,13 @@ What you may notice:
 - **The Prime suction levels are called Medium, High and Maximum**, as in
   the app. The select's option values stay `light`, `normal` and `deep`.
 - **The Prime suction level goes with the start, not into the robot's
-  settings.** The select and the vacuum's fan speed pick the level that the
-  next clean started from Home Assistant carries, as the iRobot app sends it.
-  A clean started from the app or a schedule in the app uses the app's
-  level. The select shows the level of the robot's last start until you pick
-  another; `sensor.<robot>_prime_suction_level` still shows the robot's
-  stored setting.
+  settings.** A level picked on the select or the vacuum's fan speed goes
+  with the next cleans started from Home Assistant, per room, as the iRobot
+  app sends it, until the robot starts again. Without a pick nothing is
+  sent and each room keeps its own level from the app; the select then
+  shows the level of the robot's last start.
+  `sensor.<robot>_prime_suction_level` still shows the robot's stored
+  setting ([Prime](PRIME.md)).
 - **`sensor.<robot>_job_initiator`** says `google` for a start from Google
   Home (it said `none`) and has a new state, `matter`.
 - **Errors whose app text only points to its guide say what to do.** For

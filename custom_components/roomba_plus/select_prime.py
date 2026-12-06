@@ -1327,11 +1327,11 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
     `rw-settings.suctionLevel`, which the iRobot app never writes: the
     app sends the level with each start. A lowered level written there
     came back one step higher on @rafgirao's Max 600, from the robot
-    itself. Now the pick goes out with every region start Home Assistant
-    sends, whole home included (prime_start_choice, commands.
-    region_suction), and the select shows what the robot last started
-    with when nothing was picked since. The robot's stored setting is
-    still the suction level sensor's.
+    itself. Now a pick goes out with the region starts Home Assistant
+    sends until the robot starts again (prime_start_choice, commands.
+    region_suction); without one the select shows, for information
+    only, the level the robot last started with. The robot's stored
+    setting is still the suction level sensor's.
 
     Same entity and options as before: the unique id is the setting
     select's, and the option keys stay until 5.0.
@@ -1570,9 +1570,10 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         #: The maps' names from the last full read, for the robot's
         #: floor between reads.
         self._map_names: dict[str, str] = {}
-        #: What `p2maps` said at the last full read, and when it was.
+        #: What `p2maps` said at the last full read that worked, and when.
         self._map_signature: tuple[tuple[str, str], ...] | None = None
         self._last_full_read = time.monotonic()
+        self._reload_running = False
 
     async def async_added_to_hass(self) -> None:
         """Load the room and zone list once the entity is registered.
@@ -1660,10 +1661,16 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             self._config_entry.runtime_data, "prime_status_coordinator", None
         )
         signature = _map_signature(getattr(coordinator, "data", None))
-        due = time.monotonic() - self._last_full_read >= _ZONE_LIST_READ_EVERY
+        # A list not read yet, or whose last read failed, is due at once:
+        # the signature and the time move only with a read that worked
+        # (review before 4.8.0, F4), and one read at a time.
+        due = (
+            not self._segments
+            or time.monotonic() - self._last_full_read >= _ZONE_LIST_READ_EVERY
+        )
         if signature != self._map_signature or due:
-            self._map_signature = signature
-            self._schedule_segment_reload()
+            if not self._reload_running:
+                self._schedule_segment_reload(signature)
             return
         self._config_entry.async_create_background_task(
             self.hass,
@@ -1694,18 +1701,20 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             self.async_write_ha_state()
 
     @callback
-    def _schedule_segment_reload(self) -> None:
+    def _schedule_segment_reload(self, signature: Any = ...) -> None:
         """Re-read the list, off the coordinator's own callback.
 
         The coordinator calls its listeners synchronously, so the reload
         goes onto the loop as a task rather than blocking the update
         that triggered it. Reading the cloud from inside a coordinator
         callback would hold up every other listener behind it.
+        `signature` is the maps' state the read is for; it counts as
+        read once the read worked.
         """
-        self._last_full_read = time.monotonic()
+        self._reload_running = True
         self._config_entry.async_create_background_task(
             self.hass,
-            self._async_reload_segments(),
+            self._async_reload_segments(signature),
             name=f"roomba_plus_zone_select_reload_{self._blid}",
         )
 
@@ -1722,22 +1731,30 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             if _is_zone_segment(seg_id) and name in known
         }
 
-    async def _async_reload_segments(self) -> None:
+    async def _async_reload_segments(self, signature: Any = ...) -> None:
         """Reload, then tell Home Assistant only if something changed."""
         before = dict(self._segments)
-        await self._async_load_segments()
+        try:
+            read = await self._async_load_segments()
+        finally:
+            self._reload_running = False
+        if read:
+            self._last_full_read = time.monotonic()
+            if signature is not ...:
+                self._map_signature = signature
         zone_rooms = self._zone_rooms()
         if self._segments != before or zone_rooms != self._written_zone_rooms:
             self._written_zone_rooms = zone_rooms
             self.async_write_ha_state()
 
-    async def _async_load_segments(self) -> None:
-        """Read the rooms and zones this robot knows."""
+    async def _async_load_segments(self) -> bool:
+        """Read the rooms and zones this robot knows; True when the list
+        was read."""
         from .room_cleaning import async_get_room_cleaning_backend  # noqa: PLC0415
 
         backend = async_get_room_cleaning_backend(self._config_entry, self.hass)
         if backend is None:
-            return
+            return False
         try:
             segments = await backend.get_segments()
         except Exception:  # noqa: BLE001
@@ -1745,7 +1762,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
                 "roomba_plus: could not read segments for the zone selector",
                 exc_info=True,
             )
-            return
+            return False
         self._segments = {segment.name: segment.id for segment in segments}
 
         # WHICH FLOOR EACH ONE IS ON, for the attributes. Best effort:
@@ -1774,6 +1791,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             self._segment_maps = {}
             self._robot_on_map = None
             self._robot_map_is_live = False
+        return True
 
     @property
     def options(self) -> list[str]:

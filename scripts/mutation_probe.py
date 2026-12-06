@@ -389,15 +389,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "X7", "a Prime region start leaves out the suction level picked (4.8-13, #279)",
         "room_cleaning.py",
-        "            len(room_ids), suction_level, modes, prime_suction_choice(self._config_entry),\n",
+        "            len(room_ids), suction_level, modes, prime_suction_pick_level(self._config_entry),\n",
         "            len(room_ids), suction_level, modes, None,\n",
         ("tests/test_room_cleaning.py",),
     ),
     Mutation(
         "X8", "a suction pick outlives the robot's next start (4.8-13)",
         "prime_start_choice.py",
-        "    if pick is not None and pick[1] == start_marker(config_entry):\n",
-        "    if pick is not None:\n",
+        "    if marker is not None and pick[1] != marker:\n",
+        "    if False:\n",
         ("tests/test_prime_start_choice.py", "tests/test_select_prime.py"),
     ),
     Mutation(
@@ -406,6 +406,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         '                return CLEANING_MODES_PRIME["vacuum"]\n',
         "                return None\n",
         ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "X10", "the last error code of a Prime robot is read in the Classic table (review before 4.8.0, F6)",
+        "sensor_core.py",
+        '                ) == "CLOUD_ONLY"\n',
+        '                ) == "NONE"\n',
+        ("tests/test_sensor_core.py",),
+    ),
+    Mutation(
+        "X11", "a failed zone list read counts as read and waits 15 minutes (review before 4.8.0, F4)",
+        "select_prime.py",
+        "        if read:\n",
+        "        if True:\n",
+        ("tests/test_select_prime.py",),
+    ),
+    Mutation(
+        "X12", "a suction pick is dropped when the last command is no start (review before 4.8.0, F3)",
+        "prime_start_choice.py",
+        "    if marker is not None and pick[1] != marker:\n",
+        "    if pick[1] != marker:\n",
+        ("tests/test_vacuum.py", "tests/test_prime_start_choice.py"),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

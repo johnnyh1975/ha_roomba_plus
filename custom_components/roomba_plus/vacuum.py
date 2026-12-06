@@ -87,6 +87,7 @@ from .commands import classic_mode_start
 from .prime_start_choice import (
     SIGNAL_SUCTION_PICK,
     prime_suction_choice,
+    prime_suction_pick_level,
     set_prime_suction_pick,
 )
 from .room_cleaning import (
@@ -157,6 +158,14 @@ async def async_setup_entry(
         constructor = RoombaVacuum
 
     async_add_entities([constructor(roomba, blid, config_entry)])
+
+
+def _can_mop(o_mode: object) -> bool:
+    """`cap.oMode` names a mopping mode (4 or 256); unknown counts as yes,
+    so a log line does not call a mopping robot a vacuum."""
+    if not isinstance(o_mode, int) or isinstance(o_mode, bool):
+        return True
+    return bool(o_mode & (4 | 256))
 
 
 class IRobotVacuum(IRobotEntity, StateVacuumEntity):
@@ -1091,9 +1100,11 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                     return
                 # SAY WHY THE MODE STAYED BEHIND (4.4.3): a bare start in
                 # a mopping mode looks exactly like the bug it replaced.
+                # A robot that only vacuums has no mode, only a level.
                 _LOGGER.info(
-                    "Roomba+: started without the cleaning mode (%s): %s",
-                    mode,
+                    "Roomba+: started without the %s: %s",
+                    "suction level picked" if not _can_mop(self._robot_o_mode())
+                    else f"cleaning mode ({mode})",
                     "a mission is open, so it is resumed" if not idle
                     else "the rooms of the robot's map are not known",
                 )
@@ -1146,13 +1157,14 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if not isinstance(o_mode, int) or isinstance(o_mode, bool):
             return None
         if not o_mode & (4 | 256):
-            # A ROBOT THAT ONLY VACUUMS, WITH A SUCTION LEVEL (4.8-13):
-            # the level goes with a region start, so the whole home is
-            # started in vacuum, as the app starts it. Without a level,
-            # the bare start as always.
+            # A ROBOT THAT ONLY VACUUMS, WITH A SUCTION LEVEL PICKED IN
+            # HOME ASSISTANT (4.8-13): the level goes with a region
+            # start, so the whole home is started in vacuum. Without a
+            # pick -- the last start's level is shown, not sent -- the
+            # bare start as always (review before 4.8.0, F1).
             if (
                 self._connection_type is ConnectionType.CLOUD_ONLY
-                and prime_suction_choice(self._config_entry) is not None
+                and prime_suction_pick_level(self._config_entry) is not None
             ):
                 return CLEANING_MODES_PRIME["vacuum"]
             return None
@@ -1347,9 +1359,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
     @property
     def fan_speed(self) -> str | None:
-        """The suction level the next start carries, as the suction
-        select shows it (4.8-13): the pick since the robot's last start,
-        else that start's level. None while neither is known.
+        """The suction level as the suction select shows it (4.8-13):
+        the pick since the robot's last start, which the next start
+        carries, else that start's level. None while neither is known.
         """
         if self._prime_robot is None or self._config_entry is None:
             return None

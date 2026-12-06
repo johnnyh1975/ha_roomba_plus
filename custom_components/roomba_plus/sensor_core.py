@@ -2206,9 +2206,15 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
             code = self.native_value
             if code is not None:
                 state = getattr(self, "vacuum_state", None) or {}
+                # A Prime robot's code is read in the Prime app's table
+                # (review before 4.8.0, F6): this sensor is on both.
+                prime = getattr(
+                    getattr(self._config_entry.runtime_data, "connection_type", None),
+                    "name", None,
+                ) == "CLOUD_ONLY"
                 catalogue = get_localized_error_entry(
                     int(code), self.hass.config.language,  # type: ignore[arg-type]
-                    prime=False,
+                    prime=prime,
                     sku=state.get("sku"),
                     clean_base=capabilities.of_state(state).has_clean_base,
                     robot_name=self._config_entry.title,
@@ -2224,7 +2230,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                 if catalogue.get("source"):
                     attrs_error["text_source"] = catalogue["source"]
                 help_url = help_url_for(
-                    self._config_entry.runtime_data, int(code), prime=False,  # type: ignore[arg-type]
+                    self._config_entry.runtime_data, int(code), prime=prime,  # type: ignore[arg-type]
                 )
                 if help_url:
                     attrs_error["help_url"] = help_url
