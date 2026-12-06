@@ -41,14 +41,13 @@ below.
 
 What to do:
 
-- **`select.<robot>_cleaning_passes` takes `auto`, `one_pass` and
-  `two_passes`** (Classic), and shows them in your language; it showed
-  the English texts before. An action that sets it to `Auto`, `One pass`
-  or `Two passes` has to use the new value, as Home Assistant refuses the
-  old one and names the valid ones. A condition on its state compares the
-  new value too. The Roomba+ card 3.3.0b2 and earlier sets the old values,
-  so rooms picked there with ×1 or ×2 are not cleaned; update the card
-  together with Roomba+.
+- **Passes select** (`select.<robot>_cleaning_passes`, Classic): its
+  options are now `auto`, `one_pass` and `two_passes`, shown in your
+  language. Automations or scripts that set `Auto`, `One pass` or `Two
+  passes` must use the new values; a condition on its state compares
+  them too. If you use the Roomba+ card, update it to 3.2.0 or later;
+  3.1 and older set the old texts, and Home Assistant refuses them, so a
+  room picked with ×1 or ×2 is not cleaned.
 
 What you may notice:
 
