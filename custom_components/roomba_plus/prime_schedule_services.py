@@ -555,7 +555,7 @@ async def async_update_schedule_from_calendar(
             "deleted in the iRobot app. Reload the integration to catch up.", translation_domain=DOMAIN, translation_key="schedule_gone"
         )
 
-    async with _container_lock(config_entry, container_id):
+    async with _container_lock(config_entry.entry_id, container_id):
         # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole
         # container, so the list written must come from a read nothing
         # could have changed since.

@@ -443,6 +443,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_sensor_rooms.py",),
     ),
     Mutation(
+        "X18", "a calendar edit of a Prime schedule takes a lock of its own (4.8.2)",
+        "prime_schedule_services.py",
+        "    async with _container_lock(config_entry.entry_id, container_id):\n        # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole\n",
+        "    async with _container_lock(config_entry, container_id):\n        # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole\n",
+        ("tests/test_prime_schedule_services.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

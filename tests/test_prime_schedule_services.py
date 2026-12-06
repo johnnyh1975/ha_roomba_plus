@@ -371,15 +371,21 @@ class TestFourSilentSignatureBugs:
         # would pass on a call that never runs.
         seen = {}
 
-        def _lock(config_entry, container_id):
+        def _lock(entry_id, container_id):
             import contextlib
 
-            seen["container"] = container_id
+            seen["entry"], seen["container"] = entry_id, container_id
             return contextlib.nullcontext()
 
         self._run_update(lock=_lock)
 
         assert seen["container"] == "C1"
+        # THE SAME LOCK AS A SWITCH OR AN ACTION ON THAT CONTAINER (4.8.2).
+        # The calendar passed the config entry where every other writer
+        # passes its id, so it took a lock of its own: an edit and a
+        # toggle at once could each write the container from a read the
+        # other made stale.
+        assert seen["entry"] == "E1"
 
     def test_an_edit_without_rooms_does_not_ask_to_resolve_none(self):
         """The key's presence is what triggers the room rewrite, so
