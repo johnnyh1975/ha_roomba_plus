@@ -302,7 +302,8 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
     return all_map_ids
 
 
-#: Map versions whose regions are kept (`PrimeRoomCleaning._version_regions`).
+#: Map versions whose regions are kept (`PrimeRoomCleaning._version_regions`,
+#: `_version_region_ids`), each.
 _VERSION_REGIONS_KEPT = 16
 
 
@@ -1259,6 +1260,23 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             cache[key] = dict(found or {})
         return cache[key]
 
+    async def _version_region_ids(self, p2map_id: str, version: str) -> set[str]:
+        """Every region id of one map version, named or not; kept per
+        (map, version) like the names."""
+        cache: dict[tuple[str, str], set[str]] | None = getattr(
+            self, "_version_region_ids_cache", None
+        )
+        if cache is None:
+            cache = {}
+            self._version_region_ids_cache = cache
+        key = (p2map_id, version)
+        if key not in cache:
+            found = await prime_rest(self._data).get_map_region_ids(p2map_id, version)
+            if len(cache) >= _VERSION_REGIONS_KEPT:
+                cache.pop(next(iter(cache)))
+            cache[key] = {str(rid) for rid in found or []}
+        return cache[key]
+
     async def _current_rooms(self, p2map_id: str, map_data: Any) -> list[Any]:
         """`rooms_metadata` without rooms the map's own version lacks.
 
@@ -1268,8 +1286,15 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         room that no longer exists, under a name that may repeat the
         surviving one's.
 
+        BY ID, NOT BY NAME (4.8.0b4). Until then the version's region
+        NAMES decided, and the library leaves an unnamed region out of
+        those: a room the version holds without a name was taken for
+        merged away. A whole-home start in a cleaning mode then covered
+        the named rooms only, and fell back to a start without the mode
+        where no room was named; the room list lost the unnamed ones.
+
         Zones are left as they are. Where the version cannot be read or
-        names no region, the metadata is returned unchanged.
+        lists no region, the metadata is returned unchanged.
         """
         entries = list(getattr(map_data, "rooms_metadata", None) or [])
         version = (
@@ -1280,7 +1305,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         if not entries or not isinstance(version, str) or not version:
             return entries
         try:
-            current = {str(rid) for rid in await self._version_regions(p2map_id, version)}
+            current = await self._version_region_ids(p2map_id, version)
         except Exception:  # noqa: BLE001 -- the metadata alone, as before
             _LOGGER.debug(
                 "roomba_plus: could not read the regions of map %s", p2map_id,

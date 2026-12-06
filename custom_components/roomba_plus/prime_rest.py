@@ -34,6 +34,9 @@ class PrimeRest:
     async def get_map_region_names(self, map_id: str, map_version: str) -> dict[str, str]:
         return dict(await self._client.get_map_region_names(map_id, map_version))
 
+    async def get_map_region_ids(self, map_id: str, map_version: str) -> list[str]:
+        return [str(rid) for rid in await self._client.get_map_region_ids(map_id, map_version)]
+
     async def get_map_geojson_link(self, map_id: str, map_version: str) -> dict[str, Any]:
         return dict(await self._client.get_map_geojson_link(map_id, map_version))
 

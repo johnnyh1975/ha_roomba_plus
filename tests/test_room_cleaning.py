@@ -4955,7 +4955,7 @@ class TestRoomsMergedAwayAreNotOffered:
         room.region_type = region_type
         return room
 
-    def _backend(self, version_regions):
+    def _backend(self, version_regions, ids=None):
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
         robot = MagicMock()
@@ -4969,7 +4969,17 @@ class TestRoomsMergedAwayAreNotOffered:
             self._room("100", "Litter", region_type="zid"),
         ]
         robot.get_map_metadata = AsyncMock(return_value=map_data)
+        # The version's regions: the names where `names` says so (a
+        # region without one is not among them), the ids of all.
+        names = version_regions.get("return_value")
         robot.get_map_region_names = AsyncMock(**version_regions)
+        robot.get_map_region_ids = AsyncMock(
+            **(
+                {"return_value": list(ids if ids is not None else names or {})}
+                if "return_value" in version_regions
+                else version_regions
+            )
+        )
         data = MagicMock(blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot)
         data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": {"p2mapId": "MAP-1"}}
@@ -4984,7 +4994,7 @@ class TestRoomsMergedAwayAreNotOffered:
 
         assert rooms["Hallway"] == "MAP-1/4"
         assert "Entrance" not in rooms
-        robot.get_map_region_names.assert_awaited_with("MAP-1", "V2")
+        robot.get_map_region_ids.assert_awaited_with("MAP-1", "V2")
 
     @pytest.mark.asyncio
     async def test_whole_home_and_the_region_lookup_leave_them_out(self):
@@ -4994,6 +5004,18 @@ class TestRoomsMergedAwayAreNotOffered:
         regions = await backend._region_to_map()
         assert "5" not in regions and "11" not in regions
         assert regions["4"] == "MAP-1" and regions["100"] == "MAP-1"
+
+    @pytest.mark.asyncio
+    async def test_a_room_the_version_holds_without_a_name_stays(self):
+        """#235 (4.8.0b4): the version's NAMES decided, and an unnamed
+        region is not among them. Room 5 is in the version without a
+        name; it was dropped as merged away, and a whole-home start in a
+        cleaning mode left it out."""
+        backend, _robot = self._backend(
+            {"return_value": {"4": "Hallway"}}, ids=["4", "5"]
+        )
+
+        assert await backend.whole_home_room_ids() == ["MAP-1/4", "MAP-1/5"]
 
     @pytest.mark.asyncio
     async def test_zones_stay(self):
@@ -5011,7 +5033,8 @@ class TestRoomsMergedAwayAreNotOffered:
         backend._map_meta_cache = None
         await backend.available_rooms()
 
-        assert robot.get_map_region_names.await_count == 1
+        assert robot.get_map_region_ids.await_count == 1
+        assert robot.get_map_region_names.await_count <= 1
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

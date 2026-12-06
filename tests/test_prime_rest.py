@@ -40,6 +40,7 @@ DEPRECATED = frozenset({
         ("update_schedules", ("h1", "s1", []), ("h1", "s1", [])),
         ("set_dnd_settings", ("h1", {"on": 1}), ("h1", {"on": 1})),
         ("get_map_region_names", ("MAP-1", "V1"), ("MAP-1", "V1")),
+        ("get_map_region_ids", ("MAP-1", "V1"), ("MAP-1", "V1")),
         ("get_map_geojson_link", ("MAP-1", "V1"), ("MAP-1", "V1")),
         ("download_map_bundle", ("https://example.invalid/b",), ("https://example.invalid/b",)),
         ("get_favorites", (), ()),

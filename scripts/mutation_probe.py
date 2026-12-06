@@ -331,6 +331,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_service_guard.py",),
     ),
     Mutation(
+        "M9", "a room the map version holds without a name is taken for merged away (#235, 4.8.0b4)",
+        "room_cleaning.py",
+        "            current = await self._version_region_ids(p2map_id, version)\n",
+        "            current = {str(rid) for rid in await self._version_regions(p2map_id, version)}\n",
+        ("tests/test_room_cleaning.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
