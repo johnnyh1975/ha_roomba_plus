@@ -2082,6 +2082,30 @@ def test_the_zone_select_names_each_zones_room():
     assert select.extra_state_attributes["zone_room"] == {"Rug": "Living room"}
 
 
+def test_a_zone_takes_the_room_of_its_own_map():
+    """Review 4.8, C10: two floors with a zone of the same name gave both
+    the room of whichever map was noted last."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+
+    data = RoombaData(
+        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        connection_type=ConnectionType.CLOUD_ONLY,
+    )
+    data.prime_zone_rooms = {
+        "MAP-1": {"Rug": "Living room"},
+        "MAP-2": {"Rug": "Bedroom", "Mat": "Study"},
+    }
+    entry = MagicMock(runtime_data=data, options={}, data={})
+    select = PrimeZoneSelect("0123456789ABCDEF", entry)
+    select._segments = {"Rug": "zid_MAP-1/200", "Mat": "rid_MAP-2/zid_7", "Old": "zid_9"}
+    data.prime_zone_rooms["MAP-3"] = {"Old": "Hall"}
+
+    assert select.extra_state_attributes["zone_room"] == {
+        "Rug": "Living room", "Mat": "Study", "Old": "Hall",
+    }
+
+
 @pytest.mark.asyncio
 async def test_a_new_zone_room_is_written_after_the_rooms_map_signals():
     """The rooms map changes prime_zone_rooms and then signals; the

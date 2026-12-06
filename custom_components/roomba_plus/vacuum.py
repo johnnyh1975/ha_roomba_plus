@@ -1020,6 +1020,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         cleaning_mode = self._prime_cleaning_mode()
         if cleaning_mode is not None:
             attrs["cleaning_mode"] = cleaning_mode
+        # WHETHER SMART SCRUB IS THERE TO OFFER (4.9.0, Card I23): None
+        # while the robot has not said.
+        if self._config_entry is not None:
+            attrs["smart_scrub_supported"] = capabilities.smart_scrub(self._config_entry)
         return attrs
 
     def _get_cleaning_status(
@@ -1355,21 +1359,29 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     def fan_speed_list(self) -> list[str]:
         if self._prime_robot is None:
             return list(FAN_SPEEDS)
-        return list(self.PRIME_SUCTION)
+        base = list(self.PRIME_SUCTION)
+        current = self.fan_speed
+        return [*base, current] if current is not None and current not in base else base
 
     @property
     def fan_speed(self) -> str | None:
         """The suction level as the suction select shows it (4.8-13):
         the pick since the robot's last start, which the next start
         carries, else that start's level. None while neither is known.
+
+        A LEVEL OUTSIDE THE THREE AS ITS NUMBER (4.9.0, F9), as the select
+        shows it: the app sends level 1 in some starts, and the fan speed
+        said nothing where the select said "1".
         """
         if self._prime_robot is None or self._config_entry is None:
             return None
         level = prime_suction_choice(self._config_entry)
+        if level is None:
+            return None
         for name, value in self.PRIME_SUCTION.items():
             if level == value:
                 return name
-        return None
+        return str(level)
 
     async def async_set_fan_speed(self, fan_speed: str, **kwargs: Any) -> None:
         """Picks the suction level the next start carries, as the
@@ -1382,6 +1394,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         if self._prime_robot is None:
             return
         value = self.PRIME_SUCTION.get(fan_speed)
+        if value is None and fan_speed.isdigit() and fan_speed == self.fan_speed:
+            value = int(fan_speed)
         if value is None:
             raise ServiceValidationError(
                 f"{fan_speed} is not one of this robot's suction levels", translation_domain=DOMAIN, translation_key="not_a_suction_level", translation_placeholders={"fan_speed": str(fan_speed)}

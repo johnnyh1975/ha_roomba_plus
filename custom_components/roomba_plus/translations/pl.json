@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Ustawienie – Przebiegi sprzątania",
+        "name": "Status – Przebiegi sprzątania",
         "state": {
           "auto": "Automatyczne",
           "one_pass": "Jeden przejazd",
@@ -672,7 +672,7 @@
         "name": "Konserwacja – Szczotki"
       },
       "carpet_boost_mode": {
-        "name": "Ustawienie – Wzmocnienie na dywanie",
+        "name": "Status – Wzmocnienie na dywanie",
         "state": {
           "auto": "Auto",
           "performance": "Wydajność",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Poziom ssania",
+        "name": "Status – Poziom ssania",
         "state": {
           "invalid": "Nieprawidłowy",
           "low": "Niski",
@@ -1499,7 +1499,7 @@
         "name": "Konserwacja – Nakładka mopująca z możliwością prania"
       },
       "prime_cleaning_mode": {
-        "name": "Tryb sprzątania",
+        "name": "Status – Tryb sprzątania",
         "state": {
           "vacuuming": "Odkurzanie",
           "mopping": "Mycie",

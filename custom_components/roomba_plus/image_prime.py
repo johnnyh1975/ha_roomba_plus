@@ -1424,7 +1424,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         )
         self._note_zone_rooms(p2map_id, polygons, names, floor_plan)
         self._names = names
-        self._publish_room_outlines(polygons, names)
+        self._publish_room_outlines(polygons, names, p2map_id)
         self._preferences = preferences
         self._floor_plan = floor_plan
         if self._polygons:
@@ -1433,13 +1433,18 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     def _publish_room_outlines(
         self, polygons: dict[str, list[tuple[float, float]]], names: dict[str, str],
+        p2map_id: str | None = None,
     ) -> None:
-        """Hand the outlines to the room area sensors (4.8-9)."""
+        """Hand the outlines, and their map, to the room area sensors (4.8-9)."""
         outlines = {rid: (names.get(rid) or rid, ring) for rid, ring in polygons.items()}
         data = self._config_entry.runtime_data
-        if outlines == getattr(data, "prime_room_outlines", None):
+        if (
+            outlines == getattr(data, "prime_room_outlines", None)
+            and p2map_id == getattr(data, "prime_room_outlines_map", None)
+        ):
             return
         data.prime_room_outlines = outlines
+        data.prime_room_outlines_map = p2map_id
         async_dispatcher_send(self.hass, prime_room_outlines_signal(self._blid))
 
     @staticmethod

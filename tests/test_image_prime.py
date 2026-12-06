@@ -1552,3 +1552,5 @@ class TestTheRoomsMapHandsItsOutlinesOn:
         await hass.async_block_till_done()
         assert r._config_entry.runtime_data.prime_room_outlines == {"7": ("R7", square)}
         assert heard == [1]
+        # And the map they are of (review 4.8, C10).
+        assert r._config_entry.runtime_data.prime_room_outlines_map == "m1"

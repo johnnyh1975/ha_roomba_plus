@@ -84,6 +84,16 @@ def region_suction(
     return levels if any(level is not None for level in levels) else None
 
 
+def top_suction(modes: Sequence[int | None], chosen: int | None) -> int | None:
+    """The suction level at the top of a start's `params` (4.9.0, F12):
+    the one picked in Home Assistant, as the app puts its global level
+    there beside each region's. None without a pick, and when every
+    region only mops (buildByValues, APK_SAUGSTUFE_RECHERCHE F4)."""
+    if chosen is None or (modes and all(mode == _MOP_ONLY for mode in modes)):
+        return None
+    return chosen
+
+
 def region_modes(
     count: int, operating_mode: Sequence[int | None] | None, selected: int | None
 ) -> list[int | None]:
@@ -233,8 +243,11 @@ def prime_region_start(
     two_pass: Sequence[bool | None] | None = None,
     suction_level: Sequence[int | None] | None = None,
     smart_scrub: Sequence[bool | None] | None = None,
+    top_suction_level: int | None = None,
 ) -> Any:
     """The Prime region `start` as a `RoutineCommand`.
+
+    `top_suction_level` goes into the command's own `params` (top_suction).
 
     `initiator` is `rmtApp`: without it the robot acknowledges the
     command and ignores it. The dataclass field `map_id` goes out as
@@ -242,6 +255,7 @@ def prime_region_start(
     RID once, and a zone was then cleaned as the room of that number.
     """
     from roombapy_prime.models.mission_control import (  # noqa: PLC0415
+        CommandParams,
         MissionCommandType,
         Region,
         RegionType,
@@ -266,5 +280,9 @@ def prime_region_start(
         initiator="rmtApp",
         map_id=p2map_id,
         ordered=1 if ordered else 0,
+        params=(
+            CommandParams(suction_level=top_suction_level)
+            if top_suction_level is not None else None
+        ),
         regions=regions,
     )

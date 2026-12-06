@@ -2394,3 +2394,26 @@ class TestPrimeRoomSensors:
         assert scores["Hall"]["score"] < scores["Kitchen"]["score"]
         assert scores["Hall"]["limiting_factor"] == "narrow_passages"
         assert sensor.native_value == 2
+
+    def test_only_the_outlines_map_counts(self):
+        """Review 4.8, C10: room ids are per map. Room 2 upstairs was added
+        to room 2 of the map the outlines are of."""
+        from custom_components.roomba_plus.sensor_rooms import (
+            PrimeRoomAccessibilityScoresSensor,
+        )
+
+        def record(n, durations, **extra):
+            return {
+                "id": f"p_{n}", "started_at": f"2026-12-0{n}T08:00:00+00:00",
+                "ended_at": f"2026-12-0{n}T09:00:00+00:00", "result": "completed",
+                "room_durations_sec": durations, **extra,
+            }
+
+        here = record(1, {"1": 720, "2": 120}, requested_map_id="MAP-1")
+        whole_home = record(2, {"2": 120})
+        upstairs = record(3, {"2": 6000}, requested_map_id="MAP-2")
+        entry = self._entry(self.OUTLINES, here, whole_home, upstairs)
+        entry.runtime_data.prime_room_outlines_map = "MAP-1"
+        scores = PrimeRoomAccessibilityScoresSensor("B", entry).extra_state_attributes
+        # 60 s/m² in both rooms: the upstairs room 2 is not in it.
+        assert scores["Hall"]["score"] == scores["Kitchen"]["score"]

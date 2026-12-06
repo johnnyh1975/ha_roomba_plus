@@ -202,8 +202,12 @@ class TestPrimeRoomCleaning:
             operating_mode=[2, 2, 4], suction_level=[4],
         )
 
-        regions = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()["regions"]
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        regions = sent["regions"]
         assert [r["params"].get("suctionLevel") for r in regions] == [4, 2, None]
+        # F12: the pick at the top of params too, as the app sends its
+        # global level beside each room's.
+        assert sent["params"] == {"suctionLevel": 2}
 
     @pytest.mark.asyncio
     async def test_without_a_pick_each_room_keeps_its_own_level(self):
@@ -223,8 +227,9 @@ class TestPrimeRoomCleaning:
 
         await backend.clean_rooms(["MAP-1/12"], ordered=False, operating_mode=[2])
 
-        regions = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()["regions"]
-        assert "suctionLevel" not in regions[0]["params"]
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert "suctionLevel" not in sent["regions"][0]["params"]
+        assert "suctionLevel" not in (sent.get("params") or {})
 
     @pytest.mark.asyncio
     async def test_room_names_come_back_mapped_to_ids(self):

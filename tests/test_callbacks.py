@@ -7484,3 +7484,17 @@ def test_the_cloud_coverage_dates_its_stucks_by_the_mission():
     assert _gs_coverage_mission_day("2026-12-05T10:00:00+00:00") == 20_792
     assert _gs_coverage_mission_day(None) is None
     assert _gs_coverage_mission_day("not a date") is None
+
+
+def test_a_stuck_is_dated_by_the_local_day(monkeypatch):
+    """Review 4.8, C11: the weekday and hour of a stuck are local, and so
+    is its date now. 23:30 UTC on 5 December is 00:30 on the 6th in Berlin."""
+    import zoneinfo
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.roomba_plus.callbacks import _gs_coverage_mission_day
+
+    berlin = zoneinfo.ZoneInfo("Europe/Berlin")
+    monkeypatch.setattr(dt_util, "as_local", lambda moment: moment.astimezone(berlin))
+    assert _gs_coverage_mission_day("2026-12-05T23:30:00+00:00") == 20_793

@@ -4230,6 +4230,26 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
         assert vacuum.fan_speed == "light"
         assert "suction level 2 (light) picked for the next start, was deep" in caplog.text
 
+    def test_the_vacuum_says_whether_it_can_scrub(self):
+        """Card I23: the card offered Smart Scrub to every robot that mops."""
+        vacuum, _robot = self._vacuum()
+        shadows = vacuum._config_entry.runtime_data.prime_status_coordinator.data
+        shadows["classic"] = {"cap": {"scrub": 0}}
+        assert vacuum.extra_state_attributes["smart_scrub_supported"] is False
+
+    @pytest.mark.asyncio
+    async def test_a_level_outside_the_three_shows_as_its_number(self):
+        """F9: the app sends level 1 in some starts. The select showed
+        "1", the fan speed nothing."""
+        vacuum, _robot = self._vacuum({"command": "start", "time": 1, "regions": [
+            {"region_id": "4", "params": {"suctionLevel": 1}}]})
+        assert vacuum.fan_speed == "1"
+        assert vacuum.fan_speed_list == ["light", "normal", "deep", "1"]
+        await vacuum.async_set_fan_speed("1")
+        assert vacuum._config_entry.runtime_data.prime_suction_pick[0] == 1
+        with pytest.raises(ServiceValidationError):
+            await vacuum.async_set_fan_speed("7")
+
     @pytest.mark.asyncio
     async def test_a_robot_that_only_vacuums_starts_in_vacuum_to_carry_a_pick(self):
         """The level goes with a region start; a bare start carries

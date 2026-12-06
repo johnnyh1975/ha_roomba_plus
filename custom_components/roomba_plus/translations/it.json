@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Impostazione – Passate di pulizia",
+        "name": "Stato – Passate di pulizia",
         "state": {
           "auto": "Automatico",
           "one_pass": "Un passaggio",
@@ -672,7 +672,7 @@
         "name": "Manutenzione – Spazzole"
       },
       "carpet_boost_mode": {
-        "name": "Impostazione – Boost moquette",
+        "name": "Stato – Boost moquette",
         "state": {
           "auto": "Auto",
           "performance": "Prestazioni",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Livello di aspirazione",
+        "name": "Stato – Livello di aspirazione",
         "state": {
           "invalid": "Non valido",
           "low": "Basso",
@@ -1499,7 +1499,7 @@
         "name": "Manutenzione – Panno lavabile"
       },
       "prime_cleaning_mode": {
-        "name": "Modalità di pulizia",
+        "name": "Stato – Modalità di pulizia",
         "state": {
           "vacuuming": "Aspirazione",
           "mopping": "Lavaggio",

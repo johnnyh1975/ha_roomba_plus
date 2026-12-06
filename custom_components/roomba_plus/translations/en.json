@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Setting – Cleaning passes",
+        "name": "Status – Cleaning passes",
         "state": {
           "auto": "Auto",
           "one_pass": "One pass",
@@ -672,7 +672,7 @@
         "name": "Maintenance – Brushes"
       },
       "carpet_boost_mode": {
-        "name": "Setting – Carpet boost",
+        "name": "Status – Carpet boost",
         "state": {
           "auto": "Auto",
           "performance": "Performance",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Suction level",
+        "name": "Status – Suction level",
         "state": {
           "invalid": "Invalid",
           "low": "Low",
@@ -1499,7 +1499,7 @@
         "name": "Maintenance – Washable Mop Pad"
       },
       "prime_cleaning_mode": {
-        "name": "Cleaning mode",
+        "name": "Status – Cleaning mode",
         "state": {
           "vacuuming": "Vacuuming",
           "mopping": "Mopping",

@@ -237,6 +237,28 @@ def compute(
     )
 
 
+#: Where a Prime robot keeps its `cap` block: the thing shadow, under
+#: PrimeStatusCoordinator.CLASSIC_SHADOW_KEY.
+_PRIME_THING_SHADOW = "classic"
+
+
+def smart_scrub(entry: Any) -> bool | None:
+    """Whether the robot can scrub (4.9.0, Card I23), from `cap.scrub`.
+
+    0 is no, 1 and up yes (ScrubSupport: software only, whole job, per
+    room); None while the robot has not said, as on every Classic robot
+    seen so far. The card offers Smart Scrub on `False` no more.
+    """
+    data = getattr(entry, "runtime_data", None)
+    if getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
+        shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None) or {}
+        cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
+    else:
+        cap = roomba_reported_state(getattr(data, "roomba", None)).get("cap")
+    level = cap.get("scrub") if isinstance(cap, dict) else None
+    return None if not isinstance(level, int) else level >= 1
+
+
 def local_map_tier(caps: RobotCapabilities, *, map_enabled: bool) -> MapCapability:
     """The tier the Classic map pipeline runs at: `RoombaData.map_capability`.
 

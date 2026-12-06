@@ -203,7 +203,8 @@ but their effect on the robot has not been observed:
   they no longer write the robot's stored suction setting (`rw-settings`),
   which the iRobot app never writes and where a lowered level often came
   back one step higher (#279). A level picked on either goes with the next
-  starts from Home Assistant instead, per room, as the app sends it: room
+  starts from Home Assistant instead, per room and at the top of the
+  start's own settings, as the app sends it: room
   starts (`clean_room`, room buttons, zones, *Repeat last mission*) and a
   whole-home *Start* in a cleaning mode or on a robot that only vacuums.
   Every room that is vacuumed gets it, a room that is only mopped gets
@@ -216,7 +217,9 @@ but their effect on the robot has not been observed:
   Whether the robot cleans with the level sent has not been seen yet. The
   select names the levels as the app does since 3.4.1: *Medium*, *High*,
   *Maximum* for 2, 3, 4; its option keys stay `light`, `normal`, `deep`
-  until 5.0, for automations that name them;
+  until 5.0, for automations that name them. A level outside these three,
+  such as the 1 the app sends in some starts, shows as its number on the
+  select and the fan speed alike;
 - the carpet boost setting;
 - whether the robot keeps to quiet hours;
 - marking a part done, which resets it at iRobot as the app does;

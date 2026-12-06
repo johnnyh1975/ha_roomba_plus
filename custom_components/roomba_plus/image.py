@@ -112,7 +112,7 @@ from .live_position import LivePositionStream, requested_position_mm
 from .room_cleaning import region_names_across_maps
 from .segment_anchoring import anchor_segment
 from .trajectory_segments import split_into_segments
-from .grid_store import GridStore, CELL_SIZE_MM, DECAY, VISIT_INCREMENT
+from .grid_store import GridStore, CELL_SIZE_MM, DECAY, VISIT_INCREMENT, epoch_day
 from .map_renderer import (
     ROBOT_DIAMETER_MM_900_SERIES,
     MapRenderer,
@@ -2885,7 +2885,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         if _parsed is not None:
                             _local = dt_util.as_local(_parsed)
                             _stuck_wh = (_local.weekday(), _local.hour)
-                            _stuck_day = int(_parsed.timestamp() // 86400)
+                            _stuck_day = epoch_day(_local.date())
                     except Exception:  # noqa: BLE001
                         pass
                 # ANCHOR WHAT THE DOCK COULD NOT VERIFY.
@@ -3991,6 +3991,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         # depends on them matching whatever PNG was actually returned.
         self._room_render_cache_key: tuple[Any, ...] | None = None
         self._room_render_cache: dict[str, Any] | None = None
+        #: A 900-series' own layout as attributes (_refresh_local_attributes).
+        self._local_attrs: dict[str, Any] | None = None
 
     async def async_added_to_hass(self) -> None:
         await IRobotEntity.async_added_to_hass(self)
@@ -4003,11 +4005,20 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         if data.umf_aligner and data.umf_aligner.room_polygons_umf:
             await self.hass.async_add_executor_job(self._render_rooms_png)
 
+        if getattr(data, "map_capability", None) == MapCapability.EPHEMERAL:
+            await self.hass.async_add_executor_job(self._refresh_local_attributes)
+
         @callback
         def _on_mission_images_updated() -> None:
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
             self._cache = None
-            self.async_write_ha_state()
+            if getattr(self._config_entry.runtime_data, "map_capability", None) != MapCapability.EPHEMERAL:
+                self.async_write_ha_state()
+                return
+            self.hass.async_create_background_task(
+                self._async_write_with_local_attributes(),
+                name="roomba_plus_rooms_map_attributes",
+            )
 
         # A NAME TYPED INTO THE NAMING NOTICE IS AN OPTIONS CHANGE, with
         # no reload behind it. Without a new timestamp the frontend keeps
@@ -4028,6 +4039,29 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return False  # Cloud entity — no MQTT updates
+
+    def _refresh_local_attributes(self) -> None:
+        """The 900-series' layout and its attributes, worked out here, in
+        the executor, for extra_state_attributes to hand out (4.9.0,
+        review 4.8 C9). The layout and the room outlines took the event
+        loop on every state write."""
+        source = self._layout_source()
+        self._local_attrs = (
+            self._local_attributes(source[1])
+            if source is not None and source[0] == LAYOUT_SOURCE_LOCAL
+            else None
+        )
+
+    async def _async_write_with_local_attributes(self) -> None:
+        """Rework the local attributes, then write the state."""
+        try:
+            await self.hass.async_add_executor_job(self._refresh_local_attributes)
+        except Exception:  # noqa: BLE001 - the picture still updates
+            _LOGGER.warning(
+                "Roomba+ rooms map: the room layout could not be worked out",
+                exc_info=True,
+            )
+        self.async_write_ha_state()
 
     async def async_image(self) -> bytes | None:
         """Render room polygons from UmfAligner onto a dark canvas."""
@@ -4061,7 +4095,9 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return self._blank_png()
         source = self._layout_source()
         if source is not None and source[0] == LAYOUT_SOURCE_LOCAL:
+            self._local_attrs = self._local_attributes(source[1])
             return self._render_local_png(source[1], force_labels=force_labels)
+        self._local_attrs = None
         data    = self._config_entry.runtime_data
         aligner = data.umf_aligner
         if not aligner:
@@ -4221,6 +4257,14 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         layout = _local_room_layout(self, self._config_entry, float(ROBOT_DIAMETER_MM_900_SERIES))
         return layout if layout is not None and layout.rooms else None
 
+    def _cloud_aligned(self) -> bool:
+        """Whether the cloud map is there and aligned: it wins (A′)."""
+        aligner = getattr(getattr(self._config_entry, "runtime_data", None), "umf_aligner", None)
+        return (
+            bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
+            and getattr(aligner, "aligned", False) is True
+        )
+
     def _layout_source(self) -> tuple[str, Any] | None:
         """Which rooms this map draws: (source, aligner or layout).
 
@@ -4233,7 +4277,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         data = getattr(self._config_entry, "runtime_data", None)
         aligner = getattr(data, "umf_aligner", None)
         has_cloud = bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
-        if has_cloud and getattr(aligner, "aligned", False) is True:
+        if self._cloud_aligned():
             return LAYOUT_SOURCE_CLOUD, aligner
         layout = self._local_layout()
         if layout is not None:
@@ -4397,9 +4441,11 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         attrs: dict[str, Any] = {}
         if self._config_entry is None:
             return attrs
-        source = self._layout_source()
-        if source is not None and source[0] == LAYOUT_SOURCE_LOCAL:
-            return self._local_attributes(source[1])
+        # THE 900-SERIES' OWN LAYOUT, AS WORKED OUT IN THE EXECUTOR
+        # (_refresh_local_attributes); never computed here, on the loop.
+        local = getattr(self, "_local_attrs", None)
+        if local is not None and not self._cloud_aligned():
+            return dict(local)
         data    = self._config_entry.runtime_data
         aligner = data.umf_aligner
         if not aligner:

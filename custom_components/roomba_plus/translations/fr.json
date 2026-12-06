@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Paramètre – Passes de nettoyage",
+        "name": "Statut – Passes de nettoyage",
         "state": {
           "auto": "Automatique",
           "one_pass": "Un passage",
@@ -672,7 +672,7 @@
         "name": "Entretien – Brosses"
       },
       "carpet_boost_mode": {
-        "name": "Paramètre – Turbo moquette",
+        "name": "Statut – Turbo moquette",
         "state": {
           "auto": "Auto",
           "performance": "Performance",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Niveau d'aspiration",
+        "name": "Statut – Niveau d'aspiration",
         "state": {
           "invalid": "Invalide",
           "low": "Faible",
@@ -1499,7 +1499,7 @@
         "name": "Entretien – Lingette lavable"
       },
       "prime_cleaning_mode": {
-        "name": "Mode de nettoyage",
+        "name": "Statut – Mode de nettoyage",
         "state": {
           "vacuuming": "Aspiration",
           "mopping": "Lavage",

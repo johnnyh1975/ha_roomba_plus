@@ -35,14 +35,14 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_brush_remaining_hours` | Maintenance – Brushes | Classic |  |  |
 | `sensor.<robot>_brush_wear_rate` | Maintenance – Brush wear rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_canceled_missions` | Missions – Canceled | Both |  | Diagnostic |
-| `sensor.<robot>_carpet_boost_mode` | Setting – Carpet boost | Classic | Off | Diagnostic |
+| `sensor.<robot>_carpet_boost_mode` | Status – Carpet boost | Classic | Off | Diagnostic |
 | `sensor.<robot>_clean_base_bag_days_until_due` | Maintenance – Clean Base bag days until due | Classic | Off |  |
 | `sensor.<robot>_clean_base_bag_wear_rate` | Maintenance – Clean Base bag wear rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_clean_base_status` | Clean Base status | Classic |  | Diagnostic |
-| `sensor.<robot>_clean_mode` | Setting – Cleaning passes | Classic | Off | Diagnostic |
+| `sensor.<robot>_clean_mode` | Status – Cleaning passes | Classic | Off | Diagnostic |
 | `sensor.<robot>_clean_streak` | Missions – Clean streak | Both |  | Diagnostic |
 | `sensor.<robot>_cleaning_analytics_30d` | Cleaning analytics (30 days) | Both |  | Diagnostic |
-| `sensor.<robot>_cleaning_mode` | Cleaning mode | Prime |  | Diagnostic |
+| `sensor.<robot>_cleaning_mode` | Status – Cleaning mode | Prime |  | Diagnostic |
 | `sensor.<robot>_cleaning_performance` | Cleaning performance | Both |  | Diagnostic |
 | `sensor.<robot>_cliff_events_front` | Cliff events – Front | Classic | Off | Diagnostic |
 | `sensor.<robot>_cliff_events_rear` | Cliff events – Rear | Classic | Off | Diagnostic |
@@ -150,7 +150,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_prime_stream_rejections` | Last refusal message | Prime | Off | Diagnostic |
 | `sensor.<robot>_prime_stream_shadows` | Last state message | Prime | Off | Diagnostic |
 | `sensor.<robot>_prime_stream_timeline` | Last timeline message | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_suction_level` | Suction level | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_suction_level` | Status – Suction level | Prime | Off | Diagnostic |
 | `sensor.<robot>_prime_system_uptime` | System uptime | Prime | Off | Diagnostic |
 | `sensor.<robot>_problem_zone` | Error – Problem zone | Classic |  | Diagnostic |
 | `sensor.<robot>_raw_state` | Raw state (debug) | Both | Off | Diagnostic |

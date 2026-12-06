@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Instelling – Reinigingsgangen",
+        "name": "Status – Reinigingsgangen",
         "state": {
           "auto": "Automatisch",
           "one_pass": "Eén keer",
@@ -672,7 +672,7 @@
         "name": "Onderhoud – Borstels"
       },
       "carpet_boost_mode": {
-        "name": "Instelling – Tapijt-boost",
+        "name": "Status – Tapijt-boost",
         "state": {
           "auto": "Automatisch",
           "performance": "Prestatie",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Zuigkracht",
+        "name": "Status – Zuigkracht",
         "state": {
           "invalid": "Ongeldig",
           "low": "Laag",
@@ -1499,7 +1499,7 @@
         "name": "Onderhoud – Wasbaar dweilpad"
       },
       "prime_cleaning_mode": {
-        "name": "Reinigingsmodus",
+        "name": "Status – Reinigingsmodus",
         "state": {
           "vacuuming": "Stofzuigen",
           "mopping": "Dweilen",

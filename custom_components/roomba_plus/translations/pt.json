@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Definição – Passagens de limpeza",
+        "name": "Estado – Passagens de limpeza",
         "state": {
           "auto": "Automático",
           "one_pass": "Uma passagem",
@@ -672,7 +672,7 @@
         "name": "Manutenção – Escovas"
       },
       "carpet_boost_mode": {
-        "name": "Definição – Boost de carpete",
+        "name": "Estado – Boost de carpete",
         "state": {
           "auto": "Automático",
           "performance": "Desempenho",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Nível de sucção",
+        "name": "Estado – Nível de sucção",
         "state": {
           "invalid": "Inválido",
           "low": "Baixo",
@@ -1499,7 +1499,7 @@
         "name": "Manutenção – Mopa lavável"
       },
       "prime_cleaning_mode": {
-        "name": "Modo de limpeza",
+        "name": "Estado – Modo de limpeza",
         "state": {
           "vacuuming": "A aspirar",
           "mopping": "A lavar",

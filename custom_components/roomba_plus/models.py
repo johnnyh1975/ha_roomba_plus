@@ -222,6 +222,8 @@ class RoombaData:
     prime_room_outlines: dict[str, tuple[str, list[tuple[float, float]]]] = field(
         default_factory=dict
     )
+    #: The map those outlines are of (4.9.0, review 4.8 C10).
+    prime_room_outlines_map: str | None = None
 
     #: The last map the robot said it was standing on.
     #:

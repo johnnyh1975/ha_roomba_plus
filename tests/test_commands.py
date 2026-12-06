@@ -117,6 +117,12 @@ class TestRegionSuction:
         assert commands.region_suction(2, None, [2, 2], chosen=None) is None
         assert commands.region_suction(1, None, [4], chosen=3) is None
 
+    def test_the_pick_at_the_top_unless_every_room_only_mops(self):
+        """F12: the app puts its global level at the top of params."""
+        assert commands.top_suction([2, 4], 3) == 3
+        assert commands.top_suction([4, 4], 3) is None
+        assert commands.top_suction([2], None) is None
+
 
 class TestClassicRegionStart:
     def _start(self, regions, **kw):

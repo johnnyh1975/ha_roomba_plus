@@ -6400,7 +6400,9 @@ class TestTheRoomsMapOfA900WithoutCloud:
         data.room_map_extent_mm = None
         roomba = robot_mock()
         roomba.master_state = {"state": {"reported": {}}}
-        return RoombaRoomsImage(roomba, "0123456789ABCDEF", entry), seg
+        entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry)
+        entity._refresh_local_attributes()
+        return entity, seg
 
     @staticmethod
     def _pixel_of(attrs, x, y):
@@ -6486,6 +6488,7 @@ class TestTheRoomsMapOfA900WithoutCloud:
         entity, seg = self._entity()
         before = entity._render_rooms_png()
         seg.rename_room("room_3", "Office")
+        entity._refresh_local_attributes()
         rooms = entity.extra_state_attributes["rooms"]
         assert "Office" in rooms and "3" not in rooms
         assert rooms["Office"]["room_id"] == "room_3"
@@ -6496,8 +6499,9 @@ class TestTheRoomsMapOfA900WithoutCloud:
         """Abnahme 3: too little travel along the axes, or every area
         hidden: the card stays on the coverage map."""
         entity, seg = self._entity()
-        for room in seg.rooms.values():
-            room.hidden = True
+        for room_id in list(seg.rooms):
+            seg.hide_room(room_id)
+        entity._refresh_local_attributes()
         assert entity.extra_state_attributes == {}
 
     def test_an_aligned_cloud_map_wins(self):
@@ -6515,6 +6519,37 @@ class TestTheRoomsMapOfA900WithoutCloud:
         entity, _seg = self._entity(aligner=aligner)
         source, _ = entity._layout_source()
         assert source == "local"
+
+    def test_the_layout_is_not_worked_out_on_the_event_loop(self, monkeypatch):
+        """Review 4.8, C9: the attributes hand out what the executor
+        worked out; reading them builds no layout and no outline."""
+        from custom_components.roomba_plus import image as image_module
+
+        entity, seg = self._entity()
+        seg.rename_room("room_3", "Office")
+        for name in ("layout_from_stores", "cells_outlines"):
+            monkeypatch.setattr(image_module, name, MagicMock(side_effect=AssertionError(name)))
+        rooms = entity.extra_state_attributes["rooms"]
+        assert "3" in rooms, "the attributes as last worked out"
+
+    @pytest.mark.asyncio
+    async def test_a_change_reworks_them_in_the_executor(self, hass):
+        entity, seg = self._entity()
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        seg.rename_room("room_3", "Office")
+        await entity._async_write_with_local_attributes()
+        assert "Office" in entity.extra_state_attributes["rooms"]
+        entity.async_write_ha_state.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_layout_that_fails_still_writes_the_state(self, hass, monkeypatch):
+        entity, _seg = self._entity()
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        monkeypatch.setattr(entity, "_refresh_local_attributes", MagicMock(side_effect=ValueError))
+        await entity._async_write_with_local_attributes()
+        entity.async_write_ha_state.assert_called_once()
 
     def test_the_cleaning_path_shares_its_extent(self):
         entity, _seg = self._entity()

@@ -2414,8 +2414,16 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
         store = getattr(self._entry.runtime_data, "mission_store", None)
         if not areas or store is None:
             return {}
+        # THE RECORDS OF THE OUTLINES' MAP (4.9.0, review 4.8 C10). Room
+        # ids are per map: room 12 of the ground floor and room 12 upstairs
+        # were added up into one time per m². A record without a map (a
+        # whole-home run, or one from before 4.8) still counts.
+        outlines_map = getattr(self._entry.runtime_data, "prime_room_outlines_map", None)
         seconds: dict[str, float] = {}
         for record in store.records:
+            on_map = record.get("requested_map_id")
+            if outlines_map and on_map and str(on_map) != outlines_map:
+                continue
             for rid, value in (record.get("room_durations_sec") or {}).items():
                 if isinstance(value, (int, float)) and value > 0:
                     seconds[str(rid)] = seconds.get(str(rid), 0.0) + value

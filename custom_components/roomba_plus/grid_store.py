@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from .geometry_utils import point_in_polygon
 
+import datetime
 import logging
 import math
 import time
@@ -34,8 +35,21 @@ STUCK_PATTERN_WINDOW_DAYS = 180
 
 
 def today_epoch_day() -> int:
-    """Today as days since 1970-01-01 (UTC), the date a stuck entry keeps."""
+    """Today as days since 1970-01-01 (UTC), the date a stuck entry keeps
+    when its mission's start is unreadable."""
     return int(time.time() // 86400)
+
+
+def epoch_day(day: datetime.date) -> int:
+    """A date as days since 1970-01-01, the date a stuck entry keeps.
+
+    THE LOCAL DATE (4.9.0, review 4.8 C11), as the weekday and hour of the
+    stuck are local: a stuck at 00:30 in Berlin was dated the day before.
+    """
+    return day.toordinal() - _EPOCH_ORDINAL
+
+
+_EPOCH_ORDINAL = datetime.date(1970, 1, 1).toordinal()
 
 STORAGE_KEY_PREFIX     = "roomba_plus_grid"
 

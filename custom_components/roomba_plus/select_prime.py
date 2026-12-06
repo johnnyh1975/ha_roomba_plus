@@ -1490,6 +1490,16 @@ def _map_of(segment_id: str) -> str:
             return rest.split("/", 1)[0] if "/" in rest else ""
     return ""
 
+def _segment_map(segment_id: str) -> str | None:
+    """The map in `zid_<map>/<id>` or `rid_<map>/zid_<id>`, else None."""
+    rest = segment_id
+    for prefix in (ZID_PREFIX, "rid_"):
+        if rest.startswith(prefix):
+            rest = rest[len(prefix):]
+            break
+    return rest.split("/", 1)[0] if "/" in rest else None
+
+
 def _is_zone_segment(segment_id: str) -> bool:
     """Whether a segment id names a zone.
 
@@ -1719,17 +1729,26 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         )
 
     def _zone_rooms(self) -> dict[str, str]:
-        """{zone name: room name} for the zones this list holds."""
-        known: dict[str, str] = {}
-        for rooms in (
-            getattr(self._config_entry.runtime_data, "prime_zone_rooms", None) or {}
-        ).values():
-            known.update(rooms)
-        return {
-            name: known[name]
-            for name, seg_id in self._segments.items()
-            if _is_zone_segment(seg_id) and name in known
-        }
+        """{zone name: room name} for the zones this list holds.
+
+        EACH ZONE ON ITS OWN MAP (4.9.0, review 4.8 C10). A zone's room was
+        looked up by name across every map, so two floors with a zone of
+        the same name gave both the room of whichever map came last. The
+        map is in the zone's id; only an id without one falls back to all.
+        """
+        by_map = getattr(self._config_entry.runtime_data, "prime_zone_rooms", None) or {}
+        anywhere: dict[str, str] = {}
+        for rooms in by_map.values():
+            anywhere.update(rooms)
+        found: dict[str, str] = {}
+        for name, seg_id in self._segments.items():
+            if not _is_zone_segment(seg_id):
+                continue
+            map_id = _segment_map(seg_id)
+            room = (by_map.get(map_id) or {}).get(name) if map_id else anywhere.get(name)
+            if room is not None:
+                found[name] = room
+        return found
 
     async def _async_reload_segments(self, signature: Any = ...) -> None:
         """Reload, then tell Home Assistant only if something changed."""

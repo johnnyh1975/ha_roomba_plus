@@ -310,3 +310,44 @@ class TestACapabilityThatIsNotANumber:
         assert keeps_persistent_maps({"pmaps": 1}) is True
         assert keeps_persistent_maps({"maps": 2}) is True
         assert keeps_persistent_maps({"maps": 1}) is False
+
+
+class TestSmartScrub:
+    """4.9.0, Card I23: the card offered Smart Scrub to every robot that
+    mops; `cap.scrub` says which can."""
+
+    @staticmethod
+    def _prime(cap):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.models import ConnectionType
+
+        shadows = {"classic": {"cap": cap}} if cap is not None else {}
+        return SimpleNamespace(runtime_data=SimpleNamespace(
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data=shadows),
+        ))
+
+    @pytest.mark.parametrize(("cap", "expected"), [
+        ({"scrub": 3}, True), ({"scrub": 1}, True), ({"scrub": 0}, False),
+        ({"oMode": 2}, None), (None, None),
+    ])
+    def test_prime_reads_cap_scrub(self, cap, expected):
+        from custom_components.roomba_plus.capabilities import smart_scrub
+
+        assert smart_scrub(self._prime(cap)) is expected
+
+    def test_classic_says_nothing_until_its_cap_does(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.capabilities import smart_scrub
+        from custom_components.roomba_plus.models import ConnectionType
+
+        def entry(reported):
+            roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+            return SimpleNamespace(runtime_data=SimpleNamespace(
+                connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba,
+            ))
+
+        assert smart_scrub(entry({"cap": {"pose": 1}})) is None
+        assert smart_scrub(entry({"cap": {"scrub": 2}})) is True

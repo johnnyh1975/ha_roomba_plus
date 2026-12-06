@@ -48,6 +48,7 @@ from . import mission_battery
 from . import travel_rooms
 from .mission_started import fire_mission_started
 from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
+from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .room_times import (
     add_run,
@@ -3935,7 +3936,7 @@ def _gs_coverage_mission_day(started_at: Any) -> int | None:
     days since 1970-01-01; None when the start is unreadable, and the
     store then takes today."""
     parsed = dt_util.parse_datetime(started_at) if isinstance(started_at, str) else None
-    return int(parsed.timestamp() // 86400) if parsed is not None else None
+    return epoch_day(dt_util.as_local(parsed).date()) if parsed is not None else None
 
 
 def _gs_coverage_umf_points_to_pose(

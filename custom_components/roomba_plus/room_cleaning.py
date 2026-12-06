@@ -53,6 +53,7 @@ from .commands import (
     prime_region_start,
     region_modes,
     region_suction,
+    top_suction,
     with_fresh_version,
 )
 from .const import (
@@ -1784,9 +1785,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # THE SUCTION LEVEL GOES WITH THE START (4.8-13, #279), as the
         # app sends it: the caller's per room, else one picked in Home
         # Assistant. Without a pick each room keeps its own.
-        suction_level = region_suction(
-            len(room_ids), suction_level, modes, prime_suction_pick_level(self._config_entry),
-        )
+        pick = prime_suction_pick_level(self._config_entry)
+        suction_level = region_suction(len(room_ids), suction_level, modes, pick)
         command = prime_region_start(
             room_ids,
             blid=self._data.blid,
@@ -1797,6 +1797,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             two_pass=two_pass,
             suction_level=suction_level,
             smart_scrub=smart_scrub,
+            top_suction_level=top_suction(modes, pick),
         )
         # OUR SIDE OF THE WIRE, recorded. The robot's `lastCommand`
         # only shows what it RECEIVED, which is the thing in doubt when
