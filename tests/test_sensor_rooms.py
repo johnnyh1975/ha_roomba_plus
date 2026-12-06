@@ -1970,7 +1970,9 @@ class TestTheCurrentRoomFromThePosition:
     covers the rest of it and the rooms not yet entered."""
 
     @staticmethod
-    def _state(monkeypatch, rooms, visited, idx, estimates, *, in_room=100.0):
+    def _state(
+        monkeypatch, rooms, visited, idx, estimates, *, in_room=100.0, tracker=None,
+    ):
         from types import SimpleNamespace
 
         from custom_components.roomba_plus import sensor_rooms
@@ -1988,9 +1990,32 @@ class TestTheCurrentRoomFromThePosition:
             sensor_rooms, "_compute_room_time_estimates", lambda _e, names: list(estimates)
         )
         entry = SimpleNamespace(runtime_data=SimpleNamespace(
-            mission_timer_store=mts, robot_profile_store=None,
+            mission_timer_store=mts, robot_profile_store=None, position_room=tracker,
         ))
         return sensor_rooms._resolve_smart_tier_room_state(entry)
+
+    def test_a_room_no_longer_followed_says_so(self, monkeypatch):
+        """#283, @cwar36: positions stopped, and the last room stayed on
+        display as `position` for half an hour. Once they are stale it is
+        the last room a position confirmed."""
+        from custom_components.roomba_plus.position_room import (
+            STALE_SEC,
+            PositionRoomTracker,
+        )
+
+        clock = [0.0]
+        tracker = PositionRoomTracker(clock=lambda: clock[0])
+        for _ in range(4):
+            tracker.observe("Hall")
+            clock[0] += 6.0
+        assert tracker.current == "Hall"
+        args = (monkeypatch, ["Kitchen", "Hall"], [0, 1], 1, [None, None])
+
+        assert self._state(*args, tracker=tracker)["current_room_source"] == "position"
+        clock[0] += STALE_SEC + 1
+        state = self._state(*args, tracker=tracker)
+        assert state["current_room"] == "Hall"
+        assert state["current_room_source"] == "last_position"
 
     def test_the_room_the_robot_is_in(self, monkeypatch):
         state = self._state(

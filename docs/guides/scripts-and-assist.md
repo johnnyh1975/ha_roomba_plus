@@ -104,6 +104,10 @@ stores the mission.
   `room_states` lists each room of the run as `pending`, `operating`,
   `skipped` or `completed`, Matter's words, from the same resolution as the
   room; where the room is an estimate, so are they.
+  An automation that follows the robot, such as lights by room, can check
+  `current_room_source`: `position` while positions arrive,
+  `last_position` once they have stopped for a minute and the room no
+  longer follows the robot.
 
 The area of a room is the vacuum's segment mapping first and the area name
 second, one rule for these events, the sensors and the device tracker.

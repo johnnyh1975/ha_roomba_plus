@@ -32,6 +32,7 @@ from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
+from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry
 from .robot_profile_store import RobotProfileStore
@@ -1002,6 +1003,20 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
             current_room = planned_order[_seen]
             next_room = planned_order[_seen + 1] if _seen + 1 < len(planned_order) else None
 
+    # THE LAST ROOM A POSITION CONFIRMED, NO LONGER FOLLOWED (4.8.1, #283,
+    # @cwar36). When positions stop, the room the robot was last seen in
+    # stays on display: a whole-home run has no plan to move on to. It was
+    # still labelled `position`, half an hour after the last one arrived,
+    # and an automation following the robot had no way to tell.
+    _tracker = getattr(data, "position_room", None)
+    _last_position = (
+        _by_position
+        and isinstance(_tracker, PositionRoomTracker)
+        and _tracker.last_in_room is not None
+        and _tracker.current == current_room
+        and not _tracker.active()
+    )
+
     if estimated_remaining_min is None:
         # v2.9.0 — fallback for whenever the per-room estimate calculation
         # above didn't produce a value: no planned_order at all, OR a
@@ -1037,7 +1052,8 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
         # the honest thing is to say so rather than assert a room nobody
         # verified. His framing, and it is the right one.
         "current_room_source": (
-            "position" if _by_position
+            "last_position" if _last_position
+            else "position" if _by_position
             else "estimate" if current_room is not None
             else "mission_timer"
         ),

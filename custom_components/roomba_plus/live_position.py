@@ -53,6 +53,16 @@ refuses every later stream with the same error without asking -- the
 next mission's included, although this module meant to ask again then.
 The verdict is cleared before each stream this module opens: when to
 ask is decided here, per mission.
+
+A RECHARGE STARTS A NEW BUDGET (4.8.1, #283, @cwar36). A j9+ on a
+whole-home run stalled ten times, recharged for an hour and a half,
+answered for ten minutes after it set off again and then stalled once
+more: the eleventh stall of the mission, and nothing was asked for the
+rest of the run. A stop of `NEW_LEG_AFTER_S` or longer within a mission
+-- a recharge, a long refill -- ends a leg, and the next leg gets the
+stalls and restarts a mission gets. A robot that has never answered
+keeps its verdict until the next mission; the brief `charge` bursts a
+robot sends between rooms are shorter than a leg's end.
 """
 
 from __future__ import annotations
@@ -110,6 +120,12 @@ STALL_RETRY_DELAYS_S: Final[tuple[float, ...]] = (30.0, 60.0, 120.0)
 #: At the 120 s pause a robot that stays silent costs three requests
 #: every two minutes until then.
 MAX_STALLS_PER_MISSION: Final = 10
+
+#: How long a robot must stand still within a mission before moving on
+#: counts as a new leg, with a new budget of stalls and restarts (#283).
+#: A mid-mission recharge takes an hour or more; the `charge` bursts
+#: between rooms last seconds.
+NEW_LEG_AFTER_S: Final = 300.0
 
 #: ANSWERS FROM A FRAME OF THE ROBOT'S OWN (#271, @Jamd-PT, Combo j9+ on
 #: topaz). After the tank refill at the start of a mission the robot
@@ -213,6 +229,9 @@ class LivePositionStream:
         self._streamed_this_mission = False
         self._stood_still = False
         self._after_stop = False
+        #: When the robot stopped within this mission (monotonic), until
+        #: it moves again (#283).
+        self._stopped_since: float | None = None
         #: Answers held as off the map, and since when (monotonic).
         self._held: list[RobotPosition] = []
         self._holding_since: float | None = None
@@ -299,6 +318,7 @@ class LivePositionStream:
             self.positions_dropped_off_map = 0
             self._streamed_this_mission = False
             self._stood_still = False
+            self._stopped_since = None
             self._cancel_retry()
             if self.status == STATUS_STALLED:
                 self.status = STATUS_IDLE
@@ -319,6 +339,10 @@ class LivePositionStream:
             # STOOD STILL IN A MISSION (#271): the next stream's answers
             # are held back until the robot has found its map again.
             self._stood_still = True
+            if self._stopped_since is None:
+                self._stopped_since = time.monotonic()
+        elif phase in MOVING_PHASES and self._stopped_since is not None:
+            self._new_leg_after(time.monotonic() - self._stopped_since)
 
         wanted = (
             phase in MOVING_PHASES
@@ -568,6 +592,28 @@ class LivePositionStream:
             position.theta,
             moved,
         )
+
+    def _new_leg_after(self, stopped_s: float) -> None:
+        """The robot moves again after standing still for `stopped_s`.
+
+        After a stop of NEW_LEG_AFTER_S or longer, a robot that has
+        answered gets the budget of a new mission (#283). One that never
+        answered keeps its verdict.
+        """
+        self._stopped_since = None
+        if stopped_s < NEW_LEG_AFTER_S or not self._has_answered:
+            return
+        if self._given_up or self._stalls or self._restarts:
+            _LOGGER.info(
+                "Roomba+ live position: the robot moves again after %.0f min "
+                "standing still in this mission; asking again (%d stall(s) "
+                "before the stop)",
+                stopped_s / 60, self._stalls,
+            )
+        self._given_up = False
+        self._stalls = 0
+        self._restarts = 0
+        self._cancel_retry()
 
     def _give_up(self, status: str) -> None:
         self._given_up = True

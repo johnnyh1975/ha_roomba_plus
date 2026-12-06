@@ -429,6 +429,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_vacuum.py", "tests/test_prime_start_choice.py"),
     ),
     Mutation(
+        "X13", "a recharge in a mission no longer gives the live position a new budget (#283)",
+        "live_position.py",
+        "        if stopped_s < NEW_LEG_AFTER_S or not self._has_answered:\n            return\n",
+        "        return\n",
+        ("tests/test_live_position.py",),
+    ),
+    Mutation(
+        "X14", "a room no longer followed by position is still reported as `position` (#283)",
+        "sensor_rooms.py",
+        '            "last_position" if _last_position\n',
+        '            "last_position" if False\n',
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

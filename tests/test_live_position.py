@@ -469,6 +469,86 @@ class TestARobotThatHasAnsweredStalls:
         stream.stop()
         await _settle()
 
+    async def _give_up_after_stalls(
+        self, robot: _Robot, stream: LivePositionStream
+    ) -> None:
+        """Answer once, then stall past a limit of one."""
+        robot.report(phase="run")
+        await _settle()
+        robot.queue.put_nowait(_pos())
+        await _settle()
+        await self._stall(robot)
+        await asyncio.sleep(0.03)
+        await _settle()
+        await self._stall(robot)
+        assert stream.diagnostics()["given_up_this_mission"] is True
+        assert robot.streams_opened == 2
+
+    @pytest.mark.asyncio
+    async def test_a_recharge_gives_the_next_leg_a_new_budget(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#283, @cwar36: a j9+ ran out of stalls after recharging, and
+        nothing was asked for the rest of a whole-home run. A long stop
+        within the mission ends a leg; the next one is asked again."""
+        monkeypatch.setattr(lp, "MAX_STALLS_PER_MISSION", 1)
+        monkeypatch.setattr(lp, "NEW_LEG_AFTER_S", 0.05)
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        seen: list[RobotPosition] = []
+        stream.add_listener(seen.append)
+        await self._give_up_after_stalls(robot, stream)
+
+        robot.report(phase="charge", cycle="clean")
+        await asyncio.sleep(0.06)
+        robot.report(phase="run")
+        await _settle()
+        assert robot.streams_opened == 3
+        assert stream.diagnostics()["given_up_this_mission"] is False
+        assert stream.diagnostics()["stalls_this_mission"] == 0
+        robot.queue.put_nowait(_pos(9.0))
+        await _settle()
+        assert seen[-1].x == 9.0
+        stream.stop()
+        await _settle()
+
+    @pytest.mark.asyncio
+    async def test_a_brief_stop_is_no_new_leg(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The `charge` bursts between rooms do not reset the budget."""
+        monkeypatch.setattr(lp, "MAX_STALLS_PER_MISSION", 1)
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        await self._give_up_after_stalls(robot, stream)
+
+        robot.report(phase="charge", cycle="clean")
+        await _settle()
+        robot.report(phase="run")
+        await _settle()
+        assert robot.streams_opened == 2
+        assert stream.diagnostics()["given_up_this_mission"] is True
+        stream.stop()
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_never_answered_keeps_its_verdict_after_a_recharge(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lp, "NEW_LEG_AFTER_S", 0.0)
+        robot = _Robot()
+        stream = _stream(hass, robot)
+        robot.report(phase="run")
+        await _settle()
+        await self._stall(robot)
+        assert stream.status == lp.STATUS_UNSUPPORTED
+        robot.report(phase="charge", cycle="clean")
+        await _settle()
+        robot.report(phase="run")
+        await _settle()
+        assert robot.streams_opened == 1
+        assert stream.diagnostics()["given_up_this_mission"] is True
+        stream.stop()
+
     @pytest.mark.asyncio
     async def test_stop_cancels_the_pause(self, hass: Any) -> None:
         robot = _Robot()
