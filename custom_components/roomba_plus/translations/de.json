@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Zeitplan anlegen",
-      "description": "Legt auf einem Prime-Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Braucht bereits mindestens einen Zeitplan im Haushalt.",
+      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Räume und ohne Namen.",
       "fields": {
         "name": {
           "name": "Name",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen wie auf den Zeitplan-Schaltern. Leer: überall."
+          "description": "Raumnamen oder Raum-IDs wie map1/12. Leer: überall. Nur Prime."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Aktiv",
           "description": "Eingeschaltet anlegen, oder aus, um ihn später einzuschalten."
+        },
+        "replace_day": {
+          "name": "Tag ersetzen",
+          "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
         }
       }
     },
     "update_schedule": {
       "name": "Zeitplan ändern",
-      "description": "Ändert einen Prime-Zeitplan. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
+      "description": "Ändert einen Zeitplan. Ziel ist auf Prime sein Schalter, sonst der Roboter zusammen mit der Zeitplan-ID. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
       "fields": {
+        "schedule_id": {
+          "name": "Zeitplan-ID",
+          "description": "Welcher Zeitplan, wenn der Roboter das Ziel ist. Auf einem Classic-Roboter seine Tage, etwa mon-wed-fri."
+        },
         "name": {
           "name": "Name",
           "description": "Eine neue Bezeichnung."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Ersetzt die Räume."
+          "description": "Ersetzt die Räume: Namen oder Raum-IDs wie map1/12. Nur Prime."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Aktiv",
           "description": "Den Zeitplan ein- oder ausschalten."
+        },
+        "replace_day": {
+          "name": "Tag ersetzen",
+          "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
         }
       }
     },
     "delete_schedule": {
       "name": "Zeitplan löschen",
-      "description": "Entfernt einen Prime-Zeitplan. Sein Schalter verschwindet bei der nächsten Aktualisierung; andere Zeitpläne bleiben."
+      "description": "Entfernt einen Zeitplan. Ziel ist auf Prime sein Schalter, sonst der Roboter zusammen mit der Zeitplan-ID. Andere Zeitpläne bleiben.",
+      "fields": {
+        "schedule_id": {
+          "name": "Zeitplan-ID",
+          "description": "Welcher Zeitplan, wenn der Roboter das Ziel ist. Auf einem Classic-Roboter seine Tage, etwa mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Räder gereinigt",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "Der Roboter hat mehrere Teile dieser Art ({items}). Markiere das gewechselte mit maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "An {days} reinigt schon ein anderer Zeitplan. Mit replace_day wird der Tag übernommen."
+    },
+    "schedule_field_unsupported": {
+      "message": "Der Zeitplan dieses Roboters kann {field} nicht speichern."
+    },
+    "schedule_id_required": {
+      "message": "Gib den Zeitplan mit schedule_id an."
     }
   },
   "selector": {

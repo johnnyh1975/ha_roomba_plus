@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Crea programma",
-      "description": "Crea un programma di pulizia su un robot Prime, che funziona senza Home Assistant. Serve già almeno un programma nella casa.",
+      "description": "Crea una programmazione di pulizia sul robot, che funziona senza Home Assistant. Su Prime serve già almeno una programmazione nella casa. Un robot Classic memorizza una pulizia settimanale al giorno, senza stanze né nome.",
       "fields": {
         "name": {
           "name": "Nome",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Nomi delle stanze come sugli interruttori dei programmi. Vuoto: ovunque."
+          "description": "Nomi delle stanze, o ID stanza come map1/12. Vuoto: ovunque. Solo Prime."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Attivo",
           "description": "Crearlo attivo, o disattivo per attivarlo più tardi."
+        },
+        "replace_day": {
+          "name": "Sostituisci giorno",
+          "description": "Su un robot Classic, prendere un giorno in cui pulisce già un'altra programmazione. Senza, quel giorno viene rifiutato."
         }
       }
     },
     "update_schedule": {
       "name": "Modifica programma",
-      "description": "Modifica un programma Prime. Cambiano solo i campi compilati; il resto mantiene i suoi valori.",
+      "description": "Modifica una programmazione. La destinazione è il suo interruttore su Prime, oppure il robot insieme all'ID della programmazione. Cambiano solo i campi compilati; il resto mantiene i suoi valori.",
       "fields": {
+        "schedule_id": {
+          "name": "ID programmazione",
+          "description": "Quale programmazione, quando la destinazione è il robot. Su un robot Classic, i suoi giorni, ad esempio mon-wed-fri."
+        },
         "name": {
           "name": "Nome",
           "description": "Una nuova etichetta."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Sostituisce le stanze."
+          "description": "Sostituisce le stanze: nomi, o ID stanza come map1/12. Solo Prime."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Attivo",
           "description": "Attivare o disattivare il programma."
+        },
+        "replace_day": {
+          "name": "Sostituisci giorno",
+          "description": "Su un robot Classic, prendere un giorno in cui pulisce già un'altra programmazione. Senza, quel giorno viene rifiutato."
         }
       }
     },
     "delete_schedule": {
       "name": "Elimina programma",
-      "description": "Rimuove un programma Prime. Il suo interruttore sparisce al prossimo aggiornamento; gli altri programmi restano."
+      "description": "Rimuove una programmazione. La destinazione è il suo interruttore su Prime, oppure il robot insieme all'ID della programmazione. Le altre programmazioni restano.",
+      "fields": {
+        "schedule_id": {
+          "name": "ID programmazione",
+          "description": "Quale programmazione, quando la destinazione è il robot. Su un robot Classic, i suoi giorni, ad esempio mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Ruote pulite",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "Il robot ha più parti di questo tipo ({items}). Segna quella che hai cambiato con maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Un'altra programmazione pulisce già il {days}. Usa replace_day per prendere il giorno."
+    },
+    "schedule_field_unsupported": {
+      "message": "La programmazione di questo robot non può memorizzare {field}."
+    },
+    "schedule_id_required": {
+      "message": "Indica la programmazione con schedule_id."
     }
   },
   "selector": {

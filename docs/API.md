@@ -76,6 +76,7 @@ Prime maintenance in `maintenance_due`.
 | `POST` | `/api/roomba_plus/{entry_id}/mission_history/import` | Import a history export bundle |
 | `GET` | `/api/roomba_plus/{entry_id}/digest` | One-day summary for a single robot |
 | `GET` | `/api/roomba_plus/{entry_id}/maintenance` | Maintenance entries of a single robot |
+| `GET` | `/api/roomba_plus/{entry_id}/schedules` | Cleaning schedules of a single robot, and what its format can store |
 | `GET` | `/api/roomba_plus/care/{entry_id}/{guide}` | A care guide page, signed link, no token |
 | `GET` | `/api/roomba_plus/household` | Household aggregate across all robots |
 | `GET` | `/api/roomba_plus/{entry_id}/mission/{mission_id}/explain` | Anomaly explanation for a specific mission |
@@ -423,6 +424,67 @@ GET /api/roomba_plus/{entry_id}/maintenance
 ```
 
 `404` for an unknown entry, `503` while the robot is starting.
+
+---
+
+## GET /schedules
+
+**Applies to:** all robots
+
+The robot's cleaning schedules, what its format can store, the schedule
+hold and, on Prime, the quiet hours. Read from what Roomba+ already holds
+(the robot's state on Classic, the last schedule read on Prime, every 15
+minutes and after every change), never from the cloud on request. Written
+with the `create_schedule`, `update_schedule` and `delete_schedule`
+actions; [Schedules](guides/schedules.md) explains them.
+
+```
+GET /api/roomba_plus/{entry_id}/schedules
+```
+
+```json
+{
+  "format": "prime",
+  "can_create": true,
+  "cannot_create_reason": null,
+  "limits": {"one_per_day": false, "rooms": true,
+             "frequency": ["weekly", "bi_weekly", "monthly", "once"],
+             "name": true, "pad_wetness": true, "enabled": true},
+  "hold": {"on": false, "source": null, "entity_id": "switch.robot_schedule_hold"},
+  "quiet_hours": [{"start": "22:00", "end": "07:00", "enabled": null,
+                   "frequency": null, "schedule_id": null}],
+  "schedules": [
+    {"id": "0123456789ABCDEF", "enabled": true, "name": "Kitchen, weekday mornings",
+     "days": ["mon", "tue", "wed", "thu", "fri"], "time": "09:00",
+     "frequency": "weekly",
+     "rooms": [{"id": "map1/12", "name": "Kitchen", "kind": "room"}],
+     "mode": "vacuum_and_mop", "pad_wetness": 2,
+     "switch": "switch.robot_schedule_<schedule id>",
+     "next_run": "2026-12-07T09:00:00+01:00"}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | `classic_legacy` (`cleanSchedule`, 900-series and older), `classic_rooms` (`cleanSchedule2`), `prime`, or `none` when the robot reports no schedule |
+| `can_create`, `cannot_create_reason` | Whether `create_schedule` can add one here; the reason is a key: `no_robot_schedule`, or on Prime `no_template` (the household has no schedule to derive one from) |
+| `limits` | What this format stores. `one_per_day`: a day holds one cleaning, and a day another schedule holds is refused unless the action says `replace_day`. `enabled`: a schedule can be off and kept; a legacy day is on or absent |
+| `hold` | The schedule hold (`schedHold`): `source` is `presence_manager` or `manual` while it is on |
+| `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
+| `schedules[].id` | Prime: the schedule id. Classic: its days, Monday first (`mon-wed-fri`); a second schedule on the same days gets `~2`. The id stays when the time changes and changes with the days |
+| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` takes them; a zone has `kind: "zone"` |
+| `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
+| `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
+
+On `classic_legacy`, the days that start at the same time are one
+schedule: the format holds nothing else that tells them apart. On
+`classic_rooms`, entries made in the iRobot app may carry rooms; they are
+shown, but writing rooms to a Classic robot has not been tried, so
+`limits.rooms` is `false`.
+
+`404` for an unknown entry, `503` while the robot is starting or, on
+Prime, before the first schedule read.
 
 ---
 

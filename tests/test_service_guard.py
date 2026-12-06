@@ -191,12 +191,12 @@ class TestEveryActionTakesAnyTarget:
 
         from custom_components.roomba_plus.const import DOMAIN
         from custom_components.roomba_plus.prime_schedule_services import (
-            async_register_prime_schedule_services,
+            async_register_schedule_services,
         )
         from custom_components.roomba_plus.services import async_register_services
 
         async_register_services(hass)
-        async_register_prime_schedule_services(hass)
+        async_register_schedule_services(hass)
         device = await self._robot(hass)
         described = yaml.safe_load(pathlib.Path(
             "custom_components/roomba_plus/services.yaml").read_text())
@@ -290,6 +290,24 @@ class TestEveryActionTakesAnyTarget:
         await hass.services.async_call(DOMAIN, "delete_schedule", {"device_id": device.id},
                                        blocking=True)
         assert got == [{"entity_id": "switch.robot_0_schedule"}]
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_id_makes_the_robot_the_target(self, hass):
+        """4.9.0, Card I28: a Classic schedule has no switch; with its
+        schedule_id a device stands for the robot."""
+        import voluptuous as vol
+        from homeassistant.helpers import config_validation as cv
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass, other_switches=2)
+        got = self._register(hass, "update_schedule", vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT, vol.Optional("schedule_id"): cv.string}))
+        await hass.services.async_call(DOMAIN, "update_schedule",
+                                       {"device_id": device.id, "schedule_id": "mon"},
+                                       blocking=True)
+        assert got == [{"entity_id": "vacuum.robot_0", "schedule_id": "mon"}]
 
     @pytest.mark.asyncio
     async def test_a_caller_that_does_not_wait_hears_the_refusal(self, hass):

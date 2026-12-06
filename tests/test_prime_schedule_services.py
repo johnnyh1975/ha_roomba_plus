@@ -127,15 +127,16 @@ class TestDeleteChoosesTheRightPath:
         with the requested one, because the whole container goes when it
         looks like a single occupant.
 
-        Two reads is the assertion: one to find the container, one under
-        the lock to decide."""
+        Two reads before the write is the assertion: one to find the
+        container, one under the lock to decide. The third reads the
+        result back (4.9.0)."""
         from custom_components.roomba_plus import prime_schedule_services as m
 
         h = _Harness([("C1", [_options("S1")])])
 
         await _call(m._async_delete, h, m, {"entity_id": "switch.x"})
 
-        assert h.reads == 2
+        assert h.reads == 3
 
     @pytest.mark.asyncio
     async def test_a_schedule_that_vanished_is_not_written_around(self):
@@ -838,12 +839,30 @@ class TestPrimeEntryFor:
 class TestCreateService:
 
     @pytest.mark.asyncio
-    async def test_it_returns_the_new_id_and_names_it_by_time(self, hass, monkeypatch):
+    async def test_it_answers_with_the_schedule_as_stored(self, hass, monkeypatch):
+        """Card I29: the answer is the schedule read back, which here
+        differs from the one sent -- the card shows what was stored."""
         entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])]])
         robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        stored = _options("S9", name="Stored")
+        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(
+            return_value=[("c1", [_options("S1")]), ("c9", [stored])]
+        ))
         result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
-        assert result == {"household_schedule_id": "c9"}
         assert robot.create_schedules.await_args.args[1][0].name == "HA 08:15"
+        assert result["id"] == "S9"
+        assert result["name"] == "Stored"
+        assert result["time"] == "09:00"
+        assert result["confirmed"] is True
+        assert result["household_schedule_id"] == "c9"
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_result_is_unconfirmed(self, hass, monkeypatch):
+        entry, robot = _wire(monkeypatch, [[("c1", [_options("S1")])]])
+        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
+        result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
+        assert result == {"id": None, "confirmed": False, "household_schedule_id": "c9"}
 
     @pytest.mark.asyncio
     async def test_no_template_is_a_clear_error(self, hass, monkeypatch):
@@ -859,11 +878,41 @@ class TestUpdateService:
     async def test_only_the_target_schedule_changes(self, hass, monkeypatch):
         both = [("c1", [_options("S1"), _options("S2", name="Evening")])]
         entry, robot = _wire(monkeypatch, [both, both])
+        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
         result = await pss._async_update(hass, _call_m(name="Renamed"))
-        assert result == {"updated": "S1"}
+        assert result["updated"] == "S1"
         _h, cid, written = robot.update_schedules.await_args.args
         names = {s.schedule_id: s.options.name for s in written}
         assert names == {"S1": "Renamed", "S2": "Evening"}
+        # Not read back: the schedule as sent, unconfirmed.
+        assert (result["id"], result["name"], result["confirmed"]) == ("S1", "Renamed", False)
+
+    @pytest.mark.asyncio
+    async def test_it_answers_with_the_schedule_as_stored(self, hass, monkeypatch):
+        both = [("c1", [_options("S1"), _options("S2", name="Evening")])]
+        entry, robot = _wire(monkeypatch, [both, both])
+        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(
+            return_value=[("c1", [_options("S1", name="Stored"), _options("S2")])]
+        ))
+        result = await pss._async_update(hass, _call_m(name="Renamed"))
+        assert (result["id"], result["name"], result["confirmed"]) == ("S1", "Stored", True)
+        assert result["rooms"] == [
+            {"id": "11", "name": None, "kind": "room"},
+            {"id": "13", "name": None, "kind": "room"},
+        ]
+        assert (result["mode"], result["pad_wetness"]) == ("vacuum", 1)
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_id_names_the_schedule(self, hass, monkeypatch):
+        """Card I28: the robot as the target, with the schedule's id."""
+        both = [("c1", [_options("S1"), _options("S2", name="Evening")])]
+        entry, robot = _wire(monkeypatch, [both, both])
+        monkeypatch.setattr(pss, "_schedule_id_from", MagicMock(side_effect=AssertionError))
+        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
+        result = await pss._async_update(hass, _call_m(schedule_id="S2", name="Late"))
+        assert result["updated"] == "S2"
+        _h, _cid, written = robot.update_schedules.await_args.args
+        assert {s.schedule_id: s.options.name for s in written}["S2"] == "Late"
 
     @pytest.mark.asyncio
     async def test_a_schedule_gone_before_the_first_read(self, hass, monkeypatch):
@@ -924,6 +973,30 @@ class TestResolveRoomsCoverage:
         containers = [("c1", [_options("S1", regions=("11", "13"))])]
         out = pss._resolve_rooms(self._entry(), [" kitchen ", "13"], containers)
         assert [r["region_id"] for r in out] == ["11", "13"]
+
+    def test_room_ids_as_get_schedules_lists_them(self):
+        """4.9.0, Card I28: names are not unique (#235); ids are."""
+        containers = [("c1", [_options("S1", regions=("11",))])]
+        out = pss._resolve_rooms(self._entry(), ["map1/11", "map1/zid_7", "map1/40"], containers)
+        assert [(r["region_id"], r["type"]) for r in out] == [
+            ("11", "rid"), ("7", "zid"), ("40", "rid"),
+        ]
+        assert out[0]["params"]["operatingMode"] == 2, "a known room keeps its settings"
+
+    @pytest.mark.parametrize(("given", "expected"), [
+        ([{"id": "map1/11", "name": "Kitchen", "kind": "room"}], ["map1/11"]),
+        ("map1/11", ["map1/11"]),
+        (["Kitchen"], ["Kitchen"]),
+    ])
+    def test_the_schema_takes_a_room_as_get_schedules_lists_it(self, given, expected):
+        call = pss._UPDATE_SCHEMA({"entity_id": "vacuum.robot", "rooms": given})
+        assert call["rooms"] == expected
+
+    def test_the_schema_refuses_a_room_without_an_id(self):
+        import voluptuous as vol
+
+        with pytest.raises(vol.Invalid):
+            pss._UPDATE_SCHEMA({"entity_id": "vacuum.robot", "rooms": [{"name": "Kitchen"}]})
 
     def test_an_unknown_room_is_a_clear_error(self):
         containers = [("c1", [_options("S1", regions=("11",))])]
@@ -1088,3 +1161,57 @@ def test_frequency_in_either_case(schema, given):
         "frequency": given,
     }
     assert schema(call)["frequency"] == "BI_WEEKLY"
+
+
+class TestEachGenerationGetsItsOwnWriter:
+    """4.9.0, Card I28: the three actions on a Classic robot write its
+    own schedule; on a Prime robot, the cloud's."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("service", ["create_schedule", "update_schedule", "delete_schedule"])
+    async def test_a_classic_robot(self, hass, monkeypatch, service):
+        from custom_components.roomba_plus import classic_schedule_actions as csa
+        from custom_components.roomba_plus.const import DOMAIN
+
+        from custom_components.roomba_plus.models import ConnectionType
+
+        classic = SimpleNamespace(runtime_data=SimpleNamespace(connection_type=ConnectionType.LOCAL_PUSH))
+        monkeypatch.setattr(pss, "entry_for", lambda _h, _e: (classic, None))
+        calls = []
+
+        async def _write(_hass, entry, data):
+            calls.append((entry, data))
+            return {"id": "mon"}
+
+        action = {"create_schedule": "async_create", "update_schedule": "async_update",
+                  "delete_schedule": "async_delete"}[service]
+        monkeypatch.setattr(csa, action, _write)
+        prime_handler = {"create_schedule": "_async_create", "update_schedule": "_async_update",
+                         "delete_schedule": "_async_delete"}[service]
+        monkeypatch.setattr(pss, prime_handler, AsyncMock(side_effect=AssertionError))
+        monkeypatch.setattr(pss, "register_guarded",
+                            lambda h, d, n, handler, **k: h.services.async_register(d, n, handler, **k))
+        pss.async_register_schedule_services(hass)
+        data = {"entity_id": "vacuum.robot", "schedule_id": "mon"}
+        if service == "create_schedule":
+            data = {"entity_id": "vacuum.robot", "days": ["mon"], "time": "09:00"}
+        result = await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=True)
+        assert result == {"id": "mon"}
+        assert calls[0][0] is classic
+
+    @pytest.mark.asyncio
+    async def test_a_prime_robot(self, hass, monkeypatch):
+        from custom_components.roomba_plus.const import DOMAIN
+
+        from custom_components.roomba_plus.models import ConnectionType
+
+        prime = SimpleNamespace(runtime_data=SimpleNamespace(connection_type=ConnectionType.CLOUD_ONLY))
+        monkeypatch.setattr(pss, "entry_for", lambda _h, _e: (prime, None))
+        monkeypatch.setattr(pss, "_async_delete", AsyncMock(return_value={"deleted": "S1"}))
+        monkeypatch.setattr(pss, "register_guarded",
+                            lambda h, d, n, handler, **k: h.services.async_register(d, n, handler, **k))
+        pss.async_register_schedule_services(hass)
+        result = await hass.services.async_call(
+            DOMAIN, "delete_schedule", {"entity_id": "switch.s1"}, blocking=True, return_response=True,
+        )
+        assert result == {"deleted": "S1"}

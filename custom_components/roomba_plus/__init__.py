@@ -113,7 +113,7 @@ from .const import (
     get_robot_profile,
     maintenance_profile_hours,
 )
-from .api_views import DailyDigestView, MaintenanceView, MissionHistoryView, HouseholdSummaryView, MissionHistoryImportView, ExplainMissionView, MissionPathView, MissionMapJsonView, MissionMapPngView
+from .api_views import DailyDigestView, MaintenanceView, SchedulesView, MissionHistoryView, HouseholdSummaryView, MissionHistoryImportView, ExplainMissionView, MissionPathView, MissionMapJsonView, MissionMapPngView
 from .naming_map import NamingMapView
 from .parts_catalog import async_load_into as _load_parts_catalogue
 from .grid_store import GridStore
@@ -2863,6 +2863,7 @@ def _async_register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(MissionHistoryImportView())
     hass.http.register_view(DailyDigestView())
     hass.http.register_view(MaintenanceView())
+    hass.http.register_view(SchedulesView())
     hass.http.register_view(ExplainMissionView())
     hass.http.register_view(MissionPathView())
     # v3.3.0 MISSION-MAP

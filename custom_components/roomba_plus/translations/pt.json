@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Criar agendamento",
-      "description": "Cria um agendamento de limpeza num robô Prime, que funciona sem o Home Assistant. Precisa de pelo menos um agendamento já existente na casa.",
+      "description": "Cria um agendamento de limpeza no robô, que funciona sem o Home Assistant. No Prime, é preciso já existir pelo menos um agendamento na casa. Um robô Classic guarda uma limpeza semanal por dia, sem divisões nem nome.",
       "fields": {
         "name": {
           "name": "Nome",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes das divisões como nos interruptores de agendamento. Vazio: em todo o lado."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12. Vazio: em todo o lado. Apenas Prime."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Ativado",
           "description": "Criá-lo ativado, ou desativado para o ativar mais tarde."
+        },
+        "replace_day": {
+          "name": "Substituir dia",
+          "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
         }
       }
     },
     "update_schedule": {
       "name": "Alterar agendamento",
-      "description": "Altera um agendamento Prime. Só mudam os campos preenchidos; o resto mantém os seus valores.",
+      "description": "Altera um agendamento. O destino é o seu interruptor no Prime, ou o robô juntamente com o ID do agendamento. Só mudam os campos preenchidos; o resto mantém os seus valores.",
       "fields": {
+        "schedule_id": {
+          "name": "ID do agendamento",
+          "description": "Qual agendamento, quando o destino é o robô. Num robô Classic, os seus dias, por exemplo mon-wed-fri."
+        },
         "name": {
           "name": "Nome",
           "description": "Uma nova etiqueta."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Substitui as divisões."
+          "description": "Substitui as divisões: nomes, ou IDs de divisão como map1/12. Apenas Prime."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Ativado",
           "description": "Ativar ou desativar o agendamento."
+        },
+        "replace_day": {
+          "name": "Substituir dia",
+          "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
         }
       }
     },
     "delete_schedule": {
       "name": "Eliminar agendamento",
-      "description": "Remove um agendamento Prime. O seu interruptor desaparece na próxima atualização; os outros mantêm-se."
+      "description": "Remove um agendamento. O destino é o seu interruptor no Prime, ou o robô juntamente com o ID do agendamento. Os outros agendamentos mantêm-se.",
+      "fields": {
+        "schedule_id": {
+          "name": "ID do agendamento",
+          "description": "Qual agendamento, quando o destino é o robô. Num robô Classic, os seus dias, por exemplo mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Rodas limpas",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "O robô tem várias peças deste tipo ({items}). Marque a que trocou com maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Outro agendamento já limpa em {days}. Use replace_day para assumir o dia."
+    },
+    "schedule_field_unsupported": {
+      "message": "O agendamento deste robô não consegue guardar {field}."
+    },
+    "schedule_id_required": {
+      "message": "Indique o agendamento com schedule_id."
     }
   },
   "selector": {

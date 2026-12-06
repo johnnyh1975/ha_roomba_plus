@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Schema aanmaken",
-      "description": "Maakt een reinigingsschema op een Prime-robot dat zonder Home Assistant loopt. Er moet al minstens één schema in het huishouden zijn.",
+      "description": "Maakt een schoonmaakschema op de robot, dat ook zonder Home Assistant draait. Op Prime moet er al minstens één schema in het huishouden zijn. Een Classic-robot bewaart één wekelijkse schoonmaak per dag, zonder ruimtes of naam.",
       "fields": {
         "name": {
           "name": "Naam",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Ruimtenamen zoals op de schemaschakelaars. Leeg: overal."
+          "description": "Ruimtenamen, of ruimte-ID's zoals map1/12. Leeg: overal. Alleen Prime."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Ingeschakeld",
           "description": "Ingeschakeld aanmaken, of uit om later in te schakelen."
+        },
+        "replace_day": {
+          "name": "Dag vervangen",
+          "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
         }
       }
     },
     "update_schedule": {
       "name": "Schema wijzigen",
-      "description": "Wijzigt een Prime-schema. Alleen de ingevulde velden veranderen; de rest houdt zijn waarden.",
+      "description": "Wijzigt een schema. Het doel is op Prime de schakelaar ervan, anders de robot samen met de schema-ID. Alleen de ingevulde velden veranderen; de rest houdt zijn waarde.",
       "fields": {
+        "schedule_id": {
+          "name": "Schema-ID",
+          "description": "Welk schema, als de robot het doel is. Op een Classic-robot de dagen ervan, bijvoorbeeld mon-wed-fri."
+        },
         "name": {
           "name": "Naam",
           "description": "Een nieuw label."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Vervangt de ruimtes."
+          "description": "Vervangt de ruimtes: namen, of ruimte-ID's zoals map1/12. Alleen Prime."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Ingeschakeld",
           "description": "Het schema in- of uitschakelen."
+        },
+        "replace_day": {
+          "name": "Dag vervangen",
+          "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
         }
       }
     },
     "delete_schedule": {
       "name": "Schema verwijderen",
-      "description": "Verwijdert een Prime-schema. De schakelaar verdwijnt bij de volgende verversing; andere schema's blijven."
+      "description": "Verwijdert een schema. Het doel is op Prime de schakelaar ervan, anders de robot samen met de schema-ID. Andere schema's blijven.",
+      "fields": {
+        "schedule_id": {
+          "name": "Schema-ID",
+          "description": "Welk schema, als de robot het doel is. Op een Classic-robot de dagen ervan, bijvoorbeeld mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Wielen gereinigd",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "De robot heeft meerdere onderdelen van deze soort ({items}). Markeer het vervangen onderdeel met maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Op {days} maakt al een ander schema schoon. Gebruik replace_day om de dag over te nemen."
+    },
+    "schedule_field_unsupported": {
+      "message": "Het schema van deze robot kan {field} niet bewaren."
+    },
+    "schedule_id_required": {
+      "message": "Geef het schema op met schedule_id."
     }
   },
   "selector": {

@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Crear programación",
-      "description": "Crea una programación de limpieza en un robot Prime, que funciona sin Home Assistant. Necesita al menos una programación ya existente en el hogar.",
+      "description": "Crea una programación de limpieza en el robot, para que funcione sin Home Assistant. En Prime necesita que ya exista al menos una programación en el hogar. Un robot Classic guarda una limpieza semanal por día, sin habitaciones ni nombre.",
       "fields": {
         "name": {
           "name": "Nombre",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Habitaciones",
-          "description": "Nombres de habitaciones como en los interruptores de programación. Vacío: en todas partes."
+          "description": "Nombres de habitaciones o ID de habitación como map1/12. Vacío: en todas partes. Solo Prime."
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Activado",
           "description": "Crearla activada, o desactivada para activarla más tarde."
+        },
+        "replace_day": {
+          "name": "Reemplazar día",
+          "description": "En un robot Classic, asumir un día en el que ya limpia otra programación. Sin esto, ese día se rechaza."
         }
       }
     },
     "update_schedule": {
       "name": "Cambiar programación",
-      "description": "Cambia una programación Prime. Solo cambian los campos que rellenes; el resto conserva sus valores.",
+      "description": "Cambia una programación. El destino es su interruptor en Prime, o el robot junto con el ID de la programación. Solo cambian los campos que rellenes; el resto conserva sus valores.",
       "fields": {
+        "schedule_id": {
+          "name": "ID de programación",
+          "description": "Qué programación, cuando el destino es el robot. En un robot Classic, sus días, por ejemplo mon-wed-fri."
+        },
         "name": {
           "name": "Nombre",
           "description": "Una etiqueta nueva."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Habitaciones",
-          "description": "Sustituye las habitaciones."
+          "description": "Reemplaza las habitaciones: nombres o ID de habitación como map1/12. Solo Prime."
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Activado",
           "description": "Activar o desactivar la programación."
+        },
+        "replace_day": {
+          "name": "Reemplazar día",
+          "description": "En un robot Classic, asumir un día en el que ya limpia otra programación. Sin esto, ese día se rechaza."
         }
       }
     },
     "delete_schedule": {
       "name": "Eliminar programación",
-      "description": "Elimina una programación Prime. Su interruptor desaparece en la siguiente actualización; las demás se mantienen."
+      "description": "Elimina una programación. El destino es su interruptor en Prime, o el robot junto con el ID de la programación. Las demás programaciones se mantienen.",
+      "fields": {
+        "schedule_id": {
+          "name": "ID de programación",
+          "description": "Qué programación, cuando el destino es el robot. En un robot Classic, sus días, por ejemplo mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Ruedas limpiadas",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "El robot tiene varias piezas de este tipo ({items}). Marca la que has cambiado con maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Otra programación ya limpia el {days}. Usa replace_day para asumir el día."
+    },
+    "schedule_field_unsupported": {
+      "message": "La programación de este robot no puede guardar {field}."
+    },
+    "schedule_id_required": {
+      "message": "Indica la programación con schedule_id."
     }
   },
   "selector": {

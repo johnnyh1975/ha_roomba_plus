@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Créer un programme",
-      "description": "Crée un programme de nettoyage sur un robot Prime, qui fonctionne sans Home Assistant. Il faut déjà au moins un programme dans le foyer.",
+      "description": "Crée une programmation de nettoyage sur le robot, qui fonctionne sans Home Assistant. Sur Prime, il faut déjà au moins une programmation dans le foyer. Un robot Classic enregistre un nettoyage hebdomadaire par jour, sans pièces ni nom.",
       "fields": {
         "name": {
           "name": "Nom",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Noms des pièces comme sur les interrupteurs de programme. Vide : partout."
+          "description": "Noms de pièces, ou identifiants de pièce comme map1/12. Vide : partout. Prime uniquement."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Activé",
           "description": "Le créer activé, ou désactivé pour l'activer plus tard."
+        },
+        "replace_day": {
+          "name": "Remplacer le jour",
+          "description": "Sur un robot Classic, reprendre un jour où une autre programmation nettoie déjà. Sans cela, ce jour est refusé."
         }
       }
     },
     "update_schedule": {
       "name": "Modifier un programme",
-      "description": "Modifie un programme Prime. Seuls les champs remplis changent ; le reste garde ses valeurs.",
+      "description": "Modifie une programmation. La cible est son interrupteur sur Prime, ou le robot avec l'identifiant de la programmation. Seuls les champs remplis changent ; le reste garde ses valeurs.",
       "fields": {
+        "schedule_id": {
+          "name": "Identifiant de programmation",
+          "description": "Quelle programmation, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
+        },
         "name": {
           "name": "Nom",
           "description": "Un nouveau libellé."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Remplace les pièces."
+          "description": "Remplace les pièces : noms, ou identifiants de pièce comme map1/12. Prime uniquement."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Activé",
           "description": "Activer ou désactiver le programme."
+        },
+        "replace_day": {
+          "name": "Remplacer le jour",
+          "description": "Sur un robot Classic, reprendre un jour où une autre programmation nettoie déjà. Sans cela, ce jour est refusé."
         }
       }
     },
     "delete_schedule": {
       "name": "Supprimer un programme",
-      "description": "Supprime un programme Prime. Son interrupteur disparaît à la prochaine actualisation ; les autres programmes restent."
+      "description": "Supprime une programmation. La cible est son interrupteur sur Prime, ou le robot avec l'identifiant de la programmation. Les autres programmations restent.",
+      "fields": {
+        "schedule_id": {
+          "name": "Identifiant de programmation",
+          "description": "Quelle programmation, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Roues nettoyées",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "Le robot a plusieurs composants de ce type ({items}). Marquez celui que vous avez changé avec maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Une autre programmation nettoie déjà le {days}. Utilisez replace_day pour reprendre ce jour."
+    },
+    "schedule_field_unsupported": {
+      "message": "La programmation de ce robot ne peut pas enregistrer {field}."
+    },
+    "schedule_id_required": {
+      "message": "Indiquez la programmation avec schedule_id."
     }
   },
   "selector": {

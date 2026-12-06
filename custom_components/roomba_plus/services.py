@@ -2477,10 +2477,10 @@ def async_register_services(hass: HomeAssistant) -> None:
     # they share the read-modify-write-under-lock discipline with
     # prime_schedule_switch.py rather than with anything here.
     from .prime_schedule_services import (  # noqa: PLC0415
-        async_register_prime_schedule_services,
+        async_register_schedule_services,
     )
 
-    async_register_prime_schedule_services(hass)
+    async_register_schedule_services(hass)
 
     _RESET_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_ids})
 

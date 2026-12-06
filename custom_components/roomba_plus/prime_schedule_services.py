@@ -43,11 +43,14 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .const import DOMAIN
+from .models import ConnectionType
 from .prime_schedule_switch import (
     _container_lock,
     async_read_schedule_containers,
 )
 from .prime_rest import prime_rest
+from .schedules import prime_schedule
+from . import classic_schedule_actions
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,42 +67,51 @@ _FREQUENCIES = ("WEEKLY", "BI_WEEKLY", "MONTHLY", "ONCE")
 #: case); automations written with the upper-case names keep working.
 _FREQUENCY = vol.All(cv.string, vol.Upper, vol.In(_FREQUENCIES))
 
+#: A room as a name or an id (`map1/12`, `map1/zid_3`), or as the
+#: `{"id": ...}` GET /schedules lists (4.9.0, Card I28): names are not
+#: unique (#235).
+_ROOM_REF = vol.Any(
+    vol.All(vol.Schema({vol.Required("id"): cv.string}, extra=vol.ALLOW_EXTRA),
+            lambda room: room["id"]),
+    cv.string,
+)
+
+_ROOMS = vol.All(cv.ensure_list, [_ROOM_REF])
+
 _CREATE_SCHEMA = vol.Schema({
     vol.Required("entity_id"): ONE_ROBOT,
     vol.Optional("name"): cv.string,
     vol.Required("days"): vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)]),
     vol.Required("time"): cv.time,
     vol.Optional("frequency", default="WEEKLY"): _FREQUENCY,
-    vol.Optional("rooms"): vol.All(cv.ensure_list, [cv.string]),
+    vol.Optional("rooms"): _ROOMS,
     vol.Optional("pad_wetness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     vol.Optional("enabled", default=True): cv.boolean,
+    vol.Optional("replace_day", default=False): cv.boolean,
 })
 
 _UPDATE_SCHEMA = vol.Schema({
     vol.Required("entity_id"): ONE_ROBOT,
+    vol.Optional("schedule_id"): cv.string,
     vol.Optional("name"): cv.string,
     vol.Optional("days"): vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)]),
     vol.Optional("time"): cv.time,
     vol.Optional("frequency"): _FREQUENCY,
-    vol.Optional("rooms"): vol.All(cv.ensure_list, [cv.string]),
+    vol.Optional("rooms"): _ROOMS,
     vol.Optional("pad_wetness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     vol.Optional("enabled"): cv.boolean,
+    vol.Optional("replace_day", default=False): cv.boolean,
 })
 
 _DELETE_SCHEMA = vol.Schema({
     vol.Required("entity_id"): ONE_ROBOT,
+    vol.Optional("schedule_id"): cv.string,
 })
 
 
 def _prime_entry_for(hass: HomeAssistant, entity_id: str) -> Any:
     """The Prime config entry behind an entity, or a legible error."""
-    registry = er.async_get(hass)
-    entry = registry.async_get(entity_id)
-    if entry is None or not entry.config_entry_id:
-        raise ServiceValidationError(f"{entity_id} is not a roomba_plus entity", translation_domain=DOMAIN, translation_key="not_a_roomba_plus_entity", translation_placeholders={"entity_id": str(entity_id)})
-    config_entry = hass.config_entries.async_get_entry(entry.config_entry_id)
-    if config_entry is None or config_entry.domain != DOMAIN:
-        raise ServiceValidationError(f"{entity_id} does not belong to {DOMAIN}", translation_domain=DOMAIN, translation_key="not_a_roomba_plus_entity", translation_placeholders={"entity_id": str(entity_id)})
+    config_entry, entry = entry_for(hass, entity_id)
     data = config_entry.runtime_data
     if getattr(data, "prime_robot", None) is None or not getattr(
         data, "prime_household_id", None
@@ -108,6 +120,18 @@ def _prime_entry_for(hass: HomeAssistant, entity_id: str) -> Any:
             f"{entity_id} is not a Prime (cloud/V4) robot — these services "
             "manage iRobot cloud schedules and need one", translation_domain=DOMAIN, translation_key="not_a_prime_robot", translation_placeholders={"entity_id": str(entity_id)}
         )
+    return config_entry, entry
+
+
+def entry_for(hass: HomeAssistant, entity_id: str) -> Any:
+    """The Roomba+ config entry behind an entity, or a legible error."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or not entry.config_entry_id:
+        raise ServiceValidationError(f"{entity_id} is not a roomba_plus entity", translation_domain=DOMAIN, translation_key="not_a_roomba_plus_entity", translation_placeholders={"entity_id": str(entity_id)})
+    config_entry = hass.config_entries.async_get_entry(entry.config_entry_id)
+    if config_entry is None or config_entry.domain != DOMAIN:
+        raise ServiceValidationError(f"{entity_id} does not belong to {DOMAIN}", translation_domain=DOMAIN, translation_key="not_a_roomba_plus_entity", translation_placeholders={"entity_id": str(entity_id)})
     return config_entry, entry
 
 
@@ -161,7 +185,13 @@ def _resolve_rooms(
     resolved: list[dict[str, Any]] = []
     unknown: list[str] = []
     for room in rooms:
-        rid = by_name.get(room.strip().casefold()) or (
+        # AN ID AS GET /schedules GIVES IT (4.9.0, Card I28): `map/12`
+        # for a room, `map/zid_3` for a zone. Names are not unique (#235).
+        local = str(room).rsplit("/", 1)[-1] if "/" in str(room) else None
+        kind = "rid"
+        if local is not None and local.startswith("zid_"):
+            local, kind = local[len("zid_"):], "zid"
+        rid = local or by_name.get(room.strip().casefold()) or (
             room if str(room) in known or str(room).isdigit() else None
         )
         if rid is None:
@@ -170,7 +200,7 @@ def _resolve_rooms(
         import copy  # noqa: PLC0415
 
         resolved.append(
-            copy.deepcopy(known.get(str(rid)) or {}) or {"region_id": str(rid), "type": "rid"}
+            copy.deepcopy(known.get(str(rid)) or {}) or {"region_id": str(rid), "type": kind}
         )
     if unknown:
         raise ServiceValidationError(
@@ -305,7 +335,8 @@ async def _read_containers_or_error(config_entry: Any) -> list[Any]:
 
 
 async def _async_create_from_template(
-    config_entry: Any, call_data: dict[str, Any], default_name: str
+    config_entry: Any, call_data: dict[str, Any], default_name: str,
+    *, refresh: bool = True,
 ) -> Any:
     """Create a schedule derived from the household's first existing one.
 
@@ -335,18 +366,67 @@ async def _async_create_from_template(
     if not call_data.get("name"):
         options = replace(options, name=default_name)
     response = await prime_rest(data).create_schedules(data.prime_household_id, [options])
-    await _refresh(config_entry)
+    if refresh:
+        await _refresh(config_entry)
     return response
+
+
+async def _read_back(config_entry: Any) -> list[Any] | None:
+    """The schedules after a write, read again (4.9.0, Card I29).
+
+    Handed to the coordinator as they are, so the switches and the
+    calendar show the result now and no second read follows. None when
+    the read failed: the write stands, and the coordinator reads on its
+    next cycle.
+    """
+    containers = await async_read_schedule_containers(config_entry)
+    coordinator = getattr(config_entry.runtime_data, "prime_schedule_coordinator", None)
+    if coordinator is not None and containers is not None:
+        coordinator.async_set_updated_data(containers)
+    return containers
+
+
+def _as_stored(
+    hass: HomeAssistant, config_entry: Any, schedule: Any, *, confirmed: bool
+) -> dict[str, Any]:
+    """A schedule as GET /schedules shows it, and whether it was read
+    back (`confirmed`) or is the one sent because the read failed."""
+    data = config_entry.runtime_data
+    coordinator = getattr(data, "prime_schedule_coordinator", None)
+    room_names = dict(getattr(coordinator, "room_names", None) or {})
+    switch = er.async_get(hass).async_get_entity_id(
+        "switch", DOMAIN, f"{data.blid}_schedule_{schedule.schedule_id}"
+    )
+    shown = prime_schedule(schedule, room_names, switch) or {"id": str(schedule.schedule_id)}
+    return {**shown, "confirmed": confirmed}
+
+
+def _find(containers: list[Any] | None, schedule_id: str) -> Any:
+    for _cid, schedules in containers or []:
+        for schedule in schedules:
+            if schedule.schedule_id == schedule_id:
+                return schedule
+    return None
 
 
 async def _async_create(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     config_entry, _entry = _prime_entry_for(hass, call.data["entity_id"])
     response = await _async_create_from_template(
-        config_entry, dict(call.data), f"HA {call.data['time'].strftime('%H:%M')}"
+        config_entry, dict(call.data), f"HA {call.data['time'].strftime('%H:%M')}",
+        refresh=False,
     )
     created_id = (response or {}).get("household_schedule_id")
     _LOGGER.info("roomba_plus: created schedule %s", created_id)
-    return {"household_schedule_id": created_id}
+    containers = await _read_back(config_entry)
+    created: list[Any] = next(
+        (items for cid, items in containers or [] if cid == created_id), []
+    )
+    if created:
+        result = _as_stored(hass, config_entry, created[0], confirmed=True)
+    else:
+        result = {"id": None, "confirmed": False}
+    # The container id, as before 4.9.0.
+    return {**result, "household_schedule_id": created_id}
 
 
 # THE ROBOT COUNTS FROM SUNDAY. This table counted from Monday, and a
@@ -648,10 +728,16 @@ async def async_delete_schedule_by_id(
     await _refresh(config_entry)
 
 
+def _target_schedule_id(call: ServiceCall, entry: Any, blid: str) -> str:
+    """The schedule named by `schedule_id` (4.9.0), else by its switch."""
+    given = call.data.get("schedule_id")
+    return str(given) if given else _schedule_id_from(entry, blid)
+
+
 async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     config_entry, entry = _prime_entry_for(hass, call.data["entity_id"])
     data = config_entry.runtime_data
-    schedule_id = _schedule_id_from(entry, data.blid)
+    schedule_id = _target_schedule_id(call, entry, data.blid)
 
     # Same lock discipline as toggling: the read and the write stay
     # inseparable per container.
@@ -691,15 +777,20 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             await prime_rest(data).update_schedules(
                 data.prime_household_id, container_id, updated
             )
-            await _refresh(config_entry)
-            return {"updated": schedule_id}
+            stored = _find(await _read_back(config_entry), schedule_id)
+            sent = _find([(container_id, updated)], schedule_id)
+            result = _as_stored(
+                hass, config_entry, stored or sent, confirmed=stored is not None
+            )
+            # The id, as before 4.9.0.
+            return {**result, "updated": schedule_id}
     raise ServiceValidationError(f"Container for {schedule_id} not found", translation_domain=DOMAIN, translation_key="schedule_container_gone", translation_placeholders={"schedule_id": str(schedule_id)})
 
 
 async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     config_entry, entry = _prime_entry_for(hass, call.data["entity_id"])
     data = config_entry.runtime_data
-    schedule_id = _schedule_id_from(entry, data.blid)
+    schedule_id = _target_schedule_id(call, entry, data.blid)
 
     containers = await _read_containers_or_error(config_entry)
     target = next(
@@ -754,21 +845,41 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             await prime_rest(data).update_schedules(
                 data.prime_household_id, container_id, remaining
             )
-    await _refresh(config_entry)
+    await _read_back(config_entry)
     _LOGGER.info("roomba_plus: deleted schedule %s", schedule_id)
     return {"deleted": schedule_id}
 
 
-def async_register_prime_schedule_services(hass: HomeAssistant) -> None:
-    """Registered from async_register_services(), removed with the rest."""
+def _classic_target(hass: HomeAssistant, entity_id: str) -> Any:
+    """The Classic config entry behind the target, None for a Prime one."""
+    config_entry, _entry = entry_for(hass, entity_id)
+    prime = config_entry.runtime_data.connection_type == ConnectionType.CLOUD_ONLY
+    return None if prime else config_entry
+
+
+def async_register_schedule_services(hass: HomeAssistant) -> None:
+    """Registered from async_register_services(), removed with the rest.
+
+    BOTH GENERATIONS (4.9.0, Card I28): a Classic robot's schedule is
+    written by classic_schedule_actions, a Prime robot's here.
+    """
+
+    def _classic(call: ServiceCall) -> Any:
+        return _classic_target(hass, call.data["entity_id"])
 
     async def handle_create(call: ServiceCall) -> dict[str, Any]:
+        if (classic := _classic(call)) is not None:
+            return await classic_schedule_actions.async_create(hass, classic, dict(call.data))
         return await _async_create(hass, call)
 
     async def handle_update(call: ServiceCall) -> dict[str, Any]:
+        if (classic := _classic(call)) is not None:
+            return await classic_schedule_actions.async_update(hass, classic, dict(call.data))
         return await _async_update(hass, call)
 
     async def handle_delete(call: ServiceCall) -> dict[str, Any]:
+        if (classic := _classic(call)) is not None:
+            return await classic_schedule_actions.async_delete(hass, classic, dict(call.data))
         return await _async_delete(hass, call)
 
     for name, handler, schema in (

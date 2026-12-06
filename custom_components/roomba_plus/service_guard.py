@@ -115,10 +115,19 @@ def _referenced(hass: HomeAssistant, service: str, data: dict[str, Any]) -> set[
     return set(selected.referenced) | set(selected.indirectly_referenced)
 
 
+def _target_kind(service: str, data: dict[str, Any]) -> tuple[str, str | None]:
+    """What a device, area, floor or label stands for in this call. A
+    schedule named by `schedule_id` belongs to the robot (4.9.0, Card
+    I28): a Classic schedule has no switch."""
+    if data.get("schedule_id"):
+        return ("vacuum", None)
+    return _TARGET_KIND.get(service, ("vacuum", None))
+
+
 def resolve_target(hass: HomeAssistant, service: str, data: dict[str, Any]) -> list[str]:
     """The entity ids a target names: given ones as they are, and of a
     device, area, floor or label the Roomba+ entities the action takes."""
-    domain, translation_key = _TARGET_KIND.get(service, ("vacuum", None))
+    domain, translation_key = _target_kind(service, data)
     ent_reg = er.async_get(hass)
     named = set(_entity_ids_of(data))
     found = {
@@ -156,11 +165,10 @@ def target_schema(
     `one`: the action acts on one robot (ONE_ROBOT), and a target with
     none or several is refused; otherwise at least one is needed.
     """
-    _kind, translation_key = _TARGET_KIND.get(service, ("vacuum", None))
-
     def _resolve(value: Any) -> Any:
         if not isinstance(value, dict):
             return value
+        _kind, translation_key = _target_kind(service, value)
         indirect = any(key in value for key in _INDIRECT_KEYS)
         if not indirect and not (one and isinstance(value.get("entity_id"), list)):
             return value

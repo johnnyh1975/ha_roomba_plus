@@ -1,0 +1,238 @@
+"""A robot's schedules as data, Classic and Prime (4.9.0, Card I27)."""
+
+from __future__ import annotations
+
+import datetime as dt
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.roomba_plus import schedules as sch
+from custom_components.roomba_plus.models import ConnectionType
+from custom_components.roomba_plus.prime_coordinator import PrimeScheduleCoordinator
+
+
+def _prime(schedule_id: str, **options: Any) -> Any:
+    from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+    base: dict[str, Any] = {
+        "name": "Kitchen mornings", "enabled": True, "frequency": "WEEKLY",
+        "start": {"day": [1, 2, 3, 4, 5], "hour": 9, "min": 0},
+        "commands": [{"command": {
+            "command": "start", "pmap_id": "map1",
+            "regions": [
+                {"type": "rid", "region_id": "12", "params": {
+                    "operatingMode": 32, "padWetness": {"padPlate": 2}}},
+                {"type": "zid", "region_id": "3", "params": {
+                    "operatingMode": 32, "padWetness": {"padPlate": 2}}},
+            ],
+        }}],
+    }
+    base.update(options)
+    return HouseholdSchedule.from_json({"schedule_id": schedule_id, "options": base})
+
+
+def _classic_entry(reported: dict[str, Any], **data: Any) -> Any:
+    roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+    runtime = SimpleNamespace(
+        connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba, blid="0123456789ABCDEF",
+        presence_manager=None, cloud_coordinator=None, **data,
+    )
+    return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
+
+
+@pytest.fixture
+def monday_8am(monkeypatch: pytest.MonkeyPatch) -> dt.datetime:
+    """Monday 30 November 2026, 08:00 local."""
+    now = dt.datetime(2026, 11, 30, 8, 0, tzinfo=dt.UTC)
+    monkeypatch.setattr(sch.dt_util, "now", lambda: now)
+    return now
+
+
+class TestTheLegacyFormat:
+    """`cleanSchedule`: one start time per weekday, Sunday first."""
+
+    SCHEDULE = {
+        "cycle": ["none", "start", "none", "start", "none", "start", "start"],
+        "h": [0, 9, 0, 9, 0, 9, 10],
+        "m": [0, 30, 0, 30, 0, 30, 15],
+    }
+
+    def test_days_that_share_a_time_are_one_schedule(self, monday_8am: dt.datetime) -> None:
+        shown = sch.legacy_schedules(self.SCHEDULE)
+        assert [(s["id"], s["days"], s["time"]) for s in shown] == [
+            ("mon-wed-fri", ["mon", "wed", "fri"], "09:30"),
+            ("sat", ["sat"], "10:15"),
+        ]
+        assert shown[0]["next_run"] == "2026-11-30T09:30:00+00:00"
+        assert shown[0]["enabled"] is True
+        assert shown[0]["frequency"] == "weekly"
+        assert (shown[0]["rooms"], shown[0]["switch"], shown[0]["name"]) == ([], None, None)
+
+    def test_a_day_switched_off_holds_no_cleaning_whatever_its_time(self) -> None:
+        schedule = {"cycle": ["none"] * 7, "h": [9] * 7, "m": [0] * 7}
+        assert sch.legacy_schedules(schedule) == []
+
+    def test_no_schedule_and_a_broken_one(self) -> None:
+        assert sch.legacy_schedules(None) == []
+        assert sch.legacy_schedules({"cycle": "start"}) == []
+        assert sch.legacy_schedules({"cycle": ["start"], "h": ["x"]}) == []
+
+
+class TestTheRoomsFormat:
+    """`cleanSchedule2`: entries with their own days, on/off and command."""
+
+    ENTRIES = [
+        {"enabled": True, "type": 0, "start": {"day": [1, 3, 5], "hour": 7, "min": 5},
+         "cmd": {"command": "start", "pmap_id": "map1",
+                 "regions": [{"region_id": "12", "type": "rid"}, {"region_id": "3", "type": "zid"}]}},
+        {"enabled": False, "type": 0, "start": {"day": [6], "hour": 10, "min": 0},
+         "cmd": {"command": "start"}},
+        {"enabled": True, "start": {"day": [6], "hour": 18, "min": 0}},
+        {"enabled": True, "start": {"day": [], "hour": 18, "min": 0}},
+        "junk",
+    ]
+
+    def test_one_schedule_per_entry_with_its_rooms(self, monday_8am: dt.datetime) -> None:
+        shown = sch.schedule2_schedules(self.ENTRIES, lambda rid: {"12": "Kitchen"}.get(rid, f"Zone {rid}"))
+        assert [(s["id"], s["enabled"], s["time"]) for s in shown] == [
+            ("mon-wed-fri", True, "07:05"),
+            ("sat", False, "10:00"),
+            ("sat~2", True, "18:00"),
+        ]
+        assert shown[0]["rooms"] == [
+            {"id": "map1/12", "name": "Kitchen", "kind": "room"},
+            {"id": "map1/3", "name": "Zone 3", "kind": "zone"},
+        ]
+        assert shown[1]["next_run"] is None, "an entry that is off does not run"
+        assert shown[2]["next_run"] == "2026-12-05T18:00:00+00:00"
+
+    def test_an_id_points_at_its_entry(self) -> None:
+        assert sch.schedule2_index(self.ENTRIES, "sat~2") == 2
+        assert sch.schedule2_index(self.ENTRIES, "sun") is None
+
+
+class TestPrime:
+
+    def test_rooms_zones_mode_and_wetness(self, monday_8am: dt.datetime) -> None:
+        shown = sch.prime_schedule(_prime("S1"), {"12": "Kitchen"}, "switch.robo_schedule_s1")
+        assert shown is not None
+        assert shown["rooms"] == [
+            {"id": "map1/12", "name": "Kitchen", "kind": "room"},
+            {"id": "map1/zid_3", "name": None, "kind": "zone"},
+        ]
+        assert (shown["mode"], shown["pad_wetness"]) == ("vacuum_and_mop", 2)
+        assert shown["days"] == ["mon", "tue", "wed", "thu", "fri"]
+        assert (shown["time"], shown["frequency"], shown["name"]) == ("09:00", "weekly", "Kitchen mornings")
+        assert shown["switch"] == "switch.robo_schedule_s1"
+        assert shown["next_run"] == "2026-11-30T09:00:00+00:00"
+
+    def test_mixed_settings_are_no_single_value(self) -> None:
+        schedule = _prime("S1", commands=[{"command": {"regions": [
+            {"type": "rid", "region_id": "1", "params": {"operatingMode": 2}},
+            {"type": "rid", "region_id": "2", "params": {"operatingMode": 4}},
+            {"type": "tid", "region_id": "9"},
+        ]}}])
+        shown = sch.prime_schedule(schedule, {}, None)
+        assert shown is not None
+        assert [r["id"] for r in shown["rooms"]] == ["1", "2"], "no map id, no temporary area"
+        assert (shown["mode"], shown["pad_wetness"]) == (None, None)
+
+    def test_not_weekly_has_no_next_run_and_off_none_either(self) -> None:
+        monthly = sch.prime_schedule(_prime("S1", frequency="MONTHLY"), {}, None)
+        off = sch.prime_schedule(_prime("S2", enabled=False), {}, None)
+        assert monthly is not None and off is not None
+        assert (monthly["frequency"], monthly["next_run"]) == ("monthly", None)
+        assert (off["enabled"], off["next_run"]) == (False, None)
+
+    @pytest.mark.parametrize("options", [
+        {"deleted": True},
+        {"end": {"day": [1], "hour": 7, "min": 0}},
+        {"enabled": None},
+    ])
+    def test_what_is_no_cleaning_schedule_is_left_out(self, options: dict[str, Any]) -> None:
+        assert sch.prime_schedule(_prime("S1", **options), {}, None) is None
+
+
+class TestThePayload:
+
+    def test_a_legacy_robot(self, hass: Any) -> None:
+        entry = _classic_entry({"cleanSchedule": TestTheLegacyFormat.SCHEDULE, "schedHold": False})
+        body = sch.schedules_payload(hass, entry)
+        assert body["format"] == "classic_legacy"
+        assert (body["can_create"], body["cannot_create_reason"]) == (True, None)
+        assert body["limits"]["one_per_day"] is True
+        assert body["limits"]["enabled"] is False
+        assert body["hold"] == {"on": False, "source": None, "entity_id": None}
+        assert body["quiet_hours"] == []
+        assert [s["id"] for s in body["schedules"]] == ["mon-wed-fri", "sat"]
+
+    def test_a_rooms_robot_on_hold_names_its_rooms(self, hass: Any) -> None:
+        entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES, "schedHold": True})
+        entry.options = {"smart_zone_aliases": {"12": "Kitchen"}}
+        manager = SimpleNamespace(is_managed_hold=True)
+        entry.runtime_data.presence_manager = manager
+        er.async_get(hass).async_get_or_create(
+            "switch", "roomba_plus", "roomba_plus_0123456789ABCDEF_schedule_hold",
+            suggested_object_id="robo_schedule_hold",
+        )
+        body = sch.schedules_payload(hass, entry)
+        assert body["format"] == "classic_rooms"
+        assert body["limits"]["rooms"] is False, "writing rooms is untried"
+        assert body["hold"] == {
+            "on": True, "source": "presence_manager", "entity_id": "switch.robo_schedule_hold",
+        }
+        assert body["schedules"][0]["rooms"][0]["name"] == "Kitchen"
+
+    def test_a_cloud_name_names_a_room(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
+        entry.runtime_data.cloud_coordinator = object()
+        monkeypatch.setattr(sch, "region_names_across_maps", lambda _c: {"12": "Küche"})
+        body = sch.schedules_payload(hass, entry)
+        assert body["schedules"][0]["rooms"][0]["name"] == "Küche"
+
+    def test_a_robot_without_a_schedule(self, hass: Any) -> None:
+        body = sch.schedules_payload(hass, _classic_entry({}))
+        assert body["format"] == "none"
+        assert (body["can_create"], body["cannot_create_reason"]) == (False, "no_robot_schedule")
+        assert body["schedules"] == []
+
+    def _prime_entry(self, hass: Any, containers: Any) -> Any:
+        coordinator = MagicMock(spec=PrimeScheduleCoordinator)
+        coordinator.data = containers
+        coordinator.room_names = {"12": "Kitchen"}
+        coordinator.quiet_hours = SimpleNamespace(daily_start=22 * 60, daily_end=7 * 60)
+        runtime = SimpleNamespace(
+            connection_type=ConnectionType.CLOUD_ONLY, roomba=None, blid="0123456789ABCDEF",
+            presence_manager=None, prime_schedule_coordinator=coordinator,
+        )
+        return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
+
+    def test_a_prime_robot(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        er.async_get(hass).async_get_or_create(
+            "switch", "roomba_plus", "0123456789ABCDEF_schedule_S1",
+            suggested_object_id="robo_schedule_s1",
+        )
+        entry = self._prime_entry(hass, [("C1", [_prime("S1"), _prime("Q", end={"day": [1], "hour": 7, "min": 0})])])
+        body = sch.schedules_payload(hass, entry)
+        assert body["format"] == "prime"
+        assert (body["can_create"], body["limits"]["one_per_day"]) == (True, False)
+        assert [s["id"] for s in body["schedules"]] == ["S1"]
+        assert body["schedules"][0]["switch"] == "switch.robo_schedule_s1"
+        assert body["quiet_hours"] == [
+            {"start": "22:00", "end": "07:00", "enabled": None, "frequency": None, "schedule_id": None},
+        ]
+
+    def test_prime_without_a_template_cannot_create(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        body = sch.schedules_payload(hass, self._prime_entry(hass, []))
+        assert (body["can_create"], body["cannot_create_reason"]) == (False, "no_template")
+
+    def test_prime_not_read_yet(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        with pytest.raises(sch.SchedulesNotLoaded):
+            sch.schedules_payload(hass, self._prime_entry(hass, None))

@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Create schedule",
-      "description": "Creates a cleaning schedule on a Prime robot, so it runs without Home Assistant. Needs at least one schedule in the household already.",
+      "description": "Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without rooms or a name.",
       "fields": {
         "name": {
           "name": "Name",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names as on the schedule switches. Empty: everywhere."
+          "description": "Room names, or room IDs such as map1/12. Empty: everywhere. Prime only."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Enabled",
           "description": "Create it switched on, or off to switch it on later."
+        },
+        "replace_day": {
+          "name": "Replace day",
+          "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
         }
       }
     },
     "update_schedule": {
       "name": "Update schedule",
-      "description": "Changes a Prime schedule. Only the fields you fill in change; the rest keep their values.",
+      "description": "Changes a schedule. Target its switch on Prime, or the robot together with the schedule ID. Only the fields you fill in change; the rest keep their values.",
       "fields": {
+        "schedule_id": {
+          "name": "Schedule ID",
+          "description": "Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri."
+        },
         "name": {
           "name": "Name",
           "description": "A new label."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Replaces the rooms."
+          "description": "Replaces the rooms: names, or room IDs such as map1/12. Prime only."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Enabled",
           "description": "Switch the schedule on or off."
+        },
+        "replace_day": {
+          "name": "Replace day",
+          "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
         }
       }
     },
     "delete_schedule": {
       "name": "Delete schedule",
-      "description": "Removes a Prime schedule. Its switch goes at the next refresh; other schedules stay."
+      "description": "Removes a schedule. Target its switch on Prime, or the robot together with the schedule ID. Other schedules stay.",
+      "fields": {
+        "schedule_id": {
+          "name": "Schedule ID",
+          "description": "Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Wheels cleaned",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Another schedule already cleans on {days}. Set replace_day to take the day over."
+    },
+    "schedule_field_unsupported": {
+      "message": "This robot's schedule cannot store {field}."
+    },
+    "schedule_id_required": {
+      "message": "Name the schedule with schedule_id."
     }
   },
   "selector": {

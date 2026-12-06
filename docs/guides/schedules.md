@@ -14,15 +14,21 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
 
-**Prime robots also have three actions** for scripts; the calendar is the usual way in on either generation:
+**Three actions** change the schedule from a script or a dashboard, on every generation:
 
 | Action | What it does |
 |---|---|
-| `roomba_plus.create_schedule` | adds a schedule: days, time, and optionally which rooms |
-| `roomba_plus.update_schedule` | changes an existing one, identified by its schedule id |
+| `roomba_plus.create_schedule` | adds a schedule: days, time, and on Prime optionally rooms, frequency, name and pad wetness |
+| `roomba_plus.update_schedule` | changes one; only the fields you fill in change |
 | `roomba_plus.delete_schedule` | removes one |
 
-Each Prime schedule also has a switch to turn it on and off. **An update changes only what you name**: Roomba+ reads the schedule first, because the cloud has no partial update and a plain write would drop the days you did not mention. Editing in the calendar dialog takes the same path; Home Assistant sends only the fields you touched, so the frequency and the days are kept.
+On Prime, each schedule has a switch to turn it on and off, and it is the target of an update or delete. On Classic, the robot is the target, with the schedule's `schedule_id`: its days, Monday first, such as `mon-wed-fri`, as `GET /api/roomba_plus/{entry_id}/schedules` lists them ([REST API](../API.md)). The robot works on Prime too.
+
+**A Classic robot stores less.** One cleaning per day, weekly, without rooms, a name or pad wetness; on a 900-series or older (`cleanSchedule`), a day is on or absent. What the robot cannot store is refused with a message rather than stored differently. A day another schedule already cleans on is refused too, unless the call says `replace_day: true`; then that day leaves the other schedule.
+
+**The answer is what the robot stored.** Called with a response variable, `create_schedule` and `update_schedule` return the schedule as the robot reports it back, in the shape of the REST list, with `confirmed: true`. A Classic robot has 10 seconds to report it; if it has not, or the read on Prime failed, the answer is the schedule as sent, with `confirmed: false`. `delete_schedule` returns `{"deleted": "<id>"}`.
+
+**An update changes only what you name**: Roomba+ reads the schedule first, because neither the robot nor the cloud has a partial update and a plain write would drop the days you did not mention. Editing in the calendar dialog takes the same path; Home Assistant sends only the fields you touched, so the frequency and the days are kept.
 
 ## Presence-aware scheduling
 

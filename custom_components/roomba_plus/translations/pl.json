@@ -2612,7 +2612,7 @@
     },
     "create_schedule": {
       "name": "Utwórz harmonogram",
-      "description": "Tworzy harmonogram sprzątania na robocie Prime, działający bez Home Assistant. Wymaga co najmniej jednego istniejącego harmonogramu w gospodarstwie.",
+      "description": "Tworzy harmonogram sprzątania na robocie, który działa bez Home Assistant. Na Prime w gospodarstwie musi już być co najmniej jeden harmonogram. Robot Classic przechowuje jedno cotygodniowe sprzątanie na dzień, bez pomieszczeń i nazwy.",
       "fields": {
         "name": {
           "name": "Nazwa",
@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pomieszczeń jak na przełącznikach harmonogramu. Puste: wszędzie."
+          "description": "Nazwy pomieszczeń lub identyfikatory pomieszczeń, np. map1/12. Puste: wszędzie. Tylko Prime."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
@@ -2641,13 +2641,21 @@
         "enabled": {
           "name": "Włączony",
           "description": "Utworzyć włączony albo wyłączony, by włączyć go później."
+        },
+        "replace_day": {
+          "name": "Zastąp dzień",
+          "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
         }
       }
     },
     "update_schedule": {
       "name": "Zmień harmonogram",
-      "description": "Zmienia harmonogram Prime. Zmieniają się tylko wypełnione pola; reszta zachowuje wartości.",
+      "description": "Zmienia harmonogram. Celem jest jego przełącznik na Prime albo robot razem z identyfikatorem harmonogramu. Zmieniają się tylko wypełnione pola; reszta zachowuje swoje wartości.",
       "fields": {
+        "schedule_id": {
+          "name": "Identyfikator harmonogramu",
+          "description": "Który harmonogram, gdy celem jest robot. Na robocie Classic jego dni, np. mon-wed-fri."
+        },
         "name": {
           "name": "Nazwa",
           "description": "Nowa etykieta."
@@ -2666,7 +2674,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Zastępuje pomieszczenia."
+          "description": "Zastępuje pomieszczenia: nazwy lub identyfikatory pomieszczeń, np. map1/12. Tylko Prime."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
@@ -2675,12 +2683,22 @@
         "enabled": {
           "name": "Włączony",
           "description": "Włączyć lub wyłączyć harmonogram."
+        },
+        "replace_day": {
+          "name": "Zastąp dzień",
+          "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
         }
       }
     },
     "delete_schedule": {
       "name": "Usuń harmonogram",
-      "description": "Usuwa harmonogram Prime. Jego przełącznik znika przy następnym odświeżeniu; inne harmonogramy zostają."
+      "description": "Usuwa harmonogram. Celem jest jego przełącznik na Prime albo robot razem z identyfikatorem harmonogramu. Pozostałe harmonogramy zostają.",
+      "fields": {
+        "schedule_id": {
+          "name": "Identyfikator harmonogramu",
+          "description": "Który harmonogram, gdy celem jest robot. Na robocie Classic jego dni, np. mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Koła wyczyszczone",
@@ -3043,6 +3061,15 @@
     },
     "reset_ambiguous": {
       "message": "Robot ma kilka części tego rodzaju ({items}). Oznacz wymienioną przez maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "W dniu {days} sprząta już inny harmonogram. Użyj replace_day, aby przejąć ten dzień."
+    },
+    "schedule_field_unsupported": {
+      "message": "Harmonogram tego robota nie może przechowywać {field}."
+    },
+    "schedule_id_required": {
+      "message": "Wskaż harmonogram przez schedule_id."
     }
   },
   "selector": {

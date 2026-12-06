@@ -17,11 +17,11 @@ Which robots each action works on, and examples: [Scripts and Assist](../guides/
 | [`roomba_plus.clean_sequence`](#roomba_plusclean_sequence) | Start robot B when robot A completes its current mission. |  |
 | [`roomba_plus.clean_zone`](#roomba_plusclean_zone) | Send the robot to one or more clean zones on demand, by name (as the zone select shows it) or by numeric id. |  |
 | [`roomba_plus.create_backup`](#roomba_pluscreate_backup) | Export every persisted store for this robot into a single ZIP file. | Always |
-| [`roomba_plus.create_schedule`](#roomba_pluscreate_schedule) | Creates a cleaning schedule on a Prime robot, so it runs without Home Assistant. | Optional |
+| [`roomba_plus.create_schedule`](#roomba_pluscreate_schedule) | Creates a cleaning schedule on the robot, so it runs without Home Assistant. | Optional |
 | [`roomba_plus.debug_capture_get`](#roomba_plusdebug_capture_get) | Returns the lines of the debug capture, redacted, ready to paste into an issue. | Always |
 | [`roomba_plus.debug_capture_start`](#roomba_plusdebug_capture_start) | Keeps the debug log of Roomba+ in memory, with addresses, network names, robot ids, positions and secrets removed. |  |
 | [`roomba_plus.debug_capture_stop`](#roomba_plusdebug_capture_stop) | Stops the debug capture and puts the log levels back; returns the lines kept so far when asked for a response. | Optional |
-| [`roomba_plus.delete_schedule`](#roomba_plusdelete_schedule) | Removes a Prime schedule. | Optional |
+| [`roomba_plus.delete_schedule`](#roomba_plusdelete_schedule) | Removes a schedule. | Optional |
 | [`roomba_plus.exclude_mission_from_learning`](#roomba_plusexclude_mission_from_learning) | Takes one mission's room times out of what the robot has learned, for example a run where a door was closed, or puts them back. | Optional |
 | [`roomba_plus.explain_mission`](#roomba_plusexplain_mission) | Returns why a mission was flagged unusual: an obstacle, too much recharging, a lot of dirt or incomplete coverage, with whether the robot was lifted and its error. | Always |
 | [`roomba_plus.get_mission`](#roomba_plusget_mission) | Returns one stored mission in full, with the battery it used and, per room, whether its time went into the learned estimates and why not. | Always |
@@ -47,7 +47,7 @@ Which robots each action works on, and examples: [Scripts and Assist](../guides/
 | [`roomba_plus.run_favorite`](#roomba_plusrun_favorite) | Runs a favorite saved in the iRobot app, by its ID; needs the iRobot account. |  |
 | [`roomba_plus.set_quiet_hours`](#roomba_plusset_quiet_hours) | Write the household's Do Not Disturb window. |  |
 | [`roomba_plus.smart_start`](#roomba_plussmart_start) | Start a clean with blocking-sensor checks. |  |
-| [`roomba_plus.update_schedule`](#roomba_plusupdate_schedule) | Changes a Prime schedule. | Optional |
+| [`roomba_plus.update_schedule`](#roomba_plusupdate_schedule) | Changes a schedule. | Optional |
 
 ## `roomba_plus.advance_room`
 
@@ -132,7 +132,7 @@ No fields.
 
 ## `roomba_plus.create_schedule`
 
-**Create schedule.** Creates a cleaning schedule on a Prime robot, so it runs without Home Assistant. Needs at least one schedule in the household already.
+**Create schedule.** Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without rooms or a name.
 
 Returns data when you ask for it with `response_variable`.
 
@@ -144,9 +144,10 @@ Target: a Roomba+ vacuum.
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. |  |
-| `rooms` |  | **Rooms.** Room names as on the schedule switches. Empty: everywhere. | `["Kitchen", "Hallway"]` |
+| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12. Empty: everywhere. Prime only. | `["Kitchen", "Hallway"]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
+| `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
 
 ## `roomba_plus.debug_capture_get`
 
@@ -174,13 +175,15 @@ No fields.
 
 ## `roomba_plus.delete_schedule`
 
-**Delete schedule.** Removes a Prime schedule. Its switch goes at the next refresh; other schedules stay.
+**Delete schedule.** Removes a schedule. Target its switch on Prime, or the robot together with the schedule ID. Other schedules stay.
 
 Returns data when you ask for it with `response_variable`.
 
 Target: a Roomba+ vacuum.
 
-No fields.
+| Field | Required | What it is | Example |
+|---|---|---|---|
+| `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri. | `mon-wed-fri` |
 
 ## `roomba_plus.exclude_mission_from_learning`
 
@@ -438,7 +441,7 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.update_schedule`
 
-**Update schedule.** Changes a Prime schedule. Only the fields you fill in change; the rest keep their values.
+**Update schedule.** Changes a schedule. Target its switch on Prime, or the robot together with the schedule ID. Only the fields you fill in change; the rest keep their values.
 
 Returns data when you ask for it with `response_variable`.
 
@@ -446,13 +449,15 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
+| `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri. | `mon-wed-fri` |
 | `name` |  | **Name.** A new label. |  |
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. |  |
-| `rooms` |  | **Rooms.** Replaces the rooms. | `["Kitchen", "Hallway"]` |
+| `rooms` |  | **Rooms.** Replaces the rooms: names, or room IDs such as map1/12. Prime only. | `["Kitchen", "Hallway"]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |
+| `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
 
 ---
 

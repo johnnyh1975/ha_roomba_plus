@@ -224,7 +224,7 @@ class TestPrimeSetupRegistersTheViews:
         registered = {
             type(c.args[0]).__name__ for c in hass.http.register_view.call_args_list
         }
-        assert hass.http.register_view.call_count == len(registered) == 10
+        assert hass.http.register_view.call_count == len(registered) == 11
         assert {
             "MissionHistoryView", "HouseholdSummaryView", "DailyDigestView",
             "MaintenanceView",

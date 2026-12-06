@@ -443,6 +443,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_sensor_rooms.py",),
     ),
     Mutation(
+        "X15", "a Classic schedule replaces a day another schedule holds without replace_day (Card I28)",
+        "classic_schedule_actions.py",
+        '            taken = _legacy_days(current) & set(days)\n            if taken and not call.get("replace_day"):\n',
+        '            taken = _legacy_days(current) & set(days)\n            if False:\n',
+        ("tests/test_classic_schedule_actions.py",),
+    ),
+    Mutation(
+        "X16", "the Classic schedule actions answer with what was sent, not what the robot stored (Card I29)",
+        "classic_schedule_actions.py",
+        "    source = _reported(config_entry).get(key) if confirmed else sent\n",
+        "    source = sent\n",
+        ("tests/test_classic_schedule_actions.py",),
+    ),
+    Mutation(
+        "X17", "a schedule named by schedule_id is looked up by its switch instead (Card I28)",
+        "prime_schedule_services.py",
+        "    return str(given) if given else _schedule_id_from(entry, blid)\n",
+        "    return _schedule_id_from(entry, blid)\n",
+        ("tests/test_prime_schedule_services.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

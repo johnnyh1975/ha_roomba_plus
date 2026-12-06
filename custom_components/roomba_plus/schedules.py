@@ -1,0 +1,462 @@
+"""A robot's cleaning schedules as data, for Classic and Prime (4.9.0).
+
+Card I27. The schedules were readable only as calendar events ("Cleaning",
+or "Cleaning (mode): room, room" on Prime) and as switch names, and a
+dashboard would have had to take English text apart. This puts them in
+one shape for every robot: what the robot stores, what it can store, and
+how to address each entry with the schedule actions.
+
+READ FROM WHAT THE INTEGRATION HOLDS, never from the cloud on request:
+Classic from the robot's reported state, Prime from the schedule
+coordinator's last refresh (every 15 minutes, and after every write).
+
+THREE FORMATS, AND THE ROBOT PICKS (classic_schedule_write.py):
+
+    classic_legacy  `cleanSchedule`: one start time per weekday, nothing
+                    else. Days that share a time are one schedule here,
+                    since the format holds nothing that tells them apart.
+    classic_rooms   `cleanSchedule2`: a list of entries, each with its
+                    days, time, on/off and command.
+    prime           the household schedules in the iRobot cloud.
+
+A CLASSIC SCHEDULE HAS NO ID OF ITS OWN. Its id here is its days, Monday
+first ("mon-wed-fri"), which stays put when its time changes or it is
+switched off. Changing its days changes its id; the schedule actions
+answer with the schedule as it was stored, id included.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+import logging
+from typing import Any, Final
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
+from .const import DOMAIN, extract_region_id
+from .models import ConnectionType
+from .prime_coordinator import prime_reported_state
+from .prime_schedule_switch import prime_quiet_hours_windows
+from .reported_state import roomba_reported_state
+from .room_cleaning import region_names_across_maps
+from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences
+from .zone_naming import resolve_zone_name
+
+_LOGGER = logging.getLogger(__name__)
+
+FORMAT_LEGACY: Final = "classic_legacy"
+FORMAT_ROOMS: Final = "classic_rooms"
+FORMAT_PRIME: Final = "prime"
+FORMAT_NONE: Final = "none"
+
+#: The robot's numbering, Sunday first, for Classic and Prime alike.
+DAY_KEYS: Final[tuple[str, ...]] = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+#: The order days are listed in, and in which they make an id.
+_MONDAY_FIRST: Final[tuple[int, ...]] = (1, 2, 3, 4, 5, 6, 0)
+
+#: `regions[].params.operatingMode`, as the `cleaning_mode` keys.
+MODE_KEYS: Final[dict[int, str]] = {
+    2: "vacuum", 4: "mop", 32: "vacuum_and_mop", 512: "vacuum_then_mop",
+}
+
+#: What each format can store (Card I27 `limits`). `enabled`: whether a
+#: schedule can be switched off and kept; a legacy day is on or absent.
+#: Rooms on classic_rooms: entries made in the app carry them and are
+#: shown, but writing them has not been tried on a robot.
+LIMITS: Final[dict[str, dict[str, Any]]] = {
+    FORMAT_LEGACY: {
+        "one_per_day": True, "rooms": False, "frequency": ["weekly"],
+        "name": False, "pad_wetness": False, "enabled": False,
+    },
+    FORMAT_ROOMS: {
+        "one_per_day": True, "rooms": False, "frequency": ["weekly"],
+        "name": False, "pad_wetness": False, "enabled": True,
+    },
+    FORMAT_PRIME: {
+        "one_per_day": False, "rooms": True,
+        "frequency": ["weekly", "bi_weekly", "monthly", "once"],
+        "name": True, "pad_wetness": True, "enabled": True,
+    },
+    FORMAT_NONE: {
+        "one_per_day": True, "rooms": False, "frequency": [],
+        "name": False, "pad_wetness": False, "enabled": False,
+    },
+}
+
+#: How far ahead `next_run` looks: a weekly schedule runs within a week.
+_NEXT_RUN_WINDOW = timedelta(days=8)
+
+
+class SchedulesNotLoaded(Exception):
+    """Prime schedules have not been read since setup."""
+
+
+def day_numbers(days: Any) -> list[int]:
+    """Robot day numbers, Monday first, from a stored day list."""
+    numbers = {d for d in days if isinstance(d, int) and 0 <= d < 7} if isinstance(days, list) else set()
+    return [d for d in _MONDAY_FIRST if d in numbers]
+
+
+def day_keys(days: Any) -> list[str]:
+    """`mon`…`sun`, Monday first, from a stored day list."""
+    return [DAY_KEYS[d] for d in day_numbers(days)]
+
+
+def days_id(days: Any) -> str:
+    """A Classic schedule's id: its days, Monday first."""
+    return "-".join(day_keys(days))
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _time(hour: Any, minute: Any) -> str | None:
+    try:
+        h, m = int(hour), int(minute or 0)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= h < 24 and 0 <= m < 60):
+        return None
+    return f"{h:02d}:{m:02d}"
+
+
+def schedule_format(data: Any) -> str:
+    """Which of the three formats this robot keeps, or `none`."""
+    if getattr(data, "connection_type", None) == ConnectionType.CLOUD_ONLY:
+        return FORMAT_PRIME
+    key = schedule_key(roomba_reported_state(getattr(data, "roomba", None)))
+    if key == MODERN_KEY:
+        return FORMAT_ROOMS
+    if key == LEGACY_KEY:
+        return FORMAT_LEGACY
+    return FORMAT_NONE
+
+
+def _classic_next_run(days: list[int], hour: Any, minute: Any) -> str | None:
+    now = dt_util.now()
+    runs = [
+        when
+        for day in days
+        for when in _weekly_occurrences(day, hour, minute, now, now + _NEXT_RUN_WINDOW)
+    ]
+    return min(runs).isoformat() if runs else None
+
+
+def _unique(ids: list[str], wanted: str) -> str:
+    """`wanted`, or `wanted~2`, `~3`… when two schedules share days."""
+    if wanted not in ids:
+        return wanted
+    n = 2
+    while f"{wanted}~{n}" in ids:
+        n += 1
+    return f"{wanted}~{n}"
+
+
+def legacy_schedules(schedule: Any) -> list[dict[str, Any]]:
+    """`cleanSchedule` as schedules: the days that start at one time.
+
+    A day whose `cycle` is not "start" holds no cleaning, whatever its
+    time says (classic_schedule_write.legacy_without_day keeps the time).
+    """
+    if not isinstance(schedule, dict):
+        return []
+    cycle, hours, minutes = (schedule.get(k) for k in ("cycle", "h", "m"))
+    if not isinstance(cycle, list):
+        return []
+    by_time: dict[str, list[int]] = {}
+    for day in range(min(7, len(cycle))):
+        if cycle[day] != "start":
+            continue
+        hour = hours[day] if isinstance(hours, list) and day < len(hours) else None
+        minute = minutes[day] if isinstance(minutes, list) and day < len(minutes) else 0
+        clock = _time(hour, minute)
+        if clock is not None:
+            by_time.setdefault(clock, []).append(day)
+    result: list[dict[str, Any]] = []
+    def first_day(item: tuple[str, list[int]]) -> int:
+        return _MONDAY_FIRST.index(day_numbers(item[1])[0])
+
+    for clock, days in sorted(by_time.items(), key=first_day):
+        hour, minute = (int(x) for x in clock.split(":"))
+        result.append(_classic_entry(days_id(days), days, clock, True, [], hour, minute))
+    return result
+
+
+def _classic_entry(
+    schedule_id: str, days: list[int], clock: str, enabled: bool,
+    rooms: list[dict[str, Any]], hour: int, minute: int,
+) -> dict[str, Any]:
+    return {
+        "id": schedule_id,
+        "enabled": enabled,
+        "name": None,
+        "days": day_keys(days),
+        "time": clock,
+        "frequency": "weekly",
+        "rooms": rooms,
+        "mode": None,
+        "pad_wetness": None,
+        "switch": None,
+        "next_run": _classic_next_run(day_numbers(days), hour, minute) if enabled else None,
+    }
+
+
+def _schedule2_ids(entries: Any) -> list[tuple[int, str, list[int], str]]:
+    """(index, id, days, HH:MM) of each `cleanSchedule2` entry shown.
+
+    An entry that names no day or no valid time is left out here and
+    left alone by every write (classic_schedule_write carries entries
+    through unchanged).
+    """
+    found: list[tuple[int, str, list[int], str]] = []
+    ids: list[str] = []
+    for index, entry in enumerate(entries if isinstance(entries, list) else []):
+        if not isinstance(entry, dict):
+            continue
+        start = _dict(entry.get("start"))
+        days = day_numbers(start.get("day"))
+        clock = _time(start.get("hour"), start.get("min"))
+        if not days or clock is None:
+            continue
+        schedule_id = _unique(ids, days_id(days))
+        ids.append(schedule_id)
+        found.append((index, schedule_id, days, clock))
+    return found
+
+
+def schedule2_index(entries: Any, schedule_id: str) -> int | None:
+    """Where the entry with this id sits in `cleanSchedule2`."""
+    return next((i for i, sid, _d, _c in _schedule2_ids(entries) if sid == schedule_id), None)
+
+
+def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, Any]]:
+    """`cleanSchedule2` as schedules, one per entry, in stored order."""
+    result: list[dict[str, Any]] = []
+    for index, schedule_id, days, clock in _schedule2_ids(entries):
+        entry = entries[index]
+        hour, minute = (int(x) for x in clock.split(":"))
+        result.append(_classic_entry(
+            schedule_id, days, clock, bool(entry.get("enabled", False)),
+            _classic_rooms(entry, room_name), hour, minute,
+        ))
+    return result
+
+
+def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]]:
+    cmd = _dict(entry.get("cmd"))
+    regions = cmd.get("regions")
+    regions = regions if isinstance(regions, list) else []
+    pmap = cmd.get("pmap_id")
+    rooms: list[dict[str, Any]] = []
+    for region in regions:
+        rid = extract_region_id(region)
+        if not rid:
+            continue
+        kind = "zone" if isinstance(region, dict) and region.get("type") == "zid" else "room"
+        rooms.append({
+            "id": f"{pmap}/{rid}" if pmap else rid,
+            "name": room_name(rid) if callable(room_name) else None,
+            "kind": kind,
+        })
+    return rooms
+
+
+def _prime_regions(options: Any) -> list[dict[str, Any]]:
+    """(command, region) pairs of a Prime schedule, as stored."""
+    pairs: list[dict[str, Any]] = []
+    for command in getattr(options, "commands", None) or []:
+        if not isinstance(command, dict):
+            continue
+        inner = _dict(command.get("command")) or command
+        for region in inner.get("regions") or []:
+            if isinstance(region, dict):
+                pairs.append({"pmap_id": inner.get("pmap_id"), "region": region})
+    return pairs
+
+
+def _one(values: list[Any]) -> Any:
+    """The value every region shares, else None."""
+    present = [v for v in values if v is not None]
+    return present[0] if present and all(v == present[0] for v in present) and len(present) == len(values) else None
+
+
+def prime_schedule(
+    schedule: Any, room_names: dict[str, str], switch: str | None,
+) -> dict[str, Any] | None:
+    """One Prime schedule, or None for what is no cleaning schedule.
+
+    Left out as the switches leave them out (build_prime_schedule_switches):
+    a deleted schedule, quiet hours (they carry an end), and one whose
+    on/off the cloud did not send -- writing it back would overwrite
+    settings nobody has seen.
+    """
+    options = getattr(schedule, "options", None)
+    schedule_id = getattr(schedule, "schedule_id", None)
+    if options is None or not schedule_id or getattr(options, "deleted", False):
+        return None
+    if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
+        return None
+    if getattr(options, "enabled", None) is None:
+        return None
+    start = getattr(options, "start", None)
+    rooms: list[dict[str, Any]] = []
+    modes: list[Any] = []
+    wetness: list[Any] = []
+    for pair in _prime_regions(options):
+        region, pmap = pair["region"], pair["pmap_id"]
+        rid = str(region.get("region_id") or "")
+        kind = {"rid": "room", "zid": "zone"}.get(str(region.get("type") or "rid"))
+        if not rid or kind is None:
+            continue
+        local = f"zid_{rid}" if kind == "zone" else rid
+        rooms.append({
+            "id": f"{pmap}/{local}" if pmap else local,
+            "name": room_names.get(rid),
+            "kind": kind,
+        })
+        params = _dict(region.get("params"))
+        mode = params.get("operatingMode")
+        modes.append(MODE_KEYS.get(mode) if isinstance(mode, int) else None)
+        pad = params.get("padWetness")
+        wetness.append(pad.get("padPlate") if isinstance(pad, dict) else None)
+    frequency = getattr(options, "frequency", None)
+    frequency_key = str(getattr(frequency, "value", frequency) or "WEEKLY").lower()
+    enabled = bool(options.enabled)
+    next_run = None
+    if enabled:
+        now = dt_util.now()
+        runs = parse_prime_schedule_occurrences([schedule], now, now + _NEXT_RUN_WINDOW)
+        next_run = min(r[0] for r in runs).isoformat() if runs else None
+    return {
+        "id": str(schedule_id),
+        "enabled": enabled,
+        "name": getattr(options, "name", None) or None,
+        "days": day_keys(getattr(start, "day", None)),
+        "time": _time(getattr(start, "hour", None), getattr(start, "min", None)),
+        "frequency": frequency_key,
+        "rooms": rooms,
+        "mode": _one(modes),
+        "pad_wetness": _one(wetness),
+        "switch": switch,
+        "next_run": next_run,
+    }
+
+
+def has_prime_template(containers: list[tuple[str, list[Any]]]) -> bool:
+    """Whether a schedule exists to derive a new one from
+    (prime_schedule_services._async_create_from_template)."""
+    return any(
+        getattr(getattr(s, "options", None), "enabled", None) is not None
+        for _cid, schedules in containers for s in schedules
+    )
+
+
+def _entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
+    return er.async_get(hass).async_get_entity_id(domain, DOMAIN, unique_id)
+
+
+def _hold(hass: HomeAssistant, data: Any, reported: dict[str, Any]) -> dict[str, Any]:
+    on = bool(reported.get("schedHold", False))
+    manager = getattr(data, "presence_manager", None)
+    source = None
+    if on:
+        source = "presence_manager" if getattr(manager, "is_managed_hold", False) else "manual"
+    blid = getattr(data, "blid", "")
+    return {
+        "on": on,
+        "source": source,
+        "entity_id": _entity_id(hass, "switch", f"roomba_plus_{blid}_schedule_hold"),
+    }
+
+
+def _classic_room_name(entry: Any) -> Any:
+    """Region id → name, as the schedule calendar names them."""
+    options = getattr(entry, "options", None) or {}
+    aliases = options.get("smart_zone_aliases", {}) or {}
+    zone_data = options.get("smart_zone_data", {}) or {}
+    labels = options.get("smart_zone_labels", {}) or {}
+    cloud: dict[str, str] = {}
+    coordinator = getattr(getattr(entry, "runtime_data", None), "cloud_coordinator", None)
+    if coordinator is not None:
+        cloud = region_names_across_maps(coordinator)
+
+    def name(rid: str) -> str:
+        return resolve_zone_name(
+            rid, aliases, cloud.get(rid), (zone_data.get(rid) or {}).get("name"), labels,
+        )
+
+    return name
+
+
+def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
+    """The robot's schedules, in the shape of GET /schedules (Card I27).
+
+    Raises SchedulesNotLoaded for a Prime robot whose schedules have not
+    been read yet.
+    """
+    data = entry.runtime_data
+    fmt = schedule_format(data)
+    can_create = True
+    reason: str | None = None
+    quiet: list[dict[str, Any]] = []
+    schedules: list[dict[str, Any]] = []
+
+    if fmt == FORMAT_PRIME:
+        reported = prime_reported_state(data)
+        coordinator = getattr(data, "prime_schedule_coordinator", None)
+        containers = getattr(coordinator, "data", None)
+        if containers is None:
+            raise SchedulesNotLoaded
+        room_names = dict(getattr(coordinator, "room_names", None) or {})
+        for _cid, items in containers:
+            for item in items:
+                switch = _entity_id(
+                    hass, "switch", f"{data.blid}_schedule_{getattr(item, 'schedule_id', '')}"
+                )
+                built = prime_schedule(item, room_names, switch)
+                if built is not None:
+                    schedules.append(built)
+        quiet = [
+            {
+                "start": w.get("start"),
+                "end": w.get("end"),
+                "enabled": w.get("enabled"),
+                "frequency": _lower(w.get("frequency")),
+                "schedule_id": w.get("schedule_id") or None,
+            }
+            for w in prime_quiet_hours_windows(entry)
+        ]
+        if not has_prime_template(containers):
+            can_create, reason = False, "no_template"
+    else:
+        reported = roomba_reported_state(getattr(data, "roomba", None))
+        if fmt == FORMAT_LEGACY:
+            schedules = legacy_schedules(reported.get(LEGACY_KEY))
+        elif fmt == FORMAT_ROOMS:
+            schedules = schedule2_schedules(reported.get(MODERN_KEY), _classic_room_name(entry))
+        else:
+            can_create, reason = False, "no_robot_schedule"
+
+    return {
+        "format": fmt,
+        "can_create": can_create,
+        "cannot_create_reason": reason,
+        "limits": dict(LIMITS[fmt]),
+        "hold": _hold(hass, data, reported),
+        "quiet_hours": quiet,
+        "schedules": schedules,
+    }
+
+
+def _lower(value: Any) -> str | None:
+    value = getattr(value, "value", value)
+    return str(value).lower() if value else None
+
+
+def find_schedule(payload: dict[str, Any], schedule_id: str) -> dict[str, Any] | None:
+    """The schedule with this id in a payload, or None."""
+    return next((s for s in payload.get("schedules", []) if s.get("id") == schedule_id), None)

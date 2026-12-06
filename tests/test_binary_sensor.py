@@ -2372,13 +2372,6 @@ class TestClassicLifecycles:
         assert deleted == ["mqtt_watchdog_e1"], "its repair issue goes with it"
 
 
-class TestMinutesToClock:
-
-    @pytest.mark.parametrize("value,clock", [(0, "00:00"), (22 * 60 + 5, "22:05"), ("x", None), (None, None)])
-    def test_minutes_since_midnight(self, value, clock):
-        assert bs._minutes_to_clock(value) == clock
-
-
 class TestTheDueSensorReadsTheMaintenanceEntries:
     """4.5.0: the sensor kept its own hour check beside the entries every
     other surface shows -- a 980 on its series profile, or a cloud

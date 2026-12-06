@@ -378,13 +378,21 @@ create_schedule:
       default: true
       selector:
         boolean:
+    replace_day:
+      default: false
+      selector:
+        boolean:
 
 update_schedule:
   target:
     entity:
       integration: roomba_plus
-      domain: switch
+      domain: [switch, vacuum]
   fields:
+    schedule_id:
+      example: mon-wed-fri
+      selector:
+        text:
     name:
       selector:
         text:
@@ -415,12 +423,21 @@ update_schedule:
     enabled:
       selector:
         boolean:
+    replace_day:
+      default: false
+      selector:
+        boolean:
 
 delete_schedule:
   target:
     entity:
       integration: roomba_plus
-      domain: switch
+      domain: [switch, vacuum]
+  fields:
+    schedule_id:
+      example: mon-wed-fri
+      selector:
+        text:
 
 set_quiet_hours:
   target:

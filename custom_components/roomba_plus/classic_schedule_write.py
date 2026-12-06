@@ -152,7 +152,7 @@ def reject_unsupported(
 #: than the surplus entry dropped. "Very likely": read from the string
 #: layout, not proven from the control flow, which is why the guard
 #: below raises instead of trimming.
-_SCHEDULE2_MAX_ENTRIES = 21
+SCHEDULE2_MAX_ENTRIES = 21
 
 #: `type` is not "one-off vs repeating" -- it selects the command
 #: FORMAT. 0 is the `cmd` object form; the parallel `cmdStr` branch
@@ -264,9 +264,9 @@ def schedule2_with_entry(
         kept.append(existing)
 
     result = [*kept, entry]
-    if len(result) > _SCHEDULE2_MAX_ENTRIES:
+    if len(result) > SCHEDULE2_MAX_ENTRIES:
         raise ScheduleFormatError(
-            f"This robot holds at most {_SCHEDULE2_MAX_ENTRIES} schedule "
+            f"This robot holds at most {SCHEDULE2_MAX_ENTRIES} schedule "
             f"entries and already has {len(kept)}. Remove one before adding "
             "another."
         )

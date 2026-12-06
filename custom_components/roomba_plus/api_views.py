@@ -45,6 +45,7 @@ from .models import ConnectionType
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
 from .reported_state import roomba_reported_state
+from .schedules import SchedulesNotLoaded, schedules_payload
 
 if TYPE_CHECKING:
     from .models import RoombaData
@@ -1260,6 +1261,32 @@ class MaintenanceView(RoombaPlusView):
             "generated_at": dt_util.now().isoformat(),
             "items": [item.as_dict() for item in tracker.items],
         })
+
+
+class SchedulesView(RoombaPlusView):
+    """GET /api/roomba_plus/{entry_id}/schedules (4.9.0, Card I27)
+
+    The robot's cleaning schedules, what its format can store, the hold
+    and, on Prime, the quiet hours (schedules.schedules_payload). Read
+    from what the integration holds; no cloud request. Written with the
+    `create_schedule`, `update_schedule` and `delete_schedule` actions.
+    """
+
+    url = "/api/roomba_plus/{entry_id}/schedules"
+    name = "api:roomba_plus:schedules"
+    requires_auth = True
+
+    async def get(self, request: web.Request, entry_id: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            return self.json_message("Entry not found", status_code=404)
+        if getattr(entry, "runtime_data", None) is None:
+            return self.json_message("Integration initialising", status_code=503)
+        try:
+            return self.json(schedules_payload(hass, entry))
+        except SchedulesNotLoaded:
+            return self.json_message("Schedules not read yet", status_code=503)
 
 
 class DailyDigestView(RoombaPlusView):

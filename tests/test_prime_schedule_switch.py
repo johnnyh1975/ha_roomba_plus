@@ -1404,3 +1404,13 @@ class TestScheduleSwitchEntity:
         s = self._switch(MagicMock(data=[("other", [])]))
         s._apply([("other", [])])
         assert s._attr_is_on is None
+
+
+class TestMinutesToClock:
+    """Moved here with the quiet-hours rule (4.9.0)."""
+
+    @pytest.mark.parametrize("value,clock", [(0, "00:00"), (22 * 60 + 5, "22:05"), ("x", None), (None, None)])
+    def test_minutes_since_midnight(self, value, clock):
+        from custom_components.roomba_plus.prime_schedule_switch import _minutes_to_clock
+
+        assert _minutes_to_clock(value) == clock
