@@ -653,7 +653,7 @@
       "clean_mode": {
         "name": "Ustawienie – Przebiegi sprzątania",
         "state": {
-          "auto": "Auto",
+          "auto": "Automatyczne",
           "one_pass": "Jeden przejazd",
           "two_passes": "Dwa przejazdy",
           "not_available": "Niedostępne"
@@ -1862,7 +1862,7 @@
       "cleaning_passes": {
         "name": "Ustawienie – Przebiegi sprzątania",
         "state": {
-          "auto": "Auto",
+          "auto": "Automatyczne",
           "one_pass": "Jeden przejazd",
           "two_passes": "Dwa przejazdy"
         }
@@ -3083,7 +3083,7 @@
     },
     "live_path_turn": {
       "options": {
-        "auto": "Automatycznie",
+        "auto": "Automatyczne",
         "0": "0°",
         "90": "90°",
         "180": "180°",

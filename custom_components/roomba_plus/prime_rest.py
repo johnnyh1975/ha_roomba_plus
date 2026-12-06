@@ -15,7 +15,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from roombapy_prime.models import parse_map_version_region_ids, parse_map_version_regions
+
 __all__ = ["PrimeRest", "prime_rest"]
+
+#: Map versions whose document is kept (`PrimeRest.get_map_version`).
+_VERSIONS_KEPT = 16
 
 
 class PrimeRest:
@@ -24,6 +29,7 @@ class PrimeRest:
     def __init__(self, client: Any, blid: str) -> None:
         self._client = client
         self.blid = blid
+        self._versions: dict[tuple[str, str], dict[str, Any]] = {}
 
     async def get_active_map_versions(self) -> list[dict[str, Any]]:
         return list(await self._client.get_active_map_versions(self.blid))
@@ -31,11 +37,30 @@ class PrimeRest:
     async def get_map_metadata(self, p2map_id: str) -> Any:
         return await self._client.get_map_metadata(p2map_id)
 
+    async def get_map_version(self, map_id: str, map_version: str) -> dict[str, Any]:
+        """One map version's document, KEPT PER (MAP, VERSION).
+
+        A version never changes once written; an edit in the app makes a
+        new one. So the document is read once for as long as the
+        integration runs, and the region names and ids below are two
+        views of the one request (review 4.8.0b4, F2/F3: they were two
+        requests for it, on every listing). A failed request is not kept.
+        """
+        key = (map_id, map_version)
+        if key not in self._versions:
+            document = dict(await self._client.get_map_version(map_id, map_version))
+            if len(self._versions) >= _VERSIONS_KEPT:
+                self._versions.pop(next(iter(self._versions)))
+            self._versions[key] = document
+        return self._versions[key]
+
     async def get_map_region_names(self, map_id: str, map_version: str) -> dict[str, str]:
-        return dict(await self._client.get_map_region_names(map_id, map_version))
+        """{region id: name}, named regions only."""
+        return parse_map_version_regions(await self.get_map_version(map_id, map_version))
 
     async def get_map_region_ids(self, map_id: str, map_version: str) -> list[str]:
-        return [str(rid) for rid in await self._client.get_map_region_ids(map_id, map_version)]
+        """Every region id, named or not."""
+        return parse_map_version_region_ids(await self.get_map_version(map_id, map_version))
 
     async def get_map_geojson_link(self, map_id: str, map_version: str) -> dict[str, Any]:
         return dict(await self._client.get_map_geojson_link(map_id, map_version))

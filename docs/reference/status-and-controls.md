@@ -11,7 +11,7 @@ What the status entities say, what the controls do, and how to collect what a pr
 | Entity | What it says |
 |---|---|
 | `sensor.{name}_phase` (*Status*) | What the robot is doing, in Home Assistant's language. Both generations report the same states; match the state value, not the displayed text |
-| `sensor.{name}_error` (*Status – Error*) | The robot's error, in its own app's words: the Classic app's on a Classic robot, the Prime app's on a Prime robot, ours for the battery and charging errors (101–121), and below the app's label where its text only points to its guide (Classic 2, 36, 76, 278, 1019; Prime 44, 360). `help_url` links iRobot's article for the error where its help catalogue has one ([why these words](../explanations/words-from-irobot.md)) |
+| `sensor.{name}_error` (*Status – Error*) | The robot's error, in its own app's words: the Classic app's on a Classic robot, the Prime app's on a Prime robot, ours for the battery and charging errors (101–121), and below the app's label where its text only points to its guide (Classic 2, 36, 76, 278, 457, 502, 1019; Prime 44, 360). `help_url` links iRobot's article for the error where its help catalogue has one ([why these words](../explanations/words-from-irobot.md)) |
 | `sensor.{name}_readiness` | Whether the robot is ready to start, and why not. **The state is a key, not the displayed text** (`ready`, `off_dock`, `bin_full`), so an automation compares against those. A value Roomba+ cannot name yet reads `not_ready_<number>`. On a refusal the attributes carry the Classic app's words (`app_label`, `description`: what to do) and `help_url` |
 | `sensor.{name}_job_initiator` (*Started by*) | Who started the current or last mission: schedule, iRobot app, dock button, Alexa, Siri, IFTTT, a teamed robot, Home Assistant, or Roomba+'s demand cleaning |
 | `sensor.{name}_next_clean` | The next scheduled clean |
@@ -46,7 +46,7 @@ A Combo that washes its pad *during* a clean is doing a dock task, not cleaning,
 | `sensor.{name}_mission_recharge_minutes`, `_mission_expire_minutes` | Countdowns: until the robot carries on after a mid-mission charge, and until the mission expires (off by default) |
 | `binary_sensor.{name}_mission_active` | On for the whole mission, a mid-mission charge included |
 | `binary_sensor.{name}_mid_mission_recharge` | On only during the mid-mission charge |
-| `sensor.{name}_last_error_code` | The last error, with `description`, `action`, `text_source` (`classic_app`, `prime_app`, `roomba_plus`) and `help_url` |
+| `sensor.{name}_last_error_code` | The last error, with `description`, `action`, `text_source` (`classic_app`, `prime_app`, `roomba_plus`; `roomba_plus` also where the label is the app's and the description and action are ours) and `help_url` |
 | `sensor.{name}_last_error_at`, `_last_error_zone` | When and where |
 | `sensor.{name}_stuck_count_30d` | Stuck events in the last 30 days (Classic) |
 | `sensor.{name}_problem_zone` | The room the robot got stuck in most often over 30 days (900-series and Smart Map robots). Counts only missions sent to a single room, and no docking errors; empty unless one room leads with at least two |

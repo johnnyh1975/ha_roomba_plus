@@ -302,9 +302,6 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
     return all_map_ids
 
 
-#: Map versions whose regions are kept (`PrimeRoomCleaning._version_regions`,
-#: `_version_region_ids`), each.
-_VERSION_REGIONS_KEPT = 16
 
 
 def _is_zone_entry(entry: Any) -> bool:
@@ -1240,42 +1237,16 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return cache[p2map_id]
 
     async def _version_regions(self, p2map_id: str, version: str) -> dict[str, str]:
-        """{region id: name} of one map version, rooms and zones.
-
-        A version never changes once written, so the answer is kept per
-        (map, version): the zone names and the merged-room filter below
-        share one request, and a later listing makes none.
-        """
-        cache: dict[tuple[str, str], dict[str, str]] | None = getattr(
-            self, "_version_regions_cache", None
-        )
-        if cache is None:
-            cache = {}
-            self._version_regions_cache = cache
-        key = (p2map_id, version)
-        if key not in cache:
-            found = await prime_rest(self._data).get_map_region_names(p2map_id, version)
-            if len(cache) >= _VERSION_REGIONS_KEPT:
-                cache.pop(next(iter(cache)))
-            cache[key] = dict(found or {})
-        return cache[key]
+        """{region id: name} of one map version, rooms and zones. The
+        version's document is read once while the integration runs
+        (`PrimeRest.get_map_version`)."""
+        return dict(await prime_rest(self._data).get_map_region_names(p2map_id, version) or {})
 
     async def _version_region_ids(self, p2map_id: str, version: str) -> set[str]:
-        """Every region id of one map version, named or not; kept per
-        (map, version) like the names."""
-        cache: dict[tuple[str, str], set[str]] | None = getattr(
-            self, "_version_region_ids_cache", None
-        )
-        if cache is None:
-            cache = {}
-            self._version_region_ids_cache = cache
-        key = (p2map_id, version)
-        if key not in cache:
-            found = await prime_rest(self._data).get_map_region_ids(p2map_id, version)
-            if len(cache) >= _VERSION_REGIONS_KEPT:
-                cache.pop(next(iter(cache)))
-            cache[key] = {str(rid) for rid in found or []}
-        return cache[key]
+        """Every region id of one map version, named or not; from the
+        same document as the names."""
+        found = await prime_rest(self._data).get_map_region_ids(p2map_id, version)
+        return {str(rid) for rid in found or []}
 
     async def _current_rooms(self, p2map_id: str, map_data: Any) -> list[Any]:
         """`rooms_metadata` without rooms the map's own version lacks.
@@ -1290,8 +1261,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         NAMES decided, and the library leaves an unnamed region out of
         those: a room the version holds without a name was taken for
         merged away. A whole-home start in a cleaning mode then covered
-        the named rooms only, and fell back to a start without the mode
-        where no room was named; the room list lost the unnamed ones.
+        the named rooms only, or none and a start without the mode where
+        only a zone was named; a room the metadata names but the version
+        does not left the room list.
 
         Zones are left as they are. Where the version cannot be read or
         lists no region, the metadata is returned unchanged.

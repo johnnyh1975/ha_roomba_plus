@@ -653,7 +653,7 @@
       "clean_mode": {
         "name": "Paramètre – Passes de nettoyage",
         "state": {
-          "auto": "Auto",
+          "auto": "Automatique",
           "one_pass": "Un passage",
           "two_passes": "Deux passages",
           "not_available": "Non disponible"
@@ -1862,7 +1862,7 @@
       "cleaning_passes": {
         "name": "Paramètre – Passes de nettoyage",
         "state": {
-          "auto": "Auto",
+          "auto": "Automatique",
           "one_pass": "Un passage",
           "two_passes": "Deux passages"
         }

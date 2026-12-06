@@ -4955,36 +4955,41 @@ class TestRoomsMergedAwayAreNotOffered:
         room.region_type = region_type
         return room
 
-    def _backend(self, version_regions, ids=None):
+    def _backend(self, version_regions, ids=None, data=None):
+        """A backend on a real PrimeRest; the client answers the version
+        document with the regions `version_regions` names (an unnamed one
+        has no name) and `ids` (all of them; default the named ones)."""
+        from custom_components.roomba_plus.prime_rest import PrimeRest
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
-        robot = MagicMock()
-        robot.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
-        map_data = MagicMock()
-        map_data.active_p2mapv_id = "V2"
-        map_data.rooms_metadata = [
-            self._room("4", "Hallway"),
-            self._room("5", "Entrance"),
-            self._room("11", "Hallway"),
-            self._room("100", "Litter", region_type="zid"),
-        ]
-        robot.get_map_metadata = AsyncMock(return_value=map_data)
-        # The version's regions: the names where `names` says so (a
-        # region without one is not among them), the ids of all.
-        names = version_regions.get("return_value")
-        robot.get_map_region_names = AsyncMock(**version_regions)
-        robot.get_map_region_ids = AsyncMock(
-            **(
-                {"return_value": list(ids if ids is not None else names or {})}
-                if "return_value" in version_regions
-                else version_regions
-            )
-        )
-        data = MagicMock(blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot)
-        data.prime_status_coordinator.data = {
-            "ro-currentstate": {"cleanMissionStatus": {"p2mapId": "MAP-1"}}
-        }
-        return PrimeRoomCleaning(data), robot
+        if data is None:
+            client = MagicMock()
+            client.get_active_map_versions = AsyncMock(return_value=[{"p2map_id": "MAP-1"}])
+            map_data = MagicMock()
+            map_data.active_p2mapv_id = "V2"
+            map_data.rooms_metadata = [
+                self._room("4", "Hallway"),
+                self._room("5", "Entrance"),
+                self._room("11", "Hallway"),
+                self._room("100", "Litter", region_type="zid"),
+            ]
+            client.get_map_metadata = AsyncMock(return_value=map_data)
+            if "return_value" in version_regions:
+                names = version_regions["return_value"]
+                regions = [
+                    {"id": rid, **({"name": names[rid]} if rid in names else {})}
+                    for rid in (ids if ids is not None else list(names))
+                ]
+                client.get_map_version = AsyncMock(
+                    return_value={"geojson_details": {"regions": regions}})
+            else:
+                client.get_map_version = AsyncMock(**version_regions)
+            rest = PrimeRest(client, "0123456789ABCDEF")
+            data = MagicMock(blid="0123456789ABCDEF", prime_robot=MagicMock(), prime_rest=rest)
+            data.prime_status_coordinator.data = {
+                "ro-currentstate": {"cleanMissionStatus": {"p2mapId": "MAP-1"}}
+            }
+        return PrimeRoomCleaning(data), data.prime_rest._client
 
     @pytest.mark.asyncio
     async def test_the_room_list_has_only_rooms_of_the_active_version(self):
@@ -4994,7 +4999,7 @@ class TestRoomsMergedAwayAreNotOffered:
 
         assert rooms["Hallway"] == "MAP-1/4"
         assert "Entrance" not in rooms
-        robot.get_map_region_ids.assert_awaited_with("MAP-1", "V2")
+        robot.get_map_version.assert_awaited_with("MAP-1", "V2")
 
     @pytest.mark.asyncio
     async def test_whole_home_and_the_region_lookup_leave_them_out(self):
@@ -5025,16 +5030,20 @@ class TestRoomsMergedAwayAreNotOffered:
 
     @pytest.mark.asyncio
     async def test_one_version_is_read_once(self):
-        backend, robot = self._backend({"return_value": {"4": "Hallway"}})
+        """Review 4.8.0b4 (F2, F3): the names and the ids are two views
+        of one document, and a backend is built anew for each listing;
+        the document is read once for the robot, not once per view and
+        listing."""
+        backend, client = self._backend({"return_value": {"4": "Hallway"}})
 
         await backend.available_rooms()
         await backend.whole_home_room_ids()
         await backend._region_to_map()
-        backend._map_meta_cache = None
-        await backend.available_rooms()
+        await backend.get_segments()
+        again, _ = self._backend({}, data=backend._data)
+        await again.available_rooms()
 
-        assert robot.get_map_region_ids.await_count == 1
-        assert robot.get_map_region_names.await_count <= 1
+        assert client.get_map_version.await_count == 1
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -5044,17 +5053,6 @@ class TestRoomsMergedAwayAreNotOffered:
         backend, _robot = self._backend(version_regions)
 
         assert await backend.whole_home_room_ids() == ["MAP-1/4", "MAP-1/5", "MAP-1/11"]
-
-    @pytest.mark.asyncio
-    async def test_the_kept_versions_are_bounded(self, monkeypatch):
-        from custom_components.roomba_plus import room_cleaning as rc
-
-        monkeypatch.setattr(rc, "_VERSION_REGIONS_KEPT", 2)
-        backend, _robot = self._backend({"return_value": {"4": "Hallway"}})
-        for version in ("V1", "V2", "V3"):
-            await backend._version_regions("MAP-1", version)
-
-        assert list(backend._version_regions_cache) == [("MAP-1", "V2"), ("MAP-1", "V3")]
 
 
 @pytest.mark.asyncio

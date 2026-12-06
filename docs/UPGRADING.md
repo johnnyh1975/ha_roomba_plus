@@ -42,10 +42,13 @@ below.
 What to do:
 
 - **`select.<robot>_cleaning_passes` takes `auto`, `one_pass` and
-  `two_passes`** (Classic). The select shows them translated as before;
-  an action that sets it to `Auto`, `One pass` or `Two passes` has to use
-  the new value, as Home Assistant refuses the old one and names the
-  valid ones. A condition on its state compares the new value too.
+  `two_passes`** (Classic), and shows them in your language; it showed
+  the English texts before. An action that sets it to `Auto`, `One pass`
+  or `Two passes` has to use the new value, as Home Assistant refuses the
+  old one and names the valid ones. A condition on its state compares the
+  new value too. The Roomba+ card 3.3.0b2 and earlier sets the old values,
+  so rooms picked there with ×1 or ×2 are not cleaned; update the card
+  together with Roomba+.
 
 What you may notice:
 
@@ -101,9 +104,9 @@ What you may notice:
 - **`sensor.<robot>_job_initiator`** says `google` for a start from Google
   Home (it said `none`) and has a new state, `matter`.
 - **Errors whose app text only points to its guide say what to do.** For
-  Classic errors 2, 36, 76, 278 and 1019 and Prime errors 44 and 360 the
-  description and action on the error sensors are now ours; the label,
-  and with it the sensor's state, stays the app's.
+  Classic errors 2, 36, 76, 278, 457, 502 and 1019 and Prime errors 44
+  and 360 the description and action on the error sensors are now ours;
+  the label, and with it the sensor's state, stays the app's.
 
 ---
 ## v4.7.0 — from v4.6.x

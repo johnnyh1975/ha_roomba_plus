@@ -54,6 +54,9 @@ _CLOUD_CALLS: frozenset[str] = frozenset({
     "set_dnd_settings", "get_consumables", "get_user_households",
     "set_setting", "edit_map", "set_map_name", "set_map_orientation",
     "get_notifications", "get_robot_serial_data",
+    # One document each per map version, kept by PrimeRest; listed so a
+    # second call in one refresh path is seen (review 4.8.0b4, F2).
+    "get_map_version", "get_map_region_names", "get_map_region_ids",
 })
 
 #: Entities that poll AND make cloud calls, with a reason.

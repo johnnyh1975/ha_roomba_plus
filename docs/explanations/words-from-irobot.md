@@ -31,9 +31,11 @@ robot) shows as its number rather than an invented name.
 
 **Ours, too, where the app only points to its guide.** For a few codes the app's text says what
 is wrong in its title and leaves the rest to a step-by-step guide or a help article inside the
-app, which Home Assistant does not have: Classic 2, 36, 76, 278 and 1019, Prime 44 and 360. The
-title stays the app's; the description and what to do are written from iRobot's help article for
-the code. A Roomba 69x's error 2 keeps the app's text, which says what to do.
+app, which Home Assistant does not have: Classic 2, 36, 76, 278, 457, 502 and 1019, Prime 44 and
+360, also where one app's text stands in for the other's. The title stays the app's; the
+description and what to do are written from iRobot's help article for the code and the app's own
+guide, and for 278 and 1019, which have no article, from what the app's text says. A Roomba
+69x's error 2 keeps the app's text, which says what to do.
 
 **iRobot's article for the error** is one tap away: `help_url`, from iRobot's help catalogue for the
 model, on the error sensors (*Status – Error* while it shows the error, *Error – Last code*), on

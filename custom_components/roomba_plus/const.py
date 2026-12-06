@@ -2188,7 +2188,7 @@ GUIDE_ERROR_CATALOGUE: Final[dict[str, dict[int, dict[str, str]]]] = {
         },
         36: {
             "description": "The bin was not emptied completely into the Clean Base, or dust on the bin full sensors makes the bin read as full.",
-            "action": "Empty the bin and clean the filter. Wipe the bin full sensors on the robot and the sensor windows in the bin with a clean, dry cloth.",
+            "action": "Empty the bin and clean the filter. Clear any debris from the opening between the bin full sensors and from behind it, where the bin sits. Wipe the sensors on the robot and the sensor windows on both sides of the bin, inside and out, with a soft, dry cloth. Scrub tarnished charging contacts with a melamine sponge or damp cloth. If the error keeps returning, contact iRobot support.",
         },
         76: {
             "description": "The robot could not install a software update and needs a restart.",
@@ -2201,6 +2201,15 @@ GUIDE_ERROR_CATALOGUE: Final[dict[str, dict[int, dict[str, str]]]] = {
         1019: {
             "description": "The cleaning head fitted is not one this robot can use. Nothing is damaged.",
             "action": "Fit the cleaning head made for this robot model.",
+        },
+        # Dock codes (the Classic app's dock texts, a Combo on its base).
+        457: {
+            "description": "The dock cannot refill the robot, often because the charging contacts are dirty.",
+            "action": "Unplug the dock for 60 seconds. Clean the metal charging contacts on the robot and the dock with a slightly damp melamine sponge or cloth until they shine, then plug the dock in and put the robot back.",
+        },
+        502: {
+            "description": "The robot does not charge properly on its dock, often because the charging contacts are dirty.",
+            "action": "Unplug the dock for 60 seconds. Clean the metal charging contacts on the robot and the dock with a slightly damp melamine sponge or cloth until they shine, then plug the dock in and put the robot back.",
         },
     },
     "prime": {
@@ -2219,13 +2228,17 @@ GUIDE_ERROR_CATALOGUE: Final[dict[str, dict[int, dict[str, str]]]] = {
 #: a flow is the app's own step-by-step guide
 #: (claude/APK_ANLEITUNGEN_CLASSIC.md). 278 and 1019 have no help page;
 #: their app text names the part and the remedy, only the how is the
-#: guide's.
+#: guide's. Left to the app, for want of a source: the Classic dock's 452
+#: (tank sensor), Prime 3310 (the app's own reconnect steps); Classic
+#: 1008 says what to do before its "Learn more".
 GUIDE_ERROR_SOURCES: Final[dict[tuple[str, int], str]] = {
     ("classic", 2): "C 8957, Classic app flow for 2",
     ("classic", 36): "C 8973, C 8994, Classic app flow for 36 and 216",
     ("classic", 76): "C 28311, the Classic app's text (restart)",
     ("classic", 278): "the Classic app's text (the part, nothing damaged)",
     ("classic", 1019): "the Classic app's text (the part, nothing damaged)",
+    ("classic", 457): "C 19562, C 26166, P 40457 (contacts), Classic app flow for the contacts",
+    ("classic", 502): "C 19562, C 26166, Classic app flow for the contacts",
     ("prime", 44): "P 10544",
     ("prime", 360): "P 40360",
 }
@@ -2311,8 +2324,8 @@ def get_localized_error_entry(
                Essential wordings, `clean_base` 36's) -> its dock text, for
                a dock code in the error field (450-509, never observed) ->
                the Prime app's.
-      Prime:   the Prime app's (with our text where it points to a
-               guide) -> ours -> the Classic app's.
+      Prime:   the Prime app's -> ours -> the Classic app's, each app's
+               with our text where it points to a guide.
     `source` says which. The other app answers only where the robot's own
     has no entry: 110 codes on Prime (none of them 2, 6, 47, 106 or 228,
     the numbers the two apps give different meanings, which Prime's own
@@ -2339,17 +2352,23 @@ def get_localized_error_entry(
     lang = _short_language(language)
     if prime:
         app = _app_entry(vendor_error(number, lang), SOURCE_PRIME_APP)
+        # The Classic app answers a code the Prime app lacks (76, 278 and
+        # 1019 among them), and its guide pointer is replaced there too
+        # (review 4.8.0b4, F4).
+        other = _app_entry(classic_vendor_error(number, lang), SOURCE_CLASSIC_APP)
         entry = (
             _guide_entry(app, "prime", number, lang, vendor_error(number, "en"))
             or app
             or _own_entry(number, lang)
-            or _app_entry(classic_vendor_error(number, lang), SOURCE_CLASSIC_APP)
+            or _guide_entry(other, "classic", number, lang, classic_vendor_error(number, "en"))
+            or other
         )
     else:
         app = _app_entry(
             classic_vendor_error(number, lang, sku=sku, clean_base=clean_base),
             SOURCE_CLASSIC_APP,
         )
+        dock = _app_entry(classic_dock_text(number, lang), SOURCE_CLASSIC_APP)
         entry = (
             _own_entry(number, lang)
             or _guide_entry(
@@ -2357,7 +2376,9 @@ def get_localized_error_entry(
                 classic_vendor_error(number, "en", sku=sku, clean_base=clean_base),
             )
             or app
-            or _app_entry(classic_dock_text(number, lang), SOURCE_CLASSIC_APP)
+            or _guide_entry(
+                dock, "classic", number, lang, classic_dock_text(number, "en"))
+            or dock
             or _app_entry(vendor_error(number, lang), SOURCE_PRIME_APP)
         )
     name = robot_name if isinstance(robot_name, str) and robot_name else "Roomba"

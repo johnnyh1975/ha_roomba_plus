@@ -352,6 +352,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_const.py",),
     ),
     Mutation(
+        "X2", "a Prime map version is read again for every view and listing (review 4.8.0b4, F2)",
+        "prime_rest.py",
+        "        if key not in self._versions:\n",
+        "        if True:\n",
+        ("tests/test_prime_rest.py", "tests/test_room_cleaning.py"),
+    ),
+    Mutation(
+        "X3", "on Prime a Classic-only code keeps the Classic app's guide pointer (review 4.8.0b4, F4)",
+        "const.py",
+        '            or _guide_entry(other, "classic", number, lang, classic_vendor_error(number, "en"))\n',
+        "",
+        ("tests/test_const.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

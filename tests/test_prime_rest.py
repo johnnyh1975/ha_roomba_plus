@@ -39,8 +39,6 @@ DEPRECATED = frozenset({
         ("get_schedules", ("h1",), ("h1",)),
         ("update_schedules", ("h1", "s1", []), ("h1", "s1", [])),
         ("set_dnd_settings", ("h1", {"on": 1}), ("h1", {"on": 1})),
-        ("get_map_region_names", ("MAP-1", "V1"), ("MAP-1", "V1")),
-        ("get_map_region_ids", ("MAP-1", "V1"), ("MAP-1", "V1")),
         ("get_map_geojson_link", ("MAP-1", "V1"), ("MAP-1", "V1")),
         ("download_map_bundle", ("https://example.invalid/b",), ("https://example.invalid/b",)),
         ("get_favorites", (), ()),
@@ -59,6 +57,50 @@ async def test_each_call_reaches_the_client_with_this_robots_id(name, args, sent
     await getattr(PrimeRest(client, BLID), name)(*args)
 
     getattr(client, name).assert_awaited_once_with(*sent)
+
+
+_DOCUMENT = {"geojson_details": {"regions": [
+    {"id": "4", "name": "Hallway"}, {"id": "5"}, {"id": "4", "name": "Hallway"},
+]}}
+
+
+@pytest.mark.asyncio
+async def test_names_and_ids_are_two_views_of_one_version_read_once():
+    """Review 4.8.0b4 (F2): both read GET /p2maps/{map}/versions/{v};
+    a version never changes, so it is read once while the robot runs."""
+    client = MagicMock(get_map_version=AsyncMock(return_value=_DOCUMENT))
+    rest = PrimeRest(client, BLID)
+
+    assert await rest.get_map_region_names("MAP-1", "V1") == {"4": "Hallway"}
+    assert await rest.get_map_region_ids("MAP-1", "V1") == ["4", "5"]
+    assert await rest.get_map_region_ids("MAP-1", "V1") == ["4", "5"]
+
+    client.get_map_version.assert_awaited_once_with("MAP-1", "V1")
+
+
+@pytest.mark.asyncio
+async def test_a_failed_read_is_not_kept():
+    client = MagicMock(get_map_version=AsyncMock(side_effect=[RuntimeError("boom"), _DOCUMENT]))
+    rest = PrimeRest(client, BLID)
+
+    with pytest.raises(RuntimeError):
+        await rest.get_map_region_ids("MAP-1", "V1")
+    assert await rest.get_map_region_ids("MAP-1", "V1") == ["4", "5"]
+
+
+@pytest.mark.asyncio
+async def test_the_kept_versions_are_bounded(monkeypatch):
+    import importlib
+
+    module = importlib.import_module("custom_components.roomba_plus.prime_rest")
+
+    monkeypatch.setattr(module, "_VERSIONS_KEPT", 2)
+    client = MagicMock(get_map_version=AsyncMock(return_value=_DOCUMENT))
+    rest = PrimeRest(client, BLID)
+    for version in ("V1", "V2", "V3"):
+        await rest.get_map_version("MAP-1", version)
+
+    assert list(rest._versions) == [("MAP-1", "V2"), ("MAP-1", "V3")]
 
 
 def test_it_offers_every_deprecated_name():

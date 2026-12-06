@@ -138,8 +138,11 @@ class TestOurTextWhereTheAppPointsToAGuide:
         from roombapy_prime.vendor_errors_classic import classic_vendor_error
 
         for generation, code in self._cases():
+            from roombapy_prime.vendor_errors_classic import classic_dock_text
+
             prime = generation == "prime"
-            app = (vendor_error if prime else classic_vendor_error)(code, "en")
+            app = (vendor_error if prime else classic_vendor_error)(code, "en") or (
+                classic_dock_text(code, "en"))
             entry = get_localized_error_entry(code, "en", prime=prime)
             assert entry["source"] == "roomba_plus", (generation, code)
             label = (app.get("label") or app.get("title")).replace("@val", "Roomba")
@@ -151,6 +154,12 @@ class TestOurTextWhereTheAppPointsToAGuide:
         entry = get_localized_error_entry(2, "de", prime=False, sku="i715020")
         assert "Anleitung" not in entry["description"]
         assert entry["label"] == "Gummibürsten müssen gereinigt werden"
+
+    def test_on_prime_a_classic_only_code_has_our_text_too(self):
+        """Review 4.8.0b4 (F4): 76, 278 and 1019 are only in the Classic
+        app; a Prime robot reporting one read its "Learn More"."""
+        for code in (76, 278, 1019):
+            assert get_localized_error_entry(code, "en", prime=True)["source"] == "roomba_plus"
 
     def test_a_69x_keeps_its_apps_text_which_says_what_to_do(self):
         entry = get_localized_error_entry(2, "en", prime=False, sku="R694020")
@@ -176,23 +185,27 @@ class TestOurTextWhereTheAppPointsToAGuide:
 
     def test_which_guide_texts_are_left_to_the_app(self):
         """Classic 1008 says what to do before its "Learn more"; Prime
-        3310 leads to the app's own reconnect steps, which have no help
-        page to write ours from. A new one in roombapy-prime shows here."""
+        3310 (also a Classic robot's, from the Prime app) leads to the
+        app's own reconnect steps and the Classic dock's 452 to a tank
+        sensor fix, neither with a help page to write ours from. A new
+        one in roombapy-prime shows here."""
         from roombapy_prime.vendor_errors import vendor_error
         from roombapy_prime.vendor_errors_classic import classic_vendor_error
 
-        from custom_components.roomba_plus.const import ERROR_CATALOGUE, _GUIDE_MARKERS
+        from custom_components.roomba_plus.const import _GUIDE_MARKERS
 
         left = set()
-        for generation, lookup in (("classic", classic_vendor_error), ("prime", vendor_error)):
-            for code in range(1, 5000):
-                content = str((lookup(code, "en") or {}).get("content") or "").lower()
-                if not any(marker in content for marker in _GUIDE_MARKERS):
-                    continue
-                entry = get_localized_error_entry(code, "en", prime=generation == "prime")
-                if entry["source"] != "roomba_plus" and code not in ERROR_CATALOGUE:
-                    left.add((generation, code))
-        assert left == {("classic", 1008), ("prime", 3310)}
+        for code in range(1, 5000):
+            for prime in (False, True):
+                # Whichever app answers for this robot, the other's too
+                # where its own has no entry (review 4.8.0b4, F4).
+                entry = get_localized_error_entry(code, "en", prime=prime)
+                content = str(entry.get("description") or "").lower()
+                if any(marker in content for marker in _GUIDE_MARKERS):
+                    left.add(("prime" if prime else "classic", code))
+        assert left == {
+            ("classic", 452), ("classic", 1008), ("prime", 3310), ("classic", 3310),
+        }
 
 
 class TestTheRobotsOwnAppSpeaks:
