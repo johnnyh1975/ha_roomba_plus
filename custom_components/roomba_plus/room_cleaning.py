@@ -52,6 +52,7 @@ from .commands import (
     classic_region_start,
     prime_region_start,
     region_modes,
+    region_suction,
     with_fresh_version,
 )
 from .const import (
@@ -75,6 +76,7 @@ from .models import ConnectionType, MapCapability
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
+from .prime_start_choice import prime_suction_choice
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -1778,6 +1780,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         raise_if_prime_start_blocked(
             self._data, list(modes),
             robot_name=getattr(self._config_entry, "title", None),
+        )
+        # THE SUCTION LEVEL GOES WITH THE START (4.8-13, #279), as the
+        # app sends it: the caller's per room, else the select's.
+        suction_level = region_suction(
+            len(room_ids), suction_level, modes, prime_suction_choice(self._config_entry),
         )
         command = prime_region_start(
             room_ids,

@@ -94,6 +94,7 @@ async def async_setup_entry(
         from .prime_coordinator import get_prime_capability_flags  # noqa: PLC0415
         from .select_prime import (  # noqa: PLC0415
             PRIME_SELECTS,
+            PrimeSuctionLevelSelect,
             PrimeMapSelect,
             PrimeSettingSelect,
             PrimeZoneSelect,
@@ -125,7 +126,7 @@ async def async_setup_entry(
         present = _settings_keys(config_entry)
         sku = _robot_sku(config_entry)
 
-        selects = []
+        selects: list[SelectEntity] = []
         for description in PRIME_SELECTS:
             # Same "None means unknown, only an explicit 0 means absent"
             # contract the switches use: a robot that has not reported
@@ -165,6 +166,12 @@ async def async_setup_entry(
             # `taskEndOnly` offers no choice at all. A select with no
             # options is worse than no select.
             if values is not None and not values:
+                continue
+            if description.key == "prime_suction_level":
+                # Sent with each start since 4.8, not written (#279).
+                selects.append(
+                    PrimeSuctionLevelSelect(data.blid, config_entry, description)
+                )
                 continue
             selects.append(
                 PrimeSettingSelect(data.blid, config_entry, description, values)

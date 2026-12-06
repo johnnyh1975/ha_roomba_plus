@@ -254,6 +254,10 @@ class RoombaData:
     #: Found by @utkjmitch, who traced it from `mission_progress`
     #: reading `unknown` on a robot with 50 imported missions.
     hass_ref: Any = None
+    #: The suction level picked in Home Assistant for Prime starts, and
+    #: the robot's last start it was picked after (prime_start_choice).
+    #: The select restores it after a restart.
+    prime_suction_pick: tuple[int, Any] | None = None
     prime_coordinator: "PrimeCoordinator | None" = None
     prime_status_coordinator: "PrimeStatusCoordinator | None" = None
     #: Consumable parts (filter, brushes, pads, dirt bag). The only

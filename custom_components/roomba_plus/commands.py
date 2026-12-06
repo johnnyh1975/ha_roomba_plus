@@ -23,6 +23,9 @@ THE RULES, ONE PLACE EACH:
   zones         an id with the `zid_` prefix is a zone, everywhere.
   pass settings the caller's, else the robot's own `twoPass` and
                 `noAutoPasses` (Classic).
+  suction       the caller's per region, else the select's level for
+                every region that vacuums (Prime, 4.8-13); none on a
+                region that only mops, as the app sends it.
 
 Decisions behind the rules: claude/KONZEPT_4_7_BEFEHLSBAU.md (E1-E7).
 """
@@ -53,6 +56,32 @@ def per_region(values: Sequence[Any] | None, index: int) -> Any:
     if not values or index >= len(values):
         return None
     return values[index]
+
+
+#: The operating mode of a region that only mops (CLEANING_MODES_PRIME).
+_MOP_ONLY = 4
+
+
+def region_suction(
+    count: int,
+    given: Sequence[int | None] | None,
+    modes: Sequence[int | None],
+    chosen: int | None,
+) -> list[int | None] | None:
+    """The suction level of each of `count` regions, or None for none.
+
+    The caller's level per region wins; a region without one gets
+    `chosen`, the select's, unless it only mops: the app leaves the
+    level out there (buildByValues, APK_SAUGSTUFE_RECHERCHE F4).
+    """
+    levels = [per_region(given, index) for index in range(count)]
+    if chosen is not None:
+        levels = [
+            level if level is not None
+            else (None if per_region(modes, index) == _MOP_ONLY else chosen)
+            for index, level in enumerate(levels)
+        ]
+    return levels if any(level is not None for level in levels) else None
 
 
 def region_modes(

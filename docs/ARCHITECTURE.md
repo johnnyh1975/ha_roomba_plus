@@ -319,8 +319,8 @@ Recorded because a review that stays in one person's head is not a review.
 
 - **Field behaviour the code can only assume.** Several decisions rest on what robots were seen to
   do, not on a specification: which drives are room changes (`travel_rooms.py`), how a Prime robot
-  handles a suction level written to it (#279: written once, each `rw-settings` report logged by
-  `prime_coordinator.py`), the frame of
+  handles a suction level sent with a start (#279, `prime_start_choice.py`; each `rw-settings`
+  report is still logged by `prime_coordinator.py`), the frame of
   requested positions. Each such place says so in its docstring and keeps enough in the diagnostics
   to be checked against a field report.
 

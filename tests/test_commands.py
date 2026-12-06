@@ -103,6 +103,21 @@ class TestRegionModes:
         assert commands.region_modes(2, None, selected=None) == [None, None]
 
 
+class TestRegionSuction:
+    """4.8-13 (#279): the select's level goes with the start, as the app
+    sends it; the caller's per room wins, a mop-only room gets none."""
+
+    def test_the_select_fills_what_the_caller_left(self):
+        assert commands.region_suction(3, [4], [2, 2, 2], chosen=2) == [4, 2, 2]
+
+    def test_a_region_that_only_mops_carries_none(self):
+        assert commands.region_suction(2, None, [4, 32], chosen=3) == [None, 3]
+
+    def test_nothing_chosen_and_nothing_given_is_none(self):
+        assert commands.region_suction(2, None, [2, 2], chosen=None) is None
+        assert commands.region_suction(1, None, [4], chosen=3) is None
+
+
 class TestClassicRegionStart:
     def _start(self, regions, **kw):
         args = dict(

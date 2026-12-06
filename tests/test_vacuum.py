@@ -4192,30 +4192,49 @@ class TestSendCommandStartIsWatched:
         assert v.vacuum.send_command.await_count == 3
 
 
-class TestAFanSpeedWriteIsLogged:
-    """#279: the suction level is written from the vacuum card as well
-    as from the select, and both writes belong in a trace of what the
-    robot was sent."""
+class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
+    """4.8-13 (#279): the fan speed wrote `rw-settings.suctionLevel`,
+    which the app never writes, and a lowered level came back one step
+    higher. It now picks the level the next start carries, as the
+    suction select does, and writes nothing to the robot."""
 
-    @pytest.mark.asyncio
-    async def test_the_write_is_logged_with_the_level_before(self, caplog):
-        import logging
-
+    def _vacuum(self, last_command=None, o_mode=2):
         from custom_components.roomba_plus.models import RoombaData
 
         robot = SimpleNamespace(set_setting=AsyncMock())
+        shadows = {"rw-settings": {"suctionLevel": 4}, "": {"cap": {"oMode": o_mode}}}
+        if last_command is not None:
+            shadows["rw-software"] = {"lastCommand": last_command}
         data = RoombaData(
             blid="0123456789ABCDEF", prime_robot=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
-            prime_status_coordinator=SimpleNamespace(
-                data={"rw-settings": {"suctionLevel": 4}}
-            ),
+            prime_status_coordinator=SimpleNamespace(data=shadows),
         )
         entry = SimpleNamespace(runtime_data=data, options={}, title="Robot")
         vacuum = IRobotVacuum(None, data.blid, entry)
+        vacuum.async_write_ha_state = MagicMock()
+        return vacuum, robot
+
+    @pytest.mark.asyncio
+    async def test_a_pick_writes_nothing_and_shows(self, caplog):
+        import logging
+
+        vacuum, robot = self._vacuum({"command": "start", "time": 1, "regions": [
+            {"region_id": "4", "params": {"suctionLevel": 4}}]})
+        assert vacuum.fan_speed == "deep"
 
         with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus.vacuum"):
             await vacuum.async_set_fan_speed("light")
 
-        robot.set_setting.assert_awaited_once_with("suctionLevel", 2)
-        assert "fan speed: writing suctionLevel=2 (light), was deep" in caplog.text
+        robot.set_setting.assert_not_awaited()
+        assert vacuum.fan_speed == "light"
+        assert "suction level 2 (light) picked for the next start, was deep" in caplog.text
+
+    def test_a_robot_that_only_vacuums_starts_in_vacuum_to_carry_it(self):
+        """The level goes with a region start; a bare start carries
+        none. Without a level, the bare start as always."""
+        vacuum, _robot = self._vacuum({"command": "start", "time": 1, "params": {"suctionLevel": 3}})
+        assert vacuum._start_mode() == 2
+
+        vacuum, _robot = self._vacuum(None)
+        assert vacuum._start_mode() is None

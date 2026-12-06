@@ -58,6 +58,12 @@ _SWALLOW_WATCH = (
 )
 
 DELIBERATE: dict[str, dict[str, str]] = {
+    "vacuum.py::_start_mode": {
+        # A Prime robot that only vacuums has no mode to choose; it is
+        # started in vacuum so the start can carry its suction level
+        # (4.8-13). Classic has no suction level to send.
+        "_selected_cleaning_mode": "a vacuum-only Prime robot starts in vacuum to carry the suction level",
+    },
     "services.py::reset_hours": {
         # Two meters for one number: Classic's lifetime hours from its
         # state, a Prime robot's runtime from its shadow, checked by

@@ -35,6 +35,7 @@ from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
 from .const import (
+    CLEANING_MODES_PRIME,
     DOMAIN,
     error_label,
     ATTR_BIN_FULL,
@@ -83,6 +84,11 @@ from .services import (
 from . import capabilities
 from .capabilities import Offer, RobotCapabilities
 from .commands import classic_mode_start
+from .prime_start_choice import (
+    SIGNAL_SUCTION_PICK,
+    prime_suction_choice,
+    set_prime_suction_pick,
+)
 from .room_cleaning import (
     PrimeRoomCleaning,
     _selected_cleaning_mode,
@@ -276,6 +282,18 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 self.async_on_remove(
                     sc.async_add_listener(self._handle_prime_coordinator_update)
                 )
+            # A suction level picked on the select shows as the fan
+            # speed at once (4.8-13).
+            if getattr(self, "_prime_robot", None) is not None:
+                from homeassistant.helpers.dispatcher import (  # noqa: PLC0415
+                    async_dispatcher_connect,
+                )
+
+                self.async_on_remove(async_dispatcher_connect(
+                    self.hass,
+                    SIGNAL_SUCTION_PICK.format(self._config_entry.runtime_data.blid),
+                    self.async_write_ha_state,
+                ))
 
     # ── Feature flags ────────────────────────────────────────────────────────
 
@@ -1125,7 +1143,18 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         Classic: only 2, 4 and 6 -- the Classic app knows no 512.
         """
         o_mode = self._robot_o_mode()
-        if not isinstance(o_mode, int) or isinstance(o_mode, bool) or not o_mode & (4 | 256):
+        if not isinstance(o_mode, int) or isinstance(o_mode, bool):
+            return None
+        if not o_mode & (4 | 256):
+            # A ROBOT THAT ONLY VACUUMS, WITH A SUCTION LEVEL (4.8-13):
+            # the level goes with a region start, so the whole home is
+            # started in vacuum, as the app starts it. Without a level,
+            # the bare start as always.
+            if (
+                self._connection_type is ConnectionType.CLOUD_ONLY
+                and prime_suction_choice(self._config_entry) is not None
+            ):
+                return CLEANING_MODES_PRIME["vacuum"]
             return None
         mode = _selected_cleaning_mode(self._config_entry)
         if mode is None:
@@ -1318,33 +1347,25 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
     @property
     def fan_speed(self) -> str | None:
-        """The robot's current suction level, from rw-settings.
-
-        None while the shadow has not arrived -- an unknown level should
-        read as unknown rather than defaulting to one the robot may not
-        be using.
+        """The suction level the next start carries, as the suction
+        select shows it (4.8-13): the pick since the robot's last start,
+        else that start's level. None while neither is known.
         """
-        if self._prime_robot is None:
+        if self._prime_robot is None or self._config_entry is None:
             return None
-        if self._config_entry is None:
-            return None
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
-        shadows = getattr(coordinator, "data", None)
-        settings = shadows.get("rw-settings") if isinstance(shadows, dict) else None
-        level = settings.get("suctionLevel") if isinstance(settings, dict) else None
+        level = prime_suction_choice(self._config_entry)
         for name, value in self.PRIME_SUCTION.items():
             if level == value:
                 return name
         return None
 
     async def async_set_fan_speed(self, fan_speed: str, **kwargs: Any) -> None:
-        """Writes the suction level the card selected.
+        """Picks the suction level the next start carries, as the
+        suction select does: the two cannot disagree.
 
-        The same `rw-settings` write the suction select already uses, so
-        the card and the select cannot disagree -- both read and write
-        the one value the robot holds.
+        NOT WRITTEN TO THE ROBOT (4.8-13, #279). This wrote
+        `rw-settings.suctionLevel`, which the iRobot app never writes,
+        and a lowered level came back one step higher.
         """
         if self._prime_robot is None:
             return
@@ -1353,13 +1374,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             raise ServiceValidationError(
                 f"{fan_speed} is not one of this robot's suction levels", translation_domain=DOMAIN, translation_key="not_a_suction_level", translation_placeholders={"fan_speed": str(fan_speed)}
             )
-        # Logged like a write from the suction select (#279).
         if _LOGGER.isEnabledFor(logging.DEBUG):
             _LOGGER.debug(
-                "roomba_plus: fan speed: writing suctionLevel=%d (%s), was %s",
+                "roomba_plus: fan speed: suction level %d (%s) picked for the next start, was %s",
                 value, fan_speed, self.fan_speed,
             )
-        await self._prime_robot.set_setting("suctionLevel", value)
+        set_prime_suction_pick(getattr(self, "hass", None), self._config_entry, value)
+        self.async_write_ha_state()
 
     def _log_clean_area_absent(self) -> None:
         """Explains a withheld CLEAN_AREA, at most once per entity.

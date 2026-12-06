@@ -67,7 +67,8 @@ There is nothing to discover on your network for a Prime robot, so the
 - **Cleaning mode** (vacuum, mop, both) as a select that the next start uses
   for every room; **pad wetness** where the robot reports a wetness range;
   **SmartScrub** per room through `clean_room`; **suction level** as a select
-  and as the vacuum's fan speed (see below for what it does and does not do).
+  and as the vacuum's fan speed, sent with each start from Home Assistant as
+  the app sends it (see below).
 - **Settings as switches** — child lock, eco charging, two-pass cleaning,
   extra suction, and one switch per schedule.
 - **Empty bin**, as a button, where the dock can empty the robot.
@@ -198,16 +199,21 @@ but their effect on the robot has not been observed:
 
 - eco charging, two-pass cleaning and extra suction (child lock is confirmed:
   the robot announces it);
-- the **suction level select** and the vacuum's **fan speed**. Both write the
-  robot's stored suction setting (`rw-settings`), which the iRobot app never
-  writes: the app sends the suction with each clean. Whether a clean started without a suction level
-  uses the stored one has not been seen. A lowered level is often reported
-  back one step higher by the robot itself (#279). The select shows the
-  levels as the app names them since 3.4.1, as the suction level sensor
-  does: *Medium*, *High*, *Maximum* for 2, 3, 4. Its option keys stay
-  `light`, `normal`, `deep` (taken from stored room defaults) until 5.0,
-  for automations that name them. No action sends the suction with a
-  clean yet;
+- the **suction level select** and the vacuum's **fan speed**. Since 4.8
+  they no longer write the robot's stored suction setting (`rw-settings`),
+  which the iRobot app never writes and where a lowered level often came
+  back one step higher (#279). The level goes with each start from Home
+  Assistant instead, as the app sends it: per room, for every room that is
+  vacuumed (a room that is only mopped gets none), whole home included; a
+  robot that only vacuums is then started in vacuum. A level given to
+  `clean_room` for a room wins. The select shows the level picked since
+  the robot's last start, else the level of that start, wherever it came
+  from; with neither, nothing is sent and the robot uses its own. The
+  stored setting is the suction level sensor's. Whether the robot cleans
+  with the level sent has not been seen yet. The select names the levels
+  as the app does since 3.4.1: *Medium*, *High*, *Maximum* for 2, 3, 4;
+  its option keys stay `light`, `normal`, `deep` until 5.0, for
+  automations that name them;
 - the carpet boost setting;
 - whether the robot keeps to quiet hours;
 - marking a part done, which resets it at iRobot as the app does;

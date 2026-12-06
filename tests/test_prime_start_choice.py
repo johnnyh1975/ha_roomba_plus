@@ -1,0 +1,112 @@
+"""The suction level a Prime start from Home Assistant carries (4.8-13)."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from custom_components.roomba_plus import prime_start_choice as choice
+from custom_components.roomba_plus.models import RoombaData
+
+BLID = "0123456789ABCDEF"
+
+
+def _entry(last_command=None, pick=None, shadows=True):
+    data = RoombaData(blid=BLID, prime_suction_pick=pick)
+    if shadows:
+        body = {}
+        if last_command is not None:
+            body["rw-software"] = {"lastCommand": last_command}
+        data.prime_status_coordinator = SimpleNamespace(data=body)
+    return SimpleNamespace(runtime_data=data)
+
+
+class TestTheLastStart:
+    def test_only_a_start_counts(self):
+        assert choice.last_start_command(_entry({"command": "washpad"})) is None
+        assert choice.last_start_command(_entry({"command": "start", "time": 1})) == {
+            "command": "start", "time": 1}
+
+    def test_a_classic_robot_keeps_it_in_its_state(self):
+        entry = _entry(shadows=False)
+        entry.runtime_data.roomba = MagicMock()
+        with patch.object(choice, "roomba_reported_state",
+                          return_value={"lastCommand": {"command": "start", "time": 3}}):
+            assert choice.start_marker(entry) == 3
+
+    def test_a_start_without_a_time_is_told_apart_by_its_whole_command(self):
+        marker = choice.start_marker(_entry({"command": "start", "params": {"suctionLevel": 2}}))
+        assert marker == '{"command": "start", "params": {"suctionLevel": 2}}'
+        assert choice.start_marker(_entry(None)) is None
+
+
+class TestTheLevel:
+    def test_the_top_of_the_params_first_then_the_first_region(self):
+        assert choice.suction_from_last_start(_entry(
+            {"command": "start", "params": {"suctionLevel": 3}, "regions": [
+                {"params": {"suctionLevel": 4}}]})) == 3
+        assert choice.suction_from_last_start(_entry(
+            {"command": "start", "regions": ["x", {"params": {"suctionLevel": 4}}]})) == 4
+
+    @pytest.mark.parametrize("value", [None, 0, True, "3"])
+    def test_no_usable_level_is_none(self, value):
+        assert choice.suction_from_last_start(_entry(
+            {"command": "start", "params": {"suctionLevel": value}})) is None
+        assert choice.suction_from_last_start(_entry(None)) is None
+
+    def test_a_pick_holds_until_the_robot_starts_again(self):
+        entry = _entry({"command": "start", "time": 1, "params": {"suctionLevel": 4}})
+        choice.set_prime_suction_pick(None, entry, 2)
+        assert choice.prime_suction_choice(entry) == 2
+
+        entry.runtime_data.prime_status_coordinator.data["rw-software"] = {
+            "lastCommand": {"command": "start", "time": 2, "params": {"suctionLevel": 3}}}
+        assert choice.prime_suction_choice(entry) == 3
+
+    def test_a_pick_tells_the_select_and_the_fan_speed(self):
+        entry = _entry({"command": "start", "time": 1})
+        with patch.object(choice, "async_dispatcher_send") as send:
+            choice.set_prime_suction_pick(MagicMock(), entry, 4)
+        assert send.call_args.args[1] == f"roomba_plus_suction_pick_{BLID}"
+
+
+class TestARestartKeepsThePick:
+    """The select stores the pick and the start it was made after."""
+
+    def _select(self, entry):
+        from custom_components.roomba_plus import select_prime as sp
+
+        description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_suction_level")
+        entry.entry_id = "e"
+        entry.title = "Robot"
+        return sp.PrimeSuctionLevelSelect(BLID, entry, description)
+
+    def test_the_pick_is_stored_with_its_start(self):
+        entry = _entry({"command": "start", "time": 9}, pick=(3, 9))
+        assert self._select(entry).extra_restore_state_data.as_dict() == {
+            "level": 3, "choice_base": 9}
+        assert self._select(_entry(None)).extra_restore_state_data is None
+
+    @pytest.mark.asyncio
+    async def test_a_restored_pick_is_picked_again(self):
+        from homeassistant.helpers.restore_state import RestoredExtraData
+
+        entry = _entry({"command": "start", "time": 9})
+        entry.runtime_data.prime_status_coordinator.async_add_listener = MagicMock()
+        select = self._select(entry)
+        select.hass = MagicMock()
+        with (
+            patch("custom_components.roomba_plus.entity.IRobotEntity.async_added_to_hass",
+                  new=AsyncMock()),
+            patch.object(type(select), "async_get_last_extra_data",
+                         new=AsyncMock(return_value=RestoredExtraData(
+                             {"level": 4, "choice_base": 9}))),
+            patch("homeassistant.helpers.dispatcher.async_dispatcher_connect",
+                  return_value=lambda: None),
+        ):
+            await select.async_added_to_hass()
+
+        assert entry.runtime_data.prime_suction_pick == (4, 9)
+        assert select.current_option == "deep"

@@ -179,6 +179,33 @@ class TestPrimeRoomCleaning:
         assert data.sent_commands[-1]["ok"] is published
 
     @pytest.mark.asyncio
+    async def test_the_suction_level_picked_goes_with_the_start(self):
+        """4.8-13 (#279): as the app sends it, per region; a level the
+        caller gives for a room wins, and a room that only mops gets
+        none."""
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=True))
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data={
+                "rw-software": {"lastCommand": {"command": "start", "time": 5}},
+            }),
+            prime_suction_pick=(2, 5),
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+        await backend.clean_rooms(
+            ["MAP-1/12", "MAP-1/13", "MAP-1/14"], ordered=False,
+            operating_mode=[2, 2, 4], suction_level=[4],
+        )
+
+        regions = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()["regions"]
+        assert [r["params"].get("suctionLevel") for r in regions] == [4, 2, None]
+
+    @pytest.mark.asyncio
     async def test_room_names_come_back_mapped_to_ids(self):
         backend, _robot = self._backend()
 

@@ -387,6 +387,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_sensor_prime.py",),
     ),
     Mutation(
+        "X7", "a Prime region start leaves out the suction level picked (4.8-13, #279)",
+        "room_cleaning.py",
+        "            len(room_ids), suction_level, modes, prime_suction_choice(self._config_entry),\n",
+        "            len(room_ids), suction_level, modes, None,\n",
+        ("tests/test_room_cleaning.py",),
+    ),
+    Mutation(
+        "X8", "a suction pick outlives the robot's next start (4.8-13)",
+        "prime_start_choice.py",
+        "    if pick is not None and pick[1] == start_marker(config_entry):\n",
+        "    if pick is not None:\n",
+        ("tests/test_prime_start_choice.py", "tests/test_select_prime.py"),
+    ),
+    Mutation(
+        "X9", "a vacuum-only Prime robot starts bare and drops its suction level (4.8-13)",
+        "vacuum.py",
+        '                return CLEANING_MODES_PRIME["vacuum"]\n',
+        "                return None\n",
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

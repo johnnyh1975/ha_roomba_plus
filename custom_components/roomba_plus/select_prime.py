@@ -17,7 +17,8 @@ WHAT IS OFFERED AND WHAT IS NOT.
 per-room operating-mode defaults, mapped to the profiles the app calls
 light, normal and deep. 1 and 0 have never been observed, so they are not
 offered: a level the robot rejects would fail silently, and a level that
-means something else entirely would be worse.
+means something else entirely would be worse. Since 4.8 it is not written
+to the robot's settings but sent with each start (PrimeSuctionLevelSelect).
 
 `padWetness` is offered for the pad plate only (`prime_pad_wetness`,
 `padWetness.padPlate`), and only where the robot reports a wetness
@@ -56,8 +57,14 @@ from .commands import ZID_PREFIX
 from .structural_failures import record_failure, record_success
 from .const import DOMAIN
 from .robot_log import robot_logger
-from .reported_state import roomba_reported_state
 from .prime_rest import prime_rest
+from .prime_start_choice import (
+    SIGNAL_SUCTION_PICK,
+    last_start_command,
+    prime_suction_choice,
+    set_prime_suction_pick,
+    start_marker,
+)
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -1209,35 +1216,11 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
 
     def _last_start(self) -> dict[str, Any] | None:
         """The robot's last command when it was a `start`, else None."""
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
-        shadows = getattr(coordinator, "data", None)
-        if not isinstance(shadows, dict):
-
-            roomba = getattr(self._config_entry.runtime_data, "roomba", None)
-            state = roomba_reported_state(roomba) if roomba is not None else None
-            if isinstance(state, dict):
-                shadows = {"rw-software": {"lastCommand": state.get("lastCommand")}}
-        if not isinstance(shadows, dict):
-            return None
-        software = shadows.get("rw-software")
-        last = software.get("lastCommand") if isinstance(software, dict) else None
-        if not isinstance(last, dict) or last.get("command") != "start":
-            return None
-        return last
+        return last_start_command(self._config_entry)
 
     def _start_marker(self) -> Any:
-        """What tells one start from the next: its `time`, or the whole
-        command when it has none. JSON-safe, for the restore data."""
-        last = self._last_start()
-        if last is None:
-            return None
-        if last.get("time") is not None:
-            return last.get("time")
-        import json  # noqa: PLC0415
-
-        return json.dumps(last, sort_keys=True, default=str)
+        """What tells one start from the next (prime_start_choice)."""
+        return start_marker(self._config_entry)
 
     def _mode_from_last_start(self) -> str | None:
         """The mode of the robot's last START command, if it had one.
@@ -1335,6 +1318,109 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
                 self._choice_base = data["choice_base"]
                 self._has_choice_base = True
 
+
+
+class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
+    """The suction level a clean started from Home Assistant carries.
+
+    NO LONGER A ROBOT SETTING (4.8-13, #279). It wrote
+    `rw-settings.suctionLevel`, which the iRobot app never writes: the
+    app sends the level with each start. A lowered level written there
+    came back one step higher on @rafgirao's Max 600, from the robot
+    itself. Now the pick goes out with every region start Home Assistant
+    sends, whole home included (prime_start_choice, commands.
+    region_suction), and the select shows what the robot last started
+    with when nothing was picked since. The robot's stored setting is
+    still the suction level sensor's.
+
+    Same entity and options as before: the unique id is the setting
+    select's, and the option keys stay until 5.0.
+    """
+    _live_state = True
+
+    _attr_has_entity_name = True
+    entity_description: PrimeSelectDescription
+
+    def __init__(
+        self,
+        blid: str,
+        config_entry: RoombaConfigEntry,
+        description: PrimeSelectDescription,
+    ) -> None:
+        IRobotEntity.__init__(
+            self, roomba=None, blid=blid, config_entry=config_entry
+        )
+        self.entity_description = description
+        self._config_entry = config_entry
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
+        self._values = description.values
+
+    @property
+    def suggested_object_id(self) -> str:
+        return self.entity_description.key
+
+    @property
+    def current_option(self) -> str | None:
+        level = prime_suction_choice(self._config_entry)
+        if level is None:
+            return None
+        # A level outside the three shows as its number, as before.
+        return self._values.get(level) or str(level)
+
+    @property
+    def options(self) -> list[str]:
+        base = list(self._values.values())
+        current = self.current_option
+        if current is not None and current not in base:
+            return [*base, current]
+        return base
+
+    async def async_select_option(self, option: str) -> None:
+        level = next((v for v, name in self._values.items() if name == option), None)
+        if level is None and option.isdigit():
+            level = int(option)
+        if level is None:
+            raise ServiceValidationError(
+                f"{option} is not one of this robot's suction levels",
+                translation_domain=DOMAIN, translation_key="not_a_suction_level",
+                translation_placeholders={"fan_speed": str(option)},
+            )
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            robot_logger(_LOGGER, self._config_entry).debug(
+                "roomba_plus: suction level %d (%s) picked for the next start, was %s",
+                level, option, self.current_option,
+            )
+        set_prime_suction_pick(getattr(self, "hass", None), self._config_entry, level)
+        self.async_write_ha_state()
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData | None:
+        """The pick and the start it was made after, for a restart."""
+        pick = self._config_entry.runtime_data.prime_suction_pick
+        if pick is None:
+            return None
+        return RestoredExtraData({"level": pick[0], "choice_base": pick[1]})
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        extra = await self.async_get_last_extra_data()
+        data = extra.as_dict() if extra is not None else {}
+        if isinstance(data.get("level"), int) and "choice_base" in data:
+            set_prime_suction_pick(
+                None, self._config_entry, int(data["level"]), data["choice_base"],
+            )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
+        if coordinator is not None:
+            self.async_on_remove(
+                coordinator.async_add_listener(self.async_write_ha_state)
+            )
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect  # noqa: PLC0415
+
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass,
+            SIGNAL_SUCTION_PICK.format(self._config_entry.runtime_data.blid),
+            self.async_write_ha_state,
+        ))
 
 
 def _robot_sku(config_entry: RoombaConfigEntry) -> str | None:

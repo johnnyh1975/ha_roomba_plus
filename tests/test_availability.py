@@ -227,6 +227,7 @@ EXPECTED_LIVE_CLASSES = {
     "EcoChargeSwitch", "GentleModeSwitch", "PrimeCarpetBoostSwitch",
     "PrimeSettingSwitch", "PrimeQuietHoursSwitch", "PrimePadDrySwitch",
     "SimpleRoombaSelect", "PrimeSettingSelect", "PrimeCleaningModeSelect",
+    "PrimeSuctionLevelSelect",
     # Classic
     "IRobotVacuum", "RoombaDeviceTracker", "RoombaMissionProgress",
     # 4.6.0 (B5): current room and estimated end, both generations.

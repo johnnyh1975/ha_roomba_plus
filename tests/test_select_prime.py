@@ -1087,26 +1087,37 @@ class TestSuctionOnTheVacuumCard:
         assert self._vacuum().fan_speed_list == ["light", "normal", "deep"]
 
     @pytest.mark.parametrize(("wire", "name"), [(2, "light"), (3, "normal"), (4, "deep")])
-    def test_the_current_level_is_read_from_the_robot(self, wire, name):
-        assert self._vacuum(suction=wire).fan_speed == name
+    def test_the_current_level_is_the_last_starts(self, wire, name):
+        """4.8-13: the level a start carries, not the stored setting."""
+        vacuum = self._vacuum(suction=1)
+        vacuum._config_entry.runtime_data.prime_suction_pick = None
+        vacuum._config_entry.runtime_data.prime_status_coordinator.data["rw-software"] = {
+            "lastCommand": {"command": "start", "time": 7, "params": {"suctionLevel": wire}}}
+        assert vacuum.fan_speed == name
 
     def test_an_unknown_level_reads_as_unknown(self):
         """Rather than defaulting to one the robot may not be using."""
-        assert self._vacuum(suction=None).fan_speed is None
-        assert self._vacuum(suction=9).fan_speed is None
+        vacuum = self._vacuum(suction=3)
+        vacuum._config_entry.runtime_data.prime_suction_pick = None
+        assert vacuum.fan_speed is None
 
     @pytest.mark.asyncio
-    async def test_setting_writes_the_same_field_the_select_does(self):
-        """The card and the select cannot disagree -- both read and write
-        the one value the robot holds."""
+    async def test_setting_picks_what_the_select_shows(self):
+        """The card and the select cannot disagree: both show and pick
+        the level the next start carries."""
         from unittest.mock import AsyncMock
 
         vacuum = self._vacuum()
+        vacuum._config_entry.runtime_data.prime_suction_pick = None
+        vacuum._config_entry.runtime_data.blid = "0123456789ABCDEF"
         vacuum._prime_robot.set_setting = AsyncMock()
+        vacuum.async_write_ha_state = MagicMock()
+        vacuum.hass = None
 
         await vacuum.async_set_fan_speed("deep")
 
-        vacuum._prime_robot.set_setting.assert_awaited_once_with("suctionLevel", 4)
+        vacuum._prime_robot.set_setting.assert_not_awaited()
+        assert vacuum._config_entry.runtime_data.prime_suction_pick[0] == 4
 
     @pytest.mark.asyncio
     async def test_an_unknown_level_is_refused(self):
@@ -1998,66 +2009,71 @@ class TestPrimeDueForEveryCounterType:
         assert _needs_attention(SimpleNamespace(counter_category="maintenance", count_remaining=0)) is False
 
 
-class TestASuctionWriteIsWrittenOnce:
-    """#279: the correction of 4.7.0b7 read a robot reporting one level
-    above the one written as a robot that stores one above, and wrote the
-    level below. @rafgirao's trace on 4.7.0b8 showed the report was the
-    previous level coming back, so the correction went (4.7.0b9).
+class TestTheSuctionLevelGoesWithTheStart:
+    """4.8-13 (#279): the select wrote `rw-settings.suctionLevel`, which
+    the iRobot app never writes; a lowered level came back one step
+    higher. It now picks the level the next start carries and writes
+    nothing. Built through the constructor (AGENTS.md, rule 3)."""
 
-    Built through the constructor (AGENTS.md, rule 3)."""
+    def _select(self, last_command=None):
+        from custom_components.roomba_plus.models import RoombaData
 
-    def _select(self, reported):
+        robot = MagicMock(set_setting=AsyncMock())
+        shadows = {"rw-settings": {"suctionLevel": 4}}
+        if last_command is not None:
+            shadows["rw-software"] = {"lastCommand": last_command}
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot,
+            prime_status_coordinator=SimpleNamespace(data=shadows),
+        )
         entry = MagicMock()
         entry.entry_id = "e"
-        entry.runtime_data.prime_status_coordinator = SimpleNamespace(
-            data={"rw-settings": {"suctionLevel": reported}}
-        )
-        robot = MagicMock(set_setting=AsyncMock())
-        entry.runtime_data.prime_robot = robot
-        entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
+        entry.runtime_data = data
         description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_suction_level")
-        entity = sp.PrimeSettingSelect("0123456789ABCDEF", entry, description)
-        entity.hass = MagicMock()
+        entity = sp.PrimeSuctionLevelSelect("0123456789ABCDEF", entry, description)
         entity.async_write_ha_state = MagicMock()
-        return entity, entry, robot
+        return entity, shadows, robot
 
     @pytest.mark.asyncio
-    async def test_a_report_one_above_writes_nothing_more(self):
-        entity, entry, robot = self._select(4)
-        await entity.async_select_option("normal")
-        # The previous level comes back, one above the level sent.
-        entry.runtime_data.prime_status_coordinator.data["rw-settings"]["suctionLevel"] = 4
-        # What the coordinator calls on a report: `_on_settings` in
-        # 4.7.0b7/b8, the state write since.
-        getattr(entity, "_on_settings", entity.async_write_ha_state)()
-        for call in entry.async_create_task.call_args_list:
-            call.args[1].close()
-
-        assert [c.args for c in robot.set_setting.await_args_list] == [("suctionLevel", 3)]
-        assert entry.async_create_task.call_count == 0
-
-    @pytest.mark.asyncio
-    async def test_the_next_write_is_the_level_chosen(self):
-        entity, entry, robot = self._select(4)
-        await entity.async_select_option("normal")
-        entry.runtime_data.prime_status_coordinator.data["rw-settings"]["suctionLevel"] = 4
-        getattr(entity, "_on_settings", entity.async_write_ha_state)()
-        for call in entry.async_create_task.call_args_list:
-            call.args[1].close()
-
-        await entity.async_select_option("light")
-
-        assert robot.set_setting.await_args_list[-1].args == ("suctionLevel", 2)
-
-    @pytest.mark.asyncio
-    async def test_the_write_is_logged_with_the_level_before(self, caplog):
+    async def test_a_pick_writes_nothing_to_the_robot(self, caplog):
         import logging
 
-        entity, _entry, _robot = self._select(4)
+        entity, _shadows, robot = self._select({"command": "start", "time": 1, "params": {"suctionLevel": 4}})
         with caplog.at_level(logging.DEBUG, logger="custom_components.roomba_plus"):
-            await entity.async_select_option("normal")
+            await entity.async_select_option("light")
 
-        assert "prime_suction_level: writing suctionLevel=3 (normal), was deep" in caplog.text
+        robot.set_setting.assert_not_awaited()
+        assert entity.current_option == "light"
+        assert "suction level 2 (light) picked for the next start, was deep" in caplog.text
+
+    def test_without_a_pick_it_shows_the_last_starts_level(self):
+        """The stored setting (4) is the sensor's; the select shows what
+        the robot last started with, in a region's params too."""
+        entity, _shadows, _robot = self._select({"command": "start", "time": 1, "regions": [
+            {"region_id": "4", "params": {"operatingMode": 2, "suctionLevel": 3}}]})
+
+        assert entity.current_option == "normal"
+
+    @pytest.mark.asyncio
+    async def test_the_pick_holds_until_the_robot_starts_again(self):
+        entity, shadows, _robot = self._select({"command": "start", "time": 1, "params": {"suctionLevel": 4}})
+        await entity.async_select_option("light")
+
+        shadows["rw-software"] = {"lastCommand": {"command": "start", "time": 2, "params": {"suctionLevel": 3}}}
+
+        assert entity.current_option == "normal"
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_option_is_refused(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        entity, _shadows, _robot = self._select()
+        with pytest.raises(ServiceValidationError):
+            await entity.async_select_option("turbo")
+
+    def test_nothing_known_is_unknown(self):
+        entity, _shadows, _robot = self._select()
+        assert entity.current_option is None
 
 
 def test_the_zone_select_names_each_zones_room():
