@@ -2,8 +2,8 @@
 
 Dropdown settings that map to set_preference() delta commands:
 
-  CleaningPassesSelect — Auto / One pass / Two passes
-                         via noAutoPasses + twoPass preferences
+  CleaningPassesSelect — auto / one_pass / two_passes (shown as Auto,
+                         One pass, Two passes) via noAutoPasses + twoPass
 
 Only created when the robot supports multi-pass (cap.multiPass present).
 """
@@ -20,7 +20,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .reported_state import roomba_reported_state
 from . import capabilities
 from .const import (
-    CLEAN_MODE_LABELS,
     DOMAIN,
     FAN_SPEED_AUTOMATIC,
     FAN_SPEED_ECO,
@@ -38,10 +37,16 @@ from .zone_naming import collect_region_ids, resolve_zone_name, unlabelled_zone_
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
-# Option labels — must match CLEAN_MODE_LABELS values
-OPT_AUTO = CLEAN_MODE_LABELS["auto"]    # "Auto"
-OPT_ONE  = CLEAN_MODE_LABELS["one"]     # "One pass"
-OPT_TWO  = CLEAN_MODE_LABELS["two"]     # "Two passes"
+# OPTION KEYS, NOT ENGLISH TEXTS (4.8, Card I26). Until 4.8 the options
+# were "Auto", "One pass" and "Two passes": shown as they were in every
+# language, next to translated names, and a card had to compare English
+# words. The keys are the states of the `clean_mode` sensor, so both
+# translate alike. Home Assistant refuses an option outside the list
+# before the select sees it (`async_handle_select_option` is final), so
+# an automation with the old text has to change (docs/UPGRADING.md).
+OPT_AUTO = "auto"
+OPT_ONE = "one_pass"
+OPT_TWO = "two_passes"
 
 _PAD_WET_OPTIONS: list[str] = ["1", "2", "3"]  # Braava wetness levels (disposable + reusable)
 

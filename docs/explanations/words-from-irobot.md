@@ -29,6 +29,12 @@ text answers only where the robot's own has none.
 help article for the code. A code no source has a text for (error 236 has turned up on a real
 robot) shows as its number rather than an invented name.
 
+**Ours, too, where the app only points to its guide.** For a few codes the app's text says what
+is wrong in its title and leaves the rest to a step-by-step guide or a help article inside the
+app, which Home Assistant does not have: Classic 2, 36, 76, 278 and 1019, Prime 44 and 360. The
+title stays the app's; the description and what to do are written from iRobot's help article for
+the code. A Roomba 69x's error 2 keeps the app's text, which says what to do.
+
 **iRobot's article for the error** is one tap away: `help_url`, from iRobot's help catalogue for the
 model, on the error sensors (*Status – Error* while it shows the error, *Error – Last code*), on
 the vacuum, on the readiness sensor for a refusal to start, in the maintenance list and event for

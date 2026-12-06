@@ -1860,7 +1860,12 @@
     },
     "select": {
       "cleaning_passes": {
-        "name": "Ajuste – Pasadas de limpieza"
+        "name": "Ajuste – Pasadas de limpieza",
+        "state": {
+          "auto": "Automático",
+          "one_pass": "Una pasada",
+          "two_passes": "Dos pasadas"
+        }
       },
       "smart_zone_select": {
         "name": "Seleccionar zona Smart Map"

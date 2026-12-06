@@ -2167,6 +2167,78 @@ OWN_ERROR_SOURCES: Final[dict[int, str]] = {
     121: "C 26166, P 10622",
 }
 
+#: OURS WHERE THE APP SENDS YOU TO A GUIDE (4.8, Card I25). For these
+#: codes the robot's own app says what is wrong in its title but leaves
+#: the rest to a guide, a "Learn more" or a help article in the app --
+#: "Follow our step-by-step guide to see how to clean the two green
+#: brushes", which Home Assistant does not have. The description and
+#: what to do are ours, written for this project from iRobot's help page
+#: for the code (`GUIDE_ERROR_SOURCES`); the LABEL STAYS THE APP'S, so a
+#: sensor showing it keeps its state.
+#:
+#: Only where the robot's own text, in English, still points to a guide
+#: (`_GUIDE_MARKERS`): a Roomba 69x's error 2 says what to do and keeps
+#: it. Keyed by generation, because the two apps give numbers different
+#: meanings. Translations in error_translations.py.
+GUIDE_ERROR_CATALOGUE: Final[dict[str, dict[int, dict[str, str]]]] = {
+    "classic": {
+        2: {
+            "description": "The brushes cannot turn, usually because hair or debris is wound around them or their ends.",
+            "action": "Take out the brushes and remove hair and debris from them, their end caps and bearings. Put them back and start again. If the error returns after cleaning, the brushes may need replacing.",
+        },
+        36: {
+            "description": "The bin was not emptied completely into the Clean Base, or dust on the bin full sensors makes the bin read as full.",
+            "action": "Empty the bin and clean the filter. Wipe the bin full sensors on the robot and the sensor windows in the bin with a clean, dry cloth.",
+        },
+        76: {
+            "description": "The robot could not install a software update and needs a restart.",
+            "action": "Restart the robot; its manual gives the button sequence for your model. If the error returns, contact iRobot support.",
+        },
+        278: {
+            "description": "The cleaning head fitted is not one this robot can use. Nothing is damaged.",
+            "action": "Fit the cleaning head made for this robot model.",
+        },
+        1019: {
+            "description": "The cleaning head fitted is not one this robot can use. Nothing is damaged.",
+            "action": "Fit the cleaning head made for this robot model.",
+        },
+    },
+    "prime": {
+        44: {
+            "description": "The pump that wets the pad may not start when a vacuum-and-mop job begins.",
+            "action": "Restart the robot off the dock: hold the power button for 10 seconds, then for 3 seconds to switch it on. If the error returns, take out the bin, clean the metal contacts on the bin and the robot, check that both contacts on the robot sit at the same height, and put the bin back until both latches click. Contact iRobot support if it persists.",
+        },
+        360: {
+            "description": "The robot cannot communicate with its dock, so the dock does not empty the bin.",
+            "action": "Check that the dock has power. Wipe the docking sensor window on the dock and the robot's bumper with a clean, dry cloth, and clean the charging contacts on both. Then send the robot home from about 2.5 m away; restart it if the error persists.",
+        },
+    },
+}
+
+#: Where each of them comes from: "C"/"P" pages as in OWN_ERROR_SOURCES;
+#: a flow is the app's own step-by-step guide
+#: (claude/APK_ANLEITUNGEN_CLASSIC.md). 278 and 1019 have no help page;
+#: their app text names the part and the remedy, only the how is the
+#: guide's.
+GUIDE_ERROR_SOURCES: Final[dict[tuple[str, int], str]] = {
+    ("classic", 2): "C 8957, Classic app flow for 2",
+    ("classic", 36): "C 8973, C 8994, Classic app flow for 36 and 216",
+    ("classic", 76): "C 28311, the Classic app's text (restart)",
+    ("classic", 278): "the Classic app's text (the part, nothing damaged)",
+    ("classic", 1019): "the Classic app's text (the part, nothing damaged)",
+    ("prime", 44): "P 10544",
+    ("prime", 360): "P 40360",
+}
+
+#: What in the app's English text sends the reader to a guide.
+_GUIDE_MARKERS: Final = (
+    "step-by-step guide",
+    "learn more",
+    "show me how",
+    "help article",
+    "troubleshooting steps",
+)
+
 #: Where a text came from, as `source` on every entry.
 SOURCE_CLASSIC_APP: Final = "classic_app"
 SOURCE_PRIME_APP: Final = "prime_app"
@@ -2185,6 +2257,28 @@ def _own_entry(code: int, language: str) -> dict[str, str]:
 
     localised = ERROR_CATALOGUE_TRANSLATIONS.get(language, {}).get(code, {})
     entry = {key: localised.get(key) or value for key, value in base.items()}
+    entry["source"] = SOURCE_ROOMBA_PLUS
+    return entry
+
+
+def _guide_entry(
+    app: dict[str, str],
+    generation: str,
+    code: int,
+    language: str,
+    english: Mapping[str, str] | None,
+) -> dict[str, str]:
+    """The app's label with our description and action, for a code whose
+    app text points to a guide (`GUIDE_ERROR_CATALOGUE`); {} otherwise."""
+    ours = GUIDE_ERROR_CATALOGUE[generation].get(code)
+    content = str((english or {}).get("content") or "").lower()
+    if not app or ours is None or not any(m in content for m in _GUIDE_MARKERS):
+        return {}
+    from .error_translations import GUIDE_ERROR_TRANSLATIONS
+
+    localised = GUIDE_ERROR_TRANSLATIONS.get(language, {}).get((generation, code), {})
+    entry = {"label": app["label"]}
+    entry.update({key: localised.get(key) or value for key, value in ours.items()})
     entry["source"] = SOURCE_ROOMBA_PLUS
     return entry
 
@@ -2211,11 +2305,14 @@ def get_localized_error_entry(
     """`label`, `description` (and `action` for our own) of an error code.
 
     WHOSE TEXT, IN THIS ORDER:
-      Classic: ours (101-121) -> the Classic app's (`sku` picks the 69x and
+      Classic: ours (101-121) -> the Classic app's label with our text
+               where the app's points to a guide (`GUIDE_ERROR_CATALOGUE`)
+               -> the Classic app's (`sku` picks the 69x and
                Essential wordings, `clean_base` 36's) -> its dock text, for
                a dock code in the error field (450-509, never observed) ->
                the Prime app's.
-      Prime:   the Prime app's -> ours -> the Classic app's.
+      Prime:   the Prime app's (with our text where it points to a
+               guide) -> ours -> the Classic app's.
     `source` says which. The other app answers only where the robot's own
     has no entry: 110 codes on Prime (none of them 2, 6, 47, 106 or 228,
     the numbers the two apps give different meanings, which Prime's own
@@ -2241,18 +2338,25 @@ def get_localized_error_entry(
         return {}
     lang = _short_language(language)
     if prime:
+        app = _app_entry(vendor_error(number, lang), SOURCE_PRIME_APP)
         entry = (
-            _app_entry(vendor_error(number, lang), SOURCE_PRIME_APP)
+            _guide_entry(app, "prime", number, lang, vendor_error(number, "en"))
+            or app
             or _own_entry(number, lang)
             or _app_entry(classic_vendor_error(number, lang), SOURCE_CLASSIC_APP)
         )
     else:
+        app = _app_entry(
+            classic_vendor_error(number, lang, sku=sku, clean_base=clean_base),
+            SOURCE_CLASSIC_APP,
+        )
         entry = (
             _own_entry(number, lang)
-            or _app_entry(
-                classic_vendor_error(number, lang, sku=sku, clean_base=clean_base),
-                SOURCE_CLASSIC_APP,
+            or _guide_entry(
+                app, "classic", number, lang,
+                classic_vendor_error(number, "en", sku=sku, clean_base=clean_base),
             )
+            or app
             or _app_entry(classic_dock_text(number, lang), SOURCE_CLASSIC_APP)
             or _app_entry(vendor_error(number, lang), SOURCE_PRIME_APP)
         )
@@ -2767,10 +2871,9 @@ ATTR_PAD_WETNESS: Final = "spray_amount"
 # Previously "Automatic"/"Eco"/"Performance" (Capital-Case) were both the
 # select's option/state value AND directly displayed — that's how the
 # select worked before translation_key was added, but it fails hassfest
-# validation. select.py's _select_carpet_boost() accepts the old Capital-Case
-# values too (case-insensitive match) so existing automations using
-# select.select_option with "Automatic" keep working — only the *displayed*
-# state value and the slugs in strings.json/translations changed.
+# validation. The Capital-Case values were meant to keep working in
+# select.select_option, but Home Assistant checks the option against the
+# list before the select sees it, so they were refused from 3.1.0 on.
 FAN_SPEED_AUTOMATIC: Final = "automatic"
 FAN_SPEED_ECO: Final = "eco"
 FAN_SPEED_PERFORMANCE: Final = "performance"

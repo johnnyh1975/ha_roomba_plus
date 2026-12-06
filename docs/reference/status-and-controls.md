@@ -11,7 +11,7 @@ What the status entities say, what the controls do, and how to collect what a pr
 | Entity | What it says |
 |---|---|
 | `sensor.{name}_phase` (*Status*) | What the robot is doing, in Home Assistant's language. Both generations report the same states; match the state value, not the displayed text |
-| `sensor.{name}_error` (*Status – Error*) | The robot's error, in its own app's words: the Classic app's on a Classic robot, the Prime app's on a Prime robot, ours only for the battery and charging errors (101–121). `help_url` links iRobot's article for the error where its help catalogue has one ([why these words](../explanations/words-from-irobot.md)) |
+| `sensor.{name}_error` (*Status – Error*) | The robot's error, in its own app's words: the Classic app's on a Classic robot, the Prime app's on a Prime robot, ours for the battery and charging errors (101–121), and below the app's label where its text only points to its guide (Classic 2, 36, 76, 278, 1019; Prime 44, 360). `help_url` links iRobot's article for the error where its help catalogue has one ([why these words](../explanations/words-from-irobot.md)) |
 | `sensor.{name}_readiness` | Whether the robot is ready to start, and why not. **The state is a key, not the displayed text** (`ready`, `off_dock`, `bin_full`), so an automation compares against those. A value Roomba+ cannot name yet reads `not_ready_<number>`. On a refusal the attributes carry the Classic app's words (`app_label`, `description`: what to do) and `help_url` |
 | `sensor.{name}_job_initiator` (*Started by*) | Who started the current or last mission: schedule, iRobot app, dock button, Alexa, Siri, IFTTT, a teamed robot, Home Assistant, or Roomba+'s demand cleaning |
 | `sensor.{name}_next_clean` | The next scheduled clean |
@@ -65,7 +65,7 @@ Four diagnostic sensors: when the state shadows, the mission timeline, the live 
 
 | Control | Type | What it does |
 |---|---|---|
-| Cleaning passes | Select | Auto / One pass / Two passes |
+| Cleaning passes | Select | Auto / One pass / Two passes (option values `auto`, `one_pass`, `two_passes`) |
 | Cleaning mode | Select | Vacuum / Mop / Vacuum and mop / Vacuum then mop. **Only the modes your robot can perform are offered**, read from the robot's own capabilities (all four until it has reported them). **Applies to every start**: room and zone cleaning (`clean_room`, `clean_zone`, the zone buttons, rooms picked on the card) and, on a robot that can mop, a plain start of the whole home (`vacuum.start`) the way the iRobot apps send it: Classic with the mode in the start command, Prime as every room of the current map with the mode. Classic never gets *Vacuum then mop* with a plain start; its app has no such value. Resuming a paused run sends no mode |
 | Carpet boost | Select | Automatic / Eco / Performance (900-series) |
 | Edge cleaning | Switch | |

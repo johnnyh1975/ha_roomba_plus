@@ -338,6 +338,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_room_cleaning.py",),
     ),
     Mutation(
+        "O3", "the cleaning passes select offers English texts as its options again (Card I26)",
+        "select.py",
+        'OPT_ONE = "one_pass"\n',
+        'OPT_ONE = "One pass"\n',
+        ("tests/test_select.py",),
+    ),
+    Mutation(
+        "X1", "an error whose app text points to its guide shows that text again (Card I25)",
+        "const.py",
+        "    if not app or ours is None or not any(m in content for m in _GUIDE_MARKERS):\n",
+        "    if True:\n",
+        ("tests/test_const.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

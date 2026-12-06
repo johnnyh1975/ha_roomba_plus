@@ -120,15 +120,92 @@ class TestOurOwnTextsAreTheBatteryErrors:
         assert "15 minutes" in ERROR_CATALOGUE[111]["action"]
 
 
+class TestOurTextWhereTheAppPointsToAGuide:
+    """4.8 (Card I25): where the app's text sends the reader to a guide
+    Home Assistant does not have ("Follow our step-by-step guide"), the
+    description and action are ours; the label stays the app's."""
+
+    @staticmethod
+    def _cases():
+        from custom_components.roomba_plus.const import GUIDE_ERROR_CATALOGUE
+
+        for generation, codes in GUIDE_ERROR_CATALOGUE.items():
+            for code in codes:
+                yield generation, code
+
+    def test_each_replaces_the_guide_and_keeps_the_label(self):
+        from roombapy_prime.vendor_errors import vendor_error
+        from roombapy_prime.vendor_errors_classic import classic_vendor_error
+
+        for generation, code in self._cases():
+            prime = generation == "prime"
+            app = (vendor_error if prime else classic_vendor_error)(code, "en")
+            entry = get_localized_error_entry(code, "en", prime=prime)
+            assert entry["source"] == "roomba_plus", (generation, code)
+            label = (app.get("label") or app.get("title")).replace("@val", "Roomba")
+            assert entry["label"] == label, (generation, code)
+            assert entry["description"] != app["content"], (generation, code)
+            assert entry["action"], (generation, code)
+
+    def test_error_2_on_an_i7_no_longer_sends_you_to_a_guide(self):
+        entry = get_localized_error_entry(2, "de", prime=False, sku="i715020")
+        assert "Anleitung" not in entry["description"]
+        assert entry["label"] == "Gummibürsten müssen gereinigt werden"
+
+    def test_a_69x_keeps_its_apps_text_which_says_what_to_do(self):
+        entry = get_localized_error_entry(2, "en", prime=False, sku="R694020")
+        assert entry["source"] == "classic_app"
+
+    def test_every_one_in_every_language_with_its_source(self):
+        from custom_components.roomba_plus.const import (
+            GUIDE_ERROR_CATALOGUE,
+            GUIDE_ERROR_SOURCES,
+        )
+        from custom_components.roomba_plus.error_translations import (
+            GUIDE_ERROR_TRANSLATIONS,
+        )
+
+        assert set(GUIDE_ERROR_SOURCES) == set(self._cases())
+        for lang in ("de", "es", "fr", "it", "nl", "pl", "pt"):
+            for generation, code in self._cases():
+                english = GUIDE_ERROR_CATALOGUE[generation][code]
+                localised = GUIDE_ERROR_TRANSLATIONS[lang][(generation, code)]
+                for field in ("description", "action"):
+                    assert localised[field] and localised[field] != english[field], (
+                        lang, generation, code, field)
+
+    def test_which_guide_texts_are_left_to_the_app(self):
+        """Classic 1008 says what to do before its "Learn more"; Prime
+        3310 leads to the app's own reconnect steps, which have no help
+        page to write ours from. A new one in roombapy-prime shows here."""
+        from roombapy_prime.vendor_errors import vendor_error
+        from roombapy_prime.vendor_errors_classic import classic_vendor_error
+
+        from custom_components.roomba_plus.const import ERROR_CATALOGUE, _GUIDE_MARKERS
+
+        left = set()
+        for generation, lookup in (("classic", classic_vendor_error), ("prime", vendor_error)):
+            for code in range(1, 5000):
+                content = str((lookup(code, "en") or {}).get("content") or "").lower()
+                if not any(marker in content for marker in _GUIDE_MARKERS):
+                    continue
+                entry = get_localized_error_entry(code, "en", prime=generation == "prime")
+                if entry["source"] != "roomba_plus" and code not in ERROR_CATALOGUE:
+                    left.add((generation, code))
+        assert left == {("classic", 1008), ("prime", 3310)}
+
+
 class TestTheRobotsOwnAppSpeaks:
     """4.5.0: a Classic robot's code in the Classic app's words, a Prime
     robot's in the Prime app's. Until b2 the Prime table answered for
     every robot."""
 
     def test_error_2_on_a_j7_is_its_rubber_brushes(self):
+        """The label is the Classic app's; since 4.8 the text under it is
+        ours, as the app's only points to a guide."""
         entry = get_localized_error_entry(2, "en", prime=False, sku="j755020")
         assert entry["label"] == "Brushes need cleaning"
-        assert entry["source"] == "classic_app"
+        assert entry["source"] == "roomba_plus"
 
     def test_error_2_on_a_prime_robot_is_the_prime_apps(self):
         entry = get_localized_error_entry(2, "en", prime=True)

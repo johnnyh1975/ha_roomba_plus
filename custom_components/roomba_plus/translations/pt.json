@@ -1860,7 +1860,12 @@
     },
     "select": {
       "cleaning_passes": {
-        "name": "Definição – Passagens de limpeza"
+        "name": "Definição – Passagens de limpeza",
+        "state": {
+          "auto": "Automático",
+          "one_pass": "Uma passagem",
+          "two_passes": "Duas passagens"
+        }
       },
       "smart_zone_select": {
         "name": "Selecionar zona Smart Map"

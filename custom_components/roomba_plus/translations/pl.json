@@ -1860,7 +1860,12 @@
     },
     "select": {
       "cleaning_passes": {
-        "name": "Ustawienie – Przebiegi sprzątania"
+        "name": "Ustawienie – Przebiegi sprzątania",
+        "state": {
+          "auto": "Auto",
+          "one_pass": "Jeden przejazd",
+          "two_passes": "Dwa przejazdy"
+        }
       },
       "smart_zone_select": {
         "name": "Wybierz strefę Smart Map"

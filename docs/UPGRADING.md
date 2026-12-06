@@ -35,8 +35,17 @@ Release notes, with everything that changed in each version:
 ---
 ## v4.8.0 — from v4.7.x
 
-Your entity ids, options and automations stay as they are. Check an
-automation only if it compares one of the values below.
+Your entity ids and options stay as they are. Check an automation or
+script only if it sets the cleaning passes or compares one of the values
+below.
+
+What to do:
+
+- **`select.<robot>_cleaning_passes` takes `auto`, `one_pass` and
+  `two_passes`** (Classic). The select shows them translated as before;
+  an action that sets it to `Auto`, `One pass` or `Two passes` has to use
+  the new value, as Home Assistant refuses the old one and names the
+  valid ones. A condition on its state compares the new value too.
 
 What you may notice:
 
@@ -91,6 +100,10 @@ What you may notice:
   the app. The select's option values stay `light`, `normal` and `deep`.
 - **`sensor.<robot>_job_initiator`** says `google` for a start from Google
   Home (it said `none`) and has a new state, `matter`.
+- **Errors whose app text only points to its guide say what to do.** For
+  Classic errors 2, 36, 76, 278 and 1019 and Prime errors 44 and 360 the
+  description and action on the error sensors are now ours; the label,
+  and with it the sensor's state, stays the app's.
 
 ---
 ## v4.7.0 — from v4.6.x

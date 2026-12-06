@@ -1,6 +1,8 @@
-"""Our own texts for the battery and charging errors, translated (4.5.0).
+"""Our own error texts, translated: the battery and charging errors
+(4.5.0) and the description and action where the app points to a guide
+(4.8, `GUIDE_ERROR_CATALOGUE` in const.py).
 
-ONLY 101-121 ARE OURS. Every other error text comes from iRobot's app
+101-121 ARE OURS WHOLE. Every other error text comes from iRobot's app
 for the robot's generation (roombapy-prime: `vendor_errors_classic` for
 Classic, `vendor_errors` for Prime; see `get_localized_error_entry`).
 These seventeen stay ours because the Classic app shows nothing specific
@@ -181,4 +183,75 @@ for _code, _by_lang in _TEXTS.items():
             "label": _label,
             "description": _description,
             "action": _action,
+        }
+
+
+_CLEANING_HEAD: Final[dict[str, tuple[str, str]]] = {
+    "de": ("Der eingesetzte Reinigungskopf passt nicht zu diesem Roboter. Beschädigt ist nichts.", "Den Reinigungskopf für dieses Robotermodell einsetzen."),
+    "es": ("El cabezal de limpieza instalado no es compatible con este robot. No hay ningún daño.", "Instale el cabezal de limpieza diseñado para este modelo de robot."),
+    "fr": ("La tête de nettoyage installée n'est pas compatible avec ce robot. Rien n'est endommagé.", "Installez la tête de nettoyage prévue pour ce modèle de robot."),
+    "it": ("La testina di pulizia montata non è compatibile con questo robot. Non c'è alcun danno.", "Montare la testina di pulizia prevista per questo modello di robot."),
+    "nl": ("De geplaatste reinigingskop past niet bij deze robot. Er is niets beschadigd.", "Plaats de reinigingskop die voor dit robotmodel bedoeld is."),
+    "pl": ("Zamontowana głowica czyszcząca nie pasuje do tego robota. Nic nie jest uszkodzone.", "Zamontuj głowicę czyszczącą przeznaczoną dla tego modelu robota."),
+    "pt": ("A cabeça de limpeza instalada não é compatível com este robô. Nada está danificado.", "Instale a cabeça de limpeza destinada a este modelo de robô."),
+}
+
+# (generation, code) -> language -> (description, action)
+_GUIDE_TEXTS: Final[dict[tuple[str, int], dict[str, tuple[str, str]]]] = {
+    ("classic", 2): {
+        "de": ("Die Bürsten können sich nicht drehen, meist weil Haare oder Schmutz um sie oder ihre Enden gewickelt sind.", "Bürsten herausnehmen und Haare und Schmutz von den Bürsten, ihren Endkappen und Lagern entfernen. Wieder einsetzen und neu starten. Kommt der Fehler nach der Reinigung wieder, müssen die Bürsten eventuell ersetzt werden."),
+        "es": ("Los cepillos no pueden girar, normalmente porque tienen pelos o suciedad enrollados en ellos o en sus extremos.", "Retire los cepillos y elimine los pelos y la suciedad de los cepillos, sus tapas y sus cojinetes. Vuelva a colocarlos y empiece de nuevo. Si el error vuelve tras la limpieza, puede que haya que sustituir los cepillos."),
+        "fr": ("Les brosses ne peuvent pas tourner, généralement parce que des cheveux ou des débris sont enroulés autour d'elles ou de leurs extrémités.", "Retirez les brosses et enlevez les cheveux et les débris des brosses, de leurs embouts et de leurs paliers. Remettez-les en place et relancez. Si l'erreur revient après le nettoyage, les brosses doivent peut-être être remplacées."),
+        "it": ("Le spazzole non riescono a girare, di solito perché capelli o sporco sono avvolti attorno a esse o alle loro estremità.", "Rimuovere le spazzole e togliere capelli e sporco dalle spazzole, dai loro tappi e cuscinetti. Reinserirle e riavviare. Se l'errore si ripresenta dopo la pulizia, potrebbe essere necessario sostituire le spazzole."),
+        "nl": ("De borstels kunnen niet draaien, meestal omdat er haren of vuil om de borstels of hun uiteinden zitten.", "Haal de borstels eruit en verwijder haren en vuil van de borstels, hun eindkappen en lagers. Plaats ze terug en start opnieuw. Komt de fout na het reinigen terug, dan moeten de borstels misschien worden vervangen."),
+        "pl": ("Szczotki nie mogą się obracać, zwykle dlatego, że na nie lub na ich końce nawinęły się włosy lub zanieczyszczenia.", "Wyjmij szczotki i usuń włosy oraz zanieczyszczenia ze szczotek, ich zaślepek i łożysk. Włóż je z powrotem i uruchom ponownie. Jeśli błąd wróci po czyszczeniu, szczotki mogą wymagać wymiany."),
+        "pt": ("As escovas não conseguem rodar, normalmente porque há cabelos ou sujidade enrolados nelas ou nas suas extremidades.", "Retire as escovas e remova os cabelos e a sujidade das escovas, das suas tampas e dos rolamentos. Volte a colocá-las e recomece. Se o erro voltar após a limpeza, pode ser necessário substituir as escovas."),
+    },
+    ("classic", 36): {
+        "de": ("Der Auffangbehälter wurde nicht vollständig in die Clean Base geleert, oder Staub auf den Sensoren für einen vollen Behälter lässt ihn voll erscheinen.", "Auffangbehälter leeren und Filter reinigen. Die Sensoren für einen vollen Behälter am Roboter und die Sensorfenster im Behälter mit einem sauberen, trockenen Tuch abwischen."),
+        "es": ("El depósito no se vació por completo en la Clean Base, o el polvo en los sensores de depósito lleno hace que parezca lleno.", "Vacíe el depósito y limpie el filtro. Limpie los sensores de depósito lleno del robot y las ventanas de los sensores del depósito con un paño limpio y seco."),
+        "fr": ("Le bac n'a pas été entièrement vidé dans la Clean Base, ou de la poussière sur les capteurs de bac plein le fait paraître plein.", "Videz le bac et nettoyez le filtre. Essuyez les capteurs de bac plein du robot et les fenêtres des capteurs dans le bac avec un chiffon propre et sec."),
+        "it": ("Il contenitore non è stato svuotato completamente nella Clean Base, oppure la polvere sui sensori di contenitore pieno lo fa risultare pieno.", "Svuotare il contenitore e pulire il filtro. Pulire i sensori di contenitore pieno sul robot e le finestre dei sensori nel contenitore con un panno pulito e asciutto."),
+        "nl": ("De stofbak is niet volledig in de Clean Base geleegd, of stof op de sensoren voor een volle stofbak laat hem vol lijken.", "Leeg de stofbak en reinig het filter. Veeg de sensoren voor een volle stofbak op de robot en de sensorvensters in de stofbak af met een schone, droge doek."),
+        "pl": ("Pojemnik nie został całkowicie opróżniony do stacji Clean Base albo kurz na czujnikach zapełnienia sprawia, że wydaje się pełny.", "Opróżnij pojemnik i wyczyść filtr. Przetrzyj czujniki zapełnienia pojemnika na robocie oraz okienka czujników w pojemniku czystą, suchą ściereczką."),
+        "pt": ("O depósito não foi esvaziado por completo na Clean Base, ou o pó nos sensores de depósito cheio faz com que pareça cheio.", "Esvazie o depósito e limpe o filtro. Limpe os sensores de depósito cheio no robô e as janelas dos sensores no depósito com um pano limpo e seco."),
+    },
+    ("classic", 76): {
+        "de": ("Der Roboter konnte ein Software-Update nicht installieren und muss neu gestartet werden.", "Roboter neu starten; die Tastenfolge für das Modell steht in seiner Bedienungsanleitung. Kommt der Fehler wieder, iRobot-Support kontaktieren."),
+        "es": ("El robot no ha podido instalar una actualización de software y necesita reiniciarse.", "Reinicie el robot; el manual indica la secuencia de botones de su modelo. Si el error vuelve, contacte con el soporte de iRobot."),
+        "fr": ("Le robot n'a pas pu installer une mise à jour logicielle et doit être redémarré.", "Redémarrez le robot ; son manuel indique la séquence de boutons pour votre modèle. Si l'erreur revient, contactez le support iRobot."),
+        "it": ("Il robot non è riuscito a installare un aggiornamento software e deve essere riavviato.", "Riavviare il robot; il manuale indica la sequenza di tasti per il modello. Se l'errore si ripresenta, contattare l'assistenza iRobot."),
+        "nl": ("De robot kon een software-update niet installeren en moet opnieuw worden opgestart.", "Start de robot opnieuw op; de handleiding geeft de knoppenvolgorde voor uw model. Komt de fout terug, neem dan contact op met iRobot-support."),
+        "pl": ("Robot nie mógł zainstalować aktualizacji oprogramowania i wymaga ponownego uruchomienia.", "Uruchom robota ponownie; instrukcja obsługi podaje sekwencję przycisków dla danego modelu. Jeśli błąd powróci, skontaktuj się z pomocą techniczną iRobot."),
+        "pt": ("O robô não conseguiu instalar uma atualização de software e tem de ser reiniciado.", "Reinicie o robô; o manual indica a sequência de botões do seu modelo. Se o erro voltar, contacte o suporte iRobot."),
+    },
+    ("classic", 278): _CLEANING_HEAD,
+    ("classic", 1019): _CLEANING_HEAD,
+    ("prime", 44): {
+        "de": ("Die Pumpe, die das Wischpad befeuchtet, startet beim Beginn eines Saug- und Wischauftrags eventuell nicht.", "Roboter außerhalb der Station neu starten: Ein/Aus-Taste 10 Sekunden halten, dann 3 Sekunden zum Einschalten. Kommt der Fehler wieder, den Auffangbehälter herausnehmen, die Metallkontakte an Behälter und Roboter reinigen, prüfen, ob beide Kontakte am Roboter gleich hoch stehen, und den Behälter einsetzen, bis beide Riegel einrasten. Bleibt der Fehler, iRobot-Support kontaktieren."),
+        "es": ("Puede que la bomba que humedece la mopa no arranque al comenzar una tarea de aspirado y fregado.", "Reinicie el robot fuera de la base: mantenga pulsado el botón de encendido 10 segundos y luego 3 segundos para encenderlo. Si el error vuelve, retire el depósito, limpie los contactos metálicos del depósito y del robot, compruebe que los dos contactos del robot están a la misma altura y vuelva a colocar el depósito hasta que encajen ambos cierres. Si persiste, contacte con el soporte de iRobot."),
+        "fr": ("La pompe qui humidifie la lingette risque de ne pas démarrer au début d'une tâche d'aspiration et de lavage.", "Redémarrez le robot hors de la base : maintenez le bouton marche/arrêt 10 secondes, puis 3 secondes pour l'allumer. Si l'erreur revient, retirez le bac, nettoyez les contacts métalliques du bac et du robot, vérifiez que les deux contacts du robot sont à la même hauteur et remettez le bac jusqu'à ce que les deux loquets s'enclenchent. Si elle persiste, contactez le support iRobot."),
+        "it": ("La pompa che inumidisce il panno potrebbe non avviarsi all'inizio di un lavoro di aspirazione e lavaggio.", "Riavviare il robot fuori dalla base: tenere premuto il tasto di accensione per 10 secondi, poi per 3 secondi per accenderlo. Se l'errore si ripresenta, rimuovere il contenitore, pulire i contatti metallici del contenitore e del robot, verificare che i due contatti del robot siano alla stessa altezza e reinserire il contenitore finché entrambi i fermi scattano. Se persiste, contattare l'assistenza iRobot."),
+        "nl": ("De pomp die het dweilpad bevochtigt, start mogelijk niet aan het begin van een zuig- en dweiltaak.", "Start de robot opnieuw op buiten het basisstation: houd de aan/uit-knop 10 seconden ingedrukt en daarna 3 seconden om hem in te schakelen. Komt de fout terug, haal dan de stofbak eruit, reinig de metalen contacten van de stofbak en de robot, controleer of beide contacten op de robot even hoog staan en plaats de stofbak terug tot beide vergrendelingen vastklikken. Blijft de fout, neem dan contact op met iRobot-support."),
+        "pl": ("Pompa zwilżająca nakładkę może się nie uruchomić na początku zadania odkurzania i mopowania.", "Uruchom robota ponownie poza stacją: przytrzymaj przycisk zasilania przez 10 sekund, a następnie przez 3 sekundy, aby go włączyć. Jeśli błąd powróci, wyjmij pojemnik, wyczyść metalowe styki pojemnika i robota, sprawdź, czy oba styki na robocie są na tej samej wysokości, i włóż pojemnik tak, aby oba zatrzaski się zatrzasnęły. Jeśli błąd nie ustępuje, skontaktuj się z pomocą techniczną iRobot."),
+        "pt": ("A bomba que humedece a mopa pode não arrancar no início de uma tarefa de aspiração e lavagem.", "Reinicie o robô fora da base: mantenha o botão de ligar premido durante 10 segundos e depois 3 segundos para o ligar. Se o erro voltar, retire o depósito, limpe os contactos metálicos do depósito e do robô, verifique se os dois contactos do robô estão à mesma altura e volte a colocar o depósito até ambos os fechos encaixarem. Se persistir, contacte o suporte iRobot."),
+    },
+    ("prime", 360): {
+        "de": ("Der Roboter kann nicht mit seiner Station kommunizieren, deshalb leert die Station den Behälter nicht.", "Prüfen, ob die Station Strom hat. Das Sensorfenster der Station und den Stoßfänger des Roboters mit einem sauberen, trockenen Tuch abwischen und die Ladekontakte an beiden reinigen. Dann den Roboter aus etwa 2,5 m Entfernung nach Hause schicken; bleibt der Fehler, ihn neu starten."),
+        "es": ("El robot no puede comunicarse con su base, así que la base no vacía el depósito.", "Compruebe que la base recibe corriente. Limpie la ventana del sensor de acoplamiento de la base y el parachoques del robot con un paño limpio y seco, y limpie los contactos de carga de ambos. Después envíe el robot a la base desde unos 2,5 m; si el error persiste, reinícielo."),
+        "fr": ("Le robot ne peut pas communiquer avec sa base, qui ne vide donc pas le bac.", "Vérifiez que la base est alimentée. Essuyez la fenêtre du capteur d'accueil de la base et le pare-chocs du robot avec un chiffon propre et sec, puis nettoyez les contacts de charge des deux. Renvoyez ensuite le robot à la base depuis environ 2,5 m ; si l'erreur persiste, redémarrez-le."),
+        "it": ("Il robot non riesce a comunicare con la sua base, quindi la base non svuota il contenitore.", "Verificare che la base sia alimentata. Pulire la finestra del sensore di aggancio della base e il paraurti del robot con un panno pulito e asciutto e pulire i contatti di ricarica di entrambi. Poi rimandare il robot alla base da circa 2,5 m; se l'errore persiste, riavviarlo."),
+        "nl": ("De robot kan niet communiceren met zijn basisstation, dus het basisstation leegt de stofbak niet.", "Controleer of het basisstation stroom heeft. Veeg het sensorvenster van het basisstation en de bumper van de robot af met een schone, droge doek en reinig de laadcontacten van beide. Stuur de robot daarna vanaf ongeveer 2,5 m terug naar het basisstation; start hem opnieuw op als de fout blijft."),
+        "pl": ("Robot nie może komunikować się ze swoją stacją, więc stacja nie opróżnia pojemnika.", "Sprawdź, czy stacja ma zasilanie. Przetrzyj okienko czujnika dokowania na stacji i zderzak robota czystą, suchą ściereczką oraz wyczyść styki ładowania na obu. Następnie odeślij robota do stacji z odległości około 2,5 m; jeśli błąd nie ustąpi, uruchom go ponownie."),
+        "pt": ("O robô não consegue comunicar com a sua base, por isso a base não esvazia o depósito.", "Verifique se a base tem corrente. Limpe a janela do sensor de acoplamento da base e o para-choques do robô com um pano limpo e seco, e limpe os contactos de carregamento de ambos. Depois envie o robô para a base a cerca de 2,5 m; se o erro persistir, reinicie-o."),
+    },
+}
+
+#: {lang: {(generation, code): {description, action}}}.
+GUIDE_ERROR_TRANSLATIONS: Final[dict[str, dict[tuple[str, int], dict[str, str]]]] = {}
+for _key, _guide_by_lang in _GUIDE_TEXTS.items():
+    for _guide_lang, (_guide_description, _guide_action) in _guide_by_lang.items():
+        GUIDE_ERROR_TRANSLATIONS.setdefault(_guide_lang, {})[_key] = {
+            "description": _guide_description,
+            "action": _guide_action,
         }

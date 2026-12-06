@@ -1860,7 +1860,12 @@
     },
     "select": {
       "cleaning_passes": {
-        "name": "Einstellung – Reinigungsdurchgänge"
+        "name": "Einstellung – Reinigungsdurchgänge",
+        "state": {
+          "auto": "Auto",
+          "one_pass": "Ein Durchgang",
+          "two_passes": "Zwei Durchgänge"
+        }
       },
       "smart_zone_select": {
         "name": "Smart Map Zone auswählen"

@@ -1580,6 +1580,26 @@ class TestCleaningPasses:
         entity.vacuum.set_preferences.assert_not_awaited()
 
 
+class TestOptionKeys:
+    """4.8 (Card I26): the passes options are keys with translations, no
+    longer the English texts."""
+
+    def test_the_options_are_the_translated_keys(self):
+        import json
+        import pathlib
+
+        strings = json.loads(pathlib.Path(
+            "custom_components/roomba_plus/strings.json").read_text(encoding="utf-8"))
+        states = strings["entity"]["select"]["cleaning_passes"]["state"]
+        assert sel._CLEANING_PASSES_DESC.options == ["auto", "one_pass", "two_passes"]
+        assert set(states) == set(sel._CLEANING_PASSES_DESC.options)
+
+    def test_the_select_shows_what_the_robot_reports_as_a_key(self):
+        roomba = _robot({"noAutoPasses": True, "twoPass": True})
+        entity = sel.SimpleRoombaSelect(roomba, "0123456789ABCDEF", sel._CLEANING_PASSES_DESC)
+        assert entity.current_option == "two_passes"
+
+
 class TestSmartZoneMap:
 
     def _s(self, hass, state, ids=("3", "5"), options=None):

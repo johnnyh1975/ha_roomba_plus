@@ -1860,7 +1860,12 @@
     },
     "select": {
       "cleaning_passes": {
-        "name": "Instelling – Reinigingsgangen"
+        "name": "Instelling – Reinigingsgangen",
+        "state": {
+          "auto": "Automatisch",
+          "one_pass": "Eén keer",
+          "two_passes": "Twee keer"
+        }
       },
       "smart_zone_select": {
         "name": "Smart Map-zone selecteren"
