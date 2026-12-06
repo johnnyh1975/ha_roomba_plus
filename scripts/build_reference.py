@@ -99,6 +99,14 @@ def action_responses() -> dict[str, str]:
     return out
 
 
+def _target_words(target: dict) -> str:
+    """The entity domains an action targets, as services.yaml names them
+    (review 4.9.0b1, U18): the schedule actions take a switch or a vacuum."""
+    domain = ((target or {}).get("entity") or {}).get("domain") or "vacuum"
+    domains = [domain] if isinstance(domain, str) else list(domain)
+    return " or ".join(domains)
+
+
 def actions_page() -> str:
     described = yaml.safe_load((CC / "services.yaml").read_text(encoding="utf-8"))
     texts = _strings()["services"]
@@ -154,7 +162,7 @@ def actions_page() -> str:
         elif response == "optional":
             lines.append("Returns data when you ask for it with `response_variable`.\n\n")
         if spec.get("target"):
-            lines.append("Target: a Roomba+ vacuum.\n\n")
+            lines.append(f"Target: a Roomba+ {_target_words(spec['target'])}.\n\n")
         fields = spec.get("fields") or {}
         if fields:
             lines.append("| Field | Required | What it is | Example |\n|---|---|---|---|\n")

@@ -32,6 +32,7 @@ the a20 AutoWash lesson is that this server also accepts-and-ignores.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import replace
 from typing import Any
 
@@ -49,7 +50,7 @@ from .prime_schedule_switch import (
     async_read_schedule_containers,
 )
 from .prime_rest import prime_rest
-from .schedules import prime_schedule
+from .schedules import prime_schedule, schedule_templates
 from . import classic_schedule_actions
 
 _LOGGER = logging.getLogger(__name__)
@@ -78,10 +79,14 @@ _ROOM_REF = vol.Any(
 
 _ROOMS = vol.All(cv.ensure_list, [_ROOM_REF])
 
+#: At least one weekday (review K5): an empty list wrote nothing and was
+#: answered with another schedule.
+_DAYS = vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)], vol.Length(min=1))
+
 _CREATE_SCHEMA = vol.Schema({
     vol.Required("entity_id"): ONE_ROBOT,
     vol.Optional("name"): cv.string,
-    vol.Required("days"): vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)]),
+    vol.Required("days"): _DAYS,
     vol.Required("time"): cv.time,
     vol.Optional("frequency", default="WEEKLY"): _FREQUENCY,
     vol.Optional("rooms"): _ROOMS,
@@ -94,7 +99,7 @@ _UPDATE_SCHEMA = vol.Schema({
     vol.Required("entity_id"): ONE_ROBOT,
     vol.Optional("schedule_id"): cv.string,
     vol.Optional("name"): cv.string,
-    vol.Optional("days"): vol.All(cv.ensure_list, [vol.In(_WEEKDAYS)]),
+    vol.Optional("days"): _DAYS,
     vol.Optional("time"): cv.time,
     vol.Optional("frequency"): _FREQUENCY,
     vol.Optional("rooms"): _ROOMS,
@@ -155,15 +160,36 @@ def _regions_of(command: Any) -> list[dict[str, Any]]:
     return [r for r in regions if isinstance(r, dict)] if isinstance(regions, list) else []
 
 
+#: A room or zone id as GET /schedules lists it: `map/12`, `map/zid_3`.
+_ROOM_ID = re.compile(r"^(?P<map>[^/]+)/(?P<zone>zid_)?(?P<rid>\d+)$")
+
+
+def command_map(command: Any) -> str | None:
+    """The map a schedule's command cleans: `p2map_id`, as the cloud
+    stores it, or `pmap_id`."""
+    inner = command.get("command") if isinstance(command, dict) and isinstance(command.get("command"), dict) else command
+    if not isinstance(inner, dict):
+        return None
+    value = inner.get("p2map_id") or inner.get("pmap_id")
+    return str(value) if value else None
+
+
 def _resolve_rooms(
     config_entry: Any, rooms: list[str], containers: list[Any]
-) -> list[dict[str, Any]]:
-    """Room names or region ids → region entries.
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Room names or ids → (region entries, the map the ids name).
 
-    Names resolve through the schedule coordinator's own room_names map
-    (region_id → display name) — the same source the switch labels use,
-    so whatever a label shows is accepted here. Raw region ids pass
-    through for rooms the map hasn't named.
+    A NAME FIRST, then an id (4.9.0, review K1): a room may be called
+    "Kids/Guest", and before 4.9 that name worked. Names resolve through
+    the schedule coordinator's room_names (region_id → display name),
+    the source the switch labels use. An id as GET /schedules lists it
+    (`map/12`, `map/zid_3`, Card I28) names its map and its type; a bare
+    number passes for a room no map has named.
+
+    A region already in one of the household's schedules keeps its
+    stored shape (params), looked up by its map and type (review K3: a
+    zone 3 is not room 3). Rooms of two maps are refused: a schedule's
+    command cleans one map.
     """
     coordinator = getattr(
         config_entry.runtime_data, "prime_schedule_coordinator", None
@@ -171,43 +197,60 @@ def _resolve_rooms(
     room_names: dict[str, str] = dict(getattr(coordinator, "room_names", None) or {})
     by_name = {name.strip().casefold(): rid for rid, name in room_names.items()}
 
-    # Region entries already known to this household's schedules keep
-    # their stored shape (type, params) rather than being re-invented.
-    known: dict[str, dict[str, Any]] = {}
+    on_maps: dict[tuple[str | None, str, str], dict[str, Any]] = {}
+    anywhere: dict[tuple[str, str], dict[str, Any]] = {}
     for _cid, schedules in containers:
         for schedule in schedules:
             for command in getattr(schedule.options, "commands", None) or []:
+                on_map = command_map(command)
                 for region in _regions_of(command):
-                    rid: str | None = str(region.get("region_id", ""))
-                    if rid and rid not in known:
-                        known[rid] = region
+                    rid = str(region.get("region_id", ""))
+                    kind = str(region.get("type") or "rid")
+                    if rid:
+                        on_maps.setdefault((on_map, kind, rid), region)
+                        anywhere.setdefault((kind, rid), region)
+
+    def stored(map_id: str | None, kind: str, rid: str) -> dict[str, Any] | None:
+        if map_id is None:
+            return anywhere.get((kind, rid))
+        return on_maps.get((map_id, kind, rid)) or on_maps.get((None, kind, rid))
+
+    import copy  # noqa: PLC0415
 
     resolved: list[dict[str, Any]] = []
     unknown: list[str] = []
+    maps: set[str] = set()
     for room in rooms:
-        # AN ID AS GET /schedules GIVES IT (4.9.0, Card I28): `map/12`
-        # for a room, `map/zid_3` for a zone. Names are not unique (#235).
-        local = str(room).rsplit("/", 1)[-1] if "/" in str(room) else None
+        text = str(room).strip()
+        map_id: str | None = None
         kind = "rid"
-        if local is not None and local.startswith("zid_"):
-            local, kind = local[len("zid_"):], "zid"
-        rid = local or by_name.get(room.strip().casefold()) or (
-            room if str(room) in known or str(room).isdigit() else None
-        )
-        if rid is None:
+        named = by_name.get(text.casefold())
+        matched = _ROOM_ID.match(text)
+        if named is not None:
+            rid = named
+        elif matched is not None:
+            rid, map_id = matched["rid"], matched["map"]
+            kind = "zid" if matched["zone"] else "rid"
+        elif text.isdigit() or ("rid", text) in anywhere:
+            rid = text
+        else:
             unknown.append(room)
             continue
-        import copy  # noqa: PLC0415
-
-        resolved.append(
-            copy.deepcopy(known.get(str(rid)) or {}) or {"region_id": str(rid), "type": kind}
-        )
+        if map_id is not None:
+            maps.add(map_id)
+        found = stored(map_id, kind, rid)
+        resolved.append(copy.deepcopy(found) if found else {"region_id": rid, "type": kind})
     if unknown:
         raise ServiceValidationError(
             f"Unknown room(s): {', '.join(unknown)}. Known: "
             f"{', '.join(sorted(room_names.values())) or '(no named rooms yet)'}", translation_domain=DOMAIN, translation_key="schedule_unknown_rooms", translation_placeholders={"rooms": ", ".join(unknown), "known": ", ".join(sorted(room_names.values())) or "-"}
         )
-    return resolved
+    if len(maps) > 1:
+        raise ServiceValidationError(
+            "A schedule cleans the rooms of one map.",
+            translation_domain=DOMAIN, translation_key="schedule_rooms_two_maps",
+        )
+    return resolved, (next(iter(maps)) if maps else None)
 
 
 def _apply_wetness(commands: list[Any], wetness: int) -> list[Any]:
@@ -261,6 +304,32 @@ def _set_regions(commands: list[Any], regions: list[dict[str, Any]]) -> list[Any
     return updated
 
 
+def _check_room_commands(commands: list[Any], map_id: str | None) -> None:
+    """Refuse rooms the schedule's commands cannot carry (4.9.0).
+
+    A WHOLE-HOME COMMAND HAS NO ROOMS TO REPLACE (review K8): the rooms
+    were dropped without a word, while GET /schedules says Prime takes
+    rooms. A ROOM OF ANOTHER MAP (review K4, U2) would go out as the room
+    of that number on the command's own map.
+    """
+    with_rooms = [
+        c for c in commands
+        if isinstance(c, dict) and "regions" in (
+            c["command"] if isinstance(c.get("command"), dict) else c
+        )
+    ]
+    if not with_rooms:
+        raise ServiceValidationError(
+            "This schedule cleans the whole home and takes no rooms.",
+            translation_domain=DOMAIN, translation_key="schedule_rooms_whole_home",
+        )
+    if map_id is not None and any(command_map(c) not in (None, map_id) for c in with_rooms):
+        raise ServiceValidationError(
+            "These rooms are on another map than the schedule.",
+            translation_domain=DOMAIN, translation_key="schedule_rooms_other_map",
+        )
+
+
 def _reshaped_options(template_options: Any, call_data: dict[str, Any], containers: list[Any],
                       config_entry: Any) -> Any:
     """A ScheduleOptions carrying the requested changes on top of a template.
@@ -300,7 +369,8 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
 
     commands = list(getattr(template_options, "commands", None) or [])
     if "rooms" in call_data:
-        regions = _resolve_rooms(config_entry, call_data["rooms"], containers)
+        regions, map_id = _resolve_rooms(config_entry, call_data["rooms"], containers)
+        _check_room_commands(commands, map_id)
         commands = _set_regions(commands, regions)
     # AFTER the regions, because setting regions replaces them wholesale
     # and would drop a mode applied first. Source order has caused real
@@ -347,22 +417,30 @@ async def _async_create_from_template(
     """
     data = config_entry.runtime_data
     containers = await _read_containers_or_error(config_entry)
-    template = None
-    for _cid, schedules in containers:
-        for schedule in schedules:
-            if getattr(schedule.options, "enabled", None) is not None:
-                template = schedule.options
-                break
-        if template:
-            break
-    if template is None:
+    templates = schedule_templates(containers, getattr(data, "blid", None))
+    if not templates:
         raise ServiceValidationError(
             "This household has no existing schedule to derive from — "
             "create one in the iRobot app first (a schedule built from "
             "literals is refused by the server; deriving is the only "
             "field-proven path)", translation_domain=DOMAIN, translation_key="no_schedule_template"
         )
-    options = _reshaped_options(template, call_data, containers, config_entry)
+    # THE FIRST TEMPLATE THAT CAN CARRY THE ROOMS (4.9.0): one with rooms,
+    # on their map. Without rooms in the call, the first.
+    options = None
+    refusal: ServiceValidationError | None = None
+    for template in templates:
+        try:
+            options = _reshaped_options(template, call_data, containers, config_entry)
+        except ServiceValidationError as err:
+            if err.translation_key not in ("schedule_rooms_whole_home", "schedule_rooms_other_map"):
+                raise
+            refusal = refusal or err
+            continue
+        break
+    if options is None:
+        assert refusal is not None
+        raise refusal
     if not call_data.get("name"):
         options = replace(options, name=default_name)
     response = await prime_rest(data).create_schedules(data.prime_household_id, [options])
@@ -729,9 +807,20 @@ async def async_delete_schedule_by_id(
 
 
 def _target_schedule_id(call: ServiceCall, entry: Any, blid: str) -> str:
-    """The schedule named by `schedule_id` (4.9.0), else by its switch."""
+    """The schedule named by `schedule_id` (4.9.0), else by its switch.
+
+    The robot as the target without one is asked for it (review K15),
+    as on Classic: "target the schedule's switch" no longer told all.
+    """
     given = call.data.get("schedule_id")
-    return str(given) if given else _schedule_id_from(entry, blid)
+    if given:
+        return str(given)
+    if not str(call.data.get("entity_id", "")).startswith("switch."):
+        raise ServiceValidationError(
+            "Name the schedule with schedule_id.",
+            translation_domain=DOMAIN, translation_key="schedule_id_required",
+        )
+    return _schedule_id_from(entry, blid)
 
 
 async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:

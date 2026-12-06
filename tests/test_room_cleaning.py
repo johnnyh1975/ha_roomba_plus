@@ -559,6 +559,20 @@ class TestRoomNameMatching:
         rooms = {"Downstairs": "MAP-1/16", "Upstairs": "MAP-2/16"}
         assert match_room_names(rooms, ["16"]) == ([], ["16"])
 
+    def test_the_ids_get_schedules_lists(self):
+        """Review 4.9.0b1, U1: the card picks a schedule's rooms by these
+        ids and cleans them with `clean_room`. Prime lists its rooms by
+        that very id; a Classic robot without the map, so there the part
+        after it is looked up -- never a room of another floor."""
+        from custom_components.roomba_plus.room_cleaning import match_room_names
+
+        prime = {"Downstairs": "MAP-1/16", "Upstairs": "MAP-2/16", "Rug": "MAP-1/zid_3"}
+        assert match_room_names(prime, ["MAP-2/16", "MAP-1/zid_3"]) == (["MAP-2/16", "MAP-1/zid_3"], [])
+        assert match_room_names(prime, ["MAP-3/16"]) == ([], ["MAP-3/16"])
+        classic = {"Kitchen": "12", "Hall": "zid_3"}
+        assert match_room_names(classic, ["map1/12", "map1/zid_3"]) == (["12", "zid_3"], [])
+        assert match_room_names(classic, ["map1/3"]) == ([], ["map1/3"]), "zone 3 is no room 3"
+
     def test_case_does_not_matter(self):
         """Automations and voice assistants are inconsistent about it."""
         assert self._match(["salon"]) == (["13"], [])

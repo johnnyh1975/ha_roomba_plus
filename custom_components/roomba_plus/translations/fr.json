@@ -672,7 +672,7 @@
         "name": "Entretien – Brosses"
       },
       "carpet_boost_mode": {
-        "name": "Statut – Turbo moquette",
+        "name": "Statut – Boost tapis",
         "state": {
           "auto": "Auto",
           "performance": "Performance",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Statut – Niveau d'aspiration",
+        "name": "Statut – Puissance d'aspiration",
         "state": {
           "invalid": "Invalide",
           "low": "Faible",
@@ -2612,11 +2612,11 @@
     },
     "create_schedule": {
       "name": "Créer un programme",
-      "description": "Crée une programmation de nettoyage sur le robot, qui fonctionne sans Home Assistant. Sur Prime, il faut déjà au moins une programmation dans le foyer. Un robot Classic enregistre un nettoyage hebdomadaire par jour, sans pièces ni nom.",
+      "description": "Crée un programme de nettoyage sur le robot, qui fonctionne sans Home Assistant. Sur Prime, il faut déjà au moins un programme dans le foyer. Un robot Classic enregistre un nettoyage hebdomadaire par jour, sans pièces ni nom.",
       "fields": {
         "name": {
           "name": "Nom",
-          "description": "Un libellé de votre choix ; l'application iRobot ne peut pas renommer les programmes."
+          "description": "Un libellé de votre choix ; l'application iRobot ne peut pas renommer les programmes. Prime uniquement."
         },
         "days": {
           "name": "Jours",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Fréquence",
-          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois : un programme unique est supprimé par le cloud après son exécution."
+          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois : un programme unique est supprimé par le cloud après son exécution. Robot Classic : chaque semaine uniquement."
         },
         "rooms": {
           "name": "Pièces",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Humidité du patin",
-          "description": "1 à 3, par pièce. Remplace le réglage du robot pour ce programme."
+          "description": "1 à 3, par pièce. Remplace le réglage du robot pour ce programme. Prime uniquement."
         },
         "enabled": {
           "name": "Activé",
@@ -2644,21 +2644,21 @@
         },
         "replace_day": {
           "name": "Remplacer le jour",
-          "description": "Sur un robot Classic, reprendre un jour où une autre programmation nettoie déjà. Sans cela, ce jour est refusé."
+          "description": "Sur un robot Classic, reprendre un jour où un autre programme nettoie déjà. Sans cela, ce jour est refusé."
         }
       }
     },
     "update_schedule": {
       "name": "Modifier un programme",
-      "description": "Modifie une programmation. La cible est son interrupteur sur Prime, ou le robot avec l'identifiant de la programmation. Seuls les champs remplis changent ; le reste garde ses valeurs.",
+      "description": "Modifie un programme. La cible est son interrupteur sur Prime, ou le robot avec l'identifiant du programme. Seuls les champs remplis changent ; le reste garde ses valeurs.",
       "fields": {
         "schedule_id": {
-          "name": "Identifiant de programmation",
-          "description": "Quelle programmation, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
+          "name": "Identifiant du programme",
+          "description": "Quel programme, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
         },
         "name": {
           "name": "Nom",
-          "description": "Un nouveau libellé."
+          "description": "Un nouveau libellé. Prime uniquement."
         },
         "days": {
           "name": "Jours",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Fréquence",
-          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois."
+          "description": "Hebdomadaire, toutes les deux semaines, mensuel ou une fois. Robot Classic : chaque semaine uniquement."
         },
         "rooms": {
           "name": "Pièces",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Humidité du patin",
-          "description": "1 à 3, pour chaque pièce du programme."
+          "description": "1 à 3, pour chaque pièce du programme. Prime uniquement."
         },
         "enabled": {
           "name": "Activé",
@@ -2686,17 +2686,17 @@
         },
         "replace_day": {
           "name": "Remplacer le jour",
-          "description": "Sur un robot Classic, reprendre un jour où une autre programmation nettoie déjà. Sans cela, ce jour est refusé."
+          "description": "Sur un robot Classic, reprendre un jour où un autre programme nettoie déjà. Sans cela, ce jour est refusé."
         }
       }
     },
     "delete_schedule": {
       "name": "Supprimer un programme",
-      "description": "Supprime une programmation. La cible est son interrupteur sur Prime, ou le robot avec l'identifiant de la programmation. Les autres programmations restent.",
+      "description": "Supprime un programme. La cible est son interrupteur sur Prime, ou le robot avec l'identifiant du programme. Les autres programmes restent.",
       "fields": {
         "schedule_id": {
-          "name": "Identifiant de programmation",
-          "description": "Quelle programmation, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
+          "name": "Identifiant du programme",
+          "description": "Quel programme, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
         }
       }
     },
@@ -3063,13 +3063,28 @@
       "message": "Le robot a plusieurs composants de ce type ({items}). Marquez celui que vous avez changé avec maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Une autre programmation nettoie déjà le {days}. Utilisez replace_day pour reprendre ce jour."
+      "message": "Un autre programme nettoie déjà ces jours : {days}. Utilisez replace_day pour les reprendre."
     },
     "schedule_field_unsupported": {
-      "message": "La programmation de ce robot ne peut pas enregistrer {field}."
+      "message": "Le programme de ce robot n'a pas de champ pour {field}."
     },
     "schedule_id_required": {
       "message": "Indiquez la programmation avec schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "Le programme de ce robot se répète uniquement chaque semaine."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Le programme de ce robot ne peut pas garder un nettoyage désactivé ; supprimez-le ou suspendez tous les programmes."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Un programme nettoie les pièces d'une seule carte ; ces pièces sont sur plusieurs."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Ce programme nettoie toute la maison et ne prend pas de pièces ici. Créez d'abord un programme avec des pièces dans l'app iRobot."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Ces pièces sont sur une autre carte que le programme. Créez d'abord un programme avec des pièces de cette carte dans l'app iRobot."
     }
   },
   "selector": {

@@ -2616,7 +2616,7 @@
       "fields": {
         "name": {
           "name": "Name",
-          "description": "A label of your choice; the iRobot app cannot rename schedules."
+          "description": "A label of your choice; the iRobot app cannot rename schedules. Prime only."
         },
         "days": {
           "name": "Days",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Frequency",
-          "description": "Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran."
+          "description": "Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only."
         },
         "rooms": {
           "name": "Rooms",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "1 to 3, per room. Overrides the robot's own setting for this schedule."
+          "description": "1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only."
         },
         "enabled": {
           "name": "Enabled",
@@ -2658,7 +2658,7 @@
         },
         "name": {
           "name": "Name",
-          "description": "A new label."
+          "description": "A new label. Prime only."
         },
         "days": {
           "name": "Days",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Frequency",
-          "description": "Weekly, every two weeks, monthly or once."
+          "description": "Weekly, every two weeks, monthly or once. A Classic robot: weekly only."
         },
         "rooms": {
           "name": "Rooms",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "1 to 3, for every room of the schedule."
+          "description": "1 to 3, for every room of the schedule. Prime only."
         },
         "enabled": {
           "name": "Enabled",
@@ -3063,13 +3063,28 @@
       "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Another schedule already cleans on {days}. Set replace_day to take the day over."
+      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over."
     },
     "schedule_field_unsupported": {
-      "message": "This robot's schedule cannot store {field}."
+      "message": "This robot's schedule has no field for {field}."
     },
     "schedule_id_required": {
       "message": "Name the schedule with schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "This robot's schedule only repeats weekly."
+    },
+    "schedule_cannot_be_off": {
+      "message": "This robot's schedule cannot keep a cleaning that is off; delete it, or hold all schedules."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "A schedule cleans the rooms of one map; these rooms are on several."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "This schedule cleans the whole home and takes no rooms here. Create a schedule with rooms in the iRobot app first."
+    },
+    "schedule_rooms_other_map": {
+      "message": "These rooms are on another map than the schedule. Create a schedule with rooms on that map in the iRobot app first."
     }
   },
   "selector": {

@@ -22,7 +22,7 @@ def _prime(schedule_id: str, **options: Any) -> Any:
         "name": "Kitchen mornings", "enabled": True, "frequency": "WEEKLY",
         "start": {"day": [1, 2, 3, 4, 5], "hour": 9, "min": 0},
         "commands": [{"command": {
-            "command": "start", "pmap_id": "map1",
+            "command": "start", "p2map_id": "map1",
             "regions": [
                 {"type": "rid", "region_id": "12", "params": {
                     "operatingMode": 32, "padWetness": {"padPlate": 2}}},
@@ -61,11 +61,13 @@ class TestTheLegacyFormat:
         "m": [0, 30, 0, 30, 0, 30, 15],
     }
 
-    def test_days_that_share_a_time_are_one_schedule(self, monday_8am: dt.datetime) -> None:
+    def test_one_schedule_per_weekday(self, monday_8am: dt.datetime) -> None:
+        """Reviews K7, U3: grouped by time, one day's change merged it
+        into another and that one's id vanished."""
         shown = sch.legacy_schedules(self.SCHEDULE)
         assert [(s["id"], s["days"], s["time"]) for s in shown] == [
-            ("mon-wed-fri", ["mon", "wed", "fri"], "09:30"),
-            ("sat", ["sat"], "10:15"),
+            ("mon", ["mon"], "09:30"), ("wed", ["wed"], "09:30"),
+            ("fri", ["fri"], "09:30"), ("sat", ["sat"], "10:15"),
         ]
         assert shown[0]["next_run"] == "2026-11-30T09:30:00+00:00"
         assert shown[0]["enabled"] is True
@@ -105,7 +107,7 @@ class TestTheRoomsFormat:
         ]
         assert shown[0]["rooms"] == [
             {"id": "map1/12", "name": "Kitchen", "kind": "room"},
-            {"id": "map1/3", "name": "Zone 3", "kind": "zone"},
+            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone"},
         ]
         assert shown[1]["next_run"] is None, "an entry that is off does not run"
         assert shown[2]["next_run"] == "2026-12-05T18:00:00+00:00"
@@ -168,7 +170,7 @@ class TestThePayload:
         assert body["limits"]["enabled"] is False
         assert body["hold"] == {"on": False, "source": None, "entity_id": None}
         assert body["quiet_hours"] == []
-        assert [s["id"] for s in body["schedules"]] == ["mon-wed-fri", "sat"]
+        assert [s["id"] for s in body["schedules"]] == ["mon", "wed", "fri", "sat"]
 
     def test_a_rooms_robot_on_hold_names_its_rooms(self, hass: Any) -> None:
         entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES, "schedHold": True})
@@ -226,6 +228,41 @@ class TestThePayload:
         assert body["quiet_hours"] == [
             {"start": "22:00", "end": "07:00", "enabled": None, "frequency": None, "schedule_id": None},
         ]
+
+    def test_prime_hold_is_the_presence_pause(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Review U8: Prime ignores `schedHold`; presence pauses by
+        switching the schedules off, and that is the hold shown."""
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {"schedHold": True})
+        entry = self._prime_entry(hass, [("C1", [_prime("S1")])])
+        assert sch.schedules_payload(hass, entry)["hold"] == {"on": False, "source": None, "entity_id": None}
+        entry.runtime_data.presence_manager = SimpleNamespace(is_managed_hold=True)
+        assert sch.schedules_payload(hass, entry)["hold"] == {
+            "on": True, "source": "presence_manager", "entity_id": None,
+        }
+
+    def test_a_real_schedule_names_its_rooms_by_their_map(self, hass: Any) -> None:
+        """The cloud stores the map as `p2map_id` (the field round-trip
+        of schedule_create_confirmed.json)."""
+        import json
+        import pathlib
+
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        sent = json.loads(pathlib.Path("tests/fixtures/schedule_create_confirmed.json").read_text())["sent"]
+        shown = sch.prime_schedule(
+            HouseholdSchedule.from_json({"schedule_id": "S1", "options": sent}), {}, None,
+        )
+        assert shown is not None
+        assert shown["rooms"][0]["id"] == "BLID-1752720067/11"
+        assert (shown["mode"], shown["pad_wetness"]) == ("vacuum", 1)
+
+    def test_quiet_hours_are_no_template(self) -> None:
+        """Review K11: a schedule derived from quiet hours carries their
+        end and is no cleaning schedule."""
+        quiet = _prime("Q", end={"day": [1], "hour": 7, "min": 0})
+        assert sch.schedule_templates([("C1", [quiet])], "B") == []
+        mine, other = _prime("S1", robot_id="B"), _prime("S2", robot_id="X")
+        assert [o.asset_id for o in sch.schedule_templates([("C1", [other, mine])], "B")] == ["B", "X"]
 
     def test_prime_without_a_template_cannot_create(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})

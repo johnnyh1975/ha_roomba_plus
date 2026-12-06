@@ -6543,6 +6543,38 @@ class TestTheRoomsMapOfA900WithoutCloud:
         entity.async_write_ha_state.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_added_and_signalled_it_works_them_out(self, hass):
+        """Review K10, B1/B2: the attributes are worked out when the map
+        is added, and again when a mission or a name changes them."""
+        from custom_components.roomba_plus.image import _SIGNAL_COVERAGE_UPDATED
+
+        entity, seg = self._entity()
+        entity._local_attrs = None
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        entity._config_entry.entry_id = "e1"
+        entity._config_entry.async_create_background_task = (
+            lambda h, coro, name=None: h.async_create_task(coro)
+        )
+        listeners = []
+        with (
+            patch.object(IRobotEntity, "async_added_to_hass", new=AsyncMock()),
+            patch("custom_components.roomba_plus.image.async_dispatcher_connect",
+                  side_effect=lambda _h, signal, listener: listeners.append((signal, listener)) or (lambda: None)),
+        ):
+            entity.async_update_token = MagicMock()
+            entity.async_on_remove = MagicMock()
+            await entity.async_added_to_hass()
+        assert "3" in entity.extra_state_attributes["rooms"]
+
+        seg.rename_room("room_3", "Office")
+        listener = next(cb for signal, cb in listeners if signal == _SIGNAL_COVERAGE_UPDATED.format("e1"))
+        listener()
+        await hass.async_block_till_done()
+        assert "Office" in entity.extra_state_attributes["rooms"]
+        entity.async_write_ha_state.assert_called()
+
+    @pytest.mark.asyncio
     async def test_a_layout_that_fails_still_writes_the_state(self, hass, monkeypatch):
         entity, _seg = self._entity()
         entity.hass = hass

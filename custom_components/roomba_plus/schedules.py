@@ -19,10 +19,12 @@ THREE FORMATS, AND THE ROBOT PICKS (classic_schedule_write.py):
                     days, time, on/off and command.
     prime           the household schedules in the iRobot cloud.
 
-A CLASSIC SCHEDULE HAS NO ID OF ITS OWN. Its id here is its days, Monday
-first ("mon-wed-fri"), which stays put when its time changes or it is
-switched off. Changing its days changes its id; the schedule actions
-answer with the schedule as it was stored, id included.
+A CLASSIC SCHEDULE HAS NO ID OF ITS OWN. On `cleanSchedule` it is the
+weekday (`mon`): the format holds one entry per day. On `cleanSchedule2`
+it is the entry's days, Monday first (`mon-wed-fri`), which stays put
+when its time changes or it is switched off; changing its days changes
+it, and taking a day out of another entry changes that one's. The
+schedule actions answer with the ids their write produced.
 """
 
 from __future__ import annotations
@@ -157,7 +159,13 @@ def _unique(ids: list[str], wanted: str) -> str:
 
 
 def legacy_schedules(schedule: Any) -> list[dict[str, Any]]:
-    """`cleanSchedule` as schedules: the days that start at one time.
+    """`cleanSchedule` as schedules: one per weekday that cleans, Monday
+    first, its id the day (`mon`), as the calendar's uid.
+
+    ONE PER DAY, NOT GROUPED BY TIME (4.9.0, reviews K7, U3): days that
+    shared a time were one schedule, so changing one day's time merged it
+    into another and that one's id vanished. The format holds one entry
+    per weekday; a card may group equal times for display.
 
     A day whose `cycle` is not "start" holds no cleaning, whatever its
     time says (classic_schedule_write.legacy_without_day keeps the time).
@@ -167,22 +175,17 @@ def legacy_schedules(schedule: Any) -> list[dict[str, Any]]:
     cycle, hours, minutes = (schedule.get(k) for k in ("cycle", "h", "m"))
     if not isinstance(cycle, list):
         return []
-    by_time: dict[str, list[int]] = {}
-    for day in range(min(7, len(cycle))):
-        if cycle[day] != "start":
+    result: list[dict[str, Any]] = []
+    for day in _MONDAY_FIRST:
+        if day >= len(cycle) or cycle[day] != "start":
             continue
         hour = hours[day] if isinstance(hours, list) and day < len(hours) else None
         minute = minutes[day] if isinstance(minutes, list) and day < len(minutes) else 0
         clock = _time(hour, minute)
-        if clock is not None:
-            by_time.setdefault(clock, []).append(day)
-    result: list[dict[str, Any]] = []
-    def first_day(item: tuple[str, list[int]]) -> int:
-        return _MONDAY_FIRST.index(day_numbers(item[1])[0])
-
-    for clock, days in sorted(by_time.items(), key=first_day):
-        hour, minute = (int(x) for x in clock.split(":"))
-        result.append(_classic_entry(days_id(days), days, clock, True, [], hour, minute))
+        if clock is None:
+            continue
+        h, m = (int(x) for x in clock.split(":"))
+        result.append(_classic_entry(DAY_KEYS[day], [day], clock, True, [], h, m))
     return result
 
 
@@ -257,8 +260,11 @@ def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]
         if not rid:
             continue
         kind = "zone" if isinstance(region, dict) and region.get("type") == "zid" else "room"
+        # A ZONE CARRIES `zid_` IN ITS ID, as on Prime and in `clean_room`
+        # (review K14, U1): rooms and zones are numbered apart.
+        local = f"zid_{rid}" if kind == "zone" else rid
         rooms.append({
-            "id": f"{pmap}/{rid}" if pmap else rid,
+            "id": f"{pmap}/{local}" if pmap else local,
             "name": room_name(rid) if callable(room_name) else None,
             "kind": kind,
         })
@@ -272,9 +278,11 @@ def _prime_regions(options: Any) -> list[dict[str, Any]]:
         if not isinstance(command, dict):
             continue
         inner = _dict(command.get("command")) or command
+        # `p2map_id` as the cloud stores it (schedule_create_confirmed.json).
+        on_map = inner.get("p2map_id") or inner.get("pmap_id")
         for region in inner.get("regions") or []:
             if isinstance(region, dict):
-                pairs.append({"pmap_id": inner.get("pmap_id"), "region": region})
+                pairs.append({"pmap_id": on_map, "region": region})
     return pairs
 
 
@@ -346,29 +354,53 @@ def prime_schedule(
     }
 
 
-def has_prime_template(containers: list[tuple[str, list[Any]]]) -> bool:
-    """Whether a schedule exists to derive a new one from
-    (prime_schedule_services._async_create_from_template)."""
-    return any(
-        getattr(getattr(s, "options", None), "enabled", None) is not None
-        for _cid, schedules in containers for s in schedules
-    )
+def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None) -> list[Any]:
+    """The schedules a new one can be derived from, the robot's own first
+    (prime_schedule_services._async_create_from_template).
+
+    A cleaning schedule whose on/off the cloud sent; never quiet hours,
+    which carry an end (review K11): a schedule derived from one would
+    carry it too and be no cleaning schedule.
+    """
+    found = []
+    for _cid, schedules in containers:
+        for schedule in schedules:
+            options = getattr(schedule, "options", None)
+            if options is None or getattr(options, "enabled", None) is None:
+                continue
+            if getattr(options, "deleted", False):
+                continue
+            if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
+                continue
+            found.append(options)
+    return sorted(found, key=lambda o: getattr(o, "asset_id", None) != blid)
+
+
+def has_prime_template(containers: list[tuple[str, list[Any]]], blid: str | None = None) -> bool:
+    """Whether a schedule exists to derive a new one from."""
+    return bool(schedule_templates(containers, blid))
 
 
 def _entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
     return er.async_get(hass).async_get_entity_id(domain, DOMAIN, unique_id)
 
 
-def _hold(hass: HomeAssistant, data: Any, reported: dict[str, Any]) -> dict[str, Any]:
-    on = bool(reported.get("schedHold", False))
+def _hold(hass: HomeAssistant, data: Any, reported: dict[str, Any], *, prime: bool) -> dict[str, Any]:
+    """The pause of all schedules.
+
+    ON PRIME THE ROBOT'S `schedHold` DOES NOTHING (review U8; PRIME.md):
+    presence-aware scheduling pauses there by switching the schedules
+    off, and that is the hold shown. No switch holds them.
+    """
     manager = getattr(data, "presence_manager", None)
-    source = None
-    if on:
-        source = "presence_manager" if getattr(manager, "is_managed_hold", False) else "manual"
+    managed = bool(getattr(manager, "is_managed_hold", False))
+    if prime:
+        return {"on": managed, "source": "presence_manager" if managed else None, "entity_id": None}
+    on = bool(reported.get("schedHold", False))
     blid = getattr(data, "blid", "")
     return {
         "on": on,
-        "source": source,
+        "source": ("presence_manager" if managed else "manual") if on else None,
         "entity_id": _entity_id(hass, "switch", f"roomba_plus_{blid}_schedule_hold"),
     }
 
@@ -430,7 +462,7 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             }
             for w in prime_quiet_hours_windows(entry)
         ]
-        if not has_prime_template(containers):
+        if not has_prime_template(containers, getattr(data, "blid", None)):
             can_create, reason = False, "no_template"
     else:
         reported = roomba_reported_state(getattr(data, "roomba", None))
@@ -446,7 +478,7 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         "can_create": can_create,
         "cannot_create_reason": reason,
         "limits": dict(LIMITS[fmt]),
-        "hold": _hold(hass, data, reported),
+        "hold": _hold(hass, data, reported, prime=fmt == FORMAT_PRIME),
         "quiet_hours": quiet,
         "schedules": schedules,
     }

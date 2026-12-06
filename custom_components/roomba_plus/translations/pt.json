@@ -672,7 +672,7 @@
         "name": "Manutenção – Escovas"
       },
       "carpet_boost_mode": {
-        "name": "Estado – Boost de carpete",
+        "name": "Estado – Reforço de tapete",
         "state": {
           "auto": "Automático",
           "performance": "Desempenho",
@@ -2616,7 +2616,7 @@
       "fields": {
         "name": {
           "name": "Nome",
-          "description": "Uma etiqueta à escolha; a app iRobot não consegue renomear agendamentos."
+          "description": "Uma etiqueta à escolha; a app iRobot não consegue renomear agendamentos. Apenas Prime."
         },
         "days": {
           "name": "Dias",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Frequência",
-          "description": "Semanal, quinzenal, mensal ou uma vez: um agendamento único é apagado pela nuvem depois de correr."
+          "description": "Semanal, quinzenal, mensal ou uma vez: um agendamento único é apagado pela nuvem depois de correr. Robô Classic: apenas semanal."
         },
         "rooms": {
           "name": "Divisões",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "De 1 a 3, por divisão. Substitui a definição do robô neste agendamento."
+          "description": "De 1 a 3, por divisão. Substitui a definição do robô neste agendamento. Apenas Prime."
         },
         "enabled": {
           "name": "Ativado",
@@ -2658,7 +2658,7 @@
         },
         "name": {
           "name": "Nome",
-          "description": "Uma nova etiqueta."
+          "description": "Uma nova etiqueta. Apenas Prime."
         },
         "days": {
           "name": "Dias",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Frequência",
-          "description": "Semanal, quinzenal, mensal ou uma vez."
+          "description": "Semanal, quinzenal, mensal ou uma vez. Robô Classic: apenas semanal."
         },
         "rooms": {
           "name": "Divisões",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "De 1 a 3, para cada divisão do agendamento."
+          "description": "De 1 a 3, para cada divisão do agendamento. Apenas Prime."
         },
         "enabled": {
           "name": "Ativado",
@@ -3063,13 +3063,28 @@
       "message": "O robô tem várias peças deste tipo ({items}). Marque a que trocou com maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Outro agendamento já limpa em {days}. Use replace_day para assumir o dia."
+      "message": "Outro agendamento já limpa nestes dias: {days}. Use replace_day para os assumir."
     },
     "schedule_field_unsupported": {
-      "message": "O agendamento deste robô não consegue guardar {field}."
+      "message": "O agendamento deste robô não tem um campo para {field}."
     },
     "schedule_id_required": {
       "message": "Indique o agendamento com schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "O agendamento deste robô só se repete semanalmente."
+    },
+    "schedule_cannot_be_off": {
+      "message": "O agendamento deste robô não consegue manter uma limpeza desativada; elimine-a ou pause todos os agendamentos."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Um agendamento limpa as divisões de um só mapa; estas divisões estão em vários."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Este agendamento limpa a casa toda e aqui não aceita divisões. Crie primeiro um agendamento com divisões na app iRobot."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Estas divisões estão noutro mapa que o agendamento. Crie primeiro um agendamento com divisões desse mapa na app iRobot."
     }
   },
   "selector": {

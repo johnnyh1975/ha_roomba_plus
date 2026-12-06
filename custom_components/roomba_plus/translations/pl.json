@@ -2616,7 +2616,7 @@
       "fields": {
         "name": {
           "name": "Nazwa",
-          "description": "Dowolna etykieta; aplikacja iRobot nie potrafi zmieniać nazw harmonogramów."
+          "description": "Dowolna etykieta; aplikacja iRobot nie potrafi zmieniać nazw harmonogramów. Tylko Prime."
         },
         "days": {
           "name": "Dni",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Częstotliwość",
-          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz: jednorazowy harmonogram chmura usuwa po wykonaniu."
+          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz: jednorazowy harmonogram chmura usuwa po wykonaniu. Robot Classic: tylko co tydzień."
         },
         "rooms": {
           "name": "Pomieszczenia",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
-          "description": "Od 1 do 3, na pomieszczenie. Zastępuje ustawienie robota dla tego harmonogramu."
+          "description": "Od 1 do 3, na pomieszczenie. Zastępuje ustawienie robota dla tego harmonogramu. Tylko Prime."
         },
         "enabled": {
           "name": "Włączony",
@@ -2658,7 +2658,7 @@
         },
         "name": {
           "name": "Nazwa",
-          "description": "Nowa etykieta."
+          "description": "Nowa etykieta. Tylko Prime."
         },
         "days": {
           "name": "Dni",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Częstotliwość",
-          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz."
+          "description": "Co tydzień, co dwa tygodnie, co miesiąc lub raz. Robot Classic: tylko co tydzień."
         },
         "rooms": {
           "name": "Pomieszczenia",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
-          "description": "Od 1 do 3, dla każdego pomieszczenia harmonogramu."
+          "description": "Od 1 do 3, dla każdego pomieszczenia harmonogramu. Tylko Prime."
         },
         "enabled": {
           "name": "Włączony",
@@ -3063,13 +3063,28 @@
       "message": "Robot ma kilka części tego rodzaju ({items}). Oznacz wymienioną przez maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "W dniu {days} sprząta już inny harmonogram. Użyj replace_day, aby przejąć ten dzień."
+      "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć."
     },
     "schedule_field_unsupported": {
-      "message": "Harmonogram tego robota nie może przechowywać {field}."
+      "message": "Harmonogram tego robota nie ma pola dla: {field}."
     },
     "schedule_id_required": {
       "message": "Wskaż harmonogram przez schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "Harmonogram tego robota powtarza się tylko co tydzień."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Harmonogram tego robota nie może przechowywać wyłączonego sprzątania; usuń je lub wstrzymaj wszystkie harmonogramy."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Harmonogram sprząta pomieszczenia jednej mapy; te pomieszczenia leżą na kilku."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Ten harmonogram sprząta cały dom i nie przyjmuje tu pomieszczeń. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Te pomieszczenia leżą na innej mapie niż harmonogram. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami tej mapy."
     }
   },
   "selector": {

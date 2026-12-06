@@ -139,6 +139,21 @@ def match_room_names(
         else:
             by_id[bare_id] = qualified
 
+    # AN ID AS GET /schedules LISTS IT (4.9.0, review U1): `map/12`,
+    # `map/zid_3`. Prime lists its rooms by that very id; a Classic robot
+    # lists them without the map, so there the part after the map is
+    # looked up -- only among ids that carry no map, never across floors.
+    qualified_ids = set(available.values())
+
+    def _by_qualified(wanted: str) -> str | None:
+        if wanted in qualified_ids:
+            return wanted
+        if "/" not in wanted:
+            return None
+        local = wanted.rsplit("/", 1)[-1]
+        found = by_id.get(local) if local not in ambiguous_ids else None
+        return found if found is not None and "/" not in found else None
+
     matched: list[str] = []
     unmatched: list[str] = []
     for raw in requested:
@@ -146,6 +161,7 @@ def match_room_names(
         rid: str | None = (
             by_name.get(wanted.casefold())
             or by_slug.get(room_slug(wanted))
+            or _by_qualified(wanted)
             or (by_id.get(wanted) if wanted not in ambiguous_ids else None)
         )
         if rid is None:

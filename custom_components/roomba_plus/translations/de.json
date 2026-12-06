@@ -2616,7 +2616,7 @@
       "fields": {
         "name": {
           "name": "Name",
-          "description": "Eine Bezeichnung nach Wahl; die iRobot-App kann Zeitpläne nicht umbenennen."
+          "description": "Eine Bezeichnung nach Wahl; die iRobot-App kann Zeitpläne nicht umbenennen. Nur Prime."
         },
         "days": {
           "name": "Tage",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Häufigkeit",
-          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal: ein einmaliger Zeitplan wird nach dem Lauf von der Cloud gelöscht."
+          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal: ein einmaliger Zeitplan wird nach dem Lauf von der Cloud gelöscht. Classic-Roboter: nur wöchentlich."
         },
         "rooms": {
           "name": "Räume",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "1 bis 3, je Raum. Ersetzt für diesen Zeitplan die Einstellung des Roboters."
+          "description": "1 bis 3, je Raum. Ersetzt für diesen Zeitplan die Einstellung des Roboters. Nur Prime."
         },
         "enabled": {
           "name": "Aktiv",
@@ -2650,7 +2650,7 @@
     },
     "update_schedule": {
       "name": "Zeitplan ändern",
-      "description": "Ändert einen Zeitplan. Ziel ist auf Prime sein Schalter, sonst der Roboter zusammen mit der Zeitplan-ID. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
+      "description": "Ändert einen Zeitplan. Ziel ist auf Prime sein Schalter oder der Roboter zusammen mit der Zeitplan-ID. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
       "fields": {
         "schedule_id": {
           "name": "Zeitplan-ID",
@@ -2658,7 +2658,7 @@
         },
         "name": {
           "name": "Name",
-          "description": "Eine neue Bezeichnung."
+          "description": "Eine neue Bezeichnung. Nur Prime."
         },
         "days": {
           "name": "Tage",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Häufigkeit",
-          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal."
+          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal. Classic-Roboter: nur wöchentlich."
         },
         "rooms": {
           "name": "Räume",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "1 bis 3, für jeden Raum des Zeitplans."
+          "description": "1 bis 3, für jeden Raum des Zeitplans. Nur Prime."
         },
         "enabled": {
           "name": "Aktiv",
@@ -2692,7 +2692,7 @@
     },
     "delete_schedule": {
       "name": "Zeitplan löschen",
-      "description": "Entfernt einen Zeitplan. Ziel ist auf Prime sein Schalter, sonst der Roboter zusammen mit der Zeitplan-ID. Andere Zeitpläne bleiben.",
+      "description": "Entfernt einen Zeitplan. Ziel ist auf Prime sein Schalter oder der Roboter zusammen mit der Zeitplan-ID. Andere Zeitpläne bleiben.",
       "fields": {
         "schedule_id": {
           "name": "Zeitplan-ID",
@@ -3063,13 +3063,28 @@
       "message": "Der Roboter hat mehrere Teile dieser Art ({items}). Markiere das gewechselte mit maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "An {days} reinigt schon ein anderer Zeitplan. Mit replace_day wird der Tag übernommen."
+      "message": "An diesen Tagen reinigt schon ein anderer Zeitplan: {days}. Mit replace_day werden sie übernommen."
     },
     "schedule_field_unsupported": {
-      "message": "Der Zeitplan dieses Roboters kann {field} nicht speichern."
+      "message": "Der Zeitplan dieses Roboters hat kein Feld für {field}."
     },
     "schedule_id_required": {
       "message": "Gib den Zeitplan mit schedule_id an."
+    },
+    "schedule_only_weekly": {
+      "message": "Der Zeitplan dieses Roboters wiederholt sich nur wöchentlich."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Der Zeitplan dieses Roboters kann keine ausgeschaltete Reinigung behalten; lösche sie oder pausiere alle Zeitpläne."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Ein Zeitplan reinigt die Räume einer Karte; diese Räume liegen auf mehreren."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Dieser Zeitplan reinigt das ganze Zuhause und nimmt hier keine Räume. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen an."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Diese Räume liegen auf einer anderen Karte als der Zeitplan. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen dieser Karte an."
     }
   },
   "selector": {

@@ -140,12 +140,12 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `name` |  | **Name.** A label of your choice; the iRobot app cannot rename schedules. | `Kitchen, weekday mornings` |
+| `name` |  | **Name.** A label of your choice; the iRobot app cannot rename schedules. Prime only. | `Kitchen, weekday mornings` |
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
-| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. |  |
+| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only. |  |
 | `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12. Empty: everywhere. Prime only. | `["Kitchen", "Hallway"]` |
-| `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. |  |
+| `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
 
@@ -179,7 +179,7 @@ No fields.
 
 Returns data when you ask for it with `response_variable`.
 
-Target: a Roomba+ vacuum.
+Target: a Roomba+ switch or vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
@@ -445,17 +445,17 @@ Target: a Roomba+ vacuum.
 
 Returns data when you ask for it with `response_variable`.
 
-Target: a Roomba+ vacuum.
+Target: a Roomba+ switch or vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
 | `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri. | `mon-wed-fri` |
-| `name` |  | **Name.** A new label. |  |
+| `name` |  | **Name.** A new label. Prime only. |  |
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |
-| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. |  |
+| `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot: weekly only. |  |
 | `rooms` |  | **Rooms.** Replaces the rooms: names, or room IDs such as map1/12. Prime only. | `["Kitchen", "Hallway"]` |
-| `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. |  |
+| `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
 

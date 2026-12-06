@@ -43,10 +43,14 @@ What you may notice:
 - **Schedules can be changed from a script on every robot.**
   `create_schedule`, `update_schedule` and `delete_schedule` work on a
   Classic robot too: the robot is the target, and a schedule is named by
-  its `schedule_id`, its days such as `mon-wed-fri`. A Classic robot
-  stores what its format can: one weekly cleaning per day, no rooms, no
-  name. On Prime the switch stays the target, or the robot with the
-  schedule's id. [Schedules](guides/schedules.md)
+  its `schedule_id`, the weekday such as `mon` on a 900-series or older,
+  the entry's days such as `mon-wed-fri` on an i-, s- or j-series. A
+  Classic robot stores what its format can: one weekly cleaning per day,
+  no rooms, no name. On Prime the switch stays the target, or the robot
+  with the schedule's id. [Schedules](guides/schedules.md)
+- **Prime: rooms of another map are refused** by the schedule actions
+  instead of being written as the room of that number on the schedule's
+  map, and a schedule that cleans the whole home takes no rooms.
 - **The schedule actions answer with the stored schedule.** With a
   response variable, `create_schedule` and `update_schedule` return the
   schedule as read back, with `confirmed`. The keys they returned before
@@ -56,6 +60,12 @@ What you may notice:
   level* and *Status – Cleaning mode*, so they no longer share a name with
   the select or switch beside them. Only the names change, not the ids; a
   name you gave an entity yourself stays.
+- **Prime: the vacuum's fan speed can be a number.** A suction level
+  outside Medium, High and Maximum, such as the 1 the app sends in some
+  starts, shows as `"1"` in `fan_speed` and `fan_speed_list`, as on the
+  suction select.
+
+---
 
 ## v4.8.0 — from v4.7.x
 

@@ -450,7 +450,7 @@ GET /api/roomba_plus/{entry_id}/schedules
   "limits": {"one_per_day": false, "rooms": true,
              "frequency": ["weekly", "bi_weekly", "monthly", "once"],
              "name": true, "pad_wetness": true, "enabled": true},
-  "hold": {"on": false, "source": null, "entity_id": "switch.robot_schedule_hold"},
+  "hold": {"on": false, "source": null, "entity_id": null},
   "quiet_hours": [{"start": "22:00", "end": "07:00", "enabled": null,
                    "frequency": null, "schedule_id": null}],
   "schedules": [
@@ -470,18 +470,18 @@ GET /api/roomba_plus/{entry_id}/schedules
 | `format` | `classic_legacy` (`cleanSchedule`, 900-series and older), `classic_rooms` (`cleanSchedule2`), `prime`, or `none` when the robot reports no schedule |
 | `can_create`, `cannot_create_reason` | Whether `create_schedule` can add one here; the reason is a key: `no_robot_schedule`, or on Prime `no_template` (the household has no schedule to derive one from) |
 | `limits` | What this format stores. `one_per_day`: a day holds one cleaning, and a day another schedule holds is refused unless the action says `replace_day`. `enabled`: a schedule can be off and kept; a legacy day is on or absent |
-| `hold` | The schedule hold (`schedHold`): `source` is `presence_manager` or `manual` while it is on |
+| `hold` | The pause of all schedules. Classic: the robot's `schedHold`, `source` `presence_manager` or `manual` while it is on, `entity_id` the *Schedule hold* switch. Prime: on while presence-aware scheduling has switched the schedules off (the robot ignores `schedHold`), `entity_id` `null` |
 | `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
-| `schedules[].id` | Prime: the schedule id. Classic: its days, Monday first (`mon-wed-fri`); a second schedule on the same days gets `~2`. The id stays when the time changes and changes with the days |
-| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` takes them; a zone has `kind: "zone"` |
+| `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |
+| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` takes them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`) |
 | `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
 | `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
 
-On `classic_legacy`, the days that start at the same time are one
-schedule: the format holds nothing else that tells them apart. On
-`classic_rooms`, entries made in the iRobot app may carry rooms; they are
-shown, but writing rooms to a Classic robot has not been tried, so
-`limits.rooms` is `false`.
+On `classic_rooms`, entries made in the iRobot app may carry rooms; they
+are shown, but writing rooms to a Classic robot has not been tried, so
+`limits.rooms` is `false`. On Prime the list holds every schedule of the
+household, also those of another robot in it: the schedule switches show
+them the same way.
 
 `404` for an unknown entry, `503` while the robot is starting or, on
 Prime, before the first schedule read.

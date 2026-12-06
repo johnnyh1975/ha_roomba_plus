@@ -672,7 +672,7 @@
         "name": "Onderhoud – Borstels"
       },
       "carpet_boost_mode": {
-        "name": "Status – Tapijt-boost",
+        "name": "Status – Tapijt boost",
         "state": {
           "auto": "Automatisch",
           "performance": "Prestatie",
@@ -2616,7 +2616,7 @@
       "fields": {
         "name": {
           "name": "Naam",
-          "description": "Een label naar keuze; de iRobot-app kan schema's niet hernoemen."
+          "description": "Een label naar keuze; de iRobot-app kan schema's niet hernoemen. Alleen Prime."
         },
         "days": {
           "name": "Dagen",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Frequentie",
-          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd."
+          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd. Classic-robot: alleen wekelijks."
         },
         "rooms": {
           "name": "Ruimtes",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "1 tot 3, per ruimte. Vervangt voor dit schema de instelling van de robot."
+          "description": "1 tot 3, per ruimte. Vervangt voor dit schema de instelling van de robot. Alleen Prime."
         },
         "enabled": {
           "name": "Ingeschakeld",
@@ -2650,7 +2650,7 @@
     },
     "update_schedule": {
       "name": "Schema wijzigen",
-      "description": "Wijzigt een schema. Het doel is op Prime de schakelaar ervan, anders de robot samen met de schema-ID. Alleen de ingevulde velden veranderen; de rest houdt zijn waarde.",
+      "description": "Wijzigt een schema. Het doel is op Prime de schakelaar ervan of de robot samen met de schema-ID. Alleen de ingevulde velden veranderen; de rest houdt zijn waarde.",
       "fields": {
         "schedule_id": {
           "name": "Schema-ID",
@@ -2658,7 +2658,7 @@
         },
         "name": {
           "name": "Naam",
-          "description": "Een nieuw label."
+          "description": "Een nieuw label. Alleen Prime."
         },
         "days": {
           "name": "Dagen",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Frequentie",
-          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig."
+          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig. Classic-robot: alleen wekelijks."
         },
         "rooms": {
           "name": "Ruimtes",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "1 tot 3, voor elke ruimte van het schema."
+          "description": "1 tot 3, voor elke ruimte van het schema. Alleen Prime."
         },
         "enabled": {
           "name": "Ingeschakeld",
@@ -2692,7 +2692,7 @@
     },
     "delete_schedule": {
       "name": "Schema verwijderen",
-      "description": "Verwijdert een schema. Het doel is op Prime de schakelaar ervan, anders de robot samen met de schema-ID. Andere schema's blijven.",
+      "description": "Verwijdert een schema. Het doel is op Prime de schakelaar ervan of de robot samen met de schema-ID. Andere schema's blijven.",
       "fields": {
         "schedule_id": {
           "name": "Schema-ID",
@@ -3063,13 +3063,28 @@
       "message": "De robot heeft meerdere onderdelen van deze soort ({items}). Markeer het vervangen onderdeel met maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Op {days} maakt al een ander schema schoon. Gebruik replace_day om de dag over te nemen."
+      "message": "Op deze dagen maakt al een ander schema schoon: {days}. Gebruik replace_day om ze over te nemen."
     },
     "schedule_field_unsupported": {
-      "message": "Het schema van deze robot kan {field} niet bewaren."
+      "message": "Het schema van deze robot heeft geen veld voor {field}."
     },
     "schedule_id_required": {
       "message": "Geef het schema op met schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "Het schema van deze robot herhaalt alleen wekelijks."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Het schema van deze robot kan geen uitgeschakelde schoonmaak bewaren; verwijder die of pauzeer alle schema's."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Een schema maakt de ruimtes van één kaart schoon; deze ruimtes liggen op meerdere."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Dit schema maakt het hele huis schoon en neemt hier geen ruimtes. Maak eerst in de iRobot-app een schema met ruimtes."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Deze ruimtes liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met ruimtes van die kaart."
     }
   },
   "selector": {

@@ -26,6 +26,7 @@ then act on it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -39,6 +40,17 @@ _DAYS = 7
 #: them alike is what made the modern path unwritable.
 LEGACY_KEY = "cleanSchedule"
 MODERN_KEY = "cleanSchedule2"
+
+
+#: One lock per robot entry around every read-change-write of its schedule
+#: (4.9.0, review K2): the calendar and the schedule actions write the
+#: whole schedule, and two writes from one stale read lose one of them.
+_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def schedule_lock(entry_id: str) -> asyncio.Lock:
+    """The lock every writer of this robot's schedule holds."""
+    return _LOCKS.setdefault(entry_id, asyncio.Lock())
 
 
 class ScheduleFormatError(ValueError):

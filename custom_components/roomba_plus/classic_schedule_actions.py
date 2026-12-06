@@ -28,7 +28,7 @@ import logging
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .classic_schedule_write import (
     LEGACY_KEY,
@@ -39,6 +39,7 @@ from .classic_schedule_write import (
     schedule2_entry,
     schedule2_without_day,
     schedule_key,
+    schedule_lock,
     SCHEDULE2_MAX_ENTRIES,
 )
 from .const import DOMAIN
@@ -49,6 +50,15 @@ from .schedules import (
     schedule2_index,
     schedule2_schedules,
 )
+
+# GUARDED, as in __init__.py: a missing roombapy must reach the repair
+# that names the conflict rather than fail the import here.
+try:
+    from roombapy import RoombaConnectionError
+except ImportError:  # pragma: no cover - environment
+
+    class RoombaConnectionError(Exception):  # type: ignore[no-redef]
+        """Never raised: without roombapy there is no robot."""
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,23 +88,29 @@ def _state(config_entry: Any) -> tuple[str, Any]:
 
 def _unsupported(field: str) -> ServiceValidationError:
     return ServiceValidationError(
-        f"This robot's schedule cannot store {field}.",
+        f"This robot's schedule has no field for {field}.",
         translation_domain=DOMAIN, translation_key="schedule_field_unsupported",
         translation_placeholders={"field": field},
     )
 
 
 def _refuse_what_it_cannot_hold(key: str, call: dict[str, Any], *, enabled: bool) -> None:
+    """What the format cannot hold, each with its own message (review U5):
+    "cannot store frequency" was not true -- it stores weekly."""
     frequency = str(call.get("frequency") or "WEEKLY").upper()
     if frequency != "WEEKLY":
-        raise _unsupported("frequency")
-    for field in ("rooms", "pad_wetness"):
+        raise ServiceValidationError(
+            "This robot's schedule only repeats weekly.",
+            translation_domain=DOMAIN, translation_key="schedule_only_weekly",
+        )
+    for field in ("rooms", "name", "pad_wetness"):
         if call.get(field):
             raise _unsupported(field)
-    if call.get("name"):
-        raise _unsupported("name")
     if key == LEGACY_KEY and not enabled:
-        raise _unsupported("enabled")
+        raise ServiceValidationError(
+            "This robot's schedule cannot keep a cleaning that is off.",
+            translation_domain=DOMAIN, translation_key="schedule_cannot_be_off",
+        )
 
 
 def _days(call: dict[str, Any]) -> list[int]:
@@ -104,7 +120,7 @@ def _days(call: dict[str, Any]) -> list[int]:
 def _day_taken(days: set[int]) -> ServiceValidationError:
     names = ", ".join(DAY_KEYS[d] for d in sorted(days))
     return ServiceValidationError(
-        f"Another schedule already cleans on {names}; set replace_day to replace it.",
+        f"Another schedule already cleans on these days: {names}.",
         translation_domain=DOMAIN, translation_key="schedule_day_taken",
         translation_placeholders={"days": names},
     )
@@ -172,7 +188,7 @@ def _check_size(entries: list[Any]) -> None:
 # ── Writing, and reading back ────────────────────────────────────────────
 
 
-async def _write(config_entry: Any, key: str, schedule: Any) -> bool:
+async def write_schedule(config_entry: Any, key: str, schedule: Any) -> bool:
     """Send the schedule; True once the robot reports it back."""
     roomba = getattr(config_entry.runtime_data, "roomba", None)
     if roomba is None:
@@ -181,7 +197,15 @@ async def _write(config_entry: Any, key: str, schedule: Any) -> bool:
             translation_domain=DOMAIN, translation_key="robot_not_connected",
         )
     before = copy.deepcopy(_reported(config_entry).get(key))
-    await roomba.set_preference(key, schedule)
+    try:
+        await roomba.set_preference(key, schedule)
+    except RoombaConnectionError as err:
+        # THE ROBOT IS OFFLINE (review K6): said in the user's language,
+        # and without the library's message, which carries its address.
+        raise HomeAssistantError(
+            "Not connected to the robot.",
+            translation_domain=DOMAIN, translation_key="robot_not_connected",
+        ) from err
     loop = asyncio.get_running_loop()
     deadline = loop.time() + CONFIRM_S
     while True:
@@ -204,7 +228,7 @@ def _answer(
     config_entry: Any, key: str, sent: Any, confirmed: bool, days: list[int], clock: str,
 ) -> dict[str, Any]:
     """The schedule holding these days, as stored, or as sent when the
-    robot has not reported it.
+    robot has not reported it, and the ids of all of them (`ids`).
 
     A robot that stored a different time is answered with its time: the
     card compares and shows what was stored (Card I29). Days split over
@@ -222,7 +246,10 @@ def _answer(
     if match is None and confirmed:
         # Not stored at all: say what was sent, unconfirmed.
         return _answer(config_entry, key, sent, False, days, clock)
-    return {**(match or {"id": None}), "confirmed": confirmed}
+    # EVERY SCHEDULE THE WRITE LEFT ON THESE DAYS (4.9.0, review K7): on
+    # `cleanSchedule` one per day, so a call with three days makes three.
+    ids = [s["id"] for s in shown if wanted & set(s["days"])]
+    return {**(match or {"id": None}), "confirmed": confirmed, "ids": ids}
 
 
 def _clock(call: dict[str, Any], fallback: str | None = None) -> tuple[int, int, str]:
@@ -242,7 +269,7 @@ def _clock(call: dict[str, Any], fallback: str | None = None) -> tuple[int, int,
 # ── The three actions ────────────────────────────────────────────────────
 
 
-async def async_create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
+async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
     """A new schedule on these days at this time."""
     key, current = _state(config_entry)
     enabled = bool(call.get("enabled", True))
@@ -268,7 +295,7 @@ async def async_create(hass: HomeAssistant, config_entry: Any, call: dict[str, A
             _check_size(schedule)
     except ScheduleFormatError as err:
         raise _rejected(err) from err
-    confirmed = await _write(config_entry, key, schedule)
+    confirmed = await write_schedule(config_entry, key, schedule)
     return _answer(config_entry, key, schedule, confirmed, days, clock)
 
 
@@ -279,7 +306,7 @@ def _target(key: str, current: Any, schedule_id: str) -> dict[str, Any]:
     return found
 
 
-async def async_update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
+async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
     """A schedule's days, time or on/off, the rest kept."""
     key, current = _state(config_entry)
     schedule_id = _schedule_id(call)
@@ -317,11 +344,11 @@ async def async_update(hass: HomeAssistant, config_entry: Any, call: dict[str, A
             ]
     except ScheduleFormatError as err:
         raise _rejected(err) from err
-    confirmed = await _write(config_entry, key, schedule)
+    confirmed = await write_schedule(config_entry, key, schedule)
     return _answer(config_entry, key, schedule, confirmed, days, clock)
 
 
-async def async_delete(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
+async def _delete(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
     """The schedule removed: its days hold no cleaning any more."""
     key, current = _state(config_entry)
     schedule_id = _schedule_id(call)
@@ -336,5 +363,23 @@ async def async_delete(hass: HomeAssistant, config_entry: Any, call: dict[str, A
             schedule = [e for i, e in enumerate(current) if i != index]
     except ScheduleFormatError as err:  # pragma: no cover - days come from the robot
         raise _rejected(err) from err
-    await _write(config_entry, key, schedule)
+    await write_schedule(config_entry, key, schedule)
     return {"deleted": schedule_id}
+
+
+async def async_create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
+    """`create_schedule` on a Classic robot, under its schedule lock."""
+    async with schedule_lock(config_entry.entry_id):
+        return await _create(hass, config_entry, call)
+
+
+async def async_update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
+    """`update_schedule` on a Classic robot, under its schedule lock."""
+    async with schedule_lock(config_entry.entry_id):
+        return await _update(hass, config_entry, call)
+
+
+async def async_delete(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) -> dict[str, Any]:
+    """`delete_schedule` on a Classic robot, under its schedule lock."""
+    async with schedule_lock(config_entry.entry_id):
+        return await _delete(hass, config_entry, call)

@@ -4015,7 +4015,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             if getattr(self._config_entry.runtime_data, "map_capability", None) != MapCapability.EPHEMERAL:
                 self.async_write_ha_state()
                 return
-            self.hass.async_create_background_task(
+            self._config_entry.async_create_background_task(
+                self.hass,
                 self._async_write_with_local_attributes(),
                 name="roomba_plus_rooms_map_attributes",
             )

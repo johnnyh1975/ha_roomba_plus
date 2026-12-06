@@ -672,7 +672,7 @@
         "name": "Mantenimiento – Cepillos"
       },
       "carpet_boost_mode": {
-        "name": "Estado – Boost de alfombra",
+        "name": "Estado – Impulso de alfombra",
         "state": {
           "auto": "Automático",
           "performance": "Rendimiento",
@@ -2616,7 +2616,7 @@
       "fields": {
         "name": {
           "name": "Nombre",
-          "description": "Una etiqueta a elección; la app de iRobot no puede renombrar programaciones."
+          "description": "Una etiqueta a elección; la app de iRobot no puede renombrar programaciones. Solo Prime."
         },
         "days": {
           "name": "Días",
@@ -2628,7 +2628,7 @@
         },
         "frequency": {
           "name": "Frecuencia",
-          "description": "Semanal, cada dos semanas, mensual o una vez: una programación única la borra la nube tras ejecutarse."
+          "description": "Semanal, cada dos semanas, mensual o una vez: una programación única la borra la nube tras ejecutarse. Robot Classic: solo semanal."
         },
         "rooms": {
           "name": "Habitaciones",
@@ -2636,7 +2636,7 @@
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
-          "description": "De 1 a 3, por habitación. Sustituye el ajuste del robot para esta programación."
+          "description": "De 1 a 3, por habitación. Sustituye el ajuste del robot para esta programación. Solo Prime."
         },
         "enabled": {
           "name": "Activado",
@@ -2658,7 +2658,7 @@
         },
         "name": {
           "name": "Nombre",
-          "description": "Una etiqueta nueva."
+          "description": "Una etiqueta nueva. Solo Prime."
         },
         "days": {
           "name": "Días",
@@ -2670,7 +2670,7 @@
         },
         "frequency": {
           "name": "Frecuencia",
-          "description": "Semanal, cada dos semanas, mensual o una vez."
+          "description": "Semanal, cada dos semanas, mensual o una vez. Robot Classic: solo semanal."
         },
         "rooms": {
           "name": "Habitaciones",
@@ -2678,7 +2678,7 @@
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
-          "description": "De 1 a 3, para cada habitación de la programación."
+          "description": "De 1 a 3, para cada habitación de la programación. Solo Prime."
         },
         "enabled": {
           "name": "Activado",
@@ -3063,13 +3063,28 @@
       "message": "El robot tiene varias piezas de este tipo ({items}). Marca la que has cambiado con maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Otra programación ya limpia el {days}. Usa replace_day para asumir el día."
+      "message": "Otra programación ya limpia estos días: {days}. Usa replace_day para asumirlos."
     },
     "schedule_field_unsupported": {
-      "message": "La programación de este robot no puede guardar {field}."
+      "message": "La programación de este robot no tiene un campo para {field}."
     },
     "schedule_id_required": {
       "message": "Indica la programación con schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "La programación de este robot solo se repite cada semana."
+    },
+    "schedule_cannot_be_off": {
+      "message": "La programación de este robot no puede conservar una limpieza desactivada; elimínala o pausa todas las programaciones."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Una programación limpia las habitaciones de un solo mapa; estas habitaciones están en varios."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Esta programación limpia toda la casa y aquí no admite habitaciones. Crea primero una programación con habitaciones en la app de iRobot."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Estas habitaciones están en otro mapa que la programación. Crea primero una programación con habitaciones de ese mapa en la app de iRobot."
     }
   },
   "selector": {

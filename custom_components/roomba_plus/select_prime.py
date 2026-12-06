@@ -1490,16 +1490,6 @@ def _map_of(segment_id: str) -> str:
             return rest.split("/", 1)[0] if "/" in rest else ""
     return ""
 
-def _segment_map(segment_id: str) -> str | None:
-    """The map in `zid_<map>/<id>` or `rid_<map>/zid_<id>`, else None."""
-    rest = segment_id
-    for prefix in (ZID_PREFIX, "rid_"):
-        if rest.startswith(prefix):
-            rest = rest[len(prefix):]
-            break
-    return rest.split("/", 1)[0] if "/" in rest else None
-
-
 def _is_zone_segment(segment_id: str) -> bool:
     """Whether a segment id names a zone.
 
@@ -1744,7 +1734,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         for name, seg_id in self._segments.items():
             if not _is_zone_segment(seg_id):
                 continue
-            map_id = _segment_map(seg_id)
+            map_id = _map_of(seg_id) or None
             room = (by_map.get(map_id) or {}).get(name) if map_id else anywhere.get(name)
             if room is not None:
                 found[name] = room
