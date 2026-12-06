@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names, or room IDs such as map1/12. Empty: everywhere. Prime only."
+          "description": "Room names, or room IDs such as map1/12. An empty list: the whole home, from a schedule that already cleans it. Prime only."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2654,7 +2654,7 @@
       "fields": {
         "schedule_id": {
           "name": "Schedule ID",
-          "description": "Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri."
+          "description": "Which schedule, when the robot is the target. On a Classic robot as GET /schedules lists it: a weekday such as mon, or days such as mon-wed-fri."
         },
         "name": {
           "name": "Name",
@@ -2696,7 +2696,7 @@
       "fields": {
         "schedule_id": {
           "name": "Schedule ID",
-          "description": "Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri."
+          "description": "Which schedule, when the robot is the target. On a Classic robot as GET /schedules lists it: a weekday such as mon, or days such as mon-wed-fri."
         }
       }
     },
@@ -3065,6 +3065,9 @@
     "schedule_day_taken": {
       "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over."
     },
+    "schedule_too_many": {
+      "message": "This robot holds at most {max} schedules."
+    },
     "schedule_field_unsupported": {
       "message": "This robot's schedule has no field for {field}."
     },
@@ -3075,13 +3078,16 @@
       "message": "This robot's schedule only repeats weekly."
     },
     "schedule_cannot_be_off": {
-      "message": "This robot's schedule cannot keep a cleaning that is off; delete it, or hold all schedules."
+      "message": "This robot's schedule cannot keep a cleaning that is off; delete it and create it again later."
     },
     "schedule_rooms_two_maps": {
       "message": "A schedule cleans the rooms of one map; these rooms are on several."
     },
     "schedule_rooms_whole_home": {
       "message": "This schedule cleans the whole home and takes no rooms here. Create a schedule with rooms in the iRobot app first."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "A schedule that cleans the whole home is created in the iRobot app; here, a schedule with rooms keeps rooms."
     },
     "schedule_rooms_other_map": {
       "message": "These rooms are on another map than the schedule. Create a schedule with rooms on that map in the iRobot app first."

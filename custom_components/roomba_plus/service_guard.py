@@ -127,7 +127,13 @@ def _target_kind(service: str, data: dict[str, Any]) -> tuple[str, str | None]:
 def resolve_target(hass: HomeAssistant, service: str, data: dict[str, Any]) -> list[str]:
     """The entity ids a target names: given ones as they are, and of a
     device, area, floor or label the Roomba+ entities the action takes."""
-    domain, translation_key = _target_kind(service, data)
+    return _matching(hass, service, data, *_target_kind(service, data))
+
+
+def _matching(
+    hass: HomeAssistant, service: str, data: dict[str, Any],
+    domain: str, translation_key: str | None,
+) -> list[str]:
     ent_reg = er.async_get(hass)
     named = set(_entity_ids_of(data))
     found = {
@@ -174,6 +180,16 @@ def target_schema(
             return value
         data = _TARGET_FIELDS(dict(value))
         targets = resolve_target(hass, service, data)
+        if (
+            translation_key is not None and not targets
+            and _matching(hass, service, data, "vacuum", None)
+        ):
+            # A robot without a schedule switch (review W8): a Classic
+            # schedule is named by schedule_id, never by a switch.
+            raise ServiceValidationError(
+                "Name the schedule with schedule_id, as GET /schedules lists it.",
+                translation_domain=DOMAIN, translation_key="schedule_id_required",
+            )
         if translation_key is not None and len(targets) != 1:
             raise ServiceValidationError(
                 f"{service}: choose exactly one Roomba+ schedule switch, not {len(targets)}",

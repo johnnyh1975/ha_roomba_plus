@@ -161,7 +161,7 @@ def _regions_of(command: Any) -> list[dict[str, Any]]:
 
 
 #: A room or zone id as GET /schedules lists it: `map/12`, `map/zid_3`.
-_ROOM_ID = re.compile(r"^(?P<map>[^/]+)/(?P<zone>zid_)?(?P<rid>\d+)$")
+_ROOM_ID = re.compile(r"^(?:(?P<map>[^/]+)/)?(?P<zone>zid_)?(?P<rid>\d+)$")
 
 
 def command_map(command: Any) -> str | None:
@@ -175,7 +175,8 @@ def command_map(command: Any) -> str | None:
 
 
 def _resolve_rooms(
-    config_entry: Any, rooms: list[str], containers: list[Any]
+    config_entry: Any, rooms: list[str], containers: list[Any],
+    own: list[Any] | None = None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Room names or ids → (region entries, the map the ids name).
 
@@ -190,6 +191,13 @@ def _resolve_rooms(
     stored shape (params), looked up by its map and type (review K3: a
     zone 3 is not room 3). Rooms of two maps are refused: a schedule's
     command cleans one map.
+
+    A NAME OR A BARE NUMBER CARRIES NO TYPE (review W1). The calendar
+    hands zones over as bare numbers, and taking every bare number for a
+    room turned a zone schedule whose time was edited into the room of
+    that number. Such a reference takes the type it has in the
+    schedule's own commands (`own`), then in the household's other
+    schedules, and is a room only where it is stored as both or neither.
     """
     coordinator = getattr(
         config_entry.runtime_data, "prime_schedule_coordinator", None
@@ -215,6 +223,21 @@ def _resolve_rooms(
             return anywhere.get((kind, rid))
         return on_maps.get((map_id, kind, rid)) or on_maps.get((None, kind, rid))
 
+    in_own = {
+        (str(region.get("type") or "rid"), str(region.get("region_id", "")))
+        for command in own or []
+        for region in _regions_of(command)
+    }
+
+    def untyped(rid: str) -> str:
+        for known in (in_own, anywhere):
+            kinds = {kind for kind, r in known if r == rid}
+            if len(kinds) == 1:
+                return next(iter(kinds))
+            if kinds:
+                return "rid"
+        return "rid"
+
     import copy  # noqa: PLC0415
 
     resolved: list[dict[str, Any]] = []
@@ -228,11 +251,15 @@ def _resolve_rooms(
         matched = _ROOM_ID.match(text)
         if named is not None:
             rid = named
+            kind = untyped(rid)
+        elif text.isdigit() or any(r == text for _kind, r in anywhere):
+            rid = text
+            kind = untyped(rid)
         elif matched is not None:
+            # `zid_3` without a map too: GET lists a zone so when its
+            # command names no map (review W17).
             rid, map_id = matched["rid"], matched["map"]
             kind = "zid" if matched["zone"] else "rid"
-        elif text.isdigit() or ("rid", text) in anywhere:
-            rid = text
         else:
             unknown.append(room)
             continue
@@ -304,6 +331,16 @@ def _set_regions(commands: list[Any], regions: list[dict[str, Any]]) -> list[Any
     return updated
 
 
+def _with_rooms(commands: list[Any]) -> list[dict[str, Any]]:
+    """The commands that carry a region list."""
+    return [
+        c for c in commands
+        if isinstance(c, dict) and "regions" in (
+            c["command"] if isinstance(c.get("command"), dict) else c
+        )
+    ]
+
+
 def _check_room_commands(commands: list[Any], map_id: str | None) -> None:
     """Refuse rooms the schedule's commands cannot carry (4.9.0).
 
@@ -312,12 +349,7 @@ def _check_room_commands(commands: list[Any], map_id: str | None) -> None:
     rooms. A ROOM OF ANOTHER MAP (review K4, U2) would go out as the room
     of that number on the command's own map.
     """
-    with_rooms = [
-        c for c in commands
-        if isinstance(c, dict) and "regions" in (
-            c["command"] if isinstance(c.get("command"), dict) else c
-        )
-    ]
+    with_rooms = _with_rooms(commands)
     if not with_rooms:
         raise ServiceValidationError(
             "This schedule cleans the whole home and takes no rooms.",
@@ -368,8 +400,20 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
         changes["start"] = ScheduleTime(day=days, hour=int(hour), min=int(minute or 0))
 
     commands = list(getattr(template_options, "commands", None) or [])
-    if "rooms" in call_data:
-        regions, map_id = _resolve_rooms(config_entry, call_data["rooms"], containers)
+    if "rooms" in call_data and not call_data["rooms"]:
+        # NO ROOMS MEANS THE WHOLE HOME (review W2), as GET /schedules
+        # lists it. A whole-home schedule keeps its commands. A schedule
+        # with rooms is not turned into one: an empty region list was
+        # never tried against the cloud.
+        if _with_rooms(commands):
+            raise ServiceValidationError(
+                "A schedule that cleans the whole home is created in the iRobot app.",
+                translation_domain=DOMAIN, translation_key="schedule_whole_home_unsupported",
+            )
+    elif "rooms" in call_data:
+        regions, map_id = _resolve_rooms(
+            config_entry, call_data["rooms"], containers, commands
+        )
         _check_room_commands(commands, map_id)
         commands = _set_regions(commands, regions)
     # AFTER the regions, because setting regions replaces them wholesale
@@ -426,14 +470,18 @@ async def _async_create_from_template(
             "field-proven path)", translation_domain=DOMAIN, translation_key="no_schedule_template"
         )
     # THE FIRST TEMPLATE THAT CAN CARRY THE ROOMS (4.9.0): one with rooms,
-    # on their map. Without rooms in the call, the first.
+    # on their map; for `rooms: []` one for the whole home. Without rooms
+    # in the call, the first.
     options = None
     refusal: ServiceValidationError | None = None
     for template in templates:
         try:
             options = _reshaped_options(template, call_data, containers, config_entry)
         except ServiceValidationError as err:
-            if err.translation_key not in ("schedule_rooms_whole_home", "schedule_rooms_other_map"):
+            if err.translation_key not in (
+                "schedule_rooms_whole_home", "schedule_rooms_other_map",
+                "schedule_whole_home_unsupported",
+            ):
                 raise
             refusal = refusal or err
             continue
@@ -476,7 +524,8 @@ def _as_stored(
         "switch", DOMAIN, f"{data.blid}_schedule_{schedule.schedule_id}"
     )
     shown = prime_schedule(schedule, room_names, switch) or {"id": str(schedule.schedule_id)}
-    return {**shown, "confirmed": confirmed}
+    # `ids` as on Classic (review W3): a Prime write leaves one schedule.
+    return {**shown, "confirmed": confirmed, "ids": [shown["id"]]}
 
 
 def _find(containers: list[Any] | None, schedule_id: str) -> Any:
@@ -502,7 +551,7 @@ async def _async_create(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
     if created:
         result = _as_stored(hass, config_entry, created[0], confirmed=True)
     else:
-        result = {"id": None, "confirmed": False}
+        result = {"id": None, "confirmed": False, "ids": []}
     # The container id, as before 4.9.0.
     return {**result, "household_schedule_id": created_id}
 

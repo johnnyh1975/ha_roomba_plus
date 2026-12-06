@@ -350,6 +350,23 @@ class TestEveryActionTakesAnyTarget:
         assert err.value.translation_placeholders == {"count": "2"}
         assert got == []
 
+    @pytest.mark.asyncio
+    async def test_a_robot_without_schedule_switches_asks_for_the_id(self, hass):
+        """Review W8: a Classic robot as the target, no schedule_id, was
+        asked to pick one of its 0 schedule switches."""
+        import voluptuous as vol
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass, schedule=False)
+        self._register(hass, "delete_schedule", vol.Schema({vol.Required("entity_id"): ONE_ROBOT}))
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(DOMAIN, "delete_schedule", {"device_id": device.id},
+                                           blocking=True)
+        assert err.value.translation_key == "schedule_id_required"
+
     def test_data_that_is_no_mapping_is_refused_by_the_actions_schema(self, hass):
         import voluptuous as vol
 

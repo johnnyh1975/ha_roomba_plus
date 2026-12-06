@@ -723,7 +723,10 @@ async def _async_clean_rooms_via_backend(
 
     # The comma case needs the room list, which only exists here.
     room_names = _unwrap_stringified_list(room_names, set(available))
-    room_ids, unknown = match_room_names(available, room_names)
+    # The map of the ids listed without one (review W5).
+    bare_map = getattr(backend, "bare_map", None)
+    bare_map = bare_map if isinstance(bare_map, str) else None
+    room_ids, unknown = match_room_names(available, room_names, bare_map)
     if not room_ids and not unknown:
         # An empty request: room_passes=[] satisfies the "exactly one
         # of" argument checks and then resolves to nothing. Without this
@@ -749,7 +752,7 @@ async def _async_clean_rooms_via_backend(
             zones = {}
         if zones:
             available = {**zones, **available}
-            room_ids, unknown = match_room_names(available, room_names)
+            room_ids, unknown = match_room_names(available, room_names, bare_map)
 
     if unknown:
         raise ServiceValidationError(

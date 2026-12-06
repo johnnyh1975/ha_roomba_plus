@@ -37,9 +37,11 @@ STUCK_PATTERN_WINDOW_DAYS = 180
 def today_epoch_day() -> int:
     """Today as days since 1970-01-01, by the local date (review K12), as
     a stuck is dated; the fallback for an unreadable start and the end of
-    the pattern window. The process's local date: Home Assistant's
-    container runs in the configured zone, and this module stays free of
-    Home Assistant."""
+    the pattern window. The process's local date, and this module stays
+    free of Home Assistant: Home Assistant OS sets the process's zone to
+    the configured one; an install whose process runs in UTC dates only
+    these fallbacks by UTC, a day off at most around midnight against a
+    180-day window (review V7)."""
     return epoch_day(datetime.date.fromtimestamp(time.time()))
 
 

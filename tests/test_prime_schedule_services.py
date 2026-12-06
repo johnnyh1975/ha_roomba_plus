@@ -861,6 +861,8 @@ class TestCreateService:
         assert result["time"] == "09:00"
         assert result["confirmed"] is True
         assert result["household_schedule_id"] == "c9"
+        # Review W3: `ids` as on Classic.
+        assert result["ids"] == [result["id"]]
 
     @pytest.mark.asyncio
     async def test_an_unreadable_result_is_unconfirmed(self, hass, monkeypatch):
@@ -868,7 +870,7 @@ class TestCreateService:
         robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
         monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
         result = await pss._async_create(hass, _call_m(days=["mon"], time=dt.time(8, 15)))
-        assert result == {"id": None, "confirmed": False, "household_schedule_id": "c9"}
+        assert result == {"id": None, "confirmed": False, "ids": [], "household_schedule_id": "c9"}
 
     @pytest.mark.asyncio
     async def test_no_template_is_a_clear_error(self, hass, monkeypatch):
@@ -1305,6 +1307,92 @@ class TestRoomsReview49:
             )
         assert err.value.translation_key == "schedule_rooms_other_map"
         robot.create_schedules.assert_not_awaited()
+
+
+def _zone_schedule(schedule_id="Z", zone="3"):
+    """A schedule cleaning zone `zone` of map1, with its own settings."""
+    zoned = copy.deepcopy(_options(schedule_id, regions=(zone,)))
+    region = zoned.options.commands[0]["regions"][0]
+    region["type"] = "zid"
+    region["params"] = {"operatingMode": 1}
+    return zoned
+
+
+def _whole_home(schedule_id="W"):
+    from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+    return HouseholdSchedule.from_json({"schedule_id": schedule_id, "options": {
+        "enabled": True, "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0},
+        "commands": [{"command": {"command": "start", "p2map_id": "map1"}}],
+    }})
+
+
+class TestRoomsReview49Round2:
+    """Second review of 4.9.0b1."""
+
+    @staticmethod
+    def _entry(room_names=None):
+        entry = MagicMock()
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {})
+        return entry
+
+    def test_a_zone_given_by_number_stays_a_zone(self):
+        """W1: the calendar hands a zone over as its bare number, and a
+        zone schedule whose time was edited went out as room 3."""
+        zoned = _zone_schedule()
+        options = pss._reshaped_options(
+            zoned.options, {"rooms": ["3"]}, [("c1", [zoned])], self._entry()
+        )
+        region = options.commands[0]["regions"][0]
+        assert (region["type"], region["params"]) == ("zid", {"operatingMode": 1})
+
+    def test_a_zone_given_by_name_stays_a_zone(self):
+        zoned = _zone_schedule()
+        out, _map = pss._resolve_rooms(
+            self._entry({"3": "Toilet"}), ["Toilet"], [("c1", [zoned])]
+        )
+        assert (out[0]["region_id"], out[0]["type"]) == ("3", "zid")
+
+    def test_the_schedule_s_own_region_decides_a_shared_number(self):
+        """Room 3 in one schedule, zone 3 in this one: this one's wins;
+        elsewhere a number stored as both is a room (K3)."""
+        zoned, room = _zone_schedule("Z"), _options("R", regions=("3",))
+        containers = [("c1", [room]), ("c2", [zoned])]
+        own, _ = pss._resolve_rooms(self._entry(), ["3"], containers, zoned.options.commands)
+        other, _ = pss._resolve_rooms(self._entry(), ["3"], containers)
+        assert (own[0]["type"], other[0]["type"]) == ("zid", "rid")
+
+    def test_a_zone_id_without_a_map(self):
+        """W17: GET lists `zid_3` for a command that names no map."""
+        out, on_map = pss._resolve_rooms(self._entry(), ["zid_3"], [])
+        assert (out[0]["type"], out[0]["region_id"], on_map) == ("zid", "3", None)
+
+    def test_no_rooms_keeps_a_whole_home_schedule(self):
+        """W2: GET lists such a schedule with `rooms: []`; sending that
+        back was refused."""
+        whole = _whole_home()
+        options = pss._reshaped_options(whole.options, {"rooms": []}, [("c1", [whole])], self._entry())
+        assert options.commands == whole.options.commands
+
+    def test_no_rooms_does_not_empty_a_room_schedule(self):
+        """W2: `regions: []` went out, never tried against the cloud."""
+        schedule = _options("S1")
+        with pytest.raises(ServiceValidationError) as err:
+            pss._reshaped_options(schedule.options, {"rooms": []}, [("c1", [schedule])], self._entry())
+        assert err.value.translation_key == "schedule_whole_home_unsupported"
+
+    @pytest.mark.asyncio
+    async def test_create_without_rooms_takes_a_whole_home_template(self, monkeypatch):
+        entry, robot = _entry(None)
+        entry.runtime_data.blid = "BLID"
+        robot.create_schedules = AsyncMock(return_value={"household_schedule_id": "c9"})
+        monkeypatch.setattr(pss, "_read_containers_or_error", AsyncMock(
+            return_value=[("c1", [_options("S1"), _whole_home()])]))
+        await pss._async_create_from_template(
+            entry, {"days": ["mon"], "time": dt.time(8, 0), "rooms": []}, "HA", refresh=False,
+        )
+        written = robot.create_schedules.await_args.args[1][0]
+        assert "regions" not in written.commands[0]
 
 
 @pytest.mark.parametrize("schema", [pss._CREATE_SCHEMA, pss._UPDATE_SCHEMA])

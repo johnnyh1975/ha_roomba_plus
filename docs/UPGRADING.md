@@ -36,7 +36,8 @@ Release notes, with everything that changed in each version:
 ---
 ## v4.9.0 — from v4.8.x
 
-Your entity ids, options and automations stay as they are.
+Your entity ids and options stay as they are. Check an automation or a
+calendar habit only if it creates Prime schedules with rooms (below).
 
 What you may notice:
 
@@ -48,9 +49,22 @@ What you may notice:
   Classic robot stores what its format can: one weekly cleaning per day,
   no rooms, no name. On Prime the switch stays the target, or the robot
   with the schedule's id. [Schedules](guides/schedules.md)
-- **Prime: rooms of another map are refused** by the schedule actions
-  instead of being written as the room of that number on the schedule's
-  map, and a schedule that cleans the whole home takes no rooms.
+- **Prime: rooms given by id on another map are refused** by the
+  schedule actions instead of being written as the room of that number on
+  the schedule's map, and a schedule that cleans the whole home takes no
+  rooms. A room given by name has no map and is taken on the schedule's
+  map, as before.
+- **Prime: a new schedule with rooms needs a schedule with rooms on that
+  map to start from**, in the actions and in the calendar. 4.8 made a
+  schedule for the whole home when the household had only such
+  schedules; now the call is refused and says to create a schedule with
+  rooms in the iRobot app first. A new schedule starts from one of the
+  robot's own schedules where it has one, never from quiet hours, so it
+  can carry other settings than in 4.8.
+- **Classic: a change in the calendar waits for the robot**, up to 10
+  seconds, and changes on one robot go one at a time. When the robot is
+  not connected, the calendar says so instead of failing with a library
+  error.
 - **The schedule actions answer with the stored schedule.** With a
   response variable, `create_schedule` and `update_schedule` return the
   schedule as read back, with `confirmed`. The keys they returned before

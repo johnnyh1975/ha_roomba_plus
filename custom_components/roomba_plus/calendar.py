@@ -360,7 +360,13 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         # AND WAITS FOR THE ROBOT TO REPORT IT (4.9.0, review K2), under
         # the schedule lock: a write that follows reads the stored schedule,
         # not the one before this write.
-        await write_schedule(self._config_entry, key, schedule)
+        if not await write_schedule(self._config_entry, key, schedule):
+            # Sent, not reported back in time (review V9): the calendar
+            # shows what the robot reports, so say why it may lag.
+            _LOGGER.info(
+                "roomba_plus: the robot has not reported the schedule the "
+                "calendar sent yet; the calendar shows it once it does"
+            )
 
     def _with_entry(
         self, key: str, current: Any, *, weekday: int, hour: int, minute: int

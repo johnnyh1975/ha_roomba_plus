@@ -111,6 +111,17 @@ class TestCreate:
         assert robot.sent == []
 
     @pytest.mark.asyncio
+    async def test_taken_days_are_named_monday_first(self, hass: Any) -> None:
+        """Review W10: "sun, mon", while the ids count from Monday."""
+        robot = _Robot({"cleanSchedule": {
+            "cycle": ["start", "start", "none", "none", "none", "none", "none"],
+            "h": [9, 9, 0, 0, 0, 0, 0], "m": [0, 0, 0, 0, 0, 0, 0],
+        }})
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {"days": ["sun", "mon"], "time": dt.time(7, 0)})
+        assert err.value.translation_placeholders == {"days": "mon, sun"}
+
+    @pytest.mark.asyncio
     async def test_replace_day_takes_it_over(self, hass: Any) -> None:
         robot = _legacy_robot()
         result = await csa.async_create(hass, _entry(robot), {
@@ -151,7 +162,9 @@ class TestCreate:
         robot = _Robot({"cleanSchedule2": full})
         with pytest.raises(ServiceValidationError) as err:
             await csa.async_create(hass, _entry(robot), {"days": ["sun"], "time": dt.time(23, 0)})
-        assert err.value.translation_key == "schedule_change_rejected"
+        # Its own text (review W10), not an English reason in every language.
+        assert err.value.translation_key == "schedule_too_many"
+        assert err.value.translation_placeholders == {"max": "21"}
 
     @pytest.mark.parametrize(("field", "value"), [
         ("rooms", ["map1/12"]), ("name", "Morning"), ("pad_wetness", 2),
@@ -225,6 +238,23 @@ class TestOneWriteAtATime:
         assert [e["start"]["day"] for e in stored] == [[1, 3], [6], [2], [4]]
         assert first["confirmed"] and second["confirmed"]
 
+    @pytest.mark.parametrize("change", [
+        {"schedule_id": "mon-wed", "time": dt.time(11, 15)},
+        {"schedule_id": "sat"},
+    ])
+    @pytest.mark.asyncio
+    async def test_an_update_or_delete_beside_a_create(self, hass: Any, change: dict[str, Any]) -> None:
+        """Review V4: the lock held for update and delete too."""
+        robot = _rooms_robot(delay=0.02)
+        entry = _entry(robot)
+        write = csa.async_update if "time" in change else csa.async_delete
+        await asyncio.gather(
+            csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
+            write(hass, entry, change),
+        )
+        stored = robot.master_state["state"]["reported"]["cleanSchedule2"]
+        assert [4] in [e["start"]["day"] for e in stored], "the create stays"
+
     def test_the_calendar_takes_the_same_lock(self) -> None:
         from custom_components.roomba_plus import calendar as calendar_module
         from custom_components.roomba_plus.classic_schedule_write import schedule_lock
@@ -277,6 +307,14 @@ class TestTheAnswerIsWhatTheRobotStored:
 
 
 class TestUpdate:
+
+    @pytest.mark.asyncio
+    async def test_the_answer_names_its_rooms_as_get_does(self, hass: Any) -> None:
+        """Review W9: the answer had `name: None` where GET has the name."""
+        entry = _entry(_rooms_robot())
+        entry.options = {"smart_zone_data": {"12": {"name": "Kitchen"}}}
+        result = await csa.async_update(hass, entry, {"schedule_id": "mon-wed", "time": dt.time(11, 15)})
+        assert [room["name"] for room in result["rooms"]] == ["Kitchen"]
 
     @pytest.mark.asyncio
     async def test_time_and_off_keep_its_rooms(self, hass: Any) -> None:

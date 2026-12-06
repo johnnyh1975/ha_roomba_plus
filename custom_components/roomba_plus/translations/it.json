@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Nomi delle stanze, o ID stanza come map1/12. Vuoto: ovunque. Solo Prime."
+          "description": "Nomi delle stanze, o ID stanza come map1/12. Un elenco vuoto: tutta la casa, a partire da un programma che la pulisce già. Solo Prime."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
@@ -2644,7 +2644,7 @@
         },
         "replace_day": {
           "name": "Sostituisci giorno",
-          "description": "Su un robot Classic, prendere un giorno in cui pulisce già un altro programma. Senza, quel giorno viene rifiutato."
+          "description": "Su un robot Classic, occupare un giorno in cui pulisce già un altro programma. Senza questa opzione, quel giorno viene rifiutato."
         }
       }
     },
@@ -2654,7 +2654,7 @@
       "fields": {
         "schedule_id": {
           "name": "ID del programma",
-          "description": "Quale programma, quando la destinazione è il robot. Su un robot Classic, i suoi giorni, ad esempio mon-wed-fri."
+          "description": "Quale programma, quando la destinazione è il robot. Su un robot Classic, come lo indica GET /schedules: un giorno come mon, o giorni come mon-wed-fri."
         },
         "name": {
           "name": "Nome",
@@ -2686,7 +2686,7 @@
         },
         "replace_day": {
           "name": "Sostituisci giorno",
-          "description": "Su un robot Classic, prendere un giorno in cui pulisce già un altro programma. Senza, quel giorno viene rifiutato."
+          "description": "Su un robot Classic, occupare un giorno in cui pulisce già un altro programma. Senza questa opzione, quel giorno viene rifiutato."
         }
       }
     },
@@ -2696,7 +2696,7 @@
       "fields": {
         "schedule_id": {
           "name": "ID del programma",
-          "description": "Quale programma, quando la destinazione è il robot. Su un robot Classic, i suoi giorni, ad esempio mon-wed-fri."
+          "description": "Quale programma, quando la destinazione è il robot. Su un robot Classic, come lo indica GET /schedules: un giorno come mon, o giorni come mon-wed-fri."
         }
       }
     },
@@ -3063,25 +3063,31 @@
       "message": "Il robot ha più parti di questo tipo ({items}). Segna quella che hai cambiato con maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Un altro programma pulisce già in questi giorni: {days}. Usa replace_day per prenderli."
+      "message": "Un altro programma pulisce già in questi giorni: {days}. Usa replace_day per occuparli."
+    },
+    "schedule_too_many": {
+      "message": "Questo robot conserva al massimo {max} programmi."
     },
     "schedule_field_unsupported": {
       "message": "Il programma di questo robot non ha un campo per {field}."
     },
     "schedule_id_required": {
-      "message": "Indica la programmazione con schedule_id."
+      "message": "Indica il programma con schedule_id."
     },
     "schedule_only_weekly": {
       "message": "Il programma di questo robot si ripete solo ogni settimana."
     },
     "schedule_cannot_be_off": {
-      "message": "Il programma di questo robot non può mantenere una pulizia disattivata; eliminala o sospendi tutti i programmi."
+      "message": "Il programma di questo robot non può mantenere una pulizia disattivata; eliminala e ricreala più tardi."
     },
     "schedule_rooms_two_maps": {
       "message": "Un programma pulisce le stanze di una sola mappa; queste stanze sono su più mappe."
     },
     "schedule_rooms_whole_home": {
       "message": "Questo programma pulisce tutta la casa e qui non accetta stanze. Crea prima un programma con stanze nell'app iRobot."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Un programma che pulisce tutta la casa si crea nell'app iRobot; qui un programma con stanze mantiene le stanze."
     },
     "schedule_rooms_other_map": {
       "message": "Queste stanze sono su un'altra mappa rispetto al programma. Crea prima un programma con stanze di quella mappa nell'app iRobot."

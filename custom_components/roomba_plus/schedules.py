@@ -13,8 +13,8 @@ coordinator's last refresh (every 15 minutes, and after every write).
 THREE FORMATS, AND THE ROBOT PICKS (classic_schedule_write.py):
 
     classic_legacy  `cleanSchedule`: one start time per weekday, nothing
-                    else. Days that share a time are one schedule here,
-                    since the format holds nothing that tells them apart.
+                    else. Each weekday is one schedule here (review K7),
+                    since the format holds nothing that groups days.
     classic_rooms   `cleanSchedule2`: a list of entries, each with its
                     days, time, on/off and command.
     prime           the household schedules in the iRobot cloud.
@@ -93,7 +93,8 @@ _NEXT_RUN_WINDOW = timedelta(days=8)
 
 
 class SchedulesNotLoaded(Exception):
-    """Prime schedules have not been read since setup."""
+    """Prime schedules have not been read since setup, or a Classic
+    robot has not reported its state yet."""
 
 
 def day_numbers(days: Any) -> list[int]:
@@ -361,6 +362,11 @@ def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None
     A cleaning schedule whose on/off the cloud sent; never quiet hours,
     which carry an end (review K11): a schedule derived from one would
     carry it too and be no cleaning schedule.
+
+    NEVER ANOTHER ROBOT'S, once the robot has one of its own (review V3):
+    a schedule derived from a Braava's would be the Braava's, its robot
+    id copied with the rest. While none of them carries this robot's id
+    the ids cannot be compared, and every schedule stays a candidate.
     """
     found = []
     for _cid, schedules in containers:
@@ -373,7 +379,14 @@ def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None
             if getattr(options, "end", None) is not None or getattr(options, "end_commands", None):
                 continue
             found.append(options)
-    return sorted(found, key=lambda o: getattr(o, "asset_id", None) != blid)
+
+    def own(options: Any) -> bool:
+        asset = getattr(options, "asset_id", None)
+        return bool(blid) and isinstance(asset, str) and asset.casefold() == str(blid).casefold()
+
+    if any(own(o) for o in found):
+        found = [o for o in found if own(o) or not getattr(o, "asset_id", None)]
+    return sorted(found, key=lambda o: not own(o))
 
 
 def has_prime_template(containers: list[tuple[str, list[Any]]], blid: str | None = None) -> bool:
@@ -405,7 +418,7 @@ def _hold(hass: HomeAssistant, data: Any, reported: dict[str, Any], *, prime: bo
     }
 
 
-def _classic_room_name(entry: Any) -> Any:
+def classic_room_name(entry: Any) -> Any:
     """Region id → name, as the schedule calendar names them."""
     options = getattr(entry, "options", None) or {}
     aliases = options.get("smart_zone_aliases", {}) or {}
@@ -428,7 +441,9 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
     """The robot's schedules, in the shape of GET /schedules (Card I27).
 
     Raises SchedulesNotLoaded for a Prime robot whose schedules have not
-    been read yet.
+    been read yet, and for a Classic robot that has reported nothing yet
+    (review W4): `none` is a robot without a schedule, not one that has
+    not spoken since the start.
     """
     data = entry.runtime_data
     fmt = schedule_format(data)
@@ -466,10 +481,12 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             can_create, reason = False, "no_template"
     else:
         reported = roomba_reported_state(getattr(data, "roomba", None))
+        if not reported:
+            raise SchedulesNotLoaded
         if fmt == FORMAT_LEGACY:
             schedules = legacy_schedules(reported.get(LEGACY_KEY))
         elif fmt == FORMAT_ROOMS:
-            schedules = schedule2_schedules(reported.get(MODERN_KEY), _classic_room_name(entry))
+            schedules = schedule2_schedules(reported.get(MODERN_KEY), classic_room_name(entry))
         else:
             can_create, reason = False, "no_robot_schedule"
 

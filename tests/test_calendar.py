@@ -2067,3 +2067,55 @@ class TestTheMaintenanceCalendar:
              patch.object(type(cal), "_async_load_wording", AsyncMock()) as load:
             await cal.async_added_to_hass()
         load.assert_awaited_once()
+
+
+class TestTheCalendarWritesInTurnWithTheActions:
+    """Review 4.9.0b1, K2 and V4: the calendar and the schedule actions
+    share one lock per robot. Without it a calendar edit and an action at
+    the same time read the same schedule, and the later write lost the
+    earlier one."""
+
+    @staticmethod
+    def _robot(reported):
+        import asyncio
+        import copy
+
+        class _Robot:
+            def __init__(self):
+                self.master_state = {"state": {"reported": reported}}
+
+            async def set_preference(self, key, value):
+                stored = copy.deepcopy(value)
+                asyncio.get_running_loop().call_later(
+                    0.02, lambda: reported.__setitem__(key, stored))
+
+        return _Robot()
+
+    @pytest.mark.parametrize("edit", ["create", "delete"])
+    @pytest.mark.asyncio
+    async def test_a_calendar_change_and_an_action_both_stay(self, hass, monkeypatch, edit):
+        import asyncio
+
+        from custom_components.roomba_plus import classic_schedule_actions as csa
+
+        monkeypatch.setattr(csa, "CONFIRM_S", 0.5)
+        monkeypatch.setattr(csa, "_POLL_S", 0.005)
+        reported = {"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [6], "hour": 10, "min": 0},
+             "cmd": {"command": "start"}},
+        ]}
+        entry = SimpleNamespace(entry_id="e1", options={},
+                                runtime_data=SimpleNamespace(roomba=self._robot(reported), prime_robot=None))
+        c = cal.RoombaScheduleCalendar.__new__(cal.RoombaScheduleCalendar)
+        c.vacuum_state = reported
+        c._config_entry = entry
+        change = (
+            c.async_create_event(dtstart=_at(1), summary="x") if edit == "create"
+            else c.async_delete_event("weekday-6")
+        )
+        await asyncio.gather(
+            change, csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
+        )
+        days = [e["start"]["day"] for e in reported["cleanSchedule2"] if e.get("enabled")]
+        assert sorted(days) == ([[2], [4], [6]] if edit == "create" else [[4]])
+

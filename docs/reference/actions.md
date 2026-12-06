@@ -144,7 +144,7 @@ Target: a Roomba+ vacuum.
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only. |  |
-| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12. Empty: everywhere. Prime only. | `["Kitchen", "Hallway"]` |
+| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12. An empty list: the whole home, from a schedule that already cleans it. Prime only. | `["Kitchen", "Hallway"]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
@@ -183,7 +183,7 @@ Target: a Roomba+ switch or vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri. | `mon-wed-fri` |
+| `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot as GET /schedules lists it: a weekday such as mon, or days such as mon-wed-fri. | `mon-wed-fri` |
 
 ## `roomba_plus.exclude_mission_from_learning`
 
@@ -449,7 +449,7 @@ Target: a Roomba+ switch or vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot, its days, such as mon-wed-fri. | `mon-wed-fri` |
+| `schedule_id` |  | **Schedule ID.** Which schedule, when the robot is the target. On a Classic robot as GET /schedules lists it: a weekday such as mon, or days such as mon-wed-fri. | `mon-wed-fri` |
 | `name` |  | **Name.** A new label. Prime only. |  |
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |

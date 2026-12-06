@@ -46,6 +46,8 @@ from .const import DOMAIN
 from .reported_state import roomba_reported_state
 from .schedules import (
     DAY_KEYS,
+    classic_room_name,
+    day_numbers,
     legacy_schedules,
     schedule2_index,
     schedule2_schedules,
@@ -118,7 +120,8 @@ def _days(call: dict[str, Any]) -> list[int]:
 
 
 def _day_taken(days: set[int]) -> ServiceValidationError:
-    names = ", ".join(DAY_KEYS[d] for d in sorted(days))
+    # Monday first, as the ids and GET /schedules count (review W10).
+    names = ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))
     return ServiceValidationError(
         f"Another schedule already cleans on these days: {names}.",
         translation_domain=DOMAIN, translation_key="schedule_day_taken",
@@ -151,9 +154,11 @@ def _schedule_id(call: dict[str, Any]) -> str:
     return str(schedule_id)
 
 
-def _shown(key: str, schedule: Any) -> list[dict[str, Any]]:
+def _shown(key: str, schedule: Any, config_entry: Any = None) -> list[dict[str, Any]]:
     if key == MODERN_KEY:
-        return schedule2_schedules(schedule)
+        # Room names as GET /schedules gives them (review W9).
+        names = classic_room_name(config_entry) if config_entry is not None else None
+        return schedule2_schedules(schedule, names)
     return legacy_schedules(schedule)
 
 
@@ -180,9 +185,13 @@ def _without_days(entries: list[Any], days: set[int]) -> list[Any]:
 
 def _check_size(entries: list[Any]) -> None:
     if len(entries) > SCHEDULE2_MAX_ENTRIES:
-        raise _rejected(ScheduleFormatError(
-            f"This robot holds at most {SCHEDULE2_MAX_ENTRIES} schedule entries."
-        ))
+        # Its own text (review W10): `schedule_change_rejected` carries
+        # an English reason into every language.
+        raise ServiceValidationError(
+            f"This robot holds at most {SCHEDULE2_MAX_ENTRIES} schedules.",
+            translation_domain=DOMAIN, translation_key="schedule_too_many",
+            translation_placeholders={"max": str(SCHEDULE2_MAX_ENTRIES)},
+        )
 
 
 # ── Writing, and reading back ────────────────────────────────────────────
@@ -236,7 +245,7 @@ def _answer(
     """
     source = _reported(config_entry).get(key) if confirmed else sent
     wanted = {DAY_KEYS[d] for d in days}
-    shown = _shown(key, source)
+    shown = _shown(key, source, config_entry)
     holding = [s for s in shown if wanted <= set(s["days"])]
     match = (
         next((s for s in holding if s["time"] == clock), None)

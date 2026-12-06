@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Noms de pièces, ou identifiants de pièce comme map1/12. Vide : partout. Prime uniquement."
+          "description": "Noms de pièces, ou identifiants de pièce comme map1/12. Une liste vide : toute la maison, à partir d'un programme qui la nettoie déjà. Prime uniquement."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
@@ -2654,7 +2654,7 @@
       "fields": {
         "schedule_id": {
           "name": "Identifiant du programme",
-          "description": "Quel programme, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
+          "description": "Quel programme, quand le robot est la cible. Sur un robot Classic, tel que GET /schedules l'indique : un jour comme mon, ou des jours comme mon-wed-fri."
         },
         "name": {
           "name": "Nom",
@@ -2696,7 +2696,7 @@
       "fields": {
         "schedule_id": {
           "name": "Identifiant du programme",
-          "description": "Quel programme, quand le robot est la cible. Sur un robot Classic, ses jours, par exemple mon-wed-fri."
+          "description": "Quel programme, quand le robot est la cible. Sur un robot Classic, tel que GET /schedules l'indique : un jour comme mon, ou des jours comme mon-wed-fri."
         }
       }
     },
@@ -3065,23 +3065,29 @@
     "schedule_day_taken": {
       "message": "Un autre programme nettoie déjà ces jours : {days}. Utilisez replace_day pour les reprendre."
     },
+    "schedule_too_many": {
+      "message": "Ce robot garde au plus {max} programmes."
+    },
     "schedule_field_unsupported": {
       "message": "Le programme de ce robot n'a pas de champ pour {field}."
     },
     "schedule_id_required": {
-      "message": "Indiquez la programmation avec schedule_id."
+      "message": "Indiquez le programme avec schedule_id."
     },
     "schedule_only_weekly": {
       "message": "Le programme de ce robot se répète uniquement chaque semaine."
     },
     "schedule_cannot_be_off": {
-      "message": "Le programme de ce robot ne peut pas garder un nettoyage désactivé ; supprimez-le ou suspendez tous les programmes."
+      "message": "Le programme de ce robot ne peut pas garder un nettoyage désactivé ; supprimez-le et recréez-le plus tard."
     },
     "schedule_rooms_two_maps": {
       "message": "Un programme nettoie les pièces d'une seule carte ; ces pièces sont sur plusieurs."
     },
     "schedule_rooms_whole_home": {
       "message": "Ce programme nettoie toute la maison et ne prend pas de pièces ici. Créez d'abord un programme avec des pièces dans l'app iRobot."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Un programme qui nettoie toute la maison se crée dans l'app iRobot ; ici, un programme avec des pièces garde des pièces."
     },
     "schedule_rooms_other_map": {
       "message": "Ces pièces sont sur une autre carte que le programme. Créez d'abord un programme avec des pièces de cette carte dans l'app iRobot."

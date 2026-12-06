@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Ruimtenamen, of ruimte-ID's zoals map1/12. Leeg: overal. Alleen Prime."
+          "description": "Ruimtenamen, of ruimte-ID's zoals map1/12. Een lege lijst: het hele huis, vanuit een schema dat het al schoonmaakt. Alleen Prime."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
@@ -2654,7 +2654,7 @@
       "fields": {
         "schedule_id": {
           "name": "Schema-ID",
-          "description": "Welk schema, als de robot het doel is. Op een Classic-robot de dagen ervan, bijvoorbeeld mon-wed-fri."
+          "description": "Welk schema, als de robot het doel is. Op een Classic-robot zoals GET /schedules het noemt: een weekdag zoals mon, of dagen zoals mon-wed-fri."
         },
         "name": {
           "name": "Naam",
@@ -2696,7 +2696,7 @@
       "fields": {
         "schedule_id": {
           "name": "Schema-ID",
-          "description": "Welk schema, als de robot het doel is. Op een Classic-robot de dagen ervan, bijvoorbeeld mon-wed-fri."
+          "description": "Welk schema, als de robot het doel is. Op een Classic-robot zoals GET /schedules het noemt: een weekdag zoals mon, of dagen zoals mon-wed-fri."
         }
       }
     },
@@ -3065,6 +3065,9 @@
     "schedule_day_taken": {
       "message": "Op deze dagen maakt al een ander schema schoon: {days}. Gebruik replace_day om ze over te nemen."
     },
+    "schedule_too_many": {
+      "message": "Deze robot bewaart hoogstens {max} schema's."
+    },
     "schedule_field_unsupported": {
       "message": "Het schema van deze robot heeft geen veld voor {field}."
     },
@@ -3072,16 +3075,19 @@
       "message": "Geef het schema op met schedule_id."
     },
     "schedule_only_weekly": {
-      "message": "Het schema van deze robot herhaalt alleen wekelijks."
+      "message": "Het schema van deze robot herhaalt zich alleen wekelijks."
     },
     "schedule_cannot_be_off": {
-      "message": "Het schema van deze robot kan geen uitgeschakelde schoonmaak bewaren; verwijder die of pauzeer alle schema's."
+      "message": "Het schema van deze robot kan geen uitgeschakelde schoonmaak bewaren; verwijder die en maak hem later opnieuw."
     },
     "schedule_rooms_two_maps": {
       "message": "Een schema maakt de ruimtes van één kaart schoon; deze ruimtes liggen op meerdere."
     },
     "schedule_rooms_whole_home": {
-      "message": "Dit schema maakt het hele huis schoon en neemt hier geen ruimtes. Maak eerst in de iRobot-app een schema met ruimtes."
+      "message": "Dit schema maakt het hele huis schoon en accepteert hier geen ruimtes. Maak eerst in de iRobot-app een schema met ruimtes."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Een schema dat het hele huis schoonmaakt, maak je in de iRobot-app; hier houdt een schema met ruimtes zijn ruimtes."
     },
     "schedule_rooms_other_map": {
       "message": "Deze ruimtes liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met ruimtes van die kaart."

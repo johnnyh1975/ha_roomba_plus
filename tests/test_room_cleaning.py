@@ -573,6 +573,16 @@ class TestRoomNameMatching:
         assert match_room_names(classic, ["map1/12", "map1/zid_3"]) == (["12", "zid_3"], [])
         assert match_room_names(classic, ["map1/3"]) == ([], ["map1/3"]), "zone 3 is no room 3"
 
+    def test_a_classic_id_on_the_active_map_beside_another_map(self):
+        """Review W5: with a room 12 on two maps the bare 12 is ambiguous,
+        and the GET id `A/12` of the active map's room was refused. With
+        the active map known it is that room; `B/12` is never it."""
+        from custom_components.roomba_plus.room_cleaning import match_room_names
+
+        classic = {"Kitchen": "12", "Bath": "B/12"}
+        assert match_room_names(classic, ["A/12", "B/12"], "A") == (["12", "B/12"], [])
+        assert match_room_names({"Kitchen": "12"}, ["C/12"], "A") == ([], ["C/12"])
+
     def test_case_does_not_matter(self):
         """Automations and voice assistants are inconsistent about it."""
         assert self._match(["salon"]) == (["13"], [])
@@ -670,6 +680,26 @@ class TestCleanRoomUsesTheBackend:
         )
 
         assert backend.clean_rooms.await_args.args[0] == ["13"]
+
+    @pytest.mark.asyncio
+    async def test_the_backend_s_bare_map_decides_a_qualified_id(self):
+        """Review W5: the active map's room by its GET id, beside another
+        map with the same number."""
+        from custom_components.roomba_plus.services import (
+            _async_clean_rooms_via_backend,
+        )
+
+        backend = MagicMock()
+        backend._config_entry = entry_mock()
+        backend.bare_map = "A"
+        backend.available_rooms = AsyncMock(return_value={"Kitchen": "12", "Bath": "B/12"})
+        backend.clean_rooms = AsyncMock()
+
+        await _async_clean_rooms_via_backend(
+            backend, "vacuum.test", ["A/12"], True, [], self._call(["A/12"])
+        )
+
+        assert backend.clean_rooms.await_args.args[0] == ["12"]
 
     @pytest.mark.asyncio
     async def test_an_unknown_room_is_refused_before_anything_moves(self):
@@ -4850,6 +4880,13 @@ class TestTheSameRoomOnTwoMaps:
 
         assert rooms["Hallway"] == "1"
         assert rooms["Kitchen"] == "0"
+
+    @pytest.mark.asyncio
+    async def test_it_names_the_map_of_the_ids_without_one(self) -> None:
+        """Review W5: `clean_room` needs it to take `MAP-A/1` from GET."""
+        backend = self._backend({"command": "dock"})
+        await backend.available_rooms()
+        assert backend.bare_map == "MAP-A"
 
     @pytest.mark.asyncio
     async def test_a_room_only_the_other_map_has_still_carries_its_map(self) -> None:

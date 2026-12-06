@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import weakref
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,12 +46,22 @@ MODERN_KEY = "cleanSchedule2"
 #: One lock per robot entry around every read-change-write of its schedule
 #: (4.9.0, review K2): the calendar and the schedule actions write the
 #: whole schedule, and two writes from one stale read lose one of them.
-_LOCKS: dict[str, asyncio.Lock] = {}
+#: PER EVENT LOOP: a lock belongs to the loop it first waited in, and a
+#: second loop (a test, a restarted core) got "bound to a different event
+#: loop" from a lock kept since the first.
+_LOCKS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = (
+    weakref.WeakKeyDictionary()
+)
+_NO_LOOP: dict[str, asyncio.Lock] = {}
 
 
 def schedule_lock(entry_id: str) -> asyncio.Lock:
     """The lock every writer of this robot's schedule holds."""
-    return _LOCKS.setdefault(entry_id, asyncio.Lock())
+    try:
+        locks = _LOCKS.setdefault(asyncio.get_running_loop(), {})
+    except RuntimeError:
+        locks = _NO_LOOP
+    return locks.setdefault(entry_id, asyncio.Lock())
 
 
 class ScheduleFormatError(ValueError):

@@ -196,8 +196,14 @@ class TestThePayload:
         body = sch.schedules_payload(hass, entry)
         assert body["schedules"][0]["rooms"][0]["name"] == "Küche"
 
+    def test_a_robot_that_has_not_reported_is_not_loaded(self, hass: Any) -> None:
+        """Review W4: before its first state a Classic robot was answered
+        with `format: none`, which reads as "no schedule"."""
+        with pytest.raises(sch.SchedulesNotLoaded):
+            sch.schedules_payload(hass, _classic_entry({}))
+
     def test_a_robot_without_a_schedule(self, hass: Any) -> None:
-        body = sch.schedules_payload(hass, _classic_entry({}))
+        body = sch.schedules_payload(hass, _classic_entry({"name": "Robbie"}))
         assert body["format"] == "none"
         assert (body["can_create"], body["cannot_create_reason"]) == (False, "no_robot_schedule")
         assert body["schedules"] == []
@@ -261,8 +267,17 @@ class TestThePayload:
         end and is no cleaning schedule."""
         quiet = _prime("Q", end={"day": [1], "hour": 7, "min": 0})
         assert sch.schedule_templates([("C1", [quiet])], "B") == []
-        mine, other = _prime("S1", robot_id="B"), _prime("S2", robot_id="X")
-        assert [o.asset_id for o in sch.schedule_templates([("C1", [other, mine])], "B")] == ["B", "X"]
+        gone = _prime("D", deleted=True)
+        assert sch.schedule_templates([("C1", [gone])], "B") == [], "review V10"
+
+    def test_another_robot_s_schedule_is_no_template_beside_its_own(self) -> None:
+        """Review V3: a create with rooms fell through to a Braava's
+        schedule and made the new one the Braava's."""
+        mine, other, shared = _prime("S1", robot_id="b"), _prime("S2", robot_id="X"), _prime("S3")
+        found = sch.schedule_templates([("C1", [other, shared, mine])], "B")
+        assert [o.asset_id for o in found] == ["b", None]
+        # No schedule of its own: the ids may not compare, all stay.
+        assert [o.asset_id for o in sch.schedule_templates([("C1", [other])], "B")] == ["X"]
 
     def test_prime_without_a_template_cannot_create(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})

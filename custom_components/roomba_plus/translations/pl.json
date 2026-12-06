@@ -2632,7 +2632,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pomieszczeń lub identyfikatory pomieszczeń, np. map1/12. Puste: wszędzie. Tylko Prime."
+          "description": "Nazwy pomieszczeń lub identyfikatory pomieszczeń, np. map1/12. Pusta lista: cały dom, z harmonogramu, który już go sprząta. Tylko Prime."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
@@ -2654,7 +2654,7 @@
       "fields": {
         "schedule_id": {
           "name": "Identyfikator harmonogramu",
-          "description": "Który harmonogram, gdy celem jest robot. Na robocie Classic jego dni, np. mon-wed-fri."
+          "description": "Który harmonogram, gdy celem jest robot. Na robocie Classic tak, jak podaje GET /schedules: dzień, np. mon, lub dni, np. mon-wed-fri."
         },
         "name": {
           "name": "Nazwa",
@@ -2696,7 +2696,7 @@
       "fields": {
         "schedule_id": {
           "name": "Identyfikator harmonogramu",
-          "description": "Który harmonogram, gdy celem jest robot. Na robocie Classic jego dni, np. mon-wed-fri."
+          "description": "Który harmonogram, gdy celem jest robot. Na robocie Classic tak, jak podaje GET /schedules: dzień, np. mon, lub dni, np. mon-wed-fri."
         }
       }
     },
@@ -3065,6 +3065,9 @@
     "schedule_day_taken": {
       "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć."
     },
+    "schedule_too_many": {
+      "message": "Ten robot przechowuje najwyżej {max} harmonogramów."
+    },
     "schedule_field_unsupported": {
       "message": "Harmonogram tego robota nie ma pola dla: {field}."
     },
@@ -3075,13 +3078,16 @@
       "message": "Harmonogram tego robota powtarza się tylko co tydzień."
     },
     "schedule_cannot_be_off": {
-      "message": "Harmonogram tego robota nie może przechowywać wyłączonego sprzątania; usuń je lub wstrzymaj wszystkie harmonogramy."
+      "message": "Harmonogram tego robota nie może przechowywać wyłączonego sprzątania; usuń je i utwórz ponownie później."
     },
     "schedule_rooms_two_maps": {
       "message": "Harmonogram sprząta pomieszczenia jednej mapy; te pomieszczenia leżą na kilku."
     },
     "schedule_rooms_whole_home": {
       "message": "Ten harmonogram sprząta cały dom i nie przyjmuje tu pomieszczeń. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Harmonogram sprzątający cały dom tworzy się w aplikacji iRobot; tutaj harmonogram z pomieszczeniami zachowuje pomieszczenia."
     },
     "schedule_rooms_other_map": {
       "message": "Te pomieszczenia leżą na innej mapie niż harmonogram. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami tej mapy."

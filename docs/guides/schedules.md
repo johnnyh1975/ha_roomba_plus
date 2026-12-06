@@ -14,7 +14,11 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 **You can write to it on every generation**: create, move or delete a cleaning in the calendar and it reaches the robot. A write replaces the robot's whole list, so entries Roomba+ does not understand are carried through untouched, and a 21st entry raises an error rather than losing one. Room names in the events come from every map on the account, not only the one drawn.
 
-**Three actions** change the schedule from a script or a dashboard, on every generation:
+## Changing schedules from a script or a dashboard
+
+**Applies to:** all robots
+
+**Three actions** change the schedule, on every generation, whether or not the calendar is shown:
 
 | Action | What it does |
 |---|---|
@@ -26,9 +30,9 @@ On Prime, each schedule has a switch to turn it on and off, and it is the target
 
 **A Classic robot stores less.** One cleaning per day, weekly, without rooms, a name or pad wetness; on a 900-series or older, a day is on or absent, so a call with three days makes three schedules. What the robot cannot store is refused with a message rather than stored differently. A day another schedule already cleans on is refused too, unless the call says `replace_day: true`; then that day leaves the other schedule. Changes on one robot go one at a time, the calendar's included.
 
-**Rooms on Prime** are given by name or by id (`map/12`, `map/zid_3`). A schedule cleans the rooms of one map; rooms are taken by a schedule that already cleans rooms on that map, and a schedule that cleans the whole home takes none. A new schedule with rooms is made from a schedule with rooms on their map; without one, create it in the iRobot app first.
+**Rooms on Prime** are given by name or by id as the REST list shows it (`map/12`, `map/zid_3`). A schedule cleans the rooms of one map; rooms are taken by a schedule that already cleans rooms on that map, and a schedule that cleans the whole home takes none. A room given by id on another map than the schedule's is refused; a name carries no map, so it is taken on the schedule's map. A new schedule with rooms is made from a schedule with rooms on their map; without one, create it in the iRobot app first. An empty room list means the whole home, as the REST list shows such a schedule: a schedule that cleans the whole home keeps it, a new one is made from such a schedule, and a schedule with rooms is not turned into one here.
 
-**The answer is what the robot stored.** Called with a response variable, `create_schedule` and `update_schedule` return the schedule as the robot reports it back, in the shape of the REST list, with `confirmed: true`, and in `ids` every schedule the write left on those days. A Classic robot has 10 seconds to report it; if it has not, or the read on Prime failed, the answer is the schedule as sent, with `confirmed: false`. A create on Prime whose read failed answers `id: null`, `confirmed: false` and the container's `household_schedule_id`. The switch of a new Prime schedule appears a moment later, so `switch` is `null` in that answer. `delete_schedule` returns `{"deleted": "<id>"}`.
+**The answer is what the robot stored.** Called with a response variable, `create_schedule` and `update_schedule` return the schedule as the robot reports it back, in the shape of the REST list, with `confirmed: true`, and in `ids` every schedule the write left on those days (on Prime the one schedule). A Classic robot has 10 seconds to report it; if it has not, or the read on Prime failed, the answer is the schedule as sent, with `confirmed: false`. A create on Prime whose read failed answers `id: null`, `confirmed: false`, `ids: []` and the container's `household_schedule_id`. The switch of a new Prime schedule appears a moment later, so `switch` is `null` in that answer. `delete_schedule` returns `{"deleted": "<id>"}`.
 
 **An update changes only what you name**: Roomba+ reads the schedule first, because neither the robot nor the cloud has a partial update and a plain write would drop the days you did not mention. Editing in the calendar dialog takes the same path; Home Assistant sends only the fields you touched, so the frequency and the days are kept.
 

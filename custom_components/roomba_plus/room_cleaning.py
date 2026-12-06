@@ -90,7 +90,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def match_room_names(
-    available: dict[str, str], requested: list[str]
+    available: dict[str, str], requested: list[str],
+    bare_map: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Matches user-typed room names against a robot's actual rooms.
 
@@ -141,16 +142,22 @@ def match_room_names(
 
     # AN ID AS GET /schedules LISTS IT (4.9.0, review U1): `map/12`,
     # `map/zid_3`. Prime lists its rooms by that very id; a Classic robot
-    # lists them without the map, so there the part after the map is
-    # looked up -- only among ids that carry no map, never across floors.
+    # lists the rooms of its active map without the map, so there the
+    # part after the map is looked up -- only among ids that carry no
+    # map, never across floors. `bare_map` names the map those are on
+    # (review W5): with it, `A/12` is the active map's 12 even where
+    # another map has a 12 too, and `B/12` is never the active map's.
     qualified_ids = set(available.values())
+    bare_ids = {rid for rid in qualified_ids if "/" not in rid}
 
     def _by_qualified(wanted: str) -> str | None:
         if wanted in qualified_ids:
             return wanted
         if "/" not in wanted:
             return None
-        local = wanted.rsplit("/", 1)[-1]
+        on_map, local = wanted.rsplit("/", 1)
+        if bare_map is not None:
+            return local if on_map == bare_map and local in bare_ids else None
         found = by_id.get(local) if local not in ambiguous_ids else None
         return found if found is not None and "/" not in found else None
 
@@ -332,6 +339,11 @@ def _is_zone_entry(entry: Any) -> bool:
 
 class RoomCleaningBackend(ABC):
     """What a service needs in order to clean named rooms."""
+
+    #: The map whose rooms `available_rooms` lists without their map,
+    #: once it has run (review W5). None: every id names its map, or the
+    #: map is not known.
+    bare_map: str | None = None
 
     @abstractmethod
     async def available_rooms(self) -> dict[str, str]:
@@ -2101,6 +2113,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         self._pmap_by_region = {}
         self._type_by_region = {}
         rooms: dict[str, str] = {}
+        active = getattr(self._data.cloud_coordinator, "active_pmap_id", None)
+        self.bare_map = str(active) if active else None
 
         zone_data: dict[str, Any] = self._config_entry.options.get(CONF_SMART_ZONE_DATA, {})
         entries: list[tuple[str, str, str]] = [
