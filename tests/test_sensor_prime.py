@@ -1728,6 +1728,12 @@ class TestTheVendorTextArrivesAsAttributes:
     def test_no_error_means_no_text(self):
         assert "error_title" not in self._attrs(0)
 
+    def test_what_to_do_comes_where_the_text_is_ours(self):
+        """Card G2 (4.8): Prime 44's app text points to a help article;
+        ours says what to do. The app's own text for 48 has no action."""
+        assert self._attrs(44, language="de").get("error_action", "").startswith("Roboter")
+        assert "error_action" not in self._attrs(48)
+
     def test_it_works_before_the_entity_has_hass(self):
         """Attributes are readable before the entity is added, and the
         tests construct it bare. English rather than a crash."""

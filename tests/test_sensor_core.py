@@ -1031,6 +1031,14 @@ class TestSensorAttributes:
         }
         assert seen["prime"] is False
 
+    def test_an_error_code_carries_its_label_in_the_ui_language(self, monkeypatch):
+        """Card G1 (4.8): the state of `error` is the English label, for
+        automations; a card heading needs it in the UI's language."""
+        monkeypatch.setattr(sc, "help_url_for", lambda *_a, **_k: None)
+        attrs = _full_sensor("last_error_code", value=2).extra_state_attributes
+        assert attrs["label"] == "Gummibürsten müssen gereinigt werden"
+        assert attrs["action"]
+
     def test_no_error_code_has_no_text(self):
         assert _full_sensor("last_error_code", value=None).extra_state_attributes == {}
 

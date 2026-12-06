@@ -373,6 +373,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_select_prime.py",),
     ),
     Mutation(
+        "X5", "the Classic last error code has no label in the UI's language (Card G1)",
+        "sensor_core.py",
+        '                    attrs_error["label"] = catalogue["label"]\n',
+        "                    pass\n",
+        ("tests/test_sensor_core.py",),
+    ),
+    Mutation(
+        "X6", "the Prime error sensor leaves out what to do (Card G2)",
+        "sensor_prime.py",
+        '                attrs["error_action"] = entry["action"]\n',
+        "                pass\n",
+        ("tests/test_sensor_prime.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

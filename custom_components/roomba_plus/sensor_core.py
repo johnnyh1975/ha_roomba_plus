@@ -2217,6 +2217,10 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                     "description": catalogue.get("description", ""),
                     "action": catalogue.get("action", ""),
                 }
+                # The label in the UI's language (Card G1, 4.8): the
+                # state of `error` is the English one, for automations.
+                if catalogue.get("label"):
+                    attrs_error["label"] = catalogue["label"]
                 if catalogue.get("source"):
                     attrs_error["text_source"] = catalogue["source"]
                 help_url = help_url_for(

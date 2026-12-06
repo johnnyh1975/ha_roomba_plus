@@ -46,7 +46,7 @@ A Combo that washes its pad *during* a clean is doing a dock task, not cleaning,
 | `sensor.{name}_mission_recharge_minutes`, `_mission_expire_minutes` | Countdowns: until the robot carries on after a mid-mission charge, and until the mission expires (off by default) |
 | `binary_sensor.{name}_mission_active` | On for the whole mission, a mid-mission charge included |
 | `binary_sensor.{name}_mid_mission_recharge` | On only during the mid-mission charge |
-| `sensor.{name}_last_error_code` | The last error, with `description`, `action`, `text_source` (`classic_app`, `prime_app`, `roomba_plus`; `roomba_plus` also where the label is the app's and the description and action are ours) and `help_url` |
+| `sensor.{name}_last_error_code` | The last error, with `label` (the error's name in your language; the error sensor's state is the English one), `description`, `action`, `text_source` (`classic_app`, `prime_app`, `roomba_plus`; `roomba_plus` also where the label is the app's and the description and action are ours) and `help_url` |
 | `sensor.{name}_last_error_at`, `_last_error_zone` | When and where |
 | `sensor.{name}_stuck_count_30d` | Stuck events in the last 30 days (Classic) |
 | `sensor.{name}_problem_zone` | The room the robot got stuck in most often over 30 days (900-series and Smart Map robots). Counts only missions sent to a single room, and no docking errors; empty unless one room leads with at least two |

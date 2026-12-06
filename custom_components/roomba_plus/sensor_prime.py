@@ -1558,6 +1558,10 @@ class PrimeErrorSensor(_PrimeCurrentStateSensorBase):
                 attrs["error_title"] = entry["label"]
             if entry.get("description"):
                 attrs["error_description"] = entry["description"]
+            # What to do, where the text is ours (Card G2, 4.8): the
+            # battery errors and those whose app text points to a guide.
+            if entry.get("action"):
+                attrs["error_action"] = entry["action"]
             if entry.get("source"):
                 attrs["error_text_source"] = entry["source"]
             help_url = help_url_for(
