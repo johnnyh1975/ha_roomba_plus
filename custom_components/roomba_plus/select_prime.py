@@ -31,6 +31,7 @@ selects, one per pad type, because its wire format has two fields.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
@@ -1415,6 +1416,29 @@ def _is_zone_segment(segment_id: str) -> bool:
     ].startswith(ZID_PREFIX)
 
 
+#: How long the zone list goes without a full read from the cloud, at
+#: most, when the robot reports no map change (`_on_status_update`).
+_ZONE_LIST_READ_EVERY = 15 * 60
+
+
+def _map_signature(data: Any) -> tuple[tuple[str, str], ...] | None:
+    """(map id, active version) of every map the robot reports in
+    `ro-currentstate.p2maps`, or None when it reports none. A retrained
+    or edited map gets a new active version."""
+    current = (data or {}).get("ro-currentstate") if isinstance(data, dict) else None
+    p2maps = (current or {}).get("p2maps") if isinstance(current, dict) else None
+    if not isinstance(p2maps, list):
+        return None
+    return tuple(sorted(
+        (
+            str(entry.get("p2map_id") or ""),
+            str(entry.get("active_p2mapv_id") or entry.get("last_p2mapv_ts") or ""),
+        )
+        for entry in p2maps
+        if isinstance(entry, dict)
+    ))
+
+
 class PrimeZoneSelect(IRobotEntity, SelectEntity):
     """Which room or zone the Prime clean-zone button will send the robot to.
 
@@ -1457,6 +1481,12 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         self._segment_maps: dict[str, str] = {}
         self._robot_on_map: str | None = None
         self._robot_map_is_live: bool = False
+        #: The maps' names from the last full read, for the robot's
+        #: floor between reads.
+        self._map_names: dict[str, str] = {}
+        #: What `p2maps` said at the last full read, and when it was.
+        self._map_signature: tuple[tuple[str, str], ...] | None = None
+        self._last_full_read = time.monotonic()
 
     async def async_added_to_hass(self) -> None:
         """Load the room and zone list once the entity is registered.
@@ -1519,9 +1549,63 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             self._config_entry.runtime_data, "prime_status_coordinator", None
         )
         if coordinator is not None:
+            self._map_signature = _map_signature(coordinator.data)
             self.async_on_remove(
-                coordinator.async_add_listener(self._schedule_segment_reload)
+                coordinator.async_add_listener(self._on_status_update)
             )
+
+    @callback
+    def _on_status_update(self) -> None:
+        """A full read only when a map changed, or every 15 minutes.
+
+        IT READ THE CLOUD ON EVERY STATUS MESSAGE (review 4.8.0b4, F3):
+        the list of maps and each map's metadata, several requests a
+        message, and a Prime robot sends a message every few seconds
+        while it cleans. For a list that changes when somebody edits a
+        map in the app.
+
+        A changed map shows as a new active version in `p2maps`, so that
+        reads at once. Whether every edit shows there has not been seen
+        on a real robot; the read every 15 minutes is there for an edit
+        that does not, and costs a few requests an hour. Between reads
+        only the robot's floor is updated, from the status itself.
+        """
+        coordinator = getattr(
+            self._config_entry.runtime_data, "prime_status_coordinator", None
+        )
+        signature = _map_signature(getattr(coordinator, "data", None))
+        due = time.monotonic() - self._last_full_read >= _ZONE_LIST_READ_EVERY
+        if signature != self._map_signature or due:
+            self._map_signature = signature
+            self._schedule_segment_reload()
+            return
+        self._config_entry.async_create_background_task(
+            self.hass,
+            self._async_update_where(),
+            name=f"roomba_plus_zone_select_where_{self._blid}",
+        )
+
+    async def _async_update_where(self) -> None:
+        """The robot's floor from the status, without the cloud."""
+        from .room_cleaning import async_get_room_cleaning_backend  # noqa: PLC0415
+
+        if not self._segment_maps:
+            return
+        backend = async_get_room_cleaning_backend(self._config_entry, self.hass)
+        if backend is None:
+            return
+        try:
+            where, live = await backend.where_the_robot_is()
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug(
+                "roomba_plus: could not read the robot's floor for the zone selector",
+                exc_info=True,
+            )
+            return
+        on_map = self._map_names.get(where or "")
+        if (on_map, live) != (self._robot_on_map, self._robot_map_is_live):
+            self._robot_on_map, self._robot_map_is_live = on_map, live
+            self.async_write_ha_state()
 
     @callback
     def _schedule_segment_reload(self) -> None:
@@ -1532,6 +1616,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         that triggered it. Reading the cloud from inside a coordinator
         callback would hold up every other listener behind it.
         """
+        self._last_full_read = time.monotonic()
         self._config_entry.async_create_background_task(
             self.hass,
             self._async_reload_segments(),
@@ -1582,6 +1667,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         # entity is actually for.
         try:
             map_names = await backend.map_names()
+            self._map_names = dict(map_names)
             self._segment_maps = {
                 segment.name: map_names.get(_map_of(segment.id), "")
                 for segment in segments

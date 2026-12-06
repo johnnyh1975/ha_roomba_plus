@@ -1851,6 +1851,68 @@ async def test_a_prime_select_detaches_what_it_attaches(cls, monkeypatch):
     assert e.async_on_remove.call_count >= attached, f"{cls.__name__} attaches without detaching"
 
 
+class TestTheZoneListIsReadWhenAMapChanges:
+    """Review 4.8.0b4 (F3): every status message read the zone list from
+    the cloud. Now a map change in `p2maps` does, or 15 minutes; between
+    reads only the robot's floor is updated."""
+
+    @staticmethod
+    def _shadow(version):
+        return {"ro-currentstate": {"p2maps": [{"p2map_id": "m1", "active_p2mapv_id": version}]}}
+
+    def _z(self, data):
+        z = _zone({"Kitchen": "rid_m1/3"})
+        z._config_entry.runtime_data.prime_status_coordinator = _status(data)
+        z._map_signature = sp._map_signature(data)
+        z._schedule_segment_reload = MagicMock()
+        z._config_entry.async_create_background_task = MagicMock(
+            side_effect=lambda *a, **k: [x.close() for x in a if hasattr(x, "close")])
+        return z
+
+    def test_a_status_without_a_map_change_reads_nothing(self):
+        z = self._z(self._shadow("v1"))
+
+        z._on_status_update()
+        z._on_status_update()
+
+        z._schedule_segment_reload.assert_not_called()
+
+    def test_a_new_map_version_reads_the_list(self):
+        z = self._z(self._shadow("v1"))
+        z._config_entry.runtime_data.prime_status_coordinator = _status(self._shadow("v2"))
+
+        z._on_status_update()
+        z._on_status_update()
+
+        z._schedule_segment_reload.assert_called_once()
+
+    def test_without_p2maps_the_list_is_read_every_15_minutes(self, monkeypatch):
+        z = self._z({"ro-currentstate": {}})
+        start = z._last_full_read
+        now = [start]
+        monkeypatch.setattr(sp.time, "monotonic", lambda: now[0])
+
+        now[0] = start + 14 * 60
+        z._on_status_update()
+        z._schedule_segment_reload.assert_not_called()
+        now[0] = start + 15 * 60 + 1
+        z._on_status_update()
+        z._schedule_segment_reload.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_between_reads_the_robots_floor_follows_the_status(self, monkeypatch):
+        z = self._z(self._shadow("v1"))
+        z._segment_maps = {"Kitchen": "Ground"}
+        z._map_names = {"m1": "Ground", "m2": "Upstairs"}
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                            lambda *_a: _backend(where=("m2", True)))
+
+        await z._async_update_where()
+
+        assert (z._robot_on_map, z._robot_map_is_live) == ("Upstairs", True)
+        z.async_write_ha_state.assert_called_once()
+
+
 class TestSettingShown:
 
     def _s(self, raw):

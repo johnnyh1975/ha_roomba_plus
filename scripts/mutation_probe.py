@@ -366,6 +366,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_const.py",),
     ),
     Mutation(
+        "X4", "the Prime zone list is read from the cloud on every status message (review 4.8.0b4, F3)",
+        "select_prime.py",
+        "        if signature != self._map_signature or due:\n",
+        "        if True:\n",
+        ("tests/test_select_prime.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
