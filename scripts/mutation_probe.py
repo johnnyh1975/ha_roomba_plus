@@ -450,6 +450,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_schedule_services.py",),
     ),
     Mutation(
+        'X73', "presence-aware scheduling sets `enabled` on the library's frozen Prime schedule (review 4.9.0b1 round 2)",
+        'presence_manager.py',
+        '                written.append(replace(schedule, options=replace(options, enabled=False)))\n',
+        '                options.enabled = False\n                written.append(schedule)\n',
+        ('tests/test_presence_manager.py',),
+    ),
+    Mutation(
+        'X74', 'presence-aware scheduling writes Prime containers without their lock (review 4.9.0b1, S13)',
+        'presence_manager.py',
+        '                    _container_lock(self._entry.entry_id, container_id)\n',
+        '                    contextlib.nullcontext()\n',
+        ('tests/test_presence_manager.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

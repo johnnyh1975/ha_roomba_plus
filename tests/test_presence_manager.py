@@ -1277,6 +1277,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         mgr = PresenceManager(MagicMock(), MagicMock())
         robot = AsyncMock()
         entry = MagicMock()
+        entry.entry_id = "e1"
         entry.runtime_data = SimpleNamespace(
             prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
@@ -1285,13 +1286,15 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         mgr._set_sched_hold = AsyncMock()
         return mgr, robot, schedules
 
-    def _schedule(self, sid, enabled=True):
-        from types import SimpleNamespace
+    def _schedule(self, sid, enabled=True, deleted=False):
+        """The library's own schedule, frozen as it is in the field: the
+        namespaces these tests used took the assignment that raised there."""
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
-        return SimpleNamespace(
-            schedule_id=sid,
-            options=SimpleNamespace(enabled=enabled, deleted=None),
-        )
+        return HouseholdSchedule.from_json({"schedule_id": sid, "options": {
+            "enabled": enabled, "deleted": deleted, "frequency": "WEEKLY",
+            "start": {"day": [1], "hour": 9, "min": 0},
+        }})
 
     async def _pause(self, mgr, schedules, paused):
         from unittest.mock import AsyncMock, patch
@@ -1305,6 +1308,10 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         ):
             await mgr._set_schedules_paused(paused)
 
+    @staticmethod
+    def _written(robot):
+        return {s.schedule_id: s.options.enabled for s in robot.update_schedules.await_args.args[2]}
+
     @pytest.mark.asyncio
     async def test_pausing_disables_an_enabled_schedule(self):
         schedules = [self._schedule("S1")]
@@ -1312,7 +1319,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
 
         await self._pause(mgr, schedules, True)
 
-        assert schedules[0].options.enabled is False
+        assert self._written(robot) == {"S1": False}
         robot.update_schedules.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -1321,26 +1328,35 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         had deliberately switched off before leaving — the robot would
         run on a day they had opted out of, and nothing in Home
         Assistant would explain why."""
-        ours = self._schedule("S1")
-        theirs = self._schedule("S2", enabled=False)
-        mgr, _, _ = self._manager([ours, theirs])
+        mgr, robot, _ = self._manager([])
 
-        await self._pause(mgr, [ours, theirs], True)
-        await self._pause(mgr, [ours, theirs], False)
+        await self._pause(mgr, [self._schedule("S1"), self._schedule("S2", enabled=False)], True)
+        await self._pause(mgr, [self._schedule("S1", enabled=False), self._schedule("S2", enabled=False)], False)
 
-        assert ours.options.enabled is True
-        assert theirs.options.enabled is False
+        assert self._written(robot) == {"S1": True, "S2": False}
 
     @pytest.mark.asyncio
     async def test_a_deleted_schedule_is_left_alone(self):
-        deleted = self._schedule("S1")
-        deleted.options.deleted = True
+        deleted = self._schedule("S1", deleted=True)
         mgr, robot, _ = self._manager([deleted])
 
         await self._pause(mgr, [deleted], True)
 
-        assert deleted.options.enabled is True
         robot.update_schedules.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_it_writes_under_the_container_lock(self):
+        """Review 4.9.0b1, S13: a switch or an action writing the same
+        container meanwhile was undone by a write from the earlier read."""
+        from custom_components.roomba_plus.prime_schedule_switch import _container_lock
+
+        mgr, robot, _ = self._manager([])
+        seen = []
+        robot.update_schedules.side_effect = lambda *_a: seen.append(_container_lock("e1", "C1").locked())
+
+        await self._pause(mgr, [self._schedule("S1")], True)
+
+        assert seen == [True]
 
     @pytest.mark.asyncio
     async def test_a_classic_robot_still_uses_sched_hold(self):
@@ -1672,6 +1688,7 @@ class TestPrimeSchedulesAfterAFailure:
 
         manager = PresenceManager(MagicMock(), MagicMock())
         robot = AsyncMock()
+        manager._entry.entry_id = "e1"
         manager._entry.runtime_data = SimpleNamespace(
             roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
@@ -1681,11 +1698,11 @@ class TestPrimeSchedulesAfterAFailure:
 
     @staticmethod
     def _schedule(sid, enabled):
-        from types import SimpleNamespace
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
-        return SimpleNamespace(
-            schedule_id=sid, options=SimpleNamespace(enabled=enabled, deleted=False)
-        )
+        return HouseholdSchedule.from_json({"schedule_id": sid, "options": {
+            "enabled": enabled, "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0},
+        }})
 
     @pytest.mark.asyncio
     async def test_a_fresh_manager_can_resume_and_pause(self, monkeypatch):
@@ -1705,7 +1722,7 @@ class TestPrimeSchedulesAfterAFailure:
         await manager._set_schedules_paused(True)
 
         assert manager._paused_schedule_ids == {"s1"}
-        assert sched.options.enabled is False
+        assert robot.update_schedules.await_args.args[2][0].options.enabled is False
 
     @pytest.mark.asyncio
     async def test_a_failed_read_is_not_a_resume(self, monkeypatch):
