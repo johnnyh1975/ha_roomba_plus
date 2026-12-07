@@ -2404,10 +2404,16 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     if config_entry.options.get(CONF_PRESENCE_SCHEDULING_ENABLED):
         config_entry.runtime_data.presence_manager = presence
         presence.start()
+        # STOPPED WITH THE ENTRY (4.8.3, review P1): the unload below
+        # does not reach it, and after each reload the old manager went
+        # on pausing, beside the new one, and overwrote its stored pause.
+        config_entry.async_on_unload(presence.cancel)
         _LOGGER.debug("Roomba+ Prime: presence manager active")
-    elif presence.holds_paused_schedules:
-        # SWITCHED OFF DURING A PAUSE: the schedules it paused would
-        # stay off for good, so they are switched back on once.
+    if presence.holds_paused_schedules and not presence.will_resume:
+        # A PAUSE NOBODY WILL END: switched off, no person left to watch,
+        # or asking instead of resuming (4.8.3, review P6). The schedules
+        # it paused would stay off for good, so they are switched back on
+        # once.
         config_entry.async_create_background_task(
             hass, presence.async_release(), name="roomba_plus_presence_release"
         )
@@ -2555,7 +2561,8 @@ async def async_unload_entry(
 
     NEW (V4/Prime): CLOUD_ONLY entries take a short, separate path --
     no local platforms list gating on map_capability, no mission-timer/
-    presence-manager cleanup (neither exists for a CLOUD_ONLY entry) --
+    presence-manager cleanup (a CLOUD_ONLY entry stops its presence manager
+    through async_on_unload; it has no blocking queue of its own) --
     just unloading PRIME_PLATFORMS and disconnecting the PrimeRobot.
 
     CORRECTED (this session): blocking_manager cleanup was missing from

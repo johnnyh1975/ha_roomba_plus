@@ -72,7 +72,8 @@ def _no_presence_file():
     (4.8.2); these mocked entries have no storage to read it from."""
     from custom_components.roomba_plus.presence_manager import PresenceManager
 
-    with patch.object(PresenceManager, "async_load", new=AsyncMock()):
+    with patch.object(PresenceManager, "async_load", new=AsyncMock()) as load:
+        _CURRENT["presence_load"] = load
         yield
 
 
@@ -1379,6 +1380,7 @@ class TestDemandCleaningIsBuiltOnPrime:
 
         hass, config_entry = _make_hass_and_entry()
         config_entry.options = options
+        _CURRENT["entry"] = config_entry
         robot = MagicMock()
         robot.connect = AsyncMock()
         robot.get_named_shadow = AsyncMock(return_value=MagicMock(payload={"state": {"reported": {}}}))
@@ -1446,6 +1448,36 @@ class TestPresenceSchedulingIsStartedOnPrime:
         })
         assert data.presence_manager is not None
         assert data.presence_manager._cancel_listeners, "started: it listens to the people"
+        release.assert_not_called()
+        _CURRENT["presence_load"].assert_awaited()   # review R12: the pause is read back
+
+    @pytest.mark.asyncio
+    async def test_it_stops_with_the_entry(self):
+        """4.8.3, review P1: the Prime unload never stopped it, and after
+        each reload the old manager went on pausing beside the new one."""
+        data, _release = await self._setup({
+            "presence_scheduling_enabled": True, "presence_entities": ["person.anna"],
+        })
+        registered = [c.args[0] for c in _CURRENT["entry"].async_on_unload.call_args_list]
+        assert data.presence_manager.cancel in registered
+
+    @pytest.mark.parametrize("options", [
+        {"presence_scheduling_enabled": True, "presence_entities": []},
+        {"presence_scheduling_enabled": True, "presence_entities": ["person.anna"],
+         "presence_mode": "always_ask"},
+    ])
+    @pytest.mark.asyncio
+    async def test_a_pause_nobody_will_end_is_released(self, options):
+        """4.8.3, review P6: no person to watch, or asking instead of
+        resuming, and the paused schedules stayed off."""
+        _data, release = await self._setup(options, paused=True)
+        release.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_running_manager_keeps_its_pause(self):
+        """Review R11: on, with people, resuming itself: no release."""
+        _data, release = await self._setup(
+            {"presence_scheduling_enabled": True, "presence_entities": ["person.anna"]}, paused=True)
         release.assert_not_called()
 
     @pytest.mark.asyncio

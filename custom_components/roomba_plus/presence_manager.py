@@ -51,6 +51,7 @@ from .const import (
     CONF_CLEAN_DELAY_MIN,
     CONF_PRESENCE_ENTITIES,
     CONF_PRESENCE_MODE,
+    CONF_PRESENCE_SCHEDULING_ENABLED,
     DEFAULT_AWAY_DELAY_MIN,
     DEFAULT_CLEAN_DELAY_MIN,
     DEFAULT_PRESENCE_MODE,
@@ -109,6 +110,32 @@ def _event_dt(item: datetime | tuple[datetime, bool]) -> datetime:
     # Both stored shapes yield a datetime -- v2.5.0 wrote one
     # directly, v2.6.0 writes `(datetime, was_all_away)`.
     return item[0] if isinstance(item, tuple) else item
+
+
+def _schedules_of_this_robot(schedules: list[Any], blid: Any) -> set[int] | None:
+    """The schedules this robot's manager may switch (by `id()`), or None
+    for all.
+
+    A household's schedules belong to its robots by `robot_id` (4.8.3,
+    review P3): robot A's presence paused robot B's too. Once one carries
+    this robot's id, or schedules carry two robots' ids, the ids compare
+    and other robots' are left alone; a schedule without one is the
+    household's. With one robot's id that is not this robot's, they may
+    not compare (a household of one robot), and every schedule is taken.
+    """
+    def asset(schedule: Any) -> str | None:
+        value = getattr(getattr(schedule, "options", None), "asset_id", None)
+        return value.casefold() if isinstance(value, str) and value else None
+
+    own = str(blid).casefold() if blid else None
+    assets = {a for a in map(asset, schedules) if a}
+    if own is not None and own in assets:
+        return {id(s) for s in schedules if asset(s) in (None, own)}
+    if len(assets) > 1:
+        # SEVERAL ROBOTS, NONE OF THEM THIS ONE: the ids compare, and this
+        # robot has no schedule of its own; only the household's are taken.
+        return {id(s) for s in schedules if asset(s) is None}
+    return None
 
 
 class PresenceManager:
@@ -184,6 +211,17 @@ class PresenceManager:
             })
         except (HomeAssistantError, OSError):
             _LOGGER.warning("PresenceManager: pause state not stored", exc_info=True)
+
+    @property
+    def will_resume(self) -> bool:
+        """Whether this manager runs and resumes what it paused itself:
+        switched on, with people to watch, in *Unfreeze when all away*."""
+        options = self._entry.options
+        return bool(
+            options.get(CONF_PRESENCE_SCHEDULING_ENABLED)
+            and options.get(CONF_PRESENCE_ENTITIES)
+            and options.get(CONF_PRESENCE_MODE, DEFAULT_PRESENCE_MODE) == "away_only"
+        )
 
     @property
     def holds_paused_schedules(self) -> bool:
@@ -337,13 +375,34 @@ class PresenceManager:
         """Everyone has been away long enough: resume or ask."""
         mode = self._entry.options.get(CONF_PRESENCE_MODE, DEFAULT_PRESENCE_MODE)
         if mode == "away_only":
-            await self._set_schedules_paused(False)
-            self._managed_hold = False
-            self._did_unfreeze = True  # remember we performed the unfreeze
-            await self._async_save()
+            # NOT CUT OFF BY AN ARRIVAL (4.8.3, review P7). An arrival
+            # cancels the away task; cancelled mid-write, the cloud had
+            # resumed the schedules and the manager had not noted it, so
+            # nothing paused them again while someone was home.
+            await asyncio.shield(self._resume())
         else:
             # always_ask: fire event and let user automation handle it
             self._hass.bus.async_fire(EVENT_ALL_AWAY, self._robot())
+
+    async def _resume(self) -> None:
+        """Resume, note it, and pause again if someone came home meanwhile.
+
+        Runs shielded: it catches what it expects itself, since a caller
+        that was cancelled no longer hears of it.
+        """
+        try:
+            await self._set_schedules_paused(False)
+        except _UNREACHABLE as err:
+            self._robot_unreachable("schedules not resumed", err)
+            return
+        self._managed_hold = False
+        self._did_unfreeze = True  # remember we performed the unfreeze
+        await self._async_save()
+        if self._all_away() is False:
+            try:
+                await self._handle_someone_home()
+            except _UNREACHABLE as err:
+                self._robot_unreachable("schedule change skipped", err)
 
     def _robot(self) -> dict[str, Any]:
         """Which robot an event is about (4.6.13). Each robot has its own
@@ -541,20 +600,44 @@ class PresenceManager:
         # containers too, and a write from the read above could undo
         # theirs. Taken in one order, so no writer waits on another in
         # a circle.
+        locked = sorted({cid for cid, _ in containers})
         async with contextlib.AsyncExitStack() as locks:
-            for container_id in sorted({cid for cid, _ in containers}):
+            for container_id in locked:
                 await locks.enter_async_context(
                     _container_lock(self._entry.entry_id, container_id)
                 )
             containers = await async_read_schedule_containers(self._entry)
             if containers is None:
                 raise SchedulesUnavailable("the schedules could not be read")
+            if not {cid for cid, _ in containers} <= set(locked):
+                # A container made between the two reads (4.8.3, review
+                # P11): written without its lock it could undo a change.
+                # The next attempt takes its lock too.
+                raise SchedulesUnavailable("the schedules changed while being read")
+            mine = _schedules_of_this_robot(
+                [s for _cid, items in containers for s in items or []],
+                getattr(data, "blid", None),
+            )
             for container_id, schedules in containers:
-                await self._pause_container(data, container_id, schedules or [], paused)
+                await self._pause_container(
+                    data, container_id, schedules or [], paused, mine
+                )
+            if not paused:
+                # A SCHEDULE DELETED DURING THE PAUSE (4.8.3, review P5)
+                # is not there to switch back on; kept, it stayed
+                # "paused" for good.
+                present = {
+                    s.schedule_id for _cid, items in containers for s in items or []
+                    if getattr(getattr(s, "options", None), "deleted", None) is not True
+                }
+                if self._paused_schedule_ids - present:
+                    self._paused_schedule_ids &= present
+                    await self._async_save()
         self._robot_reached()
 
     async def _pause_container(
         self, data: Any, container_id: str, schedules: list[Any], paused: bool,
+        mine: set[int] | None = None,
     ) -> None:
         """One container with its schedules switched off or back on.
 
@@ -573,7 +656,16 @@ class PresenceManager:
         for schedule in schedules:
             options = getattr(schedule, "options", None)
             sid = getattr(schedule, "schedule_id", None)
-            if options is None or getattr(options, "deleted", None):
+            if (
+                options is None or getattr(options, "deleted", None)
+                # QUIET HOURS ARE NO CLEANING (4.8.3, review P2): they
+                # carry an end, as the switches and the sensor know.
+                or getattr(options, "end", None) is not None
+                or getattr(options, "end_commands", None)
+                # ANOTHER ROBOT'S SCHEDULE (review P3) is its own
+                # manager's, if it has one.
+                or (mine is not None and id(schedule) not in mine)
+            ):
                 written.append(schedule)
             elif paused and getattr(options, "enabled", None) is True:
                 written.append(replace(schedule, options=replace(options, enabled=False)))

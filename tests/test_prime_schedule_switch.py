@@ -1404,3 +1404,13 @@ class TestScheduleSwitchEntity:
         s = self._switch(MagicMock(data=[("other", [])]))
         s._apply([("other", [])])
         assert s._attr_is_on is None
+
+
+def test_two_robots_share_their_households_container_lock():
+    """4.8.3, review P3: keyed by entry, robot A's presence pause and
+    robot B's switch wrote one container at the same time."""
+    from custom_components.roomba_plus.prime_schedule_switch import _container_lock
+
+    assert _container_lock("entry_a", "C1") is _container_lock("entry_b", "C1")
+    assert _container_lock("entry_a", "C1") is not _container_lock("entry_a", "C2")
+
