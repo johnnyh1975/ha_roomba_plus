@@ -99,7 +99,10 @@ class TestTheRoomsFormat:
     ]
 
     def test_one_schedule_per_entry_with_its_rooms(self, monday_8am: dt.datetime) -> None:
-        shown = sch.schedule2_schedules(self.ENTRIES, lambda rid: {"12": "Kitchen"}.get(rid, f"Zone {rid}"))
+        shown = sch.schedule2_schedules(
+            self.ENTRIES,
+            lambda rid, kind="room", _pmap=None: {"12": "Kitchen"}.get(rid) if kind == "room" else f"Zone {rid}",
+        )
         assert [(s["id"], s["enabled"], s["time"]) for s in shown] == [
             ("mon-wed-fri", True, "07:05"),
             ("sat", False, "10:00"),
@@ -221,6 +224,15 @@ class TestThePayload:
         body = sch.schedules_payload(hass, entry)
         assert body["schedules"][0]["rooms"][0]["name"] == "Küche"
 
+    def test_a_classic_zone_has_its_own_name(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Review R4: zone 3 was called like room 3."""
+        entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
+        entry.runtime_data.cloud_coordinator = SimpleNamespace(
+            region_names_by_type=lambda: {"map1": {"rid": {"3": "Kitchen"}, "zid": {"3": "Rug"}}})
+        monkeypatch.setattr(sch, "region_names_across_maps", lambda _c: {"3": "Kitchen"})
+        rooms = sch.schedules_payload(hass, entry)["schedules"][0]["rooms"]
+        assert {r["id"]: r["name"] for r in rooms}["map1/zid_3"] == "Rug"
+
     def test_a_robot_that_has_not_reported_is_not_loaded(self, hass: Any) -> None:
         """Review W4: before its first state a Classic robot was answered
         with `format: none`, which reads as "no schedule"."""
@@ -311,8 +323,13 @@ class TestThePayload:
         mine, other, shared = _prime("S1", robot_id="b"), _prime("S2", robot_id="X"), _prime("S3")
         found = sch.schedule_templates([("C1", [other, shared, mine])], "B")
         assert [o.asset_id for o in found] == ["b", None]
-        # No schedule of its own: the ids may not compare, all stay.
+        # One robot's id, not this one's: a household of one whose ids may
+        # not compare; all stay.
         assert [o.asset_id for o in sch.schedule_templates([("C1", [other])], "B")] == ["X"]
+        # Review R3: two robots, none of them this one: only the household's.
+        third = _prime("S4", robot_id="Y")
+        found = sch.schedule_templates([("C1", [other, third, shared])], "B")
+        assert [o.asset_id for o in found] == [None]
 
     def test_prime_without_a_template_cannot_create(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})

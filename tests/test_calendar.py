@@ -2104,11 +2104,12 @@ class TestTheCalendarWritesInTurnWithTheActions:
             {"enabled": True, "type": 0, "start": {"day": [6], "hour": 10, "min": 0},
              "cmd": {"command": "start"}},
         ]}
-        entry = SimpleNamespace(entry_id="e1", options={},
-                                runtime_data=SimpleNamespace(roomba=self._robot(reported), prime_robot=None))
-        c = cal.RoombaScheduleCalendar.__new__(cal.RoombaScheduleCalendar)
-        c.vacuum_state = reported
-        c._config_entry = entry
+        robot = self._robot(reported)
+        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie",
+                                runtime_data=SimpleNamespace(roomba=robot, prime_robot=None))
+        # Through its constructor (review R5): it reads the robot's state.
+        c = cal.RoombaScheduleCalendar(robot, "BLID", entry)
+        assert c.vacuum_state is reported
         change = (
             c.async_create_event(dtstart=_at(1), summary="x") if edit == "create"
             else c.async_delete_event("weekday-6")

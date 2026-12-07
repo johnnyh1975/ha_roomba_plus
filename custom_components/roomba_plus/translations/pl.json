@@ -3078,7 +3078,7 @@
       "message": "Harmonogram tego robota powtarza się tylko co tydzień."
     },
     "schedule_cannot_be_off": {
-      "message": "Harmonogram tego robota nie może przechowywać wyłączonego sprzątania; usuń je i utwórz ponownie później."
+      "message": "Na tym robocie dzień jest włączony albo go nie ma: pomiń ten dzień lub usuń harmonogram."
     },
     "schedule_rooms_two_maps": {
       "message": "Harmonogram sprząta pomieszczenia jednej mapy; te pomieszczenia leżą na kilku."

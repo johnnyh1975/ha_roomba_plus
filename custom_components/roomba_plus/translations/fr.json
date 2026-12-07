@@ -3078,7 +3078,7 @@
       "message": "Le programme de ce robot se répète uniquement chaque semaine."
     },
     "schedule_cannot_be_off": {
-      "message": "Le programme de ce robot ne peut pas garder un nettoyage désactivé ; supprimez-le et recréez-le plus tard."
+      "message": "Sur ce robot, un jour est soit actif, soit absent : laissez ce jour de côté ou supprimez le programme."
     },
     "schedule_rooms_two_maps": {
       "message": "Un programme nettoie les pièces d'une seule carte ; ces pièces sont sur plusieurs."

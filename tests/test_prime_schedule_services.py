@@ -1347,12 +1347,25 @@ class TestRoomsReview49Round2:
         region = options.commands[0]["regions"][0]
         assert (region["type"], region["params"]) == ("zid", {"operatingMode": 1})
 
-    def test_a_zone_given_by_name_stays_a_zone(self):
+    def test_a_name_is_a_room_and_a_zone_name_a_zone(self):
+        """Review R1, R8: the room names hold rooms only, and typed from
+        the schedule a room's name became the zone of its number; a zone
+        name GET shows was unknown to the actions."""
         zoned = _zone_schedule()
-        out, _map = pss._resolve_rooms(
-            self._entry({"3": "Toilet"}), ["Toilet"], [("c1", [zoned])]
+        entry = self._entry({"3": "Kitchen"})
+        with patch.object(pss, "prime_zone_names", return_value={"3": "Litter", "9": "Kitchen"}):
+            room, _ = pss._resolve_rooms(entry, ["Kitchen"], [("c1", [zoned])], zoned.options.commands)
+            zone, _ = pss._resolve_rooms(entry, ["Litter"], [("c1", [zoned])])
+        assert (room[0]["region_id"], room[0]["type"]) == ("3", "rid"), "a room of the same name wins"
+        assert (zone[0]["region_id"], zone[0]["type"]) == ("3", "zid")
+
+    def test_a_new_schedule_takes_no_type_from_its_template(self):
+        """Review R2: the same call made zone 3 or room 3, by template."""
+        zoned = _zone_schedule()
+        out, _ = pss._resolve_rooms(
+            self._entry(), ["3"], [], zoned.options.commands, typed_by_own=False
         )
-        assert (out[0]["region_id"], out[0]["type"]) == ("3", "zid")
+        assert out[0]["type"] == "rid"
 
     def test_the_schedule_s_own_region_decides_a_shared_number(self):
         """Room 3 in one schedule, zone 3 in this one: this one's wins;

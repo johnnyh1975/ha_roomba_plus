@@ -3078,7 +3078,7 @@
       "message": "O agendamento deste robô só se repete semanalmente."
     },
     "schedule_cannot_be_off": {
-      "message": "O agendamento deste robô não consegue manter uma limpeza desativada; elimine-a e volte a criá-la mais tarde."
+      "message": "Neste robô um dia está ativo ou não existe: deixe esse dia de fora ou elimine o agendamento."
     },
     "schedule_rooms_two_maps": {
       "message": "Um agendamento limpa as divisões de um só mapa; estas divisões estão em vários."

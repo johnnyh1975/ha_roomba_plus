@@ -1696,39 +1696,6 @@ class TestMissionCheckpointV282:
 
         assert gs.last_processed_nmssn == 77
 
-    def test_a_stuck_is_dated_by_the_local_day(self):
-        """Review round 2 (F6): 00:30 in Berlin is the next day, not the
-        UTC one before it; the callbacks path had a test, this none."""
-        from custom_components.roomba_plus.grid_store import epoch_day
-        from custom_components.roomba_plus.image import RoombaMapImage
-
-        gs = MagicMock()
-        entity = RoombaMapImage.__new__(RoombaMapImage)
-        entity.hass = hass_mock()
-        entity.hass.loop = MagicMock()
-        entity._config_entry = entry_mock()
-        entity._config_entry.entry_id = "test_entry"
-        entity._config_entry.runtime_data.grid_store = gs
-        entity._renderer = MagicMock()
-        entity._renderer._cfg.robot_diameter_mm = 300
-        entity._zone_store = None
-        entity._map_capability = None
-        entity._mission_points = [(0.0, 0.0), (100.0, 100.0)]
-        entity._mission_thetas = [0.0, 0.0]
-        entity._stuck_mission_points = [(0.0, 0.0)]
-        entity._mission_start_ts = "2026-06-17T22:30:00+00:00"
-        entity.vacuum_state = {}
-        berlin = dt.timezone(dt.timedelta(hours=2))
-        with (
-            patch("custom_components.roomba_plus.image.dt_util.as_local",
-                  side_effect=lambda t: t.astimezone(berlin)),
-            patch.object(entity._config_entry, "async_create_task",
-                         side_effect=lambda _hass, coro, *a, **k: coro.close()),
-        ):
-            entity._handle_mission_end(ending_phase="")
-        stuck_day = gs.update_from_mission.call_args.kwargs["stuck_day"]
-        assert stuck_day == epoch_day(dt.date(2026, 6, 18))
-
     def test_gs_smart_coverage_missing_nmssn_does_not_crash(self):
         """No bbmssn.nMssn on this firmware/state — record_processed_nmssn()
         must silently no-op (per its own contract), not raise."""
@@ -3361,6 +3328,24 @@ class TestMapAttributesStayOutOfTheRecorder:
 
 
 class TestMissionEnd:
+
+    def test_a_stuck_is_dated_by_the_local_day(self):
+        """Review round 2 (F6): 00:30 in Berlin is the next day, not the
+        UTC one before it. Built through the constructor (review R5)."""
+        from custom_components.roomba_plus.grid_store import epoch_day
+
+        gs = MagicMock()
+        entry, _scheduled = _entry(grid_store=gs)
+        m = _map(MapCapability.EPHEMERAL, entry, renderer=MagicMock())
+        m._mission_points = _path()
+        m._stuck_mission_points = [(0.0, 0.0)]
+        m._mission_start_ts = "2026-06-17T22:30:00+00:00"
+        berlin = dt.timezone(dt.timedelta(hours=2))
+        with patch("custom_components.roomba_plus.image.dt_util.as_local",
+                   side_effect=lambda t: t.astimezone(berlin)):
+            m._handle_mission_end("charge")
+        stuck_day = gs.update_from_mission.call_args.kwargs["stuck_day"]
+        assert stuck_day == epoch_day(dt.date(2026, 6, 18))
 
     def test_no_path_saves_nothing_but_clears_the_checkpoint(self):
         geo = MagicMock()

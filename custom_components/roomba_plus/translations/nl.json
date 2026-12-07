@@ -3078,7 +3078,7 @@
       "message": "Het schema van deze robot herhaalt zich alleen wekelijks."
     },
     "schedule_cannot_be_off": {
-      "message": "Het schema van deze robot kan geen uitgeschakelde schoonmaak bewaren; verwijder die en maak hem later opnieuw."
+      "message": "Op deze robot staat een dag aan of ontbreekt hij: laat de dag weg of verwijder het schema."
     },
     "schedule_rooms_two_maps": {
       "message": "Een schema maakt de ruimtes van één kaart schoon; deze ruimtes liggen op meerdere."

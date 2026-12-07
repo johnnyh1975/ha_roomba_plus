@@ -176,7 +176,7 @@ def command_map(command: Any) -> str | None:
 
 def _resolve_rooms(
     config_entry: Any, rooms: list[str], containers: list[Any],
-    own: list[Any] | None = None,
+    own: list[Any] | None = None, *, typed_by_own: bool = True,
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Room names or ids → (region entries, the map the ids name).
 
@@ -198,12 +198,24 @@ def _resolve_rooms(
     that number. Such a reference takes the type it has in the
     schedule's own commands (`own`), then in the household's other
     schedules, and is a room only where it is stored as both or neither.
+    A NEW schedule (`typed_by_own=False`) takes no type from the template
+    it starts from (review R2): which template that is should not decide
+    what a number means.
+
+    A NAME IS A ROOM, a zone name a zone (review R1, R8): the room names
+    hold rooms only, and a name typed from the schedule turned the room
+    "Kitchen" into zone 3. Zone names are those GET /schedules shows;
+    a room of the same name wins.
     """
     coordinator = getattr(
         config_entry.runtime_data, "prime_schedule_coordinator", None
     )
     room_names: dict[str, str] = dict(getattr(coordinator, "room_names", None) or {})
     by_name = {name.strip().casefold(): rid for rid, name in room_names.items()}
+    zone_by_name = {
+        name.strip().casefold(): rid
+        for rid, name in prime_zone_names(config_entry.runtime_data).items()
+    }
 
     on_maps: dict[tuple[str | None, str, str], dict[str, Any]] = {}
     anywhere: dict[tuple[str, str], dict[str, Any]] = {}
@@ -238,7 +250,7 @@ def _resolve_rooms(
             return anywhere.get((kind, rid))
         return on_maps.get((look, kind, rid)) or on_maps.get((None, kind, rid))
 
-    in_own = set(own_regions)
+    in_own = set(own_regions) if typed_by_own else set()
 
     def untyped(rid: str) -> str:
         for known in (in_own, anywhere):
@@ -259,10 +271,12 @@ def _resolve_rooms(
         map_id: str | None = None
         kind = "rid"
         named = by_name.get(text.casefold())
+        zone_named = zone_by_name.get(text.casefold())
         matched = _ROOM_ID.match(text)
         if named is not None:
             rid = named
-            kind = untyped(rid)
+        elif zone_named is not None:
+            rid, kind = zone_named, "zid"
         elif text.isdigit() or any(r == text for _kind, r in anywhere):
             rid = text
             kind = untyped(rid)
@@ -374,7 +388,7 @@ def _check_room_commands(commands: list[Any], map_id: str | None) -> None:
 
 
 def _reshaped_options(template_options: Any, call_data: dict[str, Any], containers: list[Any],
-                      config_entry: Any) -> Any:
+                      config_entry: Any, *, new: bool = False) -> Any:
     """A ScheduleOptions carrying the requested changes on top of a template.
 
     Works for create (template = an existing schedule, all required
@@ -423,7 +437,7 @@ def _reshaped_options(template_options: Any, call_data: dict[str, Any], containe
             )
     elif "rooms" in call_data:
         regions, map_id = _resolve_rooms(
-            config_entry, call_data["rooms"], containers, commands
+            config_entry, call_data["rooms"], containers, commands, typed_by_own=not new
         )
         _check_room_commands(commands, map_id)
         commands = _set_regions(commands, regions)
@@ -487,7 +501,7 @@ async def _async_create_from_template(
     refusal: ServiceValidationError | None = None
     for template in templates:
         try:
-            options = _reshaped_options(template, call_data, containers, config_entry)
+            options = _reshaped_options(template, call_data, containers, config_entry, new=True)
         except ServiceValidationError as err:
             if err.translation_key not in (
                 "schedule_rooms_whole_home", "schedule_rooms_other_map",

@@ -522,8 +522,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X26', 'a Prime room name with a slash is taken for an id again (review 4.9.0b1, K1)',
         'prime_schedule_services.py',
-        '        if named is not None:\n            rid = named\n            kind = untyped(rid)\n',
-        '        if matched is not None and "/" in text:\n            rid, map_id = matched["rid"], matched["map"]\n        elif named is not None:\n            rid = named\n            kind = untyped(rid)\n',
+        '        if named is not None:\n            rid = named\n        elif zone_named is not None:\n',
+        '        if matched is not None and "/" in text:\n            rid, map_id = matched["rid"], matched["map"]\n        elif named is not None:\n            rid = named\n        elif zone_named is not None:\n',
         ('tests/test_prime_schedule_services.py',),
     ),
     Mutation(
@@ -1036,6 +1036,41 @@ MUTATIONS: tuple[Mutation, ...] = (
         '    if len(assets) > 1:\n',
         '    if False:\n',
         ('tests/test_presence_manager.py',),
+    ),
+    Mutation(
+        'X100', 'a room name takes a zone type from the schedule (review 4.9.0b1 round 3, R1)',
+        'prime_schedule_services.py',
+        '        if named is not None:\n            rid = named\n        elif zone_named is not None:\n',
+        '        if named is not None:\n            rid = named\n            kind = untyped(rid)\n        elif zone_named is not None:\n',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X101', 'a zone name GET shows is unknown to the actions (review 4.9.0b1 round 3, R8)',
+        'prime_schedule_services.py',
+        '        elif zone_named is not None:\n            rid, kind = zone_named, "zid"\n',
+        '',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X102', 'a new schedule takes its types from the template (review 4.9.0b1 round 3, R2)',
+        'prime_schedule_services.py',
+        '    in_own = set(own_regions) if typed_by_own else set()\n',
+        '    in_own = set(own_regions)\n',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X103', "a robot without schedules creates from another robot's (review 4.9.0b1 round 3, R3)",
+        'schedules.py',
+        '    if any(own(o) for o in found) or len(assets) > 1:\n',
+        '    if any(own(o) for o in found):\n',
+        ('tests/test_schedules.py',),
+    ),
+    Mutation(
+        'X104', 'a Classic zone is named like the room of its number (review 4.9.0b1 round 3, R4)',
+        'schedules.py',
+        '            "name": room_name(rid, kind, pmap) if callable(room_name) else None,\n',
+        '            "name": room_name(rid) if callable(room_name) else None,\n',
+        ('tests/test_schedules.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

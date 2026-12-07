@@ -3078,7 +3078,7 @@
       "message": "Der Zeitplan dieses Roboters wiederholt sich nur wöchentlich."
     },
     "schedule_cannot_be_off": {
-      "message": "Der Zeitplan dieses Roboters kann keine ausgeschaltete Reinigung behalten; lösche sie und lege sie später neu an."
+      "message": "Bei diesem Roboter ist ein Tag entweder an oder nicht da: Lass den Tag weg oder lösche den Zeitplan."
     },
     "schedule_rooms_two_maps": {
       "message": "Ein Zeitplan reinigt die Räume einer Karte; diese Räume liegen auf mehreren."

@@ -266,7 +266,7 @@ def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]
         local = f"zid_{rid}" if kind == "zone" else rid
         rooms.append({
             "id": f"{pmap}/{local}" if pmap else local,
-            "name": room_name(rid) if callable(room_name) else None,
+            "name": room_name(rid, kind, pmap) if callable(room_name) else None,
             "kind": kind,
         })
     return rooms
@@ -411,7 +411,16 @@ def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None
         asset = getattr(options, "asset_id", None)
         return bool(blid) and isinstance(asset, str) and asset.casefold() == str(blid).casefold()
 
-    if any(own(o) for o in found):
+    assets = {
+        a.casefold() for o in found
+        if isinstance(a := getattr(o, "asset_id", None), str) and a
+    }
+    if any(own(o) for o in found) or len(assets) > 1:
+        # This robot's own and the household's. With schedules of two
+        # robots and none of this one's, the ids compare and this robot
+        # has none (review R3): another robot's would make the new
+        # schedule that robot's. One robot's id alone may be a household
+        # of one whose ids do not compare: all stay.
         found = [o for o in found if own(o) or not getattr(o, "asset_id", None)]
     return sorted(found, key=lambda o: not own(o))
 
@@ -456,7 +465,14 @@ def classic_room_name(entry: Any) -> Any:
     if coordinator is not None:
         cloud = region_names_across_maps(coordinator)
 
-    def name(rid: str) -> str:
+    def name(rid: str, kind: str = "room", pmap: str | None = None) -> str | None:
+        if kind == "zone":
+            # A ZONE BY ITS OWN NAME (review R4): the names above fold
+            # rooms and zones together, and zone 3 was called like room 3.
+            read = getattr(coordinator, "region_names_by_type", None)
+            by_type = read() if callable(read) else {}
+            maps = [by_type.get(pmap) or {}] if pmap else list(by_type.values())
+            return next((m["zid"][rid] for m in maps if rid in (m.get("zid") or {})), None)
         return resolve_zone_name(
             rid, aliases, cloud.get(rid), (zone_data.get(rid) or {}).get("name"), labels,
         )

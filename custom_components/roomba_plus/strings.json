@@ -3078,7 +3078,7 @@
       "message": "This robot's schedule only repeats weekly."
     },
     "schedule_cannot_be_off": {
-      "message": "This robot's schedule cannot keep a cleaning that is off; delete it and create it again later."
+      "message": "On this robot a day is either on or not there: leave the day out, or delete the schedule."
     },
     "schedule_rooms_two_maps": {
       "message": "A schedule cleans the rooms of one map; these rooms are on several."
