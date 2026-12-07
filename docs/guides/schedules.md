@@ -41,6 +41,8 @@ Configure → **Presence-aware scheduling**
 
 Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
 
+**On Prime** the robot has no schedule hold, so Roomba+ switches its schedules off while someone is home; the iRobot app shows them off. When everyone has left it switches back on only the schedules it switched off itself; one you turned off stays off. Roomba+ remembers which they were across a restart of Home Assistant, and switching presence-aware scheduling off during a pause switches them back on.
+
 **Presence analytics** come with it:
 
 | Sensor | Notes |

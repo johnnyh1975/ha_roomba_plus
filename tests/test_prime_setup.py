@@ -48,7 +48,8 @@ def _make_hass_and_entry() -> tuple[MagicMock, MagicMock]:
     _any_option = MagicMock()
     config_entry.options = MagicMock()
     config_entry.options.get.side_effect = (
-        lambda key, default=None: False if key == "demand_cleaning_enabled" else _any_option
+        lambda key, default=None: False
+        if key in ("demand_cleaning_enabled", "presence_scheduling_enabled") else _any_option
     )
     config_entry.data = {
         CONF_CONNECTION_TYPE: ConnectionType.CLOUD_ONLY.value,
@@ -63,6 +64,16 @@ def _make_hass_and_entry() -> tuple[MagicMock, MagicMock]:
         lambda hass, coro, name, **kw: coro.close()
     )
     return hass, config_entry
+
+
+@pytest.fixture(autouse=True)
+def _no_presence_file():
+    """The presence manager reads its pause state at every Prime setup
+    (4.8.2); these mocked entries have no storage to read it from."""
+    from custom_components.roomba_plus.presence_manager import PresenceManager
+
+    with patch.object(PresenceManager, "async_load", new=AsyncMock()):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -1412,6 +1423,41 @@ class TestDemandCleaningIsBuiltOnPrime:
         data, load = await self._setup({})
         assert data.dirt_threshold_manager is None
         load.assert_not_awaited()
+
+
+class TestPresenceSchedulingIsStartedOnPrime:
+    """4.8.2: the Prime setup built the presence manager and never started
+    it, so it listened to nobody and presence scheduling did nothing."""
+
+    async def _setup(self, options, paused=False):
+        from custom_components.roomba_plus.presence_manager import PresenceManager
+
+        setup = TestDemandCleaningIsBuiltOnPrime()
+        release = AsyncMock()
+        with patch.object(PresenceManager, "holds_paused_schedules", new=paused), \
+                patch.object(PresenceManager, "async_release", new=release):
+            data, _load = await setup._setup(options)
+        return data, release
+
+    @pytest.mark.asyncio
+    async def test_switched_on_it_listens(self):
+        data, release = await self._setup({
+            "presence_scheduling_enabled": True, "presence_entities": ["person.anna"],
+        })
+        assert data.presence_manager is not None
+        assert data.presence_manager._cancel_listeners, "started: it listens to the people"
+        release.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_switched_off_during_a_pause_it_switches_them_back_on(self):
+        data, release = await self._setup({}, paused=True)
+        assert data.presence_manager is None
+        release.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_switched_off_without_a_pause_nothing_runs(self):
+        data, release = await self._setup({})
+        release.assert_not_called()
 
 
 class TestThePrimeMissionArchiveAtSetup:

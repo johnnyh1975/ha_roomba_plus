@@ -30,7 +30,9 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 try:
@@ -90,6 +92,12 @@ class SchedulesUnavailable(Exception):
 #: is tried again (PR #208 by @mdarocha for Classic, 4.3.6 for Prime).
 _UNREACHABLE: Final = (RoombaConnectionError, CloudError, SchedulesUnavailable)
 
+#: What this manager switched off, kept across restarts (4.8.2). In memory
+#: only, a restart during a pause lost which Prime schedules were ours,
+#: and nothing ever switched them back on.
+STORAGE_KEY: Final = "roomba_plus_presence_{entry_id}"
+STORAGE_VERSION: Final = 1
+
 
 def _event_dt(item: datetime | tuple[datetime, bool]) -> datetime:
     """Return the datetime from a _clean_events entry.
@@ -122,6 +130,8 @@ class PresenceManager:
         #: which a Prime robot could not reach without it -- the first
         #: pause or resume raised AttributeError (found by @mdarocha).
         self._paused_schedule_ids: set[str] = set()
+        #: Set by `async_load`; a manager never loaded keeps nothing.
+        self._store: Store[dict[str, Any]] | None = None
         #: The next attempt after the robot could not be reached, and
         #: how many have failed in a row (4.3.6).
         self._cancel_retry_timer: Callable[[], None] | None = None
@@ -138,6 +148,65 @@ class PresenceManager:
         ] = defaultdict(list)
 
     # ── Setup ─────────────────────────────────────────────────────────────────
+
+    async def async_load(self) -> None:
+        """Restore what this manager had paused before a restart.
+
+        Called before `start`. A file that cannot be read starts empty,
+        as before 4.8.2.
+        """
+        self._store = Store(
+            self._hass, STORAGE_VERSION,
+            STORAGE_KEY.format(entry_id=self._entry.entry_id),
+        )
+        try:
+            stored = await self._store.async_load()
+        except (HomeAssistantError, OSError, ValueError):
+            _LOGGER.warning("PresenceManager: stored pause state unreadable", exc_info=True)
+            return
+        if not isinstance(stored, dict):
+            return
+        ids = stored.get("paused_schedule_ids")
+        if isinstance(ids, list):
+            self._paused_schedule_ids = {str(i) for i in ids}
+        self._did_unfreeze = stored.get("did_unfreeze") is True
+        self._managed_hold = stored.get("managed_hold") is True
+
+    async def _async_save(self) -> None:
+        """Keep the pause state for the next start."""
+        if self._store is None:
+            return
+        try:
+            await self._store.async_save({
+                "paused_schedule_ids": sorted(self._paused_schedule_ids),
+                "did_unfreeze": self._did_unfreeze,
+                "managed_hold": self._managed_hold,
+            })
+        except (HomeAssistantError, OSError):
+            _LOGGER.warning("PresenceManager: pause state not stored", exc_info=True)
+
+    @property
+    def holds_paused_schedules(self) -> bool:
+        """Whether Prime schedules this manager switched off are still off."""
+        return bool(self._paused_schedule_ids)
+
+    async def async_release(self) -> None:
+        """Switch back on what this manager paused, and forget it.
+
+        For a Prime entry whose presence scheduling was switched off
+        during a pause: nothing else would ever switch those schedules
+        back on. A failure leaves them for the next start.
+        """
+        try:
+            await self._set_schedules_paused(False)
+        except _UNREACHABLE as err:
+            _LOGGER.warning(
+                "PresenceManager: schedules it paused not switched back on yet: %s", err
+            )
+            return
+        self._managed_hold = False
+        self._did_unfreeze = False
+        await self._async_save()
 
     def start(self) -> None:
         """Register state listeners and evaluate presence immediately.
@@ -271,6 +340,7 @@ class PresenceManager:
             await self._set_schedules_paused(False)
             self._managed_hold = False
             self._did_unfreeze = True  # remember we performed the unfreeze
+            await self._async_save()
         else:
             # always_ask: fire event and let user automation handle it
             self._hass.bus.async_fire(EVENT_ALL_AWAY, self._robot())
@@ -396,6 +466,7 @@ class PresenceManager:
                 await self._set_schedules_paused(True)
                 self._managed_hold = True
                 self._did_unfreeze = False
+                await self._async_save()
             return
 
         state = data.roomba.master_state.get("state", {}).get("reported", {})
@@ -413,6 +484,7 @@ class PresenceManager:
             await self._set_schedules_paused(True)
             self._managed_hold = True
             self._did_unfreeze = False
+            await self._async_save()
 
             # Fire event if a clean is actively running
             phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
@@ -523,6 +595,7 @@ class PresenceManager:
         # ids for the next attempt, or those schedules stay off.
         self._paused_schedule_ids |= stopped
         self._paused_schedule_ids -= resumed
+        await self._async_save()
 
     async def _set_sched_hold(self, value: bool) -> None:
         """Write schedHold preference to the robot.
