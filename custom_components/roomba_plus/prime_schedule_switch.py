@@ -65,13 +65,18 @@ _LOGGER = logging.getLogger(__name__)
 #:
 #: Keyed per container rather than one global lock: two containers have
 #: no shared state to lose, and serialising them would make a
-#: multi-container account slower for no reason. Keyed by entry_id so a
-#: second robot never waits on the first.
-_CONTAINER_LOCKS: dict[tuple[str, str], asyncio.Lock] = {}
+#: multi-container account slower for no reason.
+#:
+#: NOT PER ROBOT (4.8.3, review P3). The containers are the household's:
+#: two robots in one household write the same ones, and keyed by entry
+#: their switches, calendars and presence pauses did not wait on each
+#: other. `entry_id` stays in the signature; the container decides.
+_CONTAINER_LOCKS: dict[str, asyncio.Lock] = {}
 
 
 def _container_lock(entry_id: str, container_id: str) -> asyncio.Lock:
-    return _CONTAINER_LOCKS.setdefault((entry_id, container_id), asyncio.Lock())
+    del entry_id  # the container is the household's, see above
+    return _CONTAINER_LOCKS.setdefault(container_id, asyncio.Lock())
 
 
 async def async_read_schedule_containers(

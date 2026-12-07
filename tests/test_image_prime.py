@@ -1517,6 +1517,43 @@ class TestPrimeRoomsMapVersion:
         assert built == ["m1"]
 
 
+class TestPrimeRoomsMapVersionReview483:
+    """Review of 4.8.2 (P4, P8)."""
+
+    @pytest.mark.asyncio
+    async def test_an_undrawn_version_is_tried_again_after_a_minute(self, hass, monkeypatch):
+        """P4: a refresh that drew nothing counted as drawn, and the old
+        picture stayed until the next version; tried on every request it
+        would bring #284 back."""
+        r, built = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1")
+        TestPrimeRoomsMapVersion._shadow(r)
+        now = [1000.0]
+        monkeypatch.setattr(img._time_mod, "monotonic", lambda: now[0])
+        await r._async_refresh_if_map_changed()      # empty map: not drawn
+        await r._async_refresh_if_map_changed()      # within the minute: no call
+        assert built == ["m1"]
+        now[0] += img.UNDRAWN_RETRY_S + 1
+        await r._async_refresh_if_map_changed()
+        assert built == ["m1", "m1"]
+
+    @pytest.mark.asyncio
+    async def test_without_a_version_waiters_take_the_refresh_that_ran(self, hass, monkeypatch):
+        """P8: with no version every waiter refreshed again, in turn."""
+        import asyncio
+
+        r, built = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1",
+                                polygons={"3": _square(0, 0)})
+        build = img.async_build_prime_room_polygons
+
+        async def slow_cloud(entry, map_id):
+            await asyncio.sleep(0.01)
+            return await build(entry, map_id)
+
+        monkeypatch.setattr(img, "async_build_prime_room_polygons", slow_cloud)
+        await asyncio.gather(*(r._async_refresh_if_map_changed() for _ in range(4)))
+        assert built == ["m1"]
+
+
 class TestPrimeRoomsDelivery:
     @pytest.mark.asyncio
     async def test_prime_rooms_redraw_only_when_live_data_changed(self, hass):

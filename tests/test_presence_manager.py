@@ -1906,3 +1906,232 @@ class TestThePauseOutlivesARestart:
         assert again.holds_paused_schedules and again.is_managed_hold
 
 
+
+
+class TestReview483:
+    """Review of 4.8.2 (P2, P3, P5, P7, P11 and the mutations it found
+    surviving)."""
+
+    @staticmethod
+    def _schedule(sid, enabled=True, robot=None, end=None, deleted=False):
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        options = {"enabled": enabled, "deleted": deleted, "frequency": "WEEKLY",
+                   "start": {"day": [1], "hour": 9, "min": 0}}
+        if robot:
+            options["robot_id"] = robot
+        if end:
+            options["end"] = {"day": [1], "hour": 7, "min": 0}
+        return HouseholdSchedule.from_json({"schedule_id": sid, "options": options})
+
+    @staticmethod
+    async def _manager(hass, robot, *, blid="A", options=None):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from custom_components.roomba_plus.presence_manager import PresenceManager
+
+        entry = MagicMock()
+        entry.entry_id = "e1"
+        entry.options = options or {}
+        entry.runtime_data = SimpleNamespace(
+            roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH", blid=blid,
+        )
+        manager = PresenceManager(hass, entry)
+        await manager.async_load()
+        return manager
+
+    @staticmethod
+    def _reads(*reads):
+        from unittest.mock import AsyncMock, patch
+
+        return patch(
+            "custom_components.roomba_plus.prime_schedule_switch.async_read_schedule_containers",
+            AsyncMock(side_effect=list(reads)),
+        )
+
+    @staticmethod
+    def _written(robot):
+        return {s.schedule_id: s.options.enabled for s in robot.update_schedules.await_args.args[2]}
+
+    @pytest.mark.asyncio
+    async def test_quiet_hours_are_left_alone(self, hass):
+        """P2: they carry an end; a pause switched them off too."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        items = [self._schedule("S1"), self._schedule("Q1", end=True)]
+        with self._reads([("C1", items)], [("C1", items)]):
+            await manager._set_schedules_paused(True)
+        assert self._written(robot) == {"S1": False, "Q1": True}
+
+    @pytest.mark.parametrize(("schedules", "expected"), [
+        ((("A1", "A"), ("B1", "B"), ("H1", None)), {"A1": False, "B1": True, "H1": False}),
+        # One robot's id, not this one's: a household of one robot whose
+        # ids may not compare.
+        ((("B1", "B"), ("H1", None)), {"B1": False, "H1": False}),
+        # Two robots, neither this one: only the household's.
+        ((("B1", "B"), ("C1", "C"), ("H1", None)), {"B1": True, "C1": True, "H1": False}),
+    ])
+    @pytest.mark.asyncio
+    async def test_another_robots_schedules_are_its_own(self, hass, schedules, expected):
+        """P3: robot A's presence paused robot B's schedules."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot, blid="a")
+        items = [self._schedule(sid, robot=owner) for sid, owner in schedules]
+        with self._reads([("C1", items)], [("C1", items)]):
+            await manager._set_schedules_paused(True)
+        assert self._written(robot) == expected
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_deleted_during_the_pause_is_forgotten(self, hass):
+        """P5: it stayed "paused" for good."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        items = [self._schedule("S1"), self._schedule("S2")]
+        with self._reads([("C1", items)], [("C1", items)]):
+            await manager._set_schedules_paused(True)
+        left = [self._schedule("S1", enabled=False)]
+        with self._reads([("C1", left)], [("C1", left)]):
+            await manager._set_schedules_paused(False)
+        assert not (await self._manager(hass, AsyncMock())).holds_paused_schedules
+
+    @pytest.mark.asyncio
+    async def test_a_container_made_between_the_reads_is_not_written(self, hass):
+        """P11: written without its lock it could undo a change."""
+        from unittest.mock import AsyncMock
+
+        from custom_components.roomba_plus.presence_manager import SchedulesUnavailable
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        with self._reads([("C1", [self._schedule("S1")])],
+                         [("C1", [self._schedule("S1")]), ("C2", [self._schedule("S2")])]):
+            with pytest.raises(SchedulesUnavailable):
+                await manager._set_schedules_paused(True)
+        robot.update_schedules.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_write_comes_from_the_read_under_the_lock(self, hass):
+        """Review R1: a switch that turned S2 on between the reads."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        with self._reads([("C1", [self._schedule("S1"), self._schedule("S2", enabled=False)])],
+                         [("C1", [self._schedule("S1"), self._schedule("S2")])]):
+            await manager._set_schedules_paused(True)
+        assert self._written(robot) == {"S1": False, "S2": False}
+
+    @pytest.mark.asyncio
+    async def test_a_deleted_schedule_stays_in_the_written_container(self, hass):
+        """Review R9: the container is written whole."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        items = [self._schedule("S1"), self._schedule("D1", deleted=True)]
+        with self._reads([("C1", items)], [("C1", items)]):
+            await manager._set_schedules_paused(True)
+        assert set(self._written(robot)) == {"S1", "D1"}
+
+    @pytest.mark.asyncio
+    async def test_the_resume_and_the_arrival_pause_are_kept(self, hass):
+        """Review R2–R4: `did_unfreeze` saved after a resume and restored,
+        and the pause after an arrival saved with its flags."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot, options={"presence_mode": "away_only"})
+        hass.states.async_set("person.anna", "not_home")
+        manager._entry.options["presence_entities"] = ["person.anna"]
+        with self._reads([("C1", [self._schedule("S1")])], [("C1", [self._schedule("S1")])]):
+            await manager._act_on_all_away()
+        after = await self._manager(hass, AsyncMock())
+        assert after._did_unfreeze is True and after.is_managed_hold is False
+
+        with self._reads([("C1", [self._schedule("S1")])], [("C1", [self._schedule("S1")])]):
+            await manager._handle_someone_home()
+        after = await self._manager(hass, AsyncMock())
+        assert after._did_unfreeze is False and after.is_managed_hold is True
+        assert after.holds_paused_schedules
+
+    @pytest.mark.asyncio
+    async def test_an_arrival_during_the_resume_write_pauses_again(self, hass):
+        """P7: cancelled mid-write, the resume reached the cloud and was
+        not noted, so nothing paused the schedules while someone was home."""
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        writes: list[dict[str, bool]] = []
+
+        async def slow_write(_hh, _cid, schedules):
+            await asyncio.sleep(0.02)
+            writes.append({s.schedule_id: s.options.enabled for s in schedules})
+
+        robot.update_schedules.side_effect = slow_write
+        manager = await self._manager(hass, robot, options={
+            "presence_mode": "away_only", "presence_entities": ["person.anna"]})
+        hass.states.async_set("person.anna", "not_home")
+        manager._paused_schedule_ids = {"S1"}
+        off = [("C1", [self._schedule("S1", enabled=False)])]
+        on = [("C1", [self._schedule("S1")])]
+        with self._reads(off, off, on, on):
+            manager._away_task = asyncio.ensure_future(manager._act_on_all_away())
+            await asyncio.sleep(0.005)
+            hass.states.async_set("person.anna", "home")
+            await manager._handle_someone_home()   # cancels the away task
+            for _ in range(20):
+                await asyncio.sleep(0.01)
+        assert writes == [{"S1": True}, {"S1": False}]
+        assert manager.is_managed_hold is True
+
+    @pytest.mark.asyncio
+    async def test_release_ends_the_pause_flags(self, hass):
+        """Review R5."""
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        manager._managed_hold, manager._paused_schedule_ids = True, {"S1"}
+        with self._reads([("C1", [self._schedule("S1", enabled=False)])],
+                         [("C1", [self._schedule("S1", enabled=False)])]):
+            await manager.async_release()
+        after = await self._manager(hass, AsyncMock())
+        assert after.is_managed_hold is False and not after.holds_paused_schedules
+
+    @pytest.mark.asyncio
+    async def test_a_store_that_fails_is_logged_not_raised(self, hass, caplog):
+        """Review R6, R7: the presence tasks must not die on the file."""
+        from unittest.mock import AsyncMock, patch
+
+        from homeassistant.exceptions import HomeAssistantError
+        from homeassistant.helpers.storage import Store
+
+        with patch.object(Store, "async_load", AsyncMock(side_effect=HomeAssistantError("bad"))):
+            manager = await self._manager(hass, AsyncMock())
+        assert not manager.holds_paused_schedules
+        with patch.object(Store, "async_save", AsyncMock(side_effect=OSError("full"))):
+            await manager._async_save()
+        assert "unreadable" in caplog.text and "not stored" in caplog.text
+
+    @pytest.mark.parametrize(("options", "resumes"), [
+        ({"presence_scheduling_enabled": True, "presence_entities": ["person.a"]}, True),
+        ({"presence_scheduling_enabled": True, "presence_entities": []}, False),
+        ({"presence_scheduling_enabled": True, "presence_entities": ["person.a"],
+          "presence_mode": "always_ask"}, False),
+        ({}, False),
+    ])
+    @pytest.mark.asyncio
+    async def test_who_resumes_a_pause(self, hass, options, resumes):
+        """P6: a pause nobody will end is released at setup."""
+        from unittest.mock import AsyncMock
+
+        manager = await self._manager(hass, AsyncMock(), options=options)
+        assert manager.will_resume is resumes

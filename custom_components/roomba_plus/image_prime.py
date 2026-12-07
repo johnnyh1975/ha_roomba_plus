@@ -86,6 +86,10 @@ _LOGGER = logging.getLogger(__name__)
 #: not for the normal case.
 _MAX_PRIME_POSITIONS = 5000
 
+#: How long a map version whose refresh drew nothing waits before the
+#: next try (4.8.3, review P4).
+UNDRAWN_RETRY_S = 60.0
+
 
 #: Dispatcher signals for the two independent live-map message shapes.
 #:
@@ -1151,6 +1155,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         #: One check and refresh at a time (#284): a dashboard asks for
         #: several images at once, and each ran the whole refresh.
         self._refresh_lock = asyncio.Lock()
+        #: A map version whose refresh drew nothing, and when to try it
+        #: again (4.8.3, review P4).
+        self._undrawn: tuple[str | None, str | None] = (None, None)
+        self._retry_undrawn_at = 0.0
+        self._refresh_generation = 0
         self._rendered_map_id: str | None = None
 
     @property
@@ -1283,16 +1292,17 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 self.hass, SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id)
             )
 
-    async def _async_refresh_rooms(self) -> None:
-        """Reads the current map's rooms and renders them."""
+    async def _async_refresh_rooms(self) -> bool:
+        """Reads the current map's rooms and renders them. True once the
+        map is drawn from what was read (4.8.3, review P4)."""
         from .room_cleaning import async_get_room_cleaning_backend
 
         backend = async_get_room_cleaning_backend(self._config_entry, self.hass)
         if backend is None:
-            return
+            return False
         map_ids = await backend._all_map_ids()  # noqa: SLF001
         if not map_ids:
-            return
+            return False
 
         # One image per entity, so the current map wins where the robot
         # says which one it is on; otherwise the first is as good a
@@ -1326,7 +1336,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # entity with no map id has nothing to build, so this returns
         # rather than passing None down two call levels.
         if not p2map_id:
-            return
+            return False
         polygons, names, preferences = await async_build_prime_room_polygons(
             self._config_entry, p2map_id
         )
@@ -1408,7 +1418,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             _LOGGER.debug(
                 "Prime map: refresh returned no geometry; keeping cached map"
             )
-            return
+            return False
 
         self._polygons = polygons
         # AND THE ZONES, which were declared and never filled.
@@ -1433,6 +1443,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if self._polygons:
             self._png = await self.hass.async_add_executor_job(self._render_png)
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
+        return True
 
     def _publish_room_outlines(
         self, polygons: dict[str, list[tuple[float, float]]], names: dict[str, str],
@@ -2064,7 +2075,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return self._png
 
     async def _async_refresh_if_map_changed(self) -> None:
+        # A REQUEST THAT WAITED takes the refresh that ran meanwhile (4.8.3,
+        # review P8): without a version in the shadow every waiter
+        # refreshed again, one after the other.
+        seen = self._refresh_generation
         async with self._refresh_lock:
+            if self._refresh_generation != seen:
+                return
             await self._async_refresh_if_map_changed_locked()
 
     async def _async_refresh_if_map_changed_locked(self) -> None:
@@ -2137,7 +2154,25 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         )
         if unchanged:
             return
-        await self._async_refresh_rooms()
+        if (
+            (version, map_id) == self._undrawn
+            and _time_mod.monotonic() < self._retry_undrawn_at
+        ):
+            return
+        drawn = await self._async_refresh_rooms()
+        # Counted once the refresh is over: a request that waited for it
+        # read the count before, and so sees that one ran.
+        self._refresh_generation += 1
+        if not drawn:
+            # NOT DRAWN, SO NOT NOTED (4.8.3, review P4): noted, a refresh
+            # that failed or came back empty -- a new version announced
+            # before its map is ready -- kept the old picture until the
+            # next version. Tried again after a minute, not on every
+            # request: a map that stays empty must not bring back #284.
+            self._undrawn = (version, map_id)
+            self._retry_undrawn_at = _time_mod.monotonic() + UNDRAWN_RETRY_S
+            return
+        self._undrawn = (None, None)
         self._rendered_for_map_version = version
         self._rendered_map_id = map_id
 
