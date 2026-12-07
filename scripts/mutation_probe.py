@@ -1073,6 +1073,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_schedules.py',),
     ),
     Mutation(
+        'X105', 'an empty fwVer key counts as a Clean Base (#285)',
+        'const.py',
+        '    return bool(dock.get("fwVer") or dock.get("pn")) or (\n',
+        '    return "fwVer" in dock or (\n',
+        ('tests/test_const.py',),
+    ),
+    Mutation(
+        'X106', 'a plain dock gets the dock firmware sensor for an empty fwVer (#285)',
+        'sensor_core.py',
+        '        filter_fn=lambda s: bool((s.get("dock") or {}).get("fwVer")),\n',
+        '        filter_fn=lambda s: "fwVer" in (s.get("dock") or {}),\n',
+        ('tests/test_sensor.py',),
+    ),
+    Mutation(
+        'X107', "the cloud's bag part gives a plain dock a bag button (#285)",
+        'button.py',
+        '    if dock == "clean_base" or (dock == "unknown" and _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False)):\n',
+        '    if dock == "clean_base" or _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False):\n',
+        ('tests/test_button.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

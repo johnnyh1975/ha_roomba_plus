@@ -192,7 +192,12 @@ def _cloud_part_reset_buttons(
     buttons: list[ButtonEntity] = []
     if _has(IROBOT_PART_ROLE_SIDE_BRUSH, capabilities.of_state(state).has_brushes):
         buttons.append(SideBrushResetButton(roomba, blid, config_entry))
-    if _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, capabilities.of_state(state).has_clean_base):
+    # THE DOCK DECIDES WHERE IT HAS SPOKEN (#285): the cloud lists a bag
+    # for a robot on a plain dock too, and the button came back for a
+    # base that is not there. Its part counts only while the dock has not
+    # reported yet.
+    dock = capabilities.of_state(state).dock
+    if dock == "clean_base" or (dock == "unknown" and _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False)):
         buttons.append(CleanBaseBagResetButton(roomba, blid, config_entry))
     return buttons
 
