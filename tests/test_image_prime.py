@@ -1476,6 +1476,47 @@ class TestTheFloorPlanOfEachPrimeMap:
         assert any(isinstance(e, PrimeFloorPlanImage) for e in created)
 
 
+class TestPrimeRoomsMapVersion:
+    """#284 (@NHastings2): the shadow names the version `p2mapv_id`. Read
+    as `active_p2mapv_id` it was always None, and every image request
+    rebuilt the rooms and the floor plan from the cloud."""
+
+    @staticmethod
+    def _shadow(r, version="261206T163253.630"):
+        coordinator = MagicMock()
+        coordinator.data = {"ro-currentstate": {"p2maps": [{"p2map_id": "m1", "p2mapv_id": version}]}}
+        r._config_entry.runtime_data.prime_status_coordinator = coordinator
+        r._config_entry.runtime_data.prime_selected_map_id = None
+
+    @pytest.mark.asyncio
+    async def test_an_unchanged_map_is_built_once(self, hass, monkeypatch):
+        r, built = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1")
+        self._shadow(r)
+        await r._async_refresh_if_map_changed()
+        await r._async_refresh_if_map_changed()
+        assert built == ["m1"]
+        self._shadow(r, "261207T080000.000")
+        await r._async_refresh_if_map_changed()
+        assert built == ["m1", "m1"], "a new version is fetched"
+
+    @pytest.mark.asyncio
+    async def test_requests_at_once_wait_for_one_refresh(self, hass, monkeypatch):
+        """Four images of one dashboard load ran four refreshes."""
+        import asyncio
+
+        r, built = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1")
+        self._shadow(r)
+        build = img.async_build_prime_room_polygons
+
+        async def slow_cloud(entry, map_id):
+            await asyncio.sleep(0.01)   # the cloud answers while others ask
+            return await build(entry, map_id)
+
+        monkeypatch.setattr(img, "async_build_prime_room_polygons", slow_cloud)
+        await asyncio.gather(*(r._async_refresh_if_map_changed() for _ in range(4)))
+        assert built == ["m1"]
+
+
 class TestPrimeRoomsDelivery:
     @pytest.mark.asyncio
     async def test_prime_rooms_redraw_only_when_live_data_changed(self, hass):

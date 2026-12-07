@@ -1148,6 +1148,9 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._stored_live_bundle: dict[str, Any] | None = None
         self._current_map_id: str | None = None
         self._rendered_for_map_version: str | None = None
+        #: One check and refresh at a time (#284): a dashboard asks for
+        #: several images at once, and each ran the whole refresh.
+        self._refresh_lock = asyncio.Lock()
         self._rendered_map_id: str | None = None
 
     @property
@@ -2056,6 +2059,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return self._png
 
     async def _async_refresh_if_map_changed(self) -> None:
+        async with self._refresh_lock:
+            await self._async_refresh_if_map_changed_locked()
+
+    async def _async_refresh_if_map_changed_locked(self) -> None:
         """Re-reads the rooms when the map ON SCREEN has changed.
 
         THIS WATCHED p2maps[0] WHILE RENDERING A DIFFERENT MAP.
@@ -2107,8 +2114,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
                 if chosen is not None:
                     map_id = chosen.get("p2map_id")
+                    # `p2mapv_id` IS THE SHADOW'S OWN KEY (#284, found by
+                    # @NHastings2); `active_p2mapv_id` belongs to the
+                    # cloud's map-version list. Without it the version
+                    # was None, and every image request refetched the
+                    # rooms and the floor plan from the cloud.
                     version = (
-                        chosen.get("active_p2mapv_id")
+                        chosen.get("p2mapv_id")
+                        or chosen.get("active_p2mapv_id")
                         or chosen.get("last_p2mapv_ts")
                     )
 

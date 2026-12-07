@@ -464,6 +464,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_presence_manager.py',),
     ),
     Mutation(
+        'X75', 'the Prime rooms map reads the version under the map list key and refetches on every request (#284)',
+        'image_prime.py',
+        '                        chosen.get("p2mapv_id")\n                        or chosen.get("active_p2mapv_id")\n',
+        '                        chosen.get("active_p2mapv_id")\n',
+        ('tests/test_image_prime.py',),
+    ),
+    Mutation(
+        'X76', 'image requests at once each run the whole Prime rooms refresh (#284)',
+        'image_prime.py',
+        '        async with self._refresh_lock:\n            await self._async_refresh_if_map_changed_locked()\n',
+        '        await self._async_refresh_if_map_changed_locked()\n',
+        ('tests/test_image_prime.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
