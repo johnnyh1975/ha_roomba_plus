@@ -815,6 +815,7 @@ class TestPresenceAtSetup:
         assert ok is True
         pm = entry.runtime_data.presence_manager
         assert pm is not None and pm._cancel_listeners, "started: it listens to the people"
+        assert pm._store is not None, "its pause state is kept across restarts (4.8.2)"
         await _teardown(hass, entry)
 
     @pytest.mark.asyncio
@@ -875,8 +876,10 @@ class TestStorageKeyRegistry:
         (@liblit), `roomba_plus_event_latch_<entry>`.
         22 (4.7): the capability decisions,
         `roomba_plus_capabilities_<entry>`, kept since 4.7.0b3 and left
-        behind on removal until a review of ARCHITECTURE.md found it."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 22
+        behind on removal until a review of ARCHITECTURE.md found it.
+        23 (4.8.2): what presence scheduling paused,
+        `roomba_plus_presence_<entry>` -- schedule ids and two flags."""
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 23
 
     def test_every_store_of_an_entry_is_removed_with_it(self):
         """Every per-entry storage key in the code is in the removal

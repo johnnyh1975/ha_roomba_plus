@@ -1804,3 +1804,105 @@ class TestTheLogNamesTheRobot:
         with caplog.at_level("WARNING"):
             manager.start()
         assert "Upstairs: PresenceManager: no presence entities configured" in caplog.text
+
+
+class TestThePauseOutlivesARestart:
+    """4.8.2: which Prime schedules the manager switched off was kept in
+    memory only. A restart during a pause -- an update, a changed option --
+    lost it, and nothing ever switched those schedules back on."""
+
+    @staticmethod
+    def _schedule(sid, enabled=True):
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        return HouseholdSchedule.from_json({"schedule_id": sid, "options": {
+            "enabled": enabled, "frequency": "WEEKLY", "start": {"day": [1], "hour": 9, "min": 0},
+        }})
+
+    async def _manager(self, hass, robot):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from custom_components.roomba_plus.presence_manager import PresenceManager
+
+        entry = MagicMock()
+        entry.entry_id = "e1"
+        entry.runtime_data = SimpleNamespace(
+            roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
+        )
+        manager = PresenceManager(hass, entry)
+        await manager.async_load()
+        return manager
+
+    @staticmethod
+    async def _apply(manager, schedules, paused):
+        from unittest.mock import AsyncMock, patch
+
+        with patch(
+            "custom_components.roomba_plus.prime_schedule_switch.async_read_schedule_containers",
+            AsyncMock(return_value=[("C1", schedules)]),
+        ):
+            await manager._set_schedules_paused(paused)
+
+    @pytest.mark.asyncio
+    async def test_a_new_manager_resumes_what_the_old_one_paused(self, hass):
+        from unittest.mock import AsyncMock
+
+        robot = AsyncMock()
+        before = await self._manager(hass, robot)
+        before._did_unfreeze = True
+        await self._apply(before, [self._schedule("S1"), self._schedule("S2", enabled=False)], True)
+        assert before.holds_paused_schedules
+
+        after = await self._manager(hass, robot)
+        assert after.holds_paused_schedules
+        await self._apply(after, [self._schedule("S1", enabled=False), self._schedule("S2", enabled=False)], False)
+        written = {s.schedule_id: s.options.enabled for s in robot.update_schedules.await_args.args[2]}
+        assert written == {"S1": True, "S2": False}
+        assert not (await self._manager(hass, robot)).holds_paused_schedules, "forgotten once resumed"
+
+    @pytest.mark.asyncio
+    async def test_the_flags_come_back_too(self, hass):
+        """`hold` shows the pause after a restart, and an arrival after
+        a restart pauses what was resumed before it."""
+        from unittest.mock import AsyncMock
+
+        before = await self._manager(hass, AsyncMock())
+        before._managed_hold, before._did_unfreeze = True, False
+        await before._async_save()
+        after = await self._manager(hass, AsyncMock())
+        assert after.is_managed_hold is True and after._did_unfreeze is False
+
+    @pytest.mark.asyncio
+    async def test_release_switches_back_on_and_forgets(self, hass):
+        """Presence scheduling switched off during a pause."""
+        from unittest.mock import AsyncMock, patch
+
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot)
+        await self._apply(manager, [self._schedule("S1")], True)
+        with patch(
+            "custom_components.roomba_plus.prime_schedule_switch.async_read_schedule_containers",
+            AsyncMock(return_value=[("C1", [self._schedule("S1", enabled=False)])]),
+        ):
+            await manager.async_release()
+        assert robot.update_schedules.await_args.args[2][0].options.enabled is True
+        assert not (await self._manager(hass, robot)).holds_paused_schedules
+
+    @pytest.mark.asyncio
+    async def test_a_release_that_fails_keeps_them_for_the_next_start(self, hass):
+        from unittest.mock import AsyncMock, patch
+
+        manager = await self._manager(hass, AsyncMock())
+        await self._apply(manager, [self._schedule("S1")], True)
+        manager._managed_hold = True
+        await manager._async_save()
+        with patch(
+            "custom_components.roomba_plus.prime_schedule_switch.async_read_schedule_containers",
+            AsyncMock(return_value=None),
+        ):
+            await manager.async_release()   # must not raise: a background task
+        again = await self._manager(hass, AsyncMock())
+        assert again.holds_paused_schedules and again.is_managed_hold
+
+

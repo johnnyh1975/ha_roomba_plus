@@ -803,6 +803,7 @@ async def _phase_data(ctx: _SetupContext) -> None:
     presence_manager: PresenceManager | None = None
     if config_entry.options.get(CONF_PRESENCE_SCHEDULING_ENABLED):
         presence_manager = PresenceManager(hass, config_entry)
+        await presence_manager.async_load()
         _LOGGER.debug("Roomba+ presence manager active")
 
     ctx.maintenance_store = maintenance_store
@@ -2395,11 +2396,21 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     # `schedHold`, Prime disables the schedules, because Prime accepts a
     # write to `schedHold` and runs anyway (APK research 10: the field
     # has no consumer in the Prime app at all).
+    #
+    # AND STARTED (4.8.2). It was built here and never started, so it
+    # listened to nobody: presence scheduling on Prime did nothing.
+    presence = PresenceManager(hass, config_entry)
+    await presence.async_load()
     if config_entry.options.get(CONF_PRESENCE_SCHEDULING_ENABLED):
-        config_entry.runtime_data.presence_manager = PresenceManager(
-            hass, config_entry
-        )
+        config_entry.runtime_data.presence_manager = presence
+        presence.start()
         _LOGGER.debug("Roomba+ Prime: presence manager active")
+    elif presence.holds_paused_schedules:
+        # SWITCHED OFF DURING A PAUSE: the schedules it paused would
+        # stay off for good, so they are switched back on once.
+        config_entry.async_create_background_task(
+            hass, presence.async_release(), name="roomba_plus_presence_release"
+        )
 
     # DEMAND CLEANING FOR PRIME TOO (4.5.0). The Prime branch of the
     # manager -- the robot's own per-room score and threshold -- was
@@ -2966,6 +2977,8 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("prime room names", "roomba_plus_prime_room_names_{entry_id}"),
     # The turn of requested positions, learned per map (4.5.0b3).
     ("path turn", "roomba_plus_path_turn_{entry_id}"),
+    # What presence scheduling paused, across restarts (4.8.2).
+    ("presence pause", "roomba_plus_presence_{entry_id}"),
 ]
 
 

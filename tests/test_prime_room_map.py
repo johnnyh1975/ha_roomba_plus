@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import asyncio
+
 import pytest
 from tests.conftest import hass_mock
 
@@ -283,6 +285,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity.hass = hass_mock()
         entity._png = b"CACHED"
         entity._rendered_for_map_version = rendered_for
@@ -353,6 +356,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity.hass = hass_mock()
         entity._polygons = {"room": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]}
         entity._names = {"room": "Kitchen"}
@@ -1145,6 +1149,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._live_dirty = False
         entity._last_live_state_write = 0.0
         entity.async_write_ha_state = MagicMock()
@@ -1166,6 +1171,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._renderer = None
         entity._polygons = {
             "room": [
@@ -1408,6 +1414,7 @@ class TestTheRobotMarkerIsActuallyVisible:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._renderer = None
         entity._polygons = {"r": [(0.0, 0.0), (4000.0, 0.0),
                                   (4000.0, 3000.0), (0.0, 3000.0)]}
@@ -1697,6 +1704,7 @@ class TestTheVersionCheckWatchesTheMapOnScreen:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._blid = "B"
         entity._rendered_for_map_version = rendered_version
         entity._rendered_map_id = rendered_map
@@ -1867,6 +1875,7 @@ class TestTheImageFollowsTheSelection:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._blid = "B"
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(prime_selected_map_id=selected)
@@ -1879,7 +1888,7 @@ class TestTheImageFollowsTheSelection:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         render = inspect.getsource(PrimeRoomsImage._async_refresh_rooms)
-        check = inspect.getsource(PrimeRoomsImage._async_refresh_if_map_changed)
+        check = inspect.getsource(PrimeRoomsImage._async_refresh_if_map_changed_locked)
 
         assert "prime_selected_map_id" in render
         assert "prime_selected_map_id" in check
@@ -2018,6 +2027,7 @@ class TestTheDockIsDrawnWhereItWasSeen:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(prime_observed_dock=observed)
         entity._config_entry = entry
@@ -2228,6 +2238,7 @@ class TestStaticPrimeRoomsMap:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._include_live = True
 
         assert entity.suggested_object_id == "prime_cleaning_map"
@@ -2241,6 +2252,7 @@ class TestStaticPrimeRoomsMap:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._include_live = False
         entity._show_live_overlay = True
         entity._renderer = None
@@ -2708,6 +2720,7 @@ class TestAMapOptionSavedIsAMapRedrawn:
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = object.__new__(PrimeRoomsImage)
+        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity.hass = hass
         entity._show_live_overlay = False
         entity._polygons = {"r1": [(0, 0), (10, 0), (10, 10)]}

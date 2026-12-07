@@ -204,6 +204,10 @@ _NOT_BACKED_UP: frozenset[str] = frozenset({
     # Recomputed at every setup from what the robot reports; a restored
     # copy could only replay a migration that does not fit the robot.
     "roomba_plus_capabilities",
+    # What presence scheduling paused (4.8.2): true of these schedules
+    # now; restored later, it would switch on schedules the user has
+    # switched off since.
+    "roomba_plus_presence",
 })
 
 
