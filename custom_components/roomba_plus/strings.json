@@ -2867,6 +2867,9 @@
     "schedule_id_gone": {
       "message": "Schedule {schedule_id} no longer exists on the robot."
     },
+    "schedule_other_robot": {
+      "message": "Schedule {schedule_id} belongs to another robot. Change it through that robot or in the iRobot app."
+    },
     "schedule_time_required": {
       "message": "A time is required, because the schedule used as a template has none."
     },

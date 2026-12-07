@@ -2867,6 +2867,9 @@
     "schedule_id_gone": {
       "message": "La programación {schedule_id} ya no existe en el robot."
     },
+    "schedule_other_robot": {
+      "message": "La programación {schedule_id} pertenece a otro robot. Cámbiala desde ese robot o en la app de iRobot."
+    },
     "schedule_time_required": {
       "message": "Se requiere una hora, porque la programación usada como plantilla no tiene ninguna."
     },

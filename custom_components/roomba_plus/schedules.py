@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+from collections.abc import Callable, Iterable
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
@@ -38,7 +39,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
-from .const import DOMAIN, extract_region_id
+from .const import (
+    CONF_BLID,
+    DOMAIN,
+    SCHEDULE_OWNER_HOUSEHOLD,
+    SCHEDULE_OWNER_OTHER,
+    SCHEDULE_OWNER_OWN,
+    extract_region_id,
+)
 from .models import ConnectionType
 from .prime_coordinator import prime_last_command, prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
@@ -382,6 +390,55 @@ def prime_schedule(
     }
 
 
+def _asset(item: Any) -> str | None:
+    """The robot a schedule (or its options) names, compared casefolded."""
+    options = getattr(item, "options", item)
+    value = getattr(options, "asset_id", None)
+    return value.casefold() if isinstance(value, str) and value else None
+
+
+def schedule_owner(schedules: Iterable[Any], blid: Any) -> Callable[[Any], str | None]:
+    """Whose each of a household's Prime schedules is (Card I30).
+
+    The one rule behind the presence pause, the templates of a new
+    schedule, the `robot` of GET /schedules and the schedule actions'
+    refusal of another robot's, so the four never disagree.
+
+    A schedule names its robot by `asset_id`. Whether that is the BLID
+    is not confirmed for every household (Card I31), so the ids only
+    COMPARE once a schedule carries this robot's id, or schedules carry
+    two robots' ids: then a schedule is `own`, `household` (no id) or
+    `other`. With one id that is not this robot's, or none, they may not
+    compare (a household of one robot whose id reads differently), and
+    every schedule is None: unknown, handled as before.
+
+    The evidence is every schedule that is not deleted, quiet hours
+    included: they name their robots too. A deleted one does not count,
+    since it may name a robot that left the household long ago.
+    """
+    own = str(blid).casefold() if blid else None
+    assets = {
+        a for item in schedules
+        if getattr(getattr(item, "options", item), "deleted", None) is not True
+        and (a := _asset(item))
+    }
+    comparable = (own is not None and own in assets) or len(assets) > 1
+
+    def owner(item: Any) -> str | None:
+        if not comparable:
+            return None
+        asset = _asset(item)
+        if asset is None:
+            return SCHEDULE_OWNER_HOUSEHOLD
+        return SCHEDULE_OWNER_OWN if asset == own else SCHEDULE_OWNER_OTHER
+
+    return owner
+
+
+def _all_schedules(containers: Iterable[tuple[str, list[Any]]]) -> list[Any]:
+    return [item for _cid, items in containers for item in items or []]
+
+
 def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None) -> list[Any]:
     """The schedules a new one can be derived from, the robot's own first
     (prime_schedule_services._async_create_from_template).
@@ -407,22 +464,14 @@ def schedule_templates(containers: list[tuple[str, list[Any]]], blid: str | None
                 continue
             found.append(options)
 
-    def own(options: Any) -> bool:
-        asset = getattr(options, "asset_id", None)
-        return bool(blid) and isinstance(asset, str) and asset.casefold() == str(blid).casefold()
-
-    assets = {
-        a.casefold() for o in found
-        if isinstance(a := getattr(o, "asset_id", None), str) and a
-    }
-    if any(own(o) for o in found) or len(assets) > 1:
-        # This robot's own and the household's. With schedules of two
-        # robots and none of this one's, the ids compare and this robot
-        # has none (review R3): another robot's would make the new
-        # schedule that robot's. One robot's id alone may be a household
-        # of one whose ids do not compare: all stay.
-        found = [o for o in found if own(o) or not getattr(o, "asset_id", None)]
-    return sorted(found, key=lambda o: not own(o))
+    # This robot's own and the household's (schedule_owner). With
+    # schedules of two robots and none of this one's, the ids compare and
+    # this robot has none (review R3): another robot's would make the new
+    # schedule that robot's. One robot's id alone may be a household of
+    # one whose ids do not compare: all stay.
+    owner = schedule_owner(_all_schedules(containers), blid)
+    found = [o for o in found if owner(o) != SCHEDULE_OWNER_OTHER]
+    return sorted(found, key=lambda o: owner(o) != SCHEDULE_OWNER_OWN)
 
 
 def has_prime_template(containers: list[tuple[str, list[Any]]], blid: str | None = None) -> bool:
@@ -503,6 +552,7 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             raise SchedulesNotLoaded
         room_names = dict(getattr(coordinator, "room_names", None) or {})
         zones = prime_zone_names(data)
+        owner = schedule_owner(_all_schedules(containers), getattr(data, "blid", None))
         for _cid, items in containers:
             for item in items:
                 switch = _entity_id(
@@ -510,6 +560,11 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 )
                 built = prime_schedule(item, room_names, switch, zones)
                 if built is not None:
+                    robot = owner(item)
+                    built["robot"] = robot
+                    built["robot_entity"] = (
+                        _robot_entity(hass, _asset(item)) if robot == SCHEDULE_OWNER_OTHER else None
+                    )
                     schedules.append(built)
         quiet = [
             {
@@ -533,6 +588,9 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             schedules = schedule2_schedules(reported.get(MODERN_KEY), classic_room_name(entry))
         else:
             can_create, reason = False, "no_robot_schedule"
+        # A Classic robot stores its own schedules.
+        for built in schedules:
+            built["robot"], built["robot_entity"] = SCHEDULE_OWNER_OWN, None
 
     return {
         "format": fmt,
@@ -543,6 +601,20 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         "quiet_hours": quiet,
         "schedules": schedules,
     }
+
+
+def _robot_entity(hass: HomeAssistant, asset: str | None) -> str | None:
+    """The vacuum of the robot a schedule names, when Roomba+ has it too.
+
+    Only the entity: the robot id itself stays out of the answer.
+    """
+    if not asset:
+        return None
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        blid = str(entry.data.get(CONF_BLID) or "")
+        if blid and blid.casefold() == asset:
+            return _entity_id(hass, "vacuum", f"roomba_plus_{blid}")
+    return None
 
 
 def _lower(value: Any) -> str | None:

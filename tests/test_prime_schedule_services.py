@@ -946,6 +946,68 @@ class TestUpdateService:
         robot.update_schedules.assert_not_awaited()
 
 
+def _of(schedule, robot):
+    """The schedule as one of `robot`'s (None: the household's)."""
+    from dataclasses import replace
+
+    return replace(schedule, options=replace(schedule.options, asset_id=robot))
+
+
+@pytest.mark.usefixtures('_io')
+class TestAnotherRobotsScheduleIsRefused:
+    """Card I30: robot A's dashboard, automation, action or calendar
+    could change or delete robot B's schedule."""
+
+    @staticmethod
+    def _household(target):
+        return [("c1", [_options("S0"), target]), ("c2", [_options("S9")])]
+
+    @pytest.mark.asyncio
+    async def test_update(self, hass, monkeypatch):
+        listed = self._household(_of(_options("S1"), "OTHER"))
+        entry, robot = _wire(monkeypatch, [listed, listed])
+        with pytest.raises(ServiceValidationError) as err:
+            await pss._async_update(hass, _call_m(name="x"))
+        assert err.value.translation_key == "schedule_other_robot"
+        assert err.value.translation_placeholders == {"schedule_id": "S1"}
+        robot.update_schedules.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_delete(self, hass, monkeypatch):
+        listed = self._household(_of(_options("S1"), "OTHER"))
+        entry, robot = _wire(monkeypatch, [listed, listed])
+        with pytest.raises(ServiceValidationError, match="another robot"):
+            await pss._async_delete(hass, _call_m())
+        robot.update_schedules.assert_not_awaited()
+        robot.delete_schedule.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_calendar_too(self, hass, monkeypatch):
+        listed = self._household(_of(_options("S1"), "OTHER"))
+        _containers(monkeypatch, listed)
+        entry, robot = _entry(None)
+        entry.runtime_data.blid = "BLID"
+        with pytest.raises(ServiceValidationError, match="another robot"):
+            await pss.async_delete_schedule_by_id(hass, entry, "S1")
+        with pytest.raises(ServiceValidationError, match="another robot"):
+            await pss.async_update_schedule_from_calendar(
+                hass, entry, "S1", name="x", weekday=1, hour=7, minute=0,
+                frequency="WEEKLY", room_ids=[], note="")
+        robot.update_schedules.assert_not_awaited()
+        robot.delete_schedule.assert_not_awaited()
+
+    @pytest.mark.parametrize("robot_id", [None, "OTHER"])
+    @pytest.mark.asyncio
+    async def test_the_household_s_and_unknown_ones_are_changed(self, hass, monkeypatch, robot_id):
+        """None: the household's. "OTHER" alone, with no schedule of this
+        robot's beside it: the ids may not compare (Card I31)."""
+        target = _of(_options("S1"), robot_id)
+        listed = [("c1", [target])] if robot_id else self._household(target)
+        entry, robot = _wire(monkeypatch, [listed, listed])
+        monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=None))
+        assert (await pss._async_update(hass, _call_m(name="x")))["updated"] == "S1"
+
+
 @pytest.mark.usefixtures('_io')
 class TestCommandShaping:
 

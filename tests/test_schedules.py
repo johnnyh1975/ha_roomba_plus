@@ -331,6 +331,43 @@ class TestThePayload:
         found = sch.schedule_templates([("C1", [other, third, shared])], "B")
         assert [o.asset_id for o in found] == [None]
 
+    def test_every_schedule_says_whose_it_is(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Card I30: the card of robot A could change or delete robot B's
+        schedules, and locked editing whenever two Prime robots were set up."""
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        MockConfigEntry(domain="roomba_plus", data={"blid": "FEDCBA9876543210"}).add_to_hass(hass)
+        er.async_get(hass).async_get_or_create(
+            "vacuum", "roomba_plus", "roomba_plus_FEDCBA9876543210", suggested_object_id="upstairs",
+        )
+        entry = self._prime_entry(hass, [("C1", [
+            _prime("S1", robot_id="0123456789abcdef"), _prime("S2"),
+            _prime("S3", robot_id="FEDCBA9876543210"), _prime("S4", robot_id="ABCDEF1234567890"),
+        ])])
+        shown = {
+            s["id"]: (s["robot"], s["robot_entity"])
+            for s in sch.schedules_payload(hass, entry)["schedules"]
+        }
+        assert shown == {
+            "S1": ("own", None), "S2": ("household", None),
+            "S3": ("other", "vacuum.upstairs"), "S4": ("other", None),
+        }
+
+    def test_ids_that_do_not_compare_say_null(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """One robot's id that is not this robot's may be this robot under
+        another id (Card I31): unknown, and editable as before."""
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        entry = self._prime_entry(hass, [("C1", [_prime("S1", robot_id="ABCDEF1234567890"), _prime("S2")])])
+        assert [s["robot"] for s in sch.schedules_payload(hass, entry)["schedules"]] == [None, None]
+
+    def test_a_classic_robot_s_schedules_are_its_own(self, hass: Any) -> None:
+        entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
+        schedules = sch.schedules_payload(hass, entry)["schedules"]
+        assert schedules and all(
+            (s["robot"], s["robot_entity"]) == ("own", None) for s in schedules
+        )
+
     def test_prime_without_a_template_cannot_create(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
         body = sch.schedules_payload(hass, self._prime_entry(hass, []))
@@ -340,3 +377,48 @@ class TestThePayload:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
         with pytest.raises(sch.SchedulesNotLoaded):
             sch.schedules_payload(hass, self._prime_entry(hass, None))
+
+
+class TestScheduleOwner:
+    """Card I30: one rule for whose a Prime schedule is."""
+
+    @staticmethod
+    def _owners(blid: str | None, *schedules: Any) -> list[str | None]:
+        owner = sch.schedule_owner(schedules, blid)
+        return [owner(s) for s in schedules]
+
+    def test_the_robot_s_id_makes_the_ids_compare(self) -> None:
+        mine, shared, other = _prime("S1", robot_id="0123456789ABCDEF"), _prime("S2"), _prime("S3", robot_id="ABCDEF1234567890")
+        assert self._owners("0123456789abcdef", mine, shared, other) == ["own", "household", "other"]
+
+    def test_two_other_robots_compare_too(self) -> None:
+        one, two, shared = _prime("S1", robot_id="ABCDEF1234567890"), _prime("S2", robot_id="FEDCBA9876543210"), _prime("S3")
+        assert self._owners("0123456789ABCDEF", one, two, shared) == ["other", "other", "household"]
+
+    @pytest.mark.parametrize("ids", [["ABCDEF1234567890", None], [None, None]])
+    def test_one_foreign_id_or_none_is_unknown(self, ids: list[str | None]) -> None:
+        schedules = [_prime(f"S{i}", robot_id=rid) if rid else _prime(f"S{i}") for i, rid in enumerate(ids)]
+        assert self._owners("0123456789ABCDEF", *schedules) == [None, None]
+
+    def test_a_deleted_schedule_is_no_evidence(self) -> None:
+        """It may name a robot that left the household: with it, this
+        robot's own schedules under another id would read as another's."""
+        kept, gone = _prime("S1", robot_id="ABCDEF1234567890"), _prime("S2", robot_id="FEDCBA9876543210", deleted=True)
+        assert self._owners("0123456789ABCDEF", kept, gone) == [None, None]
+
+    def test_quiet_hours_are_evidence(self) -> None:
+        quiet = _prime("Q", robot_id="0123456789ABCDEF", end={"day": [1], "hour": 7, "min": 0})
+        other = _prime("S1", robot_id="ABCDEF1234567890")
+        assert self._owners("0123456789ABCDEF", quiet, other)[1] == "other"
+
+    def test_the_pause_and_the_templates_ask_the_same_rule(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls: list[Any] = []
+        real = sch.schedule_owner
+
+        def spy(schedules: Any, blid: Any) -> Any:
+            calls.append(blid)
+            return real(schedules, blid)
+
+        monkeypatch.setattr(sch, "schedule_owner", spy)
+        sch.schedule_templates([("C1", [_prime("S1")])], "0123456789ABCDEF")
+        assert calls == ["0123456789ABCDEF"]

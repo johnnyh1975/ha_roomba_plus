@@ -2867,6 +2867,9 @@
     "schedule_id_gone": {
       "message": "Harmonogram {schedule_id} już nie istnieje w robocie."
     },
+    "schedule_other_robot": {
+      "message": "Harmonogram {schedule_id} należy do innego robota. Zmień go przez tamtego robota lub w aplikacji iRobot."
+    },
     "schedule_time_required": {
       "message": "Wymagana jest godzina, ponieważ harmonogram użyty jako szablon jej nie zawiera."
     },

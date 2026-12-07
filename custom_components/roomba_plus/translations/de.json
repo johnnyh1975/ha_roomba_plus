@@ -2867,6 +2867,9 @@
     "schedule_id_gone": {
       "message": "Zeitplan {schedule_id} existiert auf dem Roboter nicht mehr."
     },
+    "schedule_other_robot": {
+      "message": "Zeitplan {schedule_id} gehört einem anderen Roboter. Ändere ihn über diesen Roboter oder in der iRobot-App."
+    },
     "schedule_time_required": {
       "message": "Eine Uhrzeit ist erforderlich, weil der als Vorlage genutzte Zeitplan keine enthält."
     },

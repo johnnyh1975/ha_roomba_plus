@@ -2867,6 +2867,9 @@
     "schedule_id_gone": {
       "message": "Schema {schedule_id} bestaat niet meer op de robot."
     },
+    "schedule_other_robot": {
+      "message": "Schema {schedule_id} hoort bij een andere robot. Wijzig het via die robot of in de iRobot-app."
+    },
     "schedule_time_required": {
       "message": "Een tijd is vereist, omdat het schema dat als sjabloon dient er geen heeft."
     },

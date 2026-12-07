@@ -50,7 +50,14 @@ from .prime_schedule_switch import (
     async_read_schedule_containers,
 )
 from .prime_rest import prime_rest
-from .schedules import is_listed, prime_schedule, prime_zone_names, schedule_templates
+from .const import SCHEDULE_OWNER_OTHER
+from .schedules import (
+    is_listed,
+    prime_schedule,
+    prime_zone_names,
+    schedule_owner,
+    schedule_templates,
+)
 from . import classic_schedule_actions
 
 _LOGGER = logging.getLogger(__name__)
@@ -563,6 +570,27 @@ def _find(containers: list[Any] | None, schedule_id: str) -> Any:
     return None
 
 
+def _refuse_another_robots(containers: list[Any], schedule_id: str, blid: Any) -> None:
+    """Another robot's schedule is changed through that robot (Card I30).
+
+    A Prime robot sees its household's schedules, and by its id every
+    write reached each of them: robot A's dashboard, automation, action
+    or calendar could change or delete robot B's. Where the ids do not
+    compare (schedule_owner), nothing is refused, as before.
+    """
+    schedule = _find(containers, schedule_id)
+    owner = schedule_owner(
+        [s for _cid, items in containers for s in items or []], blid
+    )
+    if schedule is not None and owner(schedule) == SCHEDULE_OWNER_OTHER:
+        raise ServiceValidationError(
+            f"Schedule {schedule_id} belongs to another robot",
+            translation_domain=DOMAIN,
+            translation_key="schedule_other_robot",
+            translation_placeholders={"schedule_id": str(schedule_id)},
+        )
+
+
 async def _async_create(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     config_entry, _entry = _prime_entry_for(hass, call.data["entity_id"])
     response = await _async_create_from_template(
@@ -788,6 +816,7 @@ async def async_update_schedule_from_calendar(
             "That schedule no longer exists on the robot -- it may have been "
             "deleted in the iRobot app. Reload the integration to catch up.", translation_domain=DOMAIN, translation_key="schedule_gone"
         )
+    _refuse_another_robots(containers, schedule_id, getattr(config_entry.runtime_data, "blid", None))
 
     async with _container_lock(config_entry.entry_id, container_id):
         # RE-READ INSIDE THE LOCK. update_schedules() replaces the whole
@@ -876,6 +905,7 @@ async def async_delete_schedule_by_id(
         raise ServiceValidationError(
             f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
         )
+    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))
 
     async with _container_lock(config_entry.entry_id, container_id):
         containers = await _read_containers_or_error(config_entry)
@@ -933,6 +963,7 @@ async def _async_update(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
         raise ServiceValidationError(
             f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
         )
+    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))
 
     async with _container_lock(config_entry.entry_id, container_id):
         containers = await _read_containers_or_error(config_entry)
@@ -985,6 +1016,7 @@ async def _async_delete(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any
             f"Schedule {schedule_id} no longer exists on the robot", translation_domain=DOMAIN, translation_key="schedule_id_gone", translation_placeholders={"schedule_id": str(schedule_id)}
         )
     container_id, _schedules = target
+    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))
 
     async with _container_lock(config_entry.entry_id, container_id):
         # CHANGED ON INTEGRATION: the sole-occupant decision is made from

@@ -2867,6 +2867,9 @@
     "schedule_id_gone": {
       "message": "O agendamento {schedule_id} já não existe no robô."
     },
+    "schedule_other_robot": {
+      "message": "O agendamento {schedule_id} pertence a outro robô. Altere-o através desse robô ou na app iRobot."
+    },
     "schedule_time_required": {
       "message": "É necessária uma hora, porque o agendamento usado como modelo não tem nenhuma."
     },

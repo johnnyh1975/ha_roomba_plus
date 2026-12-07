@@ -460,7 +460,8 @@ GET /api/roomba_plus/{entry_id}/schedules
      "rooms": [{"id": "map1/12", "name": "Kitchen", "kind": "room"}],
      "mode": "vacuum_and_mop", "pad_wetness": 2,
      "switch": "switch.robot_schedule_<schedule id>",
-     "next_run": "2026-12-07T09:00:00+01:00"}
+     "next_run": "2026-12-07T09:00:00+01:00",
+     "robot": "own", "robot_entity": null}
   ]
 }
 ```
@@ -476,12 +477,22 @@ GET /api/roomba_plus/{entry_id}/schedules
 | `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known |
 | `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
 | `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
+| `schedules[].robot` | Whose the schedule is. Classic: always `own`. Prime: `own` (it names this robot), `household` (it names no robot), `other` (it names another robot), or `null` when that cannot be told (below) |
+| `schedules[].robot_entity` | For an `other` schedule whose robot is set up in Roomba+ too: that robot's vacuum entity. Else `null` |
 
 On `classic_rooms`, entries made in the iRobot app may carry rooms; they
 are shown, but writing rooms to a Classic robot has not been tried, so
 `limits.rooms` is `false`. On Prime the list holds every schedule of the
 household, also those of another robot in it: the schedule switches show
-them the same way.
+them the same way. `update_schedule` and `delete_schedule` refuse an
+`other` schedule, as do edits and deletions in this robot's calendar:
+it is changed through its own robot or in the iRobot app.
+
+A Prime schedule names its robot by an id. Roomba+ tells `own` from
+`other` once a schedule names this robot, or schedules name two robots;
+with a single id that is not this robot's, or none, every schedule is
+`null` and can be changed as before. A schedule that names no robot is
+the household's, and stays changeable from each of its robots.
 
 `404` for an unknown entry, `503` while the robot is starting: on
 Classic until the robot has reported its state, on Prime until the first

@@ -1987,6 +1987,30 @@ class TestReview483:
         assert self._written(robot) == expected
 
     @pytest.mark.asyncio
+    async def test_the_pause_asks_the_rule_the_schedule_list_shows(self, hass, monkeypatch):
+        """Card I30: the pause, the templates, GET /schedules and the
+        schedule actions decide whose a schedule is by one rule."""
+        from unittest.mock import AsyncMock
+
+        from custom_components.roomba_plus import schedules as sch
+
+        calls = []
+        real = sch.schedule_owner
+
+        def spy(schedules, blid):
+            calls.append(blid)
+            return real(schedules, blid)
+
+        monkeypatch.setattr(sch, "schedule_owner", spy)
+        robot = AsyncMock()
+        manager = await self._manager(hass, robot, blid="a")
+        items = [self._schedule("A1", robot="A"), self._schedule("B1", robot="B")]
+        with self._reads([("C1", items)], [("C1", items)]):
+            await manager._set_schedules_paused(True)
+        assert calls == ["a"]
+        assert self._written(robot) == {"A1": False, "B1": True}
+
+    @pytest.mark.asyncio
     async def test_a_schedule_deleted_during_the_pause_is_forgotten(self, hass):
         """P5: it stayed "paused" for good."""
         from unittest.mock import AsyncMock

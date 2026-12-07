@@ -216,6 +216,12 @@ CONF_BRUSH_HOURS: Final = "brush_threshold_hours"
 CONF_SIDE_BRUSH_HOURS: Final = "side_brush_threshold_hours"
 CONF_CLEAN_BASE_BAG_HOURS: Final = "clean_base_bag_threshold_hours"
 
+#: Whose a Prime schedule is (Card I30, schedules.schedule_owner): this
+#: robot's, the household's (it names no robot), or another robot's.
+SCHEDULE_OWNER_OWN: Final = "own"
+SCHEDULE_OWNER_HOUSEHOLD: Final = "household"
+SCHEDULE_OWNER_OTHER: Final = "other"
+
 # NEW: opt-OUT toggle for the schedule calendar entity (Platform.CALENDAR).
 # Default True is deliberate -- CALENDAR is the only platform that's always
 # loaded regardless of hardware capability (unlike IMAGE, gated on

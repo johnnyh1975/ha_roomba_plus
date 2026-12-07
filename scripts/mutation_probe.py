@@ -690,8 +690,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X50', 'Prime templates include another robot beside its own (review 4.9.0b1, V3)',
         'schedules.py',
-        '        found = [o for o in found if own(o) or not getattr(o, "asset_id", None)]\n',
-        '        pass\n',
+        '    found = [o for o in found if owner(o) != SCHEDULE_OWNER_OTHER]\n',
+        '    pass\n',
         ('tests/test_schedules.py',),
     ),
     Mutation(
@@ -935,7 +935,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X85', "a presence pause switches another robot's schedules (4.8.3, P3)",
         'presence_manager.py',
-        '                or (mine is not None and id(schedule) not in mine)\n',
+        '                or (owner is not None and owner(schedule) == SCHEDULE_OWNER_OTHER)\n',
         '',
         ('tests/test_presence_manager.py',),
     ),
@@ -1032,9 +1032,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X99', "a robot with no schedule of its own pauses other robots' schedules (4.8.3, P3)",
-        'presence_manager.py',
-        '    if len(assets) > 1:\n',
-        '    if False:\n',
+        'schedules.py',
+        '    comparable = (own is not None and own in assets) or len(assets) > 1\n',
+        '    comparable = own is not None and own in assets\n',
         ('tests/test_presence_manager.py',),
     ),
     Mutation(
@@ -1061,8 +1061,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X103', "a robot without schedules creates from another robot's (review 4.9.0b1 round 3, R3)",
         'schedules.py',
-        '    if any(own(o) for o in found) or len(assets) > 1:\n',
-        '    if any(own(o) for o in found):\n',
+        '    comparable = (own is not None and own in assets) or len(assets) > 1\n',
+        '    comparable = own is not None and own in assets\n',
         ('tests/test_schedules.py',),
     ),
     Mutation(
@@ -1092,6 +1092,62 @@ MUTATIONS: tuple[Mutation, ...] = (
         '    if dock == "clean_base" or (dock == "unknown" and _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False)):\n',
         '    if dock == "clean_base" or _has(IROBOT_PART_ROLE_CLEAN_BASE_BAG, False):\n',
         ('tests/test_button.py',),
+    ),
+    Mutation(
+        'X108', 'a deleted schedule decides whose the others are (Card I30)',
+        'schedules.py',
+        '        if getattr(getattr(item, "options", item), "deleted", None) is not True\n        and (a := _asset(item))\n',
+        '        if (a := _asset(item))\n',
+        ('tests/test_schedules.py',),
+    ),
+    Mutation(
+        'X109', 'GET /schedules does not say whose a Prime schedule is (Card I30)',
+        'schedules.py',
+        '                    robot = owner(item)\n',
+        '                    robot = None\n',
+        ('tests/test_schedules.py',),
+    ),
+    Mutation(
+        'X110', "another robot's schedule does not name that robot's vacuum (Card I30)",
+        'schedules.py',
+        '                        _robot_entity(hass, _asset(item)) if robot == SCHEDULE_OWNER_OTHER else None\n',
+        '                        None\n',
+        ('tests/test_schedules.py',),
+    ),
+    Mutation(
+        'X111', "a Classic robot's schedules are nobody's (Card I30)",
+        'schedules.py',
+        '            built["robot"], built["robot_entity"] = SCHEDULE_OWNER_OWN, None\n',
+        '            built["robot"], built["robot_entity"] = None, None\n',
+        ('tests/test_schedules.py',),
+    ),
+    Mutation(
+        'X112', "the schedule actions change another robot's schedule (Card I30)",
+        'prime_schedule_services.py',
+        '    if schedule is not None and owner(schedule) == SCHEDULE_OWNER_OTHER:\n',
+        '    if False:\n',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X113', "the calendar edits another robot's schedule (Card I30)",
+        'prime_schedule_services.py',
+        '    _refuse_another_robots(containers, schedule_id, getattr(config_entry.runtime_data, "blid", None))\n',
+        '',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X114', "delete_schedule removes another robot's schedule (Card I30)",
+        'prime_schedule_services.py',
+        '    container_id, _schedules = target\n    _refuse_another_robots(containers, schedule_id, getattr(data, "blid", None))\n',
+        '    container_id, _schedules = target\n',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X115', "the owner's vacuum is found only with the id's exact case (Card I30)",
+        'schedules.py',
+        '        if blid and blid.casefold() == asset:\n',
+        '        if blid and blid == asset:\n',
+        ('tests/test_schedules.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

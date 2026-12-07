@@ -57,9 +57,11 @@ from .const import (
     DEFAULT_PRESENCE_MODE,
     EVENT_ALL_AWAY,
     EVENT_PERSON_DETECTED_DURING_CLEAN,
+    SCHEDULE_OWNER_OTHER,
 )
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
+from . import schedules as _schedules
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -110,32 +112,6 @@ def _event_dt(item: datetime | tuple[datetime, bool]) -> datetime:
     # Both stored shapes yield a datetime -- v2.5.0 wrote one
     # directly, v2.6.0 writes `(datetime, was_all_away)`.
     return item[0] if isinstance(item, tuple) else item
-
-
-def _schedules_of_this_robot(schedules: list[Any], blid: Any) -> set[int] | None:
-    """The schedules this robot's manager may switch (by `id()`), or None
-    for all.
-
-    A household's schedules belong to its robots by `robot_id` (4.8.3,
-    review P3): robot A's presence paused robot B's too. Once one carries
-    this robot's id, or schedules carry two robots' ids, the ids compare
-    and other robots' are left alone; a schedule without one is the
-    household's. With one robot's id that is not this robot's, they may
-    not compare (a household of one robot), and every schedule is taken.
-    """
-    def asset(schedule: Any) -> str | None:
-        value = getattr(getattr(schedule, "options", None), "asset_id", None)
-        return value.casefold() if isinstance(value, str) and value else None
-
-    own = str(blid).casefold() if blid else None
-    assets = {a for a in map(asset, schedules) if a}
-    if own is not None and own in assets:
-        return {id(s) for s in schedules if asset(s) in (None, own)}
-    if len(assets) > 1:
-        # SEVERAL ROBOTS, NONE OF THEM THIS ONE: the ids compare, and this
-        # robot has no schedule of its own; only the household's are taken.
-        return {id(s) for s in schedules if asset(s) is None}
-    return None
 
 
 class PresenceManager:
@@ -614,13 +590,15 @@ class PresenceManager:
                 # P11): written without its lock it could undo a change.
                 # The next attempt takes its lock too.
                 raise SchedulesUnavailable("the schedules changed while being read")
-            mine = _schedules_of_this_robot(
+            # WHOSE A SCHEDULE IS (4.8.3, review P3; Card I30): one rule
+            # with the templates, GET /schedules and the schedule actions.
+            owner = _schedules.schedule_owner(
                 [s for _cid, items in containers for s in items or []],
                 getattr(data, "blid", None),
             )
             for container_id, schedules in containers:
                 await self._pause_container(
-                    data, container_id, schedules or [], paused, mine
+                    data, container_id, schedules or [], paused, owner
                 )
             if not paused:
                 # A SCHEDULE DELETED DURING THE PAUSE (4.8.3, review P5)
@@ -637,7 +615,7 @@ class PresenceManager:
 
     async def _pause_container(
         self, data: Any, container_id: str, schedules: list[Any], paused: bool,
-        mine: set[int] | None = None,
+        owner: Callable[[Any], str | None] | None = None,
     ) -> None:
         """One container with its schedules switched off or back on.
 
@@ -664,7 +642,7 @@ class PresenceManager:
                 or getattr(options, "end_commands", None)
                 # ANOTHER ROBOT'S SCHEDULE (review P3) is its own
                 # manager's, if it has one.
-                or (mine is not None and id(schedule) not in mine)
+                or (owner is not None and owner(schedule) == SCHEDULE_OWNER_OTHER)
             ):
                 written.append(schedule)
             elif paused and getattr(options, "enabled", None) is True:
