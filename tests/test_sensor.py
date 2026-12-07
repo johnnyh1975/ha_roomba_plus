@@ -1129,6 +1129,11 @@ class TestDockFirmwareVersion:
         desc = _find_desc("dock_firmware_version")
         assert desc.filter_fn({}) is False
 
+    def test_filter_false_when_fwver_is_empty(self):
+        """#285: a plain dock sends `fwVer: null`; no firmware to show."""
+        desc = _find_desc("dock_firmware_version")
+        assert desc.filter_fn({"dock": {"known": True, "fwVer": None}}) is False
+
 
 class TestNavStatsProperty:
     def test_returns_bbnav_dict(self):

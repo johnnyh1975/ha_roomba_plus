@@ -496,6 +496,16 @@ class TestHasCleanBase:
         """#249: a plain dock sends a small integer state and no fwVer."""
         assert has_clean_base({"dock": {"state": dock_state}}) is False
 
+    def test_a_plain_dock_with_every_key_empty_is_no_clean_base(self):
+        """#285 (@azrael-229): `fwVer` present but null counted as a base."""
+        dock = {"known": True, "pn": None, "state": None, "id": None,
+                "fwVer": None, "hwRev": None, "varID": None}
+        assert has_clean_base({"dock": dock}) is False
+
+    @pytest.mark.parametrize("dock", [{"fwVer": "1.2.3"}, {"pn": "4648000"}])
+    def test_a_dock_that_answers_is_a_clean_base(self, dock):
+        assert has_clean_base({"dock": dock}) is True
+
     @pytest.mark.parametrize("dock_state", [301, 353, 365])
     def test_clean_base_state_without_fwver(self, dock_state):
         assert has_clean_base({"dock": {"state": dock_state}}) is True

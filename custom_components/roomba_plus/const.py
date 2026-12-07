@@ -3202,12 +3202,18 @@ def has_clean_base(state: dict[str, Any]) -> bool:
     as unknown. Any integer counted as a Clean Base, so such a robot got
     the Clean Base sensors and a bag reported due every ~29 hours of
     runtime for a bag it does not have. A Clean Base reports its state
-    in the 300s, which is what the status sensor reads too; the two now
-    agree.
+    in the 300s, which is what the status sensor reads too.
+
+    A KEY WITH NO VALUE IS NO EVIDENCE (#285, found by @azrael-229). A
+    plain dock can also send every key empty -- `fwVer`, `pn`, `state`
+    all null -- and the key alone counted as a Clean Base. A Clean Base
+    answers: a firmware version, a part number, or a state in the 300s.
     """
     dock = state.get("dock") or {}
+    if not isinstance(dock, dict):
+        return False
     dock_state = dock.get("state")
-    return "fwVer" in dock or (
+    return bool(dock.get("fwVer") or dock.get("pn")) or (
         isinstance(dock_state, int)
         and not isinstance(dock_state, bool)
         and dock_state in _CLEAN_BASE_STATES

@@ -943,6 +943,21 @@ class TestButtonCreationIsGatedOnTheReportedPart:
         )
         assert [type(b).__name__ for b in buttons] == ["SideBrushResetButton"]
 
+    def test_a_plain_dock_gets_no_bag_button_though_the_cloud_lists_a_bag(self):
+        """#285 (@azrael-229): an i7 on a plain dock, with the cloud
+        listing bag part 139, got a bag button for a base it does not have."""
+        robot = _robot(clean_base=False)
+        robot.master_state["state"]["reported"]["dock"] = {
+            "known": True, "pn": None, "state": None, "id": None, "fwVer": None,
+            "hwRev": None, "varID": None,
+        }
+        buttons = _cloud_part_reset_buttons(robot, "BLID1", _entry(_store()))
+        assert [type(b).__name__ for b in buttons] == ["SideBrushResetButton"]
+
+    def test_before_the_dock_has_spoken_the_cloud_part_counts(self):
+        buttons = _cloud_part_reset_buttons(_robot(clean_base=False), "BLID1", _entry(_store()))
+        assert "CleanBaseBagResetButton" in {type(b).__name__ for b in buttons}
+
     def test_no_side_brush_button_when_that_part_is_absent(self):
         store = _store(_parts(exclude={"36"}))
         buttons = _cloud_part_reset_buttons(
