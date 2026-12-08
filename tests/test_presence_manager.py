@@ -1992,16 +1992,16 @@ class TestReview483:
         schedule actions decide whose a schedule is by one rule."""
         from unittest.mock import AsyncMock
 
-        from custom_components.roomba_plus import schedules as sch
+        from custom_components.roomba_plus import schedule_ownership as so
 
         calls = []
-        real = sch.schedule_owner
+        real = so.schedule_owner
 
         def spy(schedules, blid):
             calls.append(blid)
             return real(schedules, blid)
 
-        monkeypatch.setattr(sch, "schedule_owner", spy)
+        monkeypatch.setattr(so, "schedule_owner", spy)
         robot = AsyncMock()
         manager = await self._manager(hass, robot, blid="a")
         items = [self._schedule("A1", robot="A"), self._schedule("B1", robot="B")]

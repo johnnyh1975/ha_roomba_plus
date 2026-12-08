@@ -483,10 +483,12 @@ GET /api/roomba_plus/{entry_id}/schedules
 On `classic_rooms`, entries made in the iRobot app may carry rooms; they
 are shown, but writing rooms to a Classic robot has not been tried, so
 `limits.rooms` is `false`. On Prime the list holds every schedule of the
-household, also those of another robot in it: the schedule switches show
-them the same way. `update_schedule` and `delete_schedule` refuse an
-`other` schedule, as do edits and deletions in this robot's calendar:
-it is changed through its own robot or in the iRobot app.
+household, also those of another robot in it, marked `other`.
+`update_schedule` and `delete_schedule` refuse an `other` schedule, as do
+edits and deletions in this robot's calendar: it is changed through its
+own robot or in the iRobot app. Where a schedule names this robot, so the
+ids are known to be robot ids, another robot's schedules get no switch,
+no calendar event and no part in `next_clean` on this robot.
 
 A Prime schedule names its robot by an id. Roomba+ tells `own` from
 `other` once a schedule names this robot, or schedules name two robots;

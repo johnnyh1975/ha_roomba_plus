@@ -637,6 +637,24 @@ class TestThePrimeCalendarIsDrivenByTheCoordinator:
         assert cal._cached_occurrences
 
     @pytest.mark.asyncio
+    async def test_another_robot_s_schedules_are_not_this_robot_s_cleans(self):
+        """Decided 8.12.: robot A's calendar showed robot B's cleans."""
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        def schedule(sid, robot, hour):
+            return HouseholdSchedule.from_json({"schedule_id": sid, "options": {
+                "enabled": True, "name": sid, "frequency": "WEEKLY", "robot_id": robot,
+                "start": {"day": [1], "hour": hour, "min": 0},
+            }})
+
+        cal, _coordinator, _listeners = self._calendar([("c1", [
+            schedule("mine", "BLID", 9), schedule("theirs", "ABCDEF1234567890", 15),
+        ])])
+        await cal.async_update()
+        assert cal._cached_occurrences
+        assert {start.hour for start, *_rest in cal._cached_occurrences} == {9}
+
+    @pytest.mark.asyncio
     async def test_it_does_not_poll(self):
         """Not a regression to guard against -- a fact to pin down. If
         someone ever sets this to True, `async_update` starts making

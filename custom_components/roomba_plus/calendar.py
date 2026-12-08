@@ -74,6 +74,7 @@ from .classic_schedule_write import (
 from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry
+from .schedule_ownership import this_robots
 from .schedule_parser import (
     DEFAULT_EVENT_DURATION,
     parse_schedule_occurrences_with_regions,
@@ -929,11 +930,16 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         )
         if coordinator is None or not coordinator.data:
             return []
-        schedules = [
-            schedule
-            for _container_id, container in coordinator.data
-            for schedule in container
-        ]
+        # Without another robot's schedules (decided 8.12.): they are
+        # that robot's cleans, not this one's.
+        schedules = this_robots(
+            [
+                schedule
+                for _container_id, container in coordinator.data
+                for schedule in container
+            ],
+            getattr(self._config_entry.runtime_data, "blid", None),
+        )
         return parse_prime_schedule_occurrences(schedules, start, end)
 
     def _zone_labels(self, region_ids: list[str]) -> list[str]:

@@ -1032,7 +1032,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X99', "a robot with no schedule of its own pauses other robots' schedules (4.8.3, P3)",
-        'schedules.py',
+        'schedule_ownership.py',
         '    comparable = (own is not None and own in assets) or len(assets) > 1\n',
         '    comparable = own is not None and own in assets\n',
         ('tests/test_presence_manager.py',),
@@ -1060,7 +1060,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X103', "a robot without schedules creates from another robot's (review 4.9.0b1 round 3, R3)",
-        'schedules.py',
+        'schedule_ownership.py',
         '    comparable = (own is not None and own in assets) or len(assets) > 1\n',
         '    comparable = own is not None and own in assets\n',
         ('tests/test_schedules.py',),
@@ -1095,10 +1095,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X108', 'a deleted schedule decides whose the others are (Card I30)',
-        'schedules.py',
+        'schedule_ownership.py',
         '        if getattr(getattr(item, "options", item), "deleted", None) is not True\n        and (a := _asset(item))\n',
         '        if (a := _asset(item))\n',
-        ('tests/test_schedules.py',),
+        ('tests/test_schedule_ownership.py',),
     ),
     Mutation(
         'X109', 'GET /schedules does not say whose a Prime schedule is (Card I30)',
@@ -1218,6 +1218,34 @@ MUTATIONS: tuple[Mutation, ...] = (
         '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", "schedHold"))\n',
         '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule"))\n',
         ('tests/test_sensor_core.py',),
+    ),
+    Mutation(
+        'X126', "two foreign ids hide this robot's schedules (8.12.)",
+        'schedule_ownership.py',
+        '    proven = own is not None and own in _evidence(schedules)\n',
+        '    proven = len(_evidence(schedules)) > 1\n',
+        ('tests/test_schedule_ownership.py',),
+    ),
+    Mutation(
+        'X127', "robot A gets a switch for robot B's schedule (8.12.)",
+        'prime_schedule_switch.py',
+        '            if not schedule.schedule_id or other(schedule):\n',
+        '            if not schedule.schedule_id:\n',
+        ('tests/test_prime_schedule_switch.py',),
+    ),
+    Mutation(
+        'X128', "robot A's calendar shows robot B's cleans (8.12.)",
+        'calendar.py',
+        '            getattr(self._config_entry.runtime_data, "blid", None),\n',
+        '            None,\n',
+        ('tests/test_calendar.py',),
+    ),
+    Mutation(
+        'X129', "robot B's start is robot A's next clean (8.12.)",
+        'sensor_prime.py',
+        '            getattr(self._config_entry.runtime_data, "blid", None),\n',
+        '            None,\n',
+        ('tests/test_sensor_prime.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

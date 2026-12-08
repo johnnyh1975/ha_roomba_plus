@@ -44,6 +44,7 @@ from .entity import IRobotEntity
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
+from .schedule_ownership import of_another_robot
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -320,9 +321,18 @@ def build_prime_schedule_switches(
     follow. See switch.py's _sync_entities for what that costs.
     """
     switches: list[PrimeScheduleSwitch] = []
+    # ANOTHER ROBOT'S SCHEDULE IS ITS OWN ROBOT'S SWITCH (decided 8.12.).
+    # Robot A carried a switch for every schedule of the household, and
+    # turning it off switched robot B's schedule off from A's device.
+    # Left out only where provably another robot's (schedule_ownership);
+    # the household's stay on every robot.
+    other = of_another_robot(
+        [s for _cid, items in containers for s in items or []],
+        getattr(config_entry.runtime_data, "blid", None),
+    )
     for container_id, schedules in containers:
         for schedule in schedules:
-            if not schedule.schedule_id:
+            if not schedule.schedule_id or other(schedule):
                 continue
             options = schedule.options
             # A deleted schedule stays in the payload with deleted=True.

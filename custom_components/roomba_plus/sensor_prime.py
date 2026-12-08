@@ -80,6 +80,7 @@ from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry
 from .prime_coordinator import prime_last_command
+from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
 
 #: RE-EXPORTED ON PURPOSE. `binary_sensor.py` imports this helper from
@@ -2735,7 +2736,12 @@ class PrimeNextCleanSensor(IRobotEntity, SensorEntity):
         coordinator = self._coordinator
         if coordinator is None or not coordinator.data:
             return None
-        schedules = [s for _cid, container in coordinator.data for s in container]
+        # ANOTHER ROBOT'S SCHEDULE IS NOT THIS ROBOT'S NEXT CLEAN (decided
+        # 8.12.): robot B's 9:00 showed as robot A's.
+        schedules = this_robots(
+            [s for _cid, container in coordinator.data for s in container],
+            getattr(self._config_entry.runtime_data, "blid", None),
+        )
         now = dt_util.now()
         starts = [
             start for start, *_rest in parse_prime_schedule_occurrences(

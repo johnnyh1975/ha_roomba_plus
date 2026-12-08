@@ -51,11 +51,11 @@ from .prime_schedule_switch import (
 )
 from .prime_rest import prime_rest
 from .const import SCHEDULE_OWNER_OTHER
+from .schedule_ownership import schedule_owner
 from .schedules import (
     is_listed,
     prime_schedule,
     prime_zone_names,
-    schedule_owner,
     schedule_templates,
 )
 from . import classic_schedule_actions

@@ -61,6 +61,14 @@ What you may notice:
   rooms in the iRobot app first. A new schedule starts from one of the
   robot's own schedules where it has one, never from quiet hours, so it
   can carry other settings than in 4.8.
+- **Prime, two robots in one iRobot home: each schedule is on its own
+  robot.** Each robot carried a switch and calendar events for every
+  schedule of the home, and *Next clean* counted them all. Once a
+  schedule names the robot, another robot's schedules leave it: their
+  switches are removed at the next schedule refresh and come back only
+  on the robot they belong to, if it is set up in Roomba+. An automation
+  that switched robot B's schedule through robot A's switch needs B's
+  switch now. Schedules that name no robot stay on every robot.
 - **Classic: a change in the calendar waits for the robot**, up to 10
   seconds, and changes on one robot go one at a time. When the robot is
   not connected, the calendar says so instead of failing with a library

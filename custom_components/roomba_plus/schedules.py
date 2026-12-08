@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
@@ -42,11 +42,11 @@ from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
 from .const import (
     CONF_BLID,
     DOMAIN,
-    SCHEDULE_OWNER_HOUSEHOLD,
     SCHEDULE_OWNER_OTHER,
     SCHEDULE_OWNER_OWN,
     extract_region_id,
 )
+from .schedule_ownership import _asset, schedule_owner
 from .models import ConnectionType
 from .prime_coordinator import prime_last_command, prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
@@ -388,51 +388,6 @@ def prime_schedule(
         "switch": switch,
         "next_run": next_run,
     }
-
-
-def _asset(item: Any) -> str | None:
-    """The robot a schedule (or its options) names, compared casefolded."""
-    options = getattr(item, "options", item)
-    value = getattr(options, "asset_id", None)
-    return value.casefold() if isinstance(value, str) and value else None
-
-
-def schedule_owner(schedules: Iterable[Any], blid: Any) -> Callable[[Any], str | None]:
-    """Whose each of a household's Prime schedules is (Card I30).
-
-    The one rule behind the presence pause, the templates of a new
-    schedule, the `robot` of GET /schedules and the schedule actions'
-    refusal of another robot's, so the four never disagree.
-
-    A schedule names its robot by `asset_id`. Whether that is the BLID
-    is not confirmed for every household (Card I31), so the ids only
-    COMPARE once a schedule carries this robot's id, or schedules carry
-    two robots' ids: then a schedule is `own`, `household` (no id) or
-    `other`. With one id that is not this robot's, or none, they may not
-    compare (a household of one robot whose id reads differently), and
-    every schedule is None: unknown, handled as before.
-
-    The evidence is every schedule that is not deleted, quiet hours
-    included: they name their robots too. A deleted one does not count,
-    since it may name a robot that left the household long ago.
-    """
-    own = str(blid).casefold() if blid else None
-    assets = {
-        a for item in schedules
-        if getattr(getattr(item, "options", item), "deleted", None) is not True
-        and (a := _asset(item))
-    }
-    comparable = (own is not None and own in assets) or len(assets) > 1
-
-    def owner(item: Any) -> str | None:
-        if not comparable:
-            return None
-        asset = _asset(item)
-        if asset is None:
-            return SCHEDULE_OWNER_HOUSEHOLD
-        return SCHEDULE_OWNER_OWN if asset == own else SCHEDULE_OWNER_OTHER
-
-    return owner
 
 
 def _all_schedules(containers: Iterable[tuple[str, list[Any]]]) -> list[Any]:

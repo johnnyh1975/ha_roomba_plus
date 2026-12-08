@@ -61,7 +61,7 @@ from .const import (
 )
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
-from . import schedules as _schedules
+from . import schedule_ownership as _ownership
 
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
@@ -592,7 +592,7 @@ class PresenceManager:
                 raise SchedulesUnavailable("the schedules changed while being read")
             # WHOSE A SCHEDULE IS (4.8.3, review P3; Card I30): one rule
             # with the templates, GET /schedules and the schedule actions.
-            owner = _schedules.schedule_owner(
+            owner = _ownership.schedule_owner(
                 [s for _cid, items in containers for s in items or []],
                 getattr(data, "blid", None),
             )
