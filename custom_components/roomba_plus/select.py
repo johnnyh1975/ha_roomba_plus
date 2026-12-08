@@ -94,6 +94,7 @@ async def async_setup_entry(
         from .prime_coordinator import get_prime_capability_flags  # noqa: PLC0415
         from .select_prime import (  # noqa: PLC0415
             PRIME_SELECTS,
+            PrimePadWetnessSelect,
             PrimeSuctionLevelSelect,
             PrimeMapSelect,
             PrimeSettingSelect,
@@ -103,7 +104,6 @@ async def async_setup_entry(
         from .select_prime import (  # noqa: PLC0415
             _autoevac_options,
             _pad_wash_heat_options,
-            _reported_wetness,
             _wetness_levels,
             _wetness_options,
             _robot_sku,
@@ -140,7 +140,14 @@ async def async_setup_entry(
                 or getattr(cap, description.cap_attr, None) != 0
             ):
                 continue
-            if present is not None and description.wire_key not in present:
+            # A START CHOICE IS NO SETTING (4.9.0b3): the wetness is sent
+            # with each start, and its dotted key matched no top-level
+            # settings key, so the select never appeared once the
+            # settings had arrived (independent review 8.12.).
+            if (
+                present is not None and description.wire_key not in present
+                and description.key != "prime_pad_wetness"
+            ):
                 continue
             # TWO CONTROLS HAVE DOCK- OR ROBOT-DEPENDENT OPTION SETS.
             # Everything else offers its full map.
@@ -149,12 +156,9 @@ async def async_setup_entry(
             elif description.wire_key == "pwHeat":
                 values = _pad_wash_heat_options(dock_cap)
             elif description.wire_key == "padWetness.padPlate":
-                # 1 up to the robot's count (at most 3), widened by a
-                # level the robot reports, so a 4 from an earlier write
-                # still shows (APK_WISCHNAESSE_RECHERCHE).
-                values = _wetness_options(
-                    _reported_wetness(config_entry), _wetness_levels(cap)
-                )
+                # 1 up to the robot's count, at most 3; all three while it
+                # has not said (APK_WISCHNAESSE_RECHERCHE).
+                values = _wetness_options(_wetness_levels(cap))
             elif description.wire_key == "suctionLevel":
                 # THE ROBOT'S OWN RANGE (4.9): 1 up to `cap.suctionLvl`.
                 values = suction_levels_of(cap)
@@ -179,6 +183,12 @@ async def async_setup_entry(
                 # Sent with each start since 4.8, not written (#279).
                 selects.append(
                     PrimeSuctionLevelSelect(data.blid, config_entry, description, values)
+                )
+                continue
+            if description.key == "prime_pad_wetness":
+                # Sent with each start since 4.9.0b3, as the suction level.
+                selects.append(
+                    PrimePadWetnessSelect(data.blid, config_entry, description, values)
                 )
                 continue
             selects.append(

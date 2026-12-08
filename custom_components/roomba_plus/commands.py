@@ -220,6 +220,26 @@ def prime_pad_wetness(key: str | None, level: int | None) -> Any:
     )
 
 
+def region_wetness(
+    count: int,
+    given: Sequence[int | None] | None,
+    modes: Sequence[int | None],
+    chosen: int | None,
+) -> list[int | None] | None:
+    """The pad wetness of each of `count` regions, or None for none
+    (4.9.0b3). The caller's per region wins; a region without one gets
+    `chosen`, the select's pick, unless it only vacuums: the app sends
+    none there (buildByValues, APK_WISCHNAESSE_RECHERCHE)."""
+    levels = [per_region(given, index) for index in range(count)]
+    if chosen is not None:
+        levels = [
+            level if level is not None
+            else (None if per_region(modes, index) == VACUUM_ONLY_MODE else chosen)
+            for index, level in enumerate(levels)
+        ]
+    return levels if any(level is not None for level in levels) else None
+
+
 def top_pad_wetness(
     modes: Sequence[int | None], levels: Sequence[int | None] | None
 ) -> int | None:

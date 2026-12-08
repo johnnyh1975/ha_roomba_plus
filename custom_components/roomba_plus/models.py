@@ -260,6 +260,8 @@ class RoombaData:
     #: the robot's last start it was picked after (prime_start_choice).
     #: The select restores it after a restart.
     prime_suction_pick: tuple[int, Any] | None = None
+    #: The same for the pad wetness (4.9.0b3).
+    prime_wetness_pick: tuple[int, Any] | None = None
     prime_coordinator: "PrimeCoordinator | None" = None
     prime_status_coordinator: "PrimeStatusCoordinator | None" = None
     #: Consumable parts (filter, brushes, pads, dirt bag). The only

@@ -267,3 +267,18 @@ class TestTheTopWetness:
 
         assert top_pad_wetness([32, 32], [2, None]) is None
         assert top_pad_wetness([32, 32], [2, 3]) is None
+
+
+class TestTheWetnessPerRoom:
+    """4.9.0b3: the select's pick fills the rooms that mop."""
+
+    def test_the_caller_wins_and_a_vacuum_only_room_gets_none(self):
+        from custom_components.roomba_plus.commands import region_wetness
+
+        assert region_wetness(3, [3, None, None], [32, 32, 2], 2) == [3, 2, None]
+
+    def test_nothing_is_none(self):
+        from custom_components.roomba_plus.commands import region_wetness
+
+        assert region_wetness(2, None, [32, 32], None) is None
+        assert region_wetness(1, None, [2], 2) is None

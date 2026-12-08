@@ -65,10 +65,10 @@ There is nothing to discover on your network for a Prime robot, so the
   app does not break an automation. A favorite carries its map, so it reaches
   a room on another floor.
 - **Cleaning mode** (vacuum, mop, both) as a select that the next start uses
-  for every room; **pad wetness** where the robot reports a wetness range;
-  **SmartScrub** per room through `clean_room`; **suction level** as a select
-  and as the vacuum's fan speed, sent with each start from Home Assistant as
-  the app sends it (see below).
+  for every room; **pad wetness** as a select where the robot has a wetness
+  choice; **SmartScrub** per room through `clean_room`; **suction level** as a
+  select and as the vacuum's fan speed. Suction level and pad wetness are sent
+  with each start from Home Assistant as the app sends them (see below).
 - **Settings as switches** — child lock, eco charging, two-pass cleaning,
   extra suction, and one switch per schedule.
 - **Empty bin**, as a button, where the dock can empty the robot.
@@ -215,11 +215,14 @@ but their effect on the robot has not been observed:
   the app. The select shows it, else the level of the robot's last start
   for information; the stored setting is the suction level sensor's.
   Whether the robot cleans with the level sent has not been seen yet. The
-  select names the levels as the app does since 3.4.1: *Medium*, *High*,
-  *Maximum* for 2, 3, 4; its option keys stay `light`, `normal`, `deep`
-  until 5.0, for automations that name them. A level outside these three,
-  such as the 1 the app sends in some starts, shows as its number on the
-  select and the fan speed alike;
+  select offers 1 up to the robot's `cap.suctionLvl` and names them *Low*,
+  *Medium*, *High*, *Maximum*; the option keys of 2, 3 and 4 stay `light`,
+  `normal`, `deep` until 5.0, for automations that name them, 1 is `low`;
+- the **pad wetness select**, the same way since 4.9: it no longer writes
+  `rw-settings`, which the app never writes; a level picked goes with the
+  next starts from Home Assistant, for the rooms that mop, under the key the
+  app uses for the robot's `cap.ppWetLvl`, once the robot has reported it.
+  Whether the robot mops with the wetness sent has not been seen yet;
 - the carpet boost setting;
 - whether the robot keeps to quiet hours;
 - marking a part done, which resets it at iRobot as the app does;

@@ -384,6 +384,47 @@ class TestPrimeRoomCleaning:
         assert sent["regions"][1]["params"]["padWetness"] == {"padPlate": 3}
 
     @pytest.mark.asyncio
+    async def test_the_select_s_pick_goes_to_the_rooms_that_mop(self):
+        """4.9.0b3: the wetness select is a pick sent with the next start,
+        as the suction level since #279; a room that only vacuums gets
+        none, and the caller's own level wins."""
+        backend, robot = self._wet_backend(3)
+        backend._data.prime_wetness_pick = (2, None)
+
+        await backend.clean_rooms(["12", "13", "14"], pad_wetness=[3, None, None],
+                                  operating_mode=[32, 32, 2])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert [r["params"].get("padWetness") for r in sent["regions"]] == [
+            {"padPlate": 3}, {"padPlate": 2}, None]
+        assert "padWetness" not in sent.get("params", {})
+
+    @pytest.mark.asyncio
+    async def test_a_pick_alone_takes_the_robot_s_key(self):
+        """No wetness from the caller: the pick's key is the robot's,
+        `reusable` below a ppWetLvl of 3."""
+        backend, robot = self._wet_backend(2)
+        backend._data.prime_wetness_pick = (1, None)
+
+        await backend.clean_rooms(["12"], operating_mode=[32])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert sent["regions"][0]["params"]["padWetness"] == {"reusable": 1}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("pp_wet_lvl", [None, 1, 2])
+    async def test_a_pick_that_cannot_go_is_not_refused(self, pp_wet_lvl):
+        """Unknown levels, no choice, or a 3 on a robot with two: the
+        start goes without it, unlike a level the caller gave."""
+        backend, robot = self._wet_backend(pp_wet_lvl)
+        backend._data.prime_wetness_pick = (3, None)
+
+        await backend.clean_rooms(["12"], operating_mode=[32])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert "padWetness" not in str(sent)
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(("pp_wet_lvl", "wetness", "modes", "key"), [
         (1, [2], [32], "pad_wetness_not_offered"),
         (None, [2], [32], "pad_wetness_not_known"),   # independent review 8.12., finding 3

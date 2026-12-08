@@ -110,18 +110,19 @@ its own set, which has no position to name.
 
 ### Pad wetness
 
-**Applies to:** Prime robots that report a wetness control
+**Applies to:** Prime robots that report a wetness choice
 
-`select.{name}_prime_pad_wetness` writes `padWetness.padPlate`, gated on
-`cap.ppWetLvl`. A robot reporting `0` there has no wetness control and gets no
-entity: a real difference between two robots of the same model with
-different docks.
+`select.{name}_prime_pad_wetness` picks the wetness the next cleans started
+from Home Assistant carry, as the iRobot app sends it with each start: for
+the rooms that mop, until the robot starts again. It is not a setting of the
+robot. Without a pick it shows the wetness of the robot's last start.
 
-**The level range is the one value set in this integration with no documented
-source.** The key, its addressing and its gate are all confirmed; the range is
-in no vendor enum, no settings-key type and no locale string. Four is the
-highest anyone has seen, and the picker widens itself to include whatever your
-robot reports, so a guessed ceiling cannot hide a real setting.
+It offers 1 up to the robot's `cap.ppWetLvl`, at most 3, and all three while
+the robot has not reported it; a pick is sent only once it has, because the
+robot's count decides how the wetness is sent. A robot reporting `0` or `1`
+has no wetness choice and gets no entity: a real difference between two
+robots of the same model with different docks. A room clean with
+`pad_wetness` of its own uses that instead.
 
 ### The mop tank sensor is unreliable on some Combos
 

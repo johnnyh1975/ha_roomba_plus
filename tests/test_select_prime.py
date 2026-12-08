@@ -474,22 +474,13 @@ class TestTheHeatGateIsMarkedAsAnInference:
 
 
 class TestPadWetnessIsTheOneGuessedValueSet:
-    """The key `padWetness.padPlate` and its gate `cap.ppWetLvl`. The
-    range was a guess until APK_WISCHNAESSE_RECHERCHE (8.12.): 1 up to
-    `ppWetLvl`, at most 3 (CleanWaterLevel). @chairstacker's robot
-    reported 4 beside `ppWetLvl: 3`, most likely from this select's own
-    write; @ratpic83's 405 Combo reports `ppWetLvl: 0` and gets no
+    """The gate `cap.ppWetLvl`. The range was a guess until
+    APK_WISCHNAESSE_RECHERCHE (8.12.): 1 up to `ppWetLvl`, at most 3
+    (CleanWaterLevel). @chairstacker's robot reported 4 beside
+    `ppWetLvl: 3`, most likely from this select's own write while it was
+    a setting; @ratpic83's 405 Combo reports `ppWetLvl: 0` and gets no
     control at all.
     """
-
-    def test_a_guessed_ceiling_cannot_hide_a_real_value(self):
-        """If a robot reports level 6, offering four would render the
-        owner's own setting as invalid. The guess is ours; the robot is
-        the authority."""
-        from custom_components.roomba_plus.select_prime import _wetness_options
-
-        assert set(_wetness_options(6)) == {1, 2, 3, 4, 5, 6}
-        assert set(_wetness_options(4, 3)) == {1, 2, 3, 4}
 
     def test_the_robot_s_count_narrows_it(self):
         """APK_WISCHNAESSE_RECHERCHE: `ppWetLvl` is a count, the app
@@ -497,16 +488,9 @@ class TestPadWetnessIsTheOneGuessedValueSet:
         robot, and a 4 written there is the `padPlate: 4` seen."""
         from custom_components.roomba_plus.select_prime import _wetness_options
 
-        assert set(_wetness_options(None, 2)) == {1, 2}
-        assert set(_wetness_options(None, None)) == {1, 2, 3}
-        assert _wetness_options(None, 0) == {}
-
-    def test_an_absurd_value_does_not_generate_an_absurd_list(self):
-        """A shadow carrying 9999 would otherwise produce a picker with
-        nine thousand entries."""
-        from custom_components.roomba_plus.select_prime import _wetness_options
-
-        assert set(_wetness_options(9999)) == {1, 2, 3}
+        assert set(_wetness_options(2)) == {1, 2}
+        assert set(_wetness_options(None)) == {1, 2, 3}
+        assert _wetness_options(0) == {}
 
     def test_ppwetlvl_zero_withholds_the_control(self):
         """The gate is `cap.ppWetLvl`, and an explicit 0 is the robot
@@ -1717,20 +1701,56 @@ class TestZoneChoice:
         assert "segment_map" not in attrs
 
 
-class TestReportedWetness:
+class TestThePadWetnessIsAStartPick:
+    """4.9.0b3, decided 8.12. after the independent review: the select
+    wrote `rw-settings.padWetness.padPlate`, which the app never writes.
+    Now it picks the wetness the next start carries."""
 
-    @pytest.mark.parametrize("shadow,erwartet", [
-        (None, None),
-        ({"rw-settings": "odd"}, None),
-        ({"rw-settings": {"state": {"reported": "odd"}}}, None),
-        ({"rw-settings": {"padWetness": "odd"}}, None),
-        ({"rw-settings": {"state": {"reported": {"padWetness": {"padPlate": 2}}}}}, 2),
-        ({"rw-settings": {"padWetness": {"padPlate": 3}}}, 3),
-    ])
-    def test_only_a_readable_plate_value_counts(self, shadow, erwartet):
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
-            prime_status_coordinator=None if shadow is None else _status(shadow)))
-        assert sp._reported_wetness(entry) == erwartet
+    @staticmethod
+    def _select(last_command=None, values=None):
+        from custom_components.roomba_plus.models import RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock())
+        data.prime_status_coordinator = SimpleNamespace(
+            data={"rw-software": {"lastCommand": last_command}} if last_command else {})
+        entry = SimpleNamespace(runtime_data=data, entry_id="e", title="Robot")
+        description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_pad_wetness")
+        select = sp.PrimePadWetnessSelect("0123456789ABCDEF", entry, description, values)
+        select.async_write_ha_state = MagicMock()
+        return select, data
+
+    @pytest.mark.asyncio
+    async def test_a_choice_is_a_pick_not_a_setting(self):
+        select, data = self._select({"command": "start", "time": 5}, {1: "1", 2: "2"})
+        await select.async_select_option("2")
+        assert data.prime_wetness_pick == (2, 5)
+        assert select.current_option == "2"
+        data.prime_robot.update_settings.assert_not_called()
+        assert not data.prime_robot.mock_calls
+
+    def test_without_a_pick_it_shows_the_last_start_s(self):
+        select, _data = self._select(
+            {"command": "start", "params": {"padWetness": {"padPlate": 4}}}, {1: "1", 2: "2", 3: "3"})
+        assert select.current_option == "4"
+        assert select.options == ["1", "2", "3", "4"]
+        assert self._select()[0].current_option is None
+
+    @pytest.mark.asyncio
+    async def test_a_level_the_robot_does_not_have_is_refused(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        select, data = self._select(
+            {"command": "start", "params": {"padWetness": {"padPlate": 4}}}, {1: "1", 2: "2", 3: "3"})
+        with pytest.raises(ServiceValidationError) as err:
+            await select.async_select_option("4")
+        assert err.value.translation_key == "pad_wetness_out_of_range"
+        assert data.prime_wetness_pick is None
+
+    def test_the_pick_is_kept_for_a_restart(self):
+        select, data = self._select()
+        assert select.extra_restore_state_data is None
+        data.prime_wetness_pick = (3, 7)
+        assert select.extra_restore_state_data.as_dict() == {"level": 3, "choice_base": 7}
 
 
 class TestSettingSelect:

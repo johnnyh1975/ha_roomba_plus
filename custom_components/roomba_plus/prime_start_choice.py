@@ -1,4 +1,5 @@
-"""The suction level a Prime clean started from Home Assistant carries.
+"""The suction level and pad wetness a Prime clean started from Home
+Assistant carries.
 
 SENT WITH THE START, AS THE APP DOES (4.8-13, #279). The suction select
 and the vacuum's fan speed used to write `rw-settings.suctionLevel`, a
@@ -29,6 +30,15 @@ last start; the pick then stands, as the cleaning mode's does. A robot
 that reports no suction levels (`cap.suctionLvl` 0) gets no level: the
 app sends none there either. The pick lives in the runtime data; the
 select restores it after a restart.
+
+THE PAD WETNESS THE SAME WAY (4.9.0b3). Its select wrote
+`rw-settings.padWetness.padPlate`, which the app never writes either:
+it sends the wetness with each start, under the key `cap.ppWetLvl`
+decides (APK_WISCHNAESSE_RECHERCHE). The select was also never created
+once the settings had arrived, its dotted key matching none of their
+top-level keys (independent review 8.12.). A wetness pick is sent only
+where the robot has said how many levels it has and the pick is one of
+them: the key depends on that count.
 """
 
 from __future__ import annotations
@@ -39,11 +49,17 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from . import capabilities
 from .prime_coordinator import get_prime_capability_flags
 from .reported_state import roomba_reported_state
 
 __all__ = [
     "SIGNAL_SUCTION_PICK",
+    "SIGNAL_WETNESS_PICK",
+    "prime_wetness_choice",
+    "prime_wetness_pick_level",
+    "set_prime_wetness_pick",
+    "wetness_from_last_start",
     "prime_suction_pick_level",
     "last_start_command",
     "prime_suction_choice",
@@ -55,6 +71,8 @@ __all__ = [
 #: Sent with the robot's blid when the pick changes, so the select and
 #: the vacuum's fan speed show it at once.
 SIGNAL_SUCTION_PICK = "roomba_plus_suction_pick_{}"
+#: The same for the pad wetness pick.
+SIGNAL_WETNESS_PICK = "roomba_plus_wetness_pick_{}"
 
 
 def last_start_command(config_entry: Any) -> dict[str, Any] | None:
@@ -149,19 +167,25 @@ def _has_suction_levels(config_entry: Any) -> bool:
     return bool(suction_levels(config_entry))
 
 
-def prime_suction_pick_level(config_entry: Any) -> int | None:
-    """The level picked in Home Assistant that the next start carries,
-    or None. A start since the pick ends it; a robot without suction
-    levels never carries one."""
-    pick = getattr(getattr(config_entry, "runtime_data", None), "prime_suction_pick", None)
+def _standing_pick(config_entry: Any, attr: str) -> int | None:
+    """The pick in `attr` while no start has followed it, else None."""
+    pick = getattr(getattr(config_entry, "runtime_data", None), attr, None)
     if not isinstance(pick, tuple) or not isinstance(pick[0], int):
         return None
     marker = start_marker(config_entry)
     if marker is not None and pick[1] != marker:
         return None
-    if not _has_suction_levels(config_entry):
-        return None
     return int(pick[0])
+
+
+def prime_suction_pick_level(config_entry: Any) -> int | None:
+    """The level picked in Home Assistant that the next start carries,
+    or None. A start since the pick ends it; a robot without suction
+    levels never carries one."""
+    level = _standing_pick(config_entry, "prime_suction_pick")
+    if level is None or not _has_suction_levels(config_entry):
+        return None
+    return level
 
 
 def prime_suction_choice(config_entry: Any) -> int | None:
@@ -181,3 +205,63 @@ def set_prime_suction_pick(
     data.prime_suction_pick = (level, start_marker(config_entry) if base is ... else base)
     if hass is not None:
         async_dispatcher_send(hass, SIGNAL_SUCTION_PICK.format(data.blid))
+
+
+def _wetness(value: Any) -> int | None:
+    """A level from a start's `padWetness`: one of its keys, or a bare
+    number."""
+    if isinstance(value, dict):
+        for key in ("padPlate", "reusable", "disposable"):
+            if (level := _level(value.get(key))) is not None:
+                return level
+        return None
+    return _level(value)
+
+
+def wetness_from_last_start(config_entry: Any) -> int | None:
+    """The pad wetness of the robot's last start: at the top of its
+    params, else the first region that carries one (a room that only
+    vacuums carries none)."""
+    last = last_start_command(config_entry)
+    if last is None:
+        return None
+    params = last.get("params")
+    if isinstance(params, dict) and (level := _wetness(params.get("padWetness"))) is not None:
+        return level
+    for region in last.get("regions") or []:
+        if isinstance(region, dict):
+            level = _wetness((region.get("params") or {}).get("padWetness"))
+            if level is not None:
+                return level
+    return None
+
+
+def prime_wetness_pick_level(config_entry: Any) -> int | None:
+    """The pad wetness picked in Home Assistant that the next start
+    carries, or None: also while the robot has not said how many levels
+    it has, and for a level it does not have."""
+    level = _standing_pick(config_entry, "prime_wetness_pick")
+    if level is None:
+        return None
+    levels = capabilities.pad_wetness_levels(config_entry)
+    if not levels or not 1 <= level <= levels:
+        return None
+    return level
+
+
+def prime_wetness_choice(config_entry: Any) -> int | None:
+    """The wetness the select shows: the pick, else the last start's."""
+    picked = _standing_pick(config_entry, "prime_wetness_pick")
+    if picked is not None:
+        return picked
+    return wetness_from_last_start(config_entry)
+
+
+def set_prime_wetness_pick(
+    hass: HomeAssistant | None, config_entry: Any, level: int, base: Any = ...,
+) -> None:
+    """Pick the pad wetness `level`, tied as the suction pick is."""
+    data = config_entry.runtime_data
+    data.prime_wetness_pick = (level, start_marker(config_entry) if base is ... else base)
+    if hass is not None:
+        async_dispatcher_send(hass, SIGNAL_WETNESS_PICK.format(data.blid))

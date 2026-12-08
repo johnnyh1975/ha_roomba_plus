@@ -101,10 +101,15 @@ What you may notice:
   (option value `low`), the level the app's Light preset uses, and offer
   only the levels the robot has: 1 up to its `cap.suctionLvl`. The
   values `light`, `normal` and `deep` stay for levels 2, 3 and 4.
-- **Prime: the pad wetness select offers 1 up to the robot's levels**,
-  at most 3. It offered 1 to 4 on every robot; the app knows no level 4.
-  A robot that reports 4 from an earlier choice still shows it until you
-  choose another level.
+- **Prime: the pad wetness goes with the start, not into the robot's
+  settings**, as the suction level since 4.8. A level picked on the pad
+  wetness select goes with the next cleans started from Home Assistant,
+  for the rooms that mop, until the robot starts again; without a pick
+  the select shows the wetness of the robot's last start. It offers 1 up
+  to the robot's levels, at most 3 (it offered 1 to 4 on every robot).
+  The select also appears now on robots where it was missing once their
+  settings had arrived. A wetness an earlier version wrote into the
+  robot's settings stays there; the app does not show it.
 - **Prime: a robot without a suction or wetness choice loses that
   select**: one with a single suction level, or a wetness count of 1. Its
   entity stays in the registry as no longer provided; delete it there.

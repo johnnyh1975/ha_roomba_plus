@@ -20,13 +20,12 @@ offered: a level the robot rejects would fail silently, and a level that
 means something else entirely would be worse. Since 4.8 it is not written
 to the robot's settings but sent with each start (PrimeSuctionLevelSelect).
 
-`padWetness` is offered for the pad plate only (`prime_pad_wetness`,
-`padWetness.padPlate`), and only where the robot reports a wetness
-range (`ppWetLvl` above 0). The model has three levels, one per pad
-type (`disposable`, `pad_plate`, `reusable`), and the robot picks the
-one for the pad fitted; the other two are not offered until somebody
-establishes how the robot chooses between them. Classic offers two
-selects, one per pad type, because its wire format has two fields.
+`padWetness` is offered where the robot has a wetness choice (`ppWetLvl`
+above 1, or not yet said) as `prime_pad_wetness`. Since 4.9.0b3 it is
+not written to the robot's settings either but sent with each start
+(PrimePadWetnessSelect), under the key the app picks by `ppWetLvl`.
+Classic offers two selects, one per pad type, because its wire format
+has two fields.
 """
 
 from __future__ import annotations
@@ -61,9 +60,12 @@ from .prime_rest import prime_rest
 from .prime_start_choice import (
     PRIME_SUCTION_LEVELS,
     SIGNAL_SUCTION_PICK,
+    SIGNAL_WETNESS_PICK,
     last_start_command,
     prime_suction_choice,
+    prime_wetness_choice,
     set_prime_suction_pick,
+    set_prime_wetness_pick,
     start_marker,
 )
 
@@ -563,8 +565,7 @@ class PrimeSelectDescription(SelectEntityDescription):
 #: to `cap.ppWetLvl`, a count, and at most 3; vendor enum CleanWaterLevel.
 #: The app knows no 4. A robot reporting `padPlate: 4` (@chairstacker,
 #: beside `ppWetLvl: 3`) most likely got it from this select's own
-#: write in earlier versions; `_wetness_options()` still shows a value
-#: the robot reports, so its owner sees it until choosing another.
+#: write before 4.9.0b3, when it was still a setting.
 PAD_WETNESS_LEVELS: Final[dict[int, str]] = {1: "1", 2: "2", 3: "3"}
 
 
@@ -577,47 +578,14 @@ def _wetness_levels(cap: Any) -> int | None:
     return 0 if count <= 1 else min(count, 3)
 
 
-def _reported_wetness(config_entry: Any) -> int | None:
-    """This robot's current `padWetness.padPlate`, or None.
-
-    Read from the shadow rather than from the model, because the model
-    exposes the map and the interesting value is a sub-key -- and the
-    caller only needs it to widen a guessed ceiling.
-    """
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_status_coordinator", None
-    )
-    if coordinator is None or coordinator.data is None:
-        return None
-    raw = coordinator.data.get("rw-settings")
-    if not isinstance(raw, dict):
-        return None
-    reported = raw.get("state", {}).get("reported") if "state" in raw else raw
-    if not isinstance(reported, dict):
-        return None
-    wetness = reported.get("padWetness")
-    if not isinstance(wetness, dict):
-        return None
-    value = wetness.get("padPlate")
-    return value if isinstance(value, int) else None
-
-
-def _wetness_options(current: Any, levels: int | None = None) -> dict[int, str]:
-    """The wetness levels to offer: 1 up to the robot's count (all three
-    while it has not said), widened to show the robot's own value.
-
-    A ROBOT'S VALUE IS SHOWN, NOT HIDDEN. A `padPlate: 4` written before
-    the range was known shows as the current option rather than as
-    nothing; choosing a level puts it back in range.
-    """
+def _wetness_options(levels: int | None = None) -> dict[int, str]:
+    """The wetness levels to offer: 1 up to the robot's count, all three
+    while it has not said, none for 0. A last start's level outside them
+    still shows (PrimePadWetnessSelect.options)."""
     if levels == 0:
         return {}
     count = 3 if levels is None else levels
-    values = {level: name for level, name in PAD_WETNESS_LEVELS.items() if level <= count}
-    if isinstance(current, int) and 1 <= current <= 20:
-        for level in range(1, current + 1):
-            values.setdefault(level, str(level))
-    return dict(sorted(values.items()))
+    return {level: name for level, name in PAD_WETNESS_LEVELS.items() if level <= count}
 
 
 #: WHICH VENDOR ENUM EACH VALUE SET COMES FROM, declared so a guard can
@@ -1422,6 +1390,98 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
             self.async_write_ha_state,
         ))
 
+
+class PrimePadWetnessSelect(IRobotEntity, RestoreEntity, SelectEntity):
+    """The pad wetness a clean started from Home Assistant carries.
+
+    NO LONGER A ROBOT SETTING (4.9.0b3), as the suction level since #279.
+    It wrote `rw-settings.padWetness.padPlate`, which the app never
+    writes, and was never created once the settings had arrived. Now a
+    pick goes out with the region starts Home Assistant sends until the
+    robot starts again (prime_start_choice, commands.region_wetness), for
+    the rooms that mop; without one the select shows the wetness the
+    robot last started with.
+
+    Same entity as before: the unique id is the setting select's.
+    """
+    _live_state = True
+
+    _attr_has_entity_name = True
+    entity_description: PrimeSelectDescription
+
+    def __init__(
+        self,
+        blid: str,
+        config_entry: RoombaConfigEntry,
+        description: PrimeSelectDescription,
+        values: dict[int, str] | None = None,
+    ) -> None:
+        IRobotEntity.__init__(
+            self, roomba=None, blid=blid, config_entry=config_entry
+        )
+        self.entity_description = description
+        self._config_entry = config_entry
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
+        self._values = values if values else _wetness_options()
+
+    @property
+    def suggested_object_id(self) -> str:
+        return self.entity_description.key
+
+    @property
+    def current_option(self) -> str | None:
+        level = prime_wetness_choice(self._config_entry)
+        return None if level is None else str(level)
+
+    @property
+    def options(self) -> list[str]:
+        base = list(self._values.values())
+        current = self.current_option
+        if current is not None and current not in base:
+            return [*base, current]
+        return base
+
+    async def async_select_option(self, option: str) -> None:
+        level = next((v for v, name in self._values.items() if name == option), None)
+        if level is None:
+            # The last start's level, shown though it is not one of the
+            # robot's: picking it again would be a pick that is not sent.
+            raise ServiceValidationError(
+                f"Pad wetness {option} is outside 1 to {len(self._values)}",
+                translation_domain=DOMAIN, translation_key="pad_wetness_out_of_range",
+                translation_placeholders={"level": str(option), "max": str(len(self._values))},
+            )
+        set_prime_wetness_pick(getattr(self, "hass", None), self._config_entry, level)
+        self.async_write_ha_state()
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData | None:
+        """The pick and the start it was made after, for a restart."""
+        pick = self._config_entry.runtime_data.prime_wetness_pick
+        if pick is None:
+            return None
+        return RestoredExtraData({"level": pick[0], "choice_base": pick[1]})
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        extra = await self.async_get_last_extra_data()
+        data = extra.as_dict() if extra is not None else {}
+        if isinstance(data.get("level"), int) and "choice_base" in data:
+            set_prime_wetness_pick(
+                None, self._config_entry, int(data["level"]), data["choice_base"],
+            )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
+        if coordinator is not None:
+            self.async_on_remove(
+                coordinator.async_add_listener(self.async_write_ha_state)
+            )
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect  # noqa: PLC0415
+
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass,
+            SIGNAL_WETNESS_PICK.format(self._config_entry.runtime_data.blid),
+            self.async_write_ha_state,
+        ))
 
 def _robot_sku(config_entry: RoombaConfigEntry) -> str | None:
     """This robot's SKU, for the per-product-mode option lists.

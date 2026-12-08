@@ -128,3 +128,51 @@ class TestARestartKeepsThePick:
 
         assert entry.runtime_data.prime_suction_pick == (4, 9)
         assert select.current_option == "deep"
+
+
+def _wet_entry(last_command=None, pick=None, pp_wet_lvl=3):
+    from custom_components.roomba_plus.models import ConnectionType
+
+    entry = _entry(last_command)
+    entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+    entry.runtime_data.prime_wetness_pick = pick
+    entry.runtime_data.prime_status_coordinator.data["classic"] = {"cap": {"ppWetLvl": pp_wet_lvl}}
+    return entry
+
+
+class TestTheWetnessPick:
+    """4.9.0b3: the pad wetness is a pick sent with the next start, as
+    the suction level; the select no longer writes rw-settings."""
+
+    def test_the_last_start_s_wetness_at_the_top_then_in_a_room(self):
+        assert choice.wetness_from_last_start(_wet_entry(
+            {"command": "start", "params": {"padWetness": {"reusable": 2}}})) == 2
+        assert choice.wetness_from_last_start(_wet_entry(
+            {"command": "start", "regions": [
+                {"params": {"suctionLevel": 2}}, {"params": {"padWetness": {"padPlate": 3}}}]})) == 3
+        assert choice.wetness_from_last_start(_wet_entry(
+            {"command": "start", "params": {"padWetness": {"padPlate": True}}})) is None
+
+    def test_a_pick_holds_until_the_robot_starts_again(self):
+        entry = _wet_entry({"command": "start", "time": 1})
+        choice.set_prime_wetness_pick(None, entry, 2)
+        assert choice.prime_wetness_pick_level(entry) == 2
+        assert choice.prime_wetness_choice(entry) == 2
+
+        entry.runtime_data.prime_status_coordinator.data["rw-software"] = {"lastCommand": {
+            "command": "start", "time": 2, "params": {"padWetness": {"padPlate": 1}}}}
+        assert choice.prime_wetness_pick_level(entry) is None
+        assert choice.prime_wetness_choice(entry) == 1
+
+    @pytest.mark.parametrize(("pp_wet_lvl", "pick", "sent"), [
+        (None, 2, None), (1, 2, None), (2, 3, None), (2, 2, 2), (3, 3, 3),
+    ])
+    def test_only_a_level_the_robot_has_is_sent(self, pp_wet_lvl, pick, sent):
+        entry = _wet_entry({"command": "start", "time": 1}, pick=(pick, 1), pp_wet_lvl=pp_wet_lvl)
+        assert choice.prime_wetness_pick_level(entry) == sent
+
+    def test_a_pick_tells_the_select(self):
+        entry = _wet_entry({"command": "start", "time": 1})
+        with patch.object(choice, "async_dispatcher_send") as send:
+            choice.set_prime_wetness_pick(MagicMock(), entry, 1)
+        assert send.call_args.args[1] == f"roomba_plus_wetness_pick_{BLID}"

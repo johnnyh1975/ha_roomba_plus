@@ -1877,13 +1877,14 @@ class TestPrimeLevelsFollowTheRobot:
     to `ppWetLvl` (at most 3) (APK_SAUGSTUFE_RECHERCHE, APK_WISCHNAESSE_RECHERCHE)."""
 
     @staticmethod
-    async def _selects(hass, monkeypatch, cap):
+    async def _selects(hass, monkeypatch, cap, keep_settings_keys=False):
         from custom_components.roomba_plus import prime_coordinator, select_prime
         from custom_components.roomba_plus.models import ConnectionType, RoombaData
         from custom_components.roomba_plus.select import async_setup_entry
 
         monkeypatch.setattr(prime_coordinator, "get_prime_capability_flags", lambda _e: (cap, None))
-        monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: None)
+        if not keep_settings_keys:
+            monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: None)
         monkeypatch.setattr(select_prime, "_robot_sku", lambda _e: None)
         data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
                           connection_type=ConnectionType.CLOUD_ONLY)
@@ -1897,6 +1898,20 @@ class TestPrimeLevelsFollowTheRobot:
         selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=2, pp_wet_lvl=2))
         assert selects["prime_suction_level"].options == ["low", "light"]
         assert selects["prime_pad_wetness"].options == ["1", "2"]
+
+    @pytest.mark.asyncio
+    async def test_the_wetness_select_is_there_once_the_settings_are(self, hass, monkeypatch):
+        """Independent review 8.12.: its dotted key `padWetness.padPlate`
+        matched none of the settings' top-level keys, so it was never
+        created once they had arrived. A start pick needs no setting."""
+        from custom_components.roomba_plus import select_prime
+        from custom_components.roomba_plus.select_prime import PrimePadWetnessSelect
+
+        monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: {"padWetness", "suctionLevel"})
+        selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=4, pp_wet_lvl=3),
+                                      keep_settings_keys=True)
+        assert isinstance(selects["prime_pad_wetness"], PrimePadWetnessSelect)
+        assert selects["prime_pad_wetness"].options == ["1", "2", "3"]
 
     @pytest.mark.asyncio
     async def test_one_level_is_no_choice(self, hass, monkeypatch):

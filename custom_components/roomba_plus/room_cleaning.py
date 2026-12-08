@@ -57,6 +57,7 @@ from .commands import (
     prime_region_start,
     region_modes,
     region_suction,
+    region_wetness,
     top_suction,
     with_fresh_version,
 )
@@ -81,7 +82,7 @@ from .models import ConnectionType, MapCapability
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
-from .prime_start_choice import prime_suction_pick_level
+from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -1865,6 +1866,17 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         pick = prime_suction_pick_level(self._config_entry)
         suction_level = region_suction(len(room_ids), suction_level, modes, pick)
         wetness_key = self._checked_pad_wetness(modes, pad_wetness)
+        # THE PAD WETNESS THE SAME WAY (4.9.0b3): the caller's per room,
+        # else the select's pick for the rooms that mop. Only the
+        # caller's is refused when it cannot be sent; a pick that cannot
+        # is not one (prime_wetness_pick_level).
+        entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
+        pad_wetness = region_wetness(
+            len(room_ids), pad_wetness if wetness_key is not None else None,
+            modes, prime_wetness_pick_level(entry),
+        )
+        if pad_wetness is not None and wetness_key is None:
+            wetness_key = capabilities.pad_wetness_key(entry)
         command = prime_region_start(
             room_ids,
             blid=self._data.blid,
@@ -1876,7 +1888,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             suction_level=suction_level,
             smart_scrub=smart_scrub,
             top_suction_level=top_suction(modes, pick),
-            pad_wetness=pad_wetness if wetness_key is not None else None,
+            pad_wetness=pad_wetness,
             wetness_key=wetness_key,
         )
         # OUR SIDE OF THE WIRE, recorded. The robot's `lastCommand`
