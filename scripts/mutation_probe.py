@@ -1124,7 +1124,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X112', "the schedule actions change another robot's schedule (Card I30)",
         'prime_schedule_services.py',
-        '    if schedule is not None and owner(schedule) == SCHEDULE_OWNER_OTHER:\n',
+        '    if schedule is not None and other(schedule):\n',
         '    if False:\n',
         ('tests/test_prime_schedule_services.py',),
     ),
@@ -1201,14 +1201,14 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X123', 'a held Classic schedule still shows its next clean (4.9, Card)',
         'sensor_core.py',
-        '        if self.vacuum_state.get("schedHold") is True:\n            return None\n',
+        '        if self.vacuum_state.get("schedHold"):\n            return None\n',
         '',
         ('tests/test_sensor_core.py',),
     ),
     Mutation(
         'X124', 'next_clean does not say its schedule is held (4.9, Card)',
         'sensor_core.py',
-        '        extra_attributes_fn=lambda e: {"held": e.vacuum_state.get("schedHold") is True},\n',
+        '        extra_attributes_fn=lambda e: {"held": bool(e.vacuum_state.get("schedHold"))},\n',
         '',
         ('tests/test_sensor_core.py',),
     ),
