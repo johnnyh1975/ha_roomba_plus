@@ -4258,6 +4258,7 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
 
     @pytest.mark.parametrize(("suction_lvl", "speeds"), [
         (2, ["low", "light"]), (4, ["low", "light", "normal", "deep"]),
+        (1, []),   # independent review 8.12., finding 2: no choice, no four
     ])
     def test_the_robot_s_count_narrows_the_fan_speeds(self, suction_lvl, speeds):
         """APK_SAUGSTUFE_RECHERCHE F5: 1 up to `cap.suctionLvl`."""

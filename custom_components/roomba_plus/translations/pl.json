@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "Ten robot nie oferuje wyboru wilgotności nakładki. Sprzątaj bez wilgotności nakładki."
     },
+    "pad_wetness_not_known": {
+      "message": "Robot nie zgłosił jeszcze poziomów wilgotności nakładki. Spróbuj ponownie za chwilę lub sprzątaj bez wilgotności nakładki."
+    },
     "pad_wetness_out_of_range": {
       "message": "Wilgotność {level} nie jest dostępna: ten robot przyjmuje od 1 do {max}."
     },

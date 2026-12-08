@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "Deze robot biedt geen keuze voor de padvochtigheid. Reinig zonder padvochtigheid."
     },
+    "pad_wetness_not_known": {
+      "message": "De robot heeft zijn niveaus voor de padvochtigheid nog niet gemeld. Probeer het zo opnieuw of reinig zonder padvochtigheid."
+    },
     "pad_wetness_out_of_range": {
       "message": "Padvochtigheid {level} is hier niet beschikbaar: deze robot neemt 1 tot {max}."
     },

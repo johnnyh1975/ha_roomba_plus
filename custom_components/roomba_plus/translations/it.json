@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "Questo robot non offre la scelta dell'umidità del panno. Pulisci senza umidità del panno."
     },
+    "pad_wetness_not_known": {
+      "message": "Il robot non ha ancora comunicato i suoi livelli di umidità del panno. Riprova tra un momento o pulisci senza umidità del panno."
+    },
     "pad_wetness_out_of_range": {
       "message": "L'umidità {level} non è disponibile: questo robot accetta da 1 a {max}."
     },

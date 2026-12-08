@@ -1365,8 +1365,14 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     PRIME_SUCTION: dict[str, int] = {name: level for level, name in PRIME_SUCTION_LEVELS.items()}
 
     def _prime_suction(self) -> dict[str, int]:
-        levels = suction_levels(self._config_entry) if self._config_entry is not None else {}
-        return {name: level for level, name in (levels or PRIME_SUCTION_LEVELS).items()}
+        """The robot's levels by name: all four while it has not said,
+        none when it has one or none (independent review 8.12., finding
+        2: a robot with one level was offered four)."""
+        levels = (
+            suction_levels(self._config_entry)
+            if self._config_entry is not None else PRIME_SUCTION_LEVELS
+        )
+        return {name: level for level, name in levels.items()}
 
     @property
     def fan_speed_list(self) -> list[str]:
@@ -1382,9 +1388,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         the pick since the robot's last start, which the next start
         carries, else that start's level. None while neither is known.
 
-        A LEVEL OUTSIDE THE THREE AS ITS NUMBER (4.9.0, F9), as the select
-        shows it: the app sends level 1 in some starts, and the fan speed
-        said nothing where the select said "1".
+        A LEVEL WITHOUT A NAME AS ITS NUMBER (4.9.0, F9), as the select
+        shows it. Level 1, which the app sends in some starts, is `low`
+        since 4.9.0b2; a level above 4 would show as its number.
         """
         if self._prime_robot is None or self._config_entry is None:
             return None

@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "This robot offers no pad wetness choice. Clean without a pad wetness."
     },
+    "pad_wetness_not_known": {
+      "message": "The robot has not reported its pad wetness levels yet. Try again in a moment, or clean without a pad wetness."
+    },
     "pad_wetness_out_of_range": {
       "message": "Pad wetness {level} is not offered here: this robot takes 1 to {max}."
     },

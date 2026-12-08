@@ -474,15 +474,12 @@ class TestTheHeatGateIsMarkedAsAnInference:
 
 
 class TestPadWetnessIsTheOneGuessedValueSet:
-    """The key `padWetness.padPlate`, its dot notation and its gate
-    `cap.ppWetLvl` are all confirmed. The RANGE is in no vendor enum, no
-    settings-key type, no locale string and no capability table — it is
-    the only value set in this file without a source.
-
-    Four is the highest anyone has seen (@chairstacker, alongside
-    `ppWetLvl: 3`). @ratpic83's 405 Combo reports `ppWetLvl: 0` — same
-    robot model, different dock, and the first robot that should not get
-    this control at all.
+    """The key `padWetness.padPlate` and its gate `cap.ppWetLvl`. The
+    range was a guess until APK_WISCHNAESSE_RECHERCHE (8.12.): 1 up to
+    `ppWetLvl`, at most 3 (CleanWaterLevel). @chairstacker's robot
+    reported 4 beside `ppWetLvl: 3`, most likely from this select's own
+    write; @ratpic83's 405 Combo reports `ppWetLvl: 0` and gets no
+    control at all.
     """
 
     def test_a_guessed_ceiling_cannot_hide_a_real_value(self):

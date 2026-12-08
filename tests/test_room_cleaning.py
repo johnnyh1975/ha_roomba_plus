@@ -365,7 +365,7 @@ class TestPrimeRoomCleaning:
         at the top and in each region (APK_WISCHNAESSE_RECHERCHE)."""
         backend, robot = self._wet_backend(pp_wet_lvl)
 
-        await backend.clean_rooms(["12", "13"], pad_wetness=[2, 2], operating_mode=[6, 4])
+        await backend.clean_rooms(["12", "13"], pad_wetness=[2, 2], operating_mode=[32, 4])
 
         sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
         assert [r["params"]["padWetness"] for r in sent["regions"]] == [{key: 2}, {key: 2}]
@@ -377,7 +377,7 @@ class TestPrimeRoomCleaning:
         leaves it out there and the job goes ahead."""
         backend, robot = self._wet_backend(3)
 
-        await backend.clean_rooms(["12", "13"], pad_wetness=[3, 3], operating_mode=[2, 6])
+        await backend.clean_rooms(["12", "13"], pad_wetness=[3, 3], operating_mode=[2, 32])
 
         sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
         assert "padWetness" not in sent["regions"][0]["params"]
@@ -385,9 +385,9 @@ class TestPrimeRoomCleaning:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("pp_wet_lvl", "wetness", "modes", "key"), [
-        (1, [2], [6], "pad_wetness_not_offered"),
-        (None, [2], [6], "pad_wetness_not_offered"),
-        (2, [3], [6], "pad_wetness_out_of_range"),
+        (1, [2], [32], "pad_wetness_not_offered"),
+        (None, [2], [32], "pad_wetness_not_known"),   # independent review 8.12., finding 3
+        (2, [3], [32], "pad_wetness_out_of_range"),
         (3, [2], [2], "pad_wetness_vacuum_only"),
     ])
     async def test_a_wetness_that_would_do_nothing_is_refused(self, pp_wet_lvl, wetness, modes, key):

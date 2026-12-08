@@ -959,7 +959,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # presence-aware scheduling or the switch) the robot does not
         # run them, so there is no next clean -- as on Prime, where the
         # pause switches the schedules off. `held` says why.
-        extra_attributes_fn=lambda e: {"held": e.vacuum_state.get("schedHold") is True},
+        extra_attributes_fn=lambda e: {"held": bool(e.vacuum_state.get("schedHold"))},
     ),
 
     # Device-specific: Clean Base
@@ -2361,7 +2361,8 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         strictly-future occurrences only, cleanSchedule2 preferred over
         legacy cleanSchedule — same precedence the pre-extraction code had.
         """
-        if self.vacuum_state.get("schedHold") is True:
+        # Truthy, as the Schedule hold sensor and GET /schedules read it.
+        if self.vacuum_state.get("schedHold"):
             return None
         now = dt_util.now()
         occurrences = parse_schedule_occurrences(

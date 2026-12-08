@@ -559,33 +559,12 @@ class PrimeSelectDescription(SelectEntityDescription):
 
 #: `padWetness.padPlate` — how wet the mopping pad is kept.
 #:
-#: THE ONLY VALUE SET IN THIS FILE WITH NO DOCUMENTED SOURCE. The key,
-#: its dot notation and its capability gate are all confirmed; the
-#: RANGE is not. It appears in no vendor enum, no settings-key type, no
-#: locale string and no capability table.
-#:
-#: WHAT IS ACTUALLY KNOWN:
-#:   - `cap.ppWetLvl` gates it (`padPlateWetnessLevel`, THING shadow)
-#:   - app 3.0.0 addresses `padWetness.padPlate` as a single field,
-#:     not the whole map -- so a read-modify-write is not required
-#:   - @chairstacker's robot reports `padPlate: 4` with `ppWetLvl: 3`
-#:   - the app labels it "Liquid Amount" and its values "Level N",
-#:     which says a number rather than named settings
-#:
-#: SO ppWetLvl IS A TIER, NOT A COUNT. Every other `cap.*` field in this
-#: vendor's model is a tier (evac, pd, pw, scrub, mc, dSpot), and a
-#: count would make `padPlate: 4` illegal on a robot reporting 3.
-#:
-#: FOUR IS THE HIGHEST VALUE ANYONE HAS SEEN, and that is the guess.
-#: A robot offering five would show four options here and its fifth
-#: would be unreachable -- which is why `_wetness_options()` widens the
-#: set to include whatever the robot actually reports, rather than
-#: telling the owner their own setting does not exist.
-#:
-#: SETTLED SINCE (APK_WISCHNAESSE_RECHERCHE, 8.12.): `ppWetLvl` is a
-#: count, the app offers 1 up to it and at most 3, and knows no 4. The
-#: `padPlate: 4` above was most likely this select's own write. Offered
-#: now: 1 up to the robot's count.
+#: The range is the app's (APK_WISCHNAESSE_RECHERCHE, 8.12.): level 1 up
+#: to `cap.ppWetLvl`, a count, and at most 3; vendor enum CleanWaterLevel.
+#: The app knows no 4. A robot reporting `padPlate: 4` (@chairstacker,
+#: beside `ppWetLvl: 3`) most likely got it from this select's own
+#: write in earlier versions; `_wetness_options()` still shows a value
+#: the robot reports, so its owner sees it until choosing another.
 PAD_WETNESS_LEVELS: Final[dict[int, str]] = {1: "1", 2: "2", 3: "3"}
 
 
@@ -1385,7 +1364,7 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
         level = prime_suction_choice(self._config_entry)
         if level is None:
             return None
-        # A level outside the three shows as its number, as before.
+        # A level without a name (above 4) shows as its number, as before.
         return self._values.get(level) or str(level)
 
     @property

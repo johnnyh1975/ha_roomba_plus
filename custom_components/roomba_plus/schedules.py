@@ -46,7 +46,7 @@ from .const import (
     SCHEDULE_OWNER_OWN,
     extract_region_id,
 )
-from .schedule_ownership import _asset, schedule_owner
+from .schedule_ownership import _asset, of_another_robot, schedule_owner
 from .models import ConnectionType
 from .prime_coordinator import prime_last_command, prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
@@ -507,7 +507,13 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             raise SchedulesNotLoaded
         room_names = dict(getattr(coordinator, "room_names", None) or {})
         zones = prime_zone_names(data)
-        owner = schedule_owner(_all_schedules(containers), getattr(data, "blid", None))
+        everything = _all_schedules(containers)
+        owner = schedule_owner(everything, getattr(data, "blid", None))
+        # `other` only where provably so (of_another_robot), as the
+        # switches, the calendar and the actions read it; two robots' ids
+        # without this one's say only that it is unknown (independent
+        # review 8.12., finding 1).
+        proven_other = of_another_robot(everything, getattr(data, "blid", None))
         for _cid, items in containers:
             for item in items:
                 switch = _entity_id(
@@ -516,6 +522,8 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 built = prime_schedule(item, room_names, switch, zones)
                 if built is not None:
                     robot = owner(item)
+                    if robot == SCHEDULE_OWNER_OTHER and not proven_other(item):
+                        robot = None
                     built["robot"] = robot
                     built["robot_entity"] = (
                         _robot_entity(hass, _asset(item)) if robot == SCHEDULE_OWNER_OTHER else None

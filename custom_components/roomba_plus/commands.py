@@ -225,11 +225,12 @@ def top_pad_wetness(
 ) -> int | None:
     """The wetness at the top of a start's `params`, as the app puts its
     global one there beside each region's: the one level every region
-    that may mop shares, else None."""
+    that may mop shares, else None. A mopping region without a level
+    shares none: the top one would reach it (independent review 8.12.)."""
     wet = {
         per_region(levels, index) for index, mode in enumerate(modes)
         if mode != VACUUM_ONLY_MODE
-    } - {None}
+    }
     return wet.pop() if len(wet) == 1 else None
 
 

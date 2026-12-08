@@ -79,11 +79,13 @@ class TestAPickIsSentOnlyWhereItCan:
         assert choice.prime_suction_choice(entry) == 4
         assert choice.prime_suction_pick_level(entry) is None
 
-    def test_a_robot_without_suction_levels_carries_none(self):
-        """Review before 4.8.0 (F8): the app sends none there."""
+    @pytest.mark.parametrize("count", [0, 1])
+    def test_a_robot_without_suction_levels_carries_none(self, count):
+        """Review before 4.8.0 (F8): the app sends none there. One level
+        is no choice either (independent review 8.12., finding 2)."""
         entry = _entry({"command": "start", "time": 1}, pick=(3, 1))
         with patch.object(choice, "get_prime_capability_flags",
-                   return_value=(SimpleNamespace(suction_lvl=0), None)):
+                   return_value=(SimpleNamespace(suction_lvl=count), None)):
             assert choice.prime_suction_pick_level(entry) is None
         assert choice.prime_suction_pick_level(entry) == 3
 

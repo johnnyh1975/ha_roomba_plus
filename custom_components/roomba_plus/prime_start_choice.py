@@ -143,14 +143,10 @@ def suction_levels_of(cap: Any) -> dict[int, str]:
 
 
 def _has_suction_levels(config_entry: Any) -> bool:
-    """False only when the robot says it has none (`cap.suctionLvl` 0);
-    unknown counts as having them, as for the select."""
-    try:
-        cap, _dock = get_prime_capability_flags(config_entry)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        # No coordinator, or a shadow the model cannot read: unknown.
-        return True
-    return cap is None or getattr(cap, "suction_lvl", None) != 0
+    """False when the robot says it has no choice (`cap.suctionLvl` 1 or
+    less, independent review 8.12., finding 2); unknown counts as having
+    them, as for the select."""
+    return bool(suction_levels(config_entry))
 
 
 def prime_suction_pick_level(config_entry: Any) -> int | None:

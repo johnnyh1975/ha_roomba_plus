@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "Dieser Roboter bietet keine Wahl der Wischnässe. Reinige ohne Wischnässe."
     },
+    "pad_wetness_not_known": {
+      "message": "Der Roboter hat seine Stufen der Wischnässe noch nicht gemeldet. Versuche es gleich noch einmal oder reinige ohne Wischnässe."
+    },
     "pad_wetness_out_of_range": {
       "message": "Wischnässe {level} gibt es hier nicht: Dieser Roboter nimmt 1 bis {max}."
     },

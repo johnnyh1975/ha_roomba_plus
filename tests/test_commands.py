@@ -249,3 +249,21 @@ def test_a_payload_built_outside_commands_is_reported(tmp_path):
 def test_every_accepted_place_names_its_reason():
     for where, reason in _parity().BUILD_ACCEPTED.items():
         assert len(reason) > 20, where
+
+
+class TestTheTopWetness:
+    """Card I32: the wetness at the top of a start is the one level every
+    region that may mop shares (APK_WISCHNAESSE_RECHERCHE)."""
+
+    def test_one_shared_level_goes_on_top(self):
+        from custom_components.roomba_plus.commands import top_pad_wetness
+
+        assert top_pad_wetness([32, 2, 4], [2, None, 2]) == 2
+
+    def test_a_mopping_room_without_a_level_shares_none(self):
+        """Independent review 8.12.: [2, None] put 2 at the top, which
+        reached the room left at the robot's own setting."""
+        from custom_components.roomba_plus.commands import top_pad_wetness
+
+        assert top_pad_wetness([32, 32], [2, None]) is None
+        assert top_pad_wetness([32, 32], [2, 3]) is None

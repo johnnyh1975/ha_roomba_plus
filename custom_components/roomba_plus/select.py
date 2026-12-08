@@ -149,9 +149,9 @@ async def async_setup_entry(
             elif description.wire_key == "pwHeat":
                 values = _pad_wash_heat_options(dock_cap)
             elif description.wire_key == "padWetness.padPlate":
-                # WIDENED BY WHAT THE ROBOT REPORTS, because the ceiling
-                # here is a guess and a guess must not hide a real
-                # setting. Four is the highest anyone has seen.
+                # 1 up to the robot's count (at most 3), widened by a
+                # level the robot reports, so a 4 from an earlier write
+                # still shows (APK_WISCHNAESSE_RECHERCHE).
                 values = _wetness_options(
                     _reported_wetness(config_entry), _wetness_levels(cap)
                 )

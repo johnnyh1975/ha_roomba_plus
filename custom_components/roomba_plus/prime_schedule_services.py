@@ -50,8 +50,7 @@ from .prime_schedule_switch import (
     async_read_schedule_containers,
 )
 from .prime_rest import prime_rest
-from .const import SCHEDULE_OWNER_OTHER
-from .schedule_ownership import schedule_owner
+from .schedule_ownership import of_another_robot
 from .schedules import (
     is_listed,
     prime_schedule,
@@ -575,14 +574,16 @@ def _refuse_another_robots(containers: list[Any], schedule_id: str, blid: Any) -
 
     A Prime robot sees its household's schedules, and by its id every
     write reached each of them: robot A's dashboard, automation, action
-    or calendar could change or delete robot B's. Where the ids do not
-    compare (schedule_owner), nothing is refused, as before.
+    or calendar could change or delete robot B's. Refused only where
+    provably another robot's (of_another_robot), as the switches and the
+    calendar leave it out: a schedule they show as this robot's is one
+    it may change (independent review 8.12., finding 1).
     """
     schedule = _find(containers, schedule_id)
-    owner = schedule_owner(
+    other = of_another_robot(
         [s for _cid, items in containers for s in items or []], blid
     )
-    if schedule is not None and owner(schedule) == SCHEDULE_OWNER_OTHER:
+    if schedule is not None and other(schedule):
         raise ServiceValidationError(
             f"Schedule {schedule_id} belongs to another robot",
             translation_domain=DOMAIN,

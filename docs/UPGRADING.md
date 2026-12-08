@@ -69,6 +69,20 @@ What you may notice:
   on the robot they belong to, if it is set up in Roomba+. An automation
   that switched robot B's schedule through robot A's switch needs B's
   switch now. Schedules that name no robot stay on every robot.
+- **Prime: another robot's schedule is not changed here.** Once a
+  schedule names the robot, `update_schedule`, `delete_schedule` and the
+  calendar refuse another robot's schedule; change it through its own
+  robot or in the iRobot app.
+- **Classic: *Next clean* is unknown while the schedule is held**, by
+  presence-aware scheduling or the *Schedule hold* switch; its `held`
+  attribute says so. An automation that reads *Next clean* gets
+  `unknown` while someone is home with presence-aware scheduling on.
+- **Prime: `pad_wetness` in `clean_room` and `clean_zone` is sent.** It
+  was accepted and dropped. Now it reaches the robot for the rooms that
+  mop, or the call is refused: on a robot without a wetness choice, with
+  a level the robot does not have, when no room mops, or while the robot
+  has not reported its levels. A script that passes `pad_wetness` to
+  several robots may need it only for those that mop.
 - **Classic: a change in the calendar waits for the robot**, up to 10
   seconds, and changes on one robot go one at a time. When the robot is
   not connected, the calendar says so instead of failing with a library
@@ -91,6 +105,9 @@ What you may notice:
   at most 3. It offered 1 to 4 on every robot; the app knows no level 4.
   A robot that reports 4 from an earlier choice still shows it until you
   choose another level.
+- **Prime: a robot without a suction or wetness choice loses that
+  select**: one with a single suction level, or a wetness count of 1. Its
+  entity stays in the registry as no longer provided; delete it there.
 
 ---
 

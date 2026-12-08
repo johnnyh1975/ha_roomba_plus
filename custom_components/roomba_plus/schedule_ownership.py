@@ -29,9 +29,12 @@ def _asset(item: Any) -> str | None:
 def schedule_owner(schedules: Iterable[Any], blid: Any) -> Callable[[Any], str | None]:
     """Whose each of a household's Prime schedules is (Card I30).
 
-    The one rule behind the presence pause, the templates of a new
-    schedule, the `robot` of GET /schedules and the schedule actions'
-    refusal of another robot's, so the four never disagree.
+    The rule behind the presence pause and the templates of a new
+    schedule, which leave alone what may be another robot's. What shows,
+    or is refused, as another robot's -- the switches, the calendar,
+    `next_clean`, the `robot` of GET /schedules and the actions' refusal
+    -- takes the stricter `of_another_robot`, so a schedule this robot
+    shows is one it may change.
 
     A schedule names its robot by `asset_id`. Whether that is the BLID
     is not confirmed for every household (Card I31), so the ids only

@@ -486,15 +486,14 @@ are shown, but writing rooms to a Classic robot has not been tried, so
 household, also those of another robot in it, marked `other`.
 `update_schedule` and `delete_schedule` refuse an `other` schedule, as do
 edits and deletions in this robot's calendar: it is changed through its
-own robot or in the iRobot app. Where a schedule names this robot, so the
-ids are known to be robot ids, another robot's schedules get no switch,
-no calendar event and no part in `next_clean` on this robot.
+own robot or in the iRobot app. Such a schedule gets no switch, no
+calendar event and no part in `next_clean` on this robot.
 
 A Prime schedule names its robot by an id. Roomba+ tells `own` from
-`other` once a schedule names this robot, or schedules name two robots;
-with a single id that is not this robot's, or none, every schedule is
-`null` and can be changed as before. A schedule that names no robot is
-the household's, and stays changeable from each of its robots.
+`other` once a schedule names this robot, which shows the ids are robot
+ids. Until then every schedule that names a robot is `null`, shows on
+this robot and can be changed as before. A schedule that names no robot
+is the household's, and stays changeable from each of its robots.
 
 `404` for an unknown entry, `503` while the robot is starting: on
 Classic until the robot has reported its state, on Prime until the first

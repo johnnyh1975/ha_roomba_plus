@@ -361,6 +361,16 @@ class TestThePayload:
         entry = self._prime_entry(hass, [("C1", [_prime("S1", robot_id="ABCDEF1234567890"), _prime("S2")])])
         assert [s["robot"] for s in sch.schedules_payload(hass, entry)["schedules"]] == [None, None]
 
+    def test_two_robots_ids_without_this_one_s_say_null(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Independent review 8.12., finding 1: the switches and the
+        calendar show these as this robot's; `other` here locked the card
+        on schedules this robot shows."""
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        entry = self._prime_entry(hass, [("C1", [
+            _prime("S1", robot_id="ABCDEF1234567890"), _prime("S2", robot_id="FEDCBA9876543210"), _prime("S3"),
+        ])])
+        assert [s["robot"] for s in sch.schedules_payload(hass, entry)["schedules"]] == [None, None, "household"]
+
     def test_a_classic_robot_s_schedules_are_its_own(self, hass: Any) -> None:
         entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
         schedules = sch.schedules_payload(hass, entry)["schedules"]

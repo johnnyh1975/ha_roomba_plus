@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "Este robô não oferece escolha da humidade da mopa. Limpe sem humidade da mopa."
     },
+    "pad_wetness_not_known": {
+      "message": "O robô ainda não comunicou os seus níveis de humidade da mopa. Tente novamente dentro de momentos ou limpe sem humidade da mopa."
+    },
     "pad_wetness_out_of_range": {
       "message": "A humidade {level} não está disponível: este robô aceita de 1 a {max}."
     },

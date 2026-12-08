@@ -2871,6 +2871,9 @@
     "pad_wetness_not_offered": {
       "message": "Ce robot ne propose pas de choix d'humidité du patin. Nettoyez sans humidité du patin."
     },
+    "pad_wetness_not_known": {
+      "message": "Le robot n'a pas encore indiqué ses niveaux d'humidité du patin. Réessayez dans un instant ou nettoyez sans humidité du patin."
+    },
     "pad_wetness_out_of_range": {
       "message": "L'humidité {level} n'est pas proposée : ce robot accepte de 1 à {max}."
     },

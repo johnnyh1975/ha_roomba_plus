@@ -1796,6 +1796,13 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return None
         entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
         levels = capabilities.pad_wetness_levels(entry)
+        if levels is None:
+            # NOT YET SAID is not NONE (independent review 8.12., finding
+            # 3): the key depends on the count, so it waits for it.
+            raise ServiceValidationError(
+                "The robot has not reported its pad wetness levels yet",
+                translation_domain=DOMAIN, translation_key="pad_wetness_not_known",
+            )
         if not levels:
             raise ServiceValidationError(
                 "This robot offers no pad wetness choice",

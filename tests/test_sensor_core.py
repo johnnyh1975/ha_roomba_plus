@@ -1195,6 +1195,10 @@ class TestNextClean:
         assert sensor._calc_next_clean() is None
         sensor.vacuum_state = {"schedHold": False}
         assert sensor._calc_next_clean() == later
+        # Read as the Schedule hold sensor reads it (independent review
+        # 8.12.): a 1 held there and showed a time here.
+        sensor.vacuum_state = {"schedHold": 1}
+        assert sensor._calc_next_clean() is None
 
     def test_it_says_when_the_schedules_are_held(self):
         desc = next(d for d in sc.SENSORS if d.key == "next_clean")

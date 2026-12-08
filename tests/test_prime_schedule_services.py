@@ -996,6 +996,18 @@ class TestAnotherRobotsScheduleIsRefused:
         robot.update_schedules.assert_not_awaited()
         robot.delete_schedule.assert_not_awaited()
 
+    @pytest.mark.asyncio
+    async def test_two_robots_ids_without_this_one_s_refuse_nothing(self, hass, monkeypatch):
+        """Independent review 8.12., finding 1: two ids, none of them this
+        robot's, may be this robot under an id that reads differently. The
+        switches and the calendar show such a schedule as this robot's,
+        and what they show is what it may change."""
+        listed = [("c1", [_of(_options("S0"), "ABCDEF1234567890"),
+                          _of(_options("S1"), "FEDCBA9876543210")])]
+        entry, robot = _wire(monkeypatch, [listed, listed])
+        await pss._async_update(hass, _call_m(name="x"))
+        robot.update_schedules.assert_awaited()
+
     @pytest.mark.parametrize("robot_id", [None, "OTHER"])
     @pytest.mark.asyncio
     async def test_the_household_s_and_unknown_ones_are_changed(self, hass, monkeypatch, robot_id):
