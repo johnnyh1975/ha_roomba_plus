@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
-          "description": "Humedad de la mopa, solo para esta pasada. Robots friegasuelos Classic."
+          "description": "Humedad de la mopa, solo para esta pasada. Robots que friegan; en Prime hasta los niveles que ofrece el robot."
         },
         "room_passes": {
           "name": "Habitaciones con ajustes propios",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
-          "description": "Humedad de la mopa, solo para esta pasada. Robots friegasuelos Classic."
+          "description": "Humedad de la mopa, solo para esta pasada. Robots que friegan; en Prime hasta los niveles que ofrece el robot."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "La programación {schedule_id} ya no existe en el robot."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Este robot no ofrece elegir la humedad de la mopa. Limpia sin humedad de la mopa."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "La humedad {level} no está disponible: este robot admite de 1 a {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "La humedad de la mopa necesita un modo de limpieza que friegue. Elige uno o quita la humedad."
     },
     "schedule_other_robot": {
       "message": "La programación {schedule_id} pertenece a otro robot. Cámbiala desde ese robot o en la app de iRobot."

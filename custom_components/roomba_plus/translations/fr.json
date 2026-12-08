@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Humidité du patin",
-          "description": "Humidité du patin, pour ce passage seulement. Robots laveurs Classic."
+          "description": "Humidité du patin, pour ce passage seulement. Robots laveurs ; sur Prime jusqu'aux niveaux que le robot propose."
         },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Humidité du patin",
-          "description": "Humidité du patin, pour ce passage seulement. Robots laveurs Classic."
+          "description": "Humidité du patin, pour ce passage seulement. Robots laveurs ; sur Prime jusqu'aux niveaux que le robot propose."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "La programmation {schedule_id} n'existe plus sur le robot."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Ce robot ne propose pas de choix d'humidité du patin. Nettoyez sans humidité du patin."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "L'humidité {level} n'est pas proposée : ce robot accepte de 1 à {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "L'humidité du patin demande un mode de nettoyage qui lave. Choisissez-en un ou retirez l'humidité."
     },
     "schedule_other_robot": {
       "message": "Le programme {schedule_id} appartient à un autre robot. Modifiez-le depuis ce robot ou dans l'app iRobot."

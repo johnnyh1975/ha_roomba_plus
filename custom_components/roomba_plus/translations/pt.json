@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "Humidade da mopa, só nesta passagem. Robôs de lavagem Classic."
+          "description": "Humidade da mopa, só nesta passagem. Robôs que lavam; no Prime até aos níveis que o robô oferece."
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "Humidade da mopa, só nesta passagem. Robôs de lavagem Classic."
+          "description": "Humidade da mopa, só nesta passagem. Robôs que lavam; no Prime até aos níveis que o robô oferece."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "O agendamento {schedule_id} já não existe no robô."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Este robô não oferece escolha da humidade da mopa. Limpe sem humidade da mopa."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "A humidade {level} não está disponível: este robô aceita de 1 a {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "A humidade da mopa precisa de um modo de limpeza que lave. Escolha um ou retire a humidade."
     },
     "schedule_other_robot": {
       "message": "O agendamento {schedule_id} pertence a outro robô. Altere-o através desse robô ou na app iRobot."

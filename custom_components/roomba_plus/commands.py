@@ -202,6 +202,37 @@ def with_fresh_version(params: dict[str, Any], fresh: str | None) -> bool:
 # ── Prime ────────────────────────────────────────────────────────────────
 
 
+#: The Prime mode that only vacuums. The app sends `padWetness` with
+#: every other mode -- both, mop only, vacuum then mop -- and never with
+#: this one (APK_WISCHNAESSE_RECHERCHE F4).
+VACUUM_ONLY_MODE = 2
+
+
+def prime_pad_wetness(key: str | None, level: int | None) -> Any:
+    """`padWetness` with the one key a Prime start carries, or None."""
+    if key is None or level is None:
+        return None
+    from roombapy_prime.models.mission_control import PadWetnessParam  # noqa: PLC0415
+
+    return (
+        PadWetnessParam(pad_plate=level) if key == "padPlate"
+        else PadWetnessParam(reusable=level)
+    )
+
+
+def top_pad_wetness(
+    modes: Sequence[int | None], levels: Sequence[int | None] | None
+) -> int | None:
+    """The wetness at the top of a start's `params`, as the app puts its
+    global one there beside each region's: the one level every region
+    that may mop shares, else None."""
+    wet = {
+        per_region(levels, index) for index, mode in enumerate(modes)
+        if mode != VACUUM_ONLY_MODE
+    } - {None}
+    return wet.pop() if len(wet) == 1 else None
+
+
 def prime_region_params(
     index: int,
     *,
@@ -209,6 +240,8 @@ def prime_region_params(
     two_pass: Sequence[bool | None] | None,
     suction_level: Sequence[int | None] | None,
     smart_scrub: Sequence[bool | None] | None,
+    pad_wetness: Sequence[int | None] | None = None,
+    wetness_key: str | None = None,
 ) -> Any:
     """A region's `CommandParams`, or None when nothing is set.
 
@@ -229,6 +262,10 @@ def prime_region_params(
     suction = per_region(suction_level, index)
     if suction is not None:
         fields["suction_level"] = suction
+    # NOT FOR A REGION THAT ONLY VACUUMS (Card I32): the app leaves it out.
+    wetness = per_region(pad_wetness, index) if mode != VACUUM_ONLY_MODE else None
+    if (param := prime_pad_wetness(wetness_key, wetness)) is not None:
+        fields["pad_wetness"] = param
     return CommandParams(**fields) if fields else None
 
 
@@ -244,6 +281,8 @@ def prime_region_start(
     suction_level: Sequence[int | None] | None = None,
     smart_scrub: Sequence[bool | None] | None = None,
     top_suction_level: int | None = None,
+    pad_wetness: Sequence[int | None] | None = None,
+    wetness_key: str | None = None,
 ) -> Any:
     """The Prime region `start` as a `RoutineCommand`.
 
@@ -272,17 +311,21 @@ def prime_region_start(
             params=prime_region_params(
                 index, mode=modes[index], two_pass=two_pass,
                 suction_level=suction_level, smart_scrub=smart_scrub,
+                pad_wetness=pad_wetness, wetness_key=wetness_key,
             ),
         ))
+    top: dict[str, Any] = {}
+    if top_suction_level is not None:
+        top["suction_level"] = top_suction_level
+    top_wetness = prime_pad_wetness(wetness_key, top_pad_wetness(modes, pad_wetness))
+    if top_wetness is not None:
+        top["pad_wetness"] = top_wetness
     return RoutineCommand(
         command_type=MissionCommandType.START,
         asset_id=blid,
         initiator="rmtApp",
         map_id=p2map_id,
         ordered=1 if ordered else 0,
-        params=(
-            CommandParams(suction_level=top_suction_level)
-            if top_suction_level is not None else None
-        ),
+        params=CommandParams(**top) if top else None,
         regions=regions,
     )

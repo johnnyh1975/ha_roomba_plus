@@ -36,6 +36,7 @@ and it needs no flag to be interpreted correctly at 32 call sites.
 from __future__ import annotations
 
 import contextlib
+from types import SimpleNamespace
 
 
 import logging
@@ -48,8 +49,11 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .command_record import record_command
 from .commands import ZID_PREFIX as ZID_PREFIX  # re-exported, see below
+from . import capabilities
 from .commands import (
+    VACUUM_ONLY_MODE,
     classic_region_start,
+    per_region,
     prime_region_start,
     region_modes,
     region_suction,
@@ -1603,11 +1607,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # history; @gunzxz's Plus 405 Combo (cap.scrub 3, per room)
         # asked for it.
         smart_scrub: list[bool | None] | None = None,
-        # ACCEPTED AND IGNORED, on purpose: a Classic-shaped mop setting
-        # (the Classic app capture puts it in the region's own params).
-        # Prime carries pad wetness as `{"padPlate": N}`, so the honest
-        # behaviour is to take the argument and do nothing rather than
-        # invent a Prime shape from a Classic payload.
+        # SENT THE PRIME WAY (4.9, Card I32): one key, `padPlate` or
+        # `reusable` by `cap.ppWetLvl`, 1 up to the robot's levels, and
+        # only for a region that may mop (APK_WISCHNAESSE_RECHERCHE).
+        # Taken and dropped until then, as the Prime shape was unknown.
         pad_wetness: list[int | None] | None = None,
     ) -> None:
 
@@ -1684,6 +1687,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 p2map_id, room_ids, ordered=ordered,
                 two_pass=two_pass, suction_level=suction_level,
                 operating_mode=operating_mode, smart_scrub=smart_scrub,
+                pad_wetness=pad_wetness,
             )
             return
 
@@ -1774,7 +1778,44 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             p2map_id, room_ids, ordered=ordered,
             two_pass=two_pass, suction_level=suction_level,
             operating_mode=operating_mode, smart_scrub=smart_scrub,
+            pad_wetness=pad_wetness,
         )
+
+    def _checked_pad_wetness(
+        self, modes: list[int | None], pad_wetness: list[int | None] | None
+    ) -> str | None:
+        """The `padWetness` key for this start, or None without a wetness.
+
+        REFUSED RATHER THAN DROPPED (Card I32): a robot without a wetness
+        choice, a level it does not have, or a room that only vacuums
+        would take the start and ignore the wetness, and the card would
+        show a choice that did nothing.
+        """
+        given = [(i, w) for i, w in enumerate(pad_wetness or []) if w is not None]
+        if not given:
+            return None
+        entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
+        levels = capabilities.pad_wetness_levels(entry)
+        if not levels:
+            raise ServiceValidationError(
+                "This robot offers no pad wetness choice",
+                translation_domain=DOMAIN, translation_key="pad_wetness_not_offered",
+            )
+        for _index, level in given:
+            if not 1 <= level <= levels:
+                raise ServiceValidationError(
+                    f"Pad wetness {level} is outside 1 to {levels}",
+                    translation_domain=DOMAIN, translation_key="pad_wetness_out_of_range",
+                    translation_placeholders={"level": str(level), "max": str(levels)},
+                )
+        # A ROOM THAT ONLY VACUUMS goes without, as in the app; a run in
+        # which every such room only vacuums is refused.
+        if all(per_region(modes, index) == VACUUM_ONLY_MODE for index, _level in given):
+            raise ServiceValidationError(
+                "Pad wetness needs a cleaning mode that mops",
+                translation_domain=DOMAIN, translation_key="pad_wetness_vacuum_only",
+            )
+        return capabilities.pad_wetness_key(entry)
 
     async def _send_region_command(
         self,
@@ -1786,6 +1827,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         suction_level: list[int | None] | None,
         operating_mode: list[int | None] | None = None,
         smart_scrub: list[bool | None] | None = None,
+        pad_wetness: list[int | None] | None = None,
     ) -> None:
         """Builds and sends the region command for one map.
 
@@ -1815,6 +1857,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # Assistant. Without a pick each room keeps its own.
         pick = prime_suction_pick_level(self._config_entry)
         suction_level = region_suction(len(room_ids), suction_level, modes, pick)
+        wetness_key = self._checked_pad_wetness(modes, pad_wetness)
         command = prime_region_start(
             room_ids,
             blid=self._data.blid,
@@ -1826,6 +1869,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             suction_level=suction_level,
             smart_scrub=smart_scrub,
             top_suction_level=top_suction(modes, pick),
+            pad_wetness=pad_wetness if wetness_key is not None else None,
+            wetness_key=wetness_key,
         )
         # OUR SIDE OF THE WIRE, recorded. The robot's `lastCommand`
         # only shows what it RECEIVED, which is the thing in doubt when

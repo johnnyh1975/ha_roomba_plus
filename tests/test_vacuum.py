@@ -4237,6 +4237,14 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
         shadows["classic"] = {"cap": {"scrub": 0}}
         assert vacuum.extra_state_attributes["smart_scrub_supported"] is False
 
+    @pytest.mark.parametrize(("pp_wet_lvl", "levels"), [(3, 3), (5, 3), (2, 2), (1, 0), (0, 0)])
+    def test_the_vacuum_says_how_many_wetness_levels_a_run_takes(self, pp_wet_lvl, levels):
+        """Card I32: the card offers pad wetness on Prime by this."""
+        vacuum, _robot = self._vacuum()
+        shadows = vacuum._config_entry.runtime_data.prime_status_coordinator.data
+        shadows["classic"] = {"cap": {"ppWetLvl": pp_wet_lvl}}
+        assert vacuum.extra_state_attributes["pad_wetness_levels"] == levels
+
     @pytest.mark.asyncio
     async def test_a_level_outside_the_three_shows_as_its_number(self):
         """F9: the app sends level 1 in some starts. The select showed

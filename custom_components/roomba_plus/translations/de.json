@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "Wie nass das Pad ist, nur für diesen Lauf. Classic-Wischroboter."
+          "description": "Wie nass das Pad ist, nur für diesen Lauf. Wischende Roboter; auf Prime bis zu den Stufen, die der Roboter anbietet."
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "Wie nass das Pad ist, nur für diesen Lauf. Classic-Wischroboter."
+          "description": "Wie nass das Pad ist, nur für diesen Lauf. Wischende Roboter; auf Prime bis zu den Stufen, die der Roboter anbietet."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "Zeitplan {schedule_id} existiert auf dem Roboter nicht mehr."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Dieser Roboter bietet keine Wahl der Wischnässe. Reinige ohne Wischnässe."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Wischnässe {level} gibt es hier nicht: Dieser Roboter nimmt 1 bis {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Wischnässe braucht einen Reinigungsmodus, der wischt. Wähle einen solchen oder lass die Wischnässe weg."
     },
     "schedule_other_robot": {
       "message": "Zeitplan {schedule_id} gehört einem anderen Roboter. Ändere ihn über diesen Roboter oder in der iRobot-App."

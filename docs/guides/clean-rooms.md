@@ -47,9 +47,9 @@ data:
   ordered: true
 ```
 
-On Prime robots `two_pass`, `cleaning_mode` and `smart_scrub` go out per room; `pad_wetness` is a Classic field and is not sent to them. `room_name` and `room_passes` are mutually exclusive.
+On Prime robots `two_pass`, `cleaning_mode`, `smart_scrub` and `pad_wetness` go out per room. A Prime robot takes `pad_wetness` from 1 up to the levels it offers, shown in the vacuum's attribute `pad_wetness_levels` (0: no choice), and only for a room it mops: a room cleaned with a mode that only vacuums goes without it. A wetness the robot does not offer, or one for a job in which no room mops, is refused. `room_name` and `room_passes` are mutually exclusive.
 
-**Whether the robot can scrub.** The vacuum's `smart_scrub_supported` attribute says it, from the robot's own capabilities: `true`, `false`, or `null` while the robot has not said, as on every Classic robot seen so far. A dashboard can offer `smart_scrub` only where it is not `false`.
+**Whether the robot can scrub.** The vacuum's `smart_scrub_supported` attribute says it, from the robot's own capabilities: `true`, `false`, or `null` while the robot has not said, as on every Classic robot seen so far. A dashboard can offer `smart_scrub` only where it is not `false`. On Prime, `pad_wetness_levels` says the same for `pad_wetness`: the number of levels a run takes, `0` for none, `null` while the robot has not said.
 
 **Zones among the rooms.** `clean_room` also takes a zone's name, and cleans it in its place in the list, typed as a zone. Where a room and a zone share a name, the room wins; `clean_zone` reaches the zone.
 

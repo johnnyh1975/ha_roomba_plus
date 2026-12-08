@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "How wet the pad is, for this run only. Classic mopping robots."
+          "description": "How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers."
         },
         "room_passes": {
           "name": "Rooms with their own settings",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "How wet the pad is, for this run only. Classic mopping robots."
+          "description": "How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "Schedule {schedule_id} no longer exists on the robot."
+    },
+    "pad_wetness_not_offered": {
+      "message": "This robot offers no pad wetness choice. Clean without a pad wetness."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Pad wetness {level} is not offered here: this robot takes 1 to {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Pad wetness needs a cleaning mode that mops. Choose one, or leave the pad wetness out."
     },
     "schedule_other_robot": {
       "message": "Schedule {schedule_id} belongs to another robot. Change it through that robot or in the iRobot app."

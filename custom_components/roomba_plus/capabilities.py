@@ -265,6 +265,37 @@ def smart_scrub(entry: Any) -> bool | None:
     return None if not isinstance(level, int) else level >= 1
 
 
+def _prime_pp_wet_lvl(entry: Any) -> int | None:
+    data = getattr(entry, "runtime_data", None)
+    if getattr(data, "connection_type", None) is not ConnectionType.CLOUD_ONLY:
+        return None
+    shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None) or {}
+    cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
+    level = cap.get("ppWetLvl") if isinstance(cap, dict) else None
+    return level if isinstance(level, int) and not isinstance(level, bool) else None
+
+
+def pad_wetness_levels(entry: Any) -> int | None:
+    """How many pad wetness levels a Prime run can take (Card I32).
+
+    `cap.ppWetLvl` is a count (APK_WISCHNAESSE_RECHERCHE F3): up to 1
+    no choice, 2 two levels, 3 and up three. None on Classic and while
+    a Prime robot has not said.
+    """
+    level = _prime_pp_wet_lvl(entry)
+    if level is None:
+        return None
+    return 0 if level <= 1 else min(level, 3)
+
+
+def pad_wetness_key(entry: Any) -> str:
+    """The one `padWetness` key a Prime start carries (Card I32):
+    `padPlate` where `cap.ppWetLvl` is 3, else `reusable`, as the app's
+    `resolvePadWetnessKey` decides (APK_WISCHNAESSE_RECHERCHE F1). Never
+    `disposable`, and not by `detectedPad`."""
+    return "padPlate" if _prime_pp_wet_lvl(entry) == 3 else "reusable"
+
+
 def local_map_tier(caps: RobotCapabilities, *, map_enabled: bool) -> MapCapability:
     """The tier the Classic map pipeline runs at: `RoombaData.map_capability`.
 

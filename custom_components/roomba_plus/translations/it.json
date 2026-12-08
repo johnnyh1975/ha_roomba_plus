@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Umidità del panno",
-          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot lavapavimenti Classic."
+          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot che lavano; su Prime fino ai livelli offerti dal robot."
         },
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Umidità del panno",
-          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot lavapavimenti Classic."
+          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot che lavano; su Prime fino ai livelli offerti dal robot."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "La programmazione {schedule_id} non esiste più sul robot."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Questo robot non offre la scelta dell'umidità del panno. Pulisci senza umidità del panno."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "L'umidità {level} non è disponibile: questo robot accetta da 1 a {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "L'umidità del panno richiede una modalità di pulizia che lava. Scegline una o togli l'umidità."
     },
     "schedule_other_robot": {
       "message": "Il programma {schedule_id} appartiene a un altro robot. Modificalo da quel robot o nell'app iRobot."

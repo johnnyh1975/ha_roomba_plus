@@ -337,6 +337,19 @@ class TestSmartScrub:
 
         assert smart_scrub(self._prime(cap)) is expected
 
+    @pytest.mark.parametrize(("cap", "levels", "key"), [
+        ({"ppWetLvl": 3}, 3, "padPlate"), ({"ppWetLvl": 4}, 3, "reusable"),
+        ({"ppWetLvl": 2}, 2, "reusable"), ({"ppWetLvl": 1}, 0, "reusable"),
+        ({"ppWetLvl": True}, None, "reusable"), (None, None, "reusable"),
+    ])
+    def test_prime_pad_wetness_from_pp_wet_lvl(self, cap, levels, key):
+        """Card I32: a count, and the key the app's resolvePadWetnessKey
+        picks (APK_WISCHNAESSE_RECHERCHE F1, F3)."""
+        from custom_components.roomba_plus.capabilities import pad_wetness_key, pad_wetness_levels
+
+        assert pad_wetness_levels(self._prime(cap)) == levels
+        assert pad_wetness_key(self._prime(cap)) == key
+
     def test_classic_says_nothing_until_its_cap_does(self):
         from types import SimpleNamespace
 

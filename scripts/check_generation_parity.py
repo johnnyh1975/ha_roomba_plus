@@ -58,6 +58,13 @@ _SWALLOW_WATCH = (
 )
 
 DELIBERATE: dict[str, dict[str, str]] = {
+    "capabilities.py::_prime_pp_wet_lvl": {
+        # Card I32: the wetness levels of a Prime run, from the thing
+        # shadow. A Classic robot's pad wetness stays as it was; the
+        # function is Prime's alone and says nothing on Classic.
+        "get": "Prime only: a Classic robot has no ppWetLvl to read here",
+        "isinstance": "Prime only: a Classic robot has no ppWetLvl to read here",
+    },
     "schedules.py::schedule_format": {
         # A Prime robot's schedules live in the cloud; only a Classic
         # robot keeps them in its reported state, under one of two keys.

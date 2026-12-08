@@ -349,14 +349,55 @@ class TestPrimeRoomCleaning:
         assert regions[1]["params"] == {"swScrub": 0}
         assert "params" not in regions[2]
 
-    @pytest.mark.asyncio
-    async def test_pad_wetness_is_still_not_sent_on_prime(self):
+    def _wet_backend(self, pp_wet_lvl):
+        from custom_components.roomba_plus.models import ConnectionType
+
         backend, robot = self._backend()
+        backend._data.connection_type = ConnectionType.CLOUD_ONLY
+        backend._data.prime_status_coordinator.data = {"classic": {"cap": {"ppWetLvl": pp_wet_lvl}}}
+        return backend, robot
 
-        await backend.clean_rooms(["12"], pad_wetness=[2])
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("pp_wet_lvl", "key"), [(3, "padPlate"), (2, "reusable")])
+    async def test_pad_wetness_goes_out_the_prime_way(self, pp_wet_lvl, key):
+        """Card I32 (card#67, @NHastings2): it was taken and dropped. The
+        app sends one key, padPlate where ppWetLvl is 3, else reusable,
+        at the top and in each region (APK_WISCHNAESSE_RECHERCHE)."""
+        backend, robot = self._wet_backend(pp_wet_lvl)
 
-        regions = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()["regions"]
-        assert "params" not in regions[0]
+        await backend.clean_rooms(["12", "13"], pad_wetness=[2, 2], operating_mode=[6, 4])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert [r["params"]["padWetness"] for r in sent["regions"]] == [{key: 2}, {key: 2}]
+        assert sent["params"]["padWetness"] == {key: 2}
+
+    @pytest.mark.asyncio
+    async def test_a_room_that_only_vacuums_gets_none(self):
+        """One wetness for the whole job, one room vacuumed: the app
+        leaves it out there and the job goes ahead."""
+        backend, robot = self._wet_backend(3)
+
+        await backend.clean_rooms(["12", "13"], pad_wetness=[3, 3], operating_mode=[2, 6])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert "padWetness" not in sent["regions"][0]["params"]
+        assert sent["regions"][1]["params"]["padWetness"] == {"padPlate": 3}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("pp_wet_lvl", "wetness", "modes", "key"), [
+        (1, [2], [6], "pad_wetness_not_offered"),
+        (None, [2], [6], "pad_wetness_not_offered"),
+        (2, [3], [6], "pad_wetness_out_of_range"),
+        (3, [2], [2], "pad_wetness_vacuum_only"),
+    ])
+    async def test_a_wetness_that_would_do_nothing_is_refused(self, pp_wet_lvl, wetness, modes, key):
+        from homeassistant.exceptions import ServiceValidationError
+
+        backend, robot = self._wet_backend(pp_wet_lvl)
+        with pytest.raises(ServiceValidationError) as err:
+            await backend.clean_rooms(["12"], pad_wetness=wetness, operating_mode=modes)
+        assert err.value.translation_key == key
+        robot.send_routine_command_via_cmd_topic.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_two_pass_and_suction_level_combine(self):

@@ -1024,6 +1024,11 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # while the robot has not said.
         if self._config_entry is not None:
             attrs["smart_scrub_supported"] = capabilities.smart_scrub(self._config_entry)
+            # HOW MANY PAD WETNESS LEVELS A RUN TAKES (4.9, Card I32), on
+            # Prime: 0 no choice, None while the robot has not said.
+            # Classic keeps what it had.
+            if getattr(self._config_entry.runtime_data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
+                attrs["pad_wetness_levels"] = capabilities.pad_wetness_levels(self._config_entry)
         return attrs
 
     def _get_cleaning_status(

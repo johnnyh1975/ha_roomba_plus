@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
-          "description": "Jak mokra jest nakładka, tylko dla tego przejazdu. Roboty mopujące Classic."
+          "description": "Jak mokra jest nakładka, tylko dla tego przejazdu. Roboty mopujące; na Prime do poziomów, które oferuje robot."
         },
         "room_passes": {
           "name": "Pomieszczenia z własnymi ustawieniami",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
-          "description": "Jak mokra jest nakładka, tylko dla tego przejazdu. Roboty mopujące Classic."
+          "description": "Jak mokra jest nakładka, tylko dla tego przejazdu. Roboty mopujące; na Prime do poziomów, które oferuje robot."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "Harmonogram {schedule_id} już nie istnieje w robocie."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Ten robot nie oferuje wyboru wilgotności nakładki. Sprzątaj bez wilgotności nakładki."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Wilgotność {level} nie jest dostępna: ten robot przyjmuje od 1 do {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Wilgotność nakładki wymaga trybu sprzątania z mopowaniem. Wybierz taki tryb albo pomiń wilgotność."
     },
     "schedule_other_robot": {
       "message": "Harmonogram {schedule_id} należy do innego robota. Zmień go przez tamtego robota lub w aplikacji iRobot."

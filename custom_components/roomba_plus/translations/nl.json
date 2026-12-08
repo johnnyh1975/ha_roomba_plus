@@ -2304,7 +2304,7 @@
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "Hoe nat de pad is, alleen voor deze ronde. Classic-dweilrobots."
+          "description": "Hoe nat de pad is, alleen voor deze ronde. Dweilende robots; op Prime tot de standen die de robot biedt."
         },
         "room_passes": {
           "name": "Ruimtes met eigen instellingen",
@@ -2418,7 +2418,7 @@
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "Hoe nat de pad is, alleen voor deze ronde. Classic-dweilrobots."
+          "description": "Hoe nat de pad is, alleen voor deze ronde. Dweilende robots; op Prime tot de standen die de robot biedt."
         }
       }
     },
@@ -2866,6 +2866,15 @@
     },
     "schedule_id_gone": {
       "message": "Schema {schedule_id} bestaat niet meer op de robot."
+    },
+    "pad_wetness_not_offered": {
+      "message": "Deze robot biedt geen keuze voor de padvochtigheid. Reinig zonder padvochtigheid."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Padvochtigheid {level} is hier niet beschikbaar: deze robot neemt 1 tot {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Padvochtigheid vraagt een reinigingsmodus die dweilt. Kies er een of laat de padvochtigheid weg."
     },
     "schedule_other_robot": {
       "message": "Schema {schedule_id} hoort bij een andere robot. Wijzig het via die robot of in de iRobot-app."
