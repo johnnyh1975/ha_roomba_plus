@@ -51,7 +51,7 @@ Configure → **Presence-aware scheduling**
 | Mode | *Unfreeze when all away*, or *Fire event (manual control)* | Unfreeze when all away |
 | Delay after leaving | Minutes to wait before releasing the hold (0–60) | 5 min |
 
-Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
+Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
 
 **On Prime** the robot has no schedule hold, so Roomba+ switches the robot's schedules off instead: once everyone has been away and someone comes home, they are off, and the iRobot app shows them off. When everyone has left again it switches back on only the schedules it switched off itself; one you turned off stays off. Quiet hours are left alone, and so are the schedules of another robot in the household once its schedules carry their robot. Roomba+ remembers which schedules it switched off across a restart of Home Assistant. Switching presence-aware scheduling off, removing every tracked person or choosing *Fire event* during a pause switches them back on at the next start; removing the integration does not, so switch the feature off first.
 

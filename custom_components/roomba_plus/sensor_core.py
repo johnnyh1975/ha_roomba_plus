@@ -955,6 +955,11 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         entity_category=None,  # reclassified DIAG→MAIN (v2.6.0)
         filter_fn=lambda s: bool(s.get("cleanSchedule2") or s.get("cleanSchedule")),
         value_fn=lambda e: None,   # computed in RoombaSensor.native_value
+        # HELD (4.9, Card): while the schedules are held (`schedHold`, by
+        # presence-aware scheduling or the switch) the robot does not
+        # run them, so there is no next clean -- as on Prime, where the
+        # pause switches the schedules off. `held` says why.
+        extra_attributes_fn=lambda e: {"held": e.vacuum_state.get("schedHold") is True},
     ),
 
     # Device-specific: Clean Base
@@ -2312,7 +2317,7 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         if key == "nav_quality":
             return "mssnNavStats" in new_state
         if key == "next_clean":
-            return "cleanSchedule2" in new_state or "cleanSchedule" in new_state
+            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", "schedHold"))
         # v1.8.0 L1 — Mission log sensors
         if key in ("clean_streak", "missions_last_30d", "completion_rate_30d",
                    "area_cleaned_today", "last_mission_result", "last_mission_duration"):
@@ -2356,6 +2361,8 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
         strictly-future occurrences only, cleanSchedule2 preferred over
         legacy cleanSchedule — same precedence the pre-extraction code had.
         """
+        if self.vacuum_state.get("schedHold") is True:
+            return None
         now = dt_util.now()
         occurrences = parse_schedule_occurrences(
             self.vacuum_state, now, now + dt_stdlib.timedelta(weeks=2)

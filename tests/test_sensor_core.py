@@ -1183,6 +1183,28 @@ class TestNextClean:
         monkeypatch.setattr(sc, "parse_schedule_occurrences", lambda *_a: [])
         assert _s("next_clean")._calc_next_clean() is None
 
+    def test_held_schedules_have_no_next_clean(self, monkeypatch):
+        """Card: a Classic robot held by presence showed a clean it would
+        not run; on Prime the pause already removes it."""
+        from homeassistant.util import dt as dt_util
+
+        later = dt_util.now() + sc.dt_stdlib.timedelta(hours=5)
+        monkeypatch.setattr(sc, "parse_schedule_occurrences", lambda *_a: [(later, None)])
+        sensor = _s("next_clean")
+        sensor.vacuum_state = {"schedHold": True}
+        assert sensor._calc_next_clean() is None
+        sensor.vacuum_state = {"schedHold": False}
+        assert sensor._calc_next_clean() == later
+
+    def test_it_says_when_the_schedules_are_held(self):
+        desc = next(d for d in sc.SENSORS if d.key == "next_clean")
+        held = SimpleNamespace(vacuum_state={"schedHold": True})
+        assert desc.extra_attributes_fn(held) == {"held": True}
+        assert desc.extra_attributes_fn(SimpleNamespace(vacuum_state={})) == {"held": False}
+
+    def test_a_hold_that_starts_or_ends_updates_it(self):
+        assert _s("next_clean").new_state_filter({"schedHold": True}) is True
+
 
 class TestNoTestLeaksIntoTheSensorClasses:
     """Guard: tests must not overwrite attributes of the real entity

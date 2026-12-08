@@ -1199,6 +1199,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_recorder.py',),
     ),
     Mutation(
+        'X123', 'a held Classic schedule still shows its next clean (4.9, Card)',
+        'sensor_core.py',
+        '        if self.vacuum_state.get("schedHold") is True:\n            return None\n',
+        '',
+        ('tests/test_sensor_core.py',),
+    ),
+    Mutation(
+        'X124', 'next_clean does not say its schedule is held (4.9, Card)',
+        'sensor_core.py',
+        '        extra_attributes_fn=lambda e: {"held": e.vacuum_state.get("schedHold") is True},\n',
+        '',
+        ('tests/test_sensor_core.py',),
+    ),
+    Mutation(
+        'X125', 'next_clean is not updated when a hold starts or ends (4.9, Card)',
+        'sensor_core.py',
+        '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule", "schedHold"))\n',
+        '            return any(k in new_state for k in ("cleanSchedule2", "cleanSchedule"))\n',
+        ('tests/test_sensor_core.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
