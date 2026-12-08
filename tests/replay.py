@@ -511,6 +511,17 @@ class PrimeReplay:
         self.entry = entry
         return entry
 
+    async def setup_from(self, recording: dict[str, Any], *, sku: str) -> MockConfigEntry:
+        """Set the robot up as it was when the recording started: its
+        shadows, and the wall clock at the recording's start. A recording
+        names only the first letter of the SKU; the test gives the rest."""
+        assert recording.get("format") == 1 and recording["robot"]["generation"] == "prime"
+        assert sku[0].lower() == str(recording["robot"]["sku_prefix"]).lower(), sku
+        started = recording.get("started_at")
+        if started and self.clock.elapsed == 0.0:
+            self.clock.epoch = datetime.fromisoformat(started).timestamp()
+        return await self.setup(recording["initial"]["shadows"], sku=sku)
+
     async def _settle(self) -> None:
         assert self.robot is not None
         await self.hass.async_block_till_done()
@@ -543,9 +554,17 @@ class PrimeReplay:
         # A history read is an answer to a request the integration makes
         # itself, so the answers are lined up before the messages that
         # lead to the requests.
-        self.robot.answers = [
-            m["payload"] for m in recording["messages"] if m["source"] == "history"
-        ]
+        messages = recording["messages"]
+
+        def _payload(message: dict[str, Any]) -> Any:
+            # A fixture folds a read that repeats an earlier one into a
+            # pointer to it (tests/fixtures/recordings).
+            payload = message["payload"]
+            if isinstance(payload, dict) and "same_as_message" in payload:
+                return messages[payload["same_as_message"]]["payload"]
+            return payload
+
+        self.robot.answers = [_payload(m) for m in messages if m["source"] == "history"]
         for message in recording["messages"]:
             t = float(message["t"])
             if message["source"] == "shadow":
