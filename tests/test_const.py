@@ -477,9 +477,11 @@ class TestHasCleanBase:
     def test_i7_plus_clean_base_fwver(self):
         assert has_clean_base(STATE_I7_PLUS) is True
 
-    def test_i7_plus_clean_base_state_int(self):
-        state = {"dock": {"state": 300}}
-        assert has_clean_base(state) is True
+    def test_a_state_in_the_300s_alone_is_a_plain_dock(self):
+        """#286 (@azeiop): an i7's plain dock reports `state: 300` as the
+        robot leaves, firmware and part number empty."""
+        state = {"dock": {"known": True, "pn": None, "state": 300, "fwVer": None}}
+        assert has_clean_base(state) is False
 
     def test_i7_no_clean_base(self):
         state = {"dock": {}}
@@ -526,8 +528,12 @@ class TestHasCleanBase:
         assert has_clean_base({"dock": dock}) is True
 
     @pytest.mark.parametrize("dock_state", [301, 353, 365])
-    def test_clean_base_state_without_fwver(self, dock_state):
-        assert has_clean_base({"dock": {"state": dock_state}}) is True
+    def test_a_state_says_nothing_without_firmware_or_part_number(self, dock_state):
+        """The state is what a Clean Base does, not proof of one (#286):
+        every recorded Clean Base reports a firmware version or a part
+        number, `unknown` at times."""
+        assert has_clean_base({"dock": {"state": dock_state}}) is False
+        assert has_clean_base({"dock": {"state": dock_state, "pn": "unknown"}}) is True
 
     def test_dock_string_state_not_int(self):
         """dock.state as string should not trigger clean_base detection."""

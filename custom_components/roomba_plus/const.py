@@ -3194,12 +3194,6 @@ def is_braava(state: dict[str, Any]) -> bool:
     return sku[0].lower() == "m"
 
 
-#: `dock.state` values of a Clean Base: the 300s, as in
-#: CLEAN_BASE_STATUS_SLUGS (ready 300/301, emptying, bag and sensor
-#: faults up to 365).
-_CLEAN_BASE_STATES: Final = range(300, 400)
-
-
 #: In a Classic robot's reported state, put there by Roomba+ and not by
 #: the robot: this entry's dock has once answered as a Clean Base
 #: (`clean_base_answers`). Kept per entry (capabilities.CapabilityStore).
@@ -3218,18 +3212,19 @@ def clean_base_answers(state: dict[str, Any]) -> bool:
 
     A KEY WITH NO VALUE IS NO EVIDENCE (#285, found by @azrael-229). A
     plain dock can also send every key empty -- `fwVer`, `pn`, `state`
-    all null -- and the key alone counted as a Clean Base. A Clean Base
-    answers: a firmware version, a part number, or a state in the 300s.
+    all null -- and the key alone counted as a Clean Base.
+
+    NOR IS A STATE IN THE 300s (#286, found by @azeiop). An i7's plain
+    dock reports `state: 300` each time the robot leaves it, firmware
+    and part number empty. Four recorded Clean Bases report a firmware
+    version or a part number in every message -- `unknown` at times,
+    never empty -- so those two are the evidence, and the state only
+    says what a Clean Base is doing (clean_base_status).
     """
     dock = state.get("dock") or {}
     if not isinstance(dock, dict):
         return False
-    dock_state = dock.get("state")
-    return bool(dock.get("fwVer") or dock.get("pn")) or (
-        isinstance(dock_state, int)
-        and not isinstance(dock_state, bool)
-        and dock_state in _CLEAN_BASE_STATES
-    )
+    return bool(dock.get("fwVer") or dock.get("pn"))
 
 
 def dock_is_silent(state: dict[str, Any]) -> bool:

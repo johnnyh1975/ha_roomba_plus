@@ -610,8 +610,11 @@ class CapabilityStore:
             await self._store.async_save(keep)
 
 
-#: The stored mark of a Clean Base, beside the classification.
-_CLEAN_BASE_SEEN = "clean_base_seen"
+#: The stored mark of a Clean Base, beside the classification. A new key
+#: in 4.8.6: 4.8.5 also marked a plain dock that reported a state in the
+#: 300s (#286), and which marks were right cannot be told apart; a Clean
+#: Base marks itself again the next time it answers.
+_CLEAN_BASE_SEEN = "clean_base_answered"
 
 
 async def async_recall_clean_base(
