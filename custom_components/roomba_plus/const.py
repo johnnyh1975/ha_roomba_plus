@@ -3194,8 +3194,14 @@ def is_braava(state: dict[str, Any]) -> bool:
 _CLEAN_BASE_STATES: Final = range(300, 400)
 
 
-def has_clean_base(state: dict[str, Any]) -> bool:
-    """Return True if a Clean Base dock is present and communicating.
+#: In a Classic robot's reported state, put there by Roomba+ and not by
+#: the robot: this entry's dock has once answered as a Clean Base
+#: (`clean_base_answers`). Kept per entry (capabilities.CapabilityStore).
+CLEAN_BASE_SEEN_KEY: Final = "_roomba_plus_clean_base_seen"
+
+
+def clean_base_answers(state: dict[str, Any]) -> bool:
+    """Whether the dock answers as a Clean Base in this state.
 
     A PLAIN CHARGING DOCK ALSO SENDS AN INTEGER `dock.state` (#249): a
     small charge state, no `fwVer`, and `clean_base_status` reading it
@@ -3217,6 +3223,44 @@ def has_clean_base(state: dict[str, Any]) -> bool:
         isinstance(dock_state, int)
         and not isinstance(dock_state, bool)
         and dock_state in _CLEAN_BASE_STATES
+    )
+
+
+def dock_is_silent(state: dict[str, Any]) -> bool:
+    """Whether the dock reports itself known and nothing else.
+
+    `known: true` and every other value empty, `cap` included: a plain
+    dock's report (#285), and a Clean Base's while it says nothing.
+    """
+    dock = state.get("dock")
+    if not isinstance(dock, dict):
+        return False
+
+    def empty(value: Any) -> bool:
+        return value is None or (
+            isinstance(value, dict) and all(empty(v) for v in value.values())
+        )
+
+    return all(empty(v) for k, v in dock.items() if k != "known")
+
+
+def has_clean_base(state: dict[str, Any]) -> bool:
+    """Return True if a Clean Base dock is present.
+
+    It answers as one (`clean_base_answers`), or it is silent and has
+    answered as one before.
+
+    A CLEAN BASE FALLS SILENT TOO (after #285, a recording by
+    @chebedewel). Before a mission a J7+'s Clean Base reported every dock
+    value empty, word for word what a plain dock reports, and answered
+    only when the robot docked again. Home Assistant decides at its
+    start which entities exist: started in that silence, a Clean Base
+    lost its sensors and its bag. What tells the two apart is the past,
+    so a dock that has answered as a Clean Base stays one while it is
+    silent; a plain dock never answers.
+    """
+    return clean_base_answers(state) or (
+        state.get(CLEAN_BASE_SEEN_KEY) is True and dock_is_silent(state)
     )
 
 

@@ -146,6 +146,10 @@ class MissionRecording:
                     # Not in any key the mission logic reads today; a
                     # firmware that adds one does not get it recorded.
                     continue
+                if key == "dock" and name == "id":
+                    # The Clean Base's own id: the diagnostics leave it
+                    # out, and a recording kept it (@chebedewel's).
+                    continue
                 out[name] = self._clean(v, name)
             return out
         if isinstance(value, list):

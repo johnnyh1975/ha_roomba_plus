@@ -310,3 +310,70 @@ class TestACapabilityThatIsNotANumber:
         assert keeps_persistent_maps({"pmaps": 1}) is True
         assert keeps_persistent_maps({"maps": 2}) is True
         assert keeps_persistent_maps({"maps": 1}) is False
+
+
+class TestASilentCleanBase:
+    """After #285: a Clean Base silent at Home Assistant's start reported
+    what a plain dock reports, and lost its entities (@chebedewel)."""
+
+    SILENT = {"known": True, "pn": None, "state": None, "fwVer": None, "cap": {"evac": None}}
+    ANSWERS = {"known": True, "pn": "4724349", "state": 301, "fwVer": "4.8.6"}
+
+    @pytest.mark.asyncio
+    async def test_setup_remembers_a_dock_that_answered(self, hass):
+        from custom_components.roomba_plus.const import CLEAN_BASE_SEEN_KEY
+
+        await caps_mod.async_recall_clean_base(hass, "e1", {"dock": dict(self.ANSWERS)})
+        silent = {"dock": dict(self.SILENT)}
+        await caps_mod.async_recall_clean_base(hass, "e1", silent)
+        assert silent[CLEAN_BASE_SEEN_KEY] is True
+        assert compute(LOCAL, silent, cloud=False).dock == "clean_base"
+
+    @pytest.mark.asyncio
+    async def test_a_dock_that_never_answered_stays_plain(self, hass):
+        """@azrael-229's plain dock (#285)."""
+        silent = {"dock": dict(self.SILENT)}
+        await caps_mod.async_recall_clean_base(hass, "e2", silent)
+        assert compute(LOCAL, silent, cloud=False).dock == "plain"
+
+    @staticmethod
+    def _entry(hass, reported):
+        from types import SimpleNamespace
+
+        at_setup = compute(LOCAL, reported, cloud=False)
+        data = SimpleNamespace(
+            roomba=SimpleNamespace(master_state={"state": {"reported": reported}}),
+            capabilities=at_setup, capabilities_at_setup=at_setup,
+        )
+        return SimpleNamespace(
+            entry_id="e3", title="Robot", data={}, runtime_data=data,
+            async_create_task=lambda h, coro, name: h.async_create_task(coro),
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_dock_that_answers_after_setup_reloads_once(self, hass, monkeypatch):
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        reported = {"dock": dict(self.SILENT)}
+        entry = self._entry(hass, reported)
+        listener = caps_mod.make_classic_listener(entry, hass)
+        reported["dock"] = dict(self.ANSWERS)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        reported["dock"] = dict(self.SILENT)
+        listener({"state": {"reported": {"dock": self.SILENT}}})
+        reported["dock"] = dict(self.ANSWERS)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        await hass.async_block_till_done()
+        assert reload == ["e3"]
+        assert entry.runtime_data.capabilities.dock == "clean_base"
+        assert await CapabilityStore(hass, "e3").async_clean_base_seen()
+
+    @pytest.mark.asyncio
+    async def test_no_reload_when_setup_had_the_clean_base(self, hass, monkeypatch):
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        reported = {"dock": dict(self.ANSWERS)}
+        listener = caps_mod.make_classic_listener(self._entry(hass, reported), hass)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        await hass.async_block_till_done()
+        assert reload == []

@@ -45,7 +45,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from roombapy_prime.auth import is_classic_sku
 
-from .const import RobotProfile, get_robot_profile, has_clean_base
+from .const import (
+    CLEAN_BASE_SEEN_KEY,
+    RobotProfile,
+    clean_base_answers,
+    get_robot_profile,
+    has_clean_base,
+)
 from .models import ConnectionType, MapCapability
 from .reported_state import roomba_reported_state
 
@@ -359,22 +365,58 @@ def of(entry: Any, reported: Mapping[str, Any] | None = None) -> RobotCapabiliti
     return compute(transport, reported, cloud=cloud, sku=sku if isinstance(sku, str) else None)
 
 
-def make_classic_listener(entry: Any) -> Callable[[Any], None]:
+def make_classic_listener(
+    entry: Any, hass: HomeAssistant | None = None
+) -> Callable[[Any], None]:
     """A roombapy message callback that keeps `capabilities` current.
 
     Registered before the platforms, so an entity reading the
     capabilities on the same message reads the new ones.
+
+    A DOCK THAT ANSWERS AS A CLEAN BASE IS REMEMBERED (const.has_clean_base),
+    and when setup decided without one -- started while it was silent,
+    or new -- the entry is reloaded once, since the platforms decide at
+    setup which entities exist.
     """
     cloud = bool(getattr(entry, "data", {}).get("irobot_username"))
+
+    def _remember(reported: dict[str, Any]) -> None:
+        # Once per robot connection: the mark stays in its state.
+        reported[CLEAN_BASE_SEEN_KEY] = True
+        if hass is None:
+            return
+        # Awaited by an unload, so the reload below does not cut it off.
+        entry.async_create_task(
+            hass, _async_note(hass, entry.entry_id), "roomba_plus_clean_base_seen"
+        )
+        at_setup = getattr(entry.runtime_data, "capabilities_at_setup", None)
+        if at_setup is not None and not at_setup.has_clean_base:
+            _LOGGER.info(
+                "%s: the dock answered as a Clean Base; reloading to add its entities",
+                getattr(entry, "title", "Roomba+"),
+            )
+            hass.config_entries.async_schedule_reload(entry.entry_id)
 
     def _on_message(decoded: Any) -> None:
         data = entry.runtime_data
         delta = (decoded.get("state") or {}).get("reported") if isinstance(decoded, dict) else None
-        data.capabilities = refresh(
-            data.capabilities, delta, roomba_reported_state(data.roomba), cloud=cloud,
-        )
+        reported = roomba_reported_state(data.roomba)
+        if (
+            isinstance(delta, Mapping) and "dock" in delta
+            and reported.get(CLEAN_BASE_SEEN_KEY) is not True
+            and clean_base_answers(reported)
+        ):
+            _remember(reported)
+        data.capabilities = refresh(data.capabilities, delta, reported, cloud=cloud)
 
     return _on_message
+
+
+async def _async_note(hass: HomeAssistant, entry_id: str) -> None:
+    try:
+        await CapabilityStore(hass, entry_id).async_note_clean_base()
+    except Exception:  # noqa: BLE001 - a memory is best effort
+        _LOGGER.debug("Capabilities: could not keep the Clean Base", exc_info=True)
 
 
 def note_prime(data: Any) -> None:
@@ -500,6 +542,39 @@ class CapabilityStore:
         if known != keep:
             await self._store.async_save(keep)
         return changes
+
+    async def async_clean_base_seen(self) -> bool:
+        """Whether this entry's dock has answered as a Clean Base before."""
+        known = await self._store.async_load()
+        return isinstance(known, dict) and known.get(_CLEAN_BASE_SEEN) == "1"
+
+    async def async_note_clean_base(self) -> None:
+        """Remember that this entry's dock answered as a Clean Base."""
+        known = await self._store.async_load()
+        keep = dict(known) if isinstance(known, dict) else {}
+        if keep.get(_CLEAN_BASE_SEEN) != "1":
+            keep[_CLEAN_BASE_SEEN] = "1"
+            await self._store.async_save(keep)
+
+
+#: The stored mark of a Clean Base, beside the classification.
+_CLEAN_BASE_SEEN = "clean_base_seen"
+
+
+async def async_recall_clean_base(
+    hass: HomeAssistant, entry_id: str, reported: dict[str, Any]
+) -> None:
+    """At setup, before anything reads the dock: a silent Clean Base is
+    still one (const.has_clean_base). Never fails a setup."""
+    try:
+        store = CapabilityStore(hass, entry_id)
+        if clean_base_answers(reported):
+            await store.async_note_clean_base()
+            reported[CLEAN_BASE_SEEN_KEY] = True
+        elif await store.async_clean_base_seen():
+            reported[CLEAN_BASE_SEEN_KEY] = True
+    except Exception:  # noqa: BLE001 - a memory must not fail a setup
+        _LOGGER.debug("Capabilities: Clean Base memory unavailable", exc_info=True)
 
 
 def as_diagnostics(
