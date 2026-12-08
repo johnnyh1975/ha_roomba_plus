@@ -85,10 +85,12 @@ from . import capabilities
 from .capabilities import Offer, RobotCapabilities
 from .commands import classic_mode_start
 from .prime_start_choice import (
+    PRIME_SUCTION_LEVELS,
     SIGNAL_SUCTION_PICK,
     prime_suction_choice,
     prime_suction_pick_level,
     set_prime_suction_pick,
+    suction_levels,
 )
 from .room_cleaning import (
     PrimeRoomCleaning,
@@ -1358,13 +1360,19 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     #: the iRobot app rather than Home Assistant's eco/performance
     #: vocabulary, because a user reading the card should see what the
     #: app taught them.
-    PRIME_SUCTION: dict[str, int] = {"light": 2, "normal": 3, "deep": 4}
+    #: The suction levels by name, as the suction select keys them; level
+    #: 1 ("low") since 4.9. A robot offers 1 up to its `cap.suctionLvl`.
+    PRIME_SUCTION: dict[str, int] = {name: level for level, name in PRIME_SUCTION_LEVELS.items()}
+
+    def _prime_suction(self) -> dict[str, int]:
+        levels = suction_levels(self._config_entry) if self._config_entry is not None else {}
+        return {name: level for level, name in (levels or PRIME_SUCTION_LEVELS).items()}
 
     @property
     def fan_speed_list(self) -> list[str]:
         if self._prime_robot is None:
             return list(FAN_SPEEDS)
-        base = list(self.PRIME_SUCTION)
+        base = list(self._prime_suction())
         current = self.fan_speed
         return [*base, current] if current is not None and current not in base else base
 
@@ -1398,7 +1406,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         """
         if self._prime_robot is None:
             return
-        value = self.PRIME_SUCTION.get(fan_speed)
+        value = self._prime_suction().get(fan_speed)
         if value is None and fan_speed.isdigit() and fan_speed == self.fan_speed:
             value = int(fan_speed)
         if value is None:

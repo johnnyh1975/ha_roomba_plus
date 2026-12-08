@@ -59,6 +59,7 @@ from .const import DOMAIN
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import (
+    PRIME_SUCTION_LEVELS,
     SIGNAL_SUCTION_PICK,
     last_start_command,
     prime_suction_choice,
@@ -87,7 +88,12 @@ _LOGGER = logging.getLogger(__name__)
 #: is 2 (APK_SAUGSTUFE_RECHERCHE). So "light" (2) shows as Medium,
 #: "normal" (3) as High, "deep" (4) as Maximum, as the sensor names the
 #: same numbers. The option keys stay until 5.0: automations name them.
-SUCTION_LEVELS: dict[int, str] = {2: "light", 3: "normal", 4: "deep"}
+#:
+#: LEVEL 1 AND THE ROBOT'S OWN RANGE (4.9). The app offers 1 up to
+#: `cap.suctionLvl` (a count), and its Light preset is 1; the select
+#: offered 2-4 on every robot. Level 1 is "low"; the range is the
+#: robot's (prime_start_choice.suction_levels).
+SUCTION_LEVELS: dict[int, str] = PRIME_SUCTION_LEVELS
 
 
 #: THE SIX CONTROLS FROM ISSUE #46, and the value sets are the vendor's
@@ -575,9 +581,21 @@ class PrimeSelectDescription(SelectEntityDescription):
 #: would be unreachable -- which is why `_wetness_options()` widens the
 #: set to include whatever the robot actually reports, rather than
 #: telling the owner their own setting does not exist.
-PAD_WETNESS_LEVELS: Final[dict[int, str]] = {
-    1: "1", 2: "2", 3: "3", 4: "4",
-}
+#:
+#: SETTLED SINCE (APK_WISCHNAESSE_RECHERCHE, 8.12.): `ppWetLvl` is a
+#: count, the app offers 1 up to it and at most 3, and knows no 4. The
+#: `padPlate: 4` above was most likely this select's own write. Offered
+#: now: 1 up to the robot's count.
+PAD_WETNESS_LEVELS: Final[dict[int, str]] = {1: "1", 2: "2", 3: "3"}
+
+
+def _wetness_levels(cap: Any) -> int | None:
+    """How many wetness levels the robot offers, from `ppWetLvl`; None
+    while it has not said."""
+    count = getattr(cap, "pp_wet_lvl", None) if cap is not None else None
+    if not isinstance(count, int) or isinstance(count, bool):
+        return None
+    return 0 if count <= 1 else min(count, 3)
 
 
 def _reported_wetness(config_entry: Any) -> int | None:
@@ -605,19 +623,18 @@ def _reported_wetness(config_entry: Any) -> int | None:
     return value if isinstance(value, int) else None
 
 
-def _wetness_options(current: Any) -> dict[int, str]:
-    """The wetness levels to offer, widened to include the robot's own.
+def _wetness_options(current: Any, levels: int | None = None) -> dict[int, str]:
+    """The wetness levels to offer: 1 up to the robot's count (all three
+    while it has not said), widened to show the robot's own value.
 
-    A GUESSED CEILING MUST NOT HIDE A REAL VALUE. If a robot reports a
-    level above the highest anyone has seen, the honest response is to
-    offer it rather than to render the owner's current setting as
-    invalid -- the guess is ours, and the robot is the authority.
-
-    Narrowing never happens here: a robot reporting 2 still gets 1-4,
-    because nothing says which levels are unavailable, only which one is
-    selected.
+    A ROBOT'S VALUE IS SHOWN, NOT HIDDEN. A `padPlate: 4` written before
+    the range was known shows as the current option rather than as
+    nothing; choosing a level puts it back in range.
     """
-    values = dict(PAD_WETNESS_LEVELS)
+    if levels == 0:
+        return {}
+    count = 3 if levels is None else levels
+    values = {level: name for level, name in PAD_WETNESS_LEVELS.items() if level <= count}
     if isinstance(current, int) and 1 <= current <= 20:
         for level in range(1, current + 1):
             values.setdefault(level, str(level))
@@ -639,14 +656,12 @@ def _wetness_options(current: Any) -> dict[int, str]:
 #: A set with no vendor enum belongs here with None and a reason, not
 #: absent from the table.
 VENDOR_ENUM_SOURCES: dict[str, str | None] = {
-    "SUCTION_LEVELS": None,  # from operating_mode_defaults captures, not an enum
-    # NO SOURCE ANYWHERE, unlike SUCTION_LEVELS which at least came from
-    # field captures. The key, its dot notation and its gate are all
-    # confirmed; the range is in no enum, no settings-key type, no locale
-    # string and no capability table. Four is the highest value seen, and
-    # `_wetness_options()` widens the set to whatever the robot reports
-    # so the guess cannot hide a real value.
-    "PAD_WETNESS_LEVELS": None,
+    # The levels are CleanWindSuction's (silent 1 .. max 4); the option
+    # keys are this project's, kept until 5.0 (APK_SAUGSTUFE_RECHERCHE).
+    "SUCTION_LEVELS": "CleanWindSuction",
+    "PRIME_SUCTION_LEVELS": "CleanWindSuction",
+    # CleanWaterLevel few 1, more 2, veryMore 3 (APK_WISCHNAESSE_RECHERCHE).
+    "PAD_WETNESS_LEVELS": "CleanWaterLevel",
     "PAD_DRY_DURATIONS": "DryDurType",
     "PAD_WASH_HEAT_LEVELS": "HeatType",
     "PAD_WASH_AREA_INTERVALS": "ReturnByArea",
@@ -667,6 +682,10 @@ VENDOR_ENUM_SOURCES: dict[str, str | None] = {
 #: tests read this; a value listed here that the table has, or the enum
 #: lacks, fails them as stale.
 VENDOR_VALUES_NOT_OFFERED: dict[str, dict[int, str]] = {
+    "PAD_WETNESS_LEVELS": {
+        0: "CleanWaterLevel.none: no wetness, the mode that only vacuums",
+        101: "CleanWaterLevel.sprayWater: never sent as padWetness (buildByValues keeps 1-3)",
+    },
     "PAD_WASH_HEAT_LEVELS": {
         3: (
             "HeatType.deepHeat: WashHeatViewModel.initData offers noHeat, "
@@ -1346,6 +1365,7 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
         blid: str,
         config_entry: RoombaConfigEntry,
         description: PrimeSelectDescription,
+        values: dict[int, str] | None = None,
     ) -> None:
         IRobotEntity.__init__(
             self, roomba=None, blid=blid, config_entry=config_entry
@@ -1353,7 +1373,8 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
         self.entity_description = description
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
-        self._values = description.values
+        # The robot's own levels (4.9), else all.
+        self._values = values if values else description.values
 
     @property
     def suggested_object_id(self) -> str:

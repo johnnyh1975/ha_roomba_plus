@@ -1900,6 +1900,7 @@
       "prime_suction_level": {
         "name": "Suction level",
         "state": {
+          "low": "Low",
           "light": "Medium",
           "normal": "High",
           "deep": "Maximum"

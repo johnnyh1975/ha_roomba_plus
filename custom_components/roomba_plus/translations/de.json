@@ -1900,6 +1900,7 @@
       "prime_suction_level": {
         "name": "Saugstufe",
         "state": {
+          "low": "Niedrig",
           "light": "Mittel",
           "normal": "Hoch",
           "deep": "Maximal"

@@ -4246,17 +4246,28 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
         assert vacuum.extra_state_attributes["pad_wetness_levels"] == levels
 
     @pytest.mark.asyncio
-    async def test_a_level_outside_the_three_shows_as_its_number(self):
-        """F9: the app sends level 1 in some starts. The select showed
-        "1", the fan speed nothing."""
+    async def test_level_one_is_low(self):
+        """F9 showed level 1 as "1"; since 4.9 it is an option of its own."""
         vacuum, _robot = self._vacuum({"command": "start", "time": 1, "regions": [
             {"region_id": "4", "params": {"suctionLevel": 1}}]})
-        assert vacuum.fan_speed == "1"
-        assert vacuum.fan_speed_list == ["light", "normal", "deep", "1"]
-        await vacuum.async_set_fan_speed("1")
+        assert vacuum.fan_speed == "low"
+        await vacuum.async_set_fan_speed("low")
         assert vacuum._config_entry.runtime_data.prime_suction_pick[0] == 1
         with pytest.raises(ServiceValidationError):
             await vacuum.async_set_fan_speed("7")
+
+    @pytest.mark.parametrize(("suction_lvl", "speeds"), [
+        (2, ["low", "light"]), (4, ["low", "light", "normal", "deep"]),
+    ])
+    def test_the_robot_s_count_narrows_the_fan_speeds(self, suction_lvl, speeds):
+        """APK_SAUGSTUFE_RECHERCHE F5: 1 up to `cap.suctionLvl`."""
+        from unittest.mock import patch
+
+        vacuum, _robot = self._vacuum()
+        cap = MagicMock(suction_lvl=suction_lvl)
+        with patch("custom_components.roomba_plus.prime_start_choice.get_prime_capability_flags",
+                   return_value=(cap, None)):
+            assert vacuum.fan_speed_list == speeds
 
     @pytest.mark.asyncio
     async def test_a_robot_that_only_vacuums_starts_in_vacuum_to_carry_a_pick(self):

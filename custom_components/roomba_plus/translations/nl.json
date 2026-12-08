@@ -1900,6 +1900,7 @@
       "prime_suction_level": {
         "name": "Zuigkracht",
         "state": {
+          "low": "Laag",
           "light": "Gemiddeld",
           "normal": "Hoog",
           "deep": "Maximaal"

@@ -1869,3 +1869,37 @@ class TestZonesAndTheirRooms:
     def test_another_maps_outlines_name_no_room(self):
         attrs = self._select({"3": "1"}, aligner_pmap="map2").extra_state_attributes
         assert "zone_room" not in attrs
+
+
+class TestPrimeLevelsFollowTheRobot:
+    """4.9: the suction select offered 2-4 and the pad wetness select 1-4
+    on every Prime robot; the app offers 1 up to `cap.suctionLvl` and 1 up
+    to `ppWetLvl` (at most 3) (APK_SAUGSTUFE_RECHERCHE, APK_WISCHNAESSE_RECHERCHE)."""
+
+    @staticmethod
+    async def _selects(hass, monkeypatch, cap):
+        from custom_components.roomba_plus import prime_coordinator, select_prime
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.select import async_setup_entry
+
+        monkeypatch.setattr(prime_coordinator, "get_prime_capability_flags", lambda _e: (cap, None))
+        monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: None)
+        monkeypatch.setattr(select_prime, "_robot_sku", lambda _e: None)
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+                          connection_type=ConnectionType.CLOUD_ONLY)
+        entry = MagicMock(runtime_data=data, options={}, data={})
+        added = []
+        await async_setup_entry(hass, entry, lambda ents, *_a, **_k: added.extend(ents))
+        return {getattr(e.entity_description, "key", None): e for e in added if hasattr(e, "entity_description")}
+
+    @pytest.mark.asyncio
+    async def test_the_suction_select_offers_the_robot_s_levels(self, hass, monkeypatch):
+        selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=2, pp_wet_lvl=2))
+        assert selects["prime_suction_level"].options == ["low", "light"]
+        assert selects["prime_pad_wetness"].options == ["1", "2"]
+
+    @pytest.mark.asyncio
+    async def test_one_level_is_no_choice(self, hass, monkeypatch):
+        selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=1, pp_wet_lvl=1))
+        assert "prime_suction_level" not in selects
+        assert "prime_pad_wetness" not in selects

@@ -104,11 +104,14 @@ async def async_setup_entry(
             _autoevac_options,
             _pad_wash_heat_options,
             _reported_wetness,
+            _wetness_levels,
             _wetness_options,
             _robot_sku,
             _settings_keys,
             _sku_narrowed,
         )
+
+        from .prime_start_choice import suction_levels_of  # noqa: PLC0415
 
         cap, dock_cap = get_prime_capability_flags(config_entry)
         # WHICH SETTINGS THIS ROBOT ACTUALLY HAS, read from its own
@@ -149,7 +152,12 @@ async def async_setup_entry(
                 # WIDENED BY WHAT THE ROBOT REPORTS, because the ceiling
                 # here is a guess and a guess must not hide a real
                 # setting. Four is the highest anyone has seen.
-                values = _wetness_options(_reported_wetness(config_entry))
+                values = _wetness_options(
+                    _reported_wetness(config_entry), _wetness_levels(cap)
+                )
+            elif description.wire_key == "suctionLevel":
+                # THE ROBOT'S OWN RANGE (4.9): 1 up to `cap.suctionLvl`.
+                values = suction_levels_of(cap)
             else:
                 # THREE CONTROLS ARE NARROWED BY PRODUCT MODE. Five SKUs
                 # see shorter interval and duration lists than the enums
@@ -170,7 +178,7 @@ async def async_setup_entry(
             if description.key == "prime_suction_level":
                 # Sent with each start since 4.8, not written (#279).
                 selects.append(
-                    PrimeSuctionLevelSelect(data.blid, config_entry, description)
+                    PrimeSuctionLevelSelect(data.blid, config_entry, description, values)
                 )
                 continue
             selects.append(

@@ -113,6 +113,35 @@ def suction_from_last_start(config_entry: Any) -> int | None:
     return None
 
 
+#: The Prime suction levels by their number, keyed for the select and the
+#: fan speed. 1 is the app's Light preset and its lowest level ("low",
+#: 4.9); 2-4 keep their option keys until 5.0, for automations that name
+#: them, though the app's presets are light 1, normal 2, deep 4
+#: (APK_SAUGSTUFE_RECHERCHE, corrected 8.12.).
+PRIME_SUCTION_LEVELS: dict[int, str] = {1: "low", 2: "light", 3: "normal", 4: "deep"}
+
+
+def suction_levels(config_entry: Any) -> dict[int, str]:
+    """The levels this robot offers: 1 up to `cap.suctionLvl`, a count
+    (APK_SAUGSTUFE_RECHERCHE F5): up to 1 none, 2 two, 4 and up four.
+    All four while the robot has not said."""
+    try:
+        cap, _dock = get_prime_capability_flags(config_entry)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        cap = None
+    return suction_levels_of(cap)
+
+
+def suction_levels_of(cap: Any) -> dict[int, str]:
+    """`suction_levels` from a capability object already read."""
+    count = getattr(cap, "suction_lvl", None) if cap is not None else None
+    if not isinstance(count, int) or isinstance(count, bool):
+        return dict(PRIME_SUCTION_LEVELS)
+    if count <= 1:
+        return {}
+    return {level: name for level, name in PRIME_SUCTION_LEVELS.items() if level <= count}
+
+
 def _has_suction_levels(config_entry: Any) -> bool:
     """False only when the robot says it has none (`cap.suctionLvl` 0);
     unknown counts as having them, as for the select."""

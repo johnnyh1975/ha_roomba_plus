@@ -351,13 +351,13 @@ class TestValueSetsAgreeWithTheVendorReference:
             f"{sorted(tables - set(VENDOR_ENUM_SOURCES))}"
         )
 
-    def test_a_table_without_a_vendor_enum_says_so(self):
-        """None is a valid answer and must be a deliberate one.
-        `SUCTION_LEVELS` comes from two `operating_mode_defaults`
-        captures, not from an enum."""
+    def test_the_suction_levels_are_the_vendor_s_now(self):
+        """`SUCTION_LEVELS` came from two `operating_mode_defaults`
+        captures and had no enum; since APK_SAUGSTUFE_RECHERCHE (8.12.)
+        they are CleanWindSuction's 1-4."""
         from custom_components.roomba_plus.select_prime import VENDOR_ENUM_SOURCES
 
-        assert VENDOR_ENUM_SOURCES["SUCTION_LEVELS"] is None
+        assert VENDOR_ENUM_SOURCES["SUCTION_LEVELS"] == "CleanWindSuction"
 
     def test_a_misspelled_enum_name_raises_rather_than_passing(self):
         """Silently treating a typo as "not in the extract" would
@@ -492,21 +492,24 @@ class TestPadWetnessIsTheOneGuessedValueSet:
         from custom_components.roomba_plus.select_prime import _wetness_options
 
         assert set(_wetness_options(6)) == {1, 2, 3, 4, 5, 6}
+        assert set(_wetness_options(4, 3)) == {1, 2, 3, 4}
 
-    def test_it_never_narrows(self):
-        """A robot reporting 2 still gets the full set: nothing says
-        which levels are unavailable, only which one is selected."""
+    def test_the_robot_s_count_narrows_it(self):
+        """APK_WISCHNAESSE_RECHERCHE: `ppWetLvl` is a count, the app
+        offers 1 up to it and at most 3. The select offered 1-4 on every
+        robot, and a 4 written there is the `padPlate: 4` seen."""
         from custom_components.roomba_plus.select_prime import _wetness_options
 
-        assert set(_wetness_options(2)) == {1, 2, 3, 4}
-        assert set(_wetness_options(None)) == {1, 2, 3, 4}
+        assert set(_wetness_options(None, 2)) == {1, 2}
+        assert set(_wetness_options(None, None)) == {1, 2, 3}
+        assert _wetness_options(None, 0) == {}
 
     def test_an_absurd_value_does_not_generate_an_absurd_list(self):
         """A shadow carrying 9999 would otherwise produce a picker with
         nine thousand entries."""
         from custom_components.roomba_plus.select_prime import _wetness_options
 
-        assert set(_wetness_options(9999)) == {1, 2, 3, 4}
+        assert set(_wetness_options(9999)) == {1, 2, 3}
 
     def test_ppwetlvl_zero_withholds_the_control(self):
         """The gate is `cap.ppWetLvl`, and an explicit 0 is the robot
@@ -520,13 +523,12 @@ class TestPadWetnessIsTheOneGuessedValueSet:
 
         assert description.cap_attr == "pp_wet_lvl"
 
-    def test_the_missing_source_is_declared_rather_than_hidden(self):
-        """Two controls once shipped built from recall. This table says
-        `None` deliberately, and the guard requires the entry."""
+    def test_the_source_is_found_now(self):
+        """It said `None`; APK_WISCHNAESSE_RECHERCHE found CleanWaterLevel,
+        and the guard checks the levels against it."""
         from custom_components.roomba_plus.select_prime import VENDOR_ENUM_SOURCES
 
-        assert "PAD_WETNESS_LEVELS" in VENDOR_ENUM_SOURCES
-        assert VENDOR_ENUM_SOURCES["PAD_WETNESS_LEVELS"] is None
+        assert VENDOR_ENUM_SOURCES["PAD_WETNESS_LEVELS"] == "CleanWaterLevel"
 
 
 class TestLabelsMustBeTheVendorsWordsNotOurs:
@@ -1083,8 +1085,9 @@ class TestSuctionOnTheVacuumCard:
         entity._config_entry = entry
         return entity
 
-    def test_the_three_levels_are_offered(self):
-        assert self._vacuum().fan_speed_list == ["light", "normal", "deep"]
+    def test_the_four_levels_are_offered(self):
+        """Level 1 since 4.9: the app's lowest and its Light preset."""
+        assert self._vacuum().fan_speed_list == ["low", "light", "normal", "deep"]
 
     # What the card shows and picks since 4.8-13 is tested in
     # tests/test_vacuum.py, on a vacuum built through its constructor.

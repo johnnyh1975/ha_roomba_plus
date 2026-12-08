@@ -82,10 +82,15 @@ What you may notice:
   level* and *Status – Cleaning mode*, so they no longer share a name with
   the select or switch beside them. Only the names change, not the ids; a
   name you gave an entity yourself stays.
-- **Prime: the vacuum's fan speed can be a number.** A suction level
-  outside Medium, High and Maximum, such as the 1 the app sends in some
-  starts, shows as `"1"` in `fan_speed` and `fan_speed_list`, as on the
-  suction select.
+- **Prime: suction level 1 is an option, and each robot offers its own
+  levels.** The suction select and the vacuum's fan speed gain *Low*
+  (option value `low`), the level the app's Light preset uses, and offer
+  only the levels the robot has: 1 up to its `cap.suctionLvl`. The
+  values `light`, `normal` and `deep` stay for levels 2, 3 and 4.
+- **Prime: the pad wetness select offers 1 up to the robot's levels**,
+  at most 3. It offered 1 to 4 on every robot; the app knows no level 4.
+  A robot that reports 4 from an earlier choice still shows it until you
+  choose another level.
 
 ---
 

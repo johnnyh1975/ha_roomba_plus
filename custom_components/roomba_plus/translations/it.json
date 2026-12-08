@@ -1900,6 +1900,7 @@
       "prime_suction_level": {
         "name": "Livello di aspirazione",
         "state": {
+          "low": "Basso",
           "light": "Medio",
           "normal": "Alto",
           "deep": "Massimo"

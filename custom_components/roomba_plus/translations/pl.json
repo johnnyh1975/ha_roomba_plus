@@ -1900,6 +1900,7 @@
       "prime_suction_level": {
         "name": "Poziom ssania",
         "state": {
+          "low": "Niski",
           "light": "Średni",
           "normal": "Wysoki",
           "deep": "Maksymalny"
