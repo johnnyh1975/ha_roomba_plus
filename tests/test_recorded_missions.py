@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 
-from tests.replay import Replay
+from tests.replay import PrimeReplay, Replay
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
 
@@ -42,6 +42,15 @@ RECHARGE_NOT_COUNTED = (
 LAST_ROOM_NEVER_COMPLETED = (
     "4.9-1: `room_completed` fires when the robot moves on to the next room; "
     "the last room of a mission never gets one."
+)
+ROOM_FROM_THE_LIVE_EVENT = (
+    "4.9-2: Prime fires `room_completed` when the newest live timeline "
+    "event names another place, not when the robot reports the room "
+    "finished. The robot lists every finished visit in `finEvents`, with "
+    "`status` 0 for a room done and 1 for a pass done with more to follow "
+    "(MISSIONSTORE_FIELD_REGISTRY): a drive to the dock for a pad wash "
+    "counts as leaving the room, an update of an earlier room event as "
+    "entering it again, and a room the live events never named is missed."
 )
 class _Played:
     """What Home Assistant saw while a recording played."""
@@ -203,3 +212,113 @@ class TestASilentCleanBase:
     async def test_it_starts_once(self, hass, monkeypatch, enable_custom_integrations):
         played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac.json")
         assert [i for _t, i in played.started] == ["localApp"]
+
+
+# ── Prime ────────────────────────────────────────────────────────────────────
+#
+# A Prime recording carries the robot's state, its mission timeline and
+# every mission history read. Home Assistant's timers run on the
+# recording's time (`freezer`), so the history is read as often as in
+# the field, and each read is answered with what the robot answered at
+# that moment. Events are counted from the end of setup: the setup reads
+# the history the robot had when the recording began.
+
+
+async def _play_prime(
+    hass: Any, monkeypatch: pytest.MonkeyPatch, freezer: Any, name: str, sku: str,
+) -> _Played:
+    recording = json.loads((RECORDINGS / name).read_text(encoding="utf-8"))
+    played = _Played()
+    replay = PrimeReplay(hass, monkeypatch)
+    entry = await replay.setup_from(recording, sku=sku)
+    bus = hass.bus
+    bus.async_listen("roomba_plus_mission_started", lambda e: played.started.append(
+        (replay.elapsed, e.data.get("mission_number"))))
+    bus.async_listen("roomba_plus_mission_completed", lambda e: played.completed.append(
+        (replay.elapsed, e.data.get("mission_id"))))
+    bus.async_listen("roomba_plus_room_completed", lambda e: played.rooms.append(
+        e.data.get("room_id")))
+    await replay.play(recording, freezer=freezer)
+    store = entry.runtime_data.mission_store
+    played.records = [dict(r) for r in (store.records if store else [])]
+    await replay.unload()
+    return played
+
+
+def _record(played: _Played, number: int) -> dict[str, Any]:
+    (record,) = [r for r in played.records if str(r["id"]).startswith(f"p_nmssn_{number}_")]
+    return record
+
+
+class TestAPrimeCombo:
+    """@tar-gezed's Roomba Plus 416 Combo on an AutoWash dock: one room,
+    vacuum and mop, from the app. Mission 46. The robot drove to the dock
+    for a pad wash in the middle of the room, came back, finished, had
+    the bin emptied and the pads dried."""
+
+    NAME = "prime_combo_416_app_padwash_mid_mission.json"
+
+    @pytest.mark.asyncio
+    async def test_one_mission(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, "G282240")
+        assert [n for _t, n in played.started] == [46]
+        record = _record(played, 46)
+        assert [m for _t, m in played.completed] == [record["id"]]
+        assert (record["result"], record["initiator"]) == ("completed", "rmtApp")
+        assert record["evacuations"] == 1
+
+    @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
+    @pytest.mark.asyncio
+    async def test_the_room_is_completed_once(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """`finEvents`: room 13 with status 1 at the drive to the pad
+        wash (travel reason 11), again with status 0 at the end."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, "G282240")
+        assert played.rooms == ["13"]
+
+
+class TestAPrimeComboFromHomeAssistant:
+    """@NHastings2's Prime Combo, started from Home Assistant: mission
+    170, a pad wash, the bin emptied. The recording begins in the middle
+    of the mission, so there is no start to see."""
+
+    NAME = "prime_combo_ha_padwash_evac.json"
+
+    @pytest.mark.asyncio
+    async def test_one_mission(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """The robot is home at 2153 s; iRobot's history has the mission
+        228 s later, and Home Assistant reports it then."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, "N185240")
+        assert played.started == []
+        record = _record(played, 170)
+        assert [m for _t, m in played.completed] == [record["id"]]
+        ((at, _id),) = played.completed
+        assert 2153 < at <= 2153 + 228 + 15
+        assert (record["result"], record["initiator"]) == ("completed", "localApp")
+        assert record["evacuations"] == 1
+        assert "13" in played.rooms
+
+
+class TestAPrimeWithRooms:
+    """@LasseBSJ's Prime (x185040): three rooms from the app, the bin
+    emptied. Mission 225. `finEvents` lists rooms 15, 12 and 14; the live
+    events never name 14. iRobot's history does not have the mission
+    within the 70 s the recording runs after the end, so its completion
+    is not part of this recording."""
+
+    NAME = "prime_x1_app_rooms_evac.json"
+
+    @pytest.mark.asyncio
+    async def test_it_starts_once(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, "X185040")
+        assert [n for _t, n in played.started] == [225]
+        assert played.completed == []
+
+    @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
+    @pytest.mark.asyncio
+    async def test_each_room_is_completed_once(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, "X185040")
+        assert sorted(played.rooms) == ["12", "14", "15"]

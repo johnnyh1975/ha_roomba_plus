@@ -360,8 +360,11 @@ class FakePrimeRobot:
         self.blid = blid
         self.shadows = shadows
         self.history: Any = []
-        #: History reads a recording made, answered in order.
-        self.answers: list[Any] = []
+        #: History reads a recording made, with when it made them: a
+        #: request is answered with the newest read at that moment.
+        self.answers: list[tuple[float, Any]] = []
+        #: The replay's seconds since its start, set by PrimeReplay.
+        self.now: Any = lambda: 0.0
         self.serial = RobotSerialInfo(serial_number="SN-REPLAY", sku=sku)
         self.named = _Stream()
         self.timeline = _Stream()
@@ -397,9 +400,14 @@ class FakePrimeRobot:
         return self.serial
 
     async def get_mission_history(self, *_args: Any, **_kwargs: Any) -> Any:
-        """The next recorded answer, or the last one again."""
-        if self.answers:
-            self.history = self.answers.pop(0)
+        """What the robot answered at this moment of the recording: its
+        newest read so far, or the history it was set up with. Answered
+        by time, not in order: a replay asks when the integration's own
+        triggers say so, which need not be when the recording asked."""
+        now = self.now() + HISTORY_READ_LAG_SEC
+        for t, payload in self.answers:
+            if t <= now:
+                self.history = payload
         return self.history
 
     def __getattr__(self, name: str) -> Any:
@@ -411,6 +419,14 @@ class FakePrimeRobot:
 
 
 _PRIME_ROBOTS = "roomba_plus_replay_prime_robots"
+
+#: The longest step Home Assistant's clock takes in a replay with timers.
+TIMER_STEP_SEC = 15.0
+
+#: A recorded history read is stamped when its answer arrived, a moment
+#: after the request: a request is answered with what arrived up to this
+#: long after it.
+HISTORY_READ_LAG_SEC = 5.0
 
 
 class _ReplayRest:
@@ -449,6 +465,15 @@ class _ReplayAccount:
         return self.account
 
 
+def _resolved(recording: dict[str, Any], message: dict[str, Any]) -> Any:
+    """A history read's payload. A fixture folds a read that repeats an
+    earlier one into a pointer to it (tests/fixtures/recordings)."""
+    payload = message["payload"]
+    if isinstance(payload, dict) and "same_as_message" in payload:
+        return recording["messages"][payload["same_as_message"]]["payload"]
+    return payload
+
+
 class PrimeReplay:
     """One Prime robot, set up for real, fed by hand."""
 
@@ -464,6 +489,8 @@ class PrimeReplay:
         self.robot: FakePrimeRobot | None = None
         self.entry: MockConfigEntry | None = None
         self.vacuum_entity_id = ""
+        #: Home Assistant's wall clock at the replay's start, once timers run.
+        self._timer_start: Any = None
 
     @property
     def elapsed(self) -> float:
@@ -520,7 +547,12 @@ class PrimeReplay:
         started = recording.get("started_at")
         if started and self.clock.elapsed == 0.0:
             self.clock.epoch = datetime.fromisoformat(started).timestamp()
-        return await self.setup(recording["initial"]["shadows"], sku=sku)
+        # THE HISTORY THE ROBOT HAD AT THE START: its first read. Set up
+        # with none, the first read later in the replay would bring
+        # yesterday's missions as new ones.
+        reads = [m for m in recording["messages"] if m["source"] == "history"]
+        history = _resolved(recording, reads[0]) if reads else None
+        return await self.setup(recording["initial"]["shadows"], sku=sku, history=history)
 
     async def _settle(self) -> None:
         assert self.robot is not None
@@ -546,31 +578,54 @@ class PrimeReplay:
         self.robot.timeline.queue.put_nowait(SimpleNamespace(payload=payload))
         await self._settle()
 
-    async def play(self, recording: dict[str, Any]) -> None:
+    async def play(self, recording: dict[str, Any], *, freezer: Any = None) -> None:
         """A Prime recording, message by message. Each history read is
-        what the robot answers when the integration next asks."""
+        what the robot answers when the integration next asks.
+
+        With `freezer` (pytest-freezer), Home Assistant's timers run on
+        the recording's time too, in steps of at most TIMER_STEP_SEC: the
+        history poll, the grace timers. Without it they stand still, and
+        the integration reads the history only when a message makes it."""
         assert recording.get("format") == 1 and recording["robot"]["generation"] == "prime"
         assert self.robot is not None
         # A history read is an answer to a request the integration makes
         # itself, so the answers are lined up before the messages that
         # lead to the requests.
         messages = recording["messages"]
-
-        def _payload(message: dict[str, Any]) -> Any:
-            # A fixture folds a read that repeats an earlier one into a
-            # pointer to it (tests/fixtures/recordings).
-            payload = message["payload"]
-            if isinstance(payload, dict) and "same_as_message" in payload:
-                return messages[payload["same_as_message"]]["payload"]
-            return payload
-
-        self.robot.answers = [_payload(m) for m in messages if m["source"] == "history"]
+        self.robot.answers = [
+            (float(m["t"]), _resolved(recording, m)) for m in messages if m["source"] == "history"
+        ]
+        self.robot.now = lambda: self.elapsed
         for message in recording["messages"]:
             t = float(message["t"])
+            if freezer is not None:
+                await self.run_timers_until(t, freezer)
             if message["source"] == "shadow":
                 await self.shadow(t, message["shadow"], message["reported"])
             elif message["source"] == "timeline":
                 await self.timeline(t, message["payload"])
+
+    async def run_timers_until(self, seconds: float, freezer: Any) -> None:
+        """Move the clock and Home Assistant's timers together to
+        `seconds` after the start, firing what falls due on the way."""
+        from datetime import timedelta  # noqa: PLC0415
+
+        from pytest_homeassistant_custom_component.common import (  # noqa: PLC0415
+            async_fire_time_changed,
+        )
+
+        # The frozen wall clock, not dt_util: the replay clock stands in
+        # for dt_util inside the integration (_install_clock), while
+        # Home Assistant's timers run on the frozen one.
+        if self._timer_start is None:
+            self._timer_start = datetime.now(UTC) - timedelta(seconds=self.elapsed)
+        while self.elapsed < seconds:
+            step = min(self.elapsed + TIMER_STEP_SEC, seconds)
+            self.clock.move_to(self._start + step)
+            moment = self._timer_start + timedelta(seconds=step)
+            freezer.move_to(moment)
+            async_fire_time_changed(self.hass, moment)
+            await self._settle()
 
     async def unload(self) -> None:
         assert self.entry is not None
