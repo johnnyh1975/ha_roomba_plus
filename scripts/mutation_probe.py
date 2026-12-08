@@ -641,8 +641,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X105', 'an empty fwVer key counts as a Clean Base (#285)',
         'const.py',
-        '    return bool(dock.get("fwVer") or dock.get("pn")) or (\n',
-        '    return "fwVer" in dock or (\n',
+        '    return bool(dock.get("fwVer") or dock.get("pn"))\n',
+        '    return "fwVer" in dock\n',
         ('tests/test_const.py',),
     ),
     Mutation(
@@ -707,6 +707,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         '                if key == "dock" and name == "id":\n',
         '                if False:\n',
         ('tests/test_mission_recorder.py',),
+    ),
+    Mutation(
+        'X159', 'a dock state in the 300s counts as a Clean Base again (#286)',
+        'const.py',
+        '    return bool(dock.get("fwVer") or dock.get("pn"))\n',
+        '    return bool(dock.get("fwVer") or dock.get("pn")) or dock.get("state") in range(300, 400)\n',
+        ('tests/test_capabilities.py',),
+    ),
+    Mutation(
+        'X160', "4.8.5's mark of a Clean Base still counts (#286)",
+        'capabilities.py',
+        '_CLEAN_BASE_SEEN = "clean_base_answered"\n',
+        '_CLEAN_BASE_SEEN = "clean_base_seen"\n',
+        ('tests/test_capabilities.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

@@ -336,6 +336,17 @@ class TestASilentCleanBase:
         await caps_mod.async_recall_clean_base(hass, "e2", silent)
         assert compute(LOCAL, silent, cloud=False).dock == "plain"
 
+    @pytest.mark.asyncio
+    async def test_the_4_8_5_mark_is_learned_again(self, hass):
+        """#286: 4.8.5 also marked a plain dock that reported a state in
+        the 300s, and its marks cannot be told apart. A silent dock with
+        only that mark is plain until it answers again."""
+        store = CapabilityStore(hass, "e4")
+        await store._store.async_save({"clean_base_seen": "1"})
+        silent = {"dock": dict(self.SILENT)}
+        await caps_mod.async_recall_clean_base(hass, "e4", silent)
+        assert compute(LOCAL, silent, cloud=False).dock == "plain"
+
     @staticmethod
     def _entry(hass, reported):
         from types import SimpleNamespace
@@ -376,4 +387,56 @@ class TestASilentCleanBase:
         listener = caps_mod.make_classic_listener(self._entry(hass, reported), hass)
         listener({"state": {"reported": {"dock": self.ANSWERS}}})
         await hass.async_block_till_done()
+        assert reload == []
+
+
+class TestRecordedDocks:
+    """Two recordings from #286, played through the real setup.
+
+    @azeiop's i7 on a plain dock reports `dock.state: 300` each time it
+    leaves, with firmware and part number empty: 4.8.4 took the 300 for a
+    Clean Base, and 4.8.5 remembered it. @msva17's Clean Base reports a
+    firmware version or a part number in every message, `unknown` at
+    times, never empty."""
+
+    @staticmethod
+    def _recording(name):
+        from pathlib import Path
+
+        path = Path(__file__).parent / "fixtures" / "recordings" / name
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    async def _played(self, hass, monkeypatch, name):
+        from tests.replay import Replay
+
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup_from(self._recording(name))
+        seen = [entry.runtime_data.capabilities.dock]
+        for message in self._recording(name)["messages"]:
+            await replay.at(float(message["t"]), message["reported"])
+            seen.append(entry.runtime_data.capabilities.dock)
+        remembered = await CapabilityStore(hass, entry.entry_id).async_clean_base_seen()
+        await replay.unload()
+        return set(seen), remembered, reload
+
+    @pytest.mark.asyncio
+    async def test_a_plain_dock_leaving_at_300_stays_plain(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        seen, remembered, reload = await self._played(
+            hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json")
+        assert seen == {"plain"}
+        assert remembered is False
+        assert reload == []
+
+    @pytest.mark.asyncio
+    async def test_a_clean_base_stays_one_through_its_mission(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        seen, remembered, reload = await self._played(
+            hass, monkeypatch, "classic_j7_clean_base_recharge_evac.json")
+        assert seen == {"clean_base"}
+        assert remembered is True
         assert reload == []
