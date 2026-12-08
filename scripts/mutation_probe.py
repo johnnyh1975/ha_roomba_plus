@@ -1264,8 +1264,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X132', 'a Prime start drops the pad wetness again (Card I32)',
         'room_cleaning.py',
-        '            pad_wetness=pad_wetness if wetness_key is not None else None,\n',
-        '            pad_wetness=None,\n',
+        '            pad_wetness=pad_wetness,\n            wetness_key=wetness_key,\n',
+        '            pad_wetness=None,\n            wetness_key=wetness_key,\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
