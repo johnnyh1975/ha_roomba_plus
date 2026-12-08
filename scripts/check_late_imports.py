@@ -131,6 +131,7 @@ NON_CYCLE_REASONS: dict[str, str] = {
     ),
     "select -> select_prime": "Prime-only entities",
     "select -> prime_coordinator": "capability flags, read only on the Prime branch",
+    "select -> prime_start_choice": "the suction range, read only on the Prime branch",
     "switch -> prime_coordinator": "as select -> prime_coordinator",
     "diagnostics -> prime_coordinator": "Prime-only diagnostics section",
     "services -> room_cleaning": (
