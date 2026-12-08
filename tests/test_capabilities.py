@@ -366,12 +366,23 @@ class TestSmartScrub:
         assert smart_scrub(entry({"cap": {"scrub": 2}})) is True
 
 
+def _later(hass, seconds):
+    """Fire the timers due `seconds` from now."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+
+
 class TestASilentCleanBase:
     """After #285: a Clean Base silent at Home Assistant's start reported
     what a plain dock reports, and lost its entities (@chebedewel)."""
 
     SILENT = {"known": True, "pn": None, "state": None, "fwVer": None, "cap": {"evac": None}}
     ANSWERS = {"known": True, "pn": "4724349", "state": 301, "fwVer": "4.8.6"}
+    ON_THE_DOCK = {"cycle": "none", "phase": "charge"}
 
     @pytest.mark.asyncio
     async def test_setup_remembers_a_dock_that_answered(self, hass):
@@ -413,13 +424,14 @@ class TestASilentCleanBase:
         return SimpleNamespace(
             entry_id="e3", title="Robot", data={}, runtime_data=data,
             async_create_task=lambda h, coro, name: h.async_create_task(coro),
+            async_on_unload=lambda _cancel: None,
         )
 
     @pytest.mark.asyncio
     async def test_a_dock_that_answers_after_setup_reloads_once(self, hass, monkeypatch):
         reload = []
         monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
-        reported = {"dock": dict(self.SILENT)}
+        reported = {"dock": dict(self.SILENT), "cleanMissionStatus": self.ON_THE_DOCK}
         entry = self._entry(hass, reported)
         listener = caps_mod.make_classic_listener(entry, hass)
         reported["dock"] = dict(self.ANSWERS)
@@ -429,9 +441,59 @@ class TestASilentCleanBase:
         reported["dock"] = dict(self.ANSWERS)
         listener({"state": {"reported": {"dock": self.ANSWERS}}})
         await hass.async_block_till_done()
+        assert reload == []
+        _later(hass, caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 1)
+        await hass.async_block_till_done()
+        assert reload == ["e3"]
+        # The old connection, still delivering until it is closed, starts
+        # no second reload (review of 4.8.7).
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        _later(hass, 2 * caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 2)
+        await hass.async_block_till_done()
         assert reload == ["e3"]
         assert entry.runtime_data.capabilities.dock == "clean_base"
         assert await CapabilityStore(hass, "e3").async_clean_base_seen()
+
+    @pytest.mark.asyncio
+    async def test_a_mission_restarts_the_wait(self, hass, monkeypatch):
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        reported = {"dock": dict(self.SILENT), "cleanMissionStatus": self.ON_THE_DOCK}
+        listener = caps_mod.make_classic_listener(self._entry(hass, reported), hass)
+        reported["dock"] = dict(self.ANSWERS)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        _later(hass, caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC - 60)
+        reported["cleanMissionStatus"] = {"cycle": "clean", "phase": "run"}
+        listener({"state": {"reported": {"cleanMissionStatus": reported["cleanMissionStatus"]}}})
+        _later(hass, caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 1)
+        await hass.async_block_till_done()
+        assert reload == []
+        reported["cleanMissionStatus"] = {"cycle": "none", "phase": "charge"}
+        listener({"state": {"reported": {"cleanMissionStatus": reported["cleanMissionStatus"]}}})
+        _later(hass, 2 * caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 2)
+        await hass.async_block_till_done()
+        assert reload == ["e3"]
+
+    @pytest.mark.asyncio
+    async def test_the_wait_starts_on_the_dock(self, hass, monkeypatch):
+        """A robot that reports no mission on its way home: the cloud
+        catch-up starts when it docks at the latest, so the wait starts
+        there too (review of 4.8.7)."""
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        home = {"cycle": "none", "phase": "hmPostMsn"}
+        reported = {"dock": dict(self.SILENT), "cleanMissionStatus": home}
+        listener = caps_mod.make_classic_listener(self._entry(hass, reported), hass)
+        reported["dock"] = dict(self.ANSWERS)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        _later(hass, caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 1)
+        await hass.async_block_till_done()
+        assert reload == []
+        reported["cleanMissionStatus"] = self.ON_THE_DOCK
+        listener({"state": {"reported": {"cleanMissionStatus": self.ON_THE_DOCK}}})
+        _later(hass, 2 * caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 2)
+        await hass.async_block_till_done()
+        assert reload == ["e3"]
 
     @pytest.mark.asyncio
     async def test_no_reload_when_setup_had_the_clean_base(self, hass, monkeypatch):
@@ -494,3 +556,63 @@ class TestRecordedDocks:
         assert seen == {"clean_base"}
         assert remembered is True
         assert reload == []
+
+    @pytest.mark.asyncio
+    async def test_a_silent_clean_base_reloads_after_the_mission(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@chebedewel's J7+: the Clean Base is silent at setup and answers
+        when the robot docks to empty its bin, before the mission is
+        reported finished. 4.8.5 reloaded there, set the entry up again on
+        the running mission and reported it as started twice; a reload at
+        the first message without a cycle lost the mission's end (review
+        of 4.8.7). The reload is real, and Home Assistant's timers run on
+        the recording's time in steps of 15 s: one start, one end, one
+        record, then the Clean Base."""
+        from datetime import timedelta
+
+        from homeassistant.util import dt as dt_util
+        from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+        from custom_components.roomba_plus.const import (
+            EVENT_MISSION_COMPLETED,
+            EVENT_MISSION_STARTED,
+        )
+        from tests.replay import Replay
+
+        fired = []
+        for event in (EVENT_MISSION_STARTED, EVENT_MISSION_COMPLETED):
+            hass.bus.async_listen(event, lambda e: fired.append(e.event_type))
+        recording = self._recording("classic_j7_clean_base_rooms_evac.json")
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup_from(recording)
+        assert entry.runtime_data.capabilities_at_setup.dock == "plain"
+        start, now = dt_util.utcnow(), 0.0
+
+        async def _until(seconds):
+            nonlocal now
+            while now < seconds:
+                now = min(now + 15, seconds)
+                replay.clock.move_to(now)
+                freezer.move_to(start + timedelta(seconds=now))
+                async_fire_time_changed(hass)
+                await hass.async_block_till_done()
+
+        for message in recording["messages"]:
+            await _until(float(message["t"]))
+            await replay.at(float(message["t"]), message["reported"])
+        await _until(now + caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC)
+        assert fired == [EVENT_MISSION_STARTED, EVENT_MISSION_COMPLETED]
+        assert entry.runtime_data.capabilities_at_setup.dock == "clean_base"
+        assert len(entry.runtime_data.mission_store.records) == 1
+        await replay.unload()
+
+    def test_the_reload_waits_out_the_cloud_catch_up(self):
+        from custom_components.roomba_plus.callbacks import (
+            CLOUD_CATCHUP_FIRST_DELAY_SEC,
+            CLOUD_CATCHUP_SECOND_DELAY_SEC,
+        )
+
+        assert caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC > (
+            CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC
+        )

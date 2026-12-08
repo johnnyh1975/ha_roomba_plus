@@ -41,12 +41,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from roombapy_prime.auth import is_classic_sku
 
 from .const import (
     CLEAN_BASE_SEEN_KEY,
+    DOCKED_PHASES,
     RobotProfile,
     clean_base_answers,
     get_robot_profile,
@@ -430,10 +432,52 @@ def make_classic_listener(
     and when setup decided without one -- started while it was silent,
     or new -- the entry is reloaded once, since the platforms decide at
     setup which entities exist.
+
+    THE RELOAD WAITS UNTIL THE ROBOT HAS BEEN ON THE DOCK WITHOUT A
+    MISSION FOR CLEAN_BASE_RELOAD_QUIET_SEC. A Clean Base that was silent at setup
+    answers when the robot docks to empty its bin, before the mission is
+    reported finished (@chebedewel's J7+, #286). A reload then set the
+    entry up again on the running mission, which reported it as started a
+    second time; a reload at the first message without a cycle cut off
+    the mission's end, which takes a second end signal, and the cloud
+    catch-up after it (review of 4.8.7). A timer starts the reload, so
+    the rest of the message is handled by the entry it belongs to.
     """
     cloud = bool(getattr(entry, "data", {}).get("irobot_username"))
+    reload_waiting = False
+    cancel_reload: Callable[[], None] | None = None
+
+    def _cancel_reload() -> None:
+        nonlocal cancel_reload
+        if cancel_reload is not None:
+            cancel_reload()
+            cancel_reload = None
+
+    @callback
+    def _reload(_now: Any) -> None:
+        # Once: an old connection still delivering until it is closed
+        # would otherwise start a timer that reloads the new entry.
+        nonlocal cancel_reload, reload_waiting
+        cancel_reload = None
+        reload_waiting = False
+        assert hass is not None  # the timer is started only with one
+        _LOGGER.info(
+            "%s: the dock answered as a Clean Base; reloading to add its entities",
+            getattr(entry, "title", "Roomba+"),
+        )
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    def _reload_when_quiet(reported: Mapping[str, Any]) -> None:
+        nonlocal cancel_reload
+        if not reload_waiting or hass is None:
+            return
+        if not _idle_on_the_dock(reported):
+            _cancel_reload()
+        elif cancel_reload is None:
+            cancel_reload = async_call_later(hass, CLEAN_BASE_RELOAD_QUIET_SEC, _reload)
 
     def _remember(reported: dict[str, Any]) -> None:
+        nonlocal reload_waiting
         # Once per robot connection: the mark stays in its state.
         reported[CLEAN_BASE_SEEN_KEY] = True
         if hass is None:
@@ -444,11 +488,8 @@ def make_classic_listener(
         )
         at_setup = getattr(entry.runtime_data, "capabilities_at_setup", None)
         if at_setup is not None and not at_setup.has_clean_base:
-            _LOGGER.info(
-                "%s: the dock answered as a Clean Base; reloading to add its entities",
-                getattr(entry, "title", "Roomba+"),
-            )
-            hass.config_entries.async_schedule_reload(entry.entry_id)
+            reload_waiting = True
+            entry.async_on_unload(_cancel_reload)
 
     def _on_message(decoded: Any) -> None:
         data = entry.runtime_data
@@ -461,8 +502,31 @@ def make_classic_listener(
         ):
             _remember(reported)
         data.capabilities = refresh(data.capabilities, delta, reported, cloud=cloud)
+        _reload_when_quiet(reported)
 
     return _on_message
+
+
+#: How long a robot whose Clean Base answered after setup must report no
+#: mission before the entry is reloaded: longer than the mission end
+#: (two end signals, seconds apart) and the two cloud catch-ups after it
+#: (callbacks.CLOUD_CATCHUP_FIRST_DELAY_SEC + _SECOND_DELAY_SEC, 690 s),
+#: which a reload would cancel. The wait starts on the dock: the
+#: catch-up starts at the mission's end phase, at the latest when the
+#: robot docks, so it is never later than the wait, even for a robot
+#: that drops its cycle on the way home.
+CLEAN_BASE_RELOAD_QUIET_SEC = 900
+
+
+def _idle_on_the_dock(reported: Mapping[str, Any]) -> bool:
+    """Whether the robot stands on its dock without a mission: no cycle
+    (a mission reports one from its start, through recharges and bin
+    evacuations, until `none` at the end) and a docked phase. A robot
+    that ends its mission away from the dock waits until it is back."""
+    status = reported.get("cleanMissionStatus")
+    if not isinstance(status, Mapping):
+        return False
+    return status.get("cycle") in (None, "", "none") and status.get("phase") in DOCKED_PHASES
 
 
 async def _async_note(hass: HomeAssistant, entry_id: str) -> None:

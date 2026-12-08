@@ -4808,6 +4808,7 @@ async def _import(hass, monkeypatch, records):
         captured[meta["statistic_id"].rsplit("_", 2)[-2] if False else meta["statistic_id"]] = list(stats)
 
     monkeypatch.setattr(rs, "async_add_external_statistics", _capture)
+    hass.config.components.add("recorder")
     store = MissionStore()
     store._records.extend(records)
     await store.async_backfill_statistics(hass, "E1", "Robbie")
@@ -4816,6 +4817,17 @@ async def _import(hass, monkeypatch, records):
         kind = "area" if "area" in sid else "duration" if "duration" in sid else "completed"
         by_kind[kind] = stats
     return by_kind
+
+
+@pytest.mark.asyncio
+async def test_no_statistics_without_a_recorder(hass):
+    """Without a recorder set up, HA's statistics import raises KeyError
+    'recorder_instance', which a startup task reported only as "Task
+    exception was never retrieved" (found replaying the #286 recordings)."""
+    assert "recorder" not in hass.config.components
+    store = MissionStore()
+    store._records.append(_rec("2026-12-01T10:00:00+00:00", sqft=100))
+    await store.async_backfill_statistics(hass, "E1", "Robbie")
 
 
 @pytest.mark.asyncio

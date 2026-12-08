@@ -43,13 +43,6 @@ LAST_ROOM_NEVER_COMPLETED = (
     "4.9-1: `room_completed` fires when the robot moves on to the next room; "
     "the last room of a mission never gets one."
 )
-RELOAD_RESTARTS_THE_MISSION = (
-    "4.8.5: a Clean Base silent at setup answers when the robot docks to "
-    "empty the bin; the entry reloads at once, and the reloaded entry "
-    "reports the mission as started again."
-)
-
-
 class _Played:
     """What Home Assistant saw while a recording played."""
 
@@ -194,7 +187,10 @@ class TestACleanBase:
 
 class TestASilentCleanBase:
     """@chebedewel's J7+: two rooms from Home Assistant. The Clean Base
-    reported every value empty at setup and answered at the bin run."""
+    reported every value empty at setup and answered at the bin run.
+    4.8.5 reloaded the entry there and reported the mission as started
+    again; since 4.8.7 the reload waits until the robot is idle on its
+    dock (tests/test_capabilities.py replays it with the reload)."""
 
     @pytest.mark.asyncio
     async def test_the_mission_completes(self, hass, monkeypatch, enable_custom_integrations):
@@ -203,7 +199,6 @@ class TestASilentCleanBase:
         (record,) = played.records
         assert record["last_cleaned_rooms"] == ["Room 7", "Room 8"]
 
-    @pytest.mark.xfail(strict=True, reason=RELOAD_RESTARTS_THE_MISSION)
     @pytest.mark.asyncio
     async def test_it_starts_once(self, hass, monkeypatch, enable_custom_integrations):
         played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac.json")

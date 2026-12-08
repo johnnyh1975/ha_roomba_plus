@@ -3008,7 +3008,17 @@ class MissionStore:
 
         Gate: area series requires cloud records with area_sqft.  Duration and
         completion count work for all robots from local records.
+
+        NOTHING WITHOUT A RECORDER. `async_add_external_statistics` looks
+        the recorder up and raises `KeyError` when it is not set up; this
+        runs as a task, so the error surfaced only as "Task exception was
+        never retrieved" (seen replaying the #286 recordings).
         """
+        if "recorder" not in hass.config.components:
+            _LOGGER.debug(
+                "MissionStore: recorder not set up -- skipping statistics backfill"
+            )
+            return
         try:
             from homeassistant.components.recorder.statistics import (
                 async_add_external_statistics,
