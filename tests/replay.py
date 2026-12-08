@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import UTC, datetime
 import time as _real_time
 from types import SimpleNamespace
 from typing import Any
@@ -43,6 +44,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from roombapy import RoombaClient
 
@@ -65,13 +67,18 @@ class ReplayClock:
 
     def __init__(self) -> None:
         self.elapsed = 0.0
+        #: Wall-clock second the replay starts at. A recording moves it to
+        #: its own start (setup_from), so the robot's timestamps -- a
+        #: mission's `mssnStrtTm`, a command's `time` -- fall where they
+        #: fell in the field and a duration counts what the robot did.
+        self.epoch = EPOCH
 
     def move_to(self, elapsed: float) -> None:
         assert elapsed >= self.elapsed, "a replay does not go back in time"
         self.elapsed = elapsed
 
     def time(self) -> float:
-        return EPOCH + self.elapsed
+        return self.epoch + self.elapsed
 
     def monotonic(self) -> float:
         return 10_000.0 + self.elapsed
@@ -94,6 +101,15 @@ def _bound_to_clock(value: Any, name: str) -> bool:
 
 
 def _install_clock(monkeypatch: pytest.MonkeyPatch, clock: ReplayClock) -> None:
+    # HOME ASSISTANT'S OWN CLOCK TOO: a stored mission ends at
+    # `dt_util.utcnow()`, and against the robot's start that must be the
+    # replay's time, not the day the test runs.
+    monkeypatch.setattr(dt_util, "utcnow", lambda: datetime.fromtimestamp(clock.time(), UTC))
+    monkeypatch.setattr(
+        dt_util, "now",
+        lambda time_zone=None: datetime.fromtimestamp(
+            clock.time(), time_zone or dt_util.get_default_time_zone()),
+    )
     prefix = f"{integration.__name__}."
     for name, module in list(sys.modules.items()):
         if module is None or not (name == integration.__name__ or name.startswith(prefix)):
@@ -276,6 +292,11 @@ class Replay:
         the cloud's own name, so any consistent name will do).
         """
         assert recording.get("format") == 1, recording.get("format")
+        started = recording.get("started_at")
+        if started and self.clock.elapsed == 0.0:
+            # The first robot of a test sets the wall clock; a second one
+            # lives in the time the first began.
+            self.clock.epoch = datetime.fromisoformat(started).timestamp()
         rooms = recording.get("rooms") or []
         pmaps = None
         if rooms:

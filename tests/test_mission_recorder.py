@@ -203,7 +203,10 @@ class TestTheActions:
     ):
         robot = await _robot(hass, monkeypatch)
         await _call(hass, "mission_recording_start", robot.vacuum_entity_id, minutes=5)
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5, seconds=1))
+        # The event loop's own clock: the replay's dt_util tells robot time.
+        from datetime import UTC, datetime
+
+        async_fire_time_changed(hass, datetime.now(UTC) + timedelta(minutes=5, seconds=1))
         await hass.async_block_till_done()
         await robot.at(400.0, {"batPct": 99})
         got = await _call(hass, "mission_recording_get", robot.vacuum_entity_id)
