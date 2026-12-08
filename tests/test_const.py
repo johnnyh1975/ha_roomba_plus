@@ -502,6 +502,25 @@ class TestHasCleanBase:
                 "fwVer": None, "hwRev": None, "varID": None}
         assert has_clean_base({"dock": dock}) is False
 
+    #: A J7+'s Clean Base before a mission (@chebedewel's recording).
+    SILENT_CLEAN_BASE = {"known": True, "pn": None, "state": None, "id": None, "fwVer": None,
+                         "hwRev": None, "varID": None, "fwVerSec": None,
+                         "cap": {"evac": None, "fr": None}}
+
+    def test_a_silent_clean_base_that_answered_before_stays_one(self):
+        """After #285 a Clean Base silent at Home Assistant's start lost
+        its entities: it reports what a plain dock reports."""
+        from custom_components.roomba_plus.const import CLEAN_BASE_SEEN_KEY
+
+        assert has_clean_base({"dock": self.SILENT_CLEAN_BASE}) is False
+        assert has_clean_base({"dock": self.SILENT_CLEAN_BASE, CLEAN_BASE_SEEN_KEY: True}) is True
+
+    def test_a_dock_that_reports_a_plain_state_is_plain_whatever_came_before(self):
+        """A Clean Base swapped for a plain dock: the plain dock speaks."""
+        from custom_components.roomba_plus.const import CLEAN_BASE_SEEN_KEY
+
+        assert has_clean_base({"dock": {"known": True, "state": 2}, CLEAN_BASE_SEEN_KEY: True}) is False
+
     @pytest.mark.parametrize("dock", [{"fwVer": "1.2.3"}, {"pn": "4648000"}])
     def test_a_dock_that_answers_is_a_clean_base(self, dock):
         assert has_clean_base({"dock": dock}) is True

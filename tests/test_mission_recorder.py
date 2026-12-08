@@ -86,6 +86,12 @@ class TestWhatIsKept:
             "lastCommand": {"regions": [{"region_id": "3", "type": "rid"}]},
         }
 
+    def test_the_dock_s_id_is_left_out(self):
+        """A Clean Base's id reached a recording attached publicly."""
+        rec = mr.MissionRecording(())
+        rec.add(_message({"dock": {"known": True, "state": 301, "id": "0123456789", "fwVer": "4.8.6"}}))
+        assert rec.messages[0]["reported"] == {"dock": {"known": True, "state": 301, "fwVer": "4.8.6"}}
+
     def test_secret_shaped_keys_are_left_out_wherever_they_are(self):
         rec = mr.MissionRecording(())
         rec.add(_message({"lastCommand": {"command": "start", "password": "pw", "authToken": "x"}}))

@@ -632,6 +632,20 @@ class TestClassicSetupEndToEnd:
         await _teardown(hass, entry)
 
     @pytest.mark.asyncio
+    async def test_a_silent_clean_base_that_answered_before_is_set_up_as_one(self, hass, monkeypatch):
+        """After #285 (@chebedewel): started while its Clean Base said
+        nothing, a J7+ lost the Clean Base entities."""
+        from custom_components.roomba_plus import capabilities as caps_mod
+
+        monkeypatch.setattr(caps_mod.CapabilityStore, "async_clean_base_seen", AsyncMock(return_value=True))
+        state = {**_STATE_POSE_ONLY, "name": "Robbie", "bbrun": {"hr": 10},
+                 "dock": {"known": True, "pn": None, "state": None, "fwVer": None}}
+        ok, entry = await _setup(hass, monkeypatch, state=state)
+        assert ok is True
+        assert entry.runtime_data.capabilities_at_setup.dock == "clean_base"
+        await _teardown(hass, entry)
+
+    @pytest.mark.asyncio
     async def test_a_smart_map_robot_with_a_cloud_account_sets_up_fully(self, hass, monkeypatch):
         """The platform list is gated on the SMART map, not on the account.
         Note: CLOUD_PLATFORMS (select, button) are also local platforms, so

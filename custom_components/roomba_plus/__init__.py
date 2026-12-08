@@ -1249,7 +1249,7 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     from .callbacks import make_mqtt_stamp_callback
     roomba.register_on_message_callback(make_mqtt_stamp_callback(config_entry))
     # Capabilities follow the messages (4.7-4), before any entity reads them.
-    roomba.register_on_message_callback(capabilities.make_classic_listener(config_entry))
+    roomba.register_on_message_callback(capabilities.make_classic_listener(config_entry, hass))
     # "Running" while the battery charges (4.6.0, command_watch.py).
     from .command_watch import make_classic_state_callback
     roomba.register_on_message_callback(make_classic_state_callback(hass, config_entry))
@@ -1603,6 +1603,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: RoombaConfigEntry
 
     if not await _phase_connect(ctx):
         return False
+    # A silent Clean Base is still one (#285 follow-up), before the
+    # first reading of the dock.
+    await capabilities.async_recall_clean_base(hass, config_entry.entry_id, ctx.state)
 
     await _phase_spatial(ctx)
     await _phase_data(ctx)
