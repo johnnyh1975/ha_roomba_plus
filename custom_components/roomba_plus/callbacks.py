@@ -251,7 +251,9 @@ def _rooms_seen_by_position(entry: Any, zones: list[str]) -> list[str] | None:
     return [room for room in tracker.visited if room in zones]
 
 
-def _complete_the_last_room(hass: HomeAssistant, entry: Any, ms: _MissionState) -> None:
+def _complete_the_last_room(
+    hass: HomeAssistant, entry: Any, ms: _MissionState, mission: dict[str, Any] | None = None,
+) -> None:
     """`room_completed` for the room the mission ended in (4.9-1, S3).
 
     Every other room gets it when the robot moves on; the last one has
@@ -279,6 +281,26 @@ def _complete_the_last_room(hass: HomeAssistant, entry: Any, ms: _MissionState) 
     seconds = getattr(mts, "time_in_current_room_sec", None)
     if not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
         seconds = 0.0
+    # ITS TIME IS LEARNED TOO, as a room's is when the robot moves on,
+    # and by the same rule: not with a cloud account, whose room events
+    # teach it after the mission (4.2.15). Without this, the room a run
+    # usually ends in never got a measured time (review of S3).
+    if getattr(entry.runtime_data, "cloud_coordinator", None) is None:
+        try:
+            _reported = entry.runtime_data.roomba_reported_state()
+        except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
+            _reported = {}
+        if not isinstance(_reported, dict):
+            _reported = {}
+        _remember_measured_room_time(
+            entry, room, seconds,
+            mode=(
+                cleaning_mode((mission or {}).get("operatingMode"))
+                or current_cleaning_mode(_reported)
+                or robot_default_mode(_reported)
+            ),
+            mission_start_ts=ms.mission_start_ts,
+        )
     hass.bus.async_fire(
         EVENT_ROOM_COMPLETED,
         {
@@ -1641,6 +1663,62 @@ def _announce(entry: "RoombaConfigEntry", event: Any) -> None:
         flow.announce(event)
 
 
+def _resume_kept_mission(
+    ms: _MissionState,
+    entry: "RoombaConfigEntry",
+    *,
+    phase: str,
+    mission: dict[str, Any],
+    candidate_cycle: Any,
+    candidate_mission_start_ts: int,
+) -> None:
+    """Carry on a mission Home Assistant restarted in the middle of (4.9-1).
+
+    Before, the first `run` after the restart opened it again as a new
+    mission: `mission_started` fired a second time, the battery at its
+    start was the level after the restart, and a recharge before or
+    across the restart was lost (review of S3, reproduced on @azeiop's
+    i7 recording). MissionFlow keeps what matters (`keep`); when the
+    robot reports the same mission still running -- same `mssnStrtTm`,
+    a cleaning cycle -- it is put back, the mission is open again, and
+    the map hears of it as before. No `mission_started`: the automation
+    on it ran when the mission began.
+
+    A kept mission the robot reports over (cycle `none`, or already
+    recorded) ended while Home Assistant was away, and is dropped.
+    """
+    if ms.had_cleaning_phase:
+        return
+    flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
+    if not isinstance(flow, MissionFlow):
+        return
+    kept = flow.resumable(candidate_mission_start_ts)
+    if kept is None:
+        return
+    if (
+        candidate_cycle in (None, "", "none")
+        or candidate_cycle in _NON_MISSION_CYCLES
+        or _mission_already_terminal(entry, candidate_mission_start_ts)
+    ):
+        flow.forget()
+        return
+    entry.runtime_data.mission_battery = flow.restore(kept)
+    ms.had_cleaning_phase = True
+    robot_logger(_LOGGER, entry).info(
+        "Mission state: carrying on the mission that started at %s "
+        "(Home Assistant restarted during it, now in phase %s)",
+        candidate_mission_start_ts, phase,
+    )
+    _announce(entry, MissionStarted(
+        start_ts=ms.mission_start_ts,
+        initiator=ms.start_initiator,
+        scope=ms.current_mission_scope,
+        rooms=tuple(ms.current_mission_zones),
+        mission_number=mission.get("nMssn"),
+        phase=phase,
+    ))
+
+
 
 
 def _update_room_progress(
@@ -2120,7 +2198,7 @@ def _confirm_mission_end(
         )
         if _last_room_finished:
             try:
-                _complete_the_last_room(hass, entry, ms)
+                _complete_the_last_room(hass, entry, ms, mission)
             except Exception:  # noqa: BLE001
                 robot_logger(_LOGGER, entry).warning(
                     "Room tracking: the last room's completion could not be "
@@ -2134,6 +2212,9 @@ def _confirm_mission_end(
         ms.current_mission_zones = []
         ms.current_mission_scope = None
         ms.start_initiator = None
+        _flow_ended = getattr(entry.runtime_data, "mission_flow", None)
+        if isinstance(_flow_ended, MissionFlow):
+            _flow_ended.forget()
         ms.mission_start_ts = 0
         ms.ran_in_room = False
         ms.sent_home = False
@@ -2756,6 +2837,12 @@ def make_mission_callback(
         # a message that merely arrived thin. The bug being fixed here is
         # a robot that TOLD us it was evacuating.
         _candidate_cycle = mission.get("cycle")
+        _resume_kept_mission(
+            ms, entry,
+            phase=phase, mission=mission,
+            candidate_cycle=_candidate_cycle,
+            candidate_mission_start_ts=_candidate_mission_start_ts,
+        )
         mission = _handle_mission_start(
             ms, hass, entry,
             phase=phase, reported=reported, mission=mission,
@@ -2862,6 +2949,12 @@ def make_mission_callback(
                 _mts_for_recharge.recharge_min = float(_live_recharge_min)
                 _mts_for_recharge.schedule_save(hass, entry.entry_id)
             ms._last_mirrored_recharge_min = _live_recharge_min
+
+        # KEPT FOR A RESTART (4.9-1): saved when it changed.
+        if ms.had_cleaning_phase:
+            _flow_to_keep = getattr(entry.runtime_data, "mission_flow", None)
+            if isinstance(_flow_to_keep, MissionFlow):
+                _flow_to_keep.keep(getattr(entry.runtime_data, "mission_battery", None))
 
         # F6h — detect stuck event: nStuck increased during this mission.
         # v2.6.3 A — check whenever mission is active (had_cleaning_phase=True),

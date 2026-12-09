@@ -56,6 +56,7 @@ The library writes nothing. Roomba+ does, and this is the list:
 | `roomba_plus_missions` | mission history: times, durations, area, rooms cleaned |
 | `roomba_plus_mission_archive` | the robot's mission history as iRobot's cloud keeps it (Classic with your iRobot login), read from `/missionhistory` |
 | `roomba_plus_mission_timer` | the running mission's elapsed time |
+| `roomba_plus_mission_flow` | the running mission's start, battery and recharge so far, so a restart of Home Assistant during it carries it on (Classic) |
 | `roomba_plus_maintenance` | when each part was last reset |
 | `roomba_plus_robot_profile` | model, battery type, capacity |
 | `roomba_plus_zones` | your zone names and aliases |

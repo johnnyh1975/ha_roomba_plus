@@ -1307,6 +1307,8 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     # message before the platforms' entities do, so the map reads a
     # message only after MissionFlow has decided what it means.
     config_entry.runtime_data.mission_flow = MissionFlow()
+    # A mission Home Assistant restarted in carries on (4.9-1).
+    await config_entry.runtime_data.mission_flow.async_load(hass, config_entry)
     _mission_cb = make_mission_callback(hass, config_entry)
     roomba.register_on_message_callback(_mission_cb)
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
@@ -2993,6 +2995,7 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("path turn", "roomba_plus_path_turn_{entry_id}"),
     # What presence scheduling paused, across restarts (4.8.2).
     ("presence pause", "roomba_plus_presence_{entry_id}"),
+    ("mission flow", "roomba_plus_mission_flow_{entry_id}"),
 ]
 
 

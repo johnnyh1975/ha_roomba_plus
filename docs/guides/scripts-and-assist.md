@@ -93,8 +93,11 @@ stores the mission.
   `mission_number`, `started_at`. Classic reads who and where from the
   mission; Prime from the last command, and only when it is under five
   minutes old: a schedule start issues no command, so an older one would
-  describe some other start. Not for a mission already running when Home
-  Assistant started.
+  describe some other start. Not again when Home Assistant restarts
+  during a mission: on Classic the mission carries on with what it had
+  (its start, battery and recharge so far), and Prime reports only a
+  start it sees. A Classic mission that began while Home Assistant was
+  not running fires it when Home Assistant first sees the robot cleaning.
 - **`roomba_plus_room_completed`** fires when the robot moves on from a
   room. On Classic, the room a mission ends in gets one when the mission
   ends, if the robot cleaned there, the room was not skipped, and the

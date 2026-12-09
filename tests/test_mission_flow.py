@@ -54,3 +54,74 @@ def test_in_mission_follows_the_state():
     assert flow.in_mission is False
     flow.state.had_cleaning_phase = True
     assert flow.in_mission is True
+
+
+class TestAMissionKeptForARestart:
+    """4.9-1: what a mission needs after Home Assistant restarts in it."""
+
+    @staticmethod
+    def _entry(hass):
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        entry = MockConfigEntry(domain="roomba_plus", entry_id="entry-1")
+        entry.add_to_hass(hass)
+        return entry
+
+    async def _kept(self, hass, **state) -> MissionFlow:
+        entry = self._entry(hass)
+        flow = MissionFlow()
+        await flow.async_load(hass, entry)
+        for name, value in state.items():
+            setattr(flow.state, name, value)
+        flow.keep({"number": 7, "start": 56, "last": 40, "recharged": False})
+        await hass.async_block_till_done()
+        again = MissionFlow()
+        await again.async_load(hass, entry)
+        return again
+
+    async def test_it_comes_back_after_a_restart(self, hass):
+        import time
+
+        again = await self._kept(
+            hass, mission_start_ts=1796730000, start_initiator="schedule",
+            current_mission_zones=["Kitchen"], recharge_min_accumulator=12,
+            charge_stretch_started=time.monotonic() - 600, charge_stretch_recharging=True,
+        )
+        kept = again.resumable(1796730000)
+        assert kept is not None
+        battery = again.restore(kept)
+        st = again.state
+        assert (st.start_initiator, st.current_mission_zones, st.recharge_min_accumulator) == (
+            "schedule", ["Kitchen"], 12,
+        )
+        assert battery == {"number": 7, "start": 56, "last": 40, "recharged": False}
+        # The recharge under way: as long ago as before, on the new clock.
+        assert st.charge_stretch_recharging is True
+        assert 598 <= time.monotonic() - st.charge_stretch_started <= 602
+
+    async def test_not_for_another_mission(self, hass):
+        again = await self._kept(hass, mission_start_ts=1796730000)
+        assert again.resumable(1796739999) is None
+        assert again.resumable(0) is None
+
+    async def test_not_a_day_later(self, hass, monkeypatch):
+        import time
+
+        from custom_components.roomba_plus import mission_flow
+
+        again = await self._kept(hass, mission_start_ts=1796730000)
+        later = time.time() + mission_flow.RESUME_MAX_AGE_SEC + 1
+        monkeypatch.setattr(mission_flow.time, "time", lambda: later)
+        assert again.resumable(1796730000) is None
+
+    async def test_forgotten_once_it_ends(self, hass):
+        entry = self._entry(hass)
+        flow = MissionFlow()
+        await flow.async_load(hass, entry)
+        flow.state.mission_start_ts = 1796730000
+        flow.keep(None)
+        flow.forget()
+        await hass.async_block_till_done()
+        again = MissionFlow()
+        await again.async_load(hass, entry)
+        assert again.resumable(1796730000) is None

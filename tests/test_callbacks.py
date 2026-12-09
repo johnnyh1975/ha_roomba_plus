@@ -7669,7 +7669,8 @@ class TestTheLastRoomCompletes:
     at the end, as every other room does when the robot moves on -- when
     the robot ran there and it was not skipped."""
 
-    def _fired(self, hass, *, ran: bool, skip: bool) -> list[dict]:
+    def _fired(self, hass, *, ran: bool, skip: bool, cloud: object = None,
+               learned: list | None = None, monkeypatch=None) -> list[dict]:
         from types import SimpleNamespace
 
         from custom_components.roomba_plus.callbacks import _complete_the_last_room
@@ -7689,8 +7690,18 @@ class TestTheLastRoomCompletes:
         ms.ran_in_room = ran
         entry = SimpleNamespace(
             entry_id="entry-1", title="Robbie", options={},
-            runtime_data=SimpleNamespace(mission_timer_store=mts),
+            runtime_data=SimpleNamespace(
+                mission_timer_store=mts, cloud_coordinator=cloud,
+                roomba_reported_state=dict,
+            ),
         )
+        if monkeypatch is not None:
+            from custom_components.roomba_plus import callbacks
+
+            monkeypatch.setattr(
+                callbacks, "_remember_measured_room_time",
+                lambda _entry, room, seconds, **kw: learned.append((room, seconds)),
+            )
         fired: list[dict] = []
         hass.bus.async_listen("roomba_plus_room_completed", lambda e: fired.append(dict(e.data)))
         _complete_the_last_room(hass, entry, ms)
@@ -7705,6 +7716,17 @@ class TestTheLastRoomCompletes:
         ]
         # The same fields as the other `room_completed` paths (B4, 4.6.0).
         assert (fired[0]["area_id"], fired[0]["area_name"]) == (None, None)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("cloud", [None, object()], ids=["no-account", "account"])
+    async def test_its_time_is_learned_without_the_account(self, hass, monkeypatch, cloud):
+        """As a room's time is when the robot moves on (review of S3): by
+        the robot without an account, from the cloud's room events with
+        one."""
+        learned: list = []
+        self._fired(hass, ran=True, skip=False, cloud=cloud, learned=learned,
+                    monkeypatch=monkeypatch)
+        assert learned == ([] if cloud else [("Hallway", 180.0)])
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("ran", "skip"), [(False, False), (True, True)],
@@ -7744,3 +7766,34 @@ class TestTheRecordSaysWhoStartedIt:
         await replay.unload()
         assert started == ["demand"]
         assert record["initiator"] == "demand"
+
+
+class TestAMissionCarriesOnAfterARestart:
+    """4.9-1: a mission Home Assistant restarts in is carried on, not
+    opened again (the i7 recording covers that in test_recorded_missions);
+    one that ended while Home Assistant was away is dropped."""
+
+    @pytest.mark.asyncio
+    async def test_one_that_ended_meanwhile_is_dropped(self, hass, monkeypatch, enable_custom_integrations):
+        from tests.replay import Replay
+
+        run = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+               "initiator": "localApp", "error": 0}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": dict(run, cycle="none", phase="charge"),
+                                    "batPct": 100})
+        started: list[int] = []
+        hass.bus.async_listen("roomba_plus_mission_started",
+                              lambda e: started.append(round(replay.elapsed)))
+        await replay.at(10, {"cleanMissionStatus": run})
+        await replay.at(100, {"cleanMissionStatus": run})
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        # Over while Home Assistant was away: on the dock, cycle closed.
+        await replay.at(900, {"cleanMissionStatus": dict(run, cycle="none", phase="charge")})
+        assert entry.runtime_data.mission_flow.kept is None
+        assert not entry.runtime_data.mission_flow.in_mission
+        # The next mission is a new one, and says so.
+        await replay.at(2000, {"cleanMissionStatus": dict(run, mssnStrtTm=1_789_749_781)})
+        assert started == [10, 2000]
+        await replay.unload()

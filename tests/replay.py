@@ -196,6 +196,7 @@ class Replay:
         self.client: RoombaClient | None = None
         self.entry: MockConfigEntry | None = None
         self.vacuum_entity_id = ""
+        self._timer_start: Any = None
 
     @property
     def elapsed(self) -> float:
@@ -311,11 +312,38 @@ class Replay:
             )
         return await self.setup(recording["initial"], cloud_pmaps=pmaps)
 
-    async def play(self, recording: dict[str, Any]) -> None:
-        """A recording from `mission_recording_get`, message by message."""
+    async def play(self, recording: dict[str, Any], *, freezer: Any = None) -> None:
+        """A recording from `mission_recording_get`, message by message.
+
+        With `freezer`, Home Assistant's timers run on the recording's
+        time too (run_timers_until), such as the 30 s recheck of a held
+        mission end; without it they stand still between messages."""
         assert recording.get("format") == 1, recording.get("format")
         for message in recording["messages"]:
-            await self.at(float(message["t"]), message["reported"])
+            t = float(message["t"])
+            if freezer is not None:
+                await self.run_timers_until(t, freezer)
+            await self.at(t, message["reported"])
+
+    async def run_timers_until(self, seconds: float, freezer: Any) -> None:
+        """Move the clock and Home Assistant's timers together to
+        `seconds` after the start, firing what falls due on the way
+        (the same steps as PrimeReplay.run_timers_until)."""
+        from datetime import timedelta  # noqa: PLC0415
+
+        from pytest_homeassistant_custom_component.common import (  # noqa: PLC0415
+            async_fire_time_changed,
+        )
+
+        if self._timer_start is None:
+            self._timer_start = datetime.now(UTC) - timedelta(seconds=self.elapsed)
+        while self.elapsed < seconds:
+            step = min(self.elapsed + TIMER_STEP_SEC, seconds)
+            self.clock.move_to(self._start + step)
+            moment = self._timer_start + timedelta(seconds=step)
+            freezer.move_to(moment)
+            async_fire_time_changed(self.hass, moment)
+            await self.hass.async_block_till_done()
 
     async def unload(self) -> None:
         assert self.entry is not None

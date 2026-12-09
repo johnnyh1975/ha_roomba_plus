@@ -892,8 +892,11 @@ class TestStorageKeyRegistry:
         `roomba_plus_capabilities_<entry>`, kept since 4.7.0b3 and left
         behind on removal until a review of ARCHITECTURE.md found it.
         23 (4.8.2): what presence scheduling paused,
-        `roomba_plus_presence_<entry>` -- schedule ids and two flags."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 23
+        `roomba_plus_presence_<entry>` -- schedule ids and two flags.
+        24 (4.9): the running mission kept for a restart,
+        `roomba_plus_mission_flow_<entry>` -- its start, battery and
+        recharge so far."""
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 24
 
     def test_every_store_of_an_entry_is_removed_with_it(self):
         """Every per-entry storage key in the code is in the removal

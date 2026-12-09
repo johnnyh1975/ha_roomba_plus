@@ -1206,8 +1206,14 @@ class TestClassicShapedReadsOnPrime:
         #
         # DECIDED: Prime reaches it and reads its own meter first
         # (prime_runtime_hours); the Classic read is the else branch.
-        assert count == 41, (
-            f"{count} call sites, expected 41 — a new one needs a decision "
+        # 42 with callbacks._complete_the_last_room (4.9-1, review of
+        # S3): the cleaning mode the last room's time is learned for.
+        #
+        # DECIDED: no Prime entry reaches it -- the Classic mission
+        # callback calls it -- and an empty state only loses the mode's
+        # fallback, as at the room change beside it.
+        assert count == 42, (
+            f"{count} call sites, expected 42 — a new one needs a decision "
             "about whether a Prime entry reaches it, and a Prime fallback "
             "if it does. Four of the 39 are inside the fallback helpers "
             "themselves, which read Classic first on purpose."

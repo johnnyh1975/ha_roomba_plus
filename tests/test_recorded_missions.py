@@ -58,10 +58,14 @@ class _Played:
 
 async def _play(
     hass: Any, monkeypatch: pytest.MonkeyPatch, name: str,
-    *, phases: dict[str, str] | None = None,
+    *, phases: dict[str, str] | None = None, freezer: Any = None,
+    reload_at: float | None = None,
 ) -> _Played:
     """Play a recording; `phases` renames phases in it, for the same
-    mission ended another way."""
+    mission ended another way. With `freezer`, Home Assistant's timers
+    run on the recording's time between the messages. `reload_at`: the
+    entry is reloaded at that second, as a restart of Home Assistant
+    would set it up again (needs `freezer`)."""
     text = (RECORDINGS / name).read_text(encoding="utf-8")
     for old, new in (phases or {}).items():
         text = text.replace(f'"phase": "{old}"', f'"phase": "{new}"')
@@ -80,11 +84,20 @@ async def _play(
         lambda event: played.flow.append(type(event).__name__))
     last = None
     for message in recording["messages"]:
+        if reload_at is not None and float(message["t"]) > reload_at:
+            await replay.run_timers_until(reload_at, freezer)
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            reload_at = None
+        if freezer is not None:
+            await replay.run_timers_until(float(message["t"]), freezer)
         await replay.at(float(message["t"]), message["reported"])
         if "cleanMissionStatus" in message["reported"]:
             last = message["reported"]["cleanMissionStatus"]
     end = float(recording["messages"][-1]["t"])
     for repeat in (1, 2, 3):
+        if freezer is not None:
+            await replay.run_timers_until(end + 30 * repeat, freezer)
         await replay.at(end + 30 * repeat, {"cleanMissionStatus": last})
     store = entry.runtime_data.mission_store
     played.records = [dict(r) for r in (store.records if store else [])]
@@ -108,13 +121,44 @@ class TestASixHundred:
     messages that end the mission, and no area or mission minutes."""
 
     @pytest.mark.asyncio
-    async def test_a_run_from_the_app(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_a_run_from_the_app(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """`run` from 3 s, home at 2163 s, on the dock at 2621 s; the
         robot counts it a good mission (`nMssnOk` 249 -> 250)."""
-        played = await _play(hass, monkeypatch, "classic_600_app_no_position.json")
+        played = await _play(hass, monkeypatch, "classic_600_app_no_position.json", freezer=freezer)
         record = _one_mission(played, "localApp", "completed")
         assert record["duration_min"] == 44
         assert (record["battery_start_pct"], record["battery_end_pct"]) == (100, 80)
+        assert record["battery_recharged"] is False
+        assert played.rooms == []
+
+
+class TestAComboEssential:
+    """@gloopy-purple-liquid's Combo Essential (Y014020), connected
+    locally: a whole floor started by a Home Assistant automation. 14 s
+    in, the robot reports the mission again under a new id with
+    `initiator: manual`; at 19 % it drives home (`hmMidMsn`, no
+    `rechrgTm`) and on the dock closes the mission (`cycle: none`)
+    instead of recharging and carrying on."""
+
+    @pytest.mark.asyncio
+    async def test_a_start_from_home_assistant_that_ends_on_a_low_battery(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played = await _play(hass, monkeypatch, "classic_combo_essential_ha_start_ends_low_battery.json",
+                             freezer=freezer)
+        # One mission, started from Home Assistant: the robot's later
+        # `manual` and new id are the same run.
+        assert [i for _t, i in played.started] == ["localApp"]
+        assert played.flow == ["MissionStarted", "MissionEnded"]
+        (ended_at, _result), = played.completed
+        # On the dock at 3835 s; the 30 s recheck closes it, since the
+        # robot sends no second mission message for 22 minutes.
+        assert 3835 < ended_at <= 3835 + 60
+        (record,) = played.records
+        assert record["initiator"] == "localApp"
+        assert record["duration_min"] == 59
+        assert (record["battery_start_pct"], record["battery_end_pct"]) == (38, 13)
+        # It went home to charge but did not carry on: no recharge.
         assert record["battery_recharged"] is False
         assert played.rooms == []
 
@@ -124,23 +168,44 @@ class TestAPlainDock:
     that names no map."""
 
     @pytest.mark.asyncio
-    async def test_a_floor_without_a_dock(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_a_floor_without_a_dock(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """Upstairs: hmPostMsn, then `stop` -- there is no dock to reach."""
-        played = await _play(hass, monkeypatch, "classic_i7_app_favorite_no_map_no_dock.json")
+        played = await _play(hass, monkeypatch, "classic_i7_app_favorite_no_map_no_dock.json", freezer=freezer)
         record = _one_mission(played, "rmtApp", "completed")
         assert record["duration_min"] == 31
         assert record["battery_recharged"] is False
 
     @pytest.mark.asyncio
-    async def test_a_recharge_and_a_bin_full_return(self, hass, monkeypatch, enable_custom_integrations):
-        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json")
+    async def test_a_recharge_and_a_bin_full_return(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json", freezer=freezer)
         record = _one_mission(played, "rmtApp", "completed")
         assert record["duration_min"] == 147
 
     @pytest.mark.asyncio
-    async def test_the_recharge_is_counted(self, hass, monkeypatch, enable_custom_integrations):
+    @pytest.mark.parametrize("reload_at", [1500.0, 2700.0, 4000.0],
+                             ids=["cleaning", "recharging", "later-in-the-recharge"])
+    async def test_a_restart_in_the_mission_changes_nothing(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, reload_at,
+    ):
+        """Home Assistant restarted while the robot cleaned, as it began
+        to charge (`charge` from 2531 s), or later in the recharge: still
+        one start, and the record as without the restart (4.9-1)."""
+        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json",
+                             freezer=freezer, reload_at=reload_at)
+        # The reloaded entry has a MissionFlow of its own, so `flow`
+        # (heard on the first) is not compared here.
+        assert [i for _t, i in played.started] == ["rmtApp"]
+        assert [r for _t, r in played.completed] == ["completed"]
+        (record,) = played.records
+        assert record["duration_min"] == 147
+        assert record["battery_start_pct"] == 56
+        assert record["battery_recharged"] is True
+        assert record["recharge_min"] == pytest.approx(56, abs=2)
+
+    @pytest.mark.asyncio
+    async def test_the_recharge_is_counted(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """`charge` from 2531 s to 5902 s, `rechrgTm` set: 56 minutes."""
-        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json")
+        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json", freezer=freezer)
         (record,) = played.records
         assert record["battery_recharged"] is True
         assert record["recharge_min"] == pytest.approx(56, abs=2)
@@ -149,74 +214,74 @@ class TestAPlainDock:
 class TestACleanBase:
 
     @pytest.mark.asyncio
-    async def test_a_scheduled_run(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_a_scheduled_run(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """@djdelorie's j7+: four rooms on a schedule, the bin emptied."""
-        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json")
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json", freezer=freezer)
         record = _one_mission(played, "schedule", "completed")
         assert record["last_cleaned_rooms"] == ["Room 13", "Room 9", "Room 12", "Room 2"]
         assert played.rooms[:3] == ["Room 13", "Room 9", "Room 12"]
 
     @pytest.mark.asyncio
-    async def test_every_room_completes(self, hass, monkeypatch, enable_custom_integrations):
-        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json")
+    async def test_every_room_completes(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json", freezer=freezer)
         assert played.rooms == ["Room 13", "Room 9", "Room 12", "Room 2"]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("end", ["stop", "hmUsrDock"], ids=["stopped", "sent-home"])
     async def test_a_last_room_it_did_not_finish_is_not_completed(
-        self, hass, monkeypatch, enable_custom_integrations, end,
+        self, hass, monkeypatch, freezer, enable_custom_integrations, end,
     ):
         """The same run, but stopped in Room 2, or sent home from it,
         instead of finishing (`hmPostMsn`): no `room_completed` for a room
         the robot left unfinished (review of S3, S1)."""
         played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json",
-                             phases={"hmPostMsn": end})
+                             phases={"hmPostMsn": end}, freezer=freezer)
         assert played.rooms == ["Room 13", "Room 9", "Room 12"]
 
     @pytest.mark.asyncio
-    async def test_a_room_from_the_app(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_a_room_from_the_app(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """@nareso's j7+: one region from the app."""
-        played = await _play(hass, monkeypatch, "classic_j7_zone_app.json")
+        played = await _play(hass, monkeypatch, "classic_j7_zone_app.json", freezer=freezer)
         record = _one_mission(played, "rmtApp", "completed")
         assert record["last_cleaned_rooms"] == ["Room 22"]
 
     @pytest.mark.asyncio
-    async def test_a_recharge_then_the_rest(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_a_recharge_then_the_rest(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """@msva17's J7+, recorded from the drive home to recharge."""
-        played = await _play(hass, monkeypatch, "classic_j7_clean_base_recharge_evac.json")
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_recharge_evac.json", freezer=freezer)
         record = _one_mission(played, "localApp", "completed")
         assert record["duration_min"] == 70
 
     @pytest.mark.asyncio
-    async def test_its_recharge_is_counted(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_its_recharge_is_counted(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """`charge` from 279 s to 2844 s, `rechrgTm` set: 43 minutes."""
-        played = await _play(hass, monkeypatch, "classic_j7_clean_base_recharge_evac.json")
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_recharge_evac.json", freezer=freezer)
         (record,) = played.records
         assert record["recharge_min"] == pytest.approx(43, abs=2)
 
     @pytest.mark.asyncio
     async def test_three_bin_full_returns_and_a_recharge(
-        self, hass, monkeypatch, enable_custom_integrations,
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
         """@msva17's J9+: the Clean Base empties the bin three times in
         the mission and once at its end (the #283 case)."""
-        played = await _play(hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json")
+        played = await _play(hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json", freezer=freezer)
         record = _one_mission(played, "localApp", "completed")
         assert record["duration_min"] == 98
 
     @pytest.mark.asyncio
-    async def test_the_j9_recharge_is_counted(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_the_j9_recharge_is_counted(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """`charge` with `rechrgTm` from 2531 s to 5129 s: 43 minutes."""
-        played = await _play(hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json")
+        played = await _play(hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json", freezer=freezer)
         (record,) = played.records
         assert record["recharge_min"] == pytest.approx(43, abs=2)
 
     @pytest.mark.asyncio
-    async def test_stuck_then_a_manual_empty(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_stuck_then_a_manual_empty(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """@charchess's j7+: error 1010 on the way home at 6 %, then put on
         the dock by hand. The button press is a mission of its own
         (`initiator: manual`) and leaves the failed one as it was."""
-        played = await _play(hass, monkeypatch, "classic_j7_stuck_then_manual_evac.json")
+        played = await _play(hass, monkeypatch, "classic_j7_stuck_then_manual_evac.json", freezer=freezer)
         assert [i for _t, i in played.started] == ["localApp", "manual"]
         assert [r for _t, r in played.completed] == ["stuck_and_abandoned", "completed"]
         assert played.flow == ["MissionStarted", "MissionEnded"] * 2
@@ -233,15 +298,15 @@ class TestASilentCleanBase:
     dock (tests/test_capabilities.py replays it with the reload)."""
 
     @pytest.mark.asyncio
-    async def test_the_mission_completes(self, hass, monkeypatch, enable_custom_integrations):
-        played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac.json")
+    async def test_the_mission_completes(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac.json", freezer=freezer)
         assert [r for _t, r in played.completed] == ["completed"]
         (record,) = played.records
         assert record["last_cleaned_rooms"] == ["Room 7", "Room 8"]
 
     @pytest.mark.asyncio
-    async def test_it_starts_once(self, hass, monkeypatch, enable_custom_integrations):
-        played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac.json")
+    async def test_it_starts_once(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac.json", freezer=freezer)
         assert [i for _t, i in played.started] == ["localApp"]
 
 

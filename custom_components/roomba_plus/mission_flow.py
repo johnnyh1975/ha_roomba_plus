@@ -16,10 +16,31 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
 _LOGGER = logging.getLogger(__name__)
+
+#: What a mission keeps across a restart of Home Assistant (4.9-1): who
+#: and what started it, the counters its record is measured against, and
+#: the recharge so far. The rest of MissionState is about the message
+#: before, and starts afresh.
+RESUME_FIELDS: tuple[str, ...] = (
+    "mission_start_ts", "start_initiator", "current_mission_zones",
+    "current_mission_scope", "nstuck_at_start", "npicks_at_start",
+    "recharge_min_accumulator", "current_leg_rechrgM",
+    "recharge_counted_by_robot", "charge_stretch_recharging",
+    "had_stuck_event", "mission_error_code", "saw_travelling",
+    "travel_room_changes", "finished_by_robot",
+)
+#: A kept mission older than this is not resumed: no Classic mission,
+#: recharges included, runs a day.
+RESUME_MAX_AGE_SEC = 24 * 3600
+_STORE_VERSION = 1
 
 
 @dataclasses.dataclass(frozen=True)
@@ -181,6 +202,95 @@ class MissionFlow:
     def __init__(self) -> None:
         self.state = MissionState()
         self._listeners: list[Callable[[MissionEvent], None]] = []
+        self._store: Store[dict[str, Any]] | None = None
+        self._owner: Any = None
+        #: The mission kept before the last restart, until the robot
+        #: shows whether it is still running (`resumable`).
+        self.kept: dict[str, Any] | None = None
+        self._last_saved: dict[str, Any] | None = None
+
+    async def async_load(self, hass: HomeAssistant, entry: Any) -> None:
+        """Read the mission kept before a restart (4.9-1). Writes are
+        started on `entry`, so its unload waits for them."""
+        self._owner = entry
+        entry_id = entry.entry_id
+        self._store = Store(hass, _STORE_VERSION, f"roomba_plus_mission_flow_{entry_id}")
+        try:
+            data = await self._store.async_load()
+        except Exception:  # noqa: BLE001 -- a lost resume costs figures, not the setup
+            _LOGGER.warning("Mission state from before the restart unreadable", exc_info=True)
+            data = None
+        kept = (data or {}).get("mission")
+        self.kept = kept if isinstance(kept, dict) else None
+
+    def resumable(self, start_ts: Any) -> dict[str, Any] | None:
+        """The kept mission, if it is the one with this start time and
+        not too old to be the same run."""
+        kept = self.kept
+        if not kept or not start_ts or kept.get("mission_start_ts") != start_ts:
+            return None
+        saved = kept.get("saved_at")
+        if not isinstance(saved, (int, float)) or time.time() - saved > RESUME_MAX_AGE_SEC:
+            return None
+        return kept
+
+    def keep(self, battery: Any) -> None:
+        """Save what a restart must not lose, when it changed.
+
+        `battery` is the mission's battery state (mission_battery); the
+        charge stretch is kept as wall-clock time, since the monotonic
+        clock starts again with the process.
+        """
+        if self._store is None:
+            return
+        st = self.state
+        snapshot: dict[str, Any] = {f: getattr(st, f) for f in RESUME_FIELDS}
+        snapshot["current_mission_zones"] = list(st.current_mission_zones)
+        snapshot["charge_stretch_started_at"] = (
+            time.time() - (time.monotonic() - st.charge_stretch_started)
+            if st.charge_stretch_started else 0.0
+        )
+        snapshot["battery"] = dict(battery) if isinstance(battery, dict) else None
+        compared = {k: v for k, v in snapshot.items() if k != "charge_stretch_started_at"}
+        compared["stretch_open"] = bool(st.charge_stretch_started)
+        if compared == self._last_saved:
+            return
+        self._last_saved = compared
+        snapshot["saved_at"] = time.time()
+        self.kept = snapshot
+        self._write({"mission": snapshot})
+
+    def restore(self, kept: dict[str, Any]) -> Any:
+        """Put a kept mission back into the state; returns its battery
+        state for mission_battery."""
+        st = self.state
+        for field in RESUME_FIELDS:
+            if field in kept:
+                setattr(st, field, kept[field])
+        st.current_mission_zones = list(kept.get("current_mission_zones") or [])
+        started_at = kept.get("charge_stretch_started_at") or 0.0
+        st.charge_stretch_started = (
+            time.monotonic() - max(0.0, time.time() - started_at) if started_at else 0.0
+        )
+        self._last_saved = None
+        return kept.get("battery")
+
+    def forget(self) -> None:
+        """The mission is over: nothing to resume after a restart."""
+        self.kept = None
+        self._last_saved = None
+        self._write({"mission": None})
+
+    def _write(self, data: dict[str, Any]) -> None:
+        """Written at once, not after a delay: it changes a few times a
+        mission (its start, a recharge, a stuck robot), and an entry
+        reloaded right after must find it, which the entry's unload
+        waiting for the write ensures. The store serialises writes."""
+        store = self._store
+        if store is not None and self._owner is not None:
+            self._owner.async_create_task(
+                store.hass, store.async_save(data), "roomba_plus mission flow save",
+            )
 
     @property
     def in_mission(self) -> bool:
