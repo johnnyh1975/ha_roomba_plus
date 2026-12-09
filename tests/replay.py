@@ -210,11 +210,14 @@ class Replay:
         title: str = "Robbie",
         cloud_pmaps: list[dict[str, Any]] | None = None,
         platforms: tuple[str, ...] = (),
+        before_platforms: dict[str, Any] | None = None,
     ) -> MockConfigEntry:
         """Set the robot up with `reported` as the state it reported first.
 
         `platforms`: entity platforms to set up for real (4.7.0b5), such
-        as `("image",)`; the others stay off as before."""
+        as `("image",)`; the others stay off as before.
+        `before_platforms`: a message the robot sends while the platforms
+        are still being set up, after the mission callback is listening."""
         mp = self._monkeypatch
         _install_clock(mp, self.clock)
         for fetch in ("async_fetch_help", "async_fetch_catalogue"):
@@ -249,6 +252,8 @@ class Replay:
         forward = self.hass.config_entries.async_forward_entry_setups
 
         async def _forward(config_entry: Any, wanted: Any) -> None:
+            if before_platforms is not None:
+                self.send(before_platforms)
             chosen = [p for p in wanted if str(p) in platforms]
             if chosen:
                 await forward(config_entry, chosen)

@@ -1583,6 +1583,7 @@ def _handle_mission_start(
             scope=ms.current_mission_scope,
             rooms=tuple(ms.current_mission_zones),
             mission_number=mission.get("nMssn"),
+            phase=phase,
         ))
     return mission
 
@@ -2553,6 +2554,9 @@ def make_mission_callback(
     # cloud catch-up, the map) can subscribe before the first message.
     flow = getattr(entry.runtime_data, "mission_flow", None)
     if not isinstance(flow, MissionFlow):
+        # Setup makes it first; without it, nothing subscribed before
+        # this point hears the mission.
+        _LOGGER.debug("Mission callback: no MissionFlow at setup, making one")
         flow = MissionFlow()
         entry.runtime_data.mission_flow = flow
     ms = flow.state
@@ -2612,19 +2616,12 @@ def make_mission_callback(
         # at setup is untouched and cloud hydration still wins.
         _seed_maintenance_baselines(entry, reported)
 
-        # v3.2.1 — MQTT-watchdog stamping MOVED to make_mqtt_stamp_callback,
-        # registered in __init__.py BEFORE async_forward_entry_setups.  It
-        # used to live right here (v2.8.3), but entities register their
-        # on_message callbacks during platform setup — i.e. before this
-        # callback — and roombapy invokes callbacks in registration order,
-        # so RoombaMqttStale.is_on evaluated the very message that ended a
-        # silence with the timestamp still un-stamped: phase already "run",
-        # last_mqtt_message_ts still minutes old → a false "Problem" blip
-        # (field-confirmed at a Zwischenladung resume, 8 s until the next
-        # message corrected it).  The synthetic-recheck exemption (v2.9.0)
-        # carries over structurally: _async_recheck_stuck_end_state calls
-        # THIS function directly, never the registered callback chain, so
-        # the stamp callback is inherently never invoked synthetically.
+        # The MQTT watchdog is stamped by make_mqtt_stamp_callback, which
+        # roombapy calls before this callback (registration order): a
+        # stamp here once came after the entities read the message, so a
+        # silence ended with a false "Problem" blip (v3.2.1). The 30 s
+        # recheck calls THIS function directly, never the registered
+        # chain, so it never stamps.
 
         # v2.8.3 — FW-SENSOR: track softwareVer changes for binary_sensor.*_firmware_updated.
         # Only fires once per actual firmware upgrade (not on every message).
@@ -3247,10 +3244,10 @@ def make_mission_complete_callback(
         #     read as "our mission is done". Frozen answer is correct.
         #
         # (b) The baseline IS this mission's record, appended before the
-        #     sequence started — the ordinary case, since _schedule() is
-        #     deferred through call_soon_threadsafe and the recording
-        #     callback has already run by then. Here the frozen answer is
-        #     WRONG and can never become right: backfill_from_cloud()
+        #     sequence started. Since 4.9-1 the sequence starts inside
+        #     MissionFlow's end, before the record is written, so (a) is
+        #     the ordinary case; (b) remains for a record already there.
+        #     Here the frozen answer is WRONG and can never become right: backfill_from_cloud()
         #     merges the cloud timeline into that same dict IN PLACE, so
         #     the object never changes identity and the frozen False
         #     outlives the data actually arriving. That produced a
@@ -3342,8 +3339,8 @@ def make_mission_complete_callback(
         _cancel_pending()
         if checkpoint == 1:
             # Captured only when a NEW checkpoint sequence starts
-            # (checkpoint 1, called once per mission-end event from
-            # _on_roomba_message below) — checkpoint 2's own _schedule()
+            # (checkpoint 1, called once per mission end from
+            # _on_mission_event below) — checkpoint 2's own _schedule()
             # call (from within _attempt(1) above) must NOT recapture, or
             # it would baseline against whatever is latest() at THAT
             # point, which could by then already be the very record this

@@ -31,6 +31,8 @@ class MissionStarted:
     scope: str | None
     rooms: tuple[str, ...]
     mission_number: Any
+    #: The phase the start was decided on (`run`, `hmMidMsn`, `evac`).
+    phase: str = ""
 
 
 @dataclasses.dataclass(frozen=True)

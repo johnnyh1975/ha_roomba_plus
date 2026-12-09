@@ -1253,6 +1253,20 @@ class TestTheBinEmptiedAfterTheMissionKeepsThePath:
         entity._renderer.reset.assert_not_called()
         assert entity._had_cleaning_phase is False
 
+    def test_an_evacuation_without_a_start_time_does_not_reset_the_path(self):
+        """A robot that reports `mssnStrtTm` 0: MissionFlow cannot tell
+        the evacuation from a new mission by it, the map's own guard
+        does (review of 4.9-1)."""
+        entity = _make_map_entity()
+        with patch("custom_components.roomba_plus.image._time_mod") as tmock:
+            tmock.monotonic.side_effect = [1.0, 1.0, 4.0, 4.0]
+            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+        entity._renderer.reset.reset_mock()
+        _feed_map_entity(entity, _map_msg("evac", cycle="none"))
+        entity._renderer.reset.assert_not_called()
+
     def test_the_next_mission_still_starts_the_path_afresh(self):
         entity = self._ended()
         _feed_map_entity(entity, _map_msg("evac", cycle="none", mssn_strt_tm=self.START))
@@ -1339,6 +1353,49 @@ class TestTheMapEndsWithMissionFlow:
             clock.monotonic.side_effect = lambda: next(_MISSION_CLOCK)
             entity._mission_cb.recheck_stuck_end_state()
         entity._handle_mission_end.assert_called_once_with("charge")
+
+    # ── review of 4.9-1: a mission MissionFlow never opened ───────────────
+
+    START = 1_790_000_000
+
+    def _resumed_while_stuck(self):
+        """Home Assistant came back while the robot was stuck: the map
+        resumes its checkpoint, MissionFlow (no active phase) opens nothing."""
+        entity = _make_map_entity()
+        entity._pending_checkpoint = {
+            "mssn_strt_tm": self.START,
+            "mission_points": [(10.0, 20.0), (30.0, 40.0)],
+            "stuck_mission_points": [(30.0, 40.0)],
+            "mission_start_ts": "2026-12-09T05:00:00+00:00",
+            "renderer_state": {"fake": "state"},
+            "last_stuck_count": 1,
+        }
+        _feed_map_entity(entity, _map_msg("stuck", cycle="clean", mssn_strt_tm=self.START))
+        assert entity._had_cleaning_phase is True
+        assert entity._config_entry.runtime_data.mission_flow.in_mission is False
+        return entity
+
+    def test_a_resumed_mission_ends_when_the_robot_is_sent_home(self):
+        entity = self._resumed_while_stuck()
+        _feed_map_entity(entity, _map_msg("hmUsrDock", cycle="none", mssn_strt_tm=self.START))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+        entity._handle_mission_end.assert_not_called()
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+        entity._handle_mission_end.assert_called_once_with("charge")
+        assert entity._had_cleaning_phase is False
+
+    def test_the_next_mission_is_not_drawn_onto_a_resumed_one(self):
+        """Ended out of sight (one end message, then nothing): the next
+        mission closes the held one before it starts its own path."""
+        entity = self._resumed_while_stuck()
+        _feed_map_entity(entity, _map_msg("stop", cycle="none", mssn_strt_tm=self.START))
+        entity._handle_mission_end.reset_mock()
+        entity._had_cleaning_phase = True   # as if the stop had been missed
+        entity._resumed_outside_flow = False
+        _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START + 3600))
+        entity._handle_mission_end.assert_called_once()
+        entity._renderer.reset.assert_called_once()
+        assert entity._mission_checkpoint_mssn_strt_tm == self.START + 3600
 
     def test_the_announced_end_ends_it(self):
         entity = _make_map_entity()
@@ -6208,6 +6265,38 @@ async def _drive_one_mission(replay) -> None:
             "cleanMissionStatus": dict(run, phase="charge", cycle="none"),
             "bbmssn": {"nMssn": 42}, "pose": {"theta": 0, "point": {"x": 0, "y": 0}},
         })
+
+
+class TestAMissionUnderWayAtSetupReachesTheMap:
+    """Review of 4.9-1: MissionFlow hears messages from before the
+    platforms are set up. A restart in the middle of a mission opened it
+    while the map was still loading, and the map never entered it."""
+
+    async def test_its_path_reaches_the_coverage_grid(
+        self, hass, monkeypatch, enable_custom_integrations
+    ):
+        from tests.replay import Replay
+
+        run = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+               "initiator": "localApp", "error": 0}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(
+            _LEARNING_ROBOT, platforms=("image",),
+            before_platforms={"cleanMissionStatus": run},
+        )
+        assert entry.runtime_data.mission_flow.in_mission
+
+        for i in range(60):
+            await replay.at(10 + i * 5, {"pose": {"theta": 0, "point": {"x": i * 10, "y": (i % 7) * 10}}})
+        await replay.at(400, {"cleanMissionStatus": dict(run, phase="hmPostMsn")})
+        for k in range(4):
+            await replay.at(500 + k * 60, {
+                "cleanMissionStatus": dict(run, phase="charge", cycle="none"),
+                "bbmssn": {"nMssn": 42}, "pose": {"theta": 0, "point": {"x": 0, "y": 0}},
+            })
+
+        assert entry.runtime_data.grid_store.last_processed_nmssn == 42
+        await replay.unload()
 
 
 class TestTheLearningDoesNotNeedTheCleaningPathEntity:

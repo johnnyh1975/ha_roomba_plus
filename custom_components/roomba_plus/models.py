@@ -479,7 +479,7 @@ class RoombaData:
     # v2.6.0 MP1 — Persistent mission run-timer (SMART + cloud only)
     mission_timer_store: "MissionTimerStore | None" = None
     #: The mission's state and who hears of its start and end (4.9-1,
-    #: mission_flow.py). Classic; set by callbacks.make_mission_callback.
+    #: mission_flow.py). Classic; made at setup before the platforms.
     mission_flow: "MissionFlow | None" = None
     # v2.8.0 ARC1 — CloudMissionArchive (cloud + any map_capability)
     mission_archive: "MissionArchive | None" = None  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
