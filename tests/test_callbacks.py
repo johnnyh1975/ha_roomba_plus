@@ -7577,3 +7577,91 @@ def test_a_stuck_is_dated_by_the_local_day(monkeypatch):
     berlin = zoneinfo.ZoneInfo("Europe/Berlin")
     monkeypatch.setattr(dt_util, "as_local", lambda moment: moment.astimezone(berlin))
     assert _gs_coverage_mission_day("2026-12-05T23:30:00+00:00") == 20_793
+
+
+class TestARechargeIsTimedInCharge:
+    """4.9-1 (S3): the i7, J7+ and J9+ report `rechrgM: 0` all through a
+    recharge and charge in `charge` with the cycle open and `rechrgTm`
+    set. That stretch is the recharge; a robot that gives its own figure
+    for it is not counted twice."""
+
+    async def _mission(self, hass, monkeypatch, rechrg_m: int) -> dict:
+        from tests.replay import Replay
+
+        start = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+                 "initiator": "localApp", "error": 0, "rechrgM": 0, "rechrgTm": 0}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": dict(start, cycle="none", phase="charge"),
+                                    "batPct": 100})
+        await replay.at(10, {"cleanMissionStatus": start, "batPct": 100})
+        await replay.at(600, {"cleanMissionStatus": dict(start, phase="hmMidMsn", rechrgM=rechrg_m)})
+        for t in range(660, 2460, 60):
+            await replay.at(t, {"cleanMissionStatus": dict(
+                start, phase="charge", rechrgM=rechrg_m, rechrgTm=1_789_750_000)})
+        await replay.at(2460, {"cleanMissionStatus": start})
+        for t in (3000, 3030, 3060, 3090):
+            await replay.at(t, {"cleanMissionStatus": dict(start, cycle="none", phase="charge"),
+                                "bbmssn": {"nMssn": 42}})
+        (record,) = entry.runtime_data.mission_store.records
+        await replay.unload()
+        return dict(record)
+
+    @pytest.mark.asyncio
+    async def test_the_charge_stretch_is_the_recharge(self, hass, monkeypatch, enable_custom_integrations):
+        record = await self._mission(hass, monkeypatch, rechrg_m=0)
+        assert record["recharge_min"] == 30
+        assert record["battery_recharged"] is True
+
+    @pytest.mark.asyncio
+    async def test_the_robots_own_figure_is_not_counted_twice(self, hass, monkeypatch, enable_custom_integrations):
+        record = await self._mission(hass, monkeypatch, rechrg_m=31)
+        assert record["recharge_min"] == 31
+
+
+class TestTheLastRoomCompletes:
+    """4.9-1 (S3): the room a mission ends in gets its `room_completed`
+    at the end, as every other room does when the robot moves on -- when
+    the robot ran there and it was not skipped."""
+
+    def _fired(self, hass, *, ran: bool, skip: bool) -> list[dict]:
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.callbacks import _complete_the_last_room
+        from custom_components.roomba_plus.mission_flow import MissionState
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        mts = MissionTimerStore()
+        mts._schedule_save = lambda *a, **kw: None
+        mts.mission_id = "0123456789ABCDEF_1700000000"
+        mts.planned_rooms = ["Kitchen", "Hallway"]
+        mts.current_room_idx = 1
+        mts.run_sec = 300.0
+        mts.room_entered_run_sec = 120.0
+        if skip:
+            mts.mark_skipped(1, hass, "entry-1")
+        ms = MissionState()
+        ms.ran_in_room = ran
+        entry = SimpleNamespace(
+            entry_id="entry-1", title="Robbie", options={},
+            runtime_data=SimpleNamespace(mission_timer_store=mts),
+        )
+        fired: list[dict] = []
+        hass.bus.async_listen("roomba_plus_room_completed", lambda e: fired.append(dict(e.data)))
+        _complete_the_last_room(hass, entry, ms)
+        return fired
+
+    @pytest.mark.asyncio
+    async def test_the_room_it_ended_in(self, hass):
+        fired = self._fired(hass, ran=True, skip=False)
+        await hass.async_block_till_done()
+        assert [(e["room_name"], e["room_idx"], e["duration_sec"]) for e in fired] == [
+            ("Hallway", 1, 180)
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("ran", "skip"), [(False, False), (True, True)],
+                             ids=["only-reached", "skipped"])
+    async def test_not_a_room_it_did_not_clean(self, hass, ran, skip):
+        fired = self._fired(hass, ran=ran, skip=skip)
+        await hass.async_block_till_done()
+        assert fired == []

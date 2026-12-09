@@ -251,6 +251,40 @@ def _rooms_seen_by_position(entry: Any, zones: list[str]) -> list[str] | None:
     return [room for room in tracker.visited if room in zones]
 
 
+def _complete_the_last_room(hass: HomeAssistant, entry: Any, ms: _MissionState) -> None:
+    """`room_completed` for the room the mission ended in (4.9-1, S3).
+
+    Every other room gets it when the robot moves on; the last one has
+    no next room, so it never got one. Fired at the end for the room the
+    record also counts as cleaned (`_observed_rooms`): the robot ran
+    there, and it was not skipped.
+    """
+    mts = getattr(entry.runtime_data, "mission_timer_store", None)
+    planned = getattr(mts, "planned_rooms", None)
+    if mts is None or not isinstance(planned, list) or not planned or not ms.ran_in_room:
+        return
+    idx = getattr(mts, "current_room_idx", 0)
+    idx = max(0, min(idx if isinstance(idx, int) else 0, len(planned) - 1))
+    room = planned[idx]
+    skipped = getattr(mts, "skipped_rooms", None)
+    if isinstance(skipped, list) and room in skipped:
+        return
+    seconds = getattr(mts, "time_in_current_room_sec", None)
+    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
+        seconds = 0.0
+    hass.bus.async_fire(
+        EVENT_ROOM_COMPLETED,
+        {
+            "entry_id": entry.entry_id,
+            "name": entry.title,
+            "room_name": room,
+            "room_idx": idx,
+            "duration_sec": round(seconds) if seconds > 0 else None,
+            **async_room_area_fields(hass, entry, room),
+        },
+    )
+
+
 def _skipped_rooms(entry: Any) -> tuple[list[str], list[str]]:
     """(names, region ids) of the rooms skipped by command this mission
     (4.4.2). Read when the mission ends, before the timer store clears."""
@@ -1481,6 +1515,9 @@ def _handle_mission_start(
             entry.runtime_data, _battery_level(entry, reported), mission.get("nMssn"),
         )
         ms.recharge_min_accumulator = 0
+        ms.charge_stretch_started = 0.0
+        ms.charge_stretch_recharging = False
+        ms.recharge_counted_by_robot = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -2054,6 +2091,7 @@ def _confirm_mission_end(
         _observed = _observed_rooms(entry, last_room_worked=ms.ran_in_room)
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
+        _complete_the_last_room(hass, entry, ms)
         _announce(entry, MissionEnded(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
@@ -2081,6 +2119,9 @@ def _confirm_mission_end(
                                # against a stale cross-mission value if
                                # that re-capture were ever skipped)
         ms.recharge_min_accumulator = 0
+        ms.charge_stretch_started = 0.0
+        ms.charge_stretch_recharging = False
+        ms.recharge_counted_by_robot = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -2732,7 +2773,31 @@ def make_mission_callback(
                 ms.last_recharge_phase_ts = 0.0
             elif ms.current_leg_rechrgM > 0:
                 ms.recharge_min_accumulator += ms.current_leg_rechrgM
+                ms.recharge_counted_by_robot = True
             ms.current_leg_rechrgM = 0
+
+        # THE RECHARGE IN `charge` (4.9-1, S3). These robots drive home in
+        # `hmMidMsn`, then charge in `charge` with the cycle still open,
+        # reporting `rechrgTm` while they do. A stop in `charge` without
+        # it is a bin emptied or a full bin waiting, not a recharge (a
+        # recorded i7 waited 7 minutes with a full bin). Timed from the
+        # first message in `charge` to the first one after it; not when
+        # the robot already gave its own figure for this recharge.
+        _cycle_open = mission.get("cycle") in ("clean", "quick")
+        if phase == "charge" and _cycle_open and ms.had_cleaning_phase:
+            if ms.charge_stretch_started == 0.0:
+                ms.charge_stretch_started = _time_mod.monotonic()
+            if mission.get("rechrgTm"):
+                ms.charge_stretch_recharging = True
+        elif ms.charge_stretch_started > 0.0:
+            if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+                ms.recharge_min_accumulator += round(
+                    (_time_mod.monotonic() - ms.charge_stretch_started) / 60
+                )
+            ms.charge_stretch_started = 0.0
+            ms.charge_stretch_recharging = False
+            if phase == "run":
+                ms.recharge_counted_by_robot = False
 
         # v2.9.0 — mirror the F4e accumulator into MissionTimerStore so it's
         # readable live (mission_progress sensor) and survives HA restarts,

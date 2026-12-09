@@ -95,8 +95,10 @@ stores the mission.
   minutes old: a schedule start issues no command, so an older one would
   describe some other start. Not for a mission already running when Home
   Assistant started.
-- **`roomba_plus_room_completed`** carries `area_id` and `area_name`, None
-  for a room without an area.
+- **`roomba_plus_room_completed`** fires when the robot moves on from a
+  room. On Classic, the room a mission ends in gets one when the mission
+  ends, if the robot cleaned there and the room was not skipped. It
+  carries `area_id` and `area_name`, None for a room without an area.
 - **`sensor.<robot>_current_room`** and **`sensor.<robot>_estimated_end_time`**,
   created with mission progress: the room as a state (attributes
   `current_room_source`, `room_progress_observed`, `next_room`, `area_id`,

@@ -36,6 +36,8 @@ Attributes: `current_room`, `current_room_source`, `next_room`, `elapsed_run_min
 
 **From the robot's drives.** A Smart Map robot without positions reports when it is driving rather than cleaning. A drive that ends after the robot cleaned in a room moves the display to the next planned room. The drive off the dock in the mission's first minute and a drive home (sent home, to recharge, after the mission) do not. A drive inside a room looks the same as one into the next, so the display can run ahead; with the iRobot account, the mission record takes its rooms from the cloud's room events afterwards. With the account, Roomba+ also compares each mission's drives with the room changes in the cloud's timeline. When a robot's drives clearly outnumber its room changes in two missions in a row, its drives stop moving the room and the phase and the estimates decide; two missions in a row that agree again bring the drives back. The diagnostics show the decision and the missions behind it (`room_tracking.travel_route`).
 
+On Classic, the room a mission ends in has no next room to move on to; its `room_completed` fires when the mission ends, if the robot cleaned there and the room was not skipped.
+
 A new start command while a mission runs replaces its room plan. If the progress ever sticks on a room the robot has finished, `roomba_plus.advance_room` moves it on.
 
 `current_room_source` says which path produced the room:

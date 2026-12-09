@@ -156,6 +156,14 @@ class MissionState:
     #   A) stuck → stop/charge correctly triggers mission end (not bypassed)
     #   D) stuck → run does NOT re-fire mission start (no false reset)
     had_cleaning_phase: bool = False
+    #: A stretch in `charge` with the cycle still open (4.9-1, S3): when
+    #: it began (monotonic), and whether the robot said it was recharging
+    #: (`rechrgTm` set) rather than only emptying its bin or waiting with
+    #: a full one.
+    charge_stretch_started: float = 0.0
+    charge_stretch_recharging: bool = False
+    #: The robot gave its own figure for this recharge (`rechrgM` > 0).
+    recharge_counted_by_robot: bool = False
 
 
 class MissionFlow:

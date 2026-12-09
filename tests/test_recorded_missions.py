@@ -33,16 +33,6 @@ from tests.replay import PrimeReplay, Replay
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
 
 #: Known gaps, found by playing the recordings (8.12.).
-RECHARGE_NOT_COUNTED = (
-    "4.9-1: a recharge in the middle of a mission is not counted. These "
-    "robots report `rechrgM: 0` throughout, which the counter takes as a "
-    "value, and they charge in phase `charge` after `hmMidMsn` (the drive "
-    "home), which is the phase it times."
-)
-LAST_ROOM_NEVER_COMPLETED = (
-    "4.9-1: `room_completed` fires when the robot moves on to the next room; "
-    "the last room of a mission never gets one."
-)
 ROOM_FROM_THE_LIVE_EVENT = (
     "4.9-2: Prime fires `room_completed` when the newest live timeline "
     "event names another place, not when the robot reports the room "
@@ -52,6 +42,8 @@ ROOM_FROM_THE_LIVE_EVENT = (
     "counts as leaving the room, an update of an earlier room event as "
     "entering it again, and a room the live events never named is missed."
 )
+
+
 class _Played:
     """What Home Assistant saw while a recording played."""
 
@@ -120,7 +112,6 @@ class TestAPlainDock:
         record = _one_mission(played, "rmtApp", "completed")
         assert record["duration_min"] == 147
 
-    @pytest.mark.xfail(strict=True, reason=RECHARGE_NOT_COUNTED)
     @pytest.mark.asyncio
     async def test_the_recharge_is_counted(self, hass, monkeypatch, enable_custom_integrations):
         """`charge` from 2531 s to 5902 s, `rechrgTm` set: 56 minutes."""
@@ -140,7 +131,6 @@ class TestACleanBase:
         assert record["last_cleaned_rooms"] == ["Room 13", "Room 9", "Room 12", "Room 2"]
         assert played.rooms[:3] == ["Room 13", "Room 9", "Room 12"]
 
-    @pytest.mark.xfail(strict=True, reason=LAST_ROOM_NEVER_COMPLETED)
     @pytest.mark.asyncio
     async def test_every_room_completes(self, hass, monkeypatch, enable_custom_integrations):
         played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json")
@@ -160,7 +150,6 @@ class TestACleanBase:
         record = _one_mission(played, "localApp", "completed")
         assert record["duration_min"] == 70
 
-    @pytest.mark.xfail(strict=True, reason=RECHARGE_NOT_COUNTED)
     @pytest.mark.asyncio
     async def test_its_recharge_is_counted(self, hass, monkeypatch, enable_custom_integrations):
         """`charge` from 279 s to 2844 s, `rechrgTm` set: 43 minutes."""
@@ -178,7 +167,6 @@ class TestACleanBase:
         record = _one_mission(played, "localApp", "completed")
         assert record["duration_min"] == 98
 
-    @pytest.mark.xfail(strict=True, reason=RECHARGE_NOT_COUNTED)
     @pytest.mark.asyncio
     async def test_the_j9_recharge_is_counted(self, hass, monkeypatch, enable_custom_integrations):
         """`charge` with `rechrgTm` from 2531 s to 5129 s: 43 minutes."""
