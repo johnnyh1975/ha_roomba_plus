@@ -2549,8 +2549,12 @@ def make_mission_callback(
     # _on_mission_message, which is how twins formed: a block could not
     # be read without knowing which of the eighteen it touched. See
     # _MissionState for each field and why it exists.
-    flow = MissionFlow()
-    entry.runtime_data.mission_flow = flow
+    # The entry's MissionFlow, made at setup so that its listeners (the
+    # cloud catch-up, the map) can subscribe before the first message.
+    flow = getattr(entry.runtime_data, "mission_flow", None)
+    if not isinstance(flow, MissionFlow):
+        flow = MissionFlow()
+        entry.runtime_data.mission_flow = flow
     ms = flow.state
 
     # THE COMMAND THE ROBOT ALREADY REPORTED (4.3.6). The robot sends its
@@ -3143,14 +3147,14 @@ def make_mission_complete_callback(
     cloud_coordinator: IrobotCloudCoordinator,
     entry: RoombaConfigEntry,
 ) -> Any:
-    """Return an MQTT callback that triggers a cloud refresh at mission end.
+    """Subscribe the cloud catch-up to the entry's MissionFlow.
+
+    Returns the listener (tests call it with a MissionEnded). Until 4.9-1
+    this was an MQTT callback that read the end from the phases itself.
 
     F4b — fires async_request_refresh() when a mission-end phase transition
     is detected, eliminating the up-to-24h staleness in cloud sensors after
     a mission completes.  Parallel pattern to make_map_retrain_callback().
-
-    v2.6.3 A — uses had_cleaning_phase flag instead of last_phase guard so
-    stuck → stop/charge (stuck_and_abandoned missions) also trigger a refresh.
 
     v2.9.1 CLOUD-CATCHUP — F4b originally fired async_request_refresh()
     immediately on the mission-end phase transition, exactly when iRobot's
@@ -3169,8 +3173,6 @@ def make_mission_complete_callback(
     that also doesn't catch up, give up — logged, not silent — and fall
     back to the existing 24h idle rhythm.
     """
-    last_phase: str = ""
-    had_cleaning_phase: bool = False
     _cancel_checkpoint: Any = None
     # v2.10.1 CLOUD-CATCHUP fix — see _latest_has_timeline()'s docstring.
     _baseline_latest_record: dict[str, Any] | None = None
@@ -3361,46 +3363,28 @@ def make_mission_complete_callback(
 
     entry.async_on_unload(_cancel_pending)
 
-    def _on_roomba_message(json_data: dict[str, Any]) -> None:
-        nonlocal last_phase, had_cleaning_phase
-        reported = json_data.get("state", {}).get("reported", {})
-        if "cleanMissionStatus" not in reported:
+    def _on_mission_event(event: Any) -> None:
+        # THE END AS MISSIONFLOW DECIDES IT (4.9-1, S2). This callback
+        # used to read the phases itself, with a weaker rule: the first
+        # end-looking message, no debounce, no wait for planned rooms, and
+        # no 30 s recheck, so a mission the recheck closed never got its
+        # catch-up. Its own guards (a Clean Base's evacuation after the end
+        # is no new mission, 4.5.2; lewis's charge between rooms is no end,
+        # v2.8.0) are MissionFlow's rules too.
+        if not isinstance(event, MissionEnded):
             return
-        mission = reported["cleanMissionStatus"]
-        phase = mission.get("phase", "")
-        if phase in _ACTIVE_CLEANING_PHASES:
-            # A BIN EMPTIED AFTER THE MISSION IS NOT CLEANING (4.5.2), as
-            # for the map and the mission records: taken as one, the Clean
-            # Base's evacuation after docking started the catch-up again,
-            # and with the evacuation more than 120 s after the end it
-            # waited for a record that never comes and logged "giving up".
-            if phase != "evac" and mission.get("cycle") not in _NON_MISSION_CYCLES:
-                had_cleaning_phase = True
-        else:
-            # v2.8.0 INTER-ROOM-TRANSITION guard (same discriminator as
-            # _on_mission_message): lewis firmware briefly shows a
-            # mission-end-looking phase (charge/hmPostMsn) between rooms
-            # during a multi-room mission. Without this guard, this callback
-            # fired a cloud async_request_refresh() at every room transition
-            # instead of only at genuine mission end — wasted cloud API
-            # calls and rate-limit risk on multi-room lewis-firmware missions.
-            _cycle = mission.get("cycle", "")
-            _is_inter_room_transition = _cycle in ("clean", "quick")
-            if (
-                phase in _MISSION_END_PHASES
-                and had_cleaning_phase
-                and not _is_inter_room_transition
-            ):
-                had_cleaning_phase = False
-                _LOGGER.debug(
-                    "Roomba+ cloud: mission ended (phase %s → %s) — "
-                    "scheduling delayed refresh in %ds",
-                    last_phase, phase, CLOUD_CATCHUP_FIRST_DELAY_SEC,
-                )
-                _schedule(1, CLOUD_CATCHUP_FIRST_DELAY_SEC)
-        last_phase = phase
+        _LOGGER.debug(
+            "Roomba+ cloud: mission ended (phase %s) — scheduling delayed "
+            "refresh in %ds",
+            event.phase, CLOUD_CATCHUP_FIRST_DELAY_SEC,
+        )
+        _schedule(1, CLOUD_CATCHUP_FIRST_DELAY_SEC)
 
-    return _on_roomba_message
+    flow = getattr(entry.runtime_data, "mission_flow", None)
+    if isinstance(flow, MissionFlow):
+        entry.async_on_unload(flow.add_listener(_on_mission_event))
+
+    return _on_mission_event
 
 
 def make_map_retrain_callback(

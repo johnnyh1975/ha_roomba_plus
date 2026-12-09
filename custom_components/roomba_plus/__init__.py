@@ -119,6 +119,7 @@ from .parts_catalog import async_load_into as _load_parts_catalogue
 from .grid_store import GridStore
 from .room_seg_store import RoomSegStore
 from .obstacle_review import ObstacleReviewChecker, enabled as obstacle_review_enabled
+from .mission_flow import MissionFlow
 from .mission_store import MissionStore
 from .mission_result import async_setup_mission_result, note_last_error
 from .pause_timeout import async_setup_pause_timeout
@@ -1333,13 +1334,15 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             make_map_updating_callback(hass, config_entry)
         )
 
+    # ONE MISSIONFLOW PER ENTRY (4.9-1), made before anything listens to
+    # it; make_mission_callback below feeds it.
+    config_entry.runtime_data.mission_flow = MissionFlow()
+
     if cloud_coordinator is not None:
         roomba.register_on_message_callback(
             make_map_retrain_callback(hass, cloud_coordinator, config_entry)
         )
-        roomba.register_on_message_callback(
-            make_mission_complete_callback(hass, cloud_coordinator, config_entry)
-        )
+        make_mission_complete_callback(hass, cloud_coordinator, config_entry)
         config_entry.async_on_unload(
             cloud_coordinator.async_add_listener(
                 make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)

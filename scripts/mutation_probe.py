@@ -1514,6 +1514,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
+        'X168', 'the cloud catch-up does not hear MissionFlow (4.9-1 S2)',
+        'callbacks.py',
+        '        entry.async_on_unload(flow.add_listener(_on_mission_event))\n',
+        '        pass\n',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
+        'X169', 'the cloud catch-up runs on a mission start too (4.9-1 S2)',
+        'callbacks.py',
+        '        if not isinstance(event, MissionEnded):\n            return\n        _LOGGER.debug(\n            "Roomba+ cloud: mission ended',
+        '        if False:\n            return\n        _LOGGER.debug(\n            "Roomba+ cloud: mission ended',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

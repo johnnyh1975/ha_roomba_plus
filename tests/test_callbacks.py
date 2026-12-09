@@ -46,6 +46,78 @@ def _patch_callbacks_time():
         yield tmock
 
 
+def _flow_events():
+    from custom_components.roomba_plus.mission_flow import MissionEnded, MissionStarted
+    started = MissionStarted(
+        start_ts=1700000000, initiator="schedule", scope=None, rooms=(), mission_number=1,
+    )
+    ended = MissionEnded(start_ts=1700000000, phase="charge", result_override=None)
+    return started, ended
+
+
+def _catch_ups_after(phases, *, timeline=None, repeat=2, rechecks=0):
+    """Feed `phases` to a real mission callback and its MissionFlow, with
+    the cloud catch-up listening (4.9-1): how many refreshes ran once
+    every scheduled checkpoint fired. Each message is sent twice, as a
+    robot repeats its state, so an ambiguous end passes the debounce.
+
+    A real MissionStore: the record a mission end writes is what tells
+    MissionFlow that a later evacuation belongs to the finished mission.
+    `timeline` is the cloud data the record has when the catch-up looks."""
+    from custom_components.roomba_plus.callbacks import (
+        make_mission_callback, make_mission_complete_callback,
+    )
+    from custom_components.roomba_plus.mission_store import MissionStore
+    from homeassistant.util import dt as dt_util
+
+    coordinator = MagicMock()
+    coordinator.async_request_refresh = AsyncMock(return_value=None)
+    hass = hass_mock()
+    hass.loop = asyncio.new_event_loop()
+    entry = entry_mock(schedule_on=hass)
+    entry.runtime_data.mission_flow = None
+    entry.runtime_data.mission_timer_store = None
+    store = MissionStore()
+    entry.runtime_data.mission_store = store
+
+    async def _record(_hass, _entry, mission, *_args, **_kwargs):
+        store._records.append({
+            "id": f"m_{mission.get('mssnStrtTm')}", "result": "completed",
+            "ended_at": dt_util.utcnow().isoformat(), "timeline": timeline,
+        })
+
+    captured: list = []
+
+    def _fake_later(hass_, delay, action):
+        captured.append(action)
+        return MagicMock()
+
+    try:
+        with patch("custom_components.roomba_plus.callbacks.async_call_later",
+                   side_effect=_fake_later), \
+             patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new=_record), \
+             _patch_callbacks_time():
+            mission_cb = make_mission_callback(hass, entry)
+            make_mission_complete_callback(hass, coordinator, entry)
+            for message in phases:
+                msg = _msg(message) if isinstance(message, str) else message
+                for _ in range(repeat):
+                    mission_cb(msg)
+                hass.loop.run_until_complete(asyncio.sleep(0))
+            # The robot falls silent about its mission; the 30 s recheck
+            # replays the state it last reported.
+            entry.runtime_data.roomba_reported_state = lambda: msg["state"]["reported"]
+            for _ in range(rechecks):
+                mission_cb.recheck_stuck_end_state()
+                hass.loop.run_until_complete(asyncio.sleep(0))
+            while captured:
+                hass.loop.run_until_complete(captured.pop(0)(None))
+        return coordinator.async_request_refresh.call_count
+    finally:
+        hass.loop.close()
+
+
 def _make_store():
     from custom_components.roomba_plus.mission_store import MissionStore
     store = MissionStore()
@@ -1144,8 +1216,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))   # transition: run -> charge
+            cb(_flow_events()[1])
             self._drain(hass)
 
             assert len(captured) == 1
@@ -1157,7 +1228,7 @@ class TestMissionCompleteCallback:
         cc, hass, entry = self._setup()
         with patch("custom_components.roomba_plus.callbacks.async_call_later") as mock_later:
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("charge"))   # charge without prior cleaning phase
+            cb(_flow_events()[0])   # a start is no end
             self._drain(hass)
             mock_later.assert_not_called()
 
@@ -1168,8 +1239,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
             assert len(captured) == 1
 
@@ -1188,8 +1258,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
             assert len(captured) == 1
 
@@ -1205,8 +1274,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
 
             hass.loop.run_until_complete(captured[0][1](None))  # checkpoint 1 fails
@@ -1219,19 +1287,13 @@ class TestMissionCompleteCallback:
     @pytest.mark.parametrize("phase, cycle", [("evac", "none"), ("run", "evac")])
     def test_a_bin_emptied_after_the_end_does_not_start_it_again(self, phase, cycle):
         """4.5.2: the Clean Base's evacuation after docking is not a
-        cleaning phase; it restarted the catch-up for the same mission."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup(latest_record={"timeline": None})
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
-            cb({"state": {"reported": {"cleanMissionStatus": {"phase": phase, "cycle": cycle}}}})
-            cb(self._msg("charge"))
-            self._drain(hass)
-        assert len(captured) == 1, "one catch-up per mission"
+        cleaning phase; it restarted the catch-up for the same mission.
+        Through MissionFlow's own rule since 4.9-1."""
+        evac = {"state": {"reported": {"cleanMissionStatus": {
+            "phase": phase, "cycle": cycle, "mssnStrtTm": 1700000000,
+        }}}}
+        # One catch-up: its two checkpoints, as the record has no timeline.
+        assert _catch_ups_after(["run", "charge", evac, "charge"], timeline=None) == 2
 
     def _setup_without_smart_map(self, record):
         from custom_components.roomba_plus.models import MapCapability
@@ -1253,8 +1315,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
             state["latest"] = record          # recorded after the end
             record["durationM"] = 390         # the cloud's history merged
@@ -1271,8 +1332,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
             state["latest"] = record
             hass.loop.run_until_complete(captured[0][1](None))
@@ -1292,8 +1352,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
             hass.loop.run_until_complete(captured[0][1](None))
             assert len(captured) == 1
@@ -1340,8 +1399,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))  # mission-end -> checkpoint 1 scheduled
+            cb(_flow_events()[1])
             self._drain(hass)
             assert len(captured) == 1
 
@@ -1391,8 +1449,7 @@ class TestMissionCompleteCallback:
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
             cb = make_mission_complete_callback(hass, cc, entry)
-            cb(self._msg("run"))
-            cb(self._msg("charge"))
+            cb(_flow_events()[1])
             self._drain(hass)
 
             old_record["timeline"] = {"finEvents": []}  # unrelated enrichment
@@ -2196,32 +2253,8 @@ class TestStuckBypassCloudRefreshCallback:
     """
 
     def _run_phases_refresh(self, phases: list[str]) -> int:
-        """Return number of times async_request_refresh ran after firing
-        every scheduled checkpoint."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-
-        coordinator = MagicMock()
-        coordinator.async_request_refresh = AsyncMock(return_value=None)
-        hass = hass_mock()
-        hass.loop = asyncio.new_event_loop()
-        entry = entry_mock(schedule_on=hass)
-        entry.runtime_data.mission_store.latest.return_value = {"timeline": {"finEvents": []}}
-
-        captured: list = []
-        def _fake_later(hass_, delay, action):
-            captured.append(action)
-            return MagicMock()
-
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                   side_effect=_fake_later):
-            cb = make_mission_complete_callback(hass, coordinator, entry)
-            for phase in phases:
-                cb(_msg(phase))
-            hass.loop.run_until_complete(asyncio.sleep(0))
-            for action in list(captured):
-                hass.loop.run_until_complete(action(None))
-
-        return coordinator.async_request_refresh.call_count
+        """Refreshes after `phases`, through MissionFlow (4.9-1)."""
+        return _catch_ups_after(phases, timeline={"finEvents": []})
 
     def test_stuck_then_stop_triggers_refresh(self):
         """run → stuck → stop must trigger cloud refresh."""
@@ -2247,6 +2280,52 @@ class TestStuckBypassCloudRefreshCallback:
         """run → hmPostMsn → charge: only one refresh even with multiple end phases."""
         count = self._run_phases_refresh(["run", "hmPostMsn", "charge"])
         assert count == 1
+
+
+class TestCloudCatchUpBetweenRooms:
+    """BUG-15: lewis firmware shows charge/hmPostMsn between rooms with the
+    cycle still `clean`; the cloud catch-up runs once, at the genuine end.
+    Through MissionFlow's end rule since 4.9-1 (moved from test_edge_cases)."""
+
+    def _msg(self, phase: str, cycle: str) -> dict:
+        msg = _msg(phase)
+        msg["state"]["reported"]["cleanMissionStatus"]["cycle"] = cycle
+        return msg
+
+    @pytest.mark.parametrize("phase, cycle", [
+        ("charge", "clean"), ("hmPostMsn", "clean"), ("charge", "quick"),
+    ])
+    def test_no_catch_up_between_rooms(self, phase, cycle):
+        assert _catch_ups_after(
+            [self._msg("run", cycle), self._msg(phase, cycle)],
+            timeline={"finEvents": []},
+        ) == 0
+
+    @pytest.mark.parametrize("phase", ["charge", "stop"])
+    def test_a_genuine_end_catches_up(self, phase):
+        assert _catch_ups_after(
+            [self._msg("run", "clean"), self._msg(phase, "none")],
+            timeline={"finEvents": []},
+        ) == 1
+
+    def test_a_mission_the_recheck_ends_catches_up(self):
+        """The robot reports `charge` once and then only its battery: the
+        30 s recheck ends the mission. The catch-up read its own phases
+        and never ran for such a mission (4.9-1, S2)."""
+        assert _catch_ups_after(
+            [self._msg("run", "none"), self._msg("charge", "none")],
+            timeline={"finEvents": []}, repeat=1, rechecks=1,
+        ) == 1
+
+    def test_once_per_mission_of_three_rooms(self):
+        assert _catch_ups_after([
+            self._msg("run", "clean"),
+            self._msg("charge", "clean"),
+            self._msg("run", "clean"),
+            self._msg("hmPostMsn", "clean"),
+            self._msg("run", "clean"),
+            self._msg("charge", "none"),
+        ], timeline={"finEvents": []}) == 1
 
 
 class TestEvacPhaseClassification:
