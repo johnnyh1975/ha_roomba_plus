@@ -1358,13 +1358,14 @@ class TestTheMapEndsWithMissionFlow:
 
     START = 1_790_000_000
 
-    def _resumed_while_stuck(self):
+    def _resumed_while_stuck(self, last=(30.0, 40.0)):
         """Home Assistant came back while the robot was stuck: the map
-        resumes its checkpoint, MissionFlow (no active phase) opens nothing."""
+        resumes its checkpoint, MissionFlow (no active phase) opens nothing.
+        `last`: the last position drawn, in mm from the dock."""
         entity = _make_map_entity()
         entity._pending_checkpoint = {
             "mssn_strt_tm": self.START,
-            "mission_points": [(10.0, 20.0), (30.0, 40.0)],
+            "mission_points": [(10.0, 20.0), last],
             "stuck_mission_points": [(30.0, 40.0)],
             "mission_start_ts": "2026-12-09T05:00:00+00:00",
             "renderer_state": {"fake": "state"},
@@ -1385,15 +1386,15 @@ class TestTheMapEndsWithMissionFlow:
         assert entity._had_cleaning_phase is False
 
     def test_the_next_mission_is_not_drawn_onto_a_resumed_one(self):
-        """Ended out of sight (one end message, then nothing): the next
-        mission closes the held one before it starts its own path."""
-        entity = self._resumed_while_stuck()
-        _feed_map_entity(entity, _map_msg("stop", cycle="none", mssn_strt_tm=self.START))
-        entity._handle_mission_end.reset_mock()
-        entity._had_cleaning_phase = True   # as if the stop had been missed
-        entity._resumed_outside_flow = False
+        """The resumed mission ends out of sight: one `charge`, then
+        silence, away from the dock as far as the map knows. The next
+        mission closes it, and learns from it, before its own path
+        starts."""
+        entity = self._resumed_while_stuck(last=(3000.0, 4000.0))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+        entity._handle_mission_end.assert_not_called()
         _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START + 3600))
-        entity._handle_mission_end.assert_called_once()
+        entity._handle_mission_end.assert_called_once_with("charge")
         entity._renderer.reset.assert_called_once()
         assert entity._mission_checkpoint_mssn_strt_tm == self.START + 3600
 

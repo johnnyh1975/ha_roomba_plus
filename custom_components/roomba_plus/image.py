@@ -1714,8 +1714,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 return
             # THE MAP STILL HOLDS ANOTHER MISSION OPEN (a resumed one that
             # never ended where the map could see it): closed first, so
-            # this one is not drawn onto its path.
+            # this one is not drawn onto its path. Closed as it stands:
+            # waiting for a dock position now would let the reset below
+            # discard it unlearned (review of 4.9-1).
             self._awaiting_dock_pose = False
+            self._dock_contact_streak = -1
             self._end_mission(self._last_phase or "stop")
         if self._replays_ended_mission() or (
             event.phase == "evac" and self._ended_moments_ago()

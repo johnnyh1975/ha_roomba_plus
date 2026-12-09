@@ -1570,6 +1570,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_image.py',),
     ),
     Mutation(
+        'X176', 'a held mission closed by the next start waits for a dock position and is discarded (review of 4.9-1, F1)',
+        'image.py',
+        '            self._dock_contact_streak = -1\n            self._end_mission(self._last_phase or "stop")\n',
+        '            self._end_mission(self._last_phase or "stop")\n',
+        ('tests/test_image.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
