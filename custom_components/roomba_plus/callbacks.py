@@ -255,9 +255,16 @@ def _complete_the_last_room(hass: HomeAssistant, entry: Any, ms: _MissionState) 
     """`room_completed` for the room the mission ended in (4.9-1, S3).
 
     Every other room gets it when the robot moves on; the last one has
-    no next room, so it never got one. Fired at the end for the room the
-    record also counts as cleaned (`_observed_rooms`): the robot ran
-    there, and it was not skipped.
+    no next room, so it never got one. Called at the end only when the
+    robot finished the mission itself, without an error or abandoning
+    it after getting stuck: an event cannot be taken back, so a room
+    the robot left unfinished must not be reported done.
+
+    The room is the one room tracking had the robot in, by the rule the
+    record uses for its last room (`_observed_rooms`): the robot ran
+    there, and it was not skipped. Where the record waits for the
+    cloud's rooms instead (`_rooms_are_guesses`), this follows room
+    tracking, as the events for the rooms before it did.
     """
     mts = getattr(entry.runtime_data, "mission_timer_store", None)
     planned = getattr(mts, "planned_rooms", None)
@@ -1518,6 +1525,7 @@ def _handle_mission_start(
         ms.charge_stretch_started = 0.0
         ms.charge_stretch_recharging = False
         ms.recharge_counted_by_robot = False
+        ms.finished_by_robot = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -2092,7 +2100,13 @@ def _confirm_mission_end(
         _observed = _observed_rooms(entry, last_room_worked=ms.ran_in_room)
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
-        _complete_the_last_room(hass, entry, ms)
+        # The last room is reported after the record is scheduled: an
+        # event must never cost the mission its record (review of S3, C5).
+        _last_room_finished = (
+            ms.finished_by_robot
+            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+            and result_override not in ("error", "stuck_and_abandoned")
+        )
         if ms.start_initiator:
             # WHO STARTED IT, FROM THE START (4.9-1): a 600-series reports
             # `initiator: ""` once the mission is over (@tankdeer, #286),
@@ -2104,6 +2118,14 @@ def _confirm_mission_end(
         entry.async_create_task(
             hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None)
         )
+        if _last_room_finished:
+            try:
+                _complete_the_last_room(hass, entry, ms)
+            except Exception:  # noqa: BLE001
+                robot_logger(_LOGGER, entry).warning(
+                    "Room tracking: the last room's completion could not be "
+                    "reported", exc_info=True,
+                )
         # MP1 (v2.6.0): clear mission timer at end
         _mts = getattr(entry.runtime_data, "mission_timer_store", None)
         if _mts is not None:
@@ -2129,6 +2151,7 @@ def _confirm_mission_end(
         ms.charge_stretch_started = 0.0
         ms.charge_stretch_recharging = False
         ms.recharge_counted_by_robot = False
+        ms.finished_by_robot = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -2757,6 +2780,10 @@ def make_mission_callback(
             ms.heading_home = False
 
         # F4e — accumulate recharge time on every hmMidMsn entry
+        if phase == "hmMidMsn" and ms.last_phase != "hmMidMsn":
+            # A new recharge: whether the robot gives its own minutes for
+            # it is its own question (review of S3, C2).
+            ms.recharge_counted_by_robot = False
         if phase == "hmMidMsn":
             rechrgM = reported.get("cleanMissionStatus", {}).get("rechrgM")
             if rechrgM is not None:
@@ -2803,8 +2830,16 @@ def make_mission_callback(
                 )
             ms.charge_stretch_started = 0.0
             ms.charge_stretch_recharging = False
-            if phase == "run":
-                ms.recharge_counted_by_robot = False
+
+        # WHO ENDED IT (review of S3, S1): `hmPostMsn` is the robot's own
+        # "done, going home". Every Classic recording that finished on its
+        # own drives home in it last; a stop, a send-home (`hmUsrDock`),
+        # a stuck robot or a recharge (`hmMidMsn`) does not, and cleaning
+        # again after a brief `hmPostMsn` between rooms takes it back.
+        if phase == "hmPostMsn" and ms.had_cleaning_phase:
+            ms.finished_by_robot = True
+        elif phase in ("run", "stop", "stuck", "hmUsrDock", "hmMidMsn"):
+            ms.finished_by_robot = False
 
         # v2.9.0 — mirror the F4e accumulator into MissionTimerStore so it's
         # readable live (mission_progress sensor) and survives HA restarts,
@@ -2814,6 +2849,13 @@ def make_mission_callback(
         # currently in hmMidMsn) — only mirrors when it actually changed
         # this message, to avoid a redundant storage write on every message.
         _live_recharge_min = ms.recharge_min_accumulator + ms.current_leg_rechrgM
+        if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+            # THE RECHARGE AS IT RUNS (review of S3, C1): otherwise the
+            # figure stood still for the whole recharge and jumped by it
+            # when the robot set off again. Same rounding as at the end.
+            _live_recharge_min += round(
+                (_time_mod.monotonic() - ms.charge_stretch_started) / 60
+            )
         if _live_recharge_min != ms._last_mirrored_recharge_min:
             _mts_for_recharge = getattr(entry.runtime_data, "mission_timer_store", None)
             if _mts_for_recharge is not None and _mts_for_recharge.mission_id is not None:

@@ -1593,8 +1593,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X179', 'the room a mission ends in gets no room_completed (4.9-1, S3)',
         'callbacks.py',
-        '        _complete_the_last_room(hass, entry, ms)\n',
-        '',
+        '                _complete_the_last_room(hass, entry, ms)\n',
+        '                pass\n',
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -1624,6 +1624,41 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        ms.start_initiator = mission.get("initiator") or None\n',
         '',
         ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
+    ),
+    Mutation(
+        'X184', 'the last room is reported done when the robot was stopped in it (review of S3, S1)',
+        'callbacks.py',
+        '        _last_room_finished = (\n            ms.finished_by_robot\n',
+        '        _last_room_finished = (\n            True\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X185', 'a robot that gave its own minutes once is never timed again (review of S3, C2)',
+        'callbacks.py',
+        '            # it is its own question (review of S3, C2).\n            ms.recharge_counted_by_robot = False\n',
+        '            # it is its own question (review of S3, C2).\n            pass\n',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
+        'X186', 'mission progress shows a recharge only once the robot sets off again (review of S3, C1)',
+        'callbacks.py',
+        '            _live_recharge_min += round(\n',
+        '            _live_recharge_min += 0 * round(\n',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
+        'X187', 'the recharge is truncated, not rounded, to minutes (review of S3, C3)',
+        'callbacks.py',
+        '                ms.recharge_min_accumulator += round(\n',
+        '                ms.recharge_min_accumulator += int(\n',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
+        'X188', 'a quick clean does not time its recharge (review of S3, C3)',
+        'callbacks.py',
+        '_cycle_open = mission.get("cycle") in ("clean", "quick")',
+        '_cycle_open = mission.get("cycle") in ("clean",)',
+        ('tests/test_callbacks.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

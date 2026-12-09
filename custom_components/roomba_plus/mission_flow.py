@@ -162,8 +162,13 @@ class MissionState:
     #: a full one.
     charge_stretch_started: float = 0.0
     charge_stretch_recharging: bool = False
-    #: The robot gave its own figure for this recharge (`rechrgM` > 0).
+    #: The robot gave its own figure for this recharge (`rechrgM` > 0);
+    #: cleared when the next drive home for a recharge begins.
     recharge_counted_by_robot: bool = False
+    #: The robot's last drive home was its own end of the mission
+    #: (`hmPostMsn`), not a stop, a send-home or getting stuck: what the
+    #: last room's `room_completed` needs (review of S3, S1).
+    finished_by_robot: bool = False
     #: Who started the mission, as `mission_started` said (4.9-1): the
     #: record takes it from here, since a 600-series clears `initiator`
     #: in its end message and a demand clean is only named at the start.

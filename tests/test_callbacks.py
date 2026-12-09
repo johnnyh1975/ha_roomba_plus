@@ -7585,37 +7585,83 @@ class TestARechargeIsTimedInCharge:
     set. That stretch is the recharge; a robot that gives its own figure
     for it is not counted twice."""
 
-    async def _mission(self, hass, monkeypatch, rechrg_m: int) -> dict:
-        from tests.replay import Replay
+    START = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+             "initiator": "localApp", "error": 0, "rechrgM": 0, "rechrgTm": 0}
 
-        start = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
-                 "initiator": "localApp", "error": 0, "rechrgM": 0, "rechrgTm": 0}
+    async def _setup(self, hass, monkeypatch, cycle: str = "clean", *, progress: bool = False):
+        """`progress`: a Smart Map robot with the account, so mission
+        progress (MissionTimerStore) is there."""
+        from tests.replay import Replay, smart_map
+
+        start = dict(self.START, cycle=cycle)
         replay = Replay(hass, monkeypatch)
-        entry = await replay.setup({"cleanMissionStatus": dict(start, cycle="none", phase="charge"),
-                                    "batPct": 100})
+        robot = {"cleanMissionStatus": dict(start, cycle="none", phase="charge"), "batPct": 100}
+        if progress:
+            robot |= {"cap": {"pmaps": 4}, "pmaps": [{"map-1": "260918T160000"}]}
+        entry = await replay.setup(
+            robot, cloud_pmaps=smart_map("map-1", [("1", "Kitchen", 600)]) if progress else None,
+        )
         await replay.at(10, {"cleanMissionStatus": start, "batPct": 100})
-        await replay.at(600, {"cleanMissionStatus": dict(start, phase="hmMidMsn", rechrgM=rechrg_m)})
-        for t in range(660, 2460, 60):
+        return replay, entry, start
+
+    async def _recharge(self, replay, start, home: float, until: float, rechrg_m: int) -> None:
+        """Home at `home`, `charge` with `rechrgTm` from 60 s later until
+        `until`, then cleaning again."""
+        await replay.at(home, {"cleanMissionStatus": dict(start, phase="hmMidMsn", rechrgM=rechrg_m)})
+        t = home + 60
+        while t < until:
             await replay.at(t, {"cleanMissionStatus": dict(
                 start, phase="charge", rechrgM=rechrg_m, rechrgTm=1_789_750_000)})
-        await replay.at(2460, {"cleanMissionStatus": start})
-        for t in (3000, 3030, 3060, 3090):
+            t += 60
+        await replay.at(until, {"cleanMissionStatus": start})
+
+    async def _end(self, replay, entry, start, at: float) -> dict:
+        for t in (at, at + 30, at + 60, at + 90):
             await replay.at(t, {"cleanMissionStatus": dict(start, cycle="none", phase="charge"),
                                 "bbmssn": {"nMssn": 42}})
         (record,) = entry.runtime_data.mission_store.records
         await replay.unload()
         return dict(record)
 
+    async def _mission(self, hass, monkeypatch, rechrg_m: int, cycle: str = "clean") -> dict:
+        replay, entry, start = await self._setup(hass, monkeypatch, cycle)
+        # `charge` from 660 s to 2496 s: 30.6 minutes.
+        await self._recharge(replay, start, 600, 2496, rechrg_m)
+        return await self._end(replay, entry, start, 3000)
+
     @pytest.mark.asyncio
-    async def test_the_charge_stretch_is_the_recharge(self, hass, monkeypatch, enable_custom_integrations):
-        record = await self._mission(hass, monkeypatch, rechrg_m=0)
-        assert record["recharge_min"] == 30
+    @pytest.mark.parametrize("cycle", ["clean", "quick"])
+    async def test_the_charge_stretch_is_the_recharge(self, hass, monkeypatch, enable_custom_integrations, cycle):
+        record = await self._mission(hass, monkeypatch, rechrg_m=0, cycle=cycle)
+        assert record["recharge_min"] == 31
         assert record["battery_recharged"] is True
 
     @pytest.mark.asyncio
     async def test_the_robots_own_figure_is_not_counted_twice(self, hass, monkeypatch, enable_custom_integrations):
         record = await self._mission(hass, monkeypatch, rechrg_m=31)
         assert record["recharge_min"] == 31
+
+    @pytest.mark.asyncio
+    async def test_the_next_recharge_is_counted_again(self, hass, monkeypatch, enable_custom_integrations):
+        """The robot gave its minutes for the first recharge, none for the
+        second (review of S3, C2): 31 of its own and 20 timed."""
+        replay, entry, start = await self._setup(hass, monkeypatch)
+        await self._recharge(replay, start, 600, 2496, rechrg_m=31)
+        await self._recharge(replay, start, 3000, 4260, rechrg_m=0)
+        record = await self._end(replay, entry, start, 5000)
+        assert record["recharge_min"] == 51
+
+    @pytest.mark.asyncio
+    async def test_it_shows_while_the_robot_charges(self, hass, monkeypatch, enable_custom_integrations):
+        """Mission progress counts the recharge as it runs (review of S3,
+        C1), not only once the robot sets off again."""
+        replay, entry, start = await self._setup(hass, monkeypatch, progress=True)
+        await replay.at(600, {"cleanMissionStatus": dict(start, phase="hmMidMsn")})
+        for t in range(660, 1920, 60):
+            await replay.at(t, {"cleanMissionStatus": dict(
+                start, phase="charge", rechrgTm=1_789_750_000)})
+        assert entry.runtime_data.mission_timer_store.recharge_min == 20
+        await replay.unload()
 
 
 class TestTheLastRoomCompletes:
@@ -7657,6 +7703,8 @@ class TestTheLastRoomCompletes:
         assert [(e["room_name"], e["room_idx"], e["duration_sec"]) for e in fired] == [
             ("Hallway", 1, 180)
         ]
+        # The same fields as the other `room_completed` paths (B4, 4.6.0).
+        assert (fired[0]["area_id"], fired[0]["area_name"]) == (None, None)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("ran", "skip"), [(False, False), (True, True)],

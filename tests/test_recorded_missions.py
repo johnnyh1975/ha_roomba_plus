@@ -56,8 +56,16 @@ class _Played:
         self.flow: list[str] = []
 
 
-async def _play(hass: Any, monkeypatch: pytest.MonkeyPatch, name: str) -> _Played:
-    recording = json.loads((RECORDINGS / name).read_text(encoding="utf-8"))
+async def _play(
+    hass: Any, monkeypatch: pytest.MonkeyPatch, name: str,
+    *, phases: dict[str, str] | None = None,
+) -> _Played:
+    """Play a recording; `phases` renames phases in it, for the same
+    mission ended another way."""
+    text = (RECORDINGS / name).read_text(encoding="utf-8")
+    for old, new in (phases or {}).items():
+        text = text.replace(f'"phase": "{old}"', f'"phase": "{new}"')
+    recording = json.loads(text)
     played = _Played()
     replay = Replay(hass, monkeypatch)
     bus = hass.bus
@@ -152,6 +160,18 @@ class TestACleanBase:
     async def test_every_room_completes(self, hass, monkeypatch, enable_custom_integrations):
         played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json")
         assert played.rooms == ["Room 13", "Room 9", "Room 12", "Room 2"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("end", ["stop", "hmUsrDock"], ids=["stopped", "sent-home"])
+    async def test_a_last_room_it_did_not_finish_is_not_completed(
+        self, hass, monkeypatch, enable_custom_integrations, end,
+    ):
+        """The same run, but stopped in Room 2, or sent home from it,
+        instead of finishing (`hmPostMsn`): no `room_completed` for a room
+        the robot left unfinished (review of S3, S1)."""
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json",
+                             phases={"hmPostMsn": end})
+        assert played.rooms == ["Room 13", "Room 9", "Room 12"]
 
     @pytest.mark.asyncio
     async def test_a_room_from_the_app(self, hass, monkeypatch, enable_custom_integrations):
