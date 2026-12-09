@@ -1620,10 +1620,18 @@ class TestDockContactConfirmedPrecedesMissionEnd:
         from pathlib import Path
         import custom_components.roomba_plus as pkg
 
+        # Since 4.9-1 the end comes from MissionFlow: _end_mission settles
+        # the dock contact (_settle_dock_contact_at_end, which confirms it)
+        # before it hands the mission to _handle_mission_end.
         src = (Path(pkg.__file__).parent / "image.py").read_text()
-        dock_idx = src.find("self._handle_dock_contact_confirmed()")
-        end_idx = src.find("self._handle_mission_end(current_phase)")
-        assert dock_idx != -1, "_handle_dock_contact_confirmed() call missing from image.py"
+        body = src[src.find("    def _end_mission(self, phase: str) -> None:"):]
+        body = body[: body.find("\n    def ", 10)]
+        dock_idx = body.find("self._settle_dock_contact_at_end(phase)")
+        end_idx = body.find("self._handle_mission_end(phase)")
+        settle = src[src.find("    def _settle_dock_contact_at_end(self, phase: str) -> None:"):]
+        settle = settle[: settle.find("\n    def ", 10)]
+        assert "self._handle_dock_contact_confirmed()" in settle
+        assert dock_idx != -1, "_settle_dock_contact_at_end() call missing from _end_mission"
         assert end_idx != -1
         assert dock_idx < end_idx, (
             "_handle_dock_contact_confirmed() must be called BEFORE "

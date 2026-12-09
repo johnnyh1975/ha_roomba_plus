@@ -1301,6 +1301,14 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         # the map entity draws the first requested position.
         await _path_turn.async_load(hass, config_entry.entry_id)
     _attach_maintenance(hass, config_entry)
+    # ONE MISSIONFLOW PER ENTRY (4.9-1), made before anything listens to
+    # it: the map subscribes while its platform is set up, the cloud
+    # catch-up below. The mission callback that feeds it hears each
+    # message before the platforms' entities do, so the map reads a
+    # message only after MissionFlow has decided what it means.
+    config_entry.runtime_data.mission_flow = MissionFlow()
+    _mission_cb = make_mission_callback(hass, config_entry)
+    roomba.register_on_message_callback(_mission_cb)
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
     _start_maintenance(config_entry)
 
@@ -1334,10 +1342,6 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             make_map_updating_callback(hass, config_entry)
         )
 
-    # ONE MISSIONFLOW PER ENTRY (4.9-1), made before anything listens to
-    # it; make_mission_callback below feeds it.
-    config_entry.runtime_data.mission_flow = MissionFlow()
-
     if cloud_coordinator is not None:
         roomba.register_on_message_callback(
             make_map_retrain_callback(hass, cloud_coordinator, config_entry)
@@ -1348,9 +1352,6 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
                 make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
             )
         )
-
-    _mission_cb = make_mission_callback(hass, config_entry)
-    roomba.register_on_message_callback(_mission_cb)
 
     config_entry.async_on_unload(
         async_track_time_interval(

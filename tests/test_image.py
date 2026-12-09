@@ -10,6 +10,11 @@ from __future__ import annotations
 
 import datetime
 import collections
+import itertools
+
+from homeassistant.util import dt as dt_util
+
+from custom_components.roomba_plus.mission_flow import MissionEnded, MissionStarted
 import datetime as dt
 
 import pytest
@@ -1032,8 +1037,6 @@ def _make_map_entity():
     entity._dock_contact_streak = 0
     entity._dock_contact_first_ts = 0.0
     entity._had_cleaning_phase = False
-    entity._end_signal_streak = 0
-    entity._end_signal_first_ts = 0.0
     entity._mission_start_ts = None
     entity._mission_checkpoint_mssn_strt_tm = 0
     entity._pending_checkpoint = None
@@ -1041,8 +1044,42 @@ def _make_map_entity():
     entity.hass = hass_mock()
     entity.schedule_update_ha_state = MagicMock()
     entity._handle_mission_end = MagicMock()
+    _wire_mission_flow(entity)
 
     return entity
+
+
+#: The mission callback's clock in map tests: 10 s per reading, so its
+#: end hold always passes; the map's own clock is patched separately.
+_MISSION_CLOCK = itertools.count(1.0, 10.0)
+
+
+def _wire_mission_flow(entity) -> None:
+    """Give a map entity what it has in production (4.9-1): the entry's
+    MissionFlow, fed by the real mission callback, with the map listening.
+    The mission callback hears each message first, as at setup."""
+    from custom_components.roomba_plus.callbacks import make_mission_callback
+
+    from custom_components.roomba_plus.mission_store import MissionStore
+
+    data = entity._config_entry.runtime_data
+    data.mission_flow = None
+    data.mission_timer_store = None
+    data.roomba = entity.vacuum
+    data.roomba_reported_state = lambda: entity.vacuum.master_state["state"]["reported"]
+    # A real store: the record a mission end writes is what tells
+    # MissionFlow that an evacuation after it is no new mission.
+    data.mission_store = MissionStore()
+    entity._mission_cb = make_mission_callback(entity.hass, entity._config_entry)
+    data.mission_flow.add_listener(entity._on_mission_event)
+
+
+def _record_mission_now(_hass, entry, mission, *_args, **_kwargs) -> None:
+    """The record a mission end writes, written at once (map tests)."""
+    entry.runtime_data.mission_store._records.append({
+        "id": f"m_{mission.get('mssnStrtTm') or 0}", "result": "completed",
+        "ended_at": dt_util.utcnow().isoformat(),
+    })
 
 
 def _map_msg(phase: str, cycle: str | None = None, mssn_strt_tm: int | None = None) -> dict:
@@ -1067,9 +1104,19 @@ def _pose_msg(x_cm: float, y_cm: float, theta: float = 0.0) -> dict:
 
 
 def _feed_map_entity(entity, msg: dict) -> None:
-    """Simulate roombapy merging the delta into master_state, then deliver it."""
+    """Simulate roombapy merging the delta into master_state, then deliver
+    it: to the mission callback (and through MissionFlow to the map), then
+    to the map's own handler."""
     reported = entity.vacuum.master_state["state"]["reported"]
     reported.update(msg["state"]["reported"])
+    mission_cb = getattr(entity, "_mission_cb", None)
+    if mission_cb is not None:
+        with patch("custom_components.roomba_plus.callbacks._time_mod") as clock, \
+             patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new=_record_mission_now):
+            clock.monotonic.side_effect = lambda: next(_MISSION_CLOCK)
+            clock.time.return_value = 1000.0
+            mission_cb(msg)
     entity.on_message(msg)
 
 
@@ -1184,13 +1231,17 @@ class TestTheBinEmptiedAfterTheMissionKeepsThePath:
     dots once docked. The Clean Base's evacuation after the mission
     (phase `evac`) was taken as a new mission and reset the path."""
 
+    #: A robot reports its mission's start time in every status message;
+    #: the evacuation after the end carries the finished mission's.
+    START = 1_790_000_000
+
     def _ended(self):
         entity = _make_map_entity()
         with patch("custom_components.roomba_plus.image._time_mod") as tmock:
             tmock.monotonic.side_effect = [1.0, 1.0, 4.0, 4.0]
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+            _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
         entity._handle_mission_end.assert_called_once_with("charge")
         entity._renderer.reset.reset_mock()
         return entity
@@ -1198,15 +1249,15 @@ class TestTheBinEmptiedAfterTheMissionKeepsThePath:
     @pytest.mark.parametrize("phase, cycle", [("evac", "none"), ("run", "evac")])
     def test_an_evacuation_after_the_end_does_not_reset_the_path(self, phase, cycle):
         entity = self._ended()
-        _feed_map_entity(entity, _map_msg(phase, cycle=cycle))
+        _feed_map_entity(entity, _map_msg(phase, cycle=cycle, mssn_strt_tm=self.START))
         entity._renderer.reset.assert_not_called()
         assert entity._had_cleaning_phase is False
 
     def test_the_next_mission_still_starts_the_path_afresh(self):
         entity = self._ended()
-        _feed_map_entity(entity, _map_msg("evac", cycle="none"))
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
+        _feed_map_entity(entity, _map_msg("evac", cycle="none", mssn_strt_tm=self.START))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+        _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START + 3600))
         entity._renderer.reset.assert_called_once()
         assert entity._had_cleaning_phase is True
 
@@ -1254,121 +1305,52 @@ class TestAReplayAfterTheEndKeepsThePath:
         entity._renderer.reset.assert_called_once()
 
 
-class TestImageEndDebounceV281:
-    """v2.8.1 (END-DEBOUNCE) — image.py's independent mission-end detection
-    had zero protection at all (not even the v2.8.0 cycle-only guard), so a
-    single transient ambiguous-phase blip would fragment _mission_points
-    (and therefore ZoneStore/GeometryStore/GridStore/OutlineStore) mid-
-    mission. This mirrors the callbacks.py coverage for the matching fix.
-    """
+class TestTheMapEndsWithMissionFlow:
+    """4.9-1, S2: the map ends a mission when MissionFlow does. It kept
+    its own copy of the end rule (v2.8.1, v2.8.3), without the wait for
+    planned rooms or the 30 s recheck; the rule and its burst tests live
+    with the mission callback now (test_callbacks, test_mission_timer_store)."""
 
-    def test_single_transient_charge_blip_does_not_trigger_mission_end(self):
+    def test_end_looking_messages_alone_do_not_end_it(self):
         entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        assert entity._had_cleaning_phase is True
-
-        # Single transient blip — must not fire _handle_mission_end()
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-
-        entity._handle_mission_end.assert_not_called()
-        assert entity._had_cleaning_phase is True
-
-    def test_streak_does_not_carry_across_an_interruption(self):
-        entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-
-        entity._handle_mission_end.assert_not_called()
-
-    def test_two_consecutive_charge_messages_confirm_genuine_end(self):
-        """Two consecutive charge+cycle-misreport messages with sufficient
-        time between them DO confirm a genuine end.  Time is mocked so
-        the second message appears 3 s after the first (> 2.0 s hold).
-
-        v3.2.1 DOCK-ANCHOR — 4 monotonic() calls now, not 3: the new
-        dock-contact debounce (separate from _end_signal_streak, see
-        image.py) runs its own, independent hold-time check right after
-        the existing end-signal one, for the SAME two charge messages.
-        """
-        entity = _make_map_entity()
+        entity._mission_cb = None   # the map alone, no MissionFlow feeding it
+        entity._on_mission_event(MissionStarted(
+            start_ts=1_790_000_000, initiator="localApp", scope=None, rooms=(),
+            mission_number=1,
+        ))
         with patch("custom_components.roomba_plus.image._time_mod") as tmock:
-            tmock.monotonic.side_effect = [
-                1.0,   # end_signal_first_ts on first charge
-                1.0,   # dock_contact_first_ts on first charge
-                4.0,   # end-signal time_held check on second charge
-                4.0,   # dock-contact time_held check on second charge
-            ]
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+            tmock.monotonic.side_effect = itertools.count(1.0, 10.0)
+            for _ in range(3):
+                _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+        entity._handle_mission_end.assert_not_called()
+        assert entity._had_cleaning_phase is True
 
+    def test_a_mission_the_recheck_ends_is_closed(self):
+        """The robot reports `charge` once, then only its battery: the 30 s
+        recheck ends the mission. The map's own rule never saw that end,
+        and the next mission was drawn onto the open one's path."""
+        entity = _make_map_entity()
+        _feed_map_entity(entity, _map_msg("run", cycle="none", mssn_strt_tm=1_790_000_000))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=1_790_000_000))
+        entity._handle_mission_end.assert_not_called()
+        with patch("custom_components.roomba_plus.callbacks._time_mod") as clock, \
+             patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new=_record_mission_now):
+            clock.monotonic.side_effect = lambda: next(_MISSION_CLOCK)
+            entity._mission_cb.recheck_stuck_end_state()
         entity._handle_mission_end.assert_called_once_with("charge")
-        assert entity._had_cleaning_phase is False
 
-    def test_rapid_burst_of_two_end_looking_messages_does_not_trigger_mission_end(self):
-        """v2.8.3 regression — same burst scenario as test_mission_timer_store.py:
-        lewis firmware sends two cleanMissionStatus messages ~21 ms apart
-        during an inter-room transition.  image.py's independent mission-end
-        detection must apply the same time gate and not call
-        _handle_mission_end() mid-mission.
-
-        v3.2.1 DOCK-ANCHOR — this is ALSO the regression test that caught
-        a real gap in the first version of the new dock-contact debounce
-        (image.py): it originally had no hold-time check at all, so this
-        exact ~21ms glitch would have wrongly confirmed a dock contact
-        and applied a bogus correction. 4 monotonic() calls now, not 3
-        — see test_two_consecutive_charge_messages_confirm_genuine_end.
-        """
+    def test_the_announced_end_ends_it(self):
         entity = _make_map_entity()
-
-        with patch("custom_components.roomba_plus.image._time_mod") as tmock:
-            tmock.monotonic.side_effect = [
-                1.000,  # end_signal_first_ts on first charge
-                1.000,  # dock_contact_first_ts on first charge
-                1.021,  # end-signal time_held check on second charge (0.021s < 2.0s -> burst)
-                1.021,  # dock-contact time_held check on second charge (same)
-            ]
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-            # Set mission_points AFTER the run message — run triggers new-mission
-            # detection which resets _mission_points, so points must be set here
-            # to simulate accumulated pose data from an ongoing mission.
-            entity._mission_points = [(0.0, 0.0), (100.0, 0.0)]
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-
-        entity._handle_mission_end.assert_not_called()
-        assert entity._had_cleaning_phase is True
-        assert entity._mission_points == [(0.0, 0.0), (100.0, 0.0)], (
-            "A rapid burst must not fragment _mission_points"
-        )
-
-    def test_stop_phase_still_confirms_immediately_no_debounce(self):
-        entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        _feed_map_entity(entity, _map_msg("stop", cycle="none"))
-
+        entity._on_mission_event(MissionStarted(
+            start_ts=1_790_000_000, initiator="localApp", scope=None, rooms=(),
+            mission_number=1,
+        ))
+        entity._on_mission_event(MissionEnded(
+            start_ts=1_790_000_000, phase="stop", result_override=None,
+        ))
         entity._handle_mission_end.assert_called_once_with("stop")
-
-    def test_mission_points_not_wiped_by_a_transient_blip(self):
-        """Direct regression test for the reported symptom: a transient
-        blip must not cause the live map / zone tracking to lose its
-        accumulated trajectory mid-mission."""
-        entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        entity._mission_points = [(0.0, 0.0), (100.0, 0.0), (200.0, 0.0)]
-
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-
-        assert entity._mission_points == [(0.0, 0.0), (100.0, 0.0), (200.0, 0.0)], (
-            "A single transient blip must not clear _mission_points — this "
-            "is what fragments ZoneStore/GeometryStore/GridStore/OutlineStore"
-        )
-
+        assert entity._had_cleaning_phase is False
 
 class TestMissionCheckpointV282:
     """v2.8.2 — mission-in-progress checkpoint (save on stuck, resume-or
@@ -4538,8 +4520,10 @@ class TestRequestedPositionsOnTheCleaningMap:
         m._handle_live_position(self._pos(1.0, 1.0))
         m.vacuum.master_state = {"state": {"reported": {
             "cleanMissionStatus": {"phase": "run", "cycle": "clean"}}}}
-        m.on_message({"state": {"reported": {
-            "cleanMissionStatus": {"phase": "run", "cycle": "clean"}}}})
+        m._on_mission_event(MissionStarted(
+            start_ts=1_790_000_000, initiator="localApp", scope=None, rooms=(),
+            mission_number=1,
+        ))
         assert m._position_source is None
 
     @pytest.mark.asyncio
@@ -6293,12 +6277,12 @@ class TestAReplayAfterARestartKeepsThePath:
         m.vacuum.master_state = {"state": {"reported": {}}}
         m.async_write_ha_state = MagicMock()
         m._handle_mission_end = MagicMock()
+        _wire_mission_flow(m)
         return m, renderer
 
     def _phase(self, m, phase, cycle):
         status = {"phase": phase, "cycle": cycle, "mssnStrtTm": self.START}
-        m.vacuum.master_state["state"]["reported"]["cleanMissionStatus"] = status
-        m.on_message({"state": {"reported": {"cleanMissionStatus": status}}})
+        _feed_map_entity(m, {"state": {"reported": {"cleanMissionStatus": status}}})
 
     def _store(self, monkeypatch, saved):
         class _Store:

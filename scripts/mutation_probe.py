@@ -1528,6 +1528,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_callbacks.py',),
     ),
     Mutation(
+        'X170', 'the map does not hear MissionFlow (4.9-1 S2)',
+        'image.py',
+        '            on_remove(flow.add_listener(self._on_mission_event))\n',
+        '            pass\n',
+        ('tests/test_image.py',),
+    ),
+    Mutation(
+        'X171', 'the map learns before the dock contact the end confirms (4.9-1 S2)',
+        'image.py',
+        '        self._settle_dock_contact_at_end(phase)\n        self._had_cleaning_phase = False\n',
+        '        self._had_cleaning_phase = False\n',
+        ('tests/test_image.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
