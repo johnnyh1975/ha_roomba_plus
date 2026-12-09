@@ -1607,6 +1607,7 @@ def _handle_mission_start(
 
         # B2 (4.6.0): the start as an event, after the demand override so
         # a demand clean says so.
+        ms.start_initiator = mission.get("initiator") or None
         fire_mission_started(
             hass, entry,
             initiator=mission.get("initiator"),
@@ -2092,6 +2093,11 @@ def _confirm_mission_end(
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
         _complete_the_last_room(hass, entry, ms)
+        if ms.start_initiator:
+            # WHO STARTED IT, FROM THE START (4.9-1): a 600-series reports
+            # `initiator: ""` once the mission is over (@tankdeer, #286),
+            # and a demand clean is named only at the start.
+            mission = {**mission, "initiator": ms.start_initiator}
         _announce(entry, MissionEnded(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
@@ -2105,6 +2111,7 @@ def _confirm_mission_end(
 
         ms.current_mission_zones = []
         ms.current_mission_scope = None
+        ms.start_initiator = None
         ms.mission_start_ts = 0
         ms.ran_in_room = False
         ms.sent_home = False

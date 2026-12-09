@@ -94,6 +94,23 @@ def _one_mission(played: _Played, initiator: str, result: str) -> dict[str, Any]
     return record
 
 
+class TestASixHundred:
+    """@tankdeer's 600-series (firmware 3.5.18): no position, no map, a
+    plain dock, started from the app. It reports `initiator: ""` in the
+    messages that end the mission, and no area or mission minutes."""
+
+    @pytest.mark.asyncio
+    async def test_a_run_from_the_app(self, hass, monkeypatch, enable_custom_integrations):
+        """`run` from 3 s, home at 2163 s, on the dock at 2621 s; the
+        robot counts it a good mission (`nMssnOk` 249 -> 250)."""
+        played = await _play(hass, monkeypatch, "classic_600_app_no_position.json")
+        record = _one_mission(played, "localApp", "completed")
+        assert record["duration_min"] == 44
+        assert (record["battery_start_pct"], record["battery_end_pct"]) == (100, 80)
+        assert record["battery_recharged"] is False
+        assert played.rooms == []
+
+
 class TestAPlainDock:
     """@azeiop's i7 on a plain dock, both missions from an app favorite
     that names no map."""

@@ -164,6 +164,10 @@ class MissionState:
     charge_stretch_recharging: bool = False
     #: The robot gave its own figure for this recharge (`rechrgM` > 0).
     recharge_counted_by_robot: bool = False
+    #: Who started the mission, as `mission_started` said (4.9-1): the
+    #: record takes it from here, since a 600-series clears `initiator`
+    #: in its end message and a demand clean is only named at the start.
+    start_initiator: str | None = None
 
 
 class MissionFlow:

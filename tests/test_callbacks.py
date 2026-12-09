@@ -7665,3 +7665,34 @@ class TestTheLastRoomCompletes:
         fired = self._fired(hass, ran=ran, skip=skip)
         await hass.async_block_till_done()
         assert fired == []
+
+
+class TestTheRecordSaysWhoStartedIt:
+    """4.9-1: the record takes the initiator `mission_started` gave. A
+    demand clean was named only in the event; the record kept what the
+    robot reported at the end."""
+
+    @pytest.mark.asyncio
+    async def test_a_demand_clean(self, hass, monkeypatch, enable_custom_integrations):
+        import time
+
+        from tests.replay import Replay
+
+        run = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+               "initiator": "localApp", "error": 0}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": dict(run, cycle="none", phase="charge"),
+                                    "batPct": 100})
+        started: list[str] = []
+        hass.bus.async_listen("roomba_plus_mission_started",
+                              lambda e: started.append(e.data["initiator"]))
+        entry.runtime_data.demand_triggered_ts = time.monotonic()
+        await replay.at(10, {"cleanMissionStatus": run})
+        await replay.at(600, {"cleanMissionStatus": dict(run, phase="hmPostMsn")})
+        for t in (700, 730, 760, 790):
+            await replay.at(t, {"cleanMissionStatus": dict(run, cycle="none", phase="charge"),
+                                "bbmssn": {"nMssn": 42}})
+        (record,) = entry.runtime_data.mission_store.records
+        await replay.unload()
+        assert started == ["demand"]
+        assert record["initiator"] == "demand"

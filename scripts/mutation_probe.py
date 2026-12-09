@@ -1612,6 +1612,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_callbacks.py',),
     ),
     Mutation(
+        'X182', 'the record takes the initiator from the end message (@tankdeer, #286)',
+        'callbacks.py',
+        '        if ms.start_initiator:\n            # WHO STARTED IT',
+        '        if False:\n            # WHO STARTED IT',
+        ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
+    ),
+    Mutation(
+        'X183', 'the start does not remember who started the mission (@tankdeer, #286)',
+        'callbacks.py',
+        '        ms.start_initiator = mission.get("initiator") or None\n',
+        '',
+        ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
