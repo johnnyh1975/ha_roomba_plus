@@ -1500,6 +1500,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_store.py',),
     ),
     Mutation(
+        'X166', 'MissionFlow does not hear of a mission start (4.9-1 S1)',
+        'callbacks.py',
+        '        _announce(entry, MissionStarted(\n',
+        '        (lambda *_a: None)(entry, MissionStarted(\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X167', 'MissionFlow does not hear of a mission end (4.9-1 S1)',
+        'callbacks.py',
+        '        _announce(entry, MissionEnded(\n',
+        '        (lambda *_a: None)(entry, MissionEnded(\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

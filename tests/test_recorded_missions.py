@@ -60,6 +60,8 @@ class _Played:
         self.completed: list[tuple[float, str | None]] = []
         self.rooms: list[str | None] = []
         self.records: list[dict[str, Any]] = []
+        #: What the entry's MissionFlow announced, by event type.
+        self.flow: list[str] = []
 
 
 async def _play(hass: Any, monkeypatch: pytest.MonkeyPatch, name: str) -> _Played:
@@ -74,6 +76,8 @@ async def _play(hass: Any, monkeypatch: pytest.MonkeyPatch, name: str) -> _Playe
     bus.async_listen("roomba_plus_room_completed", lambda e: played.rooms.append(
         e.data.get("room_name")))
     entry = await replay.setup_from(recording)
+    entry.runtime_data.mission_flow.add_listener(
+        lambda event: played.flow.append(type(event).__name__))
     last = None
     for message in recording["messages"]:
         await replay.at(float(message["t"]), message["reported"])
@@ -91,6 +95,7 @@ async def _play(hass: Any, monkeypatch: pytest.MonkeyPatch, name: str) -> _Playe
 def _one_mission(played: _Played, initiator: str, result: str) -> dict[str, Any]:
     assert [i for _t, i in played.started] == [initiator]
     assert [r for _t, r in played.completed] == [result]
+    assert played.flow == ["MissionStarted", "MissionEnded"]
     (record,) = played.records
     assert record["result"] == result
     assert record["initiator"] == initiator
@@ -189,6 +194,7 @@ class TestACleanBase:
         played = await _play(hass, monkeypatch, "classic_j7_stuck_then_manual_evac.json")
         assert [i for _t, i in played.started] == ["localApp", "manual"]
         assert [r for _t, r in played.completed] == ["stuck_and_abandoned", "completed"]
+        assert played.flow == ["MissionStarted", "MissionEnded"] * 2
         failed, manual = played.records
         assert (failed["result"], failed["error_code"]) == ("stuck_and_abandoned", 1010)
         assert manual["initiator"] == "manual"

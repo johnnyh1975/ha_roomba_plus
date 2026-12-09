@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from .mission_trajectory_store import MissionTrajectoryStore  # v3.2.1
     from .freeze_snapshot_store import FreezeSnapshotStore        # v3.2.1
     from .robot_profile_store import RobotProfileStore        # v2.6 L4
+    from .mission_flow import MissionFlow
     from .mission_timer_store import MissionTimerStore        # v2.6 MP1
     from .prime_coordinator import (  # V4/Prime
         PrimeCoordinator,
@@ -477,6 +478,9 @@ class RoombaData:
     demand_triggered_ts: float | None = None
     # v2.6.0 MP1 — Persistent mission run-timer (SMART + cloud only)
     mission_timer_store: "MissionTimerStore | None" = None
+    #: The mission's state and who hears of its start and end (4.9-1,
+    #: mission_flow.py). Classic; set by callbacks.make_mission_callback.
+    mission_flow: "MissionFlow | None" = None
     # v2.8.0 ARC1 — CloudMissionArchive (cloud + any map_capability)
     mission_archive: "MissionArchive | None" = None  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
     #: Prime's own archive (4.6.0, A4): mission records beyond the mission

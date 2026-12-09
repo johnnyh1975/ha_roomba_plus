@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from time import monotonic
 
-import dataclasses
 import datetime
 import logging
 from typing import TYPE_CHECKING, Any
@@ -47,6 +46,8 @@ from .area_resolver import async_room_area_fields
 from . import mission_battery
 from . import travel_rooms
 from .mission_started import fire_mission_started
+from .mission_flow import MissionEnded, MissionFlow, MissionStarted
+from .mission_flow import MissionState as _MissionState
 from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
@@ -1358,115 +1359,6 @@ def _seed_maintenance_baselines(
 
 
 
-@dataclasses.dataclass
-class _MissionState:
-    """Everything `_on_mission_message` remembers between messages.
-
-    Extracted from eighteen `nonlocal` variables of
-    `make_mission_callback`. Nothing about the values changed; they
-    were only made visible. The comments are the ones that sat beside
-    each variable in the factory.
-    """
-
-    last_phase: str = ""
-    #: The `time` of the start command the room plan was built from
-    #: (4.4.0): a newer one during the mission replaces the plan.
-    #: `plan_built` turns True once this session has built or adopted it.
-    plan_command_time: Any = None
-    plan_built: bool = False
-    was_travelling: bool = False
-    #: Whether the robot reported travelling at any point in this mission
-    #: (4.2.15). A robot that never does -- a Braava -- gives room
-    #: tracking no room change to see, so the rooms it records are
-    #: guesses (_rooms_are_guesses).
-    saw_travelling: bool = False
-    #: Whether a working mode has been seen since the current room
-    #: was entered; see the note in the advance block.
-    cleaned_in_room: bool = False
-    #: Whether the user sent the robot home in this mission (`hmUsrDock`,
-    #: #257). Its end is then no inter-room blip, whatever the plan says.
-    sent_home: bool = False
-    #: Whether the robot is heading for the dock in this mission (sent
-    #: home or recharging), until it runs again (#257). A dock reached
-    #: that way is no room change, whichever route would read it as one.
-    heading_home: bool = False
-    #: How often the travel route moved the room in this mission, or
-    #: would have where it is switched off (#257, travel_rooms).
-    travel_room_changes: int = 0
-    #: Whether the robot has RUN since the current room was entered --
-    #: travelling excluded where the robot reports it, counted where it
-    #: does not (Braava). Decides whether the last room reached goes
-    #: into the mission record (_observed_rooms, 4.2.13). Separate from
-    #: `cleaned_in_room`, which needs the travel bit and would drop the
-    #: last room on every robot that does not send it.
-    ran_in_room: bool = False
-    travel_started_at: float | None = None
-    current_mission_zones: list[str] = dataclasses.field(default_factory=list)
-    #: `rooms` or `whole_home`, captured with the zones (4.3.4).
-    current_mission_scope: str | None = None
-    mission_start_ts: int = 0
-    nstuck_at_start: int = 0
-    # v3.2.0 ANOMALY-EXPLAIN — npicks (bbrun.nPicks) at mission start,
-    # mirrors nstuck_at_start exactly. Unlike nStuck, nPicks has no
-    # existing proxy visible on the record (nstuck_delta only feeds into
-    # `result` classification, never stored directly), so npicks_delta
-    # needs its own record field.
-    #
-    # WHAT IT COUNTS IS NOT SETTLED, and this said "robot picked up off
-    # the floor" as though it were. @AlakazipLabs went back through
-    # every increment in his archive -- ten of them -- and retracted his
-    # own earlier claim that it witnesses a lift:
-    #
-    #   * eight have no wheel-drop reading at all, and six of those
-    #     eight fall inside a dock-leave or dock-contact window
-    #   * it did NOT increment when he placed the robot on its dock by
-    #     hand
-    #
-    # So it counts something around dock contact, and a lift may or may
-    # not be part of it. The delta is still worth recording -- it
-    # correlates with missions that went wrong -- but nothing should
-    # present it to a user as "the robot was picked up". n=1 robot.
-    npicks_at_start: int = 0
-    # v2.8.1 (END-DEBOUNCE) — consecutive-message counter for the genuine-end
-    # debounce below. Resets to 0 whenever a message does not look like a
-    # genuine end (cycle still active, or phase back in an active phase).
-    end_signal_streak: int = 0
-    # v2.8.3 — monotonic timestamp of when the current end_signal_streak
-    # first started (i.e. when streak went from 0 → 1 on an ambiguous phase).
-    # Used together with END_SIGNAL_MIN_HOLD_SECONDS to reject rapid-burst
-    # transitions: lewis firmware 22.52.10 sends exactly two consecutive
-    # end-looking messages within ~21 ms during an inter-room transition —
-    # the count-only gate (END_SIGNAL_DEBOUNCE_COUNT=2) fires on the burst.
-    # The time gate ensures the signal must have been present for at least
-    # 2 s, which a burst cannot satisfy but a genuinely-docked robot can.
-    end_signal_first_ts: float = 0.0
-    # F4e — accumulate recharge minutes across mid-mission recharge phases.
-    # recharge_min_accumulator = total from COMPLETED legs only.
-    # current_leg_rechrgM = live (overwritten, not added) value for the
-    # IN-PROGRESS leg — rechrgM is already cumulative for that one leg, so
-    # repeated hmMidMsn messages within the same leg must SET this, not add
-    # to it, or every message would double-count the same leg's minutes.
-    recharge_min_accumulator: int = 0
-    current_leg_rechrgM: int = 0
-    last_recharge_phase_ts: float = 0.0
-    # v2.9.0 — tracks the last value mirrored into MissionTimerStore.recharge_min,
-    # so we only write/save when it actually changes (not on every message).
-    _last_mirrored_recharge_min: int = 0
-    # F6h — stuck recovery tracking
-    had_stuck_event: bool = False
-    #: Any error seen during the mission, not the one in its last
-    #: message. A code that fires and clears -- error 42 on the way to
-    #: dock, filed as `completed` -- leaves no trace in the end state.
-    mission_error_code: int = 0
-    stuck_cleared_ts: float = 0.0
-    # Wall-clock time the stuck was detected, to compare with the cloud
-    # record's own timestamps. stuck_cleared_ts is monotonic and cannot be.
-    stuck_at: float = 0.0
-    # v2.6.3 A+D — True once robot enters an active cleaning phase in this mission.
-    # Replaces the last_phase-in-_CLEANING_PHASES guard so that:
-    #   A) stuck → stop/charge correctly triggers mission end (not bypassed)
-    #   D) stuck → run does NOT re-fire mission start (no false reset)
-    had_cleaning_phase: bool = False
 
 
 
@@ -1685,7 +1577,21 @@ def _handle_mission_start(
             rooms=list(ms.current_mission_zones),
             mission_number=mission.get("nMssn"),
         )
+        _announce(entry, MissionStarted(
+            start_ts=ms.mission_start_ts,
+            initiator=mission.get("initiator"),
+            scope=ms.current_mission_scope,
+            rooms=tuple(ms.current_mission_zones),
+            mission_number=mission.get("nMssn"),
+        ))
     return mission
+
+
+def _announce(entry: "RoombaConfigEntry", event: Any) -> None:
+    """Hand a decision to the entry's MissionFlow (mission_flow.py)."""
+    flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
+    if isinstance(flow, MissionFlow):
+        flow.announce(event)
 
 
 
@@ -2147,6 +2053,9 @@ def _confirm_mission_end(
         _observed = _observed_rooms(entry, last_room_worked=ms.ran_in_room)
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
+        _announce(entry, MissionEnded(
+            start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
+        ))
         entry.async_create_task(
             hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None)
         )
@@ -2640,7 +2549,9 @@ def make_mission_callback(
     # _on_mission_message, which is how twins formed: a block could not
     # be read without knowing which of the eighteen it touched. See
     # _MissionState for each field and why it exists.
-    ms = _MissionState()
+    flow = MissionFlow()
+    entry.runtime_data.mission_flow = flow
+    ms = flow.state
 
     # THE COMMAND THE ROBOT ALREADY REPORTED (4.3.6). The robot sends its
     # whole state as soon as it connects, before this callback is
