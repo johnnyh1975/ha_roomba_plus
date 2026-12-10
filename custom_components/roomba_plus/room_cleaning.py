@@ -77,7 +77,7 @@ from .const import (
 )
 from .mission_rules import prime_start_refusal
 from .structural_failures import record_failure, record_success
-from .zone_naming import map_room_label
+from .zone_naming import classic_region_names, map_room_label
 from .models import ConnectionType, MapCapability
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
@@ -2191,13 +2191,35 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         self.bare_map = str(active) if active else None
 
         zone_data: dict[str, Any] = self._config_entry.options.get(CONF_SMART_ZONE_DATA, {})
-        entries: list[tuple[str, str, str]] = [
+        entries: list[tuple[str, str, str]] = []
+        coordinator = self._data.cloud_coordinator
+        # THE NAME THE ROOM SELECT SHOWS COMES FIRST (#292). The active
+        # map's rooms and zones by the select's own rule -- alias, the
+        # account's name, the name given here, "Zone N" -- so every name
+        # the select offers reaches the select's region. Stored zone data
+        # came first before: its "Living Room" (region 1) took the name
+        # from the account's "Living Room" (region 6), region 6 was then
+        # dropped altogether, and its alias "TV" with it (@travisboss,
+        # i8+). The other names follow, as before, where still free; an
+        # alias comes after the names that are not one, so it does not
+        # take another room's name (I8).
+        if coordinator is not None and coordinator.data is not None:
+            aliased = set(map(str, self._config_entry.options.get(CONF_SMART_ZONE_ALIASES) or {}))
+            shown = classic_region_names(
+                coordinator.regions or [], coordinator.zones or [],
+                self._config_entry.options,
+            )
+            for rid, name, kind in sorted(shown, key=lambda item: item[0] in aliased):
+                entries.append((
+                    f"{ZID_PREFIX}{rid}" if kind == "zid" else rid, name,
+                    str(coordinator.active_pmap_id or ""),
+                ))
+        entries += [
             (str(rid), meta["name"], str(meta.get("pmap_id") or ""))
             for rid, meta in zone_data.items()
             if meta.get("name")
         ]
 
-        coordinator = self._data.cloud_coordinator
         if coordinator is not None and coordinator.data is not None:
             for source, region_type in (
                 (coordinator.regions or [], "rid"),

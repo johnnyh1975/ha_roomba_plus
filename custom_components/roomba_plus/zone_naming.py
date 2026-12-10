@@ -116,6 +116,41 @@ def resolve_zone_name(
     )
 
 
+def classic_region_names(
+    regions: list[dict[str, Any]], zones: list[dict[str, Any]],
+    options: Mapping[str, Any],
+) -> list[tuple[str, str, str]]:
+    """`(id, name, "rid" | "zid")` of a Classic map's rooms and zones as
+    the room select lists them (#292): hidden ones left out, each named
+    by resolve_zone_name(). `clean_room` and `get_rooms` take their names
+    from here, so the three agree on every name and its region."""
+    from .const import CONF_SMART_ZONE_ALIASES, CONF_SMART_ZONE_HIDDEN
+
+    aliases = options.get(CONF_SMART_ZONE_ALIASES) or {}
+    hidden = {str(h) for h in (options.get(CONF_SMART_ZONE_HIDDEN) or [])}
+    labels = options.get("smart_zone_labels") or {}
+    zone_data = options.get("smart_zone_data") or {}
+    out: list[tuple[str, str, str]] = []
+    for source, kind, keys in (
+        (regions, "rid", ("id", "region_id")), (zones, "zid", ("zone_id", "id")),
+    ):
+        for item in source:
+            if not isinstance(item, dict):
+                continue
+            rid = str(next((item[k] for k in keys if item.get(k)), "") or "")
+            if not rid or rid in hidden:
+                continue
+            stored = zone_data.get(rid) if isinstance(zone_data, dict) else None
+            out.append((rid, resolve_zone_name(
+                rid,
+                aliases if isinstance(aliases, dict) else {},
+                item.get("name") or None,
+                stored.get("name") if isinstance(stored, dict) else None,
+                labels if isinstance(labels, dict) else {},
+            ), kind))
+    return out
+
+
 def map_room_label(
     region_id: str, cloud_name: str | None, options: Mapping[str, Any]
 ) -> str:

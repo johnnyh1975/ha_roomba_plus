@@ -58,11 +58,34 @@ class TestRooms:
         ])
         with _estimates({"Kitchen": 600}):
             rooms = mq.rooms_of(MagicMock(), _entry(_data(cloud_coordinator=cloud)))
-        assert rooms == [{
+        assert rooms[0] == {
             "id": "1", "name": "Kitchen", "map_id": "P1", "type": "kitchen",
             "area_id": None, "area_name": None, "estimate_sec": 600,
             "estimate_quality": {"runs": 3, "spread_sec": 10.0, "rating": "medium"},
-        }]
+        }
+        # Unnamed, as the room select lists it (#292).
+        assert (rooms[1]["id"], rooms[1]["name"]) == ("2", "Zone 2")
+
+    def test_classic_rooms_by_the_room_selects_names(self):
+        """#292 (@travisboss, i8+): the account names 3, 6 and 7; 1 and 2
+        are named in Roomba+, 6 carries the alias "TV", 8 is hidden. The
+        account's names alone listed "Living Room" as 6 and left out Bar
+        and TV."""
+        cloud = SimpleNamespace(regions=[
+            {"id": rid, "name": name, "pmap_id": "P1"}
+            for rid, name in (("1", ""), ("2", ""), ("3", "Bedroom"), ("6", "Living Room"),
+                              ("7", "Bathroom"), ("8", ""))
+        ])
+        entry = _entry(_data(cloud_coordinator=cloud))
+        entry.options = {
+            "smart_zone_data": {"1": {"name": "Living Room"}, "2": {"name": "Bar"}},
+            "smart_zone_aliases": {"6": "TV"}, "smart_zone_hidden": ["8"],
+        }
+        with _estimates({}):
+            rooms = mq.rooms_of(MagicMock(), entry)
+        assert [(r["id"], r["name"]) for r in rooms] == [
+            ("1", "Living Room"), ("2", "Bar"), ("3", "Bedroom"), ("6", "TV"), ("7", "Bathroom"),
+        ]
 
     def test_prime_rooms_from_the_names_of_its_maps(self):
         data = _data(prime=True, prime_room_names={"7": "Flur", "8": None},

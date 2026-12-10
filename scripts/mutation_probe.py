@@ -2067,6 +2067,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_store.py',),
     ),
     Mutation(
+        'X248', "clean_room takes the stored names before the room select's (#292)",
+        'room_cleaning.py',
+        '            for rid, name, kind in sorted(shown, key=lambda item: item[0] in aliased):\n',
+        '            for rid, name, kind in []:\n',
+        ('tests/test_room_cleaning.py',),
+    ),
+    Mutation(
+        'X249', "get_rooms lists the account's names only (#292)",
+        'zone_naming.py',
+        "            out.append((rid, resolve_zone_name(\n                rid,\n                aliases if isinstance(aliases, dict) else {},\n",
+        "            out.append((rid, resolve_zone_name(\n                rid,\n                {},\n",
+        ('tests/test_mission_queries.py', 'tests/test_room_cleaning.py'),
+    ),
+    Mutation(
+        'X250', 'an alias takes another room\'s name in clean_room (#292, I8)',
+        'room_cleaning.py',
+        '            for rid, name, kind in sorted(shown, key=lambda item: item[0] in aliased):\n',
+        '            for rid, name, kind in shown:\n',
+        ('tests/test_room_cleaning.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

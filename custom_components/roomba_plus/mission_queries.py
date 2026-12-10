@@ -28,6 +28,7 @@ from .mission_result import mission_outcome, named_rooms
 from .models import ConnectionType
 from .prime_coordinator import prime_reported_state
 from .room_times import current_cleaning_mode, room_learning
+from .zone_naming import classic_region_names
 
 #: The mission fields every answer carries, in this order.
 _SUMMARY_FIELDS = (
@@ -82,13 +83,16 @@ def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
             if name:
                 rows.append((str(rid), str(name), maps.get(rid), None))
     else:
+        # The room select's rooms, by its names (#292): the account's
+        # names alone left out the rooms named in Roomba+ and listed a
+        # room under a name `clean_room` sends elsewhere.
         cloud = getattr(data, "cloud_coordinator", None)
-        for region in getattr(cloud, "regions", None) or []:
-            if isinstance(region, dict) and region.get("name"):
-                rows.append((
-                    str(region.get("id") or ""), str(region["name"]),
-                    region.get("pmap_id"), region.get("region_type"),
-                ))
+        regions = [r for r in getattr(cloud, "regions", None) or [] if isinstance(r, dict)]
+        by_id = {str(r.get("id") or r.get("region_id") or ""): r for r in regions}
+        options = getattr(entry, "options", None) or {}
+        for rid, name, _kind in classic_region_names(regions, [], options):
+            region = by_id.get(rid) or {}
+            rows.append((rid, name, region.get("pmap_id"), region.get("region_type")))
     out: list[dict[str, Any]] = []
     for rid, name, map_id, kind in rows:
         out.append({

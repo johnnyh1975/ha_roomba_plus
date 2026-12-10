@@ -16,7 +16,10 @@ Call them with `response_variable:` in a script.
 
 - **`get_rooms`**: `rooms`, each with `id`, `name`, `map_id`, `type` (the
   cloud's region type on Classic, None on Prime), `area_id`, `area_name`,
-  `estimate_sec` and `estimate_quality`.
+  `estimate_sec` and `estimate_quality`. On Classic the rooms and names are
+  the room select's: a name given under Zone management first, then the
+  iRobot app's, an unnamed room as "Zone N", hidden rooms left out;
+  `clean_room` takes the same names to the same rooms.
 - **`get_missions`**: `missions`, newest first, each with when, `result` and
   `type` (as `event.<robot>_mission_result`), `initiator`, `scope`, the rooms
   requested, cleaned, skipped and not reached by name, `area_sqft`,

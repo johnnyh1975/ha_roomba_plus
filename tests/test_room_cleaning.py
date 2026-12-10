@@ -4865,6 +4865,23 @@ class TestARenamedRoomCanBeCleanedByItsNewName:
         assert match_room_names(rooms, ["kuche"]) == (["3"], [])
 
     @pytest.mark.asyncio
+    async def test_every_name_the_room_select_shows_reaches_its_region(self):
+        """#292 (@travisboss, i8+): "Living Room" named here for region 1
+        took the account's "Living Room" of region 6; region 6 was dropped,
+        and its alias "TV" was unknown."""
+        backend = self._backend({"6": "TV"})
+        backend._data.cloud_coordinator.regions = [
+            {"id": "1", "name": "", "pmap_id": "M"},
+            {"id": "6", "name": "Living Room", "pmap_id": "M"},
+        ]
+        backend._config_entry.options["smart_zone_data"] = {
+            "1": {"name": "Living Room", "pmap_id": "M"},
+        }
+        rooms = await backend.available_rooms()
+
+        assert (rooms["Living Room"], rooms["TV"]) == ("1", "6")
+
+    @pytest.mark.asyncio
     async def test_an_alias_does_not_take_another_rooms_name(self):
         rooms = await self._backend({"3": "Hall"}).available_rooms()
 

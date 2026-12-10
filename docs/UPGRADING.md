@@ -127,6 +127,11 @@ What you may notice:
   the plain name of such a room fails; use the new option, or the room's
   id from the select's `segment_id` attribute. A name that occurs once is
   unchanged.
+- **Classic: `get_rooms` lists the room select's rooms by its names**: a
+  name given under Zone management first, then the iRobot app's, an
+  unnamed room as "Zone N", hidden rooms left out. An automation that
+  looks a room up in `get_rooms` by the app's name finds it under the name
+  you gave it there. `clean_room` resolves the same names to the same rooms.
 - **Classic: a mission that ended while Home Assistant was not running
   is recorded.** After a restart it closes when Home Assistant is back.
   Away for more than ten minutes, it ends at the last time Home Assistant
