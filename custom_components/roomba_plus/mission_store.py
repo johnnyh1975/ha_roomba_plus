@@ -262,16 +262,14 @@ def _local_has_cloud_twin(
 
     `end_unknown`: a mission that ended while Home Assistant was away
     (C8) is recorded up to the last time it was seen running, hours
-    before the cloud's end perhaps. Only the start pairs it, and the
-    cloud's mission must not be over before it was last seen running
-    (review of 4.9.0b5, B1).
+    before the cloud's end perhaps -- or after it: a 980 stopped by an
+    error is closed by the cloud at the error and seen running here
+    after it. Only the start pairs it (review of 4.9.0b5, B1; fixes
+    review, S1); `_take_cloud_end` never moves its end back.
     """
     start, end = local_span
     if end_unknown:
-        return (
-            abs(cloud_start - start) <= SAME_MISSION_TOLERANCE_SEC
-            and cloud_end >= end - SAME_MISSION_TOLERANCE_SEC
-        )
+        return abs(cloud_start - start) <= SAME_MISSION_TOLERANCE_SEC
     if end - start < 60:
         return False
     return (
@@ -698,6 +696,13 @@ class MissionStore:
                 record.get("id"), cloud_copy.get("id"),
             )
         self._records.append(record)
+        if record.get("end_unknown") and len(self._records) > 1 and str(
+            self._records[-2].get("ended_at") or ""
+        ) > str(record.get("ended_at") or ""):
+            # IN END ORDER: a mission recorded after a long absence (C8)
+            # can end before one recorded already; latest() is the last
+            # (fixes review of 4.9.0b5, note).
+            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))
         self._region_index_cache = None
         if self._record_ids is not None and record.get("id"):
             self._record_ids.add(record["id"])

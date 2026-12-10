@@ -3058,6 +3058,11 @@ def make_mission_callback(
         if phase == "hmMidMsn" and ms.had_cleaning_phase:
             if not _merged_top_level(entry, reported, "bin").get("full"):
                 ms.home_for_battery = True
+        elif phase == "charge" and _cycle_open and mission.get("rechrgTm"):
+            # Recharging on its way: the battery, a full bin or not (a
+            # j9 emptied its bin and recharged in one trip; fixes review
+            # of 4.9.0b5, S2).
+            ms.home_for_battery = ms.had_cleaning_phase
         elif phase == "charge" and _cycle_open and mission.get("notReady") == 16:
             ms.home_for_battery = False
         elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (

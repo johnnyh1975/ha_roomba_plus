@@ -132,7 +132,7 @@ What you may notice:
   Away for more than ten minutes, it ends at the last time Home Assistant
   saw it running, without `roomba_plus_mission_completed`, so an
   automation on that event does not run for it; with an iRobot account
-  the cloud's end replaces it once the cloud has the mission.
+  the cloud's end usually replaces it once the cloud has the mission.
 
 ---
 

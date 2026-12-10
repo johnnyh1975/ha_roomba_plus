@@ -50,6 +50,7 @@ import homeassistant.helpers.config_validation as cv
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .callbacks import (
@@ -1312,9 +1313,6 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     _mission_cb = make_mission_callback(hass, config_entry)
     roomba.register_on_message_callback(_mission_cb)
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
-    # A mission kept before the restart, against the state the robot
-    # sent when it connected (review of 4.9.0b5, S1).
-    _mission_cb.resume_from_cached_state()
     _start_maintenance(config_entry)
 
     if _live_position is not None:
@@ -1365,6 +1363,17 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             timedelta(seconds=30),
         )
     )
+
+    # A MISSION KEPT BEFORE THE RESTART, against the state the robot sent
+    # when it connected (review of 4.9.0b5, S1). Last, once the cloud
+    # catch-up and the recheck listen, and once Home Assistant has
+    # started: the automations on its events listen only then (fixes
+    # review, C1).
+    @callback
+    def _resume_kept_mission(_hass: HomeAssistant) -> None:
+        _mission_cb.resume_from_cached_state()
+
+    config_entry.async_on_unload(async_at_started(hass, _resume_kept_mission))
 
     config_entry.async_on_unload(
         config_entry.add_update_listener(_async_reload_on_options_change)

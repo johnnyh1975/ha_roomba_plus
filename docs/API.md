@@ -271,6 +271,10 @@ curl -H "Authorization: Bearer <token>" \
 **Applies to:** all robots
 
 Full mission log as a versioned JSON bundle for backup and migration.
+The records are as stored: besides the fields of `format=records`, they
+may carry internal ones, such as `end_unknown` on a Classic mission that
+ended while Home Assistant was away, until the cloud's end replaces its
+own.
 
 ```json
 {

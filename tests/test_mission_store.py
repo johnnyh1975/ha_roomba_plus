@@ -5688,6 +5688,46 @@ class TestARecordWhoseEndWasNotSeen:
         (record,) = kept
         assert (record["duration_min"], "end_unknown" in record) == (150, False)
 
+    @pytest.mark.asyncio
+    async def test_a_980_seen_running_past_its_error_keeps_its_own_end(self):
+        """The cloud closes a 980's mission at its error; here it was seen
+        running after it. Still one mission, and its end is not moved
+        back (fixes review of 4.9.0b5, S1)."""
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        await store.async_append({**self._local(), "ended_at": self._iso(self._START + 200 * 60),
+                                  "duration_min": 200})
+        cloud = {**self._raw_cloud(), "done": "error", "timestamp": self._START + 54 * 60}
+        assert store.adopt_missing_from_cloud([cloud], now_ts=self._NOW) == 0
+        store.backfill_from_cloud([cloud])
+        (record,) = store.records
+        assert record["duration_min"] == 200
+
+    @pytest.mark.asyncio
+    async def test_the_cloud_copy_under_the_same_id(self):
+        """Replaced, not kept beside as a segment `_r1`."""
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        cloud = {**self._raw_cloud(), "startTime": self._START}
+        assert store.adopt_missing_from_cloud([cloud], since_ts=self._START - 60, now_ts=self._NOW) == 1
+        assert await store.async_append(self._local()) is True
+        assert [r["id"] for r in store.records] == [f"m_{self._START}"]
+
+    @pytest.mark.asyncio
+    async def test_it_takes_its_place_in_the_order(self):
+        """Recorded after a mission that ran later, while Home Assistant
+        was away: the latest mission is still the later one."""
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        later = self._START + 5 * 3600
+        await store.async_append({"id": f"m_{later}", "started_at": self._iso(later),
+                                  "ended_at": self._iso(later + 1800), "result": "completed"})
+        await store.async_append(self._local())
+        assert store.latest()["id"] == f"m_{later}"
+
     def test_a_record_whose_end_was_seen_keeps_its_own(self):
         """The 980's error missions: the cloud ends first, the robot's
         own end stays (TestTheCloudsCopyOfAnErrorMission)."""

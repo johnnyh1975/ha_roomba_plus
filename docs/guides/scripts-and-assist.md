@@ -100,11 +100,12 @@ stores the mission.
   not running fires it when Home Assistant first sees the robot cleaning.
   A Classic mission that ended while Home Assistant was not running is
   still recorded, from the state the robot reports when it connects
-  again. Home Assistant away for up to ten minutes, it ends when Home
-  Assistant is back, with the event; away longer, it ends at the last
-  time Home Assistant saw it running, without an end battery level and
-  without `roomba_plus_mission_completed`, and with an iRobot account
-  the cloud's end replaces that time once the cloud has the mission.
+  again. Up to ten minutes between Home Assistant's last save of the
+  mission (every five minutes at most) and its start, it ends once
+  Home Assistant has started, with the event; longer, it ends at that
+  last save, without an end battery level and without
+  `roomba_plus_mission_completed`, and with an iRobot account the
+  cloud's end usually replaces that time once the cloud has the mission.
 - **`roomba_plus_room_completed`** fires when the robot moves on from a
   room. On Classic, the room a mission ends in gets one when the mission
   ends, if the robot cleaned there, the room was not skipped, and the

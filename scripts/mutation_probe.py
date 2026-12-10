@@ -522,8 +522,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X26', 'a Prime room name with a slash is taken for an id again (review 4.9.0b1, K1)',
         'prime_schedule_services.py',
-        '        if named is not None:\n            rid = named\n        elif zone_named is not None:\n',
-        '        if matched is not None and "/" in text:\n            rid, map_id = matched["rid"], matched["map"]\n        elif named is not None:\n            rid = named\n        elif zone_named is not None:\n',
+        '        if named is not None:\n            rid = named\n            if text.casefold() in elsewhere:\n                map_id, rid = elsewhere[text.casefold()]\n        elif zone_named is not None:\n',
+        '        if matched is not None and "/" in text:\n            rid, map_id = matched["rid"], matched["map"]\n        elif named is not None:\n            rid = named\n            if text.casefold() in elsewhere:\n                map_id, rid = elsewhere[text.casefold()]\n        elif zone_named is not None:\n',
         ('tests/test_prime_schedule_services.py',),
     ),
     Mutation(
@@ -1040,8 +1040,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X100', 'a room name takes a zone type from the schedule (review 4.9.0b1 round 3, R1)',
         'prime_schedule_services.py',
-        '        if named is not None:\n            rid = named\n        elif zone_named is not None:\n',
-        '        if named is not None:\n            rid = named\n            kind = untyped(rid)\n        elif zone_named is not None:\n',
+        '        if named is not None:\n            rid = named\n            if text.casefold() in elsewhere:\n                map_id, rid = elsewhere[text.casefold()]\n        elif zone_named is not None:\n',
+        '        if named is not None:\n            rid = named\n            kind = untyped(rid)\n            if text.casefold() in elsewhere:\n                map_id, rid = elsewhere[text.casefold()]\n        elif zone_named is not None:\n',
         ('tests/test_prime_schedule_services.py',),
     ),
     Mutation(
@@ -1887,8 +1887,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X221', 'a record whose end was not seen is paired with the cloud by its end (review of 4.9.0b5, B1)',
         'mission_store.py',
-        '    if end_unknown:\n        return (\n',
-        '    if False:\n        return (\n',
+        '    if end_unknown:\n        return abs(',
+        '    if False:\n        return abs(',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -1908,8 +1908,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X224', "the robot's state at connect is not read for a kept mission (review of 4.9.0b5, S1)",
         '__init__.py',
-        '    _mission_cb.resume_from_cached_state()\n',
-        '    pass\n',
+        '        _mission_cb.resume_from_cached_state()\n',
+        '        pass\n',
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -2030,6 +2030,41 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        elif phase == "charge" and _cycle_open and mission.get("notReady") == 16:\n            ms.home_for_battery = False\n',
         '',
         ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X243', 'a recharge on the way home after a full bin is not the battery (fixes review of 4.9.0b5, S2)',
+        'callbacks.py',
+        '        elif phase == "charge" and _cycle_open and mission.get("rechrgTm"):\n',
+        '        elif False:\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X244', 'a room name only another floor has is taken on this floor (fixes review of 4.9.0b5, C3)',
+        'prime_schedule_services.py',
+        '            if text.casefold() in elsewhere:\n',
+        '            if False:\n',
+        ('tests/test_prime_schedule_services.py',),
+    ),
+    Mutation(
+        'X245', "the cloud's copy under the same id is kept as a segment (fixes review of 4.9.0b5, C2)",
+        'mission_store.py',
+        '                    if _cloud_twin(record, existing):\n',
+        '                    if False:\n',
+        ('tests/test_mission_store.py',),
+    ),
+    Mutation(
+        'X246', "the cloud's earlier end replaces one seen later (fixes review of 4.9.0b5, C2)",
+        'mission_store.py',
+        '    if span is None or end_ts < span[1]:\n',
+        '    if span is None:\n',
+        ('tests/test_mission_store.py',),
+    ),
+    Mutation(
+        'X247', 'a record that ends earlier is appended after a later one (fixes review of 4.9.0b5, note)',
+        'mission_store.py',
+        '            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))\n        self._region_index_cache = None\n        if self._record_ids is not None and record.get("id"):\n',
+        '            pass\n        self._region_index_cache = None\n        if self._record_ids is not None and record.get("id"):\n',
+        ('tests/test_mission_store.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

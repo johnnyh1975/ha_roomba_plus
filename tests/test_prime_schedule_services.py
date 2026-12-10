@@ -1669,6 +1669,21 @@ class TestARoomAddedTakesTheSchedulesSettings:
         )
         assert [r["region_id"] for r in options.commands[0]["regions"]] == ["5"]
 
+    def test_a_name_only_another_floor_has_is_refused(self):
+        """Fixes review of 4.9.0b5, C3: "Attic" is room 9 upstairs; it was
+        written as room 9 of the schedule's floor."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        mop = self._mop_only()
+        entry = MagicMock()
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(
+            room_names={"9": "Attic"},
+            room_names_by_map={"map1": {"5": "Hall"}, "map2": {"9": "Attic"}},
+        )
+        with pytest.raises(ServiceValidationError) as err:
+            pss._reshaped_options(mop.options, {"rooms": ["Attic"]}, [("c1", [mop])], entry)
+        assert err.value.translation_key == "schedule_rooms_other_map"
+
     def test_a_new_schedule_keeps_the_households_settings(self):
         """Only an edit: a new schedule's template is any schedule, and
         its settings must not decide the rooms'."""

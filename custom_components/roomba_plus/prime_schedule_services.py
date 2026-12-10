@@ -255,11 +255,22 @@ def _resolve_rooms(
             )
     own_map = next((m for m in map(command_map, own or []) if m), None)
     names_by_map = getattr(coordinator, "room_names_by_map", None) or {}
+    # A name only another floor has is that floor's room: refused as a
+    # room of another map, not taken as the number on this one (fixes
+    # review of 4.9.0b5, C3).
+    elsewhere: dict[str, tuple[str, str]] = {}
     if own_map is not None and isinstance(names_by_map.get(own_map), dict):
-        by_name = {
-            **by_name,
-            **{name.strip().casefold(): rid for rid, name in names_by_map[own_map].items()},
+        own_names = {
+            name.strip().casefold(): rid for rid, name in names_by_map[own_map].items()
         }
+        for other, table in names_by_map.items():
+            if other == own_map or not isinstance(table, dict):
+                continue
+            for rid, name in table.items():
+                key = name.strip().casefold()
+                if key not in own_names:
+                    elsewhere.setdefault(key, (other, rid))
+        by_name = {**by_name, **own_names}
 
     def stored(map_id: str | None, kind: str, rid: str) -> dict[str, Any] | None:
         if map_id in (None, own_map) and (kind, rid) in own_regions:
@@ -295,6 +306,8 @@ def _resolve_rooms(
         matched = _ROOM_ID.match(text)
         if named is not None:
             rid = named
+            if text.casefold() in elsewhere:
+                map_id, rid = elsewhere[text.casefold()]
         elif zone_named is not None:
             rid, kind = zone_named, "zid"
         elif text.isdigit() or any(r == text for _kind, r in anywhere):

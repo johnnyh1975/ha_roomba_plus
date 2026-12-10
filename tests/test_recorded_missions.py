@@ -330,6 +330,17 @@ class TestHomeAssistantAwayAsTheMissionEnds:
         assert record["result"] == "completed"
 
     @pytest.mark.asyncio
+    async def test_a_recharge_seen_running_counts_to_its_last_keep(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Charging from 2531 s, away from 3200 s: the recharge counts to
+        the last keep before (fixes review of 4.9.0b5, C2)."""
+        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json",
+                             freezer=freezer, away=(3200.0, 12000.0))
+        (record,) = played.records
+        assert 5 <= record["recharge_min"] <= 12
+
+    @pytest.mark.asyncio
     async def test_away_from_the_recharge_to_after_the_end(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
@@ -510,6 +521,22 @@ class TestACleanBase:
         )
         (record,) = played.records
         assert record.get("ended_by") is None
+
+    @pytest.mark.asyncio
+    async def test_home_for_its_bin_and_its_battery_at_once(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """At 2381 s the j9 drives home with a full bin on 20 %, empties
+        it and recharges (`rechrgTm` from 2535 s). Ended there: on its
+        battery (fixes review of 4.9.0b5, S2)."""
+        played = await _play(
+            hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json", freezer=freezer,
+            until=2600.0, then=({"t": 2700.0, "reported": {"cleanMissionStatus": {
+                "cycle": "none", "phase": "charge", "error": 0, "notReady": 0,
+                "mssnStrtTm": 1796744509, "initiator": "localApp", "nMssn": 1388}}},),
+        )
+        (record,) = played.records
+        assert record["ended_by"] == "low_battery"
 
     @pytest.mark.asyncio
     async def test_the_j9_recharge_is_counted(self, hass, monkeypatch, freezer, enable_custom_integrations):
