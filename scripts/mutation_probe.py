@@ -758,6 +758,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_store.py',),
     ),
     Mutation(
+        'X210', 'a robot reporting its position every few seconds loses its straight lanes (#290)',
+        'room_layout.py',
+        'MIN_STEP_MM, MAX_STEP_MM = 40.0, 1500.0',
+        'MIN_STEP_MM, MAX_STEP_MM = 40.0, 450.0',
+        ('tests/test_room_layout.py',),
+    ),
+    Mutation(
+        'X211', 'a docked robot is drawn where its odometry drifted to (#291)',
+        'vacuum.py',
+        '                if phase in DOCKED_PHASES:\n                    pos_x = pos_y = 0.0\n',
+        '',
+        ('tests/test_vacuum.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

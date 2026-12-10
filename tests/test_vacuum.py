@@ -3134,6 +3134,21 @@ class TestVacuumAttributes:
         attrs = v.extra_state_attributes
         assert attrs[vac.ATTR_POSITION] == f"({10 * POSE_POINT_CM_TO_MM}, {-5 * POSE_POINT_CM_TO_MM}, 90)"
 
+    @pytest.mark.parametrize(("phase", "expected"), [
+        ("charge", "(0.0, 0.0, -70)"),
+        ("run", f"({-15 * POSE_POINT_CM_TO_MM}, {-307 * POSE_POINT_CM_TO_MM}, -70)"),
+    ])
+    def test_on_the_dock_the_robot_is_at_the_dock(self, phase, expected):
+        """#291 (@bebo-creator): back on the dock the odometry had drifted
+        3.1 m; it is the dock, the origin, until the next mission."""
+        v = _make_vacuum_entity({
+            "cleanMissionStatus": {"phase": phase, "cycle": "none" if phase == "charge" else "clean"},
+            "pose": {"point": {"x": -15, "y": -307}, "theta": -70},
+        })
+        v.hass = MagicMock()
+        v._cap_position = True
+        assert v.extra_state_attributes[vac.ATTR_POSITION] == expected
+
     def test_elapsed_minutes_come_from_the_start_time_when_the_robot_reports_zero(self):
         start = int(time.time()) - 25 * 60
         _v, attrs = _attrs({"cleanMissionStatus": {"phase": "run", "mssnM": 0, "mssnStrtTm": start}})
