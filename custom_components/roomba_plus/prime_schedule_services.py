@@ -209,7 +209,12 @@ def _resolve_rooms(
     what a number means.
 
     A ROOM ADDED TO A SCHEDULE (Card I33) takes the settings of the
-    schedule's own rooms, not those of another schedule.
+    schedule's first room of its kind (a zone those of its first zone),
+    not those of another schedule.
+
+    A NAME ON THE SCHEDULE'S OWN MAP FIRST (review of 4.9.0b5, C4): the
+    flat room_names keep one name per number, the newest map's, so in a
+    home of two floors a name could resolve to the other floor's number.
 
     A NAME IS A ROOM, a zone name a zone (review R1, R8): the room names
     hold rooms only, and a name typed from the schedule turned the room
@@ -249,6 +254,12 @@ def _resolve_rooms(
                 (str(region.get("type") or "rid"), str(region.get("region_id", ""))), region
             )
     own_map = next((m for m in map(command_map, own or []) if m), None)
+    names_by_map = getattr(coordinator, "room_names_by_map", None) or {}
+    if own_map is not None and isinstance(names_by_map.get(own_map), dict):
+        by_name = {
+            **by_name,
+            **{name.strip().casefold(): rid for rid, name in names_by_map[own_map].items()},
+        }
 
     def stored(map_id: str | None, kind: str, rid: str) -> dict[str, Any] | None:
         if map_id in (None, own_map) and (kind, rid) in own_regions:

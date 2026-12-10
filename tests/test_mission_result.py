@@ -53,6 +53,13 @@ class TestTheType:
     def test_not_a_record(self):
         assert mission_outcome(None) is None
 
+    def test_why_it_ended_goes_with_it(self):
+        """A cancel by the robot's battery is not the user's (review of
+        4.9.0b5, C2)."""
+        outcome = mission_outcome(_record(result="cancelled", ended_by="low_battery"))
+        assert (outcome["type"], outcome["ended_by"]) == ("cancelled", "low_battery")
+        assert mission_outcome(_record(result="cancelled"))["ended_by"] is None
+
     def test_every_type_is_listed(self):
         assert set(RESULT_TYPES) == {
             "completed", "completed_with_skips", "cancelled", "stuck_abandoned", "error",

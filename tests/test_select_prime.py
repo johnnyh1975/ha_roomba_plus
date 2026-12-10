@@ -1671,6 +1671,46 @@ class TestZoneLoading:
 
 class TestZoneChoice:
 
+    @pytest.mark.asyncio
+    async def test_the_choice_stays_when_the_floors_cannot_be_named(self, monkeypatch):
+        """Review of 4.9.0b5, S5: a read whose floor names fail keeps the
+        labels of the last one, and the choice follows its room, not its
+        label -- the button cleaned another room."""
+        segments = [SimpleNamespace(name="Hall", id="rid_m1/7"),
+                    SimpleNamespace(name="Hall", id="rid_m2/5"),
+                    SimpleNamespace(name="Attic", id="rid_m2/9")]
+        backend = _backend(segments=segments, maps={"m1": "Ground", "m2": "Upstairs"})
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
+        z = _zone()
+        await z._async_load_segments()
+        await z.async_select_option("Hall (Upstairs)")
+        backend.map_names = AsyncMock(side_effect=TimeoutError)
+        await z._async_load_segments()
+        assert "Hall (Upstairs)" in z.options
+        assert z.selected_segment_id == "rid_m2/5"
+
+    @pytest.mark.asyncio
+    async def test_the_choice_follows_its_room_when_its_label_changes(self, monkeypatch):
+        """The hall downstairs is gone: the one upstairs is "Hall" now,
+        and still the one chosen."""
+        hall_up = SimpleNamespace(name="Hall", id="rid_m2/5")
+        segments = [SimpleNamespace(name="Hall", id="rid_m1/7"), hall_up,
+                    SimpleNamespace(name="Attic", id="rid_m2/9")]
+        backend = _backend(segments=segments, maps={"m1": "Ground", "m2": "Upstairs"})
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
+        z = _zone()
+        await z._async_load_segments()
+        await z.async_select_option("Hall (Upstairs)")
+        backend.get_segments = AsyncMock(return_value=[hall_up, segments[2]])
+        await z._async_load_segments()
+        assert (z.current_option, z.selected_segment_id) == ("Hall", "rid_m2/5")
+
+    def test_one_name_twice_on_one_floor_stays_two_rooms(self):
+        """Two rooms of one name on the same map: the floor alone does
+        not tell them apart, their ids do."""
+        labels = sp._unique_labels([("Hall", "rid_m1/7"), ("Hall", "rid_m1/8")], {"m1": "Ground"})
+        assert labels == {"Hall (Ground)": "rid_m1/7", "Hall (Ground) (rid_m1/8)": "rid_m1/8"}
+
     def test_a_stale_choice_falls_back_to_the_first_room(self):
         z = _zone({"Kitchen": "m1/3", "Hall": "m2/5"}, selected="Gone")
         assert z.current_option == "Hall"
@@ -2150,6 +2190,33 @@ def test_a_zone_takes_the_room_of_its_own_map():
 
     assert select.extra_state_attributes["zone_room"] == {
         "Rug": "Living room", "Mat": "Study", "Old": "Hall",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_zone_name_two_floors_share_keeps_its_room(monkeypatch):
+    """Review of 4.9.0b5, S4: the label carries the floor, the zone's
+    room is found by its own name on its own map."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+
+    data = RoombaData(
+        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        connection_type=ConnectionType.CLOUD_ONLY,
+    )
+    data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room"}, "MAP-2": {"Rug": "Bedroom"}}
+    entry = MagicMock(runtime_data=data, options={}, data={})
+    segments = [SimpleNamespace(name="Rug", id="zid_MAP-1/200"),
+                SimpleNamespace(name="Rug", id="zid_MAP-2/7")]
+    monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                        lambda *_a: _backend(segments=segments,
+                                             maps={"MAP-1": "Ground", "MAP-2": "Upstairs"}))
+    select = PrimeZoneSelect("0123456789ABCDEF", entry)
+    select.hass = MagicMock()
+    await select._async_load_segments()
+
+    assert select.extra_state_attributes["zone_room"] == {
+        "Rug (Ground)": "Living room", "Rug (Upstairs)": "Bedroom",
     }
 
 

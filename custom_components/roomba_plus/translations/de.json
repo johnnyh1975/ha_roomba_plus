@@ -2942,6 +2942,9 @@
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} ist kein Roomba+-Staubsauger."
     },
+    "suction_level_prime_only": {
+      "message": "Dieser Roboter nimmt keine Saugstufe pro Lauf an; das können nur Prime-Roboter."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} ist keine Saugstufe dieses Roboters."
     },

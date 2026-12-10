@@ -71,16 +71,17 @@ def region_suction(
     """The suction level of each of `count` regions, or None for none.
 
     The caller's level per region wins; a region without one gets
-    `chosen`, the select's, unless it only mops: the app leaves the
-    level out there (buildByValues, APK_SAUGSTUFE_RECHERCHE F4).
+    `chosen`, the select's. A region that only mops gets none: the app
+    leaves the level out there (buildByValues, APK_SAUGSTUFE_RECHERCHE
+    F4), also when the caller gave one for the whole run (review of
+    4.9.0b5, C3), as the pad wetness is left out of a room that does not
+    mop.
     """
-    levels = [per_region(given, index) for index in range(count)]
-    if chosen is not None:
-        levels = [
-            level if level is not None
-            else (None if per_region(modes, index) == _MOP_ONLY else chosen)
-            for index, level in enumerate(levels)
-        ]
+    levels = [
+        None if per_region(modes, index) == _MOP_ONLY
+        else (level if (level := per_region(given, index)) is not None else chosen)
+        for index in range(count)
+    ]
     return levels if any(level is not None for level in levels) else None
 
 

@@ -1664,8 +1664,14 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_prime_zone_select"
         self._selected: str | None = None
-        #: name -> segment id, refreshed on every read.
+        #: The chosen one's segment id: a label can change when a floor
+        #: cannot be named (review of 4.9.0b5, S5), the id does not.
+        self._selected_id: str | None = None
+        #: label -> segment id, refreshed on every read.
         self._segments: dict[str, str] = {}
+        #: label -> the segment's own name: a label may carry its floor
+        #: (review of 4.9.0b5, S4).
+        self._segment_names: dict[str, str] = {}
         #: The zone rooms last written to the state: the rooms map
         #: changes prime_zone_rooms before it signals, so a comparison
         #: made after the signal saw no change (review 4.8, C5).
@@ -1837,13 +1843,15 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         for rooms in by_map.values():
             anywhere.update(rooms)
         found: dict[str, str] = {}
-        for name, seg_id in self._segments.items():
+        for label, seg_id in self._segments.items():
             if not _is_zone_segment(seg_id):
                 continue
+            # By the zone's own name: its label may carry its floor.
+            name = self._segment_names.get(label, label)
             map_id = _map_of(seg_id) or None
             room = (by_map.get(map_id) or {}).get(name) if map_id else anywhere.get(name)
             if room is not None:
-                found[name] = room
+                found[label] = room
         return found
 
     async def _async_reload_segments(self, signature: Any = ...) -> None:
@@ -1879,7 +1887,14 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             )
             return False
         pairs = [(segment.name, segment.id) for segment in segments]
-        self._segments = _unique_labels(pairs, {})
+        names_by_id = dict((seg_id, name) for name, seg_id in pairs)
+        # With the floors' names from the last read until this one has
+        # them: a failed read must not rename the options (review of
+        # 4.9.0b5, S5).
+        self._segments = _unique_labels(pairs, self._map_names)
+        self._segment_names = {
+            label: names_by_id[seg_id] for label, seg_id in self._segments.items()
+        }
 
         # WHICH FLOOR EACH ONE IS ON, for the attributes. Best effort:
         # a failure here must not cost the room list, which is what the
@@ -1888,6 +1903,9 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
             map_names = await backend.map_names()
             self._map_names = dict(map_names)
             self._segments = _unique_labels(pairs, dict(map_names))
+            self._segment_names = {
+                label: names_by_id[seg_id] for label, seg_id in self._segments.items()
+            }
             self._segment_maps = {
                 label: map_names.get(_map_of(seg_id), "")
                 for label, seg_id in self._segments.items()
@@ -1917,7 +1935,13 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        """The chosen room, or the first one when nothing is chosen yet."""
+        """The chosen room, or the first one when nothing is chosen yet.
+
+        Found by its id first: its label may have changed since."""
+        if self._selected_id is not None:
+            for label, seg_id in self._segments.items():
+                if seg_id == self._selected_id:
+                    return label
         if self._selected in self._segments:
             return self._selected
         return next(iter(sorted(self._segments)), None)
@@ -1925,6 +1949,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Remember the choice. Nothing is sent until the button."""
         self._selected = option
+        self._selected_id = self._segments.get(option)
         self.async_write_ha_state()
 
     @property

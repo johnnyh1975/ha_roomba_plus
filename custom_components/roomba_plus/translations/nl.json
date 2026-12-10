@@ -2942,6 +2942,9 @@
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} is geen Roomba+-stofzuiger."
     },
+    "suction_level_prime_only": {
+      "message": "Deze robot neemt geen zuigniveau per run aan; alleen Prime-robots doen dat."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} is geen zuigniveau van deze robot."
     },

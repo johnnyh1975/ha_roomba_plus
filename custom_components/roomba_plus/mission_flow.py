@@ -231,6 +231,9 @@ class MissionFlow:
         #: shows whether it is still running (`resumable`).
         self.kept: dict[str, Any] | None = None
         self._last_saved: dict[str, Any] | None = None
+        #: When the kept mission was read: Home Assistant was away from
+        #: its last keep until then (C8).
+        self.loaded_at: float = 0.0
 
     async def async_load(self, hass: HomeAssistant, entry: Any) -> None:
         """Read the mission kept before a restart (4.9-1). Writes are
@@ -245,6 +248,7 @@ class MissionFlow:
             data = None
         kept = (data or {}).get("mission")
         self.kept = kept if isinstance(kept, dict) else None
+        self.loaded_at = time.time()
 
     def resumable(
         self, start_ts: Any, mission_number: Any = None, *, over: bool = False,

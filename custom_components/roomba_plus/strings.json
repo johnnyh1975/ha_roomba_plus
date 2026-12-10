@@ -2942,6 +2942,9 @@
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} is not a Roomba+ vacuum."
     },
+    "suction_level_prime_only": {
+      "message": "This robot takes no suction level per run; only Prime robots do."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} is not one of this robot's suction levels."
     },

@@ -702,7 +702,14 @@ def _run_suction_level(backend: Any, config_entry: Any, raw: Any) -> int | None:
     """
     if raw in (None, ""):
         return None
-    levels = suction_levels(config_entry) if isinstance(backend, PrimeRoomCleaning) else {}
+    if not isinstance(backend, PrimeRoomCleaning):
+        # Its own words: "normal is not one of this robot's levels"
+        # misled on a robot that has none per run (review of 4.9.0b5, C5).
+        raise ServiceValidationError(
+            "Only Prime robots take a suction level per run",
+            translation_domain=DOMAIN, translation_key="suction_level_prime_only",
+        )
+    levels = suction_levels(config_entry)
     text = str(raw).strip()
     level = next((value for value, name in levels.items() if name == text), None)
     if level is None and text.isdigit() and int(text) in levels:

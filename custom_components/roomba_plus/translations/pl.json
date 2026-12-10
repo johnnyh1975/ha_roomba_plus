@@ -2942,6 +2942,9 @@
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} nie jest odkurzaczem Roomba+."
     },
+    "suction_level_prime_only": {
+      "message": "Ten robot nie przyjmuje poziomu ssania dla pojedynczego przebiegu; robią to tylko roboty Prime."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} nie jest jednym z poziomów ssania tego robota."
     },

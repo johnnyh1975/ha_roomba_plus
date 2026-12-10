@@ -70,6 +70,13 @@ def _decided(key: str, before: Any) -> Any:
         ]:
             if "params" not in region and (parts[1] == "mode_for_all" or key.endswith("select_mop")):
                 region["params"] = {"operatingMode": 4}
+    # Review of 4.9.0b5, C3: a region that only mops carries no suction
+    # level, the caller's as little as the select's.
+    if path == "P1.region_command":
+        for region in [r for c in after for r in (c.get("regions") or [])]:
+            params = region.get("params") or {}
+            if params.get("operatingMode") == 4:
+                params.pop("suctionLevel", None)
     return after
 
 
@@ -116,6 +123,10 @@ class TestRegionSuction:
     def test_nothing_chosen_and_nothing_given_is_none(self):
         assert commands.region_suction(2, None, [2, 2], chosen=None) is None
         assert commands.region_suction(1, None, [4], chosen=3) is None
+
+    def test_a_room_that_only_mops_gets_no_level_from_the_caller_either(self):
+        """Review of 4.9.0b5, C3: `suction_level` for a whole run."""
+        assert commands.region_suction(2, [3, 3], [4, 2], chosen=None) == [None, 3]
 
     def test_the_pick_at_the_top_unless_every_room_only_mops(self):
         """F12: the app puts its global level at the top of params."""

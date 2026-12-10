@@ -992,6 +992,9 @@ async def async_record_mission(
 
     elapsed_sec = (now - started_at).total_seconds()
     duration_min = max(0, round(elapsed_sec / 60))
+    # A recharge is part of the mission, never longer than it (review of
+    # 4.9.0b5, S3).
+    recharge_min = min(recharge_min, duration_min) if start_ts else recharge_min
 
     # Merge bbrun + runtimeStats — mirrors entity.py run_stats.
     # On i-series (lewis firmware) hr lives in runtimeStats, not bbrun.
@@ -1127,6 +1130,10 @@ async def async_record_mission(
         record["travel_room_changes"] = int(travel_room_changes)
     if ended_by:
         record["ended_by"] = ended_by
+    if ended_at_ts:
+        # Its end was not seen: the cloud's copy, if there is one, gives
+        # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
+        record["end_unknown"] = True
     _learned = getattr(getattr(data, "mission_timer_store", None), "learned_rooms", None)
     if isinstance(_learned, list) and _learned:
         record["room_learning"] = [dict(row) for row in _learned]
@@ -1760,9 +1767,26 @@ def _resume_kept_mission(
         # one, at the time Home Assistant last saw it running, and without
         # `mission_completed`: an automation must not act hours later on
         # a mission long over (as E4 for Prime).
+        #
+        # HOW LONG AWAY is measured at the restart (`loaded_at`), not at
+        # the robot's first mission message after it: a robot on its dock
+        # can stay silent for hours (review of 4.9.0b5, S1).
         saved_at = kept.get("saved_at")
-        if isinstance(saved_at, (int, float)) and _time_mod.time() - saved_at > AWAY_FOR_EVENTS_SEC:
+        back_at = getattr(flow, "loaded_at", 0.0) or _time_mod.time()
+        if isinstance(saved_at, (int, float)) and back_at - saved_at > AWAY_FOR_EVENTS_SEC:
             ms.ended_while_away_at = float(saved_at)
+            # What it did after it was last seen is not known: a recharge
+            # it was in ends there, and a drive home for the battery does
+            # not say how the mission ended -- it may have charged and
+            # finished (review of 4.9.0b5, S2, S3).
+            if ms.charge_stretch_started > 0.0:
+                if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+                    ms.recharge_min_accumulator += max(0, round(
+                        (float(saved_at) - ms.charge_stretch_started) / 60
+                    ))
+                ms.charge_stretch_started = 0.0
+                ms.charge_stretch_recharging = False
+            ms.home_for_battery = False
         robot_logger(_LOGGER, entry).info(
             "Mission state: the mission that started at %s ended while Home "
             "Assistant was not running; recording it%s",
@@ -3028,12 +3052,22 @@ def make_mission_callback(
         # again after a brief `hmPostMsn` between rooms takes it back.
         # HOME FOR THE BATTERY: set by the drive home to recharge, taken
         # back by cleaning again or any other way of ending.
+        # A FULL BIN sends it home in `hmMidMsn` too (an i7 and a j9
+        # recorded it, `bin.full` set): not the battery. On the dock
+        # `notReady: 16` says the bin, too (review of 4.9.0b5, S2).
         if phase == "hmMidMsn" and ms.had_cleaning_phase:
-            ms.home_for_battery = True
+            if not _merged_top_level(entry, reported, "bin").get("full"):
+                ms.home_for_battery = True
+        elif phase == "charge" and _cycle_open and mission.get("notReady") == 16:
+            ms.home_for_battery = False
         elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (
             phase == "stop" and _cycle_open
         ):
             ms.home_for_battery = False
+        if phase == "run" and _cycle_open:
+            # Cleaning again: a mission taken for over after a long
+            # absence was not (review of 4.9.0b5, C1).
+            ms.ended_while_away_at = 0.0
         if phase == "hmPostMsn" and ms.had_cleaning_phase:
             ms.finished_by_robot = True
         elif phase in ("run", "stuck", "hmUsrDock", "hmMidMsn") or (
@@ -3453,6 +3487,30 @@ def make_mission_callback(
     # honest about what is happening.
     _on_mission_message.recheck_stuck_end_state = (  # type: ignore[attr-defined]
         _async_recheck_stuck_end_state
+    )
+
+    @callback
+    def _async_resume_from_cached_state() -> None:
+        """Read the robot's state from the connect once more, for a
+        mission kept before the restart (review of 4.9.0b5, S1).
+
+        The robot sends its whole state when it connects, before this
+        callback is registered; on its dock it may then stay silent for
+        hours. Without this, a mission that ended while Home Assistant
+        restarted was closed only at the robot's next mission message,
+        its absence counted up to it -- or, for a robot that sent none,
+        not at all. Called once the platforms are set up, so the map
+        hears of it."""
+        flow = getattr(entry.runtime_data, "mission_flow", None)
+        if ms.had_cleaning_phase or not isinstance(flow, MissionFlow) or flow.kept is None:
+            return
+        cached_state = entry.runtime_data.roomba_reported_state()
+        if "cleanMissionStatus" not in cached_state:
+            return
+        _on_mission_message({"state": {"reported": cached_state}}, _synthetic=True)
+
+    _on_mission_message.resume_from_cached_state = (  # type: ignore[attr-defined]
+        _async_resume_from_cached_state
     )
     # Read-only view of the state for tests, attached the same way. The
     # end gate below depends on an invariant set elsewhere in this

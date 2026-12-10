@@ -241,7 +241,8 @@ def _is_cloud_record(record: Any) -> bool:
 
 
 def _local_has_cloud_twin(
-    local_span: tuple[float, float], cloud_start: float, cloud_end: float
+    local_span: tuple[float, float], cloud_start: float, cloud_end: float,
+    *, end_unknown: bool = False,
 ) -> bool:
     """Whether a cloud mission is the one a local record covers.
 
@@ -258,8 +259,19 @@ def _local_has_cloud_twin(
     before the local record is. A local record under a minute is left
     alone, as in _same_mission: the 980 writes zero-minute runs right
     before real ones.
+
+    `end_unknown`: a mission that ended while Home Assistant was away
+    (C8) is recorded up to the last time it was seen running, hours
+    before the cloud's end perhaps. Only the start pairs it, and the
+    cloud's mission must not be over before it was last seen running
+    (review of 4.9.0b5, B1).
     """
     start, end = local_span
+    if end_unknown:
+        return (
+            abs(cloud_start - start) <= SAME_MISSION_TOLERANCE_SEC
+            and cloud_end >= end - SAME_MISSION_TOLERANCE_SEC
+        )
     if end - start < 60:
         return False
     return (
@@ -275,7 +287,10 @@ def _cloud_twin(local: Any, cloud: Any) -> bool:
     local_span, cloud_span = _span(local), _span(cloud)
     if local_span is None or cloud_span is None:
         return False
-    return _local_has_cloud_twin(local_span, cloud_span[0], cloud_span[1])
+    return _local_has_cloud_twin(
+        local_span, cloud_span[0], cloud_span[1],
+        end_unknown=bool(local.get("end_unknown")),
+    )
 
 
 #: What a local record keeps as its own when its cloud twin is folded in:
@@ -285,8 +300,26 @@ _TWIN_KEEPS_LOCAL: frozenset[str] = frozenset(
 )
 
 
+def _take_cloud_end(local: dict[str, Any], end_ts: float) -> bool:
+    """A record whose end Home Assistant did not see (C8) takes the
+    cloud's: its end and its duration (review of 4.9.0b5, B1). Returns
+    whether it did."""
+    if not local.get("end_unknown"):
+        return False
+    span = _span(local)
+    if span is None or end_ts < span[1]:
+        return False
+    local["ended_at"] = datetime.fromtimestamp(end_ts, tz=timezone.utc).isoformat()
+    local["duration_min"] = max(0, round((end_ts - span[0]) / 60))
+    local.pop("end_unknown", None)
+    return True
+
+
 def _fill_from_cloud_twin(local: dict[str, Any], cloud: dict[str, Any]) -> None:
     """Fold a cloud-taken record into the local record of the same mission."""
+    cloud_span = _span(cloud)
+    if cloud_span is not None:
+        _take_cloud_end(local, cloud_span[1])
     for key, value in cloud.items():
         if key in _TWIN_KEEPS_LOCAL:
             continue
@@ -614,6 +647,10 @@ class MissionStore:
                             record_id,
                         )
                         return False
+                    if _cloud_twin(record, existing):
+                        # The cloud's copy under the same id: replaced
+                        # below, not a segment.
+                        break
                     # Same start_ts, different end = subsequent recharge segment.
                     # Give it a unique id so it is stored alongside segment 1.
                     seg_n = sum(
@@ -2674,8 +2711,11 @@ class MissionStore:
                 if best_cr is None:
                     continue
                 # Same start, the cloud's end at the error: the fields
-                # are merged, the robot's own times are not touched.
+                # are merged, the robot's own times are not touched --
+                # unless Home Assistant never saw the end (C8).
                 twin_only = True
+                if _take_cloud_end(local, float(best_cr.get("timestamp") or 0)):
+                    enriched += 1
 
             cloud_start = best_cr.get("startTime")
             cloud_end   = best_cr.get("timestamp")
@@ -2825,7 +2865,7 @@ class MissionStore:
         # The spans of the records the robot wrote itself, for the cloud
         # missions whose end the local record does not share
         # (_local_has_cloud_twin).
-        local_spans: list[tuple[float, float]] = []
+        local_spans: list[tuple[tuple[float, float], bool]] = []
         for local in self._records:
             parsed = dt_util.parse_datetime(str(local.get("ended_at") or ""))
             if parsed is not None:
@@ -2834,7 +2874,7 @@ class MissionStore:
                 local_ends.append(parsed.timestamp())
             span = _span(local)
             if span is not None and not _is_cloud_record(local):
-                local_spans.append(span)
+                local_spans.append((span, bool(local.get("end_unknown"))))
         floors = [min(local_ends)] if local_ends else []
         if since_ts is not None:
             floors.append(float(since_ts))
@@ -2856,7 +2896,10 @@ class MissionStore:
                 continue
             if any(abs(end - known) <= tolerance_sec for known in local_ends):
                 continue
-            if any(_local_has_cloud_twin(span, start, end) for span in local_spans):
+            if any(
+                _local_has_cloud_twin(span, start, end, end_unknown=unknown)
+                for span, unknown in local_spans
+            ):
                 continue
             result, error_code = _adopted_result(cloud)
             record: dict[str, Any] = {
@@ -2923,7 +2966,9 @@ class MissionStore:
                 end = float(cr["timestamp"])
             except (KeyError, TypeError, ValueError):
                 continue
-            if not _local_has_cloud_twin(span, start, end):
+            if not _local_has_cloud_twin(
+                span, start, end, end_unknown=bool(local.get("end_unknown")),
+            ):
                 continue
             if any(
                 abs(end - o_end) <= tolerance_sec

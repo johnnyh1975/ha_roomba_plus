@@ -78,6 +78,9 @@ def async_describe_events(
         data = event.data
         result = data.get("result", "completed")
         fragment = _RESULT_MESSAGES.get(result, f"ended (result: {result})")
+        if data.get("ended_by") == "low_battery":
+            # Not the user's cancel (review of 4.9.0b5, C2).
+            fragment = "ended the mission on a low battery"
 
         details: list[str] = []
         rooms_cleaned = data.get("rooms_cleaned")

@@ -2942,6 +2942,9 @@
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} non è un aspirapolvere Roomba+."
     },
+    "suction_level_prime_only": {
+      "message": "Questo robot non accetta un livello di aspirazione per singola pulizia; solo i robot Prime lo fanno."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} non è uno dei livelli di aspirazione di questo robot."
     },

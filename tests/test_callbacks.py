@@ -311,6 +311,15 @@ class TestAsyncRecordMissionResult:
             loop.close()
         return store.latest()
 
+    def test_a_recharge_is_never_longer_than_its_mission(self):
+        """Review of 4.9.0b5, S3: an open recharge counted on to the
+        first message after a long absence."""
+        import time as _time
+
+        rec = self._run({"phase": "charge", "error": 0}, {},
+                        start_ts=int(_time.time()) - 600, recharge_min=158)
+        assert rec["recharge_min"] <= rec["duration_min"] <= 11
+
     def test_the_stuck_time_is_kept(self):
         """4.4.0: so the cloud's timeline can settle a stuck later."""
         rec = self._run({"phase": "charge", "error": 0}, {}, nstuck_delta=1,
@@ -7858,6 +7867,98 @@ class TestAMissionCarriesOnAfterARestart:
         await replay.unload()
 
     @pytest.mark.asyncio
+    async def test_after_a_long_absence_the_next_mission_is_recorded_as_any(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """A mission recorded at the time it was last seen leaves nothing
+        behind: the next one ends when it ends, with `mission_completed`
+        (review of 4.9.0b5, C6)."""
+        from tests.replay import Replay
+
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                    "batPct": 100})
+        completed: list = []
+        hass.bus.async_listen("roomba_plus_mission_completed", lambda e: completed.append(1))
+        await replay.run_timers_until(10, freezer)
+        await replay.at(10, {"cleanMissionStatus": cms(), "batPct": 100})
+        await replay.run_timers_until(400, freezer)
+        await replay.at(400, {"cleanMissionStatus": cms(), "batPct": 90})
+        await replay.restart_at(4000, freezer, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
+        await replay.run_timers_until(4200, freezer)
+        later = cms(mssnStrtTm=1_789_747_800 + 5000, nMssn=11)
+        await replay.at(5000, {"cleanMissionStatus": later})
+        await replay.run_timers_until(5600, freezer)
+        await replay.at(5600, {"cleanMissionStatus": {**later, "phase": "hmPostMsn"}})
+        for at in (5700, 5730, 5760):
+            await replay.run_timers_until(at, freezer)
+            await replay.at(at, {"cleanMissionStatus": {**later, "cycle": "none", "phase": "charge"}})
+        quiet, second = entry.runtime_data.mission_store.records
+        assert completed == [1]
+        assert quiet["end_unknown"] is True and "end_unknown" not in second
+        assert second["duration_min"] >= 10
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_the_absence_is_counted_to_the_restart(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Back after a minute, but the robot's state arrives only 15
+        minutes later: a short absence, recorded with the event (review
+        of 4.9.0b5, S1)."""
+        from tests.replay import Replay
+
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                    "batPct": 100})
+        completed: list = []
+        hass.bus.async_listen("roomba_plus_mission_completed", lambda e: completed.append(1))
+        await replay.run_timers_until(10, freezer)
+        await replay.at(10, {"cleanMissionStatus": cms(), "batPct": 100})
+        await replay.run_timers_until(400, freezer)
+        await replay.at(400, {"cleanMissionStatus": cms(), "batPct": 90})
+        await replay.restart_at(460, freezer, not_yet=("cleanMissionStatus",))
+        for at in (1300, 1330, 1360):
+            await replay.run_timers_until(at, freezer)
+            await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
+        (record,) = entry.runtime_data.mission_store.records
+        assert completed == [1]
+        assert "end_unknown" not in record
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_mission_cleaning_on_after_a_long_absence_ends_as_any(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """After a long absence the robot first reports no cycle -- a
+        blip between rooms -- then cleans on: its end is seen after all
+        (review of 4.9.0b5, C1)."""
+        from tests.replay import Replay
+
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                    "batPct": 100})
+        completed: list = []
+        hass.bus.async_listen("roomba_plus_mission_completed", lambda e: completed.append(1))
+        await replay.run_timers_until(10, freezer)
+        await replay.at(10, {"cleanMissionStatus": cms(), "batPct": 100})
+        await replay.restart_at(4000, freezer, {"cleanMissionStatus": cms(cycle="none", phase="run")})
+        await replay.at(4001, {"cleanMissionStatus": cms()})
+        await replay.run_timers_until(4600, freezer)
+        await replay.at(4600, {"cleanMissionStatus": cms(phase="hmPostMsn")})
+        for at in (4700, 4730, 4760):
+            await replay.run_timers_until(at, freezer)
+            await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
+        (record,) = entry.runtime_data.mission_store.records
+        assert completed == [1]
+        assert "end_unknown" not in record
+        assert record["duration_min"] >= 76
+        await replay.unload()
+
+    @pytest.mark.asyncio
     async def test_one_over_after_a_long_absence_is_recorded_quietly(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
@@ -7879,10 +7980,7 @@ class TestAMissionCarriesOnAfterARestart:
         await replay.at(10, {"cleanMissionStatus": cms(), "batPct": 100})
         await replay.run_timers_until(400, freezer)
         await replay.at(400, {"cleanMissionStatus": cms(), "batPct": 90})
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-        await replay.run_timers_until(4000, freezer)
-        await replay.at(4000, {"cleanMissionStatus": cms(cycle="evac", phase="evac")})
+        await replay.restart_at(4000, freezer, {"cleanMissionStatus": cms(cycle="evac", phase="evac")})
         for at in (4100, 4130, 4160, 4190):
             await replay.run_timers_until(at, freezer)
             await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge"),

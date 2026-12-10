@@ -3136,6 +3136,7 @@ class TestVacuumAttributes:
 
     @pytest.mark.parametrize(("phase", "expected"), [
         ("charge", "(0.0, 0.0, -70)"),
+        ("evac", "(0.0, 0.0, -70)"),
         ("run", f"({-15 * POSE_POINT_CM_TO_MM}, {-307 * POSE_POINT_CM_TO_MM}, -70)"),
     ])
     def test_on_the_dock_the_robot_is_at_the_dock(self, phase, expected):

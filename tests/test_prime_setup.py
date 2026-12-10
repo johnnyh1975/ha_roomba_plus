@@ -1212,8 +1212,15 @@ class TestClassicShapedReadsOnPrime:
         # DECIDED: no Prime entry reaches it -- the Classic mission
         # callback calls it -- and an empty state only loses the mode's
         # fallback, as at the room change beside it.
-        assert count == 42, (
-            f"{count} call sites, expected 42 — a new one needs a decision "
+        # 43 with callbacks._async_resume_from_cached_state (review of
+        # 4.9.0b5, S1): the robot's state at connect, for a mission kept
+        # before the restart.
+        #
+        # DECIDED: no Prime entry reaches it -- the Classic setup calls
+        # it on the Classic mission callback -- and an empty state reads
+        # no mission, so nothing is resumed.
+        assert count == 43, (
+            f"{count} call sites, expected 43 — a new one needs a decision "
             "about whether a Prime entry reaches it, and a Prime fallback "
             "if it does. Four of the 39 are inside the fallback helpers "
             "themselves, which read Classic first on purpose."

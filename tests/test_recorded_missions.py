@@ -60,19 +60,32 @@ async def _play(
     hass: Any, monkeypatch: pytest.MonkeyPatch, name: str,
     *, phases: dict[str, str] | None = None, freezer: Any = None,
     reload_at: float | None = None, reboot: bool = False, account: bool = True,
+    away: tuple[float, float] | None = None, repeats: bool = True,
+    until: float | None = None, then: tuple[dict[str, Any], ...] = (),
 ) -> _Played:
     """Play a recording; `phases` renames phases in it, for the same
     mission ended another way. With `freezer`, Home Assistant's timers
     run on the recording's time between the messages. `reload_at`: the
     entry is reloaded at that second, as a restart of Home Assistant
     would set it up again (needs `freezer`); with `reboot`, as a reboot
-    of the host, whose monotonic clock starts again."""
+    of the host, whose monotonic clock starts again.
+
+    `away`: Home Assistant stopped at the first second and back at the
+    second; the robot's messages in between are not heard, and what they
+    said is the state it reports when it connects again. `repeats`: the
+    last mission message is sent three more times, 30 s apart, as a
+    robot on its dock does; a silent one sends nothing (Home Assistant's
+    timers still run for two minutes). `until` cuts the recording there,
+    `then` adds messages after it."""
     text = (RECORDINGS / name).read_text(encoding="utf-8")
     for old, new in (phases or {}).items():
         text = text.replace(f'"phase": "{old}"', f'"phase": "{new}"')
     recording = json.loads(text)
+    if until is not None:
+        recording["messages"] = [m for m in recording["messages"] if float(m["t"]) <= until]
+    recording["messages"] += [dict(m) for m in then]
     played = _Played()
-    if reload_at is not None:
+    if reload_at is not None or away is not None:
         # A restart keeps the room plan in its real store: the suite's
         # stand-in (conftest, _isolate_mission_timer_store) writes nothing.
         from homeassistant.helpers.storage import Store
@@ -88,21 +101,37 @@ async def _play(
         (replay.elapsed, e.data.get("result"))))
     bus.async_listen("roomba_plus_room_completed", lambda e: played.rooms.append(
         e.data.get("room_name")))
+    # Every setup's MissionFlow -- a reload has one of its own -- heard
+    # from its start: the setup reads the robot's state once more.
+    from custom_components.roomba_plus.mission_flow import MissionFlow
+
+    _load = MissionFlow.async_load
+
+    async def _load_and_listen(flow: Any, *args: Any) -> None:
+        flow.add_listener(lambda event: played.flow.append(type(event).__name__))
+        await _load(flow, *args)
+
+    monkeypatch.setattr(MissionFlow, "async_load", _load_and_listen)
     entry = await replay.setup_from(recording)
     if not account:
         # As without an iRobot account: Roomba+ learns room times itself.
         entry.runtime_data.cloud_coordinator = None
-    entry.runtime_data.mission_flow.add_listener(
-        lambda event: played.flow.append(type(event).__name__))
     last = None
+    unheard: dict[str, Any] = {}
     for message in recording["messages"]:
+        if away is not None and float(message["t"]) > away[0]:
+            if float(message["t"]) <= away[1]:
+                unheard = {**unheard, **message["reported"]}
+                if "cleanMissionStatus" in message["reported"]:
+                    last = message["reported"]["cleanMissionStatus"]
+                continue
+            await replay.run_timers_until(away[0], freezer)
+            await replay.restart_at(away[1], freezer, unheard)
+            away = None
         if reload_at is not None and float(message["t"]) > reload_at:
             await replay.run_timers_until(reload_at, freezer)
             assert await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
-            # The reloaded entry has a MissionFlow of its own.
-            entry.runtime_data.mission_flow.add_listener(
-                lambda event: played.flow.append(type(event).__name__))
             if reboot:
                 # A reboot of the host starts the monotonic clock again.
                 clock = shared_clock(hass)
@@ -115,10 +144,16 @@ async def _play(
         if "cleanMissionStatus" in message["reported"]:
             last = message["reported"]["cleanMissionStatus"]
     end = float(recording["messages"][-1]["t"])
+    if away is not None:
+        # Back only after the recording's end.
+        await replay.run_timers_until(away[0], freezer)
+        end = max(away[1], end)
+        await replay.restart_at(end, freezer, unheard)
     for repeat in (1, 2, 3):
         if freezer is not None:
             await replay.run_timers_until(end + 30 * repeat, freezer)
-        await replay.at(end + 30 * repeat, {"cleanMissionStatus": last})
+        if repeats:
+            await replay.at(end + 30 * repeat, {"cleanMissionStatus": last})
     store = entry.runtime_data.mission_store
     played.records = [dict(r) for r in (store.records if store else [])]
     await replay.unload()
@@ -211,6 +246,107 @@ class TestAComboEssential:
         (record,) = played.records
         assert (record["initiator"], record["duration_min"]) == ("localApp", 59)
         assert record["battery_start_pct"] == 38
+        # On its way home for the battery at 3000 s: kept across the
+        # restart (review of 4.9.0b5, C6).
+        assert record["ended_by"] == "low_battery"
+
+    @pytest.mark.asyncio
+    async def test_on_the_dock_for_its_bin_it_is_not_its_battery(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """A drive home whose bin is not reported full, then on the dock
+        with `notReady: 16`, the bin's: ended there, not on its battery
+        (review of 4.9.0b5, S2)."""
+        on_its_way = {**self._ON_ITS_WAY, "notReady": 0}
+        played = await _play(
+            hass, monkeypatch, "classic_combo_essential_ha_start_ends_low_battery.json",
+            freezer=freezer, until=2700.0, then=(
+                {"t": 2761.0, "reported": {"cleanMissionStatus": on_its_way}},
+                {"t": 2900.0, "reported": {"cleanMissionStatus": {
+                    **on_its_way, "phase": "charge", "notReady": 16}}},
+                {"t": 3000.0, "reported": {"cleanMissionStatus": {
+                    **on_its_way, "phase": "charge", "cycle": "none"}}},
+            ),
+        )
+        (record,) = played.records
+        assert record.get("ended_by") is None
+
+    _ON_ITS_WAY = {"cycle": "clean", "phase": "hmMidMsn", "error": 0, "notReady": 15,
+                   "mssnStrtTm": 1795971470, "operatingMode": 32, "initiator": "manual",
+                   "nMssn": 450, "missionId": "mission-3"}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("then", "result"), [
+        ({"phase": "hmUsrDock"}, "completed"),
+        ({"phase": "charge", "cycle": "none", "error": 46}, "error"),
+    ], ids=["sent-home", "battery-abort"])
+    async def test_ended_another_way_on_its_way_home(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, then, result,
+    ):
+        """On its way home for the battery, then sent home by the user or
+        stopped by an empty battery (error 46): each its own end, not a
+        low battery (review of 4.9.0b5, C6)."""
+        played = await _play(
+            hass, monkeypatch, "classic_combo_essential_ha_start_ends_low_battery.json",
+            freezer=freezer, until=2800.0, then=(
+                {"t": 2900.0, "reported": {"cleanMissionStatus": {**self._ON_ITS_WAY, **then}}},
+                {"t": 3835.0, "reported": {"cleanMissionStatus": {
+                    **self._ON_ITS_WAY, "phase": "charge", "cycle": "none", **then,
+                    **({"phase": "charge"} if then["phase"] == "hmUsrDock" else {})}}},
+            ),
+        )
+        (record,) = played.records
+        assert record.get("ended_by") is None
+        assert record["result"] == result
+
+
+class TestHomeAssistantAwayAsTheMissionEnds:
+    """A mission that ended while Home Assistant was away (C8; review of
+    4.9.0b5, S1-S3). The robot sends its whole state when it connects;
+    on its dock it may then send nothing for hours."""
+
+    @pytest.mark.asyncio
+    async def test_a_short_restart_around_the_end(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """Away 80 s around the Combo's end (on the dock at 3835 s), which
+        sends its next mission message 22 minutes later: closed at the
+        restart, as if Home Assistant had not been away."""
+        played = await _play(hass, monkeypatch, "classic_combo_essential_ha_start_ends_low_battery.json",
+                             freezer=freezer, away=(3820.0, 3900.0), repeats=False)
+        (ended_at, result), = played.completed
+        assert 3900 <= ended_at <= 3900 + 60
+        (record,) = played.records
+        assert (record["battery_start_pct"], record["battery_end_pct"]) == (38, 13)
+        assert (result, record["ended_by"]) == ("cancelled", "low_battery")
+        assert "end_unknown" not in record
+
+    @pytest.mark.asyncio
+    async def test_a_short_restart_and_a_silent_robot(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """Away 900-960 s; the j7 ended its zone run at 906 s and sends
+        nothing after: recorded all the same."""
+        played = await _play(hass, monkeypatch, "classic_j7_zone_app.json",
+                             freezer=freezer, away=(900.0, 960.0), repeats=False)
+        assert [r for _t, r in played.completed] == ["completed"]
+        (record,) = played.records
+        assert record["result"] == "completed"
+
+    @pytest.mark.asyncio
+    async def test_away_from_the_recharge_to_after_the_end(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """The i7 was last seen charging on its way (from 2531 s); away
+        from 2700 s to long after its end (9209 s). It charged, cleaned on
+        and finished: not known here, so no reason given for its end, and
+        the recharge ends when it was last seen."""
+        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json",
+                             freezer=freezer, away=(2700.0, 12000.0))
+        assert played.completed == []
+        (record,) = played.records
+        assert record.get("ended_by") is None
+        assert record["result"] == "completed"
+        assert record["end_unknown"] is True
+        # Charging from 2531 s, last seen at its keep by 2700 s: minutes.
+        assert (record["recharge_min"] or 0) <= 3
+        assert record["duration_min"] <= 4 + 2700 // 60
 
 
 class TestAPlainDock:
@@ -254,6 +390,22 @@ class TestAPlainDock:
         assert record["battery_start_pct"] == 56
         assert record["battery_recharged"] is True
         assert record["recharge_min"] == pytest.approx(56, abs=2)
+
+    @pytest.mark.asyncio
+    async def test_a_mission_ended_after_a_trip_for_the_bin_is_not_on_its_battery(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """At 8318 s the i7 drives home in `hmMidMsn` for its full bin.
+        Ended there instead of emptied: cancelled, but not on a low
+        battery (review of 4.9.0b5, S2)."""
+        played = await _play(
+            hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json", freezer=freezer,
+            until=8400.0, then=({"t": 8500.0, "reported": {"cleanMissionStatus": {
+                "cycle": "none", "phase": "charge", "nMssn": 811, "error": 0, "notReady": 0,
+                "initiator": "rmtApp", "mssnStrtTm": 1796718389}}},),
+        )
+        (record,) = played.records
+        assert record.get("ended_by") is None
 
     @pytest.mark.asyncio
     async def test_the_recharge_is_counted(self, hass, monkeypatch, freezer, enable_custom_integrations):
@@ -342,6 +494,22 @@ class TestACleanBase:
         played = await _play(hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json", freezer=freezer)
         record = _one_mission(played, "localApp", "completed")
         assert record["duration_min"] == 98
+
+    @pytest.mark.asyncio
+    async def test_ended_after_its_bin_was_emptied_is_not_on_its_battery(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Home at 1164 s for its full bin (`hmMidMsn`), emptied, then
+        ended on the dock instead of cleaning on: not a low battery
+        (review of 4.9.0b5, S2)."""
+        played = await _play(
+            hass, monkeypatch, "classic_j9_clean_base_evacs_recharge.json", freezer=freezer,
+            until=1307.0, then=({"t": 1400.0, "reported": {"cleanMissionStatus": {
+                "cycle": "none", "phase": "charge", "error": 0, "notReady": 0,
+                "mssnStrtTm": 1796744509, "initiator": "localApp", "nMssn": 1388}}},),
+        )
+        (record,) = played.records
+        assert record.get("ended_by") is None
 
     @pytest.mark.asyncio
     async def test_the_j9_recharge_is_counted(self, hass, monkeypatch, freezer, enable_custom_integrations):

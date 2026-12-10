@@ -1312,6 +1312,9 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     _mission_cb = make_mission_callback(hass, config_entry)
     roomba.register_on_message_callback(_mission_cb)
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
+    # A mission kept before the restart, against the state the robot
+    # sent when it connected (review of 4.9.0b5, S1).
+    _mission_cb.resume_from_cached_state()
     _start_maintenance(config_entry)
 
     if _live_position is not None:

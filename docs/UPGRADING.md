@@ -113,6 +113,26 @@ What you may notice:
 - **Prime: a robot without a suction or wetness choice loses that
   select**: one with a single suction level, or a wetness count of 1. Its
   entity stays in the registry as no longer provided; delete it there.
+- **Classic: a mission the robot ends on its battery is `cancelled`, not
+  `completed`.** A robot that drives home to recharge and closes the
+  mission there instead of cleaning on was not done; the result says
+  `cancelled` with `ended_by: low_battery` beside it. An automation or a
+  notification on `result == "completed"` no longer fires for such a
+  mission, the *Clean streak* ends there, the mission result event has
+  type `cancelled`, and the repeated-cancellation repair counts it. Check
+  `ended_by` to tell it from a cancel by hand.
+- **Prime: a room name two floors share carries its floor** in the
+  *Select room or zone* options: "Hall (Upstairs)", "Hall (Ground)" (the
+  map's id while the floors have no names). A `select.select_option` with
+  the plain name of such a room fails; use the new option, or the room's
+  id from the select's `segment_id` attribute. A name that occurs once is
+  unchanged.
+- **Classic: a mission that ended while Home Assistant was not running
+  is recorded.** After a restart it closes when Home Assistant is back.
+  Away for more than ten minutes, it ends at the last time Home Assistant
+  saw it running, without `roomba_plus_mission_completed`, so an
+  automation on that event does not run for it; with an iRobot account
+  the cloud's end replaces it once the cloud has the mission.
 
 ---
 

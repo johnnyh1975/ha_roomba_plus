@@ -1646,6 +1646,29 @@ class TestARoomAddedTakesTheSchedulesSettings:
         assert (added["type"], added["params"]) == ("zid", {"operatingMode": 1})
         assert "region_name" not in added
 
+    def test_an_added_zone_does_not_take_a_rooms_settings(self):
+        """A room's settings are a room's (review of 4.9.0b5, C6)."""
+        mop = self._mop_only()
+        options = pss._reshaped_options(
+            mop.options, {"rooms": ["map1/13", "map1/zid_4"]}, [("c1", [mop])], self._entry(),
+        )
+        added = next(r for r in options.commands[0]["regions"] if r["region_id"] == "4")
+        assert added.get("params") != {"operatingMode": 1, "padWetness": {"padPlate": 3}}
+
+    def test_a_name_is_looked_up_on_the_schedules_map_first(self):
+        """Review of 4.9.0b5, C4: "Hall" is 5 on the schedule's map and 2
+        on the newest one, which the flat names keep."""
+        mop = self._mop_only()
+        entry = MagicMock()
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(
+            room_names={"2": "Hall"},
+            room_names_by_map={"map1": {"5": "Hall"}, "map2": {"2": "Hall"}},
+        )
+        options = pss._reshaped_options(
+            mop.options, {"rooms": ["Hall"]}, [("c1", [mop])], entry,
+        )
+        assert [r["region_id"] for r in options.commands[0]["regions"]] == ["5"]
+
     def test_a_new_schedule_keeps_the_households_settings(self):
         """Only an edit: a new schedule's template is any schedule, and
         its settings must not decide the rooms'."""

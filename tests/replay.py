@@ -197,6 +197,11 @@ class Replay:
         self.entry: MockConfigEntry | None = None
         self.vacuum_entity_id = ""
         self._timer_start: Any = None
+        #: What the robot reports over its last state at the next
+        #: connect (restart_at).
+        self._on_reconnect: dict[str, Any] | None = None
+        #: What it has not reported yet when the setup ends (restart_at).
+        self._unknown_on_reconnect: tuple[str, ...] = ()
 
     @property
     def elapsed(self) -> float:
@@ -238,6 +243,13 @@ class Replay:
             if self.client._on_message:
                 # Set up before: this is a reload.
                 known = roomba_reported_state(self.client)
+                if self._on_reconnect is not None:
+                    # What the robot did while Home Assistant was away.
+                    known = {**known, **self._on_reconnect}
+                    self._on_reconnect = None
+                for key in self._unknown_on_reconnect:
+                    known.pop(key, None)
+                self._unknown_on_reconnect = ()
                 self.client = RoombaClient(self.host, self.blid, "password")
                 self.send(known)
             ctx.roomba = self.client
@@ -348,6 +360,22 @@ class Replay:
     async def unload(self) -> None:
         assert self.entry is not None
         assert await self.hass.config_entries.async_unload(self.entry.entry_id)
+        await self.hass.async_block_till_done()
+
+    async def restart_at(
+        self, seconds: float, freezer: Any, reported: dict[str, Any] | None = None,
+        *, not_yet: tuple[str, ...] = (),
+    ) -> None:
+        """Home Assistant stopped now and back at `seconds`: the robot,
+        connecting again, reports `reported` over what it last reported;
+        `not_yet` names what it has not reported by the end of the setup,
+        as on a cold boot."""
+        assert self.entry is not None
+        await self.unload()
+        await self.run_timers_until(seconds, freezer)
+        self._on_reconnect = reported
+        self._unknown_on_reconnect = not_yet
+        assert await self.hass.config_entries.async_setup(self.entry.entry_id)
         await self.hass.async_block_till_done()
 
 

@@ -5616,6 +5616,97 @@ class TestTheCloudsCopyOfAnErrorMission:
         assert first["area_sqft"] is None and second["area_sqft"] is None
 
 
+class TestARecordWhoseEndWasNotSeen:
+    """C8, review of 4.9.0b5, B1. A mission that ended while Home
+    Assistant was away is recorded up to the last time it was seen
+    running (`end_unknown`), perhaps hours before the cloud's end. Paired
+    with the cloud's copy by its start, in either order, and the copy's
+    end and duration taken: one mission, recorded once."""
+
+    _START = 1_796_724_000
+    _NOW = _START + 86_400
+
+    @staticmethod
+    def _iso(ts):
+        from datetime import datetime, timezone
+
+        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+
+    def _local(self):
+        return {
+            "id": f"m_{self._START}", "started_at": self._iso(self._START),
+            "ended_at": self._iso(self._START + 45 * 60), "duration_min": 45,
+            "result": "completed", "end_unknown": True,
+        }
+
+    def _raw_cloud(self):
+        return {
+            "startTime": self._START + 5, "timestamp": self._START + 150 * 60,
+            "done": "ok", "initiator": "rmtApp", "sqft": 500, "runM": 120, "nMssn": 811,
+        }
+
+    def _assert_one_with_the_clouds_end(self, store):
+        (record,) = store.records
+        assert record["id"] == f"m_{self._START}"
+        assert record.get("source") != "cloud"
+        assert record["ended_at"] == self._iso(self._START + 150 * 60)
+        assert record["duration_min"] == 150
+        assert "end_unknown" not in record
+
+    @pytest.mark.asyncio
+    async def test_the_cloud_copy_came_first(self):
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        assert store.adopt_missing_from_cloud([self._raw_cloud()], since_ts=self._START - 60,
+                                              now_ts=self._NOW) == 1
+        assert await store.async_append(self._local()) is True
+        self._assert_one_with_the_clouds_end(store)
+
+    @pytest.mark.asyncio
+    async def test_the_record_came_first(self):
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        await store.async_append(self._local())
+        assert store.adopt_missing_from_cloud([self._raw_cloud()], now_ts=self._NOW) == 0
+        store.backfill_from_cloud([self._raw_cloud()])
+        self._assert_one_with_the_clouds_end(store)
+
+    def test_both_kept_are_folded_at_load(self):
+        from custom_components.roomba_plus.mission_store import (
+            _without_same_mission_twice,
+        )
+
+        adopted = {
+            "id": f"m_{self._START + 5}", "source": "cloud", "result": "completed",
+            "started_at": self._iso(self._START + 5),
+            "ended_at": self._iso(self._START + 150 * 60), "duration_min": 150,
+        }
+        kept, dropped = _without_same_mission_twice([self._local(), adopted])
+        assert dropped == 1
+        (record,) = kept
+        assert (record["duration_min"], "end_unknown" in record) == (150, False)
+
+    def test_a_record_whose_end_was_seen_keeps_its_own(self):
+        """The 980's error missions: the cloud ends first, the robot's
+        own end stays (TestTheCloudsCopyOfAnErrorMission)."""
+        from custom_components.roomba_plus.mission_store import (
+            _without_same_mission_twice,
+        )
+
+        local = {**self._local(), "duration_min": 413,
+                 "ended_at": self._iso(self._START + 413 * 60)}
+        del local["end_unknown"]
+        adopted = {
+            "id": f"m_{self._START + 5}", "source": "cloud", "result": "error",
+            "started_at": self._iso(self._START + 5),
+            "ended_at": self._iso(self._START + 54 * 60), "duration_min": 54,
+        }
+        (record,), _ = _without_same_mission_twice([adopted, local])
+        assert record["duration_min"] == 413
+
+
 class TestTheFoldComparesOnlyNeighbours:
     """4.3.3: the load-time fold compared every record with every other,
     on the event loop, at each start -- about 0.27 s for a full history

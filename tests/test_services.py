@@ -4714,6 +4714,8 @@ class TestASuctionLevelForOneRun:
         from custom_components.roomba_plus import services
         from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
 
-        with pytest.raises(ServiceValidationError):
+        with pytest.raises(ServiceValidationError) as err:
             services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), "normal")
+        # In its own words (review of 4.9.0b5, C5).
+        assert err.value.translation_key == "suction_level_prime_only"
         assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None
