@@ -2410,6 +2410,27 @@ class TestCleanZoneService:
         assert kwargs["two_pass"] == [False, False]
 
     @pytest.mark.asyncio
+    async def test_a_suction_level_reaches_every_zone(self, monkeypatch):
+        """Card I33: as the room start, one level for every zone."""
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+        from custom_components.roomba_plus.services import async_handle_clean_zone
+
+        monkeypatch.setattr(services, "suction_levels",
+                            lambda _entry: {1: "low", 2: "light", 3: "normal"})
+        hass, _plain = self._setup()
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend.clean_rooms = AsyncMock()
+        with patch(
+            "custom_components.roomba_plus.services.async_get_room_cleaning_backend",
+            return_value=backend,
+        ), patch("custom_components.roomba_plus.services.er.async_get"):
+            await async_handle_clean_zone(self._call(
+                hass, zone_id=["100", "101"], suction_level="normal",
+            ))
+        assert backend.clean_rooms.await_args.kwargs["suction_level"] == [3, 3]
+
+    @pytest.mark.asyncio
     async def test_a_name_resolves_to_its_id(self):
         """Names come from the bundle's cleanZones layer -- where
         @chairstacker's turned out to live after five rounds."""
@@ -3312,7 +3333,7 @@ class TestRoomsAndZonesTakeTheSameOptions:
         source = inspect.getsource(services)
         for constant in (
             "ATTR_CLEANING_MODE", "ATTR_TWO_PASS",
-            "ATTR_SMART_SCRUB", "ATTR_RUN_PAD_WETNESS",
+            "ATTR_SMART_SCRUB", "ATTR_RUN_PAD_WETNESS", "ATTR_RUN_SUCTION_LEVEL",
         ):
             assert source.count(f"vol.Optional({constant})") >= 2, constant
 
@@ -4636,3 +4657,63 @@ def test_every_action_on_a_robot_takes_it_as_its_target():
         target = (action or {}).get("target")
         if target is not None:
             assert target["entity"]["integration"] == "roomba_plus", name
+
+
+class TestASuctionLevelForOneRun:
+    """Card I33: `suction_level` on `clean_room` and `clean_zone`, sent
+    with the start; the select's pick is not touched, so a refused start
+    leaves nothing behind for the next one."""
+
+    @staticmethod
+    def _prime_backend(monkeypatch):
+        from unittest.mock import AsyncMock
+
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        monkeypatch.setattr(services, "suction_levels",
+                            lambda _entry: {1: "low", 2: "light"})
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend._config_entry = MagicMock()
+        backend._data = MagicMock()
+        backend.available_rooms = AsyncMock(return_value={"Kitchen": "11", "Hall": "13"})
+        backend.clean_rooms = AsyncMock()
+        return backend
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("given", "level"), [("light", 2), ("1", 1)])
+    async def test_a_room_start_carries_it(self, monkeypatch, given, level) -> None:
+        from custom_components.roomba_plus import services
+
+        backend = self._prime_backend(monkeypatch)
+        call = MagicMock()
+        call.hass = MagicMock()
+        call.data = {"suction_level": given}
+        with patch.object(services, "watch_for_swallowed_command"), \
+             patch.object(services, "_mission_snapshot", return_value=None):
+            await services._async_clean_rooms_via_backend(
+                backend, "vacuum.roomba", ["Kitchen", "Hall"], True, [None, None], call,
+            )
+        assert backend.clean_rooms.await_args.kwargs["suction_level"] == [level, level]
+
+    @pytest.mark.parametrize("given", ["deep", "7", "strong"])
+    def test_a_level_the_robot_has_not_is_refused(self, monkeypatch, given) -> None:
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services
+
+        backend = self._prime_backend(monkeypatch)
+        with pytest.raises(ServiceValidationError) as err:
+            services._run_suction_level(backend, backend._config_entry, given)
+        assert err.value.translation_key == "not_a_suction_level"
+
+    def test_a_classic_robot_refuses_it(self) -> None:
+        """No suction per run on Classic; asked for, it says so."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
+
+        with pytest.raises(ServiceValidationError):
+            services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), "normal")
+        assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None

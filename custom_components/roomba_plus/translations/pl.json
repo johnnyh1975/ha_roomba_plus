@@ -2307,6 +2307,10 @@
           "name": "Wilgotność nakładki",
           "description": "Jak mokra jest nakładka, tylko dla tego przejazdu. Roboty mopujące; na Prime do poziomów, które oferuje robot."
         },
+        "suction_level": {
+          "name": "Poziom ssania",
+          "description": "Siła ssania, tylko dla tego przejazdu. Roboty Prime, do poziomów, które oferuje robot; ustawienie poziomu ssania pozostaje bez zmian."
+        },
         "room_passes": {
           "name": "Pomieszczenia z własnymi ustawieniami",
           "description": "Zamiast nazwy pomieszczenia: pomieszczenia po kolei, każde z własnymi two_pass, cleaning_mode, smart_scrub i pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Wilgotność nakładki",
           "description": "Jak mokra jest nakładka, tylko dla tego przejazdu. Roboty mopujące; na Prime do poziomów, które oferuje robot."
+        },
+        "suction_level": {
+          "name": "Poziom ssania",
+          "description": "Siła ssania, tylko dla tego przejazdu. Roboty Prime, do poziomów, które oferuje robot; ustawienie poziomu ssania pozostaje bez zmian."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Niska",
         "2": "Średnia",
         "3": "Wysoka"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Niski",
+        "light": "Średni",
+        "normal": "Wysoki",
+        "deep": "Maksymalny"
       }
     },
     "weekday": {

@@ -2307,6 +2307,10 @@
           "name": "Pad-Feuchtigkeit",
           "description": "Wie nass das Pad ist, nur für diesen Lauf. Wischende Roboter; auf Prime bis zu den Stufen, die der Roboter anbietet."
         },
+        "suction_level": {
+          "name": "Saugstufe",
+          "description": "Wie stark gesaugt wird, nur für diesen Lauf. Prime-Roboter, bis zu den Stufen, die der Roboter anbietet; die Einstellung Saugstufe bleibt, wie sie ist."
+        },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
           "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub und pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
           "description": "Wie nass das Pad ist, nur für diesen Lauf. Wischende Roboter; auf Prime bis zu den Stufen, die der Roboter anbietet."
+        },
+        "suction_level": {
+          "name": "Saugstufe",
+          "description": "Wie stark gesaugt wird, nur für diesen Lauf. Prime-Roboter, bis zu den Stufen, die der Roboter anbietet; die Einstellung Saugstufe bleibt, wie sie ist."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Niedrig",
         "2": "Mittel",
         "3": "Hoch"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Niedrig",
+        "light": "Mittel",
+        "normal": "Hoch",
+        "deep": "Maximal"
       }
     },
     "weekday": {

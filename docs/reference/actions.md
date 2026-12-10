@@ -91,6 +91,7 @@ Target: a Roomba+ vacuum.
 | `two_pass` |  | **Two passes.** Two passes over each room, for this run only. Empty: the robot's own setting. |  |
 | `smart_scrub` |  | **Smart scrub.** Extra scrubbing, for this run only, on mopping robots that offer it. |  |
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
+| `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
 | `room_passes` |  | **Rooms with their own settings.** Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 
 ## `roomba_plus.clean_sequence`
@@ -117,6 +118,7 @@ Target: a Roomba+ vacuum.
 | `cleaning_mode` |  | **Cleaning mode.** Vacuum, mop or both, for this run only. Empty: what the Cleaning mode select shows. |  |
 | `smart_scrub` |  | **Smart scrub.** Extra scrubbing, for this run only, on mopping robots that offer it. |  |
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
+| `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
 | `two_pass` |  | **Two passes.** Two passes over each room, for this run only. Empty: the robot's own setting. |  |
 | `zone_id` |  | **Zone ID.** One or more numeric zone ids. Use this or zone name. | `["100", "101"]` |
 

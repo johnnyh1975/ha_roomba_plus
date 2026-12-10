@@ -33,6 +33,11 @@ clean_room:
         select:
           translation_key: pad_wetness
           options: ["1", "2", "3"]
+    suction_level:
+      selector:
+        select:
+          translation_key: suction_level
+          options: [low, light, normal, deep]
     room_passes:
       required: false
       example: '[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]'
@@ -481,6 +486,11 @@ clean_zone:
         select:
           translation_key: pad_wetness
           options: ["1", "2", "3"]
+    suction_level:
+      selector:
+        select:
+          translation_key: suction_level
+          options: [low, light, normal, deep]
     two_pass:
       required: false
       selector:

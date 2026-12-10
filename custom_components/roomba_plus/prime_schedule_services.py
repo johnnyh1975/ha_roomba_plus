@@ -208,6 +208,9 @@ def _resolve_rooms(
     it starts from (review R2): which template that is should not decide
     what a number means.
 
+    A ROOM ADDED TO A SCHEDULE (Card I33) takes the settings of the
+    schedule's own rooms, not those of another schedule.
+
     A NAME IS A ROOM, a zone name a zone (review R1, R8): the room names
     hold rooms only, and a name typed from the schedule turned the room
     "Kitchen" into zone 3. Zone names are those GET /schedules shows;
@@ -297,6 +300,19 @@ def _resolve_rooms(
         if map_id is not None:
             maps.add(map_id)
         found = stored(map_id, kind, rid)
+        if typed_by_own and (kind, rid) not in own_regions:
+            # A ROOM ADDED TO A SCHEDULE TAKES THE SCHEDULE'S SETTINGS
+            # (Card I33): mode, suction, passes and wetness as its other
+            # rooms (zones as its zones). Taken from another schedule
+            # with that room, a kitchen added to a mop-only schedule came
+            # with the vacuum-only settings of some other one.
+            like = next(
+                (region for (k, _r), region in own_regions.items() if k == kind), None
+            )
+            if like is not None:
+                found = {**like, "region_id": rid, "type": kind}
+                # A zone's name is its own, not the one it was copied from.
+                found.pop("region_name", None)
         resolved.append(copy.deepcopy(found) if found else {"region_id": rid, "type": kind})
     if unknown:
         raise ServiceValidationError(
@@ -555,7 +571,8 @@ def _as_stored(
         "switch", DOMAIN, f"{data.blid}_schedule_{schedule.schedule_id}"
     )
     shown = prime_schedule(
-        schedule, room_names, switch, prime_zone_names(data)
+        schedule, room_names, switch, prime_zone_names(data),
+        dict(getattr(coordinator, "room_names_by_map", None) or {}),
     ) or {"id": str(schedule.schedule_id)}
     # `ids` as on Classic (review W3): a Prime write leaves one schedule.
     return {**shown, "confirmed": confirmed, "ids": [shown["id"]]}

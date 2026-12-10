@@ -2307,6 +2307,10 @@
           "name": "Umidità del panno",
           "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot che lavano; su Prime fino ai livelli offerti dal robot."
         },
+        "suction_level": {
+          "name": "Livello di aspirazione",
+          "description": "Potenza di aspirazione, solo per questo passaggio. Robot Prime, fino ai livelli offerti dal robot; l'impostazione del livello di aspirazione resta invariata."
+        },
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
           "description": "Al posto del nome della stanza: le stanze in ordine, ognuna con i propri two_pass, cleaning_mode, smart_scrub e pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Umidità del panno",
           "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot che lavano; su Prime fino ai livelli offerti dal robot."
+        },
+        "suction_level": {
+          "name": "Livello di aspirazione",
+          "description": "Potenza di aspirazione, solo per questo passaggio. Robot Prime, fino ai livelli offerti dal robot; l'impostazione del livello di aspirazione resta invariata."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Basso",
         "2": "Medio",
         "3": "Alto"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Basso",
+        "light": "Medio",
+        "normal": "Alto",
+        "deep": "Massimo"
       }
     },
     "weekday": {

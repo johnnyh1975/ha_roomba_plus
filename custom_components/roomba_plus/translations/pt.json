@@ -2307,6 +2307,10 @@
           "name": "Humidade da mopa",
           "description": "Humidade da mopa, só nesta passagem. Robôs que lavam; no Prime até aos níveis que o robô oferece."
         },
+        "suction_level": {
+          "name": "Nível de sucção",
+          "description": "Força de sucção, só nesta passagem. Robôs Prime, até aos níveis que o robô oferece; a definição do nível de sucção fica como está."
+        },
         "room_passes": {
           "name": "Divisões com definições próprias",
           "description": "Em vez do nome da divisão: as divisões por ordem, cada uma com os seus two_pass, cleaning_mode, smart_scrub e pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Humidade da mopa",
           "description": "Humidade da mopa, só nesta passagem. Robôs que lavam; no Prime até aos níveis que o robô oferece."
+        },
+        "suction_level": {
+          "name": "Nível de sucção",
+          "description": "Força de sucção, só nesta passagem. Robôs Prime, até aos níveis que o robô oferece; a definição do nível de sucção fica como está."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Baixo",
         "2": "Médio",
         "3": "Alto"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Baixo",
+        "light": "Médio",
+        "normal": "Alto",
+        "deep": "Máximo"
       }
     },
     "weekday": {

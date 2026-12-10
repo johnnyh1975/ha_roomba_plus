@@ -2307,6 +2307,10 @@
           "name": "Vochtigheid van de pad",
           "description": "Hoe nat de pad is, alleen voor deze ronde. Dweilende robots; op Prime tot de standen die de robot biedt."
         },
+        "suction_level": {
+          "name": "Zuigkracht",
+          "description": "Hoe krachtig er gezogen wordt, alleen voor deze ronde. Prime-robots, tot de standen die de robot biedt; de instelling zuigkracht blijft zoals ze is."
+        },
         "room_passes": {
           "name": "Ruimtes met eigen instellingen",
           "description": "In plaats van ruimtenaam: de ruimtes op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub en pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
           "description": "Hoe nat de pad is, alleen voor deze ronde. Dweilende robots; op Prime tot de standen die de robot biedt."
+        },
+        "suction_level": {
+          "name": "Zuigkracht",
+          "description": "Hoe krachtig er gezogen wordt, alleen voor deze ronde. Prime-robots, tot de standen die de robot biedt; de instelling zuigkracht blijft zoals ze is."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Laag",
         "2": "Gemiddeld",
         "3": "Hoog"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Laag",
+        "light": "Gemiddeld",
+        "normal": "Hoog",
+        "deep": "Maximaal"
       }
     },
     "weekday": {

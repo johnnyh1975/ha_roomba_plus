@@ -1633,6 +1633,22 @@ class TestZoneLoading:
         assert (z._robot_on_map, z._robot_map_is_live) == ("Ground", True)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("maps", "upstairs", "downstairs"), [
+        ({"m1": "Ground", "m2": "Upstairs"}, "Hall (Upstairs)", "Hall (Ground)"),
+        ({}, "Hall (m2)", "Hall (m1)"),
+    ], ids=["named-floors", "floors-not-named"])
+    async def test_a_name_on_two_floors_carries_its_floor(self, monkeypatch, maps, upstairs, downstairs):
+        """Card I33: two rooms called "Hall" were one entry, keyed by
+        name; the other floor's could not be chosen. A unique name stays
+        as it is."""
+        segments = [*SEGS, SimpleNamespace(name="Hall", id="rid_m1/7")]
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                            lambda *_a: _backend(segments=segments, maps=maps))
+        z = _zone()
+        await z._async_load_segments()
+        assert z._segments == {"Kitchen": "rid_m1/3", upstairs: "rid_m2/5", downstairs: "rid_m1/7"}
+
+    @pytest.mark.asyncio
     async def test_a_failing_map_lookup_keeps_the_rooms(self, monkeypatch):
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
                             lambda *_a: _backend(segments=SEGS, map_error=RuntimeError("cloud")))
@@ -1699,6 +1715,17 @@ class TestZoneChoice:
             "Kitchen": "room", "Rug": "zone", "Old zone": "zone", "Litter": "zone",
         }
         assert "segment_map" not in attrs
+
+    def test_attributes_give_each_ones_id(self):
+        """Card I33: as `create_schedule`/`update_schedule` take them, so
+        a room is sent by id with its floor, not by name."""
+        z = _zone({
+            "Kitchen": "rid_m1/3", "Rug": "zid_m1/9", "Old zone": "zid_4",
+            "Litter": "rid_m1/zid_100",
+        })
+        assert z.extra_state_attributes["segment_id"] == {
+            "Kitchen": "m1/3", "Rug": "m1/zid_9", "Old zone": "zid_4", "Litter": "m1/zid_100",
+        }
 
 
 class TestThePadWetnessIsAStartPick:

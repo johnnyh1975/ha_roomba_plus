@@ -331,6 +331,7 @@ def prime_zone_names(data: Any) -> dict[str, str]:
 def prime_schedule(
     schedule: Any, room_names: dict[str, str], switch: str | None,
     zone_names: dict[str, str] | None = None,
+    room_names_by_map: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any] | None:
     """One Prime schedule, or None for what is no cleaning schedule.
 
@@ -358,7 +359,11 @@ def prime_schedule(
             "id": f"{pmap}/{local}" if pmap else local,
             "name": (
                 (region.get("region_name") or (zone_names or {}).get(rid))
-                if kind == "zone" else room_names.get(rid)
+                if kind == "zone"
+                # By the schedule's own map first (Card I33): room numbers
+                # repeat across maps.
+                else ((room_names_by_map or {}).get(pmap or "", {}).get(rid)
+                      or room_names.get(rid))
             ),
             "kind": kind,
         })
@@ -506,6 +511,7 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         if containers is None:
             raise SchedulesNotLoaded
         room_names = dict(getattr(coordinator, "room_names", None) or {})
+        by_map = dict(getattr(coordinator, "room_names_by_map", None) or {})
         zones = prime_zone_names(data)
         everything = _all_schedules(containers)
         owner = schedule_owner(everything, getattr(data, "blid", None))
@@ -519,7 +525,7 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 switch = _entity_id(
                     hass, "switch", f"{data.blid}_schedule_{getattr(item, 'schedule_id', '')}"
                 )
-                built = prime_schedule(item, room_names, switch, zones)
+                built = prime_schedule(item, room_names, switch, zones, by_map)
                 if built is not None:
                     robot = owner(item)
                     if robot == SCHEDULE_OWNER_OTHER and not proven_other(item):

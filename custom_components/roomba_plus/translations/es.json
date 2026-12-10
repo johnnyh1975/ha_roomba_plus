@@ -2307,6 +2307,10 @@
           "name": "Humedad de la mopa",
           "description": "Humedad de la mopa, solo para esta pasada. Robots que friegan; en Prime hasta los niveles que ofrece el robot."
         },
+        "suction_level": {
+          "name": "Nivel de succión",
+          "description": "Potencia de succión, solo para esta pasada. Robots Prime, hasta los niveles que ofrece el robot; el ajuste del nivel de succión no cambia."
+        },
         "room_passes": {
           "name": "Habitaciones con ajustes propios",
           "description": "En lugar del nombre de habitación: las habitaciones en orden, cada una con sus propios two_pass, cleaning_mode, smart_scrub y pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Humedad de la mopa",
           "description": "Humedad de la mopa, solo para esta pasada. Robots que friegan; en Prime hasta los niveles que ofrece el robot."
+        },
+        "suction_level": {
+          "name": "Nivel de succión",
+          "description": "Potencia de succión, solo para esta pasada. Robots Prime, hasta los niveles que ofrece el robot; el ajuste del nivel de succión no cambia."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Bajo",
         "2": "Medio",
         "3": "Alto"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Baja",
+        "light": "Media",
+        "normal": "Alta",
+        "deep": "Máxima"
       }
     },
     "weekday": {

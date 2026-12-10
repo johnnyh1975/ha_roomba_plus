@@ -75,6 +75,7 @@ from .const import (
     ATTR_ROOMS,
     ATTR_CLEANING_MODE,
     ATTR_RUN_PAD_WETNESS,
+    ATTR_RUN_SUCTION_LEVEL,
     ATTR_SMART_SCRUB,
     ATTR_TWO_PASS,
     DOMAIN,
@@ -99,7 +100,9 @@ from .const import (
 # in case".
 from .prime_coordinator import prime_region_names_from_command
 from .commands import ZID_PREFIX
+from .prime_start_choice import suction_levels
 from .room_cleaning import (
+    PrimeRoomCleaning,
     async_get_room_cleaning_backend,
     region_maps_for,
     regions_by_pmap_for,
@@ -687,6 +690,32 @@ def _unwrap_stringified_list(
     return names
 
 
+def _run_suction_level(backend: Any, config_entry: Any, raw: Any) -> int | None:
+    """The suction level of a `clean_room`/`clean_zone` call (Card I33).
+
+    A level's name as the Prime suction select offers it (`low`, `light`,
+    `normal`, `deep`; only this robot's), or its number. Refused as the
+    select refuses it (`not_a_suction_level`) when the robot has no such
+    level -- and on Classic, which sets no suction per run. Sent with
+    the start only: the select's own pick is left as it is, so a refused
+    start leaves nothing behind for the next one.
+    """
+    if raw in (None, ""):
+        return None
+    levels = suction_levels(config_entry) if isinstance(backend, PrimeRoomCleaning) else {}
+    text = str(raw).strip()
+    level = next((value for value, name in levels.items() if name == text), None)
+    if level is None and text.isdigit() and int(text) in levels:
+        level = int(text)
+    if level is None:
+        raise ServiceValidationError(
+            f"{raw} is not one of this robot's suction levels",
+            translation_domain=DOMAIN, translation_key="not_a_suction_level",
+            translation_placeholders={"fan_speed": str(raw)},
+        )
+    return level
+
+
 async def _async_clean_rooms_via_backend(
     backend: Any,
     entity_id: str,
@@ -855,6 +884,9 @@ async def _async_clean_rooms_via_backend(
     _entry = getattr(backend, "_config_entry", None) or getattr(
         backend, "_data", None
     )
+    _suction = _run_suction_level(
+        backend, getattr(backend, "_config_entry", None), call.data.get(ATTR_RUN_SUCTION_LEVEL),
+    )
     # THE STATE BEFORE, for a start into an open mission (4.3.2).
     _before = _mission_snapshot(_entry) if _entry is not None else None
 
@@ -871,6 +903,7 @@ async def _async_clean_rooms_via_backend(
             operating_mode=_modes,
             smart_scrub=_scrubs,
             pad_wetness=_wetnesses,
+            suction_level=[_suction] * len(room_ids) if _suction is not None else None,
         )
 
     await _send()
@@ -1104,6 +1137,9 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         # capture that established this field shows integers.
         _wetness_raw = call.data.get(ATTR_RUN_PAD_WETNESS)
         wetness = int(_wetness_raw) if _wetness_raw not in (None, "") else None
+        suction = _run_suction_level(
+            backend, config_entry, call.data.get(ATTR_RUN_SUCTION_LEVEL),
+        )
 
         _two_pass_raw = call.data.get(ATTR_TWO_PASS)
         # The same watch as clean_room (4.5.2): a zone start is the same
@@ -1123,6 +1159,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                 smart_scrub=_each(scrub),
                 pad_wetness=_each(wetness),
                 two_pass=_each(bool(_two_pass_raw) if _two_pass_raw is not None else None),
+                suction_level=_each(suction),
             )
 
         await _send_zones()
@@ -2540,6 +2577,7 @@ def async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_CLEANING_MODE): cv.string,
                 vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
                 vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+                vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
                 vol.Optional(ATTR_ORDERED, default=True): cv.boolean,
                 # CLEAN-ROOM-PER-ROOM-PASSES (v2.9.0): individual pass count
                 # per room within the same sequence, e.g.
@@ -2609,6 +2647,7 @@ def async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_CLEANING_MODE): cv.string,
                 vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
                 vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+                vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
                 vol.Optional(ATTR_TWO_PASS): cv.boolean,
             }),
         )

@@ -1596,3 +1596,64 @@ class TestTheRobotAsTarget:
         monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=containers))
         assert await pss._read_back(entry) is containers
         coordinator.async_set_updated_data.assert_called_once_with(containers)
+
+
+class TestARoomAddedTakesTheSchedulesSettings:
+    """Card I33: a room added to a schedule took the settings another
+    schedule has for it, or none; a kitchen added to a mop-only schedule
+    came with the vacuum-only settings of some other schedule."""
+
+    @staticmethod
+    def _entry():
+        entry = MagicMock()
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={})
+        return entry
+
+    @staticmethod
+    def _mop_only(schedule_id="MOP", regions=("13",)):
+        mop = copy.deepcopy(_options(schedule_id, regions=regions))
+        for region in mop.options.commands[0]["regions"]:
+            region["params"] = {"operatingMode": 1, "padWetness": {"padPlate": 3}}
+        return mop
+
+    def test_an_added_room_cleans_like_the_others(self):
+        mop = self._mop_only()
+        # Another schedule cleans the kitchen (11), vacuuming.
+        vacuum = _options("VAC", regions=("11",))
+        options = pss._reshaped_options(
+            mop.options, {"rooms": ["map1/13", "map1/11"]},
+            [("c1", [vacuum, mop])], self._entry(),
+        )
+        regions = {r["region_id"]: r["params"] for r in options.commands[0]["regions"]}
+        assert regions["11"] == {"operatingMode": 1, "padWetness": {"padPlate": 3}}
+
+    def test_a_room_it_has_keeps_its_own(self):
+        mop = self._mop_only(regions=("13", "11"))
+        mop.options.commands[0]["regions"][1]["params"] = {"operatingMode": 6}
+        options = pss._reshaped_options(
+            mop.options, {"rooms": ["map1/11", "map1/13"]}, [("c1", [mop])], self._entry(),
+        )
+        regions = {r["region_id"]: r["params"] for r in options.commands[0]["regions"]}
+        assert regions["11"] == {"operatingMode": 6}
+
+    def test_an_added_zone_does_not_take_another_zones_name(self):
+        zoned = _zone_schedule(zone="3")
+        zoned.options.commands[0]["regions"][0]["region_name"] = "Rug"
+        options = pss._reshaped_options(
+            zoned.options, {"rooms": ["map1/zid_3", "map1/zid_4"]}, [("c1", [zoned])], self._entry(),
+        )
+        added = next(r for r in options.commands[0]["regions"] if r["region_id"] == "4")
+        assert (added["type"], added["params"]) == ("zid", {"operatingMode": 1})
+        assert "region_name" not in added
+
+    def test_a_new_schedule_keeps_the_households_settings(self):
+        """Only an edit: a new schedule's template is any schedule, and
+        its settings must not decide the rooms'."""
+        mop = self._mop_only()
+        vacuum = _options("VAC", regions=("11",))
+        options = pss._reshaped_options(
+            mop.options, {"rooms": ["map1/11"], "days": ["mon"], "time": dt.time(8, 0)},
+            [("c1", [vacuum, mop])], self._entry(), new=True,
+        )
+        (region,) = options.commands[0]["regions"]
+        assert region["params"]["operatingMode"] == 2

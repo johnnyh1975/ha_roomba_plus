@@ -49,6 +49,8 @@ data:
 
 On Prime robots `two_pass`, `cleaning_mode`, `smart_scrub` and `pad_wetness` go out per room. A Prime robot takes `pad_wetness` from 1 up to the levels it offers, shown in the vacuum's attribute `pad_wetness_levels` (0: no choice), and only for a room it mops: a room cleaned with a mode that only vacuums goes without it. A wetness the robot does not offer, or one for a job in which no room mops, is refused. `room_name` and `room_passes` are mutually exclusive.
 
+**Suction level for one run** (Prime, new in 4.9): `suction_level` on `clean_room` and `clean_zone` (`low`, `light`, `normal`, `deep`, only the levels the robot offers, as the *Suction level* select lists them) goes out with the start for every room or zone and leaves the select's own choice as it is, so a start that is refused leaves nothing behind for the next one. A level the robot does not offer is refused, as is the field on a Classic robot.
+
 **Whether the robot can scrub.** The vacuum's `smart_scrub_supported` attribute says it, from the robot's own capabilities: `true`, `false`, or `null` while the robot has not said, as on every Classic robot seen so far. A dashboard can offer `smart_scrub` only where it is not `false`. On Prime, `pad_wetness_levels` says how many levels `pad_wetness` takes: `0` for none, and `null` while the robot has not said, when a run with `pad_wetness` is refused until it has, since the robot's levels decide how the wetness is sent.
 
 **Zones among the rooms.** `clean_room` also takes a zone's name, and cleans it in its place in the list, typed as a zone. Where a room and a zone share a name, the room wins; `clean_zone` reaches the zone.
@@ -182,7 +184,7 @@ Configure → Rooms & zones → **Zone management**
 | `zone_room` | `dict[str, str]` | Zone name → the room it lies in, from the zones' outlines in the floor plan. Present only where the floor plan carries them, and only for the map it was built for; a zone in no room is left out |
 | `is_active_map` | `bool` | Whether this is the robot's current map. For information only: a robot takes a room command for any of its maps |
 
-On Prime, the *Select room or zone* carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it. Its list is read from the iRobot cloud when the robot reports a changed map, when room names arrive, and otherwise at most every 15 minutes, at the next status message the robot sends, so a map edited in the app can take that long to show, longer while the robot sends nothing.
+On Prime, the *Select room or zone* also carries `segment_id`, each name's id as `create_schedule` and `update_schedule` take it (`map/12`, `map/zid_3`): a room sent by id names its floor, so one of another floor is refused rather than read as the room of the same number on the schedule's. A name two floors share carries its floor in the list, `Hall (Upstairs)`; a unique name stays as it is. It carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it. Its list is read from the iRobot cloud when the robot reports a changed map, when room names arrive, and otherwise at most every 15 minutes, at the next status message the robot sends, so a map edited in the app can take that long to show, longer while the robot sends nothing.
 
 ## Per-room preferences
 

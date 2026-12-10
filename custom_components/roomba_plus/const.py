@@ -953,6 +953,9 @@ ATTR_SMART_SCRUB: Final = "smart_scrub"
 #: Distinct from `ATTR_PAD_WETNESS` below, which is the Braava spray
 #: amount and was never wired to anything.
 ATTR_RUN_PAD_WETNESS: Final = "pad_wetness"
+#: The suction level for this run (Card I33), on `clean_room` and
+#: `clean_zone`: a level's name as the Prime suction select offers it.
+ATTR_RUN_SUCTION_LEVEL: Final = "suction_level"
 # CLEAN-ROOM-PER-ROOM-PASSES (v2.9.0) — optional structured field for
 # individual pass control per room within the same multi-room sequence.
 # Mutually exclusive with ATTR_ROOM_NAME at the service-call level.

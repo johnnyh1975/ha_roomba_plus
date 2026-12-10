@@ -257,6 +257,20 @@ class TestThePayload:
         )
         return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
 
+    def test_a_prime_schedules_rooms_are_named_by_its_own_map(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Card I33: room numbers repeat across maps, and the flat table
+        keeps the newest map's name for 12; a schedule on map1 shows
+        map1's."""
+        monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
+        entry = self._prime_entry(hass, [("C1", [_prime("S1")])])
+        coordinator = entry.runtime_data.prime_schedule_coordinator
+        coordinator.room_names = {"12": "Bedroom"}
+        coordinator.room_names_by_map = {"map1": {"12": "Kitchen"}, "map2": {"12": "Bedroom"}}
+        rooms = sch.schedules_payload(hass, entry)["schedules"][0]["rooms"]
+        assert {r["id"]: r["name"] for r in rooms}["map1/12"] == "Kitchen"
+
     def test_a_prime_robot(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sch, "prime_reported_state", lambda _d: {})
         er.async_get(hass).async_get_or_create(

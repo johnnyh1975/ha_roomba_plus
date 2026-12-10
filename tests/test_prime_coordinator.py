@@ -1377,6 +1377,40 @@ class TestScheduleCoordinator:
         await c._async_load_weekday_names()
         assert c.weekday_names == {}
 
+    def test_room_names_per_map(self):
+        """Card I33: each map's newest version names its rooms; another
+        robot's maps are left out."""
+        from roombapy_prime.models.p2map_info import P2MapVersion
+
+        from custom_components.roomba_plus.prime_coordinator import room_names_by_map
+
+        def version(map_id, ts, rooms, robot="BLID"):
+            return P2MapVersion.from_json({
+                "p2map_id": map_id, "robot_id": robot, "last_p2mapv_ts": ts,
+                "rooms_metadata": [{"room_id": r, "room_metadata": {"name": n}} for r, n in rooms],
+            })
+
+        versions = [
+            version("up", 1, [("12", "Old name")]),
+            version("up", 2, [("12", "Bedroom")]),
+            version("down", 1, [("12", "Kitchen")]),
+            version("other", 3, [("12", "Garage")], robot="OTHER"),
+        ]
+        assert room_names_by_map(versions, "BLID") == {
+            "up": {"12": "Bedroom"}, "down": {"12": "Kitchen"},
+        }
+
+    @pytest.mark.asyncio
+    async def test_a_refresh_names_the_rooms_per_map_too(self, hass):
+        """Card I33: what GET /schedules names a schedule's rooms by."""
+        c = _sched(hass)
+        c.rest.get_active_map_versions = AsyncMock(return_value=[{
+            "p2map_id": "up", "robot_id": c.blid, "last_p2mapv_ts": 2,
+            "rooms_metadata": [{"room_id": "12", "room_metadata": {"name": "Bedroom"}}],
+        }])
+        await c._async_refresh_room_names()
+        assert c.room_names_by_map == {"up": {"12": "Bedroom"}}
+
     @pytest.mark.asyncio
     async def test_room_names_are_kept_when_a_refresh_fails_or_is_empty(self, hass, monkeypatch):
         from roombapy_prime import models

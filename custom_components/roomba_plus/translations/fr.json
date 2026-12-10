@@ -2307,6 +2307,10 @@
           "name": "Humidité du patin",
           "description": "Humidité du patin, pour ce passage seulement. Robots laveurs ; sur Prime jusqu'aux niveaux que le robot propose."
         },
+        "suction_level": {
+          "name": "Puissance d'aspiration",
+          "description": "Puissance d'aspiration, pour ce passage seulement. Robots Prime, jusqu'aux niveaux que le robot propose ; le réglage de la puissance d'aspiration reste inchangé."
+        },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
           "description": "Au lieu du nom de pièce : les pièces dans l'ordre, chacune avec ses propres two_pass, cleaning_mode, smart_scrub et pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Humidité du patin",
           "description": "Humidité du patin, pour ce passage seulement. Robots laveurs ; sur Prime jusqu'aux niveaux que le robot propose."
+        },
+        "suction_level": {
+          "name": "Puissance d'aspiration",
+          "description": "Puissance d'aspiration, pour ce passage seulement. Robots Prime, jusqu'aux niveaux que le robot propose ; le réglage de la puissance d'aspiration reste inchangé."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Faible",
         "2": "Moyen",
         "3": "Élevé"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Faible",
+        "light": "Moyen",
+        "normal": "Élevé",
+        "deep": "Maximum"
       }
     },
     "weekday": {

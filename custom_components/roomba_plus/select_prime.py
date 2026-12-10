@@ -1550,6 +1550,52 @@ def _map_of(segment_id: str) -> str:
             return rest.split("/", 1)[0] if "/" in rest else ""
     return ""
 
+def _schedule_room_id(segment_id: str) -> str:
+    """A segment id as the schedule actions take it (Card I33).
+
+    `rid_<map>/<room>` is `<map>/<room>`, `zid_<map>/<zone>` and
+    `rid_<map>/zid_<zone>` are `<map>/zid_<zone>`: the ids GET
+    /schedules lists and `create_schedule`/`update_schedule` accept as
+    `rooms`. One without a map keeps just its local part.
+    """
+    zone = _is_zone_segment(segment_id)
+    rest = segment_id
+    for prefix in ("rid_", "zid_"):
+        if rest.startswith(prefix):
+            rest = rest[len(prefix):]
+            break
+    map_id, _, local = rest.rpartition("/")
+    if local.startswith(ZID_PREFIX):
+        local = local[len(ZID_PREFIX):]
+    local = f"{ZID_PREFIX}{local}" if zone else local
+    return f"{map_id}/{local}" if map_id else local
+
+
+def _unique_labels(
+    pairs: list[tuple[str, str]], map_names: dict[str, str],
+) -> dict[str, str]:
+    """{label: segment id}, a room's name unless two share it (Card I33).
+
+    Keyed by name, two rooms called "Hall" on two floors were one entry,
+    and the other floor's hall could not be chosen. A name that occurs
+    more than once carries its floor -- "Hall (Upstairs)" -- or, while
+    the floors are not named, its map id. A unique name stays as it is.
+    """
+    counts: dict[str, int] = {}
+    for name, _seg_id in pairs:
+        counts[name] = counts.get(name, 0) + 1
+    labels: dict[str, str] = {}
+    for name, seg_id in pairs:
+        label = name
+        if counts[name] > 1:
+            floor = map_names.get(_map_of(seg_id)) or _map_of(seg_id) or seg_id
+            label = f"{name} ({floor})"
+        if label in labels:
+            label = f"{label} ({seg_id})"
+        labels[label] = seg_id
+    return labels
+
+
 def _is_zone_segment(segment_id: str) -> bool:
     """Whether a segment id names a zone.
 
@@ -1832,7 +1878,8 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
                 exc_info=True,
             )
             return False
-        self._segments = {segment.name: segment.id for segment in segments}
+        pairs = [(segment.name, segment.id) for segment in segments]
+        self._segments = _unique_labels(pairs, {})
 
         # WHICH FLOOR EACH ONE IS ON, for the attributes. Best effort:
         # a failure here must not cost the room list, which is what the
@@ -1840,10 +1887,11 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         try:
             map_names = await backend.map_names()
             self._map_names = dict(map_names)
+            self._segments = _unique_labels(pairs, dict(map_names))
             self._segment_maps = {
-                segment.name: map_names.get(_map_of(segment.id), "")
-                for segment in segments
-                if _map_of(segment.id)
+                label: map_names.get(_map_of(seg_id), "")
+                for label, seg_id in self._segments.items()
+                if _map_of(seg_id)
             }
             # `where_the_robot_is()`, not `_current_map_id()`: a docked
             # robot reports no map, and docked is when somebody is
@@ -1905,6 +1953,14 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         if self._segments:
             attrs["segment_type"] = {
                 name: "zone" if _is_zone_segment(seg_id) else "room"
+                for name, seg_id in self._segments.items()
+            }
+            # EACH ONE'S ID (Card I33), as the schedule actions take it
+            # (`<map>/<room>`, `<map>/zid_<zone>`): a room sent by id names
+            # its floor, and one of another floor is refused instead of
+            # read as the room of the same number on the schedule's.
+            attrs["segment_id"] = {
+                name: _schedule_room_id(seg_id)
                 for name, seg_id in self._segments.items()
             }
         # EACH ZONE'S ROOM (card I20), as on Classic: the card lists a

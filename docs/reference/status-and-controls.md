@@ -76,7 +76,7 @@ Four diagnostic sensors: when the state shadows, the mission timeline, the live 
 | Gentle mode | Switch | Gentler vacuum and brushes, quieter (Classic) |
 | Locate robot | Button | Plays the find-me tone |
 | Evacuate bin | Button | Empties the bin into the Clean Base |
-| Select room or zone | Select | Rooms and zones from every map in one list, on both generations. Each id carries its map, so a room upstairs can be mapped to an area and cleaned by name; rooms from two maps in one command are refused rather than half done. Attributes: `segment_type` (`room` or `zone`); `zone_room` (zone → the room it lies in, for the maps the rooms map has drawn); and `segment_map`, `robot_on_map`, `robot_map_is_live` where the floors can be read |
+| Select room or zone | Select | Rooms and zones from every map in one list, on both generations. Each id carries its map, so a room upstairs can be mapped to an area and cleaned by name; rooms from two maps in one command are refused rather than half done. Attributes: `segment_type` (`room` or `zone`); `segment_id` (Prime: the id the schedule actions take, `map/12` or `map/zid_3`); `zone_room` (zone → the room it lies in, for the maps the rooms map has drawn); and `segment_map`, `robot_on_map`, `robot_map_is_live` where the floors can be read. On Prime, a name that two floors share carries its floor in the list, `Hall (Upstairs)` |
 | Clean selected room | Button | Sends the robot to whatever the select holds, on whichever map |
 | *(one per favorite)* | Button | Runs a favorite saved in the iRobot app; it carries its own map, the shortest way to a room on another floor |
 

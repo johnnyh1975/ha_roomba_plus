@@ -2307,6 +2307,10 @@
           "name": "Pad wetness",
           "description": "How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers."
         },
+        "suction_level": {
+          "name": "Suction level",
+          "description": "How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is."
+        },
         "room_passes": {
           "name": "Rooms with their own settings",
           "description": "Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness."
@@ -2420,6 +2424,10 @@
         "pad_wetness": {
           "name": "Pad wetness",
           "description": "How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers."
+        },
+        "suction_level": {
+          "name": "Suction level",
+          "description": "How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is."
         }
       }
     },
@@ -3278,6 +3286,14 @@
         "1": "Low",
         "2": "Medium",
         "3": "High"
+      }
+    },
+    "suction_level": {
+      "options": {
+        "low": "Low",
+        "light": "Medium",
+        "normal": "High",
+        "deep": "Maximum"
       }
     },
     "weekday": {

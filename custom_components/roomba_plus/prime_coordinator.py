@@ -1785,6 +1785,35 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return parts
 
 
+def room_names_by_map(versions: list[Any], blid: str | None) -> dict[str, dict[str, str]]:
+    """{p2map_id: {room_id: name}} for this robot's maps (Card I33).
+
+    As roombapy-prime's build_room_name_map, but per map: the newest
+    version of each map names its rooms, and a number on one map does
+    not take the name of the same number on another.
+    """
+    newest: dict[str, Any] = {}
+    for version in versions:
+        if blid is not None and getattr(version, "robot_id", None) != blid:
+            continue
+        map_id = getattr(version, "p2map_id", None)
+        if not map_id:
+            continue
+        held = newest.get(map_id)
+        if held is None or (getattr(version, "last_p2mapv_ts", 0) or 0) >= (
+            getattr(held, "last_p2mapv_ts", 0) or 0
+        ):
+            newest[map_id] = version
+    return {
+        map_id: {
+            str(room.room_id): room.name
+            for room in getattr(version, "rooms_metadata", None) or []
+            if getattr(room, "name", None)
+        }
+        for map_id, version in newest.items()
+    }
+
+
 class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]]):
     """V4/Prime cleaning schedules, shared by the calendar and the switches.
 
@@ -1869,6 +1898,11 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         #: the switches because a map lookup timed out would be a bad
         #: trade.
         self.room_names: dict[str, str] = {}
+        #: The same per map, {p2map_id: {room_id: name}} (Card I33): room
+        #: numbers repeat across maps, and `room_names` keeps one name per
+        #: number, the newest map's. A schedule's rooms are named from its
+        #: own map's table.
+        self.room_names_by_map: dict[str, dict[str, str]] = {}
 
         #: {0..6: abbreviation}, in iRobot's numbering (0 = Sunday).
         #:
@@ -1928,9 +1962,9 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             )
 
             raw = await self.rest.get_active_map_versions()
-            names = build_room_name_map(
-                parse_active_map_versions(raw), blid=self.blid
-            )
+            versions = parse_active_map_versions(raw)
+            names = build_room_name_map(versions, blid=self.blid)
+            by_map = room_names_by_map(versions, self.blid)
             record_success("prime room name refresh")
         except Exception:  # noqa: BLE001
             record_failure("prime room name refresh")
@@ -1941,6 +1975,8 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             return
         if names:
             self.room_names = names
+        if by_map:
+            self.room_names_by_map = by_map
 
     async def _async_refresh_favourites(self) -> None:
         """Re-reads the favourite list onto `runtime_data`.

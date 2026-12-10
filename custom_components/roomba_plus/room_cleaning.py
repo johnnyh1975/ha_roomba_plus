@@ -1864,6 +1864,16 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # app sends it: the caller's per room, else one picked in Home
         # Assistant. Without a pick each room keeps its own.
         pick = prime_suction_pick_level(self._config_entry)
+        # The caller's level for every room (Card I33: `suction_level` on
+        # `clean_room`/`clean_zone`) is the start's top-level one too, as
+        # the select's pick is. One given for some rooms only is theirs.
+        given = list(suction_level or [])
+        top_pick = (
+            given[0]
+            if len(given) == len(room_ids) and given[0] is not None
+            and all(level == given[0] for level in given)
+            else pick
+        )
         suction_level = region_suction(len(room_ids), suction_level, modes, pick)
         wetness_key = self._checked_pad_wetness(modes, pad_wetness)
         # THE PAD WETNESS THE SAME WAY (4.9.0b3): the caller's per room,
@@ -1887,7 +1897,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             two_pass=two_pass,
             suction_level=suction_level,
             smart_scrub=smart_scrub,
-            top_suction_level=top_suction(modes, pick),
+            top_suction_level=top_suction(modes, top_pick),
             pad_wetness=pad_wetness,
             wetness_key=wetness_key,
         )
