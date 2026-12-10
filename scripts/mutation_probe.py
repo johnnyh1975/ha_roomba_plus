@@ -1754,8 +1754,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X202', 'a robot without a dock never finishes its last room (review of 0800efd, C5)',
         'callbacks.py',
-        '            phase == "stop" and _cycle_open\n',
-        '            phase == "stop"\n',
+        '            # closes it is how a robot without a dock ends (review, C5).\n            phase == "stop" and _cycle_open\n',
+        '            # closes it is how a robot without a dock ends (review, C5).\n            phase == "stop"\n',
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1775,8 +1775,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X205', 'a mission ended while away ends when Home Assistant came back (C8)',
         'callbacks.py',
-        'ended_at_ts=ms.ended_while_away_at or None)',
-        'ended_at_ts=None)',
+        'ended_at_ts=ms.ended_while_away_at or None,',
+        'ended_at_ts=None,',
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1792,6 +1792,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         '            and time.time() - (self.kept.get("saved_at") or 0) < KEEP_HEARTBEAT_SEC\n',
         '            and True\n',
         ('tests/test_mission_flow.py', 'tests/test_callbacks.py'),
+    ),
+    Mutation(
+        'X208', 'a mission the robot ended on its battery is recorded completed (@gloopy-purple-liquid, #286)',
+        'callbacks.py',
+        '            result_override = "cancelled"\n            _ended_by = "low_battery"\n',
+        '            _ended_by = "low_battery"\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X209', 'a robot that recharged and cleaned on is taken for one that ran out (@gloopy-purple-liquid, #286)',
+        'callbacks.py',
+        '        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (\n',
+        '        elif phase in ("stuck", "hmUsrDock") or (\n',
+        ('tests/test_recorded_missions.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

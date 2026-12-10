@@ -826,6 +826,9 @@ def _mission_completed_payload(
         # Prime's history carries no stuck count.
         "stuck_count": None,
         "result": record.get("result"),
+        # One schema with Classic, which says `low_battery` when a robot
+        # ends a mission on its battery (4.9); Prime's history does not.
+        "ended_by": None,
         "is_anomalous": bool(explanation.get("is_anomalous", False)),
         "anomaly_reason": explanation.get("anomaly_reason"),
         "recommended_action": explanation.get("recommended_action"),

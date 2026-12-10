@@ -36,7 +36,7 @@ RESUME_FIELDS: tuple[str, ...] = (
     "recharge_counted_by_robot", "charge_stretch_started",
     "charge_stretch_recharging", "had_stuck_event", "stuck_at",
     "mission_error_code", "saw_travelling", "travel_room_changes",
-    "finished_by_robot", "ran_in_room", "operating_mode",
+    "finished_by_robot", "ran_in_room", "operating_mode", "home_for_battery",
 )
 #: A kept mission older than this is not resumed: no Classic mission,
 #: recharges included, runs a day.
@@ -195,6 +195,11 @@ class MissionState:
     #: Essential moves `mssnStrtTm` 14 s into the mission (@gloopy-purple-
     #: liquid, #286), so a restart is matched on either (review, S2).
     robot_start_ts: int = 0
+    #: The robot's last drive home was to recharge (`hmMidMsn`) and it
+    #: has not cleaned since: a mission that ends so ran out of battery
+    #: (@gloopy-purple-liquid's Combo Essential, #286), `ended_by:
+    #: low_battery`.
+    home_for_battery: bool = False
     #: A mission that ended while Home Assistant was away, closed at the
     #: last time it was seen running (wall clock; 0 otherwise, C8).
     ended_while_away_at: float = 0.0

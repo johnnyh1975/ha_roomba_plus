@@ -262,6 +262,7 @@ def _cloud_record_to_unified(
         "initiator":    record.get("initiator", "none"),
         "zones":        [],   # F4a: populated by _inject_zones() below
         "error_code":   error_code,
+        "ended_by":     None,                        # the cloud does not say
         "recharges":    record.get("chrgs"),
         "evacuations":  record.get("evacs"),
         "dirt_events":  record.get("dirt"),
@@ -436,6 +437,7 @@ def _local_record_to_unified(
         "initiator":    record.get("initiator", "none"),
         "zones":        record.get("zones") or _prime_rooms(record, names),
         "error_code":   record.get("error_code"),
+        "ended_by":     record.get("ended_by"),      # low_battery (4.9)
         "recharges":    None,                        # no local accumulator
         # `evacs` from the Classic cloud merge, `evacuations` as the
         # Prime sync writes it (I1).

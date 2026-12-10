@@ -906,8 +906,12 @@ async def async_record_mission(
     skipped: tuple[list[str], list[str]] = ([], []),
     travel_room_changes: int | None = None,
     ended_at_ts: float | None = None,
+    ended_by: str | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
+
+    `ended_by`: why a mission ended before it was done, when the robot
+    says so without an error -- `low_battery`. Stored only then.
 
     `ended_at_ts`: a mission that ended while Home Assistant was away (C8)
     ends at the last time it was seen running, has no end battery level
@@ -1121,6 +1125,8 @@ async def async_record_mission(
     # cloud's timeline (travel_rooms); only where the robot sends it.
     if travel_room_changes is not None:
         record["travel_room_changes"] = int(travel_room_changes)
+    if ended_by:
+        record["ended_by"] = ended_by
     _learned = getattr(getattr(data, "mission_timer_store", None), "learned_rooms", None)
     if isinstance(_learned, list) and _learned:
         record["room_learning"] = [dict(row) for row in _learned]
@@ -1297,6 +1303,9 @@ async def async_record_mission(
                 "area_sqft": record["area_sqft"],
                 "stuck_count": nstuck_delta,
                 "result": result,
+                # Why it ended before it was done, without an error
+                # (`low_battery`), else None.
+                "ended_by": record.get("ended_by"),
                 "is_anomalous": bool(explanation.get("is_anomalous", False)),
                 "anomaly_reason": explanation.get("anomaly_reason"),
                 "recommended_action": explanation.get("recommended_action"),
@@ -1582,6 +1591,7 @@ def _handle_mission_start(
         ms.finished_by_robot = False
         ms.robot_start_ts = 0
         ms.operating_mode = 0
+        ms.home_for_battery = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -2232,6 +2242,22 @@ def _confirm_mission_end(
             else:
                 result_override = "stuck_and_abandoned"
 
+        # ENDED BY A LOW BATTERY: the robot drove home to recharge and
+        # closed the mission there instead of cleaning on (a Combo
+        # Essential, @gloopy-purple-liquid, #286). Not completed: it was
+        # not done. `cancelled`, as a robot's own stop for a full bin is,
+        # with the reason beside it. An error, a battery abort mid-drive
+        # (46) or a stuck keeps its own result.
+        _ended_by: str | None = None
+        if (
+            result_override is None
+            and ms.home_for_battery
+            and not _battery_abort
+            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+        ):
+            result_override = "cancelled"
+            _ended_by = "low_battery"
+
         _observed = _observed_rooms(entry, last_room_worked=ms.ran_in_room)
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
@@ -2259,7 +2285,7 @@ def _confirm_mission_end(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
         entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None)
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
         )
         if _last_room_finished and not ms.ended_while_away_at:
             try:
@@ -2301,6 +2327,7 @@ def _confirm_mission_end(
         ms.finished_by_robot = False
         ms.robot_start_ts = 0
         ms.operating_mode = 0
+        ms.home_for_battery = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -2999,6 +3026,14 @@ def make_mission_callback(
         # own drives home in it last; a stop, a send-home (`hmUsrDock`),
         # a stuck robot or a recharge (`hmMidMsn`) does not, and cleaning
         # again after a brief `hmPostMsn` between rooms takes it back.
+        # HOME FOR THE BATTERY: set by the drive home to recharge, taken
+        # back by cleaning again or any other way of ending.
+        if phase == "hmMidMsn" and ms.had_cleaning_phase:
+            ms.home_for_battery = True
+        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (
+            phase == "stop" and _cycle_open
+        ):
+            ms.home_for_battery = False
         if phase == "hmPostMsn" and ms.had_cleaning_phase:
             ms.finished_by_robot = True
         elif phase in ("run", "stuck", "hmUsrDock", "hmMidMsn") or (

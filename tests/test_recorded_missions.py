@@ -191,8 +191,11 @@ class TestAComboEssential:
         assert record["initiator"] == "localApp"
         assert record["duration_min"] == 59
         assert (record["battery_start_pct"], record["battery_end_pct"]) == (38, 13)
-        # It went home to charge but did not carry on: no recharge.
+        # It went home to charge but did not carry on: no recharge, and
+        # not done -- ended on its battery.
         assert record["battery_recharged"] is False
+        assert (record["result"], record["ended_by"]) == ("cancelled", "low_battery")
+        assert [r for _t, r in played.completed] == ["cancelled"]
         assert played.rooms == []
 
     @pytest.mark.asyncio

@@ -2001,6 +2001,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 "dirt_events": None,
                 "evacuations": None,
                 "error_code": None,
+                "ended_by": None,
                 "initiator": None,
                 "started_at": None,
                 "ended_at": None,
@@ -2039,6 +2040,9 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "dirt_events": rec.get("dirt_events"),
             "evacuations": rec.get("evacuations"),
             "error_code": rec.get("error_code"),
+            # Why it ended before it was done, without an error
+            # (`low_battery`, 4.9); None otherwise.
+            "ended_by": rec.get("ended_by"),
             "initiator": rec.get("initiator"),
             # `rooms` or `whole_home` (4.3.4); None for older records.
             "scope": rec.get("scope"),

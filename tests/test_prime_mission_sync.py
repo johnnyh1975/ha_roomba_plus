@@ -1898,7 +1898,7 @@ class TestOnlyStoredRecordsCount:
 #: test_callbacks.py pins for Classic. One schema on both generations.
 MISSION_COMPLETED_KEYS = {
     "entry_id", "name", "rooms_cleaned", "area_sqft", "stuck_count",
-    "result", "is_anomalous", "anomaly_reason", "recommended_action",
+    "result", "ended_by", "is_anomalous", "anomaly_reason", "recommended_action",
     "robot_lifted", "mission_id", "missions_added",
 }
 

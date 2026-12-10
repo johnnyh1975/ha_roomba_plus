@@ -198,6 +198,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `initiator` | string | `initiator` | `initiator` |
 | `zones` | array | Injected from local MissionStore | `zones` |
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |
+| `ended_by` | string / null | Always null | `low_battery` when a Classic robot drove home to recharge and ended the mission there instead of cleaning on (result `cancelled`); else null (4.9) |
 | `recharges` | int / null | `chrgs` | Always null |
 | `evacuations` | int / null | `evacs` | Always null |
 | `dirt_events` | int / null | `dirt` | null (populated from merge if credentials configured) |

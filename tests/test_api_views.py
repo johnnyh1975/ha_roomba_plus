@@ -327,6 +327,8 @@ class TestRecordsFormat:
             "room_coverage", "alignment_confidence",
             # v3.2.1 — card F4 path replay key
             "n_mssn",
+            # 4.9 — why a mission ended before it was done (local only)
+            "ended_by",
         }
         assert required == set(u.keys())
 
@@ -341,6 +343,8 @@ class TestRecordsFormat:
             "room_coverage", "alignment_confidence",
             # v3.2.1 — card F4 path replay key
             "n_mssn",
+            # 4.9 — why a mission ended before it was done (local only)
+            "ended_by",
         }
         assert required == set(u.keys())
 
