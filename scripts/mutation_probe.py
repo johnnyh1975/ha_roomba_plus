@@ -1806,6 +1806,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (\n',
         '        elif phase in ("stuck", "hmUsrDock") or (\n',
         ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
         'X210', 'a robot reporting its position every few seconds loses its straight lanes (#290)',
         'room_layout.py',
         'MIN_STEP_MM, MAX_STEP_MM = 40.0, 1500.0',
