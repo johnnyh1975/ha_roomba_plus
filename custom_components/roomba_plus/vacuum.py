@@ -54,6 +54,7 @@ from .const import (
     BRAAVA_MOP_BEHAVIORS,
     BRAAVA_SPRAY_AMOUNT,
     CLEANING_PHASES,
+    DOCKED_PHASES,
     FAN_SPEED_AUTOMATIC,
     FAN_SPEED_ECO,
     FAN_SPEED_PERFORMANCE,
@@ -727,6 +728,16 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 # POSE_POINT_CM_TO_MM in const.py.
                 pos_x = pos_x_raw * POSE_POINT_CM_TO_MM
                 pos_y = pos_y_raw * POSE_POINT_CM_TO_MM
+                # ON THE DOCK, AT THE DOCK (#291, @bebo-creator). The pose
+                # is odometry from where the mission left the dock, the
+                # origin of the map's frame. Back on the dock it has
+                # drifted metres off (3.1 and 4.8 m on his 980), and stays
+                # so until the next mission resets it: a card drew the
+                # docked robot in another room. On the dock it is at the
+                # origin; its heading is left as reported.
+                phase = (state.get("cleanMissionStatus") or {}).get("phase")
+                if phase in DOCKED_PHASES:
+                    pos_x = pos_y = 0.0
                 attrs[ATTR_POSITION] = f"({pos_x}, {pos_y}, {theta})"
             else:
                 attrs[ATTR_POSITION] = None
