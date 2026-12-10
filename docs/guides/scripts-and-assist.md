@@ -98,6 +98,10 @@ stores the mission.
   (its start, battery and recharge so far), and Prime reports only a
   start it sees. A Classic mission that began while Home Assistant was
   not running fires it when Home Assistant first sees the robot cleaning.
+  A Classic mission that ended while Home Assistant was not running is
+  still recorded; after more than ten minutes away it ends at the last
+  time Home Assistant saw it running, without an end battery level and
+  without `roomba_plus_mission_completed`.
 - **`roomba_plus_room_completed`** fires when the robot moves on from a
   room. On Classic, the room a mission ends in gets one when the mission
   ends, if the robot cleaned there, the room was not skipped, and the

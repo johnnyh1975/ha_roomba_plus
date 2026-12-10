@@ -7858,25 +7858,43 @@ class TestAMissionCarriesOnAfterARestart:
         await replay.unload()
 
     @pytest.mark.asyncio
-    async def test_the_bin_emptied_after_a_restart_is_not_the_mission(
-        self, hass, monkeypatch, enable_custom_integrations,
+    async def test_one_over_after_a_long_absence_is_recorded_quietly(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
-        """Kept mission, Home Assistant restarts, and the first the robot
-        says is the Clean Base emptying under the same start time: the
-        mission ended meanwhile, and is dropped (review, C6)."""
+        """Kept mission; Home Assistant away for an hour; the robot first
+        says it is emptying its bin, then back on the dock (C8): recorded,
+        ending when Home Assistant last saw it run, without an end battery
+        level and without `mission_completed`."""
         from tests.replay import Replay
 
         cms = self._cms
         replay = Replay(hass, monkeypatch)
         entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
                                     "batPct": 100})
-        await replay.at(10, {"cleanMissionStatus": cms()})
-        await replay.at(100, {"cleanMissionStatus": cms()})
+        started: list = []
+        completed: list = []
+        hass.bus.async_listen("roomba_plus_mission_started", lambda e: started.append(1))
+        hass.bus.async_listen("roomba_plus_mission_completed", lambda e: completed.append(1))
+        await replay.run_timers_until(10, freezer)
+        await replay.at(10, {"cleanMissionStatus": cms(), "batPct": 100})
+        await replay.run_timers_until(400, freezer)
+        await replay.at(400, {"cleanMissionStatus": cms(), "batPct": 90})
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
-        await replay.at(900, {"cleanMissionStatus": cms(cycle="evac", phase="evac")})
+        await replay.run_timers_until(4000, freezer)
+        await replay.at(4000, {"cleanMissionStatus": cms(cycle="evac", phase="evac")})
+        for at in (4100, 4130, 4160, 4190):
+            await replay.run_timers_until(at, freezer)
+            await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                 "batPct": 100})
+        (record,) = entry.runtime_data.mission_store.records
+        assert started == [1]
+        assert completed == []
+        # Last seen running at 400 s, when the five-minute write came
+        # round: a mission of minutes, not of an hour and more.
+        assert record["duration_min"] <= 7
+        assert (record["battery_start_pct"], record["battery_end_pct"]) == (100, None)
         assert entry.runtime_data.mission_flow.kept is None
-        assert not entry.runtime_data.mission_flow.in_mission
         await replay.unload()
 
     @pytest.mark.asyncio
@@ -7909,26 +7927,35 @@ class TestAMissionCarriesOnAfterARestart:
         await replay.unload()
 
     @pytest.mark.asyncio
-    async def test_one_that_ended_meanwhile_is_dropped(self, hass, monkeypatch, enable_custom_integrations):
+    async def test_one_over_after_a_restart_is_closed_as_usual(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Home Assistant restarted as the mission ended (C8): closed as if
+        it had not been away, with `mission_completed`, and the next
+        mission is a new one."""
         from tests.replay import Replay
 
-        run = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
-               "initiator": "localApp", "error": 0}
+        cms = self._cms
         replay = Replay(hass, monkeypatch)
-        entry = await replay.setup({"cleanMissionStatus": dict(run, cycle="none", phase="charge"),
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
                                     "batPct": 100})
         started: list[int] = []
+        completed: list = []
         hass.bus.async_listen("roomba_plus_mission_started",
                               lambda e: started.append(round(replay.elapsed)))
-        await replay.at(10, {"cleanMissionStatus": run})
-        await replay.at(100, {"cleanMissionStatus": run})
+        hass.bus.async_listen("roomba_plus_mission_completed",
+                              lambda e: completed.append(e.data["result"]))
+        await replay.at(10, {"cleanMissionStatus": cms()})
+        await replay.at(600, {"cleanMissionStatus": cms(phase="hmPostMsn")})
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
-        # Over while Home Assistant was away: on the dock, cycle closed.
-        await replay.at(900, {"cleanMissionStatus": dict(run, cycle="none", phase="charge")})
-        assert entry.runtime_data.mission_flow.kept is None
-        assert not entry.runtime_data.mission_flow.in_mission
-        # The next mission is a new one, and says so.
-        await replay.at(2000, {"cleanMissionStatus": dict(run, mssnStrtTm=1_789_749_781)})
+        for at in (660, 690, 720):
+            await replay.run_timers_until(at, freezer)
+            await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
+        assert completed == ["completed"]
+        (record,) = entry.runtime_data.mission_store.records
+        assert record["duration_min"] == 11
+        await replay.run_timers_until(2000, freezer)
+        await replay.at(2000, {"cleanMissionStatus": cms(mssnStrtTm=1_789_749_781, nMssn=11)})
         assert started == [10, 2000]
         await replay.unload()

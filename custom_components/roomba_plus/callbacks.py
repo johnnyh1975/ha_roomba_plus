@@ -905,8 +905,13 @@ async def async_record_mission(
     stuck_at: float = 0.0,
     skipped: tuple[list[str], list[str]] = ([], []),
     travel_room_changes: int | None = None,
+    ended_at_ts: float | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
+
+    `ended_at_ts`: a mission that ended while Home Assistant was away (C8)
+    ends at the last time it was seen running, has no end battery level
+    (the robot has charged since), and fires no `mission_completed`.
 
     Args:
         hass:            HomeAssistant instance (for storage and dt_util).
@@ -941,7 +946,10 @@ async def async_record_mission(
     if data.mission_store is None:
         return
 
-    now = dt_util.utcnow()
+    now = (
+        datetime.datetime.fromtimestamp(ended_at_ts, datetime.timezone.utc)
+        if ended_at_ts else dt_util.utcnow()
+    )
 
     if start_ts:
         started_at = datetime.datetime.fromtimestamp(
@@ -1104,7 +1112,8 @@ async def async_record_mission(
     # B12 (4.6.0): the battery the mission used; none for one that
     # recharged on the way (mission_battery.py).
     mission_battery.apply(record, mission_battery.finish(
-        data, _battery_level(entry, reported), recharged=recharge_min > 0,
+        data, None if ended_at_ts else _battery_level(entry, reported),
+        recharged=recharge_min > 0,
     ))
     # B9 (4.6.0): the room times room tracking learned in this mission
     # without a cloud account, which takes each one (room_times).
@@ -1276,25 +1285,28 @@ async def async_record_mission(
     # present (null when not anomalous) so automation templates never
     # have to guard against missing keys depending on the mission.
     explanation = data.mission_store.explain_mission(record["id"]) or {}
-    hass.bus.async_fire(
-        EVENT_MISSION_COMPLETED,
-        {
-            "entry_id": entry.entry_id,
-            "name": entry.title,
-            "rooms_cleaned": len(zones),
-            "area_sqft": record["area_sqft"],
-            "stuck_count": nstuck_delta,
-            "result": result,
-            "is_anomalous": bool(explanation.get("is_anomalous", False)),
-            "anomaly_reason": explanation.get("anomaly_reason"),
-            "recommended_action": explanation.get("recommended_action"),
-            "robot_lifted": bool(explanation.get("robot_lifted", False)),
-            # One schema on both generations (4.2.19): the Prime sync
-            # sends these two as well, and a card reads one shape.
-            "mission_id": record["id"],
-            "missions_added": 1,
-        },
-    )
+    # Not for a mission that ended while Home Assistant was away (C8):
+    # an automation must not act hours later on a mission long over.
+    if not ended_at_ts:
+        hass.bus.async_fire(
+            EVENT_MISSION_COMPLETED,
+            {
+                "entry_id": entry.entry_id,
+                "name": entry.title,
+                "rooms_cleaned": len(zones),
+                "area_sqft": record["area_sqft"],
+                "stuck_count": nstuck_delta,
+                "result": result,
+                "is_anomalous": bool(explanation.get("is_anomalous", False)),
+                "anomaly_reason": explanation.get("anomaly_reason"),
+                "recommended_action": explanation.get("recommended_action"),
+                "robot_lifted": bool(explanation.get("robot_lifted", False)),
+                # One schema on both generations (4.2.19): the Prime sync
+                # sends these two as well, and a card reads one shape.
+                "mission_id": record["id"],
+                "missions_added": 1,
+            },
+        )
 
 
     # F6g — reset consecutive skip counter on any successful completion
@@ -1685,6 +1697,12 @@ def _announce(entry: "RoombaConfigEntry", event: Any) -> None:
         flow.announce(event)
 
 
+#: A mission that ended while Home Assistant was away for longer than
+#: this is recorded without `mission_completed` (C8): a restart, even one
+#: in the end's 2-90 s hold, is well within it.
+AWAY_FOR_EVENTS_SEC = 600
+
+
 def _resume_kept_mission(
     ms: _MissionState,
     entry: "RoombaConfigEntry",
@@ -1706,31 +1724,48 @@ def _resume_kept_mission(
     the map hears of it as before. No `mission_started`: the automation
     on it ran when the mission began.
 
-    A kept mission the robot reports over (cycle `none`, or already
-    recorded) ended while Home Assistant was away, and is dropped.
+    A kept mission the robot reports over (cycle `none`, or one outside a
+    mission such as emptying the bin) ended while Home Assistant was away,
+    and is closed by the end gate like any other (C8): see
+    `AWAY_FOR_EVENTS_SEC`. One already recorded is dropped.
     """
     if ms.had_cleaning_phase:
         return
     flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
     if not isinstance(flow, MissionFlow):
         return
-    kept = flow.resumable(candidate_mission_start_ts)
+    over = candidate_cycle in (None, "", "none") or candidate_cycle in _NON_MISSION_CYCLES
+    kept = flow.resumable(candidate_mission_start_ts, mission.get("nMssn"), over=over)
     if kept is None:
         return
-    if (
-        candidate_cycle in (None, "", "none")
-        or candidate_cycle in _NON_MISSION_CYCLES
-        or _mission_already_terminal(entry, candidate_mission_start_ts)
-    ):
+    if _mission_already_terminal(entry, kept.get("mission_start_ts") or candidate_mission_start_ts):
         flow.forget()
         return
     entry.runtime_data.mission_battery = flow.restore(kept)
     ms.had_cleaning_phase = True
-    robot_logger(_LOGGER, entry).info(
-        "Mission state: carrying on the mission that started at %s "
-        "(Home Assistant restarted during it, now in phase %s)",
-        candidate_mission_start_ts, phase,
-    )
+    if over:
+        # OVER WHILE HOME ASSISTANT WAS AWAY (C8): closed by the end gate
+        # like any other. After a short absence -- a restart, also one in
+        # the end's hold -- as if it had not been away. After a longer
+        # one, at the time Home Assistant last saw it running, and without
+        # `mission_completed`: an automation must not act hours later on
+        # a mission long over (as E4 for Prime).
+        saved_at = kept.get("saved_at")
+        if isinstance(saved_at, (int, float)) and _time_mod.time() - saved_at > AWAY_FOR_EVENTS_SEC:
+            ms.ended_while_away_at = float(saved_at)
+        robot_logger(_LOGGER, entry).info(
+            "Mission state: the mission that started at %s ended while Home "
+            "Assistant was not running; recording it%s",
+            ms.mission_start_ts,
+            " (ended at the last time it was seen running, without mission_completed)"
+            if ms.ended_while_away_at else "",
+        )
+    else:
+        robot_logger(_LOGGER, entry).info(
+            "Mission state: carrying on the mission that started at %s "
+            "(Home Assistant restarted during it, now in phase %s)",
+            candidate_mission_start_ts, phase,
+        )
     _announce(entry, MissionStarted(
         start_ts=ms.mission_start_ts,
         initiator=ms.start_initiator,
@@ -2224,9 +2259,9 @@ def _confirm_mission_end(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
         entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None)
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None)
         )
-        if _last_room_finished:
+        if _last_room_finished and not ms.ended_while_away_at:
             try:
                 _complete_the_last_room(hass, entry, ms)
             except Exception:  # noqa: BLE001
@@ -2242,6 +2277,7 @@ def _confirm_mission_end(
         ms.current_mission_zones = []
         ms.current_mission_scope = None
         ms.start_initiator = None
+        ms.ended_while_away_at = 0.0
         _flow_ended = getattr(entry.runtime_data, "mission_flow", None)
         if isinstance(_flow_ended, MissionFlow):
             _flow_ended.forget()

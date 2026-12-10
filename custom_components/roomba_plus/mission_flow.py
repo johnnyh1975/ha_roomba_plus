@@ -41,6 +41,11 @@ RESUME_FIELDS: tuple[str, ...] = (
 #: A kept mission older than this is not resumed: no Classic mission,
 #: recharges included, runs a day.
 RESUME_MAX_AGE_SEC = 24 * 3600
+#: While the mission runs it is written at least this often, so the last
+#: write says when Home Assistant last saw it running (C8, review of
+#: 0800efd): a mission that ended while Home Assistant was away is
+#: closed at that time.
+KEEP_HEARTBEAT_SEC = 300
 _STORE_VERSION = 1
 
 
@@ -190,6 +195,9 @@ class MissionState:
     #: Essential moves `mssnStrtTm` 14 s into the mission (@gloopy-purple-
     #: liquid, #286), so a restart is matched on either (review, S2).
     robot_start_ts: int = 0
+    #: A mission that ended while Home Assistant was away, closed at the
+    #: last time it was seen running (wall clock; 0 otherwise, C8).
+    ended_while_away_at: float = 0.0
     #: The last cleaning mode the mission reported; the end message says
     #: 0 (review, C5).
     operating_mode: int = 0
@@ -233,15 +241,31 @@ class MissionFlow:
         kept = (data or {}).get("mission")
         self.kept = kept if isinstance(kept, dict) else None
 
-    def resumable(self, start_ts: Any) -> dict[str, Any] | None:
+    def resumable(
+        self, start_ts: Any, mission_number: Any = None, *, over: bool = False,
+    ) -> dict[str, Any] | None:
         """The kept mission, if it is the one with this start time -- as
         the mission began or as the robot last reported it -- and not too
-        old to be the same run."""
+        old to be the same run.
+
+        `over`: the robot reports no mission running. Some clear the start
+        time once a mission is over (a 600-series, @tankdeer, #286); then
+        the mission number tells it, the kept one or the next (C8).
+        """
         kept = self.kept
-        if not kept or not start_ts or start_ts not in (
+        if not kept:
+            return None
+        if not start_ts or start_ts not in (
             kept.get("mission_start_ts"), kept.get("robot_start_ts"),
         ):
-            return None
+            battery = kept.get("battery")
+            number = battery.get("number") if isinstance(battery, dict) else None
+            if not (
+                over and not start_ts
+                and isinstance(number, int) and isinstance(mission_number, int)
+                and mission_number in (number, number + 1)
+            ):
+                return None
         saved = kept.get("saved_at")
         if not isinstance(saved, (int, float)) or time.time() - saved > RESUME_MAX_AGE_SEC:
             return None
@@ -268,7 +292,10 @@ class MissionFlow:
         snapshot["battery"] = dict(battery) if isinstance(battery, dict) else None
         compared = {k: v for k, v in snapshot.items() if k != "stuck_cleared_at"}
         compared["stuck_cleared"] = st.stuck_cleared_ts
-        if compared == self._last_saved:
+        if compared == self._last_saved and (
+            self.kept is not None
+            and time.time() - (self.kept.get("saved_at") or 0) < KEEP_HEARTBEAT_SEC
+        ):
             return
         self._last_saved = compared
         snapshot["saved_at"] = time.time()

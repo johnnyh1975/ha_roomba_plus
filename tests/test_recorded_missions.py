@@ -151,6 +151,19 @@ class TestASixHundred:
         assert record["battery_recharged"] is False
         assert played.rooms == []
 
+    @pytest.mark.asyncio
+    async def test_a_restart_as_the_mission_ends(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """Home Assistant restarted between the robot's first end message
+        (2621.1 s) and the next, which clears the start time: the mission
+        is found by its number and closed as without the restart (C8)."""
+        played = await _play(hass, monkeypatch, "classic_600_app_no_position.json",
+                             freezer=freezer, reload_at=2621.3)
+        assert [i for _t, i in played.started] == ["localApp"]
+        assert [r for _t, r in played.completed] == ["completed"]
+        (record,) = played.records
+        assert record["duration_min"] == 44
+        assert (record["battery_start_pct"], record["battery_end_pct"]) == (100, 80)
+
 
 class TestAComboEssential:
     """@gloopy-purple-liquid's Combo Essential (Y014020), connected

@@ -86,7 +86,9 @@ class TestAMissionKeptForARestart:
             hass, mission_start_ts=1796730000, start_initiator="schedule",
             current_mission_zones=["Kitchen"], recharge_min_accumulator=12,
             charge_stretch_started=time.time() - 600, charge_stretch_recharging=True,
-            stuck_cleared_ts=time.monotonic() - 300,
+            # Not further back than the machine has run (its monotonic
+            # clock started with it).
+            stuck_cleared_ts=time.monotonic() - min(100.0, time.monotonic() / 2),
         )
         kept = again.resumable(1796730000)
         assert kept is not None
@@ -102,7 +104,8 @@ class TestAMissionKeptForARestart:
         assert 598 <= time.time() - st.charge_stretch_started <= 602
         # The robot freed after a stuck, as long ago as before, on the
         # new monotonic clock (review, S3).
-        assert 298 <= time.monotonic() - st.stuck_cleared_ts <= 302
+        ago = min(100.0, (time.monotonic() - 1) / 2)
+        assert ago - 3 <= time.monotonic() - st.stuck_cleared_ts <= ago + 3
 
     async def test_not_for_another_mission(self, hass):
         again = await self._kept(hass, mission_start_ts=1796730000)
@@ -130,6 +133,37 @@ class TestAMissionKeptForARestart:
         later = time.time() + mission_flow.RESUME_MAX_AGE_SEC + 1
         monkeypatch.setattr(mission_flow.time, "time", lambda: later)
         assert again.resumable(1796730000) is None
+
+    async def test_written_at_least_every_five_minutes(self, hass, monkeypatch):
+        """While it runs unchanged, so the last write says when Home
+        Assistant last saw it running (C8)."""
+        import time
+
+        from custom_components.roomba_plus import mission_flow
+
+        flow = MissionFlow()
+        await flow.async_load(hass, self._entry(hass))
+        flow.state.mission_start_ts = 1796730000
+        flow.keep(None)
+        first = flow.kept["saved_at"]
+        flow.keep(None)
+        assert flow.kept["saved_at"] == first
+        later = time.time() + mission_flow.KEEP_HEARTBEAT_SEC + 1
+        monkeypatch.setattr(mission_flow.time, "time", lambda: later)
+        flow.keep(None)
+        assert flow.kept["saved_at"] == later
+
+    async def test_a_mission_over_is_found_by_its_number(self, hass):
+        """A 600-series clears its start time once the mission is over;
+        its mission number is the kept one or the next (C8)."""
+        flow = MissionFlow()
+        await flow.async_load(hass, self._entry(hass))
+        flow.state.mission_start_ts = 1796730000
+        flow.keep({"number": 320, "start": 100, "last": 100, "recharged": False})
+        assert flow.resumable(0, 321, over=True) is not None
+        assert flow.resumable(0, 320, over=True) is not None
+        assert flow.resumable(0, 322, over=True) is None
+        assert flow.resumable(0, 321) is None
 
     async def test_forgotten_once_it_ends(self, hass):
         entry = self._entry(hass)
