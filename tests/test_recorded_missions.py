@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 
-from tests.replay import PrimeReplay, Replay
+from tests.replay import PrimeReplay, Replay, shared_clock
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
 
@@ -59,18 +59,27 @@ class _Played:
 async def _play(
     hass: Any, monkeypatch: pytest.MonkeyPatch, name: str,
     *, phases: dict[str, str] | None = None, freezer: Any = None,
-    reload_at: float | None = None,
+    reload_at: float | None = None, reboot: bool = False, account: bool = True,
 ) -> _Played:
     """Play a recording; `phases` renames phases in it, for the same
     mission ended another way. With `freezer`, Home Assistant's timers
     run on the recording's time between the messages. `reload_at`: the
     entry is reloaded at that second, as a restart of Home Assistant
-    would set it up again (needs `freezer`)."""
+    would set it up again (needs `freezer`); with `reboot`, as a reboot
+    of the host, whose monotonic clock starts again."""
     text = (RECORDINGS / name).read_text(encoding="utf-8")
     for old, new in (phases or {}).items():
         text = text.replace(f'"phase": "{old}"', f'"phase": "{new}"')
     recording = json.loads(text)
     played = _Played()
+    if reload_at is not None:
+        # A restart keeps the room plan in its real store: the suite's
+        # stand-in (conftest, _isolate_mission_timer_store) writes nothing.
+        from homeassistant.helpers.storage import Store
+
+        from custom_components.roomba_plus import mission_timer_store
+
+        monkeypatch.setattr(mission_timer_store, "Store", Store)
     replay = Replay(hass, monkeypatch)
     bus = hass.bus
     bus.async_listen("roomba_plus_mission_started", lambda e: played.started.append(
@@ -80,6 +89,9 @@ async def _play(
     bus.async_listen("roomba_plus_room_completed", lambda e: played.rooms.append(
         e.data.get("room_name")))
     entry = await replay.setup_from(recording)
+    if not account:
+        # As without an iRobot account: Roomba+ learns room times itself.
+        entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.mission_flow.add_listener(
         lambda event: played.flow.append(type(event).__name__))
     last = None
@@ -88,6 +100,14 @@ async def _play(
             await replay.run_timers_until(reload_at, freezer)
             assert await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
+            # The reloaded entry has a MissionFlow of its own.
+            entry.runtime_data.mission_flow.add_listener(
+                lambda event: played.flow.append(type(event).__name__))
+            if reboot:
+                # A reboot of the host starts the monotonic clock again.
+                clock = shared_clock(hass)
+                base = clock.elapsed
+                clock.monotonic = lambda: 50.0 + (clock.elapsed - base)
             reload_at = None
         if freezer is not None:
             await replay.run_timers_until(float(message["t"]), freezer)
@@ -162,6 +182,20 @@ class TestAComboEssential:
         assert record["battery_recharged"] is False
         assert played.rooms == []
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reload_at", [1500.0, 3000.0], ids=["cleaning", "on-the-way-home"])
+    async def test_a_restart_finds_the_mission_by_its_later_start_time(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, reload_at,
+    ):
+        """The robot moves its start time 14 s in; after a restart the
+        mission is found by the time it reports then (review, S2)."""
+        played = await _play(hass, monkeypatch, "classic_combo_essential_ha_start_ends_low_battery.json",
+                             freezer=freezer, reload_at=reload_at)
+        assert [i for _t, i in played.started] == ["localApp"]
+        (record,) = played.records
+        assert (record["initiator"], record["duration_min"]) == ("localApp", 59)
+        assert record["battery_start_pct"] == 38
+
 
 class TestAPlainDock:
     """@azeiop's i7 on a plain dock, both missions from an app favorite
@@ -182,19 +216,22 @@ class TestAPlainDock:
         assert record["duration_min"] == 147
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("reload_at", [1500.0, 2700.0, 4000.0],
-                             ids=["cleaning", "recharging", "later-in-the-recharge"])
+    @pytest.mark.parametrize(("reload_at", "reboot"), [
+        (1500.0, False), (2700.0, False), (4000.0, False), (4000.0, True),
+    ], ids=["cleaning", "recharging", "later-in-the-recharge", "host-rebooted-in-the-recharge"])
     async def test_a_restart_in_the_mission_changes_nothing(
-        self, hass, monkeypatch, freezer, enable_custom_integrations, reload_at,
+        self, hass, monkeypatch, freezer, enable_custom_integrations, reload_at, reboot,
     ):
         """Home Assistant restarted while the robot cleaned, as it began
-        to charge (`charge` from 2531 s), or later in the recharge: still
-        one start, and the record as without the restart (4.9-1)."""
+        to charge (`charge` from 2531 s), or later in the recharge, also
+        with the host rebooted (review, S1): still one start, and the
+        record as without the restart (4.9-1)."""
         played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json",
-                             freezer=freezer, reload_at=reload_at)
-        # The reloaded entry has a MissionFlow of its own, so `flow`
-        # (heard on the first) is not compared here.
+                             freezer=freezer, reload_at=reload_at, reboot=reboot)
         assert [i for _t, i in played.started] == ["rmtApp"]
+        # The map hears of the mission again from the new entry's
+        # MissionFlow, and of its end once (review, C6).
+        assert played.flow == ["MissionStarted", "MissionStarted", "MissionEnded"]
         assert [r for _t, r in played.completed] == ["completed"]
         (record,) = played.records
         assert record["duration_min"] == 147
@@ -225,6 +262,27 @@ class TestACleanBase:
     async def test_every_room_completes(self, hass, monkeypatch, freezer, enable_custom_integrations):
         played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json", freezer=freezer)
         assert played.rooms == ["Room 13", "Room 9", "Room 12", "Room 2"]
+
+    @pytest.mark.asyncio
+    async def test_a_restart_on_the_way_home_keeps_the_last_room(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Home Assistant restarted while the robot drove home from Room 2
+        (review, C2): whether it cleaned there survives the restart."""
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json",
+                             freezer=freezer, reload_at=2400.0)
+        assert played.rooms == ["Room 13", "Room 9", "Room 12", "Room 2"]
+
+    @pytest.mark.asyncio
+    async def test_without_an_account_the_last_rooms_time_is_in_the_record(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Learned before the record is written, so the record's
+        `room_learning` shows Room 2 (id 2) too (review, C1)."""
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_scheduled.json",
+                             freezer=freezer, account=False)
+        (record,) = played.records
+        assert [r["room"] for r in record["room_learning"]] == ["13", "9", "12", "2"]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("end", ["stop", "hmUsrDock"], ids=["stopped", "sent-home"])

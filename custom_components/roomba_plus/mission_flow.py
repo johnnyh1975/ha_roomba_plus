@@ -30,12 +30,13 @@ _LOGGER = logging.getLogger(__name__)
 #: the recharge so far. The rest of MissionState is about the message
 #: before, and starts afresh.
 RESUME_FIELDS: tuple[str, ...] = (
-    "mission_start_ts", "start_initiator", "current_mission_zones",
-    "current_mission_scope", "nstuck_at_start", "npicks_at_start",
-    "recharge_min_accumulator", "current_leg_rechrgM",
-    "recharge_counted_by_robot", "charge_stretch_recharging",
-    "had_stuck_event", "mission_error_code", "saw_travelling",
-    "travel_room_changes", "finished_by_robot",
+    "mission_start_ts", "robot_start_ts", "start_initiator",
+    "current_mission_zones", "current_mission_scope", "nstuck_at_start",
+    "npicks_at_start", "recharge_min_accumulator", "current_leg_rechrgM",
+    "recharge_counted_by_robot", "charge_stretch_started",
+    "charge_stretch_recharging", "had_stuck_event", "stuck_at",
+    "mission_error_code", "saw_travelling", "travel_room_changes",
+    "finished_by_robot", "ran_in_room", "operating_mode",
 )
 #: A kept mission older than this is not resumed: no Classic mission,
 #: recharges included, runs a day.
@@ -178,11 +179,20 @@ class MissionState:
     #   D) stuck → run does NOT re-fire mission start (no false reset)
     had_cleaning_phase: bool = False
     #: A stretch in `charge` with the cycle still open (4.9-1, S3): when
-    #: it began (monotonic), and whether the robot said it was recharging
+    #: it began (wall clock, so it survives a reboot of the host: the
+    #: monotonic clock starts again with it), and whether the robot said
+    #: it was recharging
     #: (`rechrgTm` set) rather than only emptying its bin or waiting with
     #: a full one.
     charge_stretch_started: float = 0.0
     charge_stretch_recharging: bool = False
+    #: The robot's own start time as it reports it now: a Combo
+    #: Essential moves `mssnStrtTm` 14 s into the mission (@gloopy-purple-
+    #: liquid, #286), so a restart is matched on either (review, S2).
+    robot_start_ts: int = 0
+    #: The last cleaning mode the mission reported; the end message says
+    #: 0 (review, C5).
+    operating_mode: int = 0
     #: The robot gave its own figure for this recharge (`rechrgM` > 0);
     #: cleared when the next drive home for a recharge begins.
     recharge_counted_by_robot: bool = False
@@ -224,10 +234,13 @@ class MissionFlow:
         self.kept = kept if isinstance(kept, dict) else None
 
     def resumable(self, start_ts: Any) -> dict[str, Any] | None:
-        """The kept mission, if it is the one with this start time and
-        not too old to be the same run."""
+        """The kept mission, if it is the one with this start time -- as
+        the mission began or as the robot last reported it -- and not too
+        old to be the same run."""
         kept = self.kept
-        if not kept or not start_ts or kept.get("mission_start_ts") != start_ts:
+        if not kept or not start_ts or start_ts not in (
+            kept.get("mission_start_ts"), kept.get("robot_start_ts"),
+        ):
             return None
         saved = kept.get("saved_at")
         if not isinstance(saved, (int, float)) or time.time() - saved > RESUME_MAX_AGE_SEC:
@@ -246,13 +259,15 @@ class MissionFlow:
         st = self.state
         snapshot: dict[str, Any] = {f: getattr(st, f) for f in RESUME_FIELDS}
         snapshot["current_mission_zones"] = list(st.current_mission_zones)
-        snapshot["charge_stretch_started_at"] = (
-            time.time() - (time.monotonic() - st.charge_stretch_started)
-            if st.charge_stretch_started else 0.0
+        # When the robot last came back after a stuck: monotonic, so kept
+        # as wall-clock time (review, S3).
+        snapshot["stuck_cleared_at"] = (
+            time.time() - (time.monotonic() - st.stuck_cleared_ts)
+            if st.stuck_cleared_ts else 0.0
         )
         snapshot["battery"] = dict(battery) if isinstance(battery, dict) else None
-        compared = {k: v for k, v in snapshot.items() if k != "charge_stretch_started_at"}
-        compared["stretch_open"] = bool(st.charge_stretch_started)
+        compared = {k: v for k, v in snapshot.items() if k != "stuck_cleared_at"}
+        compared["stuck_cleared"] = st.stuck_cleared_ts
         if compared == self._last_saved:
             return
         self._last_saved = compared
@@ -268,9 +283,13 @@ class MissionFlow:
             if field in kept:
                 setattr(st, field, kept[field])
         st.current_mission_zones = list(kept.get("current_mission_zones") or [])
-        started_at = kept.get("charge_stretch_started_at") or 0.0
-        st.charge_stretch_started = (
-            time.monotonic() - max(0.0, time.time() - started_at) if started_at else 0.0
+        cleared_at = kept.get("stuck_cleared_at") or 0.0
+        # After a reboot of the host the monotonic clock may be younger
+        # than the time since: then it was simply long ago (> 0 still
+        # means "came back").
+        st.stuck_cleared_ts = (
+            max(1e-6, time.monotonic() - max(0.0, time.time() - cleared_at))
+            if cleared_at else 0.0
         )
         self._last_saved = None
         return kept.get("battery")

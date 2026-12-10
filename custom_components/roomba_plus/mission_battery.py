@@ -12,8 +12,11 @@ None there, with `battery_recharged: true`, rather than a number that
 looks measured. Classic knows a recharge from the mission's recharge
 minutes; Prime from the level rising during the mission.
 
-NOT ACROSS A RESTART. The start level is kept in memory: a mission that
-began before Home Assistant restarted has no start level and no figure.
+ACROSS A RESTART ON CLASSIC. The start level is kept with the running
+mission (mission_flow.MissionFlow.keep, 4.9-1), so a Classic mission
+Home Assistant restarted in keeps it. On Prime, and for a mission that
+began while Home Assistant was not running, there is no start level and
+no figure.
 
 Fields on the stored mission: `battery_start_pct`, `battery_end_pct`,
 `battery_used_pct`, `battery_recharged`, `battery_used_pct_per_m2`.

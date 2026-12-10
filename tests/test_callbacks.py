@@ -7700,10 +7700,15 @@ class TestTheLastRoomCompletes:
 
             monkeypatch.setattr(
                 callbacks, "_remember_measured_room_time",
-                lambda _entry, room, seconds, **kw: learned.append((room, seconds)),
+                lambda _entry, room, seconds, **kw: learned.append((room, seconds, kw["mode"])),
             )
         fired: list[dict] = []
         hass.bus.async_listen("roomba_plus_room_completed", lambda e: fired.append(dict(e.data)))
+        if learned is not None:
+            from custom_components.roomba_plus.callbacks import _learn_the_last_room
+
+            ms.operating_mode = 6
+            _learn_the_last_room(entry, ms, {"operatingMode": 0})
         _complete_the_last_room(hass, entry, ms)
         return fired
 
@@ -7722,11 +7727,14 @@ class TestTheLastRoomCompletes:
     async def test_its_time_is_learned_without_the_account(self, hass, monkeypatch, cloud):
         """As a room's time is when the robot moves on (review of S3): by
         the robot without an account, from the cloud's room events with
-        one."""
+        one. In the mode the mission cleaned in, not the end message's 0
+        (review, C5)."""
+        from custom_components.roomba_plus.room_times import cleaning_mode
+
         learned: list = []
         self._fired(hass, ran=True, skip=False, cloud=cloud, learned=learned,
                     monkeypatch=monkeypatch)
-        assert learned == ([] if cloud else [("Hallway", 180.0)])
+        assert learned == ([] if cloud else [("Hallway", 180.0, cleaning_mode(6))])
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("ran", "skip"), [(False, False), (True, True)],
@@ -7772,6 +7780,133 @@ class TestAMissionCarriesOnAfterARestart:
     """4.9-1: a mission Home Assistant restarts in is carried on, not
     opened again (the i7 recording covers that in test_recorded_missions);
     one that ended while Home Assistant was away is dropped."""
+
+    @staticmethod
+    def _cms(**kw):
+        base = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_800,
+                "initiator": "localApp", "error": 0, "nMssn": 10}
+        base.update(kw)
+        return base
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("restart", [False, True], ids=["no-restart", "restart"])
+    async def test_a_robot_freed_before_the_restart_resumed(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, restart,
+    ):
+        """Stuck, freed, cleaning on, Home Assistant restarted, then home:
+        `stuck_and_resumed` either way (review, S3)."""
+        from tests.replay import Replay
+
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        completed: list = []
+        hass.bus.async_listen("roomba_plus_mission_completed",
+                              lambda e: completed.append(e.data.get("result")))
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                    "batPct": 100, "bbrun": {"nStuck": 5, "nPicks": 0}})
+        t = 0
+
+        async def at(dt, reported):
+            nonlocal t
+            t += dt
+            await replay.run_timers_until(t, freezer)
+            await replay.at(t, reported)
+
+        await at(20, {"cleanMissionStatus": cms()})
+        await at(300, {"cleanMissionStatus": cms(), "bbrun": {"nStuck": 6, "nPicks": 0}})
+        await at(10, {"cleanMissionStatus": cms(phase="stuck")})
+        await at(120, {"cleanMissionStatus": cms(phase="run")})
+        await at(60, {"cleanMissionStatus": cms(phase="run", sqft=10)})
+        if restart:
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+        for _ in range(20):
+            await at(60, {"cleanMissionStatus": cms(phase="run", sqft=20)})
+        await at(60, {"cleanMissionStatus": cms(phase="hmPostMsn", sqft=30)})
+        for _ in range(3):
+            await at(30, {"cleanMissionStatus": cms(phase="charge", cycle="none", sqft=30)})
+        (record,) = entry.runtime_data.mission_store.records
+        await replay.unload()
+        assert completed == ["stuck_and_resumed"]
+        assert record["stuck_at_ts"]
+
+    @pytest.mark.asyncio
+    async def test_nothing_is_kept_once_the_mission_is_over(
+        self, hass, hass_storage, monkeypatch, enable_custom_integrations,
+    ):
+        """After its end, a restart finds no mission to carry on, and the
+        Clean Base emptying the bin with the same start time is not one
+        (review, C6)."""
+        from tests.replay import Replay
+
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                    "batPct": 100})
+        started: list = []
+        hass.bus.async_listen("roomba_plus_mission_started", lambda e: started.append(1))
+        await replay.at(10, {"cleanMissionStatus": cms()})
+        await replay.at(600, {"cleanMissionStatus": cms(phase="hmPostMsn")})
+        assert hass_storage[f"roomba_plus_mission_flow_{entry.entry_id}"]["data"]["mission"]
+        for at in (700, 730, 760):
+            await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
+        await hass.async_block_till_done()
+        assert hass_storage[f"roomba_plus_mission_flow_{entry.entry_id}"]["data"]["mission"] is None
+        await replay.at(800, {"cleanMissionStatus": cms(cycle="evac", phase="evac")})
+        assert not entry.runtime_data.mission_flow.in_mission
+        assert started == [1]
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_the_bin_emptied_after_a_restart_is_not_the_mission(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """Kept mission, Home Assistant restarts, and the first the robot
+        says is the Clean Base emptying under the same start time: the
+        mission ended meanwhile, and is dropped (review, C6)."""
+        from tests.replay import Replay
+
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                                    "batPct": 100})
+        await replay.at(10, {"cleanMissionStatus": cms()})
+        await replay.at(100, {"cleanMissionStatus": cms()})
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        await replay.at(900, {"cleanMissionStatus": cms(cycle="evac", phase="evac")})
+        assert entry.runtime_data.mission_flow.kept is None
+        assert not entry.runtime_data.mission_flow.in_mission
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("before", "stop_cycle", "finished"), [
+        ("hmPostMsn", "none", True), ("run", "clean", False),
+    ], ids=["no-dock-end", "stopped-by-the-user"])
+    async def test_a_stop_that_ends_the_mission_is_the_robots_end(
+        self, hass, monkeypatch, enable_custom_integrations, before, stop_cycle, finished,
+    ):
+        """A robot without a dock ends in `stop` with the cycle closed,
+        after its own `hmPostMsn`; a stop with the cycle open is the
+        user's (review, C5)."""
+        from custom_components.roomba_plus import callbacks
+        from tests.replay import Replay
+
+        reported: list = []
+        monkeypatch.setattr(callbacks, "_complete_the_last_room",
+                            lambda _hass, _entry, _ms: reported.append(1))
+        cms = self._cms
+        replay = Replay(hass, monkeypatch)
+        await replay.setup({"cleanMissionStatus": cms(cycle="none", phase="charge"),
+                            "batPct": 100})
+        await replay.at(10, {"cleanMissionStatus": cms()})
+        await replay.at(600, {"cleanMissionStatus": cms(phase=before)})
+        for at in (700, 730, 760):
+            await replay.at(at, {"cleanMissionStatus": cms(cycle=stop_cycle, phase="stop")})
+        for at in (800, 830, 860):
+            await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="stop")})
+        assert reported == ([1] if finished else [])
+        await replay.unload()
 
     @pytest.mark.asyncio
     async def test_one_that_ended_meanwhile_is_dropped(self, hass, monkeypatch, enable_custom_integrations):

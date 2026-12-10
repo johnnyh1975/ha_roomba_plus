@@ -85,7 +85,8 @@ class TestAMissionKeptForARestart:
         again = await self._kept(
             hass, mission_start_ts=1796730000, start_initiator="schedule",
             current_mission_zones=["Kitchen"], recharge_min_accumulator=12,
-            charge_stretch_started=time.monotonic() - 600, charge_stretch_recharging=True,
+            charge_stretch_started=time.time() - 600, charge_stretch_recharging=True,
+            stuck_cleared_ts=time.monotonic() - 300,
         )
         kept = again.resumable(1796730000)
         assert kept is not None
@@ -95,14 +96,30 @@ class TestAMissionKeptForARestart:
             "schedule", ["Kitchen"], 12,
         )
         assert battery == {"number": 7, "start": 56, "last": 40, "recharged": False}
-        # The recharge under way: as long ago as before, on the new clock.
+        # The recharge under way, on the wall clock (a reboot of the host
+        # starts the monotonic one again; review, S1).
         assert st.charge_stretch_recharging is True
-        assert 598 <= time.monotonic() - st.charge_stretch_started <= 602
+        assert 598 <= time.time() - st.charge_stretch_started <= 602
+        # The robot freed after a stuck, as long ago as before, on the
+        # new monotonic clock (review, S3).
+        assert 298 <= time.monotonic() - st.stuck_cleared_ts <= 302
 
     async def test_not_for_another_mission(self, hass):
         again = await self._kept(hass, mission_start_ts=1796730000)
         assert again.resumable(1796739999) is None
         assert again.resumable(0) is None
+
+    async def test_not_without_a_start_time(self, hass):
+        """A robot that reports no start time cannot tell its missions
+        apart, so none is carried on (review, C6)."""
+        again = await self._kept(hass, mission_start_ts=0)
+        assert again.resumable(0) is None
+
+    async def test_by_the_start_time_the_robot_reports_now(self, hass):
+        """A Combo Essential moves its start time 14 s in (review, S2)."""
+        again = await self._kept(hass, mission_start_ts=1796730000, robot_start_ts=1796730014)
+        assert again.resumable(1796730014) is not None
+        assert again.resumable(1796730000) is not None
 
     async def test_not_a_day_later(self, hass, monkeypatch):
         import time

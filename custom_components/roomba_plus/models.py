@@ -610,7 +610,8 @@ class RoombaData:
     prime_stream_seen: dict[str, float] = field(default_factory=dict)
 
     #: The battery at the start of the running mission (4.6.0, B12,
-    #: mission_battery.py). In memory only.
+    #: mission_battery.py). On Classic kept for a restart with the rest
+    #: of the running mission (mission_flow.MissionFlow.keep, 4.9-1).
     mission_battery: dict[str, Any] | None = None
     #: What Roomba+ saw of finished Prime missions -- the battery figures
     #: and the estimate at the start -- by mission number, until the
