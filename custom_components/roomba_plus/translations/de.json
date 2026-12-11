@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Saugstufe",
           "description": "Wie stark gesaugt wird, nur für diesen Lauf. Prime-Roboter, bis zu den Stufen, die der Roboter anbietet; die Einstellung Saugstufe bleibt, wie sie ist."
+        },
+        "min_battery": {
+          "name": "Mindestakku",
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+        },
+        "max_wait": {
+          "name": "Längste Wartezeit",
+          "description": "Wie lange ein Start auf den Akku warten darf, in Minuten."
+        },
+        "after_max_wait": {
+          "name": "Wenn die Wartezeit um ist",
+          "description": "Trotzdem starten oder den Start aufgeben."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Behälter gereinigt",
       "description": "Vermerkt, dass der Behälter jetzt gereinigt wurde."
+    },
+    "cancel_waiting_start": {
+      "name": "Wartenden Start abbrechen",
+      "description": "Verwirft einen Start, der auf den Akku oder die Sperrsensoren wartet, und meldet dafür start_timeout. Wartet kein Start, passiert nichts."
     }
   },
   "exceptions": {

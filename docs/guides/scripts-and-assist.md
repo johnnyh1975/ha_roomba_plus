@@ -33,6 +33,8 @@ Call them with `response_variable:` in a script.
   (`missions`, `median_error_pct`) says how far recent missions' estimates
   were off, which is that gap, measured. A room without an estimate leaves
   `total_sec` empty rather than a total that silently leaves it out.
+  `battery_needed` is the battery `min_battery: auto` would wait for (see
+  below), empty where that rule knows nothing or a room name is unknown.
 
 ```yaml
 - action: roomba_plus.plan_clean
@@ -169,14 +171,15 @@ the mission; the trigger above only fires once it comes back on.
 
 ## Start a room only once the battery covers it
 
-*New in 4.9.* **Applies to:** all robots, on `roomba_plus.clean_room` and
-`roomba_plus.smart_start`
+*New in 4.9.* **Applies to:** all robots, on `roomba_plus.clean_room`,
+`roomba_plus.clean_zone` and `roomba_plus.smart_start`
 
 A robot started on a room with too little battery goes back to charge in
 the middle of it. With `min_battery` the start waits until the battery is
 at least that high, then goes; the action itself returns at once. Room
-names, and on `clean_room` the suction level, are checked when the
-action is called, not when the start goes.
+and zone names, and the suction level, are checked when the action is
+called, not when the start goes. For the whole home, use `smart_start`
+without rooms; it also waits for the blocking sensors.
 
 - `min_battery`: a percentage, or `auto`. `auto` takes what each room
   used in its last one-room missions without a recharge (the median of
@@ -205,7 +208,15 @@ wait, with `needed_battery`, `battery`, `rooms` and `until`, and
 `start_timeout` when one is given up, with `reason`: `max_wait` (the
 time ran out with `after_max_wait: cancel`, or during a mission),
 `mission_started` (a mission started some other way) or `start_failed`
-(the robot did not take the start).
+(the robot did not take the start) or `cancelled`.
+
+While a start waits, the vacuum's `waiting_start` attribute shows it:
+`waiting_for` (`battery`, or `blocking_sensors` for a start the blocking
+sensors hold back), `needed_battery`, `rooms`, `since` and `until`.
+Otherwise, and after a restart of Home Assistant, it is empty.
+`roomba_plus.cancel_waiting_start` drops a waiting start of either kind
+and reports `start_timeout` with `reason: cancelled`. `vacuum.stop` and
+`vacuum.return_to_base` leave a waiting start alone.
 
 ```yaml
 - action: roomba_plus.clean_room

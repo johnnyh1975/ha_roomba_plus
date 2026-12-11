@@ -64,6 +64,12 @@ clean_room:
           translation_key: after_max_wait
           options: [start, cancel]
 
+cancel_waiting_start:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
+
 smart_start:
   target:
     entity:
@@ -531,6 +537,26 @@ clean_zone:
         select:
           translation_key: suction_level
           options: [low, light, normal, deep]
+    min_battery:
+      required: false
+      example: "auto"
+      selector:
+        text:
+    max_wait:
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    after_max_wait:
+      required: false
+      default: start
+      selector:
+        select:
+          translation_key: after_max_wait
+          options: [start, cancel]
     two_pass:
       required: false
       selector:

@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Puissance d'aspiration",
           "description": "Puissance d'aspiration, pour ce passage seulement. Robots Prime, jusqu'aux niveaux que le robot propose ; le réglage de la puissance d'aspiration reste inchangé."
+        },
+        "min_battery": {
+          "name": "Batterie minimale",
+          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces pièces ont consommé auparavant. Le robot attend sur sa base ; l'action rend la main aussitôt."
+        },
+        "max_wait": {
+          "name": "Attente maximale",
+          "description": "Combien de temps un démarrage peut attendre la batterie, en minutes."
+        },
+        "after_max_wait": {
+          "name": "À la fin de l'attente",
+          "description": "Démarrer quand même ou abandonner le démarrage."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Bac nettoyé",
       "description": "Enregistre que le bac vient d'être nettoyé."
+    },
+    "cancel_waiting_start": {
+      "name": "Annuler le démarrage en attente",
+      "description": "Abandonne un démarrage qui attend la batterie ou les capteurs de blocage et signale start_timeout. Si aucun démarrage n'attend, rien ne se passe."
     }
   },
   "exceptions": {

@@ -14,6 +14,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -341,3 +342,80 @@ class TestTheStartWaits:
         robot.set(90)
         await _tick(hass, freezer)
         start.assert_not_awaited()
+
+
+class TestTheWaitingStartIsShown:
+    """Card I34: the event alone could not say that a start had gone
+    ahead, and after a restart it showed a start that was gone. The
+    vacuum's `waiting_start` follows the start itself."""
+
+    @pytest.mark.asyncio
+    async def test_it_is_shown_while_it_waits_and_gone_once_it_starts(self, hass, freezer):
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+        from custom_components.roomba_plus.battery_wait import SIGNAL_WAITING_START
+
+        robot = _Robot(40)
+        wait, entry = await _wait(hass, robot)
+        told: list[bool] = []
+
+        @callback
+        def _told() -> None:
+            told.append(wait.waiting)
+
+        async_dispatcher_connect(hass, SIGNAL_WAITING_START.format(entry.entry_id), _told)
+        await wait.async_start_when_charged(51, 120, "start", ["Room 3"], AsyncMock())
+        shown = wait.as_attribute()
+        assert shown is not None
+        assert (shown["waiting_for"], shown["needed_battery"], shown["rooms"]) == (
+            "battery", 51, ["Room 3"],
+        )
+        assert shown["since"] < shown["until"]
+
+        robot.set(60)
+        await _tick(hass, freezer)
+        assert wait.as_attribute() is None
+        assert told == [True, False]
+
+    @pytest.mark.asyncio
+    async def test_cancel_drops_it_and_says_so(self, hass, freezer):
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        given_up = async_capture_events(hass, EVENT_START_TIMEOUT)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 120, "start", None, start)
+
+        assert wait.cancel_by_request() is True
+        assert wait.cancel_by_request() is False
+
+        assert [e.data["reason"] for e in given_up] == ["cancelled"]
+        robot.set(90)
+        await _tick(hass, freezer)
+        start.assert_not_awaited()
+
+    def test_the_vacuum_shows_the_battery_first_then_the_blocking_sensors(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.battery_wait import waiting_start
+
+        blocking = SimpleNamespace(
+            queued_since="2026-12-11T10:00:00+01:00", timeout_at="2026-12-11T10:30:00+01:00",
+            queued_rooms=["Hall"], is_queued=False,
+        )
+        battery = SimpleNamespace(as_attribute=lambda: {"waiting_for": "battery"})
+        idle = SimpleNamespace(as_attribute=lambda: None)
+
+        def entry(wait, blocked):
+            return SimpleNamespace(runtime_data=SimpleNamespace(
+                battery_wait=wait, blocking_manager=blocked,
+            ))
+
+        assert waiting_start(entry(battery, blocking)) == {"waiting_for": "battery"}
+        # Queued, though the manager does not call itself queued yet: it
+        # tells before its listeners are in place.
+        assert waiting_start(entry(idle, blocking)) == {
+            "waiting_for": "blocking_sensors", "needed_battery": None, "rooms": ["Hall"],
+            "since": "2026-12-11T10:00:00+01:00", "until": "2026-12-11T10:30:00+01:00",
+        }
+        assert waiting_start(entry(None, SimpleNamespace(queued_since=None))) is None
+        assert waiting_start(entry(None, None)) is None

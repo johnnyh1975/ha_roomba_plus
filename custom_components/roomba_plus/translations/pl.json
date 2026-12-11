@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Poziom ssania",
           "description": "Siła ssania, tylko dla tego przejazdu. Roboty Prime, do poziomów, które oferuje robot; ustawienie poziomu ssania pozostaje bez zmian."
+        },
+        "min_battery": {
+          "name": "Minimalny poziom baterii",
+          "description": "Uruchom dopiero, gdy bateria osiągnie co najmniej ten poziom: wartość procentowa albo auto, aby wyliczyć go z wcześniejszego zużycia tych pomieszczeń. Robot czeka w stacji; akcja kończy się od razu."
+        },
+        "max_wait": {
+          "name": "Najdłuższe oczekiwanie",
+          "description": "Jak długo start może czekać na baterię, w minutach."
+        },
+        "after_max_wait": {
+          "name": "Po upływie oczekiwania",
+          "description": "Uruchom mimo to albo zrezygnuj ze startu."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Pojemnik wyczyszczony",
       "description": "Zapisuje, że pojemnik został teraz wyczyszczony."
+    },
+    "cancel_waiting_start": {
+      "name": "Anuluj oczekujący start",
+      "description": "Odrzuca start, który czeka na baterię lub na czujniki blokady, i zgłasza start_timeout. Gdy żaden start nie czeka, nic się nie dzieje."
     }
   },
   "exceptions": {

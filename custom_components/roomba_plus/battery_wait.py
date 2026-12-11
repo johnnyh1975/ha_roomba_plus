@@ -28,6 +28,7 @@ from typing import Any, Final, NamedTuple
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -154,6 +155,14 @@ def needed_battery(
 GIVEN_UP_WAITED: Final = "max_wait"
 GIVEN_UP_MISSION: Final = "mission_started"
 GIVEN_UP_FAILED: Final = "start_failed"
+GIVEN_UP_CANCELLED: Final = "cancelled"
+
+#: Sent with the entry id whenever a start begins or stops waiting, so the
+#: vacuum's `waiting_start` follows it (I34).
+SIGNAL_WAITING_START: Final = "roomba_plus_waiting_start_{}"
+#: What `waiting_start.waiting_for` names.
+WAITING_FOR_BATTERY: Final = "battery"
+WAITING_FOR_BLOCKING: Final = "blocking_sensors"
 
 #: A mission that opens this soon after the start was asked was most
 #: likely started just before it (review of C11, S2): `clean_room A` then
@@ -183,6 +192,29 @@ class BatteryWait:
     @property
     def waiting(self) -> bool:
         return self._start is not None
+
+    def as_attribute(self) -> dict[str, Any] | None:
+        """The vacuum's `waiting_start` while this start waits (I34)."""
+        if not self.waiting:
+            return None
+        return {
+            "waiting_for": WAITING_FOR_BATTERY,
+            "needed_battery": self.needed,
+            "rooms": list(self.rooms or []),
+            "since": self._since.isoformat() if self._since else None,
+            "until": self.until.isoformat() if self.until else None,
+        }
+
+    def _changed(self) -> None:
+        async_dispatcher_send(self._hass, SIGNAL_WAITING_START.format(self._entry.entry_id))
+
+    def cancel_by_request(self) -> bool:
+        """`cancel_waiting_start` (I34): drop the waiting start and say so.
+        False when nothing waited."""
+        if not self.waiting:
+            return False
+        self._give_up(GIVEN_UP_CANCELLED)
+        return True
 
     def _not_ready(self) -> bool:
         """The robot's *Ready for a new mission* (C10), where there is one,
@@ -245,6 +277,7 @@ class BatteryWait:
             "rooms": list(rooms or []),
             "until": self.until.isoformat(),
         })
+        self._changed()
         return False
 
     @callback
@@ -318,7 +351,34 @@ class BatteryWait:
             self._say_given_up(GIVEN_UP_FAILED, needed, since)
 
     def cancel(self) -> None:
+        was_waiting = self.waiting
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
         self.needed = self.until = self._since = self.rooms = self._start = None
+        if was_waiting:
+            self._changed()
+
+
+def waiting_start(config_entry: Any) -> dict[str, Any] | None:
+    """What the vacuum shows as `waiting_start` (I34): the start waiting
+    for the battery, else one the blocking sensors hold back, else None.
+
+    Neither is kept across a restart of Home Assistant, so after one this
+    is None, as the start is gone."""
+    data = getattr(config_entry, "runtime_data", None)
+    wait: BatteryWait | None = getattr(data, "battery_wait", None)
+    if wait is not None and (shown := wait.as_attribute()) is not None:
+        return shown
+    blocking = getattr(data, "blocking_manager", None)
+    # By `queued_since`: the manager says it queued before its listeners
+    # are in place, so `is_queued` is still False when it tells.
+    if blocking is not None and blocking.queued_since is not None:
+        return {
+            "waiting_for": WAITING_FOR_BLOCKING,
+            "needed_battery": None,
+            "rooms": list(blocking.queued_rooms or []),
+            "since": blocking.queued_since,
+            "until": blocking.timeout_at,
+        }
+    return None

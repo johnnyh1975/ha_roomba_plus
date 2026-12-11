@@ -121,6 +121,32 @@ class BlockingManager:
         return self._queued_since
 
     @property
+    def queued_rooms(self) -> list[str] | None:
+        """The rooms of the queued start; None for the whole home."""
+        return self._queued_rooms
+
+    def cancel_by_request(self) -> bool:
+        """`cancel_waiting_start` (I34): drop the queued start and say so,
+        as the timeout does, with `reason: cancelled`. False when nothing
+        was queued."""
+        if self._queued_since is None:
+            return False
+        since = self._queued_since
+        self.cancel_queue()
+        waited = None
+        parsed = dt_util.parse_datetime(since)
+        if parsed is not None:
+            waited = int((dt_util.now() - parsed).total_seconds())
+        self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
+            "entry_id": self._entry.entry_id,
+            "name": getattr(self._entry, "title", None),
+            "blocking_entities": self.blocking_entities,
+            "waited_sec": waited,
+            "reason": "cancelled",
+        })
+        return True
+
+    @property
     def timeout_at(self) -> str | None:
         """ISO datetime when the current queue will time out, or None."""
         return self._timeout_at

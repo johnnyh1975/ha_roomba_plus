@@ -246,3 +246,41 @@ class TestPlanClean:
     def test_no_known_room_no_total(self):
         plan = self._plan(["Attic"], {})
         assert plan["total_sec"] is None and plan["rooms"] == []
+        assert plan["battery_needed"] is None
+
+    def _battery(self, rooms, estimates, records, names=None):
+        cloud = SimpleNamespace(regions=[
+            {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
+            {"id": "2", "name": "Hall", "pmap_id": "P1"},
+        ])
+        entry = _entry(_data(cloud_coordinator=cloud, records=records))
+        entry.options = {"smart_zone_aliases": names or {}}
+        with _estimates(estimates):
+            return mq.plan_clean(MagicMock(), entry, rooms)["battery_needed"]
+
+    @staticmethod
+    def _mission(room, minutes, used):
+        return {
+            "scope": "rooms", "zones": [room], "duration_min": minutes,
+            "battery_used_pct": used, "battery_recharged": False,
+            "recharge_min": None, "skipped_rooms": [], "result": "completed",
+        }
+
+    def test_it_says_what_min_battery_auto_would_wait_for(self):
+        """Card I34: the dialog names the battery before the start, by
+        the rule of `min_battery: auto` -- Kitchen used 37 %: 8 + 37 ×
+        1.15 = 50.55, so 51 %. A room shown by its alias is found by
+        the name its missions carry."""
+        records = [self._mission("Kitchen", 40, 37)]
+        assert self._battery(["Kitchen"], {}, records) == 51
+        assert self._battery(["Cooking"], {}, records, names={"1": "Cooking"}) == 51
+
+    def test_a_room_never_cleaned_alone_uses_its_estimate(self):
+        # Hall: 30 min at Kitchen's 37 % in 40 min, × 1.15 + 8 = 39.9.
+        records = [self._mission("Kitchen", 40, 37)]
+        assert self._battery(["Hall"], {"Hall": 1800}, records) == 40
+
+    def test_it_knows_nothing_without_missions_or_with_an_unknown_room(self):
+        records = [self._mission("Kitchen", 40, 37)]
+        assert self._battery(["Hall"], {}, []) is None
+        assert self._battery(["Kitchen", "Attic"], {}, records) is None

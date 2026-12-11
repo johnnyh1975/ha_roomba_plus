@@ -92,6 +92,7 @@ class TestServicesRegistration:
             (DOMAIN, "clean_zone"),
             (DOMAIN, "set_quiet_hours"),
             (DOMAIN, "smart_start"),
+            (DOMAIN, "cancel_waiting_start"),
             (DOMAIN, "clean_sequence"),
             (DOMAIN, "reset_filter"),
             (DOMAIN, "reset_brush"),
@@ -155,7 +156,7 @@ class TestServicesRegistration:
         async_register_services(hass)
         # Handler not replaced on second call
         assert registered[(DOMAIN, "clean_room")] is first_handler
-        assert len(registered) == 38
+        assert len(registered) == 39
 
     # THE REMOVAL TESTS ARE GONE WITH THE REMOVAL (4.2.11, quality scale:
     # action-setup). Services used to disappear when the last entry
@@ -173,7 +174,7 @@ class TestServicesRegistration:
         hass, registered = self._make_hass()
         assert asyncio.run(async_setup(hass, {})) is True
         assert (DOMAIN, "clean_room") in registered
-        assert len(registered) == 38
+        assert len(registered) == 39
 
 
 class TestConfCleanDelayMin:
@@ -4870,6 +4871,31 @@ class TestAStartWaitsForTheBattery:
         assert wait.async_start_when_charged.await_args.args[0] == 31
 
     @pytest.mark.asyncio
+    async def test_clean_zone_waits_too(self):
+        """Card I34: the card starts zones through clean_zone. A Classic
+        zone's missions record it by the account's name."""
+        from types import SimpleNamespace
+
+        backend = self._backend()
+        cloud = SimpleNamespace(
+            region_names_by_type={"P1": {"zid": {"7": "Window"}}}, active_pmap_id="P1",
+        )
+        records = [{
+            "scope": "rooms", "zones": ["Window"], "duration_min": 20,
+            "battery_used_pct": 37, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+        wait, _, _ = await self._run(
+            "async_handle_clean_zone", {"zone_id": ["7"], "min_battery": "auto"},
+            records=records, backend=backend, cloud=cloud,
+        )
+        needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (51, ["7"])
+        backend.clean_rooms.assert_not_awaited()
+        await start()
+        assert backend.clean_rooms.await_args.args[0] == ["zid_7"]
+
+    @pytest.mark.asyncio
     async def test_clean_room_checks_its_suction_level_before_it_waits(self):
         """What the start would refuse hours later is refused now (review,
         S3): a Classic robot takes no suction level per run."""
@@ -4914,3 +4940,58 @@ class TestAStartWaitsForTheBattery:
         backend.clean_rooms.assert_not_awaited()
         await start()
         backend.clean_rooms.assert_awaited_once()
+
+
+class TestCancelAWaitingStart:
+    """Card I34: `cancel_waiting_start` drops a start waiting for the
+    battery, else one the blocking sensors hold back."""
+
+    async def _cancel(self, wait, blocking):
+        from custom_components.roomba_plus import services as svc_mod
+
+        entry = _make_config_entry(entry_id="entry1")
+        entry.runtime_data.battery_wait = wait
+        entry.runtime_data.blocking_manager = blocking
+        hass = hass_mock()
+        hass.config_entries.async_get_entry.return_value = entry
+        call = MagicMock()
+        call.hass = hass
+        call.data = {"entity_id": ["vacuum.test"]}
+        ent = MagicMock(); ent.config_entry_id = "entry1"
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m:
+            er_m.return_value.async_get.return_value = ent
+            await svc_mod.async_handle_cancel_waiting_start(call)
+
+    @pytest.mark.asyncio
+    async def test_the_battery_wait_first(self):
+        wait = MagicMock(); wait.cancel_by_request.return_value = True
+        blocking = MagicMock()
+        await self._cancel(wait, blocking)
+        wait.cancel_by_request.assert_called_once()
+        blocking.cancel_by_request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_then_the_blocking_sensors(self):
+        wait = MagicMock(); wait.cancel_by_request.return_value = False
+        blocking = MagicMock()
+        await self._cancel(wait, blocking)
+        blocking.cancel_by_request.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_robot_without_either_is_no_error(self):
+        await self._cancel(None, None)
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_entity_is_refused(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services as svc_mod
+
+        call = MagicMock()
+        call.hass = hass_mock()
+        call.data = {"entity_id": ["vacuum.gone"]}
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m:
+            er_m.return_value.async_get.return_value = None
+            with pytest.raises(ServiceValidationError) as err:
+                await svc_mod.async_handle_cancel_waiting_start(call)
+        assert err.value.translation_key == "entity_not_found"

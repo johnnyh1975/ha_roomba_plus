@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Livello di aspirazione",
           "description": "Potenza di aspirazione, solo per questo passaggio. Robot Prime, fino ai livelli offerti dal robot; l'impostazione del livello di aspirazione resta invariata."
+        },
+        "min_battery": {
+          "name": "Batteria minima",
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+        },
+        "max_wait": {
+          "name": "Attesa massima",
+          "description": "Quanto a lungo un avvio può attendere la batteria, in minuti."
+        },
+        "after_max_wait": {
+          "name": "Alla fine dell'attesa",
+          "description": "Avvia comunque o rinuncia all'avvio."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Contenitore pulito",
       "description": "Registra che il contenitore è stato pulito ora."
+    },
+    "cancel_waiting_start": {
+      "name": "Annulla avvio in attesa",
+      "description": "Scarta un avvio che attende la batteria o i sensori di blocco e segnala start_timeout. Se nessun avvio è in attesa, non succede nulla."
     }
   },
   "exceptions": {

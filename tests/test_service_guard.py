@@ -216,7 +216,7 @@ class TestEveryActionTakesAnyTarget:
                 assert "device_id" not in data, name
                 assert data["entity_id"] in ("vacuum.robot_0", ["vacuum.robot_0"],
                                              "switch.robot_0_schedule"), name
-        assert len(targeted) == 35
+        assert len(targeted) == 36
         assert refused == []
 
     @pytest.mark.asyncio

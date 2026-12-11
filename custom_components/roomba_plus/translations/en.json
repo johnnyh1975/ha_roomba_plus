@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Suction level",
           "description": "How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is."
+        },
+        "min_battery": {
+          "name": "Minimum battery",
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+        },
+        "max_wait": {
+          "name": "Longest wait",
+          "description": "How long a start may wait for the battery, in minutes."
+        },
+        "after_max_wait": {
+          "name": "When the wait is over",
+          "description": "Start anyway, or give the start up."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Bin cleaned",
       "description": "Record that the bin was cleaned now."
+    },
+    "cancel_waiting_start": {
+      "name": "Cancel waiting start",
+      "description": "Drops a start that waits for the battery or for the blocking sensors, and reports start_timeout for it. Nothing happens when no start is waiting."
     }
   },
   "exceptions": {

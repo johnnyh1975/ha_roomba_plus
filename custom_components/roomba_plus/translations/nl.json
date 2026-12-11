@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Zuigkracht",
           "description": "Hoe krachtig er gezogen wordt, alleen voor deze ronde. Prime-robots, tot de standen die de robot biedt; de instelling zuigkracht blijft zoals ze is."
+        },
+        "min_battery": {
+          "name": "Minimale accu",
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+        },
+        "max_wait": {
+          "name": "Langste wachttijd",
+          "description": "Hoe lang een start op de accu mag wachten, in minuten."
+        },
+        "after_max_wait": {
+          "name": "Als de wachttijd om is",
+          "description": "Toch starten of de start opgeven."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Opvangbak gereinigd",
       "description": "Legt vast dat de opvangbak nu is gereinigd."
+    },
+    "cancel_waiting_start": {
+      "name": "Wachtende start annuleren",
+      "description": "Laat een start vallen die op de accu of de blokkeersensoren wacht en meldt daarvoor start_timeout. Wacht er geen start, dan gebeurt er niets."
     }
   },
   "exceptions": {

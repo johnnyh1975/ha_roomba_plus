@@ -764,3 +764,33 @@ class TestTheEventsNameTheRobot:
         assert fired[0].data["entry_id"] == "E1"
         assert fired[0].data["name"] == "Upstairs"
         assert fired[0].data["waited_sec"] == 5
+
+
+# ── I34 (4.9): a queued start shown and cancelled ─────────────────────────────
+
+class TestAQueuedStartCanBeCancelled:
+    """Card I34: the card shows a start the blocking sensors hold back
+    (`waiting_start` on the vacuum) and offers to cancel it."""
+
+    @pytest.mark.asyncio
+    async def test_cancel_drops_it_and_says_so(self):
+        hass = _FakeHass({"binary_sensor.door": "on"})
+        entry = _make_entry(["binary_sensor.door"], behavior="queue")
+        bm = BlockingManager(hass, entry)
+        await bm.check_and_start(rooms=["Kitchen"], override=False)
+        assert bm.queued_rooms == ["Kitchen"]
+
+        assert bm.cancel_by_request() is True
+
+        assert bm.is_queued is False and bm.queued_since is None
+        event_type, data = hass._fired_events[-1]
+        assert event_type == EVENT_START_TIMEOUT
+        assert data["reason"] == "cancelled"
+        assert data["blocking_entities"] == ["binary_sensor.door"]
+        assert isinstance(data["waited_sec"], int)
+
+    def test_nothing_queued_is_no_error(self):
+        hass = _FakeHass({})
+        bm = BlockingManager(hass, _make_entry([], behavior="queue"))
+        assert bm.cancel_by_request() is False
+        assert hass._fired_events == []

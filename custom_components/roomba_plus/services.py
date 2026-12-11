@@ -97,6 +97,7 @@ from .const import (
     SERVICE_EXPLAIN_MISSION,
     SERVICE_SET_QUIET_HOURS,
     SERVICE_SMART_START,
+    SERVICE_CANCEL_WAITING_START,
     SERVICE_CREATE_BACKUP,
     SERVICE_RESTORE_BACKUP,
 )
@@ -1274,7 +1275,6 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         _two_pass_raw = call.data.get(ATTR_TWO_PASS)
         # The same watch as clean_room (4.5.2): a zone start is the same
         # region-targeted command, and is swallowed the same ways.
-        _before = _mission_snapshot(config_entry)
         # ONE VALUE FOR EVERY ZONE, written out per zone. The lists are
         # positional, and a one-element list reached the first zone only
         # -- the same fault @tar-gezed found in vacuum.start, here for
@@ -1292,8 +1292,29 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                 suction_level=_each(suction),
             )
 
-        await _send_zones()
-        watch_for_swallowed_command(hass, config_entry, "clean_zone", _before, _send_zones)
+        async def _start(
+            config_entry: Any = config_entry, _send_zones: Any = _send_zones,
+        ) -> None:
+            # The snapshot when the start goes: one taken when a start
+            # that waits was asked would be hours old.
+            before = _mission_snapshot(config_entry)
+            await _send_zones()
+            watch_for_swallowed_command(hass, config_entry, "clean_zone", before, _send_zones)
+
+        # C11 ON ZONES TOO (Card I34): the card starts zones, and Prime
+        # rooms with zones, through this action. The zones are checked
+        # above, before any wait.
+        waiting = None
+        if call.data.get(ATTR_MIN_BATTERY) is not None:
+            shown = (
+                [str(n) for n in raw_names]
+                if raw_names and len(raw_names) == len(zone_ids) else list(zone_ids)
+            )
+            waiting = (shown, [
+                _room_as_recorded(config_entry, backend, zone, name)
+                for zone, name in zip(prefixed, shown, strict=True)
+            ])
+        await _async_start_or_wait(config_entry, entity_id, call, waiting, _start)
 
 
 async def async_handle_clean_room(call: ServiceCall) -> None:
@@ -1428,6 +1449,43 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
             )
             waiting_rooms = await _rooms_to_wait_for(config_entry, backend, entity_id, room_names)
         await _async_start_or_wait(config_entry, entity_id, call, waiting_rooms, start)
+
+
+async def async_handle_cancel_waiting_start(call: ServiceCall) -> None:
+    """roomba_plus.cancel_waiting_start (I34): drop a robot's start that
+    waits for the battery (`min_battery`) or for the blocking sensors.
+
+    It says so as a given-up start does: `start_timeout` with `reason:
+    cancelled`. Nothing waiting is no error: the card offers the button
+    while it saw a waiting start, and the start may just have gone.
+    `vacuum.stop` and `vacuum.return_to_base` leave a waiting start alone:
+    the pause timeout sends a robot home through `return_to_base` in the
+    middle of a mission a start is waiting out.
+    """
+    hass = call.hass
+    entity_ids: list[str] = call.data.get("entity_id", [])
+    if isinstance(entity_ids, str):
+        entity_ids = [entity_ids]
+    ent_reg = er.async_get(hass)
+    for eid in entity_ids:
+        entry_reg = ent_reg.async_get(eid)
+        if entry_reg is None:
+            raise ServiceValidationError(
+                f"Entity {eid} not found",
+                translation_domain=DOMAIN,
+                translation_key="entity_not_found",
+                translation_placeholders={"entity_id": str(eid)},
+            )
+        config_entry = hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
+        data = getattr(config_entry, "runtime_data", None)
+        if data is None:
+            continue
+        wait = getattr(data, "battery_wait", None)
+        if wait is not None and wait.cancel_by_request():
+            continue
+        blocking = getattr(data, "blocking_manager", None)
+        if blocking is not None:
+            blocking.cancel_by_request()
 
 
 async def async_handle_smart_start(call: ServiceCall) -> None:
@@ -2809,6 +2867,12 @@ def async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
                 vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
                 vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
+                # C11 on zones (Card I34).
+                vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
+                vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
+                    vol.Coerce(int), vol.Range(min=0, max=1440),
+                ),
+                vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
                 vol.Optional(ATTR_TWO_PASS): cv.boolean,
             }),
         )
@@ -2851,6 +2915,13 @@ def async_register_services(hass: HomeAssistant) -> None:
             }),
         )
         _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_SMART_START)
+    if not hass.services.has_service(DOMAIN, SERVICE_CANCEL_WAITING_START):
+        register_guarded(hass,
+            DOMAIN,
+            SERVICE_CANCEL_WAITING_START,
+            async_handle_cancel_waiting_start,
+            schema=vol.Schema({vol.Required("entity_id"): cv.entity_ids}),
+        )
 
     if not hass.services.has_service(DOMAIN, SERVICE_CLEAN_OVERDUE_ROOMS):
         register_guarded(hass, 

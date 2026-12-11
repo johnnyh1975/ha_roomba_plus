@@ -976,6 +976,8 @@ CONF_SMART_ZONE_LABELS: Final = "smart_zone_labels"
 
 # ── v1.7.0 — Services ────────────────────────────────────────────────────────
 SERVICE_SMART_START: Final = "smart_start"
+#: I34 (4.9): drop a start that waits for the battery or the blocking sensors.
+SERVICE_CANCEL_WAITING_START: Final = "cancel_waiting_start"
 #: Writes the household's Do Not Disturb window.
 #:
 #: A SERVICE RATHER THAN AN ENTITY, and that is the honest shape for

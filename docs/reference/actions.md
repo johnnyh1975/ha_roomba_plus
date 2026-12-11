@@ -12,6 +12,7 @@ Which robots each action works on, and examples: [Scripts and Assist](../guides/
 |---|---|---|
 | [`roomba_plus.advance_room`](#roomba_plusadvance_room) | Move the mission's room progress on by one room when it sticks on a room the robot has finished. |  |
 | [`roomba_plus.auto_clean_dirty_rooms`](#roomba_plusauto_clean_dirty_rooms) | Cleans the rooms that are dirtier than usual, on a route from the dock: on Classic the rooms above the household's average, on Prime the rooms the robot rates dirty. |  |
+| [`roomba_plus.cancel_waiting_start`](#roomba_pluscancel_waiting_start) | Drops a start that waits for the battery or for the blocking sensors, and reports start_timeout for it. |  |
 | [`roomba_plus.clean_overdue_rooms`](#roomba_plusclean_overdue_rooms) | Cleans every room that is due by its set or learned rhythm, worst first, on a route from the dock. |  |
 | [`roomba_plus.clean_room`](#roomba_plusclean_room) | Start a targeted clean of one or more named rooms on smart-map robots. |  |
 | [`roomba_plus.clean_sequence`](#roomba_plusclean_sequence) | Start robot B when robot A completes its current mission. |  |
@@ -66,6 +67,14 @@ Target: a Roomba+ vacuum.
 | Field | Required | What it is | Example |
 |---|---|---|---|
 | `max_rooms` |  | **Maximum rooms.** Clean only this many of the dirtiest rooms. |  |
+
+## `roomba_plus.cancel_waiting_start`
+
+**Cancel waiting start.** Drops a start that waits for the battery or for the blocking sensors, and reports start_timeout for it. Nothing happens when no start is waiting.
+
+Target: a Roomba+ vacuum.
+
+No fields.
 
 ## `roomba_plus.clean_overdue_rooms`
 
@@ -122,6 +131,9 @@ Target: a Roomba+ vacuum.
 | `smart_scrub` |  | **Smart scrub.** Extra scrubbing, for this run only, on mopping robots that offer it. |  |
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
 | `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
+| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
+| `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 | `two_pass` |  | **Two passes.** Two passes over each room, for this run only. Empty: the robot's own setting. |  |
 | `zone_id` |  | **Zone ID.** One or more numeric zone ids. Use this or zone name. | `["100", "101"]` |
 

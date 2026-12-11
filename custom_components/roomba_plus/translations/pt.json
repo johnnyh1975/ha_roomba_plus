@@ -2468,6 +2468,18 @@
         "suction_level": {
           "name": "Nível de sucção",
           "description": "Força de sucção, só nesta passagem. Robôs Prime, até aos níveis que o robô oferece; a definição do nível de sucção fica como está."
+        },
+        "min_battery": {
+          "name": "Bateria mínima",
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Quanto tempo um início pode esperar pela bateria, em minutos."
+        },
+        "after_max_wait": {
+          "name": "Quando a espera acabar",
+          "description": "Iniciar mesmo assim ou desistir do início."
         }
       }
     },
@@ -2760,6 +2772,10 @@
     "reset_bin_cleaning": {
       "name": "Depósito limpo",
       "description": "Regista que o depósito foi limpo agora."
+    },
+    "cancel_waiting_start": {
+      "name": "Cancelar início em espera",
+      "description": "Descarta um início que espera pela bateria ou pelos sensores de bloqueio e comunica start_timeout. Se nenhum início estiver em espera, nada acontece."
     }
   },
   "exceptions": {

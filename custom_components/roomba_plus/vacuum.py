@@ -34,6 +34,7 @@ from .prime_commands import _send_confirmed
 from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
+from .battery_wait import SIGNAL_WAITING_START, waiting_start
 from .const import (
     CLEANING_MODES_PRIME,
     DOMAIN,
@@ -293,6 +294,22 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             if sc is not None:
                 self.async_on_remove(
                     sc.async_add_listener(self._handle_prime_coordinator_update)
+                )
+            # `waiting_start` follows the start as it begins and stops
+            # waiting (I34), for the battery or the blocking sensors.
+            from homeassistant.helpers.dispatcher import (  # noqa: PLC0415
+                async_dispatcher_connect as _connect,
+            )
+
+            self.async_on_remove(_connect(
+                self.hass,
+                SIGNAL_WAITING_START.format(self._config_entry.entry_id),
+                self.async_write_ha_state,
+            ))
+            blocking = getattr(self._config_entry.runtime_data, "blocking_manager", None)
+            if blocking is not None:
+                self.async_on_remove(
+                    blocking.register_state_callback(self.async_write_ha_state)
                 )
             # A suction level picked on the select shows as the fan
             # speed at once (4.8-13).
@@ -1042,6 +1059,11 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             # Classic keeps what it had.
             if getattr(self._config_entry.runtime_data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
                 attrs["pad_wetness_levels"] = capabilities.pad_wetness_levels(self._config_entry)
+            # A START THAT WAITS (4.9, Card I34): for the battery
+            # (`min_battery`) or for the blocking sensors; None otherwise,
+            # and after a restart, as the start is gone then. The event
+            # alone could not say that a start had gone ahead.
+            attrs["waiting_start"] = waiting_start(self._config_entry)
         return attrs
 
     def _get_cleaning_status(
