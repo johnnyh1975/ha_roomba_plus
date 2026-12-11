@@ -169,6 +169,34 @@ which), `settle` (the last few seconds), or nothing when it is on.
 The sensor goes off within seconds of the start, when the robot reports
 the mission; the trigger above only fires once it comes back on.
 
+## When the cloud has reported a mission
+
+*New in 4.9.* **Applies to:** Classic with an iRobot account
+
+Which rooms a mission cleaned, and how much of each (`last_cleaned_rooms`,
+`room_coverage` on the vacuum, the *Last cleaned* sensors per room), come
+from iRobot's cloud, which files its report of a mission some minutes
+after the robot docks, sometimes more than ten. Roomba+ asks about 90
+seconds after the end and, while the report is missing, again at about
+10, 20, 30 and 45 minutes. When it is in, `roomba_plus_mission_reported`
+fires with `mission_id`, `ended_at`, `rooms`, `room_coverage`,
+`rooms_source` and `after_sec` (how long after the end it was asked). A
+script that judges a room by its coverage waits for this event:
+
+```yaml
+- wait_for_trigger:
+    - trigger: event
+      event_type: roomba_plus_mission_reported
+      event_data: {name: Downstairs vac}  # the robot's name in Roomba+
+  timeout: "00:50:00"
+```
+
+Two more events help a script that sends one room after another:
+`roomba_plus_mission_completed` fires once Roomba+ has confirmed the end,
+and `roomba_plus_mission_result` fires once per mission with how it
+ended. The result sensor does not change when two missions end the same
+way, so waiting for it to change can wait in vain.
+
 ## Start a room only once the battery covers it
 
 *New in 4.9.* **Applies to:** all robots, on `roomba_plus.clean_room`,

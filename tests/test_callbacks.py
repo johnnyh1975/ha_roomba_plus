@@ -1291,7 +1291,9 @@ class TestMissionCompleteCallback:
             assert len(captured) == 2
             assert captured[1][0] == CLOUD_CATCHUP_SECOND_DELAY_SEC
 
-    def test_second_checkpoint_failing_gives_up_and_logs(self, caplog):
+    def test_the_last_checkpoint_failing_gives_up_and_logs(self, caplog):
+        """Asked 90 s, 10.5, 20, 30 and 45 min after the end (C12); then
+        the 24 h idle poll is the backstop."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
         cc, hass, entry = self._setup(latest_record={"timeline": None})
         captured: list = []
@@ -1301,12 +1303,14 @@ class TestMissionCompleteCallback:
             cb(_flow_events()[1])
             self._drain(hass)
 
-            hass.loop.run_until_complete(captured[0][1](None))  # checkpoint 1 fails
             with caplog.at_level("WARNING"):
-                hass.loop.run_until_complete(captured[1][1](None))  # checkpoint 2 fails too
+                for index in range(5):
+                    hass.loop.run_until_complete(captured[index][1](None))
 
-        assert len(captured) == 2, "must not schedule a third checkpoint — falls back to 24h idle"
+        assert [delay for delay, _ in captured] == [90, 600, 510, 600, 900]
         assert any("giving up" in r.message.lower() for r in caplog.records)
+        assert "2700s" in caplog.text
+        hass.bus.async_fire.assert_not_called()
 
     @pytest.mark.parametrize("phase, cycle", [("evac", "none"), ("run", "evac")])
     def test_a_bin_emptied_after_the_end_does_not_start_it_again(self, phase, cycle):
@@ -1316,8 +1320,8 @@ class TestMissionCompleteCallback:
         evac = {"state": {"reported": {"cleanMissionStatus": {
             "phase": phase, "cycle": cycle, "mssnStrtTm": 1700000000,
         }}}}
-        # One catch-up: its two checkpoints, as the record has no timeline.
-        assert _catch_ups_after(["run", "charge", evac, "charge"], timeline=None) == 2
+        # One catch-up: its five checkpoints, as the record has no timeline.
+        assert _catch_ups_after(["run", "charge", evac, "charge"], timeline=None) == 5
 
     def _setup_without_smart_map(self, record):
         from custom_components.roomba_plus.models import MapCapability
@@ -1362,9 +1366,85 @@ class TestMissionCompleteCallback:
             hass.loop.run_until_complete(captured[0][1](None))
             assert len(captured) == 2, "nothing merged yet: second checkpoint"
             with caplog.at_level("INFO"):
-                hass.loop.run_until_complete(captured[1][1](None))
+                for index in range(1, 5):
+                    hass.loop.run_until_complete(captured[index][1](None))
         assert not [r for r in caplog.records if r.levelname == "WARNING"]
         assert any("has not arrived" in r.message for r in caplog.records)
+
+    # ── C12 (4.9.0): asked until the report is in, and said so ──────────
+
+    def _late_report(self, arrives_at_checkpoint):
+        """The cloud's report arrives at the given checkpoint (1-based);
+        returns the delays asked and what the bus heard."""
+        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
+        record = {"id": "m_new", "timeline": None, "ended_at": None}
+        cc, hass, entry = self._setup()
+        state = {"latest": None}
+        store = entry.runtime_data.mission_store
+        store.latest.side_effect = lambda: state["latest"]
+        store.latest_cleaned_rooms.return_value = ["Dining Room"]
+        store.latest_room_coverage.return_value = {"Dining Room": 0.92}
+        store.latest_rooms_source.return_value = "cloud"
+        captured: list = []
+        with patch("custom_components.roomba_plus.callbacks.async_call_later",
+                    side_effect=self._fake_later(captured)), \
+             patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
+                   return_value={"4": "Dining Room"}):
+            cb = make_mission_complete_callback(hass, cc, entry)
+            cb(_flow_events()[1])
+            self._drain(hass)
+            state["latest"] = record          # recorded after the end
+            index = 0
+            while index < len(captured):
+                if index + 1 == arrives_at_checkpoint:
+                    record["timeline"] = {"finEvents": []}
+                hass.loop.run_until_complete(captured[index][1](None))
+                index += 1
+        return [delay for delay, _ in captured], hass.bus.async_fire.call_args_list
+
+    def test_a_report_after_ten_minutes_still_reaches_the_room_sensors(self):
+        """@msva17, cleaning room by room: a report the cloud filed after
+        the 10-minute checkpoint reached the sensors only after the next
+        mission. Asked again at 20 min, it arrives with this mission."""
+        delays, fired = self._late_report(arrives_at_checkpoint=3)
+        assert delays == [90, 600, 510]
+        assert len(fired) == 1
+
+    def test_scripts_hear_when_the_report_is_in(self):
+        """`roomba_plus_mission_reported`: in place of polling for
+        `last_cleaned_rooms_source` to say `cloud`."""
+        from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
+
+        _delays, fired = self._late_report(arrives_at_checkpoint=4)
+        event_type, data = fired[0].args
+        assert event_type == EVENT_MISSION_REPORTED
+        assert data["mission_id"] == "m_new"
+        assert data["rooms"] == ["Dining Room"]
+        assert data["room_coverage"] == {"Dining Room": 0.92}
+        assert data["rooms_source"] == "cloud"
+        assert data["after_sec"] == 1800
+
+    def test_a_report_that_never_comes_says_nothing(self):
+        delays, fired = self._late_report(arrives_at_checkpoint=99)
+        assert delays == [90, 600, 510, 600, 900]
+        assert fired == []
+
+    def test_an_older_mission_already_reported_is_not_announced(self):
+        """Nothing new recorded, and the newest record is an older
+        mission's that had its report before: that is no report of
+        this mission."""
+        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
+        cc, hass, entry = self._setup(latest_record={
+            "id": "m_old", "timeline": {"finEvents": []}, "ended_at": "2020-01-01T00:00:00+00:00",
+        })
+        captured: list = []
+        with patch("custom_components.roomba_plus.callbacks.async_call_later",
+                    side_effect=self._fake_later(captured)):
+            cb = make_mission_complete_callback(hass, cc, entry)
+            cb(_flow_events()[1])
+            self._drain(hass)
+            hass.loop.run_until_complete(captured[0][1](None))
+        hass.bus.async_fire.assert_not_called()
 
     def test_no_mission_store_treated_as_nothing_to_wait_for(self):
         """If mission_store isn't set up at all, don't schedule a pointless
@@ -1446,10 +1526,12 @@ class TestMissionCompleteCallback:
             state["latest"] = new_record
 
             # Checkpoint 2 fires before the real backfill catches up:
-            # must correctly still report "not done" and warn, not crash.
+            # must correctly still report "not done" and ask again
+            # later (C12), not crash.
             with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_logger:
                 hass.loop.run_until_complete(captured[1][1](None))
-                mock_logger.warning.assert_called_once()
+                mock_logger.warning.assert_not_called()
+            assert len(captured) == 3
 
     def test_v2_10_1_real_mission_succeeds_via_checkpoint_2(self):
         """Same scenario as above, but the real backfill DOES catch up by

@@ -48,7 +48,7 @@ from . import travel_rooms
 from .mission_started import fire_mission_started
 from .mission_flow import MissionEnded, MissionFlow, MissionStarted
 from .mission_flow import MissionState as _MissionState
-from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
+from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_MISSION_REPORTED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .room_times import (
@@ -101,6 +101,15 @@ _MISSION_END_PHASES: frozenset[str] = ANY_MISSION_END_PHASES
 # neither catches up, the existing 24h idle poll remains the backstop.
 CLOUD_CATCHUP_FIRST_DELAY_SEC = 90
 CLOUD_CATCHUP_SECOND_DELAY_SEC = 600
+# C12 (4.9.0): AND THEN LATER, WHILE THE REPORT IS MISSING. After the two
+# checkpoints above the catch-up gave up, and the next one to ask was the
+# catch-up of the NEXT mission: a report the cloud took longer than ten
+# minutes to file reached the room sensors, `last_cleaned_rooms` and
+# `room_coverage` one mission late. Cleaning room by room, that is most
+# missions (@msva17: "Dining Room updated when Living Room finished"; a
+# 45-minute run still unreported after 8 minutes). Seconds after the
+# mission's end; each is asked only while the report is still missing.
+CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (1200, 1800, 2700)
 # How close a local record's end time must be to the start of a checkpoint
 # sequence for that record to BE the mission that just ended. Same window
 # as MissionStore.backfill_from_cloud()'s matching tolerance, deliberately:
@@ -3716,29 +3725,66 @@ def make_mission_complete_callback(
             ended_dt = ended_dt.replace(tzinfo=datetime.timezone.utc)
         return abs(ended_dt.timestamp() - _baseline_captured_ts) <= _CLOUD_CATCHUP_MISSION_MATCH_SEC
 
+    #: Seconds after the mission's end, checkpoint by checkpoint.
+    _at = (
+        CLOUD_CATCHUP_FIRST_DELAY_SEC,
+        CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
+        *CLOUD_CATCHUP_LATER_SEC,
+    )
+
     async def _attempt(checkpoint: int) -> None:
         nonlocal _cancel_checkpoint
         _cancel_checkpoint = None
         await cloud_coordinator.async_request_refresh()
         if _latest_has_timeline():
+            _say_reported(_at[checkpoint - 1])
             return
-        if checkpoint == 1:
-            _schedule(2, CLOUD_CATCHUP_SECOND_DELAY_SEC)
+        if checkpoint < len(_at):
+            _schedule(checkpoint + 1, _at[checkpoint] - _at[checkpoint - 1])
         elif _keeps_timeline():
             _LOGGER.warning(
                 "Roomba+ cloud: newest mission still missing cloud timeline "
                 "data %ds after mission end (last_cleaned_rooms and similar "
                 "attributes will stay unavailable until the next scheduled "
                 "refresh) — giving up for this mission",
-                CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
+                _at[-1],
             )
         else:
             _LOGGER.info(
                 "Roomba+ cloud: iRobot's record of the newest mission has not "
                 "arrived %ds after mission end; it is read at the next "
                 "scheduled refresh",
-                CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
+                _at[-1],
             )
+
+    def _say_reported(after_sec: int) -> None:
+        """C12: tell scripts the cloud's report of the mission is in.
+
+        Only for this mission's own record: a sequence that found the
+        record already reported when it started (the baseline) says
+        nothing, nor does a robot without a mission store.
+        """
+        ms = getattr(entry.runtime_data, "mission_store", None)
+        if ms is None:
+            return
+        latest: dict[str, Any] | None = ms.latest()
+        if latest is None:
+            return
+        record: dict[str, Any] = latest
+        if record is _baseline_latest_record and not _baseline_is_this_mission(record):
+            return
+        names = region_names_across_maps(cloud_coordinator) or {}
+        rooms = ms.latest_cleaned_rooms(names, None) if names else None
+        hass.bus.async_fire(EVENT_MISSION_REPORTED, {
+            "entry_id": entry.entry_id,
+            "name": entry.title,
+            "mission_id": record.get("id"),
+            "ended_at": record.get("ended_at"),
+            "rooms": rooms,
+            "room_coverage": ms.latest_room_coverage(names, None) if names else None,
+            "rooms_source": ms.latest_rooms_source() if rooms is not None else None,
+            "after_sec": after_sec,
+        })
 
     def _schedule(checkpoint: int, delay: int) -> None:
         nonlocal _cancel_checkpoint, _baseline_latest_record, _baseline_had_timeline

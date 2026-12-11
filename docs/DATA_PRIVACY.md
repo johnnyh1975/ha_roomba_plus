@@ -88,8 +88,8 @@ current.
 
 **Classic robots with an iRobot account (optional).** Mission history, Smart
 Map rooms, favorites and consumable parts are read from iRobot's cloud once a
-day and right after each mission: about 90 seconds after Roomba+ records its end, and once more
-10 minutes after the end if iRobot's cloud had not caught up by then. A change made only in the
+day and right after each mission: about 90 seconds after Roomba+ records its end, and while
+iRobot's cloud has not caught up, again at about 10, 20, 30 and 45 minutes after the end. A change made only in the
 iRobot app, such as a renamed room, can therefore take up to a day to appear.
 The robot itself stays on the local connection either way.
 

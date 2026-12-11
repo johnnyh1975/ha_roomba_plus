@@ -310,6 +310,9 @@ EVENT_COMMAND_NOT_DELIVERED: Final = f"{DOMAIN}_command_not_delivered"
 EVENT_STATE_FROZEN: Final = f"{DOMAIN}_state_frozen"
 #: 4.6.0 -- how a mission ended, as a type (mission_result.py).
 EVENT_MISSION_RESULT: Final = f"{DOMAIN}_mission_result"
+#: C12 (4.9.0): the iRobot cloud's report of a mission has arrived: the
+#: rooms it cleaned and their coverage are known from now on.
+EVENT_MISSION_REPORTED: Final = f"{DOMAIN}_mission_reported"
 #: Fired by the blocking manager (moved here in 4.6.0 for the event entity).
 EVENT_START_BLOCKED: Final = f"{DOMAIN}_start_blocked"
 EVENT_START_TIMEOUT: Final = f"{DOMAIN}_start_timeout"
