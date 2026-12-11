@@ -122,7 +122,7 @@ BUILD_ACCEPTED: dict[tuple[str, str], str] = {
         "starts it, Roomba+ sends no start",
     ("prime_commands.py::_send_confirmed", "send_simple_command"):
         "the Prime send point: checks the broker's acknowledgement",
-    ("services.py::async_handle_smart_start", "send_simple_command"):
+    ("services.py::_async_smart_start_now", "send_simple_command"):
         "inside async_send_watched; raise_if_not_delivered checks the result",
     ("services.py::async_handle_auto_clean_dirty_rooms", "send_simple_command"):
         "inside async_send_watched; raise_if_not_delivered checks the result",

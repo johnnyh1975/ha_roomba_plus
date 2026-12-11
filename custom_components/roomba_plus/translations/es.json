@@ -2117,7 +2117,8 @@
               "not_delivered": "No ejecutado",
               "state_frozen": "Estado congelado",
               "start_blocked": "Inicio retenido",
-              "start_timeout": "Inicio en espera abandonado"
+              "start_timeout": "Inicio en espera abandonado",
+              "start_waiting": "Esperando a la batería"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Habitaciones con ajustes propios",
           "description": "En lugar del nombre de habitación: las habitaciones en orden, cada una con sus propios two_pass, cleaning_mode, smart_scrub y pad_wetness."
+        },
+        "min_battery": {
+          "name": "Batería mínima",
+          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para calcularlo a partir de lo que usaron antes estas habitaciones. El robot espera en la base; la acción vuelve de inmediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Cuánto puede esperar un inicio a la batería, en minutos."
+        },
+        "after_max_wait": {
+          "name": "Al acabar la espera",
+          "description": "Iniciar de todos modos o renunciar al inicio."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignorar los sensores de bloqueo",
           "description": "Empezar de inmediato, aunque un sensor de bloqueo esté activo."
+        },
+        "min_battery": {
+          "name": "Batería mínima",
+          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para calcularlo a partir de lo que usaron antes estas habitaciones. El robot espera en la base; la acción vuelve de inmediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Cuánto puede esperar un inicio a la batería, en minutos."
+        },
+        "after_max_wait": {
+          "name": "Al acabar la espera",
+          "description": "Iniciar de todos modos o renunciar al inicio."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Estas habitaciones están en un mapa distinto al de la programación. Crea primero una programación con habitaciones de ese mapa en la app de iRobot."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} aún no tiene misiones terminadas para calcular la batería que necesitan estas habitaciones; indica min_battery como porcentaje."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Cada dos semanas",
         "monthly": "Mensual",
         "once": "Una vez"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Iniciar de todos modos",
+        "cancel": "Renunciar"
       }
     }
   }

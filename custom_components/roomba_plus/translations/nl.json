@@ -2117,7 +2117,8 @@
               "not_delivered": "Niet uitgevoerd",
               "state_frozen": "Status bevroren",
               "start_blocked": "Start tegengehouden",
-              "start_timeout": "Wachtende start opgegeven"
+              "start_timeout": "Wachtende start opgegeven",
+              "start_waiting": "Wacht op de accu"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Ruimtes met eigen instellingen",
           "description": "In plaats van ruimtenaam: de ruimtes op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub en pad_wetness."
+        },
+        "min_battery": {
+          "name": "Minimale accu",
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+        },
+        "max_wait": {
+          "name": "Langste wachttijd",
+          "description": "Hoe lang een start op de accu mag wachten, in minuten."
+        },
+        "after_max_wait": {
+          "name": "Als de wachttijd om is",
+          "description": "Toch starten of de start opgeven."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Blokkerende sensoren negeren",
           "description": "Meteen starten, ook als een blokkerende sensor aan is."
+        },
+        "min_battery": {
+          "name": "Minimale accu",
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+        },
+        "max_wait": {
+          "name": "Langste wachttijd",
+          "description": "Hoe lang een start op de accu mag wachten, in minuten."
+        },
+        "after_max_wait": {
+          "name": "Als de wachttijd om is",
+          "description": "Toch starten of de start opgeven."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Deze ruimtes liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met ruimtes van die kaart."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} heeft nog geen afgeronde missies om de accu voor deze ruimtes te bepalen; geef min_battery als percentage op."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Om de twee weken",
         "monthly": "Maandelijks",
         "once": "Eenmalig"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Toch starten",
+        "cancel": "Opgeven"
       }
     }
   }

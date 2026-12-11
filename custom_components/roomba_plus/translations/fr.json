@@ -2117,7 +2117,8 @@
               "not_delivered": "Non exécutée",
               "state_frozen": "État figé",
               "start_blocked": "Démarrage retenu",
-              "start_timeout": "Démarrage en attente abandonné"
+              "start_timeout": "Démarrage en attente abandonné",
+              "start_waiting": "Attend la batterie"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
           "description": "Au lieu du nom de pièce : les pièces dans l'ordre, chacune avec ses propres two_pass, cleaning_mode, smart_scrub et pad_wetness."
+        },
+        "min_battery": {
+          "name": "Batterie minimale",
+          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces pièces ont consommé auparavant. Le robot attend sur sa base ; l'action rend la main aussitôt."
+        },
+        "max_wait": {
+          "name": "Attente maximale",
+          "description": "Combien de temps un démarrage peut attendre la batterie, en minutes."
+        },
+        "after_max_wait": {
+          "name": "À la fin de l'attente",
+          "description": "Démarrer quand même ou abandonner le démarrage."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignorer les capteurs bloquants",
           "description": "Démarrer tout de suite, même si un capteur bloquant est actif."
+        },
+        "min_battery": {
+          "name": "Batterie minimale",
+          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces pièces ont consommé auparavant. Le robot attend sur sa base ; l'action rend la main aussitôt."
+        },
+        "max_wait": {
+          "name": "Attente maximale",
+          "description": "Combien de temps un démarrage peut attendre la batterie, en minutes."
+        },
+        "after_max_wait": {
+          "name": "À la fin de l'attente",
+          "description": "Démarrer quand même ou abandonner le démarrage."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Ces pièces sont sur une autre carte que le programme. Créez d'abord un programme avec des pièces de cette carte dans l'app iRobot."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} n'a pas encore de missions terminées pour estimer la batterie nécessaire à ces pièces ; indiquez min_battery en pourcentage."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Toutes les deux semaines",
         "monthly": "Mensuel",
         "once": "Une seule fois"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Démarrer quand même",
+        "cancel": "Abandonner"
       }
     }
   }

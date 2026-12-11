@@ -43,6 +43,7 @@ from .prime_commands import raise_if_not_delivered
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
+from .battery_wait import AFTER_START, BatteryWait, needed_battery
 from .const import (
     lifetime_hours,
     prime_runtime_hours,
@@ -70,6 +71,11 @@ from .const import (
     IROBOT_PART_ROLE_SIDE_BRUSH,
     IROBOT_PART_ROLE_CLEAN_BASE_BAG,
     ATTR_OVERRIDE_BLOCKING,
+    ATTR_MIN_BATTERY,
+    ATTR_MAX_WAIT,
+    ATTR_AFTER_MAX_WAIT,
+    MIN_BATTERY_AUTO,
+    DEFAULT_MAX_WAIT_MIN,
     ATTR_ROOM_NAME,
     ATTR_ROOM_PASSES,
     ATTR_ROOMS,
@@ -723,27 +729,86 @@ def _run_suction_level(backend: Any, config_entry: Any, raw: Any) -> int | None:
     return level
 
 
-async def _async_clean_rooms_via_backend(
-    backend: Any,
-    entity_id: str,
-    room_names: list[str],
-    ordered: bool,
-    per_room_two_pass: list[bool | None],
-    call: ServiceCall,
-    per_room_extras: dict[str, list[Any]] | None = None,
+#: C11: a percentage, or `auto` to work it out from the robot's missions.
+_MIN_BATTERY = vol.Any(
+    vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+    vol.All(cv.string, vol.Lower, vol.In([MIN_BATTERY_AUTO])),
+)
+
+
+def _battery_needed(
+    config_entry: Any, entity_id: str, value: Any, rooms: list[str] | None,
+) -> int:
+    """C11: the battery a start waits for -- the caller's percentage, or
+    `auto` worked out from the robot's own missions."""
+    if value != MIN_BATTERY_AUTO:
+        return int(value)
+    from .sensor_rooms import _compute_room_time_estimates  # noqa: PLC0415
+
+    def _minutes(room: str) -> float | None:
+        try:
+            values = _compute_room_time_estimates(config_entry, [room])
+        except Exception:  # noqa: BLE001 -- no estimate, no rate
+            robot_logger(_LOGGER, config_entry).debug(
+                "min_battery auto: no estimate for %s", room, exc_info=True,
+            )
+            return None
+        sec = values[0] if values else None
+        return sec / 60 if isinstance(sec, (int, float)) and sec else None
+
+    store = getattr(config_entry.runtime_data, "mission_store", None)
+    needed = needed_battery(list(store.records) if store is not None else [], rooms, _minutes)
+    if needed is None:
+        raise ServiceValidationError(
+            f"{entity_id} has no missions yet to work out the battery these "
+            "rooms need; give min_battery as a percentage.",
+            translation_domain=DOMAIN,
+            translation_key="min_battery_unknown",
+            translation_placeholders={"entity_id": entity_id},
+        )
+    return needed
+
+
+async def _async_start_or_wait(
+    config_entry: Any, entity_id: str, call: ServiceCall,
+    rooms: list[str] | None, start: Callable[[], Awaitable[None]],
 ) -> None:
-    """Room cleaning through a RoomCleaningBackend.
+    """C11: start now, or once the battery covers the rooms."""
+    value = call.data.get(ATTR_MIN_BATTERY)
+    if value is None:
+        await start()
+        return
+    needed = _battery_needed(config_entry, entity_id, value, rooms)
+    data = config_entry.runtime_data
+    if data.battery_wait is None:
+        data.battery_wait = BatteryWait(call.hass, config_entry)
+    await data.battery_wait.async_start_when_charged(
+        needed,
+        call.data.get(ATTR_MAX_WAIT, DEFAULT_MAX_WAIT_MIN),
+        call.data.get(ATTR_AFTER_MAX_WAIT, AFTER_START),
+        rooms,
+        start,
+    )
 
-    BOTH GENERATIONS now, though Prime came first. The Classic path was
-    moved into ClassicRoomCleaning afterwards, verbatim -- its 141-line
-    resolution step, the cross-map conflict rules and the readiness
-    check all came across intact, which took four rounds of existing
-    tests to confirm.
 
-    Name matching is shared, though -- match_room_names() carries the
-    slug fallback that lets "kuche" find "Küche". Two different matching
-    rules across generations would be a confusing bug to report and a
-    worse one to find.
+async def _rooms_by_their_names(
+    backend: Any, entity_id: str, room_names: list[str],
+) -> list[str]:
+    """The rooms as the robot names them ("kuche" is "Küche"), checked
+    now: a start that waits must not fail on a name hours later."""
+    _, room_ids, available = await _matched_rooms(backend, entity_id, room_names)
+    by_id = {room_id: name for name, room_id in available.items()}
+    return [by_id.get(room_id, room_id) for room_id in room_ids]
+
+
+async def _matched_rooms(
+    backend: Any, entity_id: str, room_names: list[str],
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """The names as asked, the ids they match and the robot's rooms by
+    name, or a refusal.
+
+    Its own step since C11: a start that waits for the battery checks the
+    names when it is asked, not hours later where only the log sees it.
     """
     from .room_cleaning import match_room_names  # noqa: PLC0415
 
@@ -809,6 +874,33 @@ async def _async_clean_rooms_via_backend(
                 "known": ", ".join(sorted(available)),
             },
         )
+
+    return room_names, room_ids, available
+
+
+async def _async_clean_rooms_via_backend(
+    backend: Any,
+    entity_id: str,
+    room_names: list[str],
+    ordered: bool,
+    per_room_two_pass: list[bool | None],
+    call: ServiceCall,
+    per_room_extras: dict[str, list[Any]] | None = None,
+) -> None:
+    """Room cleaning through a RoomCleaningBackend.
+
+    BOTH GENERATIONS now, though Prime came first. The Classic path was
+    moved into ClassicRoomCleaning afterwards, verbatim -- its 141-line
+    resolution step, the cross-map conflict rules and the readiness
+    check all came across intact, which took four rounds of existing
+    tests to confirm.
+
+    Name matching is shared, though -- match_room_names() carries the
+    slug fallback that lets "kuche" find "Küche". Two different matching
+    rules across generations would be a confusing bug to report and a
+    worse one to find.
+    """
+    room_names, room_ids, _available = await _matched_rooms(backend, entity_id, room_names)
 
     caller_two_pass: bool | None = call.data.get(ATTR_TWO_PASS)
     # ONE MODE FOR THE WHOLE CALL, not per room. The payload allows a
@@ -1291,10 +1383,16 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
         # -- and it already sits next to every region in the room list.
         # Recorded there once, the send path needs no room names, and
         # both generations fit an id-based interface.
-        await _async_clean_rooms_via_backend(
+        start = functools.partial(
+            _async_clean_rooms_via_backend,
             backend, entity_id, room_names, ordered, per_room_two_pass, call,
             per_room_extras,
         )
+        waiting_rooms = (
+            await _rooms_by_their_names(backend, entity_id, room_names)
+            if call.data.get(ATTR_MIN_BATTERY) is not None else room_names
+        )
+        await _async_start_or_wait(config_entry, entity_id, call, waiting_rooms, start)
 
 
 async def async_handle_smart_start(call: ServiceCall) -> None:
@@ -1325,7 +1423,6 @@ async def async_handle_smart_start(call: ServiceCall) -> None:
                 translation_placeholders={"entity_id": eid},
             )
 
-        data: RoombaData = config_entry.runtime_data
         # ONE CHECK FOR BOTH GENERATIONS (this session), replacing two.
         #
         # There used to be a Prime-specific refusal here whose stated
@@ -1348,38 +1445,54 @@ async def async_handle_smart_start(call: ServiceCall) -> None:
                 translation_domain=DOMAIN,
                 translation_key="not_smart_map",
             )
-        if data.blocking_manager is not None:
-            await data.blocking_manager.check_and_start(rooms, override)
-        elif rooms:
-            await hass.services.async_call(
-                DOMAIN,
-                SERVICE_CLEAN_ROOM,
-                {"entity_id": eid, ATTR_ROOM_NAME: rooms},
-                blocking=True,
-            )
-        elif data.connection_type == ConnectionType.CLOUD_ONLY:
-            # REAL CRASH FIXED (this session): this branch (no
-            # blocking_manager configured at all -- CONF_BLOCKING_SENSORS
-            # empty/unset) used to unconditionally call data.roomba.start,
-            # which is None for every Prime entry -- an AttributeError on
-            # any Prime user calling roomba_plus.smart_start with no
-            # blocking sensors configured, regardless of rooms/override.
-            # send_simple_command("start") is the same confirmed-working
-            # path the vacuum entity's own start action already uses.
-            assert data.prime_robot is not None  # noqa: S101
-            _prime = data.prime_robot
-            _ok = await async_send_watched(
-                hass, config_entry, "smart_start",
-                lambda: _prime.send_simple_command("start"),
-            )
-            record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
-            raise_if_not_delivered(_ok, "start")
-        elif data.roomba is not None:
-            _roomba = data.roomba
-            await async_send_watched(
-                hass, config_entry, "smart_start",
-                lambda: _roomba.send_command("start"),
-            )
+        await _async_start_or_wait(
+            config_entry, eid, call,
+            await _rooms_by_their_names(
+                async_get_room_cleaning_backend(config_entry), eid, rooms,
+            ) if rooms and call.data.get(ATTR_MIN_BATTERY) is not None else rooms,
+            functools.partial(_async_smart_start_now, hass, config_entry, eid, rooms, override),
+        )
+
+
+async def _async_smart_start_now(
+    hass: HomeAssistant, config_entry: Any, eid: str,
+    rooms: list[str] | None, override: bool,
+) -> None:
+    """smart_start's start itself: through the blocking sensors where
+    there are some, else straight to the robot."""
+    data: RoombaData = config_entry.runtime_data
+    if data.blocking_manager is not None:
+        await data.blocking_manager.check_and_start(rooms, override)
+    elif rooms:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_CLEAN_ROOM,
+            {"entity_id": eid, ATTR_ROOM_NAME: rooms},
+            blocking=True,
+        )
+    elif data.connection_type == ConnectionType.CLOUD_ONLY:
+        # REAL CRASH FIXED (this session): this branch (no
+        # blocking_manager configured at all -- CONF_BLOCKING_SENSORS
+        # empty/unset) used to unconditionally call data.roomba.start,
+        # which is None for every Prime entry -- an AttributeError on
+        # any Prime user calling roomba_plus.smart_start with no
+        # blocking sensors configured, regardless of rooms/override.
+        # send_simple_command("start") is the same confirmed-working
+        # path the vacuum entity's own start action already uses.
+        assert data.prime_robot is not None  # noqa: S101
+        _prime = data.prime_robot
+        _ok = await async_send_watched(
+            hass, config_entry, "smart_start",
+            lambda: _prime.send_simple_command("start"),
+        )
+        record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
+        raise_if_not_delivered(_ok, "start")
+    elif data.roomba is not None:
+        _roomba = data.roomba
+        await async_send_watched(
+            hass, config_entry, "smart_start",
+            lambda: _roomba.send_command("start"),
+        )
 
 
 async def async_handle_clean_overdue_rooms(call: ServiceCall) -> None:
@@ -2586,6 +2699,12 @@ def async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
                 vol.Optional(ATTR_RUN_SUCTION_LEVEL): cv.string,
                 vol.Optional(ATTR_ORDERED, default=True): cv.boolean,
+                # C11 (4.9.0): start only once the battery covers it.
+                vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
+                vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
+                    vol.Coerce(int), vol.Range(min=0, max=1440),
+                ),
+                vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
                 # CLEAN-ROOM-PER-ROOM-PASSES (v2.9.0): individual pass count
                 # per room within the same sequence, e.g.
                 #   room_passes: [{name: Kitchen, two_pass: true}, {name: Hallway}]
@@ -2688,6 +2807,12 @@ def async_register_services(hass: HomeAssistant) -> None:
                 vol.Required("entity_id"): cv.entity_ids,
                 vol.Optional(ATTR_ROOMS): vol.All(cv.ensure_list, [cv.string]),
                 vol.Optional(ATTR_OVERRIDE_BLOCKING, default=False): cv.boolean,
+                # C11 (4.9.0): start only once the battery covers it.
+                vol.Optional(ATTR_MIN_BATTERY): _MIN_BATTERY,
+                vol.Optional(ATTR_MAX_WAIT, default=DEFAULT_MAX_WAIT_MIN): vol.All(
+                    vol.Coerce(int), vol.Range(min=0, max=1440),
+                ),
+                vol.Optional(ATTR_AFTER_MAX_WAIT, default="start"): vol.In(["start", "cancel"]),
             }),
         )
         _LOGGER.debug("Registered %s.%s action", DOMAIN, SERVICE_SMART_START)

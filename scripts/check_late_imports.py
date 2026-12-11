@@ -79,6 +79,10 @@ NON_CYCLE_REASONS: dict[str, str] = {
         "so the package does not load the sensor helpers at import, for "
         "a path that runs after a mission."
     ),
+    "services -> sensor_rooms": (
+        "No cycle. Late like the three above: the estimate is read only "
+        "when a start waits for `auto` battery (C11)."
+    ),
     "button -> button_prime": "Prime-only entities, built only on the Prime branch",
     "button_prime -> room_cleaning": (
         "the room/zone backend, needed only when the clean-zone button is\n        actually pressed. Importing it at module level would pull the\n        whole cleaning chain into every Prime button platform setup"

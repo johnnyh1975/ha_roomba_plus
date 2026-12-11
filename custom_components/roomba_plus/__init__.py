@@ -2625,6 +2625,9 @@ async def async_unload_entry(
             bm = config_entry.runtime_data.blocking_manager
             if bm is not None:
                 bm.cancel_queue()
+            bw = config_entry.runtime_data.battery_wait
+            if bw is not None:
+                bw.cancel()
             prime_robot = config_entry.runtime_data.prime_robot
             if prime_robot is not None:
                 await prime_robot.disconnect()
@@ -2682,6 +2685,9 @@ async def async_unload_entry(
         bm = config_entry.runtime_data.blocking_manager
         if bm is not None:
             bm.cancel_queue()
+        bw = config_entry.runtime_data.battery_wait
+        if bw is not None:
+            bw.cancel()
 
         pm = config_entry.runtime_data.presence_manager
         if pm is not None:

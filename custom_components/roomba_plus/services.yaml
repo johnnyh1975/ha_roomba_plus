@@ -43,6 +43,26 @@ clean_room:
       example: '[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]'
       selector:
         object:
+    min_battery:
+      required: false
+      example: "auto"
+      selector:
+        text:
+    max_wait:
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    after_max_wait:
+      required: false
+      default: start
+      selector:
+        select:
+          translation_key: after_max_wait
+          options: [start, cancel]
 
 smart_start:
   target:
@@ -60,6 +80,26 @@ smart_start:
       default: false
       selector:
         boolean:
+    min_battery:
+      required: false
+      example: "auto"
+      selector:
+        text:
+    max_wait:
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    after_max_wait:
+      required: false
+      default: start
+      selector:
+        select:
+          translation_key: after_max_wait
+          options: [start, cancel]
 
 clean_sequence:
   target:

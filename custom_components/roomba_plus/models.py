@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from roombapy_prime import PrimeRobot
     from roombapy_prime.models import RobotSerialInfo
     from .blocking_manager import BlockingManager
+    from .battery_wait import BatteryWait
     from .cloud_coordinator import IrobotCloudCoordinator
     from .capabilities import RobotCapabilities
     from .const import RobotProfile
@@ -379,6 +380,8 @@ class RoombaData:
     mission_map_cache: dict[str, Any] = field(default_factory=dict)
     # Optional blocking manager — None when CONF_BLOCKING_SENSORS not configured
     blocking_manager: BlockingManager | None = None
+    # C11 (4.9.0): the start waiting for the battery, made on first use.
+    battery_wait: BatteryWait | None = None
     # NEW (this session): live-map decode statistics, populated by
     # PrimeMapImage and read by diagnostics. Lives here rather than on
     # the entity so diagnostics can reach it without locating the

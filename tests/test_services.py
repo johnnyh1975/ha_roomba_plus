@@ -4719,3 +4719,144 @@ class TestASuctionLevelForOneRun:
         # In its own words (review of 4.9.0b5, C5).
         assert err.value.translation_key == "suction_level_prime_only"
         assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None
+
+
+class TestAStartWaitsForTheBattery:
+    """C11: `min_battery` on clean_room and smart_start. The waiting
+    itself is BatteryWait's (test_battery_wait); here, what reaches it."""
+
+    @pytest.fixture(autouse=True)
+    def _no_command_watch(self, monkeypatch):
+        """The start runs after `_run`; the watch after it is tested
+        elsewhere and would leave a coroutine behind on a MagicMock."""
+        from custom_components.roomba_plus import services as svc_mod
+
+        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", MagicMock())
+
+    @staticmethod
+    def _records():
+        def mission(room, minutes, used):
+            return {
+                "scope": "rooms", "zones": [room], "duration_min": minutes,
+                "battery_used_pct": used, "battery_recharged": False,
+                "recharge_min": None, "skipped_rooms": [], "result": "completed",
+            }
+        # @msva17's J9+: Room 3 used 37 %.
+        return [mission("Room 1", 37, 25), mission("Room 3", 48, 37)]
+
+    @staticmethod
+    def _backend():
+        backend = MagicMock()
+        backend.available_rooms = AsyncMock(return_value={"Room 1": "1", "Room 3": "3"})
+        backend.zones_by_name = AsyncMock(return_value={})
+        backend.bare_map = None
+        backend.clean_rooms = AsyncMock()
+        return backend
+
+    async def _run(self, handler, data, *, records=(), backend=None):
+        from custom_components.roomba_plus import services as svc_mod
+        from custom_components.roomba_plus.models import ConnectionType
+
+        entry = _make_config_entry(entry_id="entry1")
+        entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+        entry.runtime_data.blocking_manager = None
+        entry.runtime_data.battery_wait = None
+        entry.runtime_data.mission_store.records = list(records)
+        entry.runtime_data.roomba.send_command = AsyncMock()
+        hass = hass_mock()
+        hass.config_entries.async_get_entry.return_value = entry
+        hass.services.async_call = AsyncMock()
+        call = MagicMock()
+        call.hass = hass
+        call.data = {"entity_id": ["vacuum.test"], "ordered": True, **data}
+        wait = MagicMock()
+        wait.async_start_when_charged = AsyncMock(return_value=False)
+        ent = MagicMock(); ent.config_entry_id = "entry1"
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m, \
+                patch.object(svc_mod, "BatteryWait", return_value=wait), \
+                patch.object(svc_mod, "async_get_room_cleaning_backend",
+                             return_value=backend or self._backend()):
+            er_m.return_value.async_get.return_value = ent
+            await getattr(svc_mod, handler)(call)
+        return wait, entry, hass
+
+    @pytest.mark.parametrize(("given", "taken"), [
+        (50, 50), ("60", 60), ("auto", "auto"), ("AUTO", "auto"), (100, 100),
+    ])
+    def test_a_percentage_or_auto(self, given, taken):
+        from custom_components.roomba_plus.services import _MIN_BATTERY
+
+        assert _MIN_BATTERY(given) == taken
+
+    @pytest.mark.parametrize("given", [0, 101, "half", ""])
+    def test_anything_else_is_refused(self, given):
+        import voluptuous as vol
+
+        from custom_components.roomba_plus.services import _MIN_BATTERY
+
+        with pytest.raises(vol.Invalid):
+            _MIN_BATTERY(given)
+
+    @pytest.mark.asyncio
+    async def test_smart_start_hands_its_start_to_the_wait(self):
+        wait, entry, _ = await self._run(
+            "async_handle_smart_start", {"min_battery": 60, "max_wait": 120, "after_max_wait": "cancel"},
+        )
+        needed, max_wait, after, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, max_wait, after, rooms) == (60, 120, "cancel", None)
+        assert entry.runtime_data.battery_wait is wait
+        entry.runtime_data.roomba.send_command.assert_not_awaited()
+        await start()
+        entry.runtime_data.roomba.send_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_without_min_battery_nothing_waits(self):
+        wait, entry, _ = await self._run("async_handle_smart_start", {})
+        wait.async_start_when_charged.assert_not_awaited()
+        entry.runtime_data.roomba.send_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_auto_is_worked_out_for_the_rooms_as_the_robot_names_them(self):
+        """`room 3` is the robot's Room 3, which used 37 %: 8 + 37 × 1.15
+        is 50.55, so 51 %."""
+        wait, _, hass = await self._run(
+            "async_handle_smart_start", {"min_battery": "auto", "rooms": ["room 3"]},
+            records=self._records(),
+        )
+        needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (51, ["Room 3"])
+        await start()
+        assert hass.services.async_call.await_args.args[2]["room_name"] == ["room 3"]
+
+    @pytest.mark.asyncio
+    async def test_auto_without_missions_is_refused_at_once(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run(
+                "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Room 3"]},
+            )
+        assert err.value.translation_key == "min_battery_unknown"
+
+    @pytest.mark.asyncio
+    async def test_clean_room_checks_its_names_before_it_waits(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run(
+                "async_handle_clean_room", {"room_name": ["Attic"], "min_battery": 50},
+            )
+        assert err.value.translation_key == "unknown_rooms"
+
+    @pytest.mark.asyncio
+    async def test_clean_room_hands_its_start_to_the_wait(self):
+        backend = self._backend()
+        wait, _, _ = await self._run(
+            "async_handle_clean_room", {"room_name": ["Room 3"], "min_battery": "auto"},
+            records=self._records(), backend=backend,
+        )
+        needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (51, ["Room 3"])
+        backend.clean_rooms.assert_not_awaited()
+        await start()
+        backend.clean_rooms.assert_awaited_once()

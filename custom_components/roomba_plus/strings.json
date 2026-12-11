@@ -2117,7 +2117,8 @@
               "not_delivered": "Not carried out",
               "state_frozen": "State frozen",
               "start_blocked": "Start held back",
-              "start_timeout": "Waiting start given up"
+              "start_timeout": "Waiting start given up",
+              "start_waiting": "Waiting for the battery"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Rooms with their own settings",
           "description": "Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness."
+        },
+        "min_battery": {
+          "name": "Minimum battery",
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+        },
+        "max_wait": {
+          "name": "Longest wait",
+          "description": "How long a start may wait for the battery, in minutes."
+        },
+        "after_max_wait": {
+          "name": "When the wait is over",
+          "description": "Start anyway, or give the start up."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignore blocking sensors",
           "description": "Start at once, even if a blocking sensor is on."
+        },
+        "min_battery": {
+          "name": "Minimum battery",
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+        },
+        "max_wait": {
+          "name": "Longest wait",
+          "description": "How long a start may wait for the battery, in minutes."
+        },
+        "after_max_wait": {
+          "name": "When the wait is over",
+          "description": "Start anyway, or give the start up."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "These rooms are on another map than the schedule. Create a schedule with rooms on that map in the iRobot app first."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} has no finished missions yet to work out the battery these rooms need; give min_battery as a percentage."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Every two weeks",
         "monthly": "Monthly",
         "once": "Once"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Start anyway",
+        "cancel": "Give up"
       }
     }
   }

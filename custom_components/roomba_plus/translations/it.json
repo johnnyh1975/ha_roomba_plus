@@ -2117,7 +2117,8 @@
               "not_delivered": "Non eseguito",
               "state_frozen": "Stato bloccato",
               "start_blocked": "Avvio trattenuto",
-              "start_timeout": "Avvio in attesa abbandonato"
+              "start_timeout": "Avvio in attesa abbandonato",
+              "start_waiting": "In attesa della batteria"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
           "description": "Al posto del nome della stanza: le stanze in ordine, ognuna con i propri two_pass, cleaning_mode, smart_scrub e pad_wetness."
+        },
+        "min_battery": {
+          "name": "Batteria minima",
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+        },
+        "max_wait": {
+          "name": "Attesa massima",
+          "description": "Quanto a lungo un avvio può attendere la batteria, in minuti."
+        },
+        "after_max_wait": {
+          "name": "Alla fine dell'attesa",
+          "description": "Avvia comunque o rinuncia all'avvio."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignora i sensori di blocco",
           "description": "Avviare subito, anche se un sensore di blocco è attivo."
+        },
+        "min_battery": {
+          "name": "Batteria minima",
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+        },
+        "max_wait": {
+          "name": "Attesa massima",
+          "description": "Quanto a lungo un avvio può attendere la batteria, in minuti."
+        },
+        "after_max_wait": {
+          "name": "Alla fine dell'attesa",
+          "description": "Avvia comunque o rinuncia all'avvio."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Queste stanze sono su un'altra mappa rispetto al programma. Crea prima un programma con stanze di quella mappa nell'app iRobot."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} non ha ancora missioni concluse per stimare la batteria necessaria a queste stanze; indica min_battery come percentuale."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Ogni due settimane",
         "monthly": "Mensile",
         "once": "Una volta"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Avvia comunque",
+        "cancel": "Rinuncia"
       }
     }
   }

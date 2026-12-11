@@ -167,6 +167,46 @@ which), `settle` (the last few seconds), or nothing when it is on.
 The sensor goes off within seconds of the start, when the robot reports
 the mission; the trigger above only fires once it comes back on.
 
+## Start a room only once the battery covers it
+
+*New in 4.9.* **Applies to:** all robots, on `roomba_plus.clean_room` and
+`roomba_plus.smart_start`
+
+A robot started on a room with too little battery goes back to charge in
+the middle of it. With `min_battery` the start waits on the dock until
+the battery is at least that high, then goes; the action itself returns
+at once.
+
+- `min_battery`: a percentage, or `auto`. `auto` takes what each room
+  used in its last one-room missions without a recharge (the median of
+  up to five), adds 15 % of that and 8 percentage points on top, and
+  rounds up, never below 30 % and never above 95 %. A room that used 37 %
+  of the battery: 8 + 37 × 1.15 = 50.55, so the start waits for 51 %. A
+  room never cleaned on its own uses its time estimate and the robot's
+  battery use per minute; for the whole home, the last whole-home
+  missions. Without any of these the action is refused and asks for a
+  percentage.
+- `max_wait`: how long the start may wait, in minutes (default 120).
+- `after_max_wait`: `start` (start anyway, the default) or `cancel`.
+
+On a Classic robot the start also waits for *Ready for a new mission*
+(above). Each robot has one waiting start; a newer one replaces it, and a
+mission started some other way drops it. The waiting start is not kept
+across a restart of Home Assistant.
+
+The *Command* event entity reports `start_waiting` when a start begins to
+wait, with `needed_battery`, `battery`, `rooms` and `until`, and
+`start_timeout` when one is given up.
+
+```yaml
+- action: roomba_plus.clean_room
+  target: {entity_id: vacuum.downstairs_vac}
+  data:
+    room_name: Kitchen
+    min_battery: auto
+    max_wait: 180
+```
+
 ## When each area was last vacuumed and mopped
 
 *New in 4.6.* **Applies to:** all robots whose rooms are mapped to areas

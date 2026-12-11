@@ -2117,7 +2117,8 @@
               "not_delivered": "Nicht ausgeführt",
               "state_frozen": "Zustand eingefroren",
               "start_blocked": "Start aufgehalten",
-              "start_timeout": "Wartender Start aufgegeben"
+              "start_timeout": "Wartender Start aufgegeben",
+              "start_waiting": "Wartet auf den Akku"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
           "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub und pad_wetness."
+        },
+        "min_battery": {
+          "name": "Mindestakku",
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+        },
+        "max_wait": {
+          "name": "Längste Wartezeit",
+          "description": "Wie lange ein Start auf den Akku warten darf, in Minuten."
+        },
+        "after_max_wait": {
+          "name": "Wenn die Wartezeit um ist",
+          "description": "Trotzdem starten oder den Start aufgeben."
         }
       }
     },
@@ -2377,6 +2390,18 @@
         "override_blocking": {
           "name": "Sperrsensoren ignorieren",
           "description": "Sofort starten, auch wenn ein Sperrsensor an ist."
+        },
+        "min_battery": {
+          "name": "Mindestakku",
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+        },
+        "max_wait": {
+          "name": "Längste Wartezeit",
+          "description": "Wie lange ein Start auf den Akku warten darf, in Minuten."
+        },
+        "after_max_wait": {
+          "name": "Wenn die Wartezeit um ist",
+          "description": "Trotzdem starten oder den Start aufgeben."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Diese Räume liegen auf einer anderen Karte als der Zeitplan. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen dieser Karte an."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} hat noch keine abgeschlossenen Missionen, um den Akku für diese Räume zu ermitteln; gib min_battery als Prozentzahl an."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Alle zwei Wochen",
         "monthly": "Monatlich",
         "once": "Einmalig"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Trotzdem starten",
+        "cancel": "Aufgeben"
       }
     }
   }

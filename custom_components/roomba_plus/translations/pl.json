@@ -2117,7 +2117,8 @@
               "not_delivered": "Nie wykonano",
               "state_frozen": "Stan zamrożony",
               "start_blocked": "Start wstrzymany",
-              "start_timeout": "Oczekujący start porzucony"
+              "start_timeout": "Oczekujący start porzucony",
+              "start_waiting": "Czeka na baterię"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Pomieszczenia z własnymi ustawieniami",
           "description": "Zamiast nazwy pomieszczenia: pomieszczenia po kolei, każde z własnymi two_pass, cleaning_mode, smart_scrub i pad_wetness."
+        },
+        "min_battery": {
+          "name": "Minimalny poziom baterii",
+          "description": "Uruchom dopiero, gdy bateria osiągnie co najmniej ten poziom: wartość procentowa albo auto, aby wyliczyć go z wcześniejszego zużycia tych pomieszczeń. Robot czeka w stacji; akcja kończy się od razu."
+        },
+        "max_wait": {
+          "name": "Najdłuższe oczekiwanie",
+          "description": "Jak długo start może czekać na baterię, w minutach."
+        },
+        "after_max_wait": {
+          "name": "Po upływie oczekiwania",
+          "description": "Uruchom mimo to albo zrezygnuj ze startu."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignoruj czujniki blokujące",
           "description": "Uruchomić od razu, nawet gdy czujnik blokujący jest włączony."
+        },
+        "min_battery": {
+          "name": "Minimalny poziom baterii",
+          "description": "Uruchom dopiero, gdy bateria osiągnie co najmniej ten poziom: wartość procentowa albo auto, aby wyliczyć go z wcześniejszego zużycia tych pomieszczeń. Robot czeka w stacji; akcja kończy się od razu."
+        },
+        "max_wait": {
+          "name": "Najdłuższe oczekiwanie",
+          "description": "Jak długo start może czekać na baterię, w minutach."
+        },
+        "after_max_wait": {
+          "name": "Po upływie oczekiwania",
+          "description": "Uruchom mimo to albo zrezygnuj ze startu."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Te pomieszczenia leżą na innej mapie niż harmonogram. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami tej mapy."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} nie ma jeszcze zakończonych misji, by wyliczyć baterię potrzebną tym pomieszczeniom; podaj min_battery w procentach."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "Co dwa tygodnie",
         "monthly": "Raz w miesiącu",
         "once": "Jednorazowo"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Uruchom mimo to",
+        "cancel": "Zrezygnuj"
       }
     }
   }

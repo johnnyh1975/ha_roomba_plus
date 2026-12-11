@@ -2117,7 +2117,8 @@
               "not_delivered": "Não executado",
               "state_frozen": "Estado congelado",
               "start_blocked": "Início retido",
-              "start_timeout": "Início em espera abandonado"
+              "start_timeout": "Início em espera abandonado",
+              "start_waiting": "À espera da bateria"
             }
           }
         }
@@ -2329,6 +2330,18 @@
         "room_passes": {
           "name": "Divisões com definições próprias",
           "description": "Em vez do nome da divisão: as divisões por ordem, cada uma com os seus two_pass, cleaning_mode, smart_scrub e pad_wetness."
+        },
+        "min_battery": {
+          "name": "Bateria mínima",
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Quanto tempo um início pode esperar pela bateria, em minutos."
+        },
+        "after_max_wait": {
+          "name": "Quando a espera acabar",
+          "description": "Iniciar mesmo assim ou desistir do início."
         }
       }
     },
@@ -2359,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignorar os sensores de bloqueio",
           "description": "Começar já, mesmo que um sensor de bloqueio esteja ligado."
+        },
+        "min_battery": {
+          "name": "Bateria mínima",
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Quanto tempo um início pode esperar pela bateria, em minutos."
+        },
+        "after_max_wait": {
+          "name": "Quando a espera acabar",
+          "description": "Iniciar mesmo assim ou desistir do início."
         }
       }
     },
@@ -3133,6 +3158,9 @@
     },
     "schedule_rooms_other_map": {
       "message": "Estas divisões estão num mapa diferente do do agendamento. Crie primeiro um agendamento com divisões desse mapa na app iRobot."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} ainda não tem missões concluídas para calcular a bateria de que estas divisões precisam; indique min_battery como percentagem."
     }
   },
   "selector": {
@@ -3331,6 +3359,12 @@
         "bi_weekly": "De duas em duas semanas",
         "monthly": "Mensal",
         "once": "Uma vez"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Iniciar mesmo assim",
+        "cancel": "Desistir"
       }
     }
   }

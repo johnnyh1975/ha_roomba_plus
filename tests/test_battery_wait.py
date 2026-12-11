@@ -1,0 +1,289 @@
+"""A start that waits until the battery covers its rooms (C11).
+
+The rule is @msva17's: a J9+ and a Braava jet m6 taking turns room by
+room, each started only once its battery covers the room, with a reserve
+and a margin on what the room used before. The figures below are from
+his recordings (tests/fixtures/recordings/classic_j9_rooms_one_by_one_*).
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
+
+from custom_components.roomba_plus.battery_wait import (
+    CHECK_EVERY,
+    BatteryWait,
+    needed_battery,
+    robot_rate,
+    room_use,
+)
+from custom_components.roomba_plus.const import (
+    DOMAIN,
+    EVENT_START_TIMEOUT,
+    EVENT_START_WAITING,
+)
+
+
+def _mission(rooms: list[str] | None, minutes: float, used: float, **extra: Any) -> dict[str, Any]:
+    record = {
+        "scope": "rooms" if rooms else "whole_home",
+        "zones": rooms or [],
+        "duration_min": minutes,
+        "battery_used_pct": used,
+        "battery_recharged": False,
+        "recharge_min": None,
+        "skipped_rooms": [],
+        "result": "completed",
+    }
+    record.update(extra)
+    return record
+
+
+#: msva17's J9+, room by room (minutes, battery used), oldest first.
+J9 = [
+    _mission(["Room 1"], 37, 25),
+    _mission(["Room 3"], 48, 37),
+    _mission(["Room 4"], 45, 24),
+    _mission(["Room 25", "Room 26"], 39, 19),
+]
+
+
+def _no_estimate(_room: str) -> float | None:
+    return None
+
+
+class TestWhatARoomNeeds:
+    def test_a_room_needs_what_it_used_with_reserve_and_margin(self):
+        """Room 3 used 37 %: 8 + 37 × 1.15 = 50.55, so 51 %."""
+        assert needed_battery(J9, ["Room 3"], _no_estimate) == 51
+
+    def test_the_name_is_matched_whatever_its_case(self):
+        assert needed_battery(J9, ["room 3"], _no_estimate) == 51
+
+    def test_rooms_add_up(self):
+        """Room 1 (25 %) and Room 4 (24 %): 8 + 49 × 1.15 = 64.35, so 65 %:
+        rounded up, never to the nearest."""
+        assert needed_battery(J9, ["Room 1", "Room 4"], _no_estimate) == 65
+
+    def test_the_last_missions_count_by_their_median(self):
+        records = [_mission(["Hall"], 20, used) for used in (90, 10, 12, 14, 11, 13)]
+        # The oldest (90) is past the last five; the median of the rest is 12.
+        assert room_use(records, "Hall") == 12
+
+    @pytest.mark.parametrize("spoilt", [
+        {"battery_recharged": True},
+        {"recharge_min": 40},
+        {"skipped_rooms": ["Hall"]},
+        {"result": "cancelled"},
+        {"duration_min": 2},
+    ])
+    def test_a_mission_that_says_little_is_left_out(self, spoilt):
+        records = [_mission(["Hall"], 20, 10), _mission(["Hall"], 20, 60, **spoilt)]
+        assert room_use(records, "Hall") == 10
+
+    def test_a_room_of_a_several_room_mission_is_not_read_as_alone(self):
+        """Room 25 was only cleaned with Room 26: the robot's rate times the
+        room's estimate stands in for it."""
+        rate = robot_rate(J9)
+        assert rate == pytest.approx(105 / 169)
+        # 8 + 60 min × 0.621 %/min × 1.15 = 50.9
+        assert needed_battery(J9, ["Room 25"], lambda room: 60.0) == 51
+
+    def test_without_its_own_missions_or_an_estimate_a_room_is_unknown(self):
+        assert needed_battery(J9, ["Room 25"], _no_estimate) is None
+        assert needed_battery([], ["Room 1"], lambda room: 30.0) is None
+
+    def test_the_whole_home_needs_what_it_used(self):
+        records = [*J9, _mission(None, 90, 70)]
+        # 8 + 70 × 1.15 = 88.5, up to 89.
+        assert needed_battery(records, None, _no_estimate) == 89
+        assert needed_battery(J9, None, _no_estimate) is None
+
+    def test_it_is_held_between_floor_and_ceiling(self):
+        assert needed_battery([_mission(["Hall"], 5, 3)], ["Hall"], _no_estimate) == 30
+        assert needed_battery([_mission(["Hall"], 90, 95)], ["Hall"], _no_estimate) == 95
+
+
+def _reported(battery: int, cycle: str = "none", phase: str = "charge") -> dict[str, Any]:
+    return {"batPct": battery, "cleanMissionStatus": {"cycle": cycle, "phase": phase}}
+
+
+class _Robot:
+    """The robot's reported state, changed by the test."""
+
+    def __init__(self, battery: int, **status: str) -> None:
+        self.master_state = {"state": {"reported": _reported(battery, **status)}}
+
+    def set(self, battery: int, **status: str) -> None:
+        self.master_state["state"]["reported"] = _reported(battery, **status)
+
+
+async def _wait(hass: Any, robot: _Robot) -> tuple[BatteryWait, MockConfigEntry]:
+    entry = MockConfigEntry(domain=DOMAIN, title="J9", entry_id="E1")
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(roomba=robot, blid="BLID1")
+    return BatteryWait(hass, entry), entry
+
+
+async def _tick(hass: Any, freezer: Any, delta: timedelta = CHECK_EVERY) -> None:
+    freezer.tick(delta)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+
+class TestTheStartWaits:
+    @pytest.mark.asyncio
+    async def test_enough_battery_starts_at_once(self, hass):
+        wait, _ = await _wait(hass, _Robot(80))
+        start = AsyncMock()
+        assert await wait.async_start_when_charged(51, 120, "start", ["Room 3"], start) is True
+        start.assert_awaited_once()
+        assert not wait.waiting
+
+    @pytest.mark.asyncio
+    async def test_it_starts_once_the_battery_is_up(self, hass, freezer):
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        waiting = async_capture_events(hass, EVENT_START_WAITING)
+        start = AsyncMock()
+        assert await wait.async_start_when_charged(51, 120, "start", ["Room 3"], start) is False
+        assert wait.waiting and waiting[0].data["needed_battery"] == 51
+        assert waiting[0].data["battery"] == 40
+        await _tick(hass, freezer)
+        start.assert_not_awaited()
+        robot.set(51)
+        await _tick(hass, freezer)
+        start.assert_awaited_once()
+        assert not wait.waiting
+
+    @pytest.mark.asyncio
+    async def test_it_waits_for_the_robot_to_be_ready(self, hass, freezer):
+        """After a mission a Smart Map robot is still saving its map
+        (C10): with *Ready for a new mission* off, a full battery waits."""
+        robot = _Robot(90)
+        wait, _ = await _wait(hass, robot)
+        entity_id = er.async_get(hass).async_get_or_create(
+            "binary_sensor", DOMAIN, "roomba_plus_BLID1_ready_for_mission",
+        ).entity_id
+        hass.states.async_set(entity_id, "off")
+        start = AsyncMock()
+        assert await wait.async_start_when_charged(51, 120, "start", None, start) is False
+        hass.states.async_set(entity_id, "on")
+        await _tick(hass, freezer)
+        start.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_after_the_longest_wait_it_starts_anyway(self, hass, freezer):
+        wait, _ = await _wait(hass, _Robot(40))
+        given_up = async_capture_events(hass, EVENT_START_TIMEOUT)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 10, "start", None, start)
+        await _tick(hass, freezer, timedelta(minutes=9))
+        start.assert_not_awaited()
+        await _tick(hass, freezer, timedelta(minutes=1, seconds=30))
+        start.assert_awaited_once()
+        assert not given_up
+
+    @pytest.mark.asyncio
+    async def test_after_the_longest_wait_it_gives_up_if_asked(self, hass, freezer):
+        wait, _ = await _wait(hass, _Robot(40))
+        given_up = async_capture_events(hass, EVENT_START_TIMEOUT)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 10, "cancel", None, start)
+        await _tick(hass, freezer, timedelta(minutes=10, seconds=30))
+        start.assert_not_awaited()
+        assert given_up[0].data["needed_battery"] == 51
+        assert given_up[0].data["battery"] == 40
+        assert not wait.waiting
+
+    @pytest.mark.asyncio
+    async def test_a_mission_started_otherwise_drops_it(self, hass, freezer):
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 120, "start", None, start)
+        robot.set(60, cycle="clean", phase="run")
+        await _tick(hass, freezer)
+        assert not wait.waiting
+        robot.set(90)
+        await _tick(hass, freezer)
+        start.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_mission_running_when_asked_is_waited_out(self, hass, freezer):
+        """Asked during the J9's mission, for the next room: that mission
+        ends, the robot charges, then the start goes."""
+        robot = _Robot(60, cycle="clean", phase="run")
+        wait, _ = await _wait(hass, robot)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 120, "start", None, start)
+        await _tick(hass, freezer)
+        assert wait.waiting
+        robot.set(35)
+        await _tick(hass, freezer)
+        robot.set(55)
+        await _tick(hass, freezer)
+        start.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_the_time_running_out_during_a_mission_starts_nothing(self, hass, freezer):
+        robot = _Robot(60, cycle="clean", phase="run")
+        wait, _ = await _wait(hass, robot)
+        given_up = async_capture_events(hass, EVENT_START_TIMEOUT)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 1, "start", None, start)
+        await _tick(hass, freezer, timedelta(minutes=1, seconds=30))
+        start.assert_not_awaited()
+        assert given_up and not wait.waiting
+
+    @pytest.mark.asyncio
+    async def test_a_newer_start_replaces_the_waiting_one(self, hass, freezer):
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        first, second = AsyncMock(), AsyncMock()
+        await wait.async_start_when_charged(51, 120, "start", ["Room 3"], first)
+        await wait.async_start_when_charged(45, 120, "start", ["Room 1"], second)
+        assert wait.needed == 45 and wait.rooms == ["Room 1"]
+        robot.set(60)
+        await _tick(hass, freezer)
+        first.assert_not_awaited()
+        second.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_failing_start_reaches_the_log(self, hass, freezer, caplog):
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        await wait.async_start_when_charged(
+            51, 120, "start", None, AsyncMock(side_effect=RuntimeError("unreachable")),
+        )
+        robot.set(60)
+        await _tick(hass, freezer)
+        assert "the start that waited for the battery failed: unreachable" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_cancel_stops_the_wait_and_tells_listeners(self, hass, freezer):
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        seen: list[bool] = []
+        remove = wait.add_listener(lambda: seen.append(wait.waiting))
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 120, "start", None, start)
+        wait.cancel()
+        remove()
+        wait.cancel()
+        assert seen == [True, False]
+        robot.set(90)
+        await _tick(hass, freezer)
+        start.assert_not_awaited()

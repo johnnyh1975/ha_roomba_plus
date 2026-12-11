@@ -313,6 +313,8 @@ EVENT_MISSION_RESULT: Final = f"{DOMAIN}_mission_result"
 #: Fired by the blocking manager (moved here in 4.6.0 for the event entity).
 EVENT_START_BLOCKED: Final = f"{DOMAIN}_start_blocked"
 EVENT_START_TIMEOUT: Final = f"{DOMAIN}_start_timeout"
+#: C11 (4.9.0): a start waits until the battery covers its rooms.
+EVENT_START_WAITING: Final = f"{DOMAIN}_start_waiting"
 #: 4.6.0 (B2) -- a mission began, with who started it and where
 #: (mission_started.py).
 EVENT_MISSION_STARTED: Final = f"{DOMAIN}_mission_started"
@@ -987,6 +989,13 @@ SERVICE_SMART_START: Final = "smart_start"
 SERVICE_SET_QUIET_HOURS: Final = "set_quiet_hours"
 ATTR_ROOMS: Final = "rooms"
 ATTR_OVERRIDE_BLOCKING: Final = "override_blocking"
+#: C11 (4.9.0): start only with this much battery, a percentage or `auto`;
+#: how long to wait for it, and what to do when that time is up.
+ATTR_MIN_BATTERY: Final = "min_battery"
+ATTR_MAX_WAIT: Final = "max_wait"
+ATTR_AFTER_MAX_WAIT: Final = "after_max_wait"
+MIN_BATTERY_AUTO: Final = "auto"
+DEFAULT_MAX_WAIT_MIN: Final = 120
 
 # ── v2.2.0 — new options keys ─────────────────────────────────────────────────
 CONF_FLOOR: Final = "floor_label"          # str — user-assigned floor name for household view

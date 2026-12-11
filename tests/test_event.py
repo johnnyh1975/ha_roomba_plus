@@ -67,6 +67,7 @@ class TestWhichEntitiesExist:
             if key == "command":
                 assert entity.event_types == [
                     "not_delivered", "state_frozen", "start_blocked", "start_timeout",
+                    "start_waiting",
                 ]
             elif key == "mission_result":
                 assert entity.event_types == [
@@ -439,6 +440,7 @@ class TestTheCommandEntityFollowsBothBusEvents:
         assert listened == {
             "roomba_plus_command_not_delivered", "roomba_plus_state_frozen",
             "roomba_plus_start_blocked", "roomba_plus_start_timeout",
+            "roomba_plus_start_waiting",
         }
         entity.async_write_ha_state = MagicMock()
         entity._on_bus_event(self._event("roomba_plus_unrelated", {"entry_id": "E1"}))

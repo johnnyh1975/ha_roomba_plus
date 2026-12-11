@@ -93,6 +93,9 @@ Target: a Roomba+ vacuum.
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
 | `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
 | `room_passes` |  | **Rooms with their own settings.** Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
+| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
+| `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 
 ## `roomba_plus.clean_sequence`
 
@@ -440,6 +443,9 @@ Target: a Roomba+ vacuum.
 |---|---|---|---|
 | `rooms` |  | **Rooms.** Rooms to clean, by name, on robots that clean by room. Empty: the whole home. |  |
 | `override_blocking` |  | **Ignore blocking sensors.** Start at once, even if a blocking sensor is on. |  |
+| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
+| `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 
 ## `roomba_plus.update_schedule`
 
