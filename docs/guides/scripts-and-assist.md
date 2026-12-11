@@ -180,8 +180,14 @@ after the robot docks, sometimes more than ten. Roomba+ asks about 90
 seconds after the end and, while the report is missing, again at about
 10, 20, 30 and 45 minutes. When it is in, `roomba_plus_mission_reported`
 fires with `mission_id`, `ended_at`, `rooms`, `room_coverage`,
-`rooms_source` and `after_sec` (how long after the end it was asked). A
-script that judges a room by its coverage waits for this event:
+`rooms_source` and `after_sec` (when Roomba+ asked, counted from the end:
+the report arrived at the latest then). `rooms` and `room_coverage` are
+empty for a robot without a Smart Map. When the next mission ends before
+the report of the last one is in, the last one is still reported once its
+report comes, without `rooms` and `room_coverage` (read them from the
+*Last cleaned* sensors). A report that arrives only after 45 minutes,
+through the daily poll or a later mission's asks, fires nothing. A script
+that judges a room by its coverage waits for this event:
 
 ```yaml
 - wait_for_trigger:

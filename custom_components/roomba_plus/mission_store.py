@@ -74,8 +74,8 @@ _MISSION_REPLAY_MATCH_SEC = 120
 #: How long after it ended a cloud mission may be recorded from the cloud
 #: (adopt_missing_from_cloud). Its local record is written when the robot
 #: reports the end, at the latest by the stuck-end recheck a few minutes
-#: later; ten minutes is past that and before the post-mission cloud
-#: catch-up gives up (CLOUD_CATCHUP_*, 690 s).
+#: later; ten minutes is past that and well before the post-mission cloud
+#: catch-up gives up (CLOUD_CATCHUP_*, 2700 s since C12).
 ADOPT_SETTLE_SEC = 600
 
 

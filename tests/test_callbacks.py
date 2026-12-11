@@ -1292,7 +1292,7 @@ class TestMissionCompleteCallback:
             assert captured[1][0] == CLOUD_CATCHUP_SECOND_DELAY_SEC
 
     def test_the_last_checkpoint_failing_gives_up_and_logs(self, caplog):
-        """Asked 90 s, 10.5, 20, 30 and 45 min after the end (C12); then
+        """Asked 90 s, 11.5, 20, 30 and 45 min after the end (C12); then
         the 24 h idle poll is the backstop."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
         cc, hass, entry = self._setup(latest_record={"timeline": None})
@@ -1377,8 +1377,9 @@ class TestMissionCompleteCallback:
         """The cloud's report arrives at the given checkpoint (1-based);
         returns the delays asked and what the bus heard."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = {"id": "m_new", "timeline": None, "ended_at": None}
+        record = {"id": "m_new", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
         cc, hass, entry = self._setup()
+        entry.title = "Test Roomba"
         state = {"latest": None}
         store = entry.runtime_data.mission_store
         store.latest.side_effect = lambda: state["latest"]
@@ -1419,6 +1420,9 @@ class TestMissionCompleteCallback:
         event_type, data = fired[0].args
         assert event_type == EVENT_MISSION_REPORTED
         assert data["mission_id"] == "m_new"
+        # A script filters on the robot's name (the guide's example).
+        assert data["name"] == "Test Roomba"
+        assert data["ended_at"] == "2026-12-11T10:00:00+00:00"
         assert data["rooms"] == ["Dining Room"]
         assert data["room_coverage"] == {"Dining Room": 0.92}
         assert data["rooms_source"] == "cloud"
@@ -1428,6 +1432,132 @@ class TestMissionCompleteCallback:
         delays, fired = self._late_report(arrives_at_checkpoint=99)
         assert delays == [90, 600, 510, 600, 900]
         assert fired == []
+
+    def _two_missions(self):
+        """Mission A ends; while it is still asked for, mission B ends.
+        Returns the pieces to drive it."""
+        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
+        cc, hass, entry = self._setup()
+        state = {"latest": None}
+        store = entry.runtime_data.mission_store
+        store.latest.side_effect = lambda: state["latest"]
+        captured: list = []
+        fake = self._fake_later(captured)
+        patcher = patch("custom_components.roomba_plus.callbacks.async_call_later", side_effect=fake)
+        patcher.start()
+        self._patchers = getattr(self, "_patchers", []) + [patcher]
+        cb = make_mission_complete_callback(hass, cc, entry)
+        return cb, cc, hass, entry, state, captured
+
+    @pytest.fixture(autouse=True)
+    def _stop_patchers(self):
+        yield
+        for patcher in getattr(self, "_patchers", []):
+            patcher.stop()
+        self._patchers = []
+
+    def test_a_mission_ending_during_a_refresh_keeps_its_own_asks(self):
+        """B ends while A's attempt awaits its refresh: A's attempt must
+        leave B's sequence alone. It rescheduled with A's spacing and
+        cancelled B's 90 s ask (review of C12, B1)."""
+        cb, cc, hass, entry, state, captured = self._two_missions()
+        record_a = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        cb(_flow_events()[1])
+        self._drain(hass)
+        state["latest"] = record_a
+        hass.loop.run_until_complete(captured[0][1](None))   # A at 90 s: missing
+
+        async def _b_ends_during_the_refresh():
+            cb(_flow_events()[1])
+
+        cc.async_request_refresh.side_effect = _b_ends_during_the_refresh
+        hass.loop.run_until_complete(captured[1][1](None))   # A at 11.5 min
+        delays = [delay for delay, _ in captured]
+        assert delays == [90, 600, 90], "B's own first ask, nothing after it from A"
+
+    def test_a_mission_cut_short_is_said_when_its_report_comes(self):
+        """A's asks end when B ends; A's report comes through B's asks,
+        and A is said then (review of C12, S1)."""
+        from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
+
+        cb, cc, hass, entry, state, captured = self._two_missions()
+        record_a = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        record_b = {"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"}
+        cb(_flow_events()[1])
+        self._drain(hass)
+        state["latest"] = record_a
+        hass.loop.run_until_complete(captured[0][1](None))   # A: missing
+        cb(_flow_events()[1])                                 # B ends
+        self._drain(hass)
+        state["latest"] = record_b
+        record_a["timeline"] = {"finEvents": []}              # A's report arrives
+        hass.loop.run_until_complete(captured[2][1](None))   # B at 90 s
+        said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
+                if c.args[0] == EVENT_MISSION_REPORTED]
+        assert said == ["m_a"]
+        record_b["timeline"] = {"finEvents": []}
+        hass.loop.run_until_complete(captured[3][1](None))   # B at 11.5 min
+        said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
+                if c.args[0] == EVENT_MISSION_REPORTED]
+        assert said == ["m_a", "m_b"]
+
+    def test_nothing_is_asked_or_said_after_unload(self):
+        """An attempt whose refresh outlives the unload schedules nothing
+        and says nothing (review of C12, C1)."""
+        cb, cc, hass, entry, state, captured = self._two_missions()
+        record = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        cb(_flow_events()[1])
+        self._drain(hass)
+        state["latest"] = record
+        unload = entry.async_on_unload.call_args_list[-1].args[0]
+
+        async def _unloaded_during_the_refresh():
+            unload()
+            record["timeline"] = {"finEvents": []}
+
+        cc.async_request_refresh.side_effect = _unloaded_during_the_refresh
+        hass.loop.run_until_complete(captured[0][1](None))
+        assert len(captured) == 1
+        hass.bus.async_fire.assert_not_called()
+
+    def test_an_aligned_floor_plan_names_the_rooms(self):
+        """Without cloud room names the vacuum takes them from the aligned
+        floor plan; the event does the same (review of C12, S2)."""
+        cb, cc, hass, entry, state, captured = self._two_missions()
+        store = entry.runtime_data.mission_store
+        store.latest_cleaned_rooms.side_effect = (
+            lambda names, umf: list((umf or names).values())
+        )
+        entry.runtime_data.umf_aligner = SimpleNamespace(
+            aligned=True, rid_to_name=lambda: {"4": "Dining Room"},
+        )
+        record = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        cb(_flow_events()[1])
+        self._drain(hass)
+        state["latest"] = record
+        record["timeline"] = {"finEvents": []}
+        with patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
+                   return_value={}):
+            hass.loop.run_until_complete(captured[0][1](None))
+        assert hass.bus.async_fire.call_args.args[1]["rooms"] == ["Dining Room"]
+
+    def test_a_robot_without_smart_map_is_said_without_rooms(self):
+        """The 980's report is its `durationM`; it names no rooms."""
+        from custom_components.roomba_plus.models import MapCapability
+
+        cb, cc, hass, entry, state, captured = self._two_missions()
+        entry.runtime_data.map_capability = MapCapability.EPHEMERAL
+        entry.runtime_data.umf_aligner = None
+        record = {"id": "m_980", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        cb(_flow_events()[1])
+        self._drain(hass)
+        state["latest"] = record
+        record["durationM"] = 39
+        with patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
+                   return_value={}):
+            hass.loop.run_until_complete(captured[0][1](None))
+        data = hass.bus.async_fire.call_args.args[1]
+        assert (data["mission_id"], data["rooms"], data["room_coverage"]) == ("m_980", None, None)
 
     def test_an_older_mission_already_reported_is_not_announced(self):
         """Nothing new recorded, and the newest record is an older

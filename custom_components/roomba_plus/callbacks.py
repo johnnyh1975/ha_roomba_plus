@@ -93,12 +93,13 @@ _ACTIVE_CLEANING_PHASES: frozenset[str] = CLEANING_PHASES
 #: Kept as a name (tests import it): const.ANY_MISSION_END_PHASES.
 _MISSION_END_PHASES: frozenset[str] = ANY_MISSION_END_PHASES
 
-# v2.9.1 CLOUD-CATCHUP — see make_mission_complete_callback(). Two fixed
+# v2.9.1 CLOUD-CATCHUP — see make_mission_complete_callback(). Fixed
 # checkpoints rather than an open-ended backoff series: the first covers
 # the common case (cloud ingestion lag of a few seconds to a few minutes)
 # without spending an API call at the moment mission-end fires, which is
-# always too early; the second is a single fallback for slower cases. If
-# neither catches up, the existing 24h idle poll remains the backstop.
+# always too early; the second and, since C12, three later ones are asked
+# only while the report is missing. If none catches up, the 24h idle poll
+# remains the backstop.
 CLOUD_CATCHUP_FIRST_DELAY_SEC = 90
 CLOUD_CATCHUP_SECOND_DELAY_SEC = 600
 # C12 (4.9.0): AND THEN LATER, WHILE THE REPORT IS MISSING. After the two
@@ -3577,14 +3578,16 @@ def make_mission_complete_callback(
     report (latest_cleaned_rooms() depends entirely on timeline.finEvents
     having been merged into the newest local record).
 
-    Now a two-checkpoint approach instead of one immediate attempt or an
+    Now fixed checkpoints instead of one immediate attempt or an
     open-ended backoff series: delay the first attempt to
-    _CLOUD_CATCHUP_FIRST_DELAY_SEC after mission end (covers the common
+    CLOUD_CATCHUP_FIRST_DELAY_SEC after mission end (covers the common
     case without spending an API call at a moment already known to be too
-    early), and if the newest local record still has no `timeline` after
-    that, exactly one more attempt at _CLOUD_CATCHUP_SECOND_DELAY_SEC. If
-    that also doesn't catch up, give up — logged, not silent — and fall
-    back to the existing 24h idle rhythm.
+    early), and while the newest local record still has no `timeline`,
+    one more at CLOUD_CATCHUP_SECOND_DELAY_SEC and, since C12, at the
+    times of CLOUD_CATCHUP_LATER_SEC (20, 30, 45 min after the end). If
+    none catches up, give up — logged, not silent — and fall back to the
+    existing 24h idle rhythm. When the report is in,
+    `roomba_plus_mission_reported` says so (C12).
     """
     _cancel_checkpoint: Any = None
     # v2.10.1 CLOUD-CATCHUP fix — see _latest_has_timeline()'s docstring.
@@ -3595,6 +3598,23 @@ def make_mission_complete_callback(
     # apart from "the baseline record is an older mission" — see
     # _baseline_is_this_mission().
     _baseline_captured_ts: float = 0.0
+    # C12, REVIEW B1: the sequence a running attempt belongs to. A mission
+    # that ends while an attempt awaits its refresh starts a new sequence;
+    # the old attempt must then leave it alone (it rescheduled with its own
+    # spacing and cancelled the new mission's 90 s ask). Unloading ends all.
+    _sequence: int = 0
+    _unloaded: bool = False
+    # C12, REVIEW S1: the sequence still asking, and missions whose own
+    # sequence the next mission's end cut short before their report was
+    # in, with the time each ended. Their report usually arrives through
+    # the next mission's asks; it is said for them then.
+    _asking: bool = False
+    _cut_short: list[tuple[dict[str, Any], float]] = []
+
+    def _unload(*_args: Any) -> None:
+        nonlocal _unloaded
+        _unloaded = True
+        _cancel_pending()
 
     def _cancel_pending(*_args: Any) -> None:
         nonlocal _cancel_checkpoint
@@ -3733,15 +3753,25 @@ def make_mission_complete_callback(
     )
 
     async def _attempt(checkpoint: int) -> None:
-        nonlocal _cancel_checkpoint
+        nonlocal _cancel_checkpoint, _asking
         _cancel_checkpoint = None
+        sequence = _sequence
         await cloud_coordinator.async_request_refresh()
+        if _unloaded or sequence != _sequence:
+            # Unloaded, or another mission ended during the refresh and
+            # has its own sequence now (review of C12, B1, C1).
+            return
+        _say_cut_short()
         if _latest_has_timeline():
+            _asking = False
             _say_reported(_at[checkpoint - 1])
             return
         if checkpoint < len(_at):
             _schedule(checkpoint + 1, _at[checkpoint] - _at[checkpoint - 1])
-        elif _keeps_timeline():
+            return
+        _asking = False
+        _cut_short.clear()
+        if _keeps_timeline():
             _LOGGER.warning(
                 "Roomba+ cloud: newest mission still missing cloud timeline "
                 "data %ds after mission end (last_cleaned_rooms and similar "
@@ -3758,11 +3788,10 @@ def make_mission_complete_callback(
             )
 
     def _say_reported(after_sec: int) -> None:
-        """C12: tell scripts the cloud's report of the mission is in.
+        """C12: tell scripts the cloud's report of this mission is in.
 
-        Only for this mission's own record: a sequence that found the
-        record already reported when it started (the baseline) says
-        nothing, nor does a robot without a mission store.
+        Not for a record that is an older mission's, already reported when
+        this sequence started, nor for a robot without a mission store.
         """
         ms = getattr(entry.runtime_data, "mission_store", None)
         if ms is None:
@@ -3773,24 +3802,67 @@ def make_mission_complete_callback(
         record: dict[str, Any] = latest
         if record is _baseline_latest_record and not _baseline_is_this_mission(record):
             return
-        names = region_names_across_maps(cloud_coordinator) or {}
-        rooms = ms.latest_cleaned_rooms(names, None) if names else None
+        _fire_reported(record, after_sec)
+
+    def _say_cut_short() -> None:
+        """C12, review S1: a mission whose sequence the next mission's end
+        cut short gets its event once its report is in."""
+        for item in list(_cut_short):
+            record, ended_ts = item
+            if _caught_up(record):
+                _cut_short.remove(item)
+                _fire_reported(record, max(0, int(_time_mod.time() - ended_ts)))
+
+    def _fire_reported(record: dict[str, Any], after_sec: int) -> None:
+        ms = getattr(entry.runtime_data, "mission_store", None)
+        names: dict[str, str] = {}
+        umf: dict[str, str] | None = None
+        if cloud_coordinator is not None:
+            names = region_names_across_maps(cloud_coordinator) or {}
+        # The vacuum's own fallback for a robot without Smart Map names
+        # (review of C12, S2): the aligned UMF map.
+        aligner = getattr(entry.runtime_data, "umf_aligner", None)
+        if not names and aligner is not None and getattr(aligner, "aligned", False):
+            umf = aligner.rid_to_name()
+        rooms = coverage = source = None
+        # The rooms and coverage of the NEWEST record only: the store
+        # answers for that one. A mission said late (cut short) carries
+        # its id and end, not another mission's rooms.
+        if ms is not None and (names or umf) and record is ms.latest():
+            rooms = ms.latest_cleaned_rooms(names, umf)
+            coverage = ms.latest_room_coverage(names, umf)
+            source = ms.latest_rooms_source() if rooms is not None else None
         hass.bus.async_fire(EVENT_MISSION_REPORTED, {
             "entry_id": entry.entry_id,
             "name": entry.title,
             "mission_id": record.get("id"),
             "ended_at": record.get("ended_at"),
             "rooms": rooms,
-            "room_coverage": ms.latest_room_coverage(names, None) if names else None,
-            "rooms_source": ms.latest_rooms_source() if rooms is not None else None,
+            "room_coverage": coverage,
+            "rooms_source": source,
             "after_sec": after_sec,
         })
 
     def _schedule(checkpoint: int, delay: int) -> None:
         nonlocal _cancel_checkpoint, _baseline_latest_record, _baseline_had_timeline
-        nonlocal _baseline_captured_ts
+        nonlocal _baseline_captured_ts, _sequence, _asking
         _cancel_pending()
         if checkpoint == 1:
+            # A NEW MISSION ENDED WHILE THE LAST ONE WAS STILL ASKED FOR
+            # (C12, review S1). The newest record now is that mission's;
+            # if its report is not in, it is said when it comes.
+            ms_now = getattr(entry.runtime_data, "mission_store", None)
+            previous = ms_now.latest() if ms_now is not None else None
+            if (
+                _asking and previous is not None
+                and previous is not _baseline_latest_record
+                and not _caught_up(previous)
+                and all(previous is not r for r, _ts in _cut_short)
+            ):
+                _cut_short.append((previous, _baseline_captured_ts))
+                del _cut_short[:-5]
+            _sequence += 1
+            _asking = True
             # Captured only when a NEW checkpoint sequence starts
             # (checkpoint 1, called once per mission end from
             # _on_mission_event below) — checkpoint 2's own _schedule()
@@ -3811,7 +3883,7 @@ def make_mission_complete_callback(
 
         _cancel_checkpoint = async_call_later(hass, delay, _action)
 
-    entry.async_on_unload(_cancel_pending)
+    entry.async_on_unload(_unload)
 
     def _on_mission_event(event: Any) -> None:
         # THE END AS MISSIONFLOW DECIDES IT (4.9-1, S2). This callback
