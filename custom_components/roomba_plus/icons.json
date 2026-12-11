@@ -796,6 +796,12 @@
       },
       "prime_quiet_hours": {
         "default": "mdi:sleep"
+      },
+      "ready_for_mission": {
+        "default": "mdi:robot-vacuum-alert",
+        "state": {
+          "on": "mdi:robot-vacuum"
+        }
       }
     },
     "device_tracker": {

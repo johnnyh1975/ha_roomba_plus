@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "Em horas de silêncio"
+      },
+      "ready_for_mission": {
+        "name": "Pronto para uma nova missão",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "À espera de",
+            "state": {
+              "mission": "Uma missão",
+              "dock": "A base",
+              "map": "O mapa ser guardado",
+              "robot": "O robô",
+              "settle": "Alguns segundos"
+            }
+          }
+        }
       }
     },
     "button": {

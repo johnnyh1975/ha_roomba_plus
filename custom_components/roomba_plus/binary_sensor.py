@@ -25,7 +25,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .reported_state import roomba_reported_state
@@ -45,6 +45,7 @@ from .const import (
     MQTT_WATCHDOG_START_GRACE_SECONDS,
 )
 from .entity import IRobotEntity, mission_in_progress
+from .mission_handoff import ReadyForMission
 from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
 from .sensor_prime import _blocking_faults, get_localized_error_entry
@@ -228,6 +229,8 @@ async def async_setup_entry(
 
     # v2.2.0 — Mission active sensor (all robots) — card fix C1
     entities.append(RoombaMissionActive(roomba, blid, config_entry))
+    # 4.9: ready for the next mission, past the map work (C10, @msva17).
+    entities.append(RoombaReadyForMission(roomba, blid, config_entry))
 
     # F11 — demand clean blocked sensor (SMART + cloud + demand enabled)
     data = config_entry.runtime_data
@@ -1004,6 +1007,83 @@ class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "cleanMissionStatus" in new_state
+
+
+class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
+    """ON when the robot will take a new mission now (Classic).
+
+    Docked, no mission, `notReady` 0 for a while, and after a mission its
+    map saved and loaded again (mission_handoff). A script that sends one
+    room after another waits for this instead of the dock: a room sent
+    while the map was being saved was accepted and dropped (@msva17's
+    J9+ and Braava jet m6, #286). `waiting_for` says what it waits for.
+    """
+
+    _live_state = True  # unavailable while the robot is unreachable (availability.py)
+
+    entity_description = BinarySensorEntityDescription(
+        key="ready_for_mission",
+        name="Ready for a new mission",
+        translation_key="ready_for_mission",
+    )
+
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
+        super().__init__(roomba, blid, config_entry)
+        self._attr_unique_id = f"{self.robot_unique_id}_ready_for_mission"
+        state = roomba_reported_state(roomba)
+        self._ready = ReadyForMission(
+            capabilities.of_state(state).has_smart_map, _time_mod.monotonic(),
+        )
+        self._ready.message(state, _time_mod.monotonic())
+        self._unsub_timer: Any = None
+
+    @property
+    def is_on(self) -> bool:
+        return self._ready.waiting_for(_time_mod.monotonic()) is None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"waiting_for": self._ready.waiting_for(_time_mod.monotonic())}
+
+    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
+        return "cleanMissionStatus" in new_state or "pmaps" in new_state
+
+    def on_message(self, json_data: dict[str, Any]) -> None:
+        if not self.enabled:
+            return
+        reported = json_data.get("state", {}).get("reported", {})
+        if not self.new_state_filter(reported):
+            return
+        self._ready.message(reported, _time_mod.monotonic())
+        if self.hass is not None:
+            self._async_update()
+
+    @callback
+    def _async_update(self) -> None:
+        """Write the state, and wake up when it may change on its own:
+        the hold over, or the wait for the map given up."""
+        self._cancel_timer()
+        now = _time_mod.monotonic()
+        at = self._ready.next_change(now)
+        if at is not None:
+            self._unsub_timer = async_call_later(self.hass, at - now + 0.1, self._on_timer)
+        self.async_write_ha_state()
+
+    @callback
+    def _on_timer(self, _now: Any) -> None:
+        self._unsub_timer = None
+        self._async_update()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._cancel_timer)
+        self._async_update()
+
+    @callback
+    def _cancel_timer(self) -> None:
+        if self._unsub_timer is not None:
+            self._unsub_timer()
+            self._unsub_timer = None
 
 
 class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):

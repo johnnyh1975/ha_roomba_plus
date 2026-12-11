@@ -208,6 +208,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `binary_sensor.<robot>_prime_dock_error` | Dock – Error | Prime |  | Diagnostic |
 | `binary_sensor.<robot>_prime_quiet_hours` | In quiet hours | Prime |  |  |
 | `binary_sensor.<robot>_prime_start_blocked` | Fault blocks start | Prime |  |  |
+| `binary_sensor.<robot>_ready_for_mission` | Ready for a new mission | Classic |  |  |
 | `binary_sensor.<robot>_schedule_hold_active` | Schedule hold active | Classic |  | Diagnostic |
 | `binary_sensor.<robot>_start_blocked` | Start blocked | Both |  | Diagnostic |
 

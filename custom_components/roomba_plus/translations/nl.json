@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In stille uren"
+      },
+      "ready_for_mission": {
+        "name": "Klaar voor een nieuwe missie",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "Wacht op",
+            "state": {
+              "mission": "Een missie",
+              "dock": "Het dock",
+              "map": "Het opslaan van de kaart",
+              "robot": "De robot",
+              "settle": "Een paar seconden"
+            }
+          }
+        }
       }
     },
     "button": {

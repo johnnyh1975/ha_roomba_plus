@@ -237,7 +237,7 @@ EXPECTED_LIVE_CLASSES = {
     "RoombaMopReadyStatus", "RoombaMopTankPresentStatus",
     "RoombaMopLidClosedStatus", "RoombaMopLidOpen", "RoombaMopTankPresentDirect",
     "RoombaMapSavingStatus", "RoombaStartBlocked",
-    "RoombaMidMissionRecharge", "RoombaMissionActive",
+    "RoombaMidMissionRecharge", "RoombaMissionActive", "RoombaReadyForMission",
     # Buttons that send a command to the robot: a press it cannot receive
     # would do nothing. Maintenance resets write local stores and stay.
     "RoombaCommandButton", "RepeatLastMissionButton", "SkipRoomButton",

@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In quiet hours"
+      },
+      "ready_for_mission": {
+        "name": "Ready for a new mission",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "Waiting for",
+            "state": {
+              "mission": "A mission",
+              "dock": "The dock",
+              "map": "The map to be saved",
+              "robot": "The robot",
+              "settle": "A few seconds"
+            }
+          }
+        }
       }
     },
     "button": {

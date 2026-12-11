@@ -130,6 +130,43 @@ stores the mission.
 The area of a room is the vacuum's segment mapping first and the area name
 second, one rule for these events, the sensors and the device tracker.
 
+## When the robot will take the next mission
+
+*New in 4.9.* **Applies to:** Classic
+
+A script that sends one room after another, or hands a room from a
+vacuum to a mop, should wait for `binary_sensor.<robot>_ready_for_mission`
+(*Ready for a new mission*) to turn on, not for the dock. After each
+mission a Smart Map robot saves its map and loads it again, up to two
+minutes after it docked; a command sent before that is accepted and
+dropped, and the robot goes back to charging. The sensor turns on once
+the robot is docked with no mission, its map is loaded again (or five
+minutes have passed without that showing), and nothing has held it back
+for 15 seconds. A robot without a Smart Map only needs the 15 seconds.
+
+Its attribute `waiting_for` says what it waits for: `mission` (one is
+running), `dock` (the robot is not on its dock), `map` (the map is not
+saved and loaded yet), `robot` (the robot reports it is not ready, such
+as a full bin, an open lid or a low battery; the readiness sensor says
+which), `settle` (the last few seconds), or nothing when it is on.
+
+```yaml
+- action: roomba_plus.clean_room
+  target: {entity_id: vacuum.downstairs_vac}
+  data: {room_name: Kitchen}
+- wait_for_trigger:
+    - trigger: state
+      entity_id: binary_sensor.downstairs_vac_ready_for_mission
+      to: "on"
+  timeout: "03:00:00"
+- action: roomba_plus.clean_room
+  target: {entity_id: vacuum.downstairs_mop}
+  data: {room_name: Kitchen}
+```
+
+The sensor goes off within seconds of the start, when the robot reports
+the mission; the trigger above only fires once it comes back on.
+
 ## When each area was last vacuumed and mopped
 
 *New in 4.6.* **Applies to:** all robots whose rooms are mapped to areas

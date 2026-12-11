@@ -2533,3 +2533,41 @@ def test_the_direct_tank_sensor_starts_disabled():
     from custom_components.roomba_plus.binary_sensor import RoombaMopTankPresentDirect
 
     assert RoombaMopTankPresentDirect.entity_description.entity_registry_enabled_default is False
+
+
+class TestReadyForAMission:
+    """C10 (@msva17, #286): ON once a mission's map work is over, through
+    the real setup and Home Assistant's timers."""
+
+    @pytest.mark.asyncio
+    async def test_on_after_the_map_is_loaded_again(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from tests.replay import Replay
+
+        def cms(cycle="none", phase="charge", not_ready=0):
+            return {"cleanMissionStatus": {
+                "cycle": cycle, "phase": phase, "notReady": not_ready, "error": 0,
+                "mssnStrtTm": 1_789_747_800, "nMssn": 10, "initiator": "localApp"}}
+
+        replay = Replay(hass, monkeypatch)
+        await replay.setup({**cms(), "batPct": 100, "pmaps": [{"map-1": "a"}]},
+                           platforms=("binary_sensor",))
+        entity_id = next(
+            s.entity_id for s in hass.states.async_all("binary_sensor")
+            if s.entity_id.endswith("_ready_for_mission")
+        )
+        assert hass.states.get(entity_id).state == "on"
+        await replay.at(10, cms("clean", "run"))
+        assert hass.states.get(entity_id).attributes["waiting_for"] == "mission"
+        await replay.at(600, cms())
+        await replay.run_timers_until(630, freezer)
+        assert hass.states.get(entity_id).attributes["waiting_for"] == "map"
+        await replay.at(640, cms(not_ready=39))
+        await replay.at(690, {**cms(not_ready=68), "pmaps": [{"map-1": "b"}]})
+        await replay.at(700, cms())
+        assert hass.states.get(entity_id).state == "off"
+        await replay.run_timers_until(716, freezer)
+        state = hass.states.get(entity_id)
+        assert (state.state, state.attributes["waiting_for"]) == ("on", None)
+        await replay.unload()

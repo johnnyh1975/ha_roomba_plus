@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In Ruhezeit"
+      },
+      "ready_for_mission": {
+        "name": "Bereit für eine neue Mission",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "Wartet auf",
+            "state": {
+              "mission": "Eine Mission",
+              "dock": "Die Basis",
+              "map": "Das Speichern der Karte",
+              "robot": "Den Roboter",
+              "settle": "Einige Sekunden"
+            }
+          }
+        }
       }
     },
     "button": {
