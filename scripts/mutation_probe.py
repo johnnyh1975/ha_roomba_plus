@@ -2333,6 +2333,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_init.py',),
     ),
     Mutation(
+        'X286', "a J9+'s drive home overwrites the mode it cleaned in (@msva17, #286)",
+        'callbacks.py',
+        '            if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):\n',
+        '            if isinstance(_reported_mode, int) and _reported_mode > 0:\n',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

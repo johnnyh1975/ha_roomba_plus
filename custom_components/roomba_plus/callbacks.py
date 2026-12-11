@@ -3039,8 +3039,13 @@ def make_mission_callback(
             _reported_start = mission.get("mssnStrtTm")
             if isinstance(_reported_start, int) and _reported_start > 0:
                 ms.robot_start_ts = _reported_start
+            # ONLY A MODE THAT CLEANS. A J9+ reports 2 (vacuum) while it
+            # vacuums and 1 (travel) between rooms and on the way home,
+            # so every mission ended on 1 -- no cleaning mode at all, and
+            # the room time fell back to the robot's default mode (@msva17,
+            # #286). Travel says where it goes, not what it cleans in.
             _reported_mode = mission.get("operatingMode")
-            if isinstance(_reported_mode, int) and _reported_mode > 0:
+            if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):
                 ms.operating_mode = _reported_mode
         if phase == "charge" and _cycle_open and ms.had_cleaning_phase:
             if ms.charge_stretch_started == 0.0:

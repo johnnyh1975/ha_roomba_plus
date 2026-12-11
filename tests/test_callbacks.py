@@ -28,6 +28,21 @@ from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.conftest import TEST_CONFIG_DIR, hass_mock, entry_mock
 
 
+def _started(seconds_ago: int) -> int:
+    """A mission start `seconds_ago`, as the robot reports it: epoch
+    seconds (`mssnStrtTm`).
+
+    These tests took it from `loop.time()`, which is the monotonic clock:
+    seconds since the machine booted. Half an hour or an hour after a
+    boot that is 0 for one second, and 0 means "no start known" -- a run
+    with no area and no start is not recorded, and the test found no
+    record. Two tests failed that way, now and then, on a fresh machine.
+    """
+    import time as _time_mod
+
+    return int(_time_mod.time()) - seconds_ago
+
+
 @contextmanager
 def _patch_callbacks_time():
     """Patch callbacks._time_mod so that monotonic() returns increasing values.
@@ -298,7 +313,7 @@ class TestAsyncRecordMissionResult:
         hass  = _make_hass(loop)
 
         if start_ts is None:
-            start_ts = int(loop.time()) - 3600
+            start_ts = _started(3600)
 
         try:
             loop.run_until_complete(
@@ -362,7 +377,7 @@ class TestAsyncRecordMissionResult:
         try:
             loop.run_until_complete(async_record_mission(
                 _make_hass(loop), entry, {"phase": "charge", "error": 0}, {}, [],
-                int(loop.time()) - 3600, 0,
+                _started(3600), 0,
             ))
         finally:
             loop.close()
@@ -405,7 +420,7 @@ class TestAsyncRecordMissionCompletedEvent:
         hass  = _make_hass(loop)
 
         if start_ts is None:
-            start_ts = int(loop.time()) - 3600
+            start_ts = _started(3600)
 
         try:
             loop.run_until_complete(
@@ -511,7 +526,7 @@ class TestAsyncRecordMissionCompletedEvent:
         entry = _make_entry(store)
         hass  = _make_hass(loop)
         mission = {"phase": "charge", "error": 0, "sqft": 100}
-        start_ts = int(loop.time()) - 3600
+        start_ts = _started(3600)
         canned = {
             "mission_id": "m_x", "is_anomalous": True,
             "anomaly_reason": "obstacle_or_blockage",
@@ -559,7 +574,7 @@ class TestAsyncRecordMissionBatteryCycles:
         mission = {"phase": "charge", "error": 0, "sqft": 100}
 
         if start_ts is None:
-            start_ts = int(loop.time()) - 3600
+            start_ts = _started(3600)
 
         try:
             loop.run_until_complete(
@@ -580,7 +595,7 @@ class TestAsyncRecordMissionBatteryCycles:
         try:
             loop.run_until_complete(async_record_mission(
                 hass, entry, {"phase": "charge", "error": 0}, {}, ["Foyer", "Couch"],
-                int(loop.time()) - 3600, 0, observed_rooms=["Foyer", "Couch"],
+                _started(3600), 0, observed_rooms=["Foyer", "Couch"],
                 skipped=(["Foyer"], ["21"]),
             ))
         finally:
@@ -616,7 +631,7 @@ class TestAsyncRecordMissionTeamId:
         mission = {"phase": "charge", "error": 0, "sqft": 100}
 
         if start_ts is None:
-            start_ts = int(loop.time()) - 3600
+            start_ts = _started(3600)
 
         try:
             loop.run_until_complete(
@@ -663,7 +678,7 @@ class TestAsyncRecordMissionNpicksDelta:
         mission = {"phase": "charge", "error": 0, "sqft": 100}
 
         if start_ts is None:
-            start_ts = int(loop.time()) - 3600
+            start_ts = _started(3600)
 
         try:
             loop.run_until_complete(
@@ -696,7 +711,7 @@ class TestAsyncRecordMissionNpicksDelta:
         entry = _make_entry(store)
         hass  = _make_hass(loop)
         mission = {"phase": "charge", "error": 0, "sqft": 100}
-        start_ts = int(loop.time()) - 3600
+        start_ts = _started(3600)
         try:
             loop.run_until_complete(
                 async_record_mission(hass, entry, mission, {}, [], start_ts, 0)
@@ -2673,7 +2688,7 @@ class TestMissionClassificationAgainstRealRecords:
         loop = asyncio.new_event_loop()
         entry = _make_entry(store)
         hass = _make_hass(loop)
-        start_ts = int(loop.time()) - 1800
+        start_ts = _started(1800)
         try:
             loop.run_until_complete(
                 async_record_mission(
@@ -5444,7 +5459,7 @@ def _record(reported=None, *, mission=None, error_override=None, **runtime):
             setattr(entry.runtime_data, k, v)
         loop.run_until_complete(async_record_mission(
             hass, entry, mission or {"phase": "charge", "error": 0, "sqft": 100},
-            reported or {}, [], int(loop.time()) - 3600, 0,
+            reported or {}, [], _started(3600), 0,
             **({"result_override": error_override} if error_override else {}),
         ))
         return entry, store, hass
@@ -5835,7 +5850,7 @@ class TestRepairChecksAfterRecording:
             scheduled = []
             entry.async_create_task = lambda _h, coro, **k: scheduled.append(coro)
             loop.run_until_complete(async_record_mission(
-                hass, entry, {"phase": "charge", "error": 0, "sqft": 10}, {}, [], int(loop.time()) - 3600, 0))
+                hass, entry, {"phase": "charge", "error": 0, "sqft": 10}, {}, [], _started(3600), 0))
         finally:
             loop.close()
         assert "mixed" in scheduled and "anomaly" in scheduled
@@ -6227,6 +6242,16 @@ class TestAReachedRoomIsNotACleanedRoom:
         callback_(self._msg("run", operating_mode=0))
         assert callback_.state.ran_in_room is True
 
+    def test_the_mode_is_the_one_it_cleaned_in_not_the_drive(self):
+        """@msva17's J9+ reports 2 (vacuum) while it vacuums and 1
+        (travel) between rooms and home; every mission ended on 1, with
+        no cleaning mode at all."""
+        callback_ = self._cb()
+        callback_(self._msg("run", operating_mode=2))
+        callback_(self._msg("run", operating_mode=1))
+        callback_(self._msg("hmPostMsn", operating_mode=1))
+        assert callback_.state.operating_mode == 2
+
     # ── 4.5.0, @Thonno's suggestion (a): sent home is left, like a skip ──
 
     def test_sending_it_home_leaves_the_current_room(self):
@@ -6501,7 +6526,7 @@ class TestARecordedMissionIsShownAtOnce:
             with patch.object(cb, "async_dispatcher_send") as send:
                 loop.run_until_complete(cb.async_record_mission(
                     hass, entry, {"phase": "charge", "error": 0, "sqft": 100}, {}, [],
-                    int(loop.time()) - 3600, 0,
+                    _started(3600), 0,
                 ))
         finally:
             loop.close()
@@ -6564,7 +6589,7 @@ class TestGuessedRoomsWaitForTheCloud:
         try:
             loop.run_until_complete(async_record_mission(
                 hass, entry, {"phase": "charge", "error": 0, "sqft": 100}, {}, ["A", "B", "C"],
-                int(loop.time()) - 3600, 0,
+                _started(3600), 0,
                 observed_rooms=["A", "B"], rooms_are_guesses=True,
             ))
         finally:
@@ -6591,7 +6616,7 @@ class TestRequestedRoomsSayWhatTheyAre:
         try:
             loop.run_until_complete(async_record_mission(
                 hass, entry, {"phase": "charge", "error": 0, "sqft": 100}, {}, zones,
-                int(loop.time()) - 3600, 0, observed_rooms=observed,
+                _started(3600), 0, observed_rooms=observed,
             ))
         finally:
             loop.close()
@@ -6823,7 +6848,7 @@ class TestTheRecordSaysWhatTheMissionWasAskedToClean:
             loop.run_until_complete(
                 async_record_mission(
                     hass, entry, {"phase": "charge", "error": 0}, {}, [],
-                    int(loop.time()) - 600, 0, scope="whole_home",
+                    _started(600), 0, scope="whole_home",
                 )
             )
         finally:
@@ -8059,3 +8084,21 @@ class TestAMissionCarriesOnAfterARestart:
         await replay.at(2000, {"cleanMissionStatus": cms(mssnStrtTm=1_789_749_781, nMssn=11)})
         assert started == [10, 2000]
         await replay.unload()
+
+
+class TestNoMissionStartFromTheMonotonicClock:
+    """A start taken from `loop.time()` is seconds since boot: 0 for one
+    second half an hour or an hour after a boot, and 0 is "no start".
+    Two tests here failed now and then on a fresh machine for that."""
+
+    def test_no_test_here_takes_a_start_from_it(self):
+        import pathlib
+        import re
+
+        source = pathlib.Path(__file__).read_text(encoding="utf-8")
+        assert not re.findall(r"int\(loop\.time\(\)\)\s*-", source)
+
+    def test_a_start_is_in_epoch_seconds(self):
+        """As the robot reports `mssnStrtTm`; never near 0, which is "no
+        start" (callbacks, "NOT A MISSION")."""
+        assert _started(3600) > 1_700_000_000
