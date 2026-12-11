@@ -1606,6 +1606,7 @@ def _handle_mission_start(
         ms.mission_error_code = 0
         ms.stuck_cleared_ts = 0.0
         ms.stuck_at = 0.0
+        ms.stuck_phase_at = 0.0
         _LOGGER.debug(
             "MissionStore: mission started ts=%s nstuck_baseline=%d",
             ms.mission_start_ts, ms.nstuck_at_start,
@@ -2240,7 +2241,15 @@ def _confirm_mission_end(
             # completed after the stuck, plus a real dock finish,
             # answer the question directly -- elapsed time was only
             # ever a proxy for both.
-            _resumed = _mission_recovered_after_stuck(entry, mission, ms.stuck_at)
+            # DROVE HOME ITSELF after its last stuck (`hmPostMsn`, which a
+            # stuck clears): it carried on -- the same evidence as the
+            # cloud's drive to the dock, and there at once. A Braava m6
+            # freed by hand cleaned on for 20 minutes and docked, and was
+            # recorded abandoned (@msva17, #286).
+            _resumed = (
+                True if ms.finished_by_robot
+                else _mission_recovered_after_stuck(entry, mission, ms.stuck_at)
+            )
             if _resumed is not None:
                 result_override = (
                     "stuck_and_resumed" if _resumed
@@ -2357,6 +2366,7 @@ def _confirm_mission_end(
         ms._last_mirrored_recharge_min = 0
         ms.had_stuck_event = False
         ms.stuck_cleared_ts = 0.0
+        ms.stuck_phase_at = 0.0
 
 
 def _position_rooms_active(entry: "RoombaConfigEntry") -> bool:
@@ -3055,9 +3065,10 @@ def make_mission_callback(
         # A FULL BIN sends it home in `hmMidMsn` too (an i7 and a j9
         # recorded it, `bin.full` set): not the battery. On the dock
         # `notReady: 16` says the bin, too (review of 4.9.0b5, S2).
+        # The bin's `full` can come a moment after `hmMidMsn` (a J9+,
+        # @msva17): read at each message of the drive home.
         if phase == "hmMidMsn" and ms.had_cleaning_phase:
-            if not _merged_top_level(entry, reported, "bin").get("full"):
-                ms.home_for_battery = True
+            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")
         elif phase == "charge" and _cycle_open and mission.get("rechrgTm"):
             # Recharging on its way: the battery, a full bin or not (a
             # j9 emptied its bin and recharged in one trip; fixes review
@@ -3113,13 +3124,18 @@ def make_mission_callback(
         if isinstance(_err, int) and _err > 0:
             ms.mission_error_code = _err
 
+        if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
+            ms.stuck_phase_at = _time_mod.time()
         if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
             bbrun_now = reported["bbrun"]
             current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)
             if current_nstuck > ms.nstuck_at_start:
                 ms.had_stuck_event = True
                 ms.stuck_cleared_ts = _time_mod.monotonic()
-                ms.stuck_at = _time_mod.time()
+                # WHEN IT GOT STUCK, not when it said so: a Braava m6
+                # counts it only at the end, after it had been freed and
+                # had cleaned on (@msva17, #286).
+                ms.stuck_at = ms.stuck_phase_at or _time_mod.time()
                 _LOGGER.debug("MissionStore: stuck event detected during mission")
 
         # F6h — if robot returned to cleaning after a stuck event, mark resumed

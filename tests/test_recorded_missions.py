@@ -360,6 +360,51 @@ class TestHomeAssistantAwayAsTheMissionEnds:
         assert record["duration_min"] <= 4 + 2700 // 60
 
 
+class TestAJ9AndABraavaTakingTurns:
+    """@msva17's J9+ (Clean Base) and Braava jet m6 (#286), one room per
+    mission from a Home Assistant script, the two taking turns: the first
+    mopping robot in the corpus."""
+
+    @pytest.mark.asyncio
+    async def test_the_j9s_rooms(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """Four missions, each emptied at the end; the third went home
+        for its full bin at 10899 s, was emptied and cleaned on."""
+        played = await _play(hass, monkeypatch, "classic_j9_rooms_one_by_one_with_a_braava.json",
+                             freezer=freezer)
+        assert [i for _t, i in played.started] == ["localApp"] * 4
+        assert [r for _t, r in played.completed] == ["completed"] * 4
+        assert [r.get("ended_by") for r in played.records] == [None] * 4
+
+    @pytest.mark.asyncio
+    async def test_the_bin_reported_full_after_the_drive_home(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """`hmMidMsn` at 10898.8 s, `bin.full` at 10899.3 s, `hmMidMsn`
+        again at 10978 s. Ended there: not on its battery (42 %)."""
+        played = await _play(
+            hass, monkeypatch, "classic_j9_rooms_one_by_one_with_a_braava.json", freezer=freezer,
+            until=10980.0, then=({"t": 11000.0, "reported": {"cleanMissionStatus": {
+                "cycle": "none", "phase": "charge", "error": 0, "notReady": 0,
+                "mssnStrtTm": 1796913140, "initiator": "localApp", "nMssn": 1395}}},),
+        )
+        assert played.records[-1].get("ended_by") is None
+
+    @pytest.mark.asyncio
+    async def test_the_braavas_rooms(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """Three missions; the third got stuck at 15449 s (error 9), was
+        freed and resumed by hand, cleaned on for 20 minutes and docked.
+        The m6 counts the stuck in `bbrun.nStuck` only at the end."""
+        played = await _play(hass, monkeypatch, "classic_braava_m6_rooms_one_by_one.json",
+                             freezer=freezer)
+        assert [r for _t, r in played.completed] == ["completed", "completed", "stuck_and_resumed"]
+        # Dated to the stuck, for the cloud's timeline to settle it.
+        from datetime import datetime
+
+        start = datetime.fromisoformat(json.loads(
+            (RECORDINGS / "classic_braava_m6_rooms_one_by_one.json").read_text())["started_at"]).timestamp()
+        assert abs(played.records[2]["stuck_at_ts"] - (start + 15449)) < 60
+
+
 class TestAPlainDock:
     """@azeiop's i7 on a plain dock, both missions from an app favorite
     that names no map."""

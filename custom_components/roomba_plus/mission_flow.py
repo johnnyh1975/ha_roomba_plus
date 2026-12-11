@@ -34,7 +34,7 @@ RESUME_FIELDS: tuple[str, ...] = (
     "current_mission_zones", "current_mission_scope", "nstuck_at_start",
     "npicks_at_start", "recharge_min_accumulator", "current_leg_rechrgM",
     "recharge_counted_by_robot", "charge_stretch_started",
-    "charge_stretch_recharging", "had_stuck_event", "stuck_at",
+    "charge_stretch_recharging", "had_stuck_event", "stuck_at", "stuck_phase_at",
     "mission_error_code", "saw_travelling", "travel_room_changes",
     "finished_by_robot", "ran_in_room", "operating_mode", "home_for_battery",
 )
@@ -178,6 +178,10 @@ class MissionState:
     # Wall-clock time the stuck was detected, to compare with the cloud
     # record's own timestamps. stuck_cleared_ts is monotonic and cannot be.
     stuck_at: float = 0.0
+    # Wall-clock time of the first `stuck` phase. A Braava counts the
+    # stuck in `bbrun.nStuck` only at the mission's end (@msva17's m6):
+    # the stuck is then dated to when it happened, not to the end.
+    stuck_phase_at: float = 0.0
     # v2.6.3 A+D — True once robot enters an active cleaning phase in this mission.
     # Replaces the last_phase-in-_CLEANING_PHASES guard so that:
     #   A) stuck → stop/charge correctly triggers mission end (not bypassed)

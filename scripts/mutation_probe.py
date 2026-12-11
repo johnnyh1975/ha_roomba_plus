@@ -1943,8 +1943,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X229', 'a drive home for a full bin is taken for the battery (review of 4.9.0b5, S2)',
         'callbacks.py',
-        '            if not _merged_top_level(entry, reported, "bin").get("full"):\n',
-        '            if True:\n',
+        '            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")\n',
+        '            ms.home_for_battery = True\n',
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
@@ -2086,6 +2086,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         '            for rid, name, kind in sorted(shown, key=lambda item: item[0] in aliased):\n',
         '            for rid, name, kind in shown:\n',
         ('tests/test_room_cleaning.py',),
+    ),
+    Mutation(
+        'X251', 'a full bin reported after the drive home leaves it the battery\'s (@msva17, #286)',
+        'callbacks.py',
+        '            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")\n',
+        '            if not _merged_top_level(entry, reported, "bin").get("full"):\n                ms.home_for_battery = True\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X252', 'a robot that drove home after its stuck is abandoned (@msva17, #286)',
+        'callbacks.py',
+        '                True if ms.finished_by_robot\n',
+        '                True if False\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
+        'X253', 'a stuck counted at the end is dated to the end (@msva17, #286)',
+        'callbacks.py',
+        '                ms.stuck_at = ms.stuck_phase_at or _time_mod.time()\n',
+        '                ms.stuck_at = _time_mod.time()\n',
+        ('tests/test_recorded_missions.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

@@ -5414,8 +5414,10 @@ class TestTheStuckTimeReachesTheClassifier:
 
         with patch("custom_components.roomba_plus.callbacks._mission_recovered_after_stuck",
                    side_effect=_spy):
+            # Stopped, not driven home: a robot that drove home itself is
+            # resumed without asking the cloud (@msva17's Braava, #286).
             TestStuckBypassMissionCallback()._run_phases([
-                ("run", 0), ("stuck", 1), ("run", 1), ("hmPostMsn", 1), ("charge", 1),
+                ("run", 0), ("stuck", 1), ("run", 1), ("stop", 1), ("charge", 1),
             ])
         # _patch_callbacks_time makes time() return 1000.0.
         assert seen == [1000.0]
