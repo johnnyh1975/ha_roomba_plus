@@ -2515,6 +2515,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_callbacks.py',),
     ),
     Mutation(
+        'X312', 'saving or loading the map is waiting_for map, not robot (card answer to C10/C11)',
+        'mission_handoff.py',
+        '        if self._not_ready in NOT_READY_MAP_WORK:\n            return WAITING_MAP\n',
+        '',
+        ('tests/test_mission_handoff.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

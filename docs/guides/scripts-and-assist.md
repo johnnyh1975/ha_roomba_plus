@@ -148,9 +148,11 @@ for 15 seconds. A robot without a Smart Map only needs the 15 seconds.
 
 Its attribute `waiting_for` says what it waits for: `mission` (one is
 running), `dock` (the robot is not on its dock), `map` (the map is not
-saved and loaded yet), `robot` (the robot reports it is not ready, such
-as a full bin, an open lid or a low battery; the readiness sensor says
-which), `settle` (the last few seconds), or nothing when it is on.
+saved and loaded yet, including while the robot reports *Saving map* or
+*Downloading map*), `robot` (the robot reports it is not ready for any
+other reason, such as a full bin, an open lid or a low battery; the
+readiness sensor says which), `settle` (the last few seconds), or
+nothing when it is on.
 
 ```yaml
 - action: roomba_plus.clean_room

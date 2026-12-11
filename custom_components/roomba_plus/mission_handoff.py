@@ -22,8 +22,13 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+#: `notReady` while the robot saves its map after a mission.
+NOT_READY_MAP_SAVING: Final = 39
 #: `notReady` while the robot loads its map again after a mission.
 NOT_READY_MAP_LOADING: Final = 68
+#: Not ready because of its map work: `waiting_for` says `map`, not
+#: `robot` (the card asked, 11.12.).
+NOT_READY_MAP_WORK: Final = frozenset({NOT_READY_MAP_SAVING, NOT_READY_MAP_LOADING})
 #: How long `notReady` must stay 0: the flashes between the map's save
 #: and its load last under a second; an i7's second load came 14 s after
 #: the first.
@@ -103,6 +108,8 @@ class ReadyForMission:
             return WAITING_MISSION
         if self._phase != "charge":
             return WAITING_DOCK
+        if self._not_ready in NOT_READY_MAP_WORK:
+            return WAITING_MAP
         if self._not_ready != 0:
             return WAITING_ROBOT
         if self._settling_since is not None:

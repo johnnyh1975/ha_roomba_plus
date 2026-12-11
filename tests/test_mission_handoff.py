@@ -80,7 +80,20 @@ class TestTheRule:
         ready.message({"cleanMissionStatus": {"cycle": "none", "phase": "charge", "notReady": 0}}, 100.0)
         assert ready.waiting_for(200.0) == WAITING_MAP
         ready.message({"cleanMissionStatus": {"cycle": "none", "phase": "charge", "notReady": 39}}, 210.0)
-        assert ready.waiting_for(211.0) == WAITING_ROBOT
+        assert ready.waiting_for(211.0) == WAITING_MAP
+
+    @pytest.mark.parametrize("not_ready", [39, 68])
+    def test_saving_or_loading_the_map_is_map_work_not_the_robot(self, not_ready):
+        """The card shows `map` as map work and `robot` in warning colour;
+        39 and 68 are the map, also without a mission before them."""
+        ready = ReadyForMission(True, 0.0)
+        ready.message({"cleanMissionStatus": {"cycle": "none", "phase": "charge", "notReady": not_ready}}, 0.0)
+        assert ready.waiting_for(1.0) == WAITING_MAP
+
+    def test_any_other_reason_is_the_robot(self):
+        ready = ReadyForMission(True, 0.0)
+        ready.message({"cleanMissionStatus": {"cycle": "none", "phase": "charge", "notReady": 15}}, 0.0)
+        assert ready.waiting_for(1.0) == WAITING_ROBOT
 
     def test_a_map_work_that_does_not_show_is_not_waited_for(self):
         ready = ReadyForMission(True, 0.0)
