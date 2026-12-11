@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "En attente de",
             "state": {
-              "mission": "Une mission",
+              "mission": "La fin de la mission",
               "dock": "La base",
-              "map": "L'enregistrement de la carte",
+              "map": "L'enregistrement et le chargement de la carte",
               "robot": "Le robot",
               "settle": "Quelques secondes"
             }
@@ -3160,7 +3160,7 @@
       "message": "Ces pièces sont sur une autre carte que le programme. Créez d'abord un programme avec des pièces de cette carte dans l'app iRobot."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} n'a pas encore de missions terminées pour estimer la batterie nécessaire à ces pièces ; indiquez min_battery en pourcentage."
+      "message": "{entity_id} n'a pas de missions terminées indiquant ce dont ces pièces ont besoin, ni d'estimation de durée pour elles ; indiquez min_battery en pourcentage."
     }
   },
   "selector": {

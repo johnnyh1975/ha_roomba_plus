@@ -173,9 +173,10 @@ the mission; the trigger above only fires once it comes back on.
 `roomba_plus.smart_start`
 
 A robot started on a room with too little battery goes back to charge in
-the middle of it. With `min_battery` the start waits on the dock until
-the battery is at least that high, then goes; the action itself returns
-at once.
+the middle of it. With `min_battery` the start waits until the battery is
+at least that high, then goes; the action itself returns at once. Room
+names, and on `clean_room` the suction level, are checked when the
+action is called, not when the start goes.
 
 - `min_battery`: a percentage, or `auto`. `auto` takes what each room
   used in its last one-room missions without a recharge (the median of
@@ -184,19 +185,27 @@ at once.
   of the battery: 8 + 37 × 1.15 = 50.55, so the start waits for 51 %. A
   room never cleaned on its own uses its time estimate and the robot's
   battery use per minute; for the whole home, the last whole-home
-  missions. Without any of these the action is refused and asks for a
-  percentage.
+  missions of 10 minutes or more. Without any of these the action is
+  refused and asks for a percentage. A room is matched to its missions
+  by its region, so a name given in Roomba+ or an alias finds the same
+  missions as the account's name. Two passes are not counted on top.
 - `max_wait`: how long the start may wait, in minutes (default 120).
 - `after_max_wait`: `start` (start anyway, the default) or `cancel`.
 
-On a Classic robot the start also waits for *Ready for a new mission*
-(above). Each robot has one waiting start; a newer one replaces it, and a
-mission started some other way drops it. The waiting start is not kept
-across a restart of Home Assistant.
+On a Classic robot on its dock the start also waits for *Ready for a new
+mission* (above); a robot standing in a room starts from there once the
+battery is high enough. Each robot has one waiting start; a newer one
+replaces it. A mission running when the start is asked, or starting
+within 90 seconds of it (a `clean_room` sent just before), is waited
+out; a mission started later some other way drops the waiting start. It
+is not kept across a restart of Home Assistant.
 
 The *Command* event entity reports `start_waiting` when a start begins to
 wait, with `needed_battery`, `battery`, `rooms` and `until`, and
-`start_timeout` when one is given up.
+`start_timeout` when one is given up, with `reason`: `max_wait` (the
+time ran out with `after_max_wait: cancel`, or during a mission),
+`mission_started` (a mission started some other way) or `start_failed`
+(the robot did not take the start).
 
 ```yaml
 - action: roomba_plus.clean_room

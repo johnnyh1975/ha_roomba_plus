@@ -87,6 +87,28 @@ class TestRooms:
             ("1", "Living Room"), ("2", "Bar"), ("3", "Bedroom"), ("6", "TV"), ("7", "Bathroom"),
         ]
 
+    def test_classic_rooms_keep_their_own_estimate_and_area(self, monkeypatch):
+        """Shown by the select's names (#292), looked up by the account's:
+        "Living Room" (region 1, named in Roomba+) took region 6's
+        estimate and area, and "TV" (region 6) had none (review, B1)."""
+        cloud = SimpleNamespace(regions=[
+            {"id": "1", "name": "", "pmap_id": "P1"},
+            {"id": "6", "name": "Living Room", "pmap_id": "P1"},
+        ])
+        entry = _entry(_data(cloud_coordinator=cloud))
+        entry.options = {
+            "smart_zone_data": {"1": {"name": "Living Room"}},
+            "smart_zone_aliases": {"6": "TV"},
+        }
+        monkeypatch.setattr(mq, "async_room_area_fields", lambda _h, _e, room, _rid: {
+            "area_id": {"Living Room": "living_room"}.get(room), "area_name": None,
+        })
+        with _estimates({"Living Room": 2000}):
+            rooms = mq.rooms_of(MagicMock(), entry)
+        assert [(r["id"], r["name"], r["estimate_sec"], r["area_id"]) for r in rooms] == [
+            ("1", "Living Room", None, None), ("6", "TV", 2000, "living_room"),
+        ]
+
     def test_prime_rooms_from_the_names_of_its_maps(self):
         data = _data(prime=True, prime_room_names={"7": "Flur", "8": None},
                      prime_room_map_ids={"7": "M1"})

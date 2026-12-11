@@ -2214,8 +2214,18 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                     f"{ZID_PREFIX}{rid}" if kind == "zid" else rid, name,
                     str(coordinator.active_pmap_id or ""),
                 ))
+        # A NAME GIVEN ON ANOTHER MAP CARRIES THAT MAP. Since #292 the
+        # active map's rooms come first, so the bare id is that map's: a
+        # stored "Bar" for region 5 of the upstairs map would have cleaned
+        # region 5 downstairs (review, S4). Qualified, it takes its map
+        # from itself, like the rooms of the other maps below.
         entries += [
-            (str(rid), meta["name"], str(meta.get("pmap_id") or ""))
+            (
+                f"{meta['pmap_id']}/{rid}"
+                if active and meta.get("pmap_id") and str(meta["pmap_id"]) != str(active)
+                else str(rid),
+                meta["name"], str(meta.get("pmap_id") or ""),
+            )
             for rid, meta in zone_data.items()
             if meta.get("name")
         ]

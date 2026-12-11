@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "Wacht op",
             "state": {
-              "mission": "Een missie",
+              "mission": "Het einde van de missie",
               "dock": "Het dock",
-              "map": "Het opslaan van de kaart",
+              "map": "Het opslaan en laden van de kaart",
               "robot": "De robot",
               "settle": "Een paar seconden"
             }
@@ -3160,7 +3160,7 @@
       "message": "Deze ruimtes liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met ruimtes van die kaart."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} heeft nog geen afgeronde missies om de accu voor deze ruimtes te bepalen; geef min_battery als percentage op."
+      "message": "{entity_id} heeft geen afgeronde missies waaruit blijkt wat deze ruimtes nodig hebben, en geen tijdschatting ervoor; geef min_battery als percentage op."
     }
   },
   "selector": {

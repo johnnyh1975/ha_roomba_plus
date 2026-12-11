@@ -24,7 +24,7 @@ import logging
 import math
 import statistics
 from datetime import datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -33,6 +33,7 @@ from homeassistant.util import dt as dt_util
 
 from .command_watch import mission_status
 from .const import DOMAIN, EVENT_START_TIMEOUT, EVENT_START_WAITING
+from .mission_handoff import WAITING_DOCK
 from .robot_log import robot_logger
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +51,7 @@ RECENT: Final = 5
 ROBOT_RECENT: Final = 10
 #: A mission this short says little about its battery use.
 MIN_MINUTES: Final = 3
+WHOLE_HOME_MIN_MINUTES: Final = 10
 CHECK_EVERY: Final = timedelta(seconds=30)
 
 AFTER_START: Final = "start"
@@ -68,17 +70,36 @@ def _usable(record: dict[str, Any]) -> bool:
     )
 
 
-def _rooms_of(record: dict[str, Any]) -> list[str]:
-    rooms = record.get("zones") if record.get("scope") == "rooms" else None
-    return [str(r).casefold() for r in rooms or []]
+class Room(NamedTuple):
+    """A room to start, as the mission records know it.
+
+    `region_id`: the bare id, which Prime records list
+    (`requested_region_ids`). `name`: the name Classic records list in
+    `zones` -- the account's name of the region, not the one the room
+    select shows (review of C11, B2: an alias or a name given in Roomba+
+    found another room's missions, or none).
+    """
+
+    region_id: str | None
+    name: str
 
 
-def room_use(records: Iterable[dict[str, Any]], room: str) -> float | None:
+def _alone(record: dict[str, Any], room: Room) -> bool:
+    """Whether `record` cleaned `room` and nothing else."""
+    if record.get("scope") != "rooms":
+        return False
+    ids = [str(i) for i in record.get("requested_region_ids") or []]
+    if ids:
+        return room.region_id is not None and ids == [room.region_id]
+    zones = [str(z).casefold() for z in record.get("zones") or []]
+    return zones == [room.name.casefold()]
+
+
+def room_use(records: Iterable[dict[str, Any]], room: Room) -> float | None:
     """The battery `room` used in its last one-room missions: a median."""
-    key = room.casefold()
     used = [
         float(r["battery_used_pct"]) for r in records
-        if _usable(r) and _rooms_of(r) == [key]
+        if _usable(r) and _alone(r, room)
     ][-RECENT:]
     return statistics.median(used) if used else None
 
@@ -96,14 +117,16 @@ def whole_home_use(records: Iterable[dict[str, Any]]) -> float | None:
     """What the robot's last whole-home missions used: a median."""
     used = [
         float(r["battery_used_pct"]) for r in records
-        if _usable(r) and r.get("scope") != "rooms"
+        if _usable(r) and r.get("scope") == "whole_home"
+        # A spot clean is no whole home either (review of C11, C4).
+        and float(r["duration_min"]) >= WHOLE_HOME_MIN_MINUTES
     ][-RECENT:]
     return statistics.median(used) if used else None
 
 
 def needed_battery(
-    records: list[dict[str, Any]], rooms: list[str] | None,
-    estimate_min: Callable[[str], float | None],
+    records: list[dict[str, Any]], rooms: list[Room] | None,
+    estimate_min: Callable[[Room], float | None],
 ) -> int | None:
     """`auto`: the battery to start these rooms with (None for the whole
     home), or None when the missions so far do not say."""
@@ -127,6 +150,19 @@ def needed_battery(
     return min(CEILING_PCT, max(FLOOR_PCT, math.ceil(RESERVE_PCT + total * MARGIN)))
 
 
+#: Why a waiting start ended without going (`reason` on `start_timeout`).
+GIVEN_UP_WAITED: Final = "max_wait"
+GIVEN_UP_MISSION: Final = "mission_started"
+GIVEN_UP_FAILED: Final = "start_failed"
+
+#: A mission that opens this soon after the start was asked was most
+#: likely started just before it (review of C11, S2): `clean_room A` then
+#: `clean_room B` with `min_battery`; A returns before the robot reports
+#: its mission. It is waited out, not taken for a mission started
+#: some other way.
+STARTED_JUST_BEFORE: Final = timedelta(seconds=90)
+
+
 class BatteryWait:
     """The one start a robot waits to have the battery for."""
 
@@ -143,34 +179,28 @@ class BatteryWait:
         #: that opens after this was started some other way.
         self._seen_idle = False
         self._unsub: Callable[[], None] | None = None
-        self._listeners: list[Callable[[], None]] = []
 
     @property
     def waiting(self) -> bool:
         return self._start is not None
 
-    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
-        self._listeners.append(listener)
+    def _not_ready(self) -> bool:
+        """The robot's *Ready for a new mission* (C10), where there is one,
+        is off for a reason a start must wait out: the map work after a
+        mission, a robot that reports it is not ready, the last seconds.
 
-        def _remove() -> None:
-            if listener in self._listeners:
-                self._listeners.remove(listener)
-
-        return _remove
-
-    def _changed(self) -> None:
-        for listener in list(self._listeners):
-            listener()
-
-    def _ready_sensor_on(self) -> bool:
-        """The robot's *Ready for a new mission* (C10), where there is one:
-        a start in the middle of the map work after a mission is dropped."""
+        Not for `dock`: a robot standing in a room with enough battery
+        starts from there, as without `min_battery` and as on Prime
+        (review of C11, S1)."""
         blid = getattr(self._entry.runtime_data, "blid", None)
         entity_id = er.async_get(self._hass).async_get_entity_id(
             "binary_sensor", DOMAIN, f"roomba_plus_{blid}_ready_for_mission",
         )
         state = self._hass.states.get(entity_id) if entity_id else None
-        return state is None or state.state != "off"
+        return (
+            state is not None and state.state == "off"
+            and state.attributes.get("waiting_for") != WAITING_DOCK
+        )
 
     def battery(self) -> int | None:
         status = mission_status(self._entry) or {}
@@ -185,7 +215,7 @@ class BatteryWait:
         if self._mission_open():
             return False
         battery = self.battery()
-        return battery is not None and battery >= needed and self._ready_sensor_on()
+        return battery is not None and battery >= needed and not self._not_ready()
 
     async def async_start_when_charged(
         self, needed: int, max_wait_min: int, after: str, rooms: list[str] | None,
@@ -215,68 +245,80 @@ class BatteryWait:
             "rooms": list(rooms or []),
             "until": self.until.isoformat(),
         })
-        self._changed()
         return False
 
     @callback
     def _check(self, _now: Any = None) -> None:
         if self._start is None or self.needed is None or self.until is None:
             return
+        now = dt_util.utcnow()
         if not self._mission_open():
             self._seen_idle = True
+        elif self._seen_idle and self._since is not None and now - self._since < STARTED_JUST_BEFORE:
+            self._seen_idle = False
         elif self._seen_idle:
-            # A mission started some other way: this start is not wanted.
             robot_logger(_LOGGER, self._entry).info(
                 "Roomba+: a mission started; the start waiting for %s %% battery is dropped",
                 self.needed,
             )
-            self.cancel()
+            self._give_up(GIVEN_UP_MISSION)
             return
         if self.satisfied(self.needed):
             self._go(timed_out=False)
-        elif dt_util.utcnow() >= self.until:
+        elif now >= self.until:
             self._go(timed_out=True)
+
+    def _give_up(self, reason: str) -> None:
+        """End the wait without a start."""
+        needed, since = self.needed, self._since
+        self.cancel()
+        self._say_given_up(reason, needed, since)
+
+    def _say_given_up(self, reason: str, needed: int | None, since: datetime | None) -> None:
+        """On the bus, as the blocking sensors' waiting start says it."""
+        self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
+            "entry_id": self._entry.entry_id,
+            "name": getattr(self._entry, "title", None),
+            "blocking_entities": [],
+            "waited_sec": int((dt_util.utcnow() - since).total_seconds()) if since else None,
+            "needed_battery": needed,
+            "battery": self.battery(),
+            "reason": reason,
+        })
 
     def _go(self, *, timed_out: bool) -> None:
         start, needed, since = self._start, self.needed, self._since
         # Never into a mission still running when the time is up.
-        started = (not timed_out or self._after == AFTER_START) and not self._mission_open()
-        self.cancel()
-        if timed_out and not started:
-            # The same moment the blocking sensors' waiting start has:
-            # the start is given up.
-            self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
-                "entry_id": self._entry.entry_id,
-                "name": getattr(self._entry, "title", None),
-                "blocking_entities": [],
-                "waited_sec": int((dt_util.utcnow() - since).total_seconds()) if since else None,
-                "needed_battery": needed,
-                "battery": self.battery(),
-            })
-        elif timed_out:
+        if timed_out and (self._after != AFTER_START or self._mission_open()):
+            self._give_up(GIVEN_UP_WAITED)
+            return
+        if timed_out:
             robot_logger(_LOGGER, self._entry).info(
                 "Roomba+: starting with %s %% battery after waiting for %s %%",
                 self.battery(), needed,
             )
-        if started and start is not None:
+        self.cancel()
+        if start is not None:
             self._entry.async_create_background_task(
-                self._hass, self._run(start), "roomba_plus_battery_wait_start",
+                self._hass, self._run(start, needed, since), "roomba_plus_battery_wait_start",
             )
 
-    async def _run(self, start: Callable[[], Awaitable[None]]) -> None:
-        # From a timer: an error has nobody to reach but the log (rule 4).
+    async def _run(
+        self, start: Callable[[], Awaitable[None]], needed: int | None, since: datetime | None,
+    ) -> None:
+        # From a timer: an error has nobody to reach but the log and the
+        # bus (rule 4; review of C11, S2).
         try:
             await start()
         except Exception as err:  # noqa: BLE001
             robot_logger(_LOGGER, self._entry).warning(
                 "Roomba+: the start that waited for the battery failed: %s", err,
             )
+            # Only said: a newer start may already be waiting.
+            self._say_given_up(GIVEN_UP_FAILED, needed, since)
 
     def cancel(self) -> None:
-        was_waiting = self.waiting
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
         self.needed = self.until = self._since = self.rooms = self._start = None
-        if was_waiting:
-            self._changed()

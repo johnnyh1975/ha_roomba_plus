@@ -4753,7 +4753,7 @@ class TestAStartWaitsForTheBattery:
         backend.clean_rooms = AsyncMock()
         return backend
 
-    async def _run(self, handler, data, *, records=(), backend=None):
+    async def _run(self, handler, data, *, records=(), backend=None, cloud=None):
         from custom_components.roomba_plus import services as svc_mod
         from custom_components.roomba_plus.models import ConnectionType
 
@@ -4763,6 +4763,8 @@ class TestAStartWaitsForTheBattery:
         entry.runtime_data.battery_wait = None
         entry.runtime_data.mission_store.records = list(records)
         entry.runtime_data.roomba.send_command = AsyncMock()
+        entry.runtime_data.cloud_coordinator = cloud
+        entry.options = {}
         hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         hass.services.async_call = AsyncMock()
@@ -4827,6 +4829,58 @@ class TestAStartWaitsForTheBattery:
         assert (needed, rooms) == (51, ["Room 3"])
         await start()
         assert hass.services.async_call.await_args.args[2]["room_name"] == ["room 3"]
+
+    @pytest.mark.asyncio
+    async def test_auto_reads_a_classic_room_by_the_accounts_name(self):
+        """Missions record the account's name of a region; the room asked
+        for by a name given in Roomba+ found another room's missions, or
+        none (review, B2)."""
+        from types import SimpleNamespace
+
+        backend = self._backend()
+        backend.available_rooms = AsyncMock(return_value={"Küche": "3", "Room 3": "3"})
+        cloud = SimpleNamespace(
+            region_names_by_type={"P1": {"rid": {"3": "Room 3"}}}, active_pmap_id="P1",
+        )
+        wait, _, _ = await self._run(
+            "async_handle_smart_start", {"min_battery": "auto", "rooms": ["kuche"]},
+            records=self._records(), backend=backend, cloud=cloud,
+        )
+        needed, _, _, rooms, _ = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (51, ["Küche"])
+
+    @pytest.mark.asyncio
+    async def test_auto_reads_a_prime_room_by_its_region(self):
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend.available_rooms = AsyncMock(return_value={"Flur": "7"})
+        backend.zones_by_name = AsyncMock(return_value={})
+        backend.bare_map = None
+        records = [{
+            "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
+            "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+        wait, _, _ = await self._run(
+            "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Flur"]},
+            records=records, backend=backend,
+        )
+        # 8 + 20 × 1.15 = 31
+        assert wait.async_start_when_charged.await_args.args[0] == 31
+
+    @pytest.mark.asyncio
+    async def test_clean_room_checks_its_suction_level_before_it_waits(self):
+        """What the start would refuse hours later is refused now (review,
+        S3): a Classic robot takes no suction level per run."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run(
+                "async_handle_clean_room",
+                {"room_name": ["Room 3"], "min_battery": 50, "suction_level": "deep"},
+            )
+        assert err.value.translation_key == "suction_level_prime_only"
 
     @pytest.mark.asyncio
     async def test_auto_without_missions_is_refused_at_once(self):

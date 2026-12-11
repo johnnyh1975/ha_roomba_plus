@@ -107,6 +107,15 @@ class TestTheRule:
         assert ready.next_change(111.0) == 110.0 + READY_HOLD_SEC
         assert ready.waiting_for(110.0 + READY_HOLD_SEC) is None
 
+    def test_emptying_the_bin_leaves_no_map_work(self):
+        """An `evac` cycle from the dock does not clean: no map is saved
+        after it, and waiting five minutes for one held a start back for
+        nothing (review, C5)."""
+        ready = ReadyForMission(True, 0.0)
+        ready.message({"cleanMissionStatus": {"cycle": "evac", "phase": "evac"}}, 0.0)
+        ready.message({"cleanMissionStatus": {"cycle": "none", "phase": "charge", "notReady": 0}}, 30.0)
+        assert ready.waiting_for(30.0 + READY_HOLD_SEC) is None
+
     def test_a_robot_without_a_smart_map_needs_the_hold_only(self):
         """A 600 has no map to save."""
         ready = ReadyForMission(False, 0.0)

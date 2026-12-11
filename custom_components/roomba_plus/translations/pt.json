@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "À espera de",
             "state": {
-              "mission": "Uma missão",
+              "mission": "O fim da missão",
               "dock": "A base",
-              "map": "O mapa ser guardado",
+              "map": "O mapa ser guardado e carregado",
               "robot": "O robô",
               "settle": "Alguns segundos"
             }
@@ -3160,7 +3160,7 @@
       "message": "Estas divisões estão num mapa diferente do do agendamento. Crie primeiro um agendamento com divisões desse mapa na app iRobot."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} ainda não tem missões concluídas para calcular a bateria de que estas divisões precisam; indique min_battery como percentagem."
+      "message": "{entity_id} não tem missões concluídas que indiquem o que estas divisões precisam, nem uma estimativa de tempo para elas; indique min_battery como percentagem."
     }
   },
   "selector": {

@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "Esperando",
             "state": {
-              "mission": "Una misión",
+              "mission": "Que termine la misión",
               "dock": "La base",
-              "map": "Que se guarde el mapa",
+              "map": "Que se guarde y cargue el mapa",
               "robot": "El robot",
               "settle": "Unos segundos"
             }
@@ -3160,7 +3160,7 @@
       "message": "Estas habitaciones están en un mapa distinto al de la programación. Crea primero una programación con habitaciones de ese mapa en la app de iRobot."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} aún no tiene misiones terminadas para calcular la batería que necesitan estas habitaciones; indica min_battery como porcentaje."
+      "message": "{entity_id} no tiene misiones terminadas que indiquen lo que necesitan estas habitaciones, ni una estimación de tiempo para ellas; indica min_battery como porcentaje."
     }
   },
   "selector": {

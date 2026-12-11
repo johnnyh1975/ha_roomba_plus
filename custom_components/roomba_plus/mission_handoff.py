@@ -58,6 +58,11 @@ class ReadyForMission:
         self._settling_since: float | None = None
         self._map_loaded = False
         self._pmaps: Any = None
+        #: The open cycle cleaned (`run`): only then is there map work
+        #: after it. Emptying the bin (`evac`) or being sent home leaves
+        #: none, and waiting the five minutes for it held a start back
+        #: for nothing (review of C10/C11, C5).
+        self._ran = False
 
     def message(self, reported: dict[str, Any], now: float) -> None:
         """One message from the robot, as it arrived."""
@@ -71,14 +76,18 @@ class ReadyForMission:
         if not isinstance(status, dict):
             return
         cycle = status.get("cycle") or "none"
+        phase = status.get("phase") or ""
         if cycle != "none":
             self._settling_since = None
-        elif self._cycle != "none" and self._smart_map:
-            # Back from a mission: its map work is still to come.
-            self._settling_since = now
-            self._map_loaded = False
+            self._ran = self._ran or phase == "run"
+        else:
+            if self._cycle != "none" and self._smart_map and self._ran:
+                # Back from a mission: its map work is still to come.
+                self._settling_since = now
+                self._map_loaded = False
+            self._ran = False
         self._cycle = cycle
-        self._phase = status.get("phase") or ""
+        self._phase = phase
         not_ready = status.get("notReady") or 0
         if not_ready == NOT_READY_MAP_LOADING and self._settling_since is not None:
             self._map_loaded = True

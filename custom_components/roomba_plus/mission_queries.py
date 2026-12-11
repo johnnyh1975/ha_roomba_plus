@@ -76,12 +76,14 @@ def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
     data = entry.runtime_data
     mode = current_cleaning_mode(reported_state(data))
     cache = _cache(data)
-    rows: list[tuple[str, str, Any, Any]] = []
+    #: id, the name shown, map, type, and the name the area mapping and
+    #: the estimates know the room by (the account's on Classic).
+    rows: list[tuple[str, str, Any, Any, str]] = []
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         maps = getattr(data, "prime_room_map_ids", None) or {}
         for rid, name in sorted((getattr(data, "prime_room_names", None) or {}).items()):
             if name:
-                rows.append((str(rid), str(name), maps.get(rid), None))
+                rows.append((str(rid), str(name), maps.get(rid), None, str(name)))
     else:
         # The room select's rooms, by its names (#292): the account's
         # names alone left out the rooms named in Roomba+ and listed a
@@ -92,20 +94,28 @@ def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
         options = getattr(entry, "options", None) or {}
         for rid, name, _kind in classic_region_names(regions, [], options):
             region = by_id.get(rid) or {}
-            rows.append((rid, name, region.get("pmap_id"), region.get("region_type")))
+            # LOOKED UP BY THE ACCOUNT'S NAME. Only the shown name changed
+            # (#292); area mappings and estimates still know a region by
+            # the account's name, and the shown one found another room's
+            # -- "Living Room" got region 6's estimate (review, B1). A
+            # region the account has no name for has none of either.
+            rows.append((
+                rid, name, region.get("pmap_id"), region.get("region_type"),
+                str(region.get("name") or ""),
+            ))
     out: list[dict[str, Any]] = []
-    for rid, name, map_id, kind in rows:
+    for rid, name, map_id, kind, known_as in rows:
         out.append({
             "id": rid,
             "name": name,
             "map_id": map_id,
             "type": kind,
             **async_room_area_fields(
-                hass, entry, name,
+                hass, entry, known_as,
                 rid if data.connection_type is ConnectionType.CLOUD_ONLY else None,
             ),
-            "estimate_sec": _estimate(entry, name),
-            "estimate_quality": room_quality(cache, name, mode),
+            "estimate_sec": _estimate(entry, known_as),
+            "estimate_quality": room_quality(cache, known_as, mode),
         })
     return out
 

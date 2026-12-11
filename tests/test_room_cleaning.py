@@ -2139,20 +2139,20 @@ class TestStoredZonesSurviveWithoutCloud:
             ClassicRoomCleaning,
         )
 
-        b = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
         entry = entry_mock()
         entry.options = {"smart_zone_data": zone_data}
-        b._config_entry = entry
         data = MagicMock()
         if with_cloud:
             data.cloud_coordinator.regions = [
                 {"id": "10", "name": "Kitchen", "pmap_id": "MAP"}
             ]
             data.cloud_coordinator.zones = []
+            # A real coordinator always names its active map; a stored
+            # name on another map is qualified with that map (S4).
+            data.cloud_coordinator.active_pmap_id = "MAP"
         else:
             data.cloud_coordinator = None
-        b._data = data
-        return b
+        return ClassicRoomCleaning(data, entry)
 
     @pytest.mark.asyncio
     async def test_a_local_only_install_still_gets_its_rooms(self):
@@ -4842,12 +4842,11 @@ class TestARenamedRoomCanBeCleanedByItsNewName:
         coordinator.zones = []
         coordinator.regions_by_pmap = {}
         coordinator.active_pmap_id = "M"
-        backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
-        backend._config_entry = SimpleNamespace(
-            options={CONF_SMART_ZONE_ALIASES: aliases}
+        # Through the constructor (AGENTS.md rule 3; review, C6).
+        return ClassicRoomCleaning(
+            SimpleNamespace(cloud_coordinator=coordinator, roomba=MagicMock()),
+            SimpleNamespace(options={CONF_SMART_ZONE_ALIASES: aliases}),
         )
-        backend._data = SimpleNamespace(cloud_coordinator=coordinator)
-        return backend
 
     @pytest.mark.asyncio
     async def test_the_alias_resolves_and_the_original_still_does(self):
@@ -4880,6 +4879,21 @@ class TestARenamedRoomCanBeCleanedByItsNewName:
         rooms = await backend.available_rooms()
 
         assert (rooms["Living Room"], rooms["TV"]) == ("1", "6")
+
+    @pytest.mark.asyncio
+    async def test_a_name_given_on_another_map_keeps_that_map(self):
+        """Region 5 is "Bar" on the upstairs map U (named here) and "Hall"
+        on the active map M. Since the active map's names come first, the
+        bare id 5 is M's, and "Bar" cleaned the Hall downstairs (review,
+        S4)."""
+        backend = self._backend({})
+        backend._config_entry.options["smart_zone_data"] = {
+            "5": {"name": "Bar", "pmap_id": "U"},
+        }
+        rooms = await backend.available_rooms()
+
+        assert (rooms["Hall"], rooms["Bar"]) == ("5", "U/5")
+        assert backend._pmap_by_region["5"] == "M"
 
     @pytest.mark.asyncio
     async def test_an_alias_does_not_take_another_rooms_name(self):

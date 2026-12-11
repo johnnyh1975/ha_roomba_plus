@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "In attesa di",
             "state": {
-              "mission": "Una missione",
+              "mission": "La fine della missione",
               "dock": "La base",
-              "map": "Il salvataggio della mappa",
+              "map": "Il salvataggio e il caricamento della mappa",
               "robot": "Il robot",
               "settle": "Alcuni secondi"
             }
@@ -3160,7 +3160,7 @@
       "message": "Queste stanze sono su un'altra mappa rispetto al programma. Crea prima un programma con stanze di quella mappa nell'app iRobot."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} non ha ancora missioni concluse per stimare la batteria necessaria a queste stanze; indica min_battery come percentuale."
+      "message": "{entity_id} non ha missioni concluse che indichino di cosa hanno bisogno queste stanze, né una stima dei tempi; indica min_battery come percentuale."
     }
   },
   "selector": {

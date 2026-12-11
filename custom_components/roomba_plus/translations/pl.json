@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "Czeka na",
             "state": {
-              "mission": "Misja",
+              "mission": "Koniec misji",
               "dock": "Stacja",
-              "map": "Zapisanie mapy",
+              "map": "Zapisanie i wczytanie mapy",
               "robot": "Robot",
               "settle": "Kilka sekund"
             }
@@ -3160,7 +3160,7 @@
       "message": "Te pomieszczenia leżą na innej mapie niż harmonogram. Najpierw utwórz w aplikacji iRobot harmonogram z pomieszczeniami tej mapy."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} nie ma jeszcze zakończonych misji, by wyliczyć baterię potrzebną tym pomieszczeniom; podaj min_battery w procentach."
+      "message": "{entity_id} nie ma zakończonych misji, z których wynika, czego potrzebują te pomieszczenia, ani szacunku czasu dla nich; podaj min_battery w procentach."
     }
   },
   "selector": {

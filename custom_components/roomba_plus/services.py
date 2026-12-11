@@ -43,7 +43,7 @@ from .prime_commands import raise_if_not_delivered
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
-from .battery_wait import AFTER_START, BatteryWait, needed_battery
+from .battery_wait import AFTER_START, BatteryWait, Room, needed_battery
 from .const import (
     lifetime_hours,
     prime_runtime_hours,
@@ -61,6 +61,7 @@ from .const import (
     CONF_RESEND_SWALLOWED,
     DEFAULT_RESEND_SWALLOWED,
     CONF_SMART_ZONE_ALIASES,
+    CONF_SMART_ZONE_DATA,
     maintenance_changed_signal,
     error_label,
     not_ready_entry,
@@ -108,6 +109,7 @@ from .prime_coordinator import prime_region_names_from_command
 from .commands import ZID_PREFIX
 from .prime_start_choice import suction_levels
 from .room_cleaning import (
+    CommandRegionNames,
     PrimeRoomCleaning,
     async_get_room_cleaning_backend,
     region_maps_for,
@@ -737,7 +739,7 @@ _MIN_BATTERY = vol.Any(
 
 
 def _battery_needed(
-    config_entry: Any, entity_id: str, value: Any, rooms: list[str] | None,
+    config_entry: Any, entity_id: str, value: Any, rooms: list[Room] | None,
 ) -> int:
     """C11: the battery a start waits for -- the caller's percentage, or
     `auto` worked out from the robot's own missions."""
@@ -745,12 +747,12 @@ def _battery_needed(
         return int(value)
     from .sensor_rooms import _compute_room_time_estimates  # noqa: PLC0415
 
-    def _minutes(room: str) -> float | None:
+    def _minutes(room: Room) -> float | None:
         try:
-            values = _compute_room_time_estimates(config_entry, [room])
+            values = _compute_room_time_estimates(config_entry, [room.name])
         except Exception:  # noqa: BLE001 -- no estimate, no rate
             robot_logger(_LOGGER, config_entry).debug(
-                "min_battery auto: no estimate for %s", room, exc_info=True,
+                "min_battery auto: no estimate for %s", room.name, exc_info=True,
             )
             return None
         sec = values[0] if values else None
@@ -760,8 +762,8 @@ def _battery_needed(
     needed = needed_battery(list(store.records) if store is not None else [], rooms, _minutes)
     if needed is None:
         raise ServiceValidationError(
-            f"{entity_id} has no missions yet to work out the battery these "
-            "rooms need; give min_battery as a percentage.",
+            f"{entity_id} has no finished missions that tell what these rooms "
+            "need, and no time estimate for them; give min_battery as a percentage.",
             translation_domain=DOMAIN,
             translation_key="min_battery_unknown",
             translation_placeholders={"entity_id": entity_id},
@@ -771,14 +773,15 @@ def _battery_needed(
 
 async def _async_start_or_wait(
     config_entry: Any, entity_id: str, call: ServiceCall,
-    rooms: list[str] | None, start: Callable[[], Awaitable[None]],
+    rooms: tuple[list[str], list[Room]] | None, start: Callable[[], Awaitable[None]],
 ) -> None:
-    """C11: start now, or once the battery covers the rooms."""
+    """C11: start now, or once the battery covers the rooms (`rooms`: as
+    shown and as the missions know them; None for the whole home)."""
     value = call.data.get(ATTR_MIN_BATTERY)
     if value is None:
         await start()
         return
-    needed = _battery_needed(config_entry, entity_id, value, rooms)
+    needed = _battery_needed(config_entry, entity_id, value, rooms[1] if rooms else None)
     data = config_entry.runtime_data
     if data.battery_wait is None:
         data.battery_wait = BatteryWait(call.hass, config_entry)
@@ -786,19 +789,47 @@ async def _async_start_or_wait(
         needed,
         call.data.get(ATTR_MAX_WAIT, DEFAULT_MAX_WAIT_MIN),
         call.data.get(ATTR_AFTER_MAX_WAIT, AFTER_START),
-        rooms,
+        rooms[0] if rooms else None,
         start,
     )
 
 
-async def _rooms_by_their_names(
-    backend: Any, entity_id: str, room_names: list[str],
-) -> list[str]:
-    """The rooms as the robot names them ("kuche" is "Küche"), checked
-    now: a start that waits must not fail on a name hours later."""
+def _room_as_recorded(config_entry: Any, backend: Any, room_id: str, shown: str) -> Room:
+    """A room id of `available_rooms()` as the mission records know it.
+
+    Prime records list region ids; Classic records list each region by
+    the account's name on the command's map (`CommandRegionNames`, as
+    `_capture_zone_names` records it) -- not by an alias or a name given
+    in Roomba+ (review of C11, B2).
+    """
+    pmap, _, unqualified = room_id.rpartition("/")
+    kind = "zid" if unqualified.startswith(ZID_PREFIX) else "rid"
+    bare = unqualified.removeprefix(ZID_PREFIX)
+    if isinstance(backend, PrimeRoomCleaning):
+        return Room(bare, shown)
+    cloud = getattr(config_entry.runtime_data, "cloud_coordinator", None)
+    name = CommandRegionNames(cloud, pmap or None).name({"region_id": bare, "type": kind})
+    if not name:
+        stored = (config_entry.options.get(CONF_SMART_ZONE_DATA) or {}).get(bare) or {}
+        name = stored.get("name") if isinstance(stored, dict) else None
+    return Room(bare, str(name or shown))
+
+
+async def _rooms_to_wait_for(
+    config_entry: Any, backend: Any, entity_id: str, room_names: list[str],
+) -> tuple[list[str], list[Room]]:
+    """The rooms as the robot names them ("kuche" is "Küche") and as its
+    missions know them. Checked now: a start that waits must not fail on
+    a name hours later."""
     _, room_ids, available = await _matched_rooms(backend, entity_id, room_names)
-    by_id = {room_id: name for name, room_id in available.items()}
-    return [by_id.get(room_id, room_id) for room_id in room_ids]
+    by_id: dict[str, str] = {}
+    for name, room_id in available.items():
+        by_id.setdefault(room_id, name)
+    shown = [by_id.get(room_id, room_id) for room_id in room_ids]
+    return shown, [
+        _room_as_recorded(config_entry, backend, room_id, name)
+        for room_id, name in zip(room_ids, shown, strict=True)
+    ]
 
 
 async def _matched_rooms(
@@ -1388,10 +1419,14 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
             backend, entity_id, room_names, ordered, per_room_two_pass, call,
             per_room_extras,
         )
-        waiting_rooms = (
-            await _rooms_by_their_names(backend, entity_id, room_names)
-            if call.data.get(ATTR_MIN_BATTERY) is not None else room_names
-        )
+        waiting_rooms = None
+        if call.data.get(ATTR_MIN_BATTERY) is not None:
+            # What the start would refuse, refused now (review of C11, S3).
+            _run_suction_level(
+                backend, getattr(backend, "_config_entry", None),
+                call.data.get(ATTR_RUN_SUCTION_LEVEL),
+            )
+            waiting_rooms = await _rooms_to_wait_for(config_entry, backend, entity_id, room_names)
         await _async_start_or_wait(config_entry, entity_id, call, waiting_rooms, start)
 
 
@@ -1447,9 +1482,9 @@ async def async_handle_smart_start(call: ServiceCall) -> None:
             )
         await _async_start_or_wait(
             config_entry, eid, call,
-            await _rooms_by_their_names(
-                async_get_room_cleaning_backend(config_entry), eid, rooms,
-            ) if rooms and call.data.get(ATTR_MIN_BATTERY) is not None else rooms,
+            await _rooms_to_wait_for(
+                config_entry, async_get_room_cleaning_backend(config_entry), eid, rooms,
+            ) if rooms and call.data.get(ATTR_MIN_BATTERY) is not None else None,
             functools.partial(_async_smart_start_now, hass, config_entry, eid, rooms, override),
         )
 

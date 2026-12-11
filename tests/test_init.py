@@ -2446,6 +2446,19 @@ class TestUnloadFlushesAndDisconnects:
         entry.runtime_data.blocking_manager.cancel_queue.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_a_start_waiting_for_the_battery_is_cancelled(self, hass: Any) -> None:
+        """C11: a start that survives the unload would fire from a timer
+        against a robot the entry no longer owns (review, C1)."""
+        from custom_components.roomba_plus import async_unload_entry
+
+        entry = self._entry_with_runtime(hass)
+        entry.runtime_data.battery_wait = MagicMock()
+
+        await async_unload_entry(hass, entry)
+
+        entry.runtime_data.battery_wait.cancel.assert_called_once()
+
+    @pytest.mark.asyncio
     async def test_a_refused_platform_unload_stops_the_teardown(
         self, hass: Any
     ) -> None:
@@ -3526,6 +3539,20 @@ class TestRealLifecycleWithTwoRobots:
         robot.robot.named.queue.put_nowait(object())
         await hass.async_block_till_done()
         assert robot.robot.named.queue.qsize() == 1
+
+    @pytest.mark.asyncio
+    async def test_a_prime_unload_cancels_a_start_waiting_for_the_battery(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """C11, the Prime path of the unload (review, C1)."""
+        from tests.replay import PrimeReplay
+
+        robot = PrimeReplay(hass, monkeypatch)
+        await robot.setup(_PRIME_STATE)
+        wait = MagicMock()
+        robot.entry.runtime_data.battery_wait = wait
+        await robot.unload()
+        wait.cancel.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_classic_and_prime_side_by_side_each_keep_going_alone(

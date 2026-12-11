@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "Waiting for",
             "state": {
-              "mission": "A mission",
+              "mission": "The mission to end",
               "dock": "The dock",
-              "map": "The map to be saved",
+              "map": "The map to be saved and loaded",
               "robot": "The robot",
               "settle": "A few seconds"
             }
@@ -3160,7 +3160,7 @@
       "message": "These rooms are on another map than the schedule. Create a schedule with rooms on that map in the iRobot app first."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} has no finished missions yet to work out the battery these rooms need; give min_battery as a percentage."
+      "message": "{entity_id} has no finished missions that tell what these rooms need, and no time estimate for them; give min_battery as a percentage."
     }
   },
   "selector": {

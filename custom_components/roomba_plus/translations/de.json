@@ -1682,9 +1682,9 @@
           "waiting_for": {
             "name": "Wartet auf",
             "state": {
-              "mission": "Eine Mission",
+              "mission": "Das Ende der Mission",
               "dock": "Die Basis",
-              "map": "Das Speichern der Karte",
+              "map": "Speichern und Laden der Karte",
               "robot": "Den Roboter",
               "settle": "Einige Sekunden"
             }
@@ -3160,7 +3160,7 @@
       "message": "Diese Räume liegen auf einer anderen Karte als der Zeitplan. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen dieser Karte an."
     },
     "min_battery_unknown": {
-      "message": "{entity_id} hat noch keine abgeschlossenen Missionen, um den Akku für diese Räume zu ermitteln; gib min_battery als Prozentzahl an."
+      "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
     }
   },
   "selector": {
