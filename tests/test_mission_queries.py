@@ -280,6 +280,19 @@ class TestPlanClean:
         records = [self._mission("Kitchen", 40, 37)]
         assert self._battery(["Hall"], {"Hall": 1800}, records) == 40
 
+    def test_a_prime_room_is_found_by_its_region(self):
+        """Prime records list region ids (review of I34, C3)."""
+        records = [{
+            "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
+            "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+        data = _data(prime=True, prime_room_names={"7": "Flur"}, records=records)
+        with _estimates({}):
+            plan = mq.plan_clean(MagicMock(), _entry(data), ["Flur"])
+        # 8 + 20 × 1.15 = 31
+        assert plan["battery_needed"] == 31
+
     def test_it_knows_nothing_without_missions_or_with_an_unknown_room(self):
         records = [self._mission("Kitchen", 40, 37)]
         assert self._battery(["Hall"], {}, []) is None

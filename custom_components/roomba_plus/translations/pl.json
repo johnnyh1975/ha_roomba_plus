@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Minimalny poziom baterii",
-          "description": "Uruchom dopiero, gdy bateria osiągnie co najmniej ten poziom: wartość procentowa albo auto, aby wyliczyć go z wcześniejszego zużycia tych pomieszczeń. Robot czeka w stacji; akcja kończy się od razu."
+          "description": "Uruchom dopiero, gdy bateria osiągnie co najmniej ten poziom: wartość procentowa albo auto, aby wyliczyć go z wcześniejszego zużycia tych stref. Akcja kończy się od razu."
         },
         "max_wait": {
           "name": "Najdłuższe oczekiwanie",

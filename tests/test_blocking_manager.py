@@ -28,6 +28,7 @@ from custom_components.roomba_plus.models import ConnectionType
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 
 
@@ -583,14 +584,25 @@ class TestBlockingQueue:
         store.async_save = AsyncMock()
         m = _bm(hass, maintenance_store=store)
         m._cancel_listeners = [MagicMock()]
+        m._queued_since = "2026-12-11T10:00:00+01:00"
         monkeypatch.setattr(callbacks, "async_record_mission", AsyncMock())
         fired = []
-        hass.bus.async_listen(EVENT_START_TIMEOUT, lambda e: fired.append(e))
+        queued_when_told = []
+
+        def _heard(event):
+            fired.append(event)
+            queued_when_told.append(m.queued_since)
+
+        hass.bus.async_listen(EVENT_START_TIMEOUT, callback(_heard))
 
         await m._run_timeout(0)
         await hass.async_block_till_done()
 
         assert fired, "the timeout is announced"
+        # Cleared before it is told, with the reason a cancel also gives
+        # (review of I34, C1): the vacuum's `waiting_start` is empty then.
+        assert queued_when_told == [None]
+        assert fired[0].data["reason"] == "max_wait"
         assert m.is_queued is False
         assert store.consecutive_skips == 3
 

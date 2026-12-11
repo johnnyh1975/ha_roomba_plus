@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Minimale accu",
-          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze zones eerder gebruikten. De actie keert meteen terug."
         },
         "max_wait": {
           "name": "Langste wachttijd",

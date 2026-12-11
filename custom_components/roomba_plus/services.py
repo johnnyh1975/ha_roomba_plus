@@ -1282,24 +1282,20 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         def _each(value: Any) -> list[Any] | None:
             return [value] * len(prefixed) if value is not None else None
 
-        async def _send_zones() -> None:
-            await backend.clean_rooms(
-                prefixed,
-                operating_mode=_each(caller_mode),
-                smart_scrub=_each(scrub),
-                pad_wetness=_each(wetness),
-                two_pass=_each(bool(_two_pass_raw) if _two_pass_raw is not None else None),
-                suction_level=_each(suction),
-            )
-
-        async def _start(
-            config_entry: Any = config_entry, _send_zones: Any = _send_zones,
-        ) -> None:
-            # The snapshot when the start goes: one taken when a start
-            # that waits was asked would be hours old.
-            before = _mission_snapshot(config_entry)
-            await _send_zones()
-            watch_for_swallowed_command(hass, config_entry, "clean_zone", before, _send_zones)
+        # THIS ROBOT'S COMMAND, BOUND NOW (review of I34, B1). A closure
+        # over the loop's names sent the zones of the last robot of the
+        # call to the last robot's backend -- with a start that waits,
+        # hours later -- and the robot that waited never started.
+        _send_zones = functools.partial(
+            backend.clean_rooms,
+            list(prefixed),
+            operating_mode=_each(caller_mode),
+            smart_scrub=_each(scrub),
+            pad_wetness=_each(wetness),
+            two_pass=_each(bool(_two_pass_raw) if _two_pass_raw is not None else None),
+            suction_level=_each(suction),
+        )
+        _start = functools.partial(_async_send_zones_watched, hass, config_entry, _send_zones)
 
         # C11 ON ZONES TOO (Card I34): the card starts zones, and Prime
         # rooms with zones, through this action. The zones are checked
@@ -1315,6 +1311,17 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                 for zone, name in zip(prefixed, shown, strict=True)
             ])
         await _async_start_or_wait(config_entry, entity_id, call, waiting, _start)
+
+
+async def _async_send_zones_watched(
+    hass: HomeAssistant, config_entry: Any, send: Callable[[], Awaitable[None]],
+) -> None:
+    """clean_zone's start: the command, then the watch for a swallowed
+    one (4.5.2). The snapshot is taken here, when the start goes: one
+    taken when a start that waits was asked would be hours old."""
+    before = _mission_snapshot(config_entry)
+    await send()
+    watch_for_swallowed_command(hass, config_entry, "clean_zone", before, send)
 
 
 async def async_handle_clean_room(call: ServiceCall) -> None:

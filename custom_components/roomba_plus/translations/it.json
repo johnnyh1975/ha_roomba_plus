@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Batteria minima",
-          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste zone. L'azione ritorna subito."
         },
         "max_wait": {
           "name": "Attesa massima",

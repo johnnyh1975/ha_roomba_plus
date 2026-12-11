@@ -36,6 +36,8 @@ data:
 
 `binary_sensor.{name}_start_blocked` is on while a start waits, with the attributes `blocking_entities`, `queued_since` and `timeout_at`. Both events carry `entry_id` and `name`, so an automation can tell which robot; `event.<robot>_command` mirrors them ([Events](../reference/events.md)).
 
+The vacuum's `waiting_start` attribute shows the waiting start too, with `waiting_for: blocking_sensors`, `rooms`, `since` and `until`. `roomba_plus.cancel_waiting_start` drops it; `start_timeout` then says `reason: cancelled`, and `max_wait` when the time ran out. A start that waits for the battery first (`min_battery` on `smart_start`) is described in [Scripts and Assist](scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it).
+
 ## Send home after a pause
 
 *New in 4.6.* **Applies to:** all robots · off by default

@@ -131,7 +131,7 @@ Target: a Roomba+ vacuum.
 | `smart_scrub` |  | **Smart scrub.** Extra scrubbing, for this run only, on mopping robots that offer it. |  |
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
 | `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
-| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these zones used before. The action returns at once. | `auto` |
 | `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
 | `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 | `two_pass` |  | **Two passes.** Two passes over each room, for this run only. Empty: the robot's own setting. |  |

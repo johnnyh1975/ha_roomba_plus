@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Batterie minimale",
-          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces pièces ont consommé auparavant. Le robot attend sur sa base ; l'action rend la main aussitôt."
+          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces zones ont consommé auparavant. L'action rend la main aussitôt."
         },
         "max_wait": {
           "name": "Attente maximale",

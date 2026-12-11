@@ -4754,18 +4754,24 @@ class TestAStartWaitsForTheBattery:
         backend.clean_rooms = AsyncMock()
         return backend
 
-    async def _run(self, handler, data, *, records=(), backend=None, cloud=None):
+    async def _run(
+        self, handler, data, *, records=(), backend=None, cloud=None, prime=False, setup=None,
+    ):
         from custom_components.roomba_plus import services as svc_mod
         from custom_components.roomba_plus.models import ConnectionType
 
         entry = _make_config_entry(entry_id="entry1")
-        entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+        entry.runtime_data.connection_type = (
+            ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH
+        )
         entry.runtime_data.blocking_manager = None
         entry.runtime_data.battery_wait = None
         entry.runtime_data.mission_store.records = list(records)
         entry.runtime_data.roomba.send_command = AsyncMock()
         entry.runtime_data.cloud_coordinator = cloud
         entry.options = {}
+        if setup is not None:
+            setup(entry)
         hass = hass_mock()
         hass.config_entries.async_get_entry.return_value = entry
         hass.services.async_call = AsyncMock()
@@ -4896,6 +4902,50 @@ class TestAStartWaitsForTheBattery:
         assert backend.clean_rooms.await_args.args[0] == ["zid_7"]
 
     @pytest.mark.asyncio
+    async def test_a_prime_zone_by_name_is_found_by_its_region(self):
+        """Prime zones by name: shown by the name asked for, found in the
+        records by their id (review of I34, C3)."""
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend.clean_rooms = AsyncMock()
+        records = [{
+            "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 20,
+            "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+
+        def _names(entry):
+            entry.runtime_data.prime_room_names = {"7": "Window"}
+
+        wait, _, _ = await self._run(
+            "async_handle_clean_zone", {"zone_name": ["Window"], "min_battery": "auto"},
+            records=records, backend=backend, prime=True, setup=_names,
+        )
+        needed, _, _, rooms, _ = wait.async_start_when_charged.await_args.args
+        # 8 + 20 × 1.15 = 31
+        assert (needed, rooms) == (31, ["Window"])
+
+    @pytest.mark.asyncio
+    async def test_clean_zone_takes_the_snapshot_when_the_start_goes(self, monkeypatch):
+        """A snapshot taken when a waiting start was asked would be hours
+        old by the time it goes (review of I34, S1)."""
+        from custom_components.roomba_plus import services as svc_mod
+
+        snapshots: list[str] = []
+        monkeypatch.setattr(svc_mod, "_mission_snapshot", lambda _e: snapshots.append("x") or "snap")
+        watch = MagicMock()
+        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", watch)
+        wait, _, _ = await self._run(
+            "async_handle_clean_zone", {"zone_id": ["7"], "min_battery": 50},
+        )
+        start = wait.async_start_when_charged.await_args.args[4]
+        assert snapshots == []
+        await start()
+        assert snapshots == ["x"]
+        assert watch.call_args.args[3] == "snap"
+
+    @pytest.mark.asyncio
     async def test_clean_room_checks_its_suction_level_before_it_waits(self):
         """What the start would refuse hours later is refused now (review,
         S3): a Classic robot takes no suction level per run."""
@@ -4995,3 +5045,49 @@ class TestCancelAWaitingStart:
             with pytest.raises(ServiceValidationError) as err:
                 await svc_mod.async_handle_cancel_waiting_start(call)
         assert err.value.translation_key == "entity_not_found"
+
+
+class TestAZoneStartOfSeveralRobotsWaitsForEach:
+    @pytest.mark.asyncio
+    async def test_each_robot_starts_its_own_zones(self, monkeypatch):
+        """clean_zone on two robots, both waiting: the first robot's start
+        reached the second robot's backend, and the first never started
+        (review of I34, B1)."""
+        from custom_components.roomba_plus import services as svc_mod
+        from custom_components.roomba_plus.models import ConnectionType
+
+        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", MagicMock())
+        entries, backends, waits = {}, {}, {}
+        for name in ("a", "b"):
+            entry = _make_config_entry(entry_id=f"entry_{name}")
+            entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+            entry.runtime_data.battery_wait = None
+            entry.runtime_data.cloud_coordinator = None
+            entry.options = {}
+            entries[f"entry_{name}"] = entry
+            backend = MagicMock()
+            backend.clean_rooms = AsyncMock()
+            backends[f"entry_{name}"] = backend
+            wait = MagicMock()
+            wait.async_start_when_charged = AsyncMock(return_value=False)
+            waits[f"entry_{name}"] = wait
+        hass = hass_mock()
+        hass.config_entries.async_get_entry.side_effect = lambda eid: entries[eid]
+        call = MagicMock()
+        call.hass = hass
+        call.data = {"entity_id": ["vacuum.a", "vacuum.b"], "zone_id": ["7"], "min_battery": 50}
+
+        def _reg(entity_id):
+            return SimpleNamespace(config_entry_id=f"entry_{entity_id[-1]}")
+
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m, \
+                patch.object(svc_mod, "BatteryWait", side_effect=lambda _h, e: waits[e.entry_id]), \
+                patch.object(svc_mod, "async_get_room_cleaning_backend",
+                             side_effect=lambda e, _h=None: backends[e.entry_id]):
+            er_m.return_value.async_get.side_effect = _reg
+            await svc_mod.async_handle_clean_zone(call)
+
+        start_a = waits["entry_a"].async_start_when_charged.await_args.args[4]
+        await start_a()
+        backends["entry_a"].clean_rooms.assert_awaited_once()
+        backends["entry_b"].clean_rooms.assert_not_awaited()

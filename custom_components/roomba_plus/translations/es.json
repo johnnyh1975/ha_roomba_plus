@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Batería mínima",
-          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para calcularlo a partir de lo que usaron antes estas habitaciones. El robot espera en la base; la acción vuelve de inmediato."
+          "description": "Iniciar solo cuando la batería llegue al menos a este nivel: un porcentaje, o auto para calcularlo a partir de lo que usaron antes estas zonas. La acción vuelve de inmediato."
         },
         "max_wait": {
           "name": "Espera máxima",

@@ -291,13 +291,18 @@ class BlockingManager:
                 seconds,
                 self.blocking_entities,
             )
+            # Cleared first, then told, as a cancel is (review of I34, C1):
+            # the vacuum's `waiting_start` is empty by the time anyone
+            # hears, and `reason` says which of the two it was.
+            blocking = self.blocking_entities
+            self.cancel_queue()
             self._hass.bus.async_fire(EVENT_START_TIMEOUT, {
                 "entry_id": self._entry.entry_id,
                 "name": getattr(self._entry, "title", None),
-                "blocking_entities": self.blocking_entities,
+                "blocking_entities": blocking,
                 "waited_sec": seconds,
+                "reason": "max_wait",
             })
-            self.cancel_queue()
 
             # F6c — record the timeout as a blocked_timeout mission result
             from .callbacks import async_record_mission

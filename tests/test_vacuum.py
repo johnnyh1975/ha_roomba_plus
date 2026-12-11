@@ -1977,19 +1977,23 @@ class TestVacuumSubscribesToTheStatusCoordinator:
         from custom_components.roomba_plus.battery_wait import SIGNAL_WAITING_START
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
-        v = object.__new__(IRobotVacuum)
-        entry = MagicMock()
-        entry.entry_id = "E1"
-        v._config_entry = entry
+        from custom_components.roomba_plus.models import RoombaData
+
+        # Through the constructor (AGENTS.md rule 3; review of I34, C4).
+        blocking = MagicMock()
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=SimpleNamespace(),
+            connection_type=ConnectionType.CLOUD_ONLY, blocking_manager=blocking,
+        )
+        entry = SimpleNamespace(runtime_data=data, options={}, title="Robot", entry_id="E1")
+        v = IRobotVacuum(None, data.blid, entry)
         v.async_on_remove = MagicMock()
         v.hass = SimpleNamespace(data={})
         with patch.object(IRobotVacuum.__bases__[0], "async_added_to_hass", AsyncMock()):
             asyncio.run(v.async_added_to_hass())
 
         assert SIGNAL_WAITING_START.format("E1") in v.hass.data[DATA_DISPATCHER]
-        entry.runtime_data.blocking_manager.register_state_callback.assert_called_once_with(
-            v.async_write_ha_state,
-        )
+        blocking.register_state_callback.assert_called_once_with(v.async_write_ha_state)
 
     def test_a_missing_coordinator_is_survivable(self):
         """Classic entries have no Prime coordinators at all."""

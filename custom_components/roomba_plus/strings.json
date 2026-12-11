@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Minimum battery",
-          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these zones used before. The action returns at once."
         },
         "max_wait": {
           "name": "Longest wait",

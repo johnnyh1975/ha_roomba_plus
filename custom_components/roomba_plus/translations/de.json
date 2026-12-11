@@ -2471,7 +2471,7 @@
         },
         "min_battery": {
           "name": "Mindestakku",
-          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Zonen zu ermitteln. Die Aktion kehrt sofort zurück."
         },
         "max_wait": {
           "name": "Längste Wartezeit",

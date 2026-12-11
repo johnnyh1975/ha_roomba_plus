@@ -205,18 +205,26 @@ is not kept across a restart of Home Assistant.
 
 The *Command* event entity reports `start_waiting` when a start begins to
 wait, with `needed_battery`, `battery`, `rooms` and `until`, and
-`start_timeout` when one is given up, with `reason`: `max_wait` (the
-time ran out with `after_max_wait: cancel`, or during a mission),
-`mission_started` (a mission started some other way) or `start_failed`
-(the robot did not take the start) or `cancelled`.
+`start_timeout` when one is given up, with `reason`:
+
+- `max_wait`: the time ran out with `after_max_wait: cancel`, or while a
+  mission was still running;
+- `mission_started`: a mission started some other way;
+- `start_failed`: the robot did not take the start;
+- `cancelled`: `roomba_plus.cancel_waiting_start` dropped it.
 
 While a start waits, the vacuum's `waiting_start` attribute shows it:
 `waiting_for` (`battery`, or `blocking_sensors` for a start the blocking
 sensors hold back), `needed_battery`, `rooms`, `since` and `until`.
-Otherwise, and after a restart of Home Assistant, it is empty.
-`roomba_plus.cancel_waiting_start` drops a waiting start of either kind
-and reports `start_timeout` with `reason: cancelled`. `vacuum.stop` and
-`vacuum.return_to_base` leave a waiting start alone.
+Otherwise, and after a restart of Home Assistant, it is empty. A
+`smart_start` that waited for the battery and then waits for the
+blocking sensors shows empty for a moment in between.
+
+`roomba_plus.cancel_waiting_start` drops the start waiting for the
+battery; if none does, the one the blocking sensors hold back. Both at
+once take two calls. `vacuum.stop` and `vacuum.return_to_base` leave a
+waiting start alone: *Send home after a pause* sends a robot home through
+`return_to_base` in the middle of a mission a start may be waiting out.
 
 ```yaml
 - action: roomba_plus.clean_room
