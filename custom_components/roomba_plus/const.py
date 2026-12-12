@@ -1786,12 +1786,17 @@ INTEGRATION_HEALTH_SUSTAINED_MINUTES: Final[int] = 30
 # much longer bar meant to catch "the integration's local connection appears
 # entirely dead", not routine idle-time quiet.
 INTEGRATION_HEALTH_MQTT_STALE_HOURS: Final[float] = 24.0
-# ARC1 (MissionArchive) freshness — the newest archived mission is older
-# than this despite cloud being enabled, suggesting the sync pipeline itself
-# may be stuck (distinct from CLOUD-STALE, which only checks whether the
-# coordinator's OWN refresh call is succeeding, not whether new missions are
-# actually making it into the archive).
+# ARC1 (MissionArchive) sync — a mission the robot ran has had no record
+# in the archive for this long, so new missions are not making it from
+# the cloud into the archive (distinct from CLOUD-STALE, which only checks
+# whether the coordinator's OWN refresh call is succeeding). Until 4.9 the
+# age of the newest archived mission was compared instead, which also
+# fired for a robot that simply had not cleaned (#293).
 INTEGRATION_HEALTH_ARC1_STALE_HOURS: Final[float] = 48.0
+# A mission the robot ran counts as reported once the archive holds one
+# that ended no more than this before it: Roomba+ asks the cloud up to
+# 45 min after the end, and the robot's clock and Home Assistant's differ.
+INTEGRATION_HEALTH_REPORT_GRACE_SEC: Final[int] = 3600
 # v2.9.0 EVENT-BUS — band split for health_change event (band-crossing only,
 # not raw delta, to avoid event spam on minor score jitter). Three bands:
 # critical (<50, shares INTEGRATION_HEALTH_LOW_THRESHOLD), degraded

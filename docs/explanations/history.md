@@ -83,7 +83,7 @@ On a Classic robot the dirt count arrives with iRobot's mission history, minutes
 
 On Prime they read the last 30 days of the mission history. Prime reports how long a mission recharged, not how often, so *Event counts* has no `recharges`, and the health score has no battery retention or navigation part.
 
-`sensor.{name}_integration_health` has the same `status_text` and `recommendation`. The single `recent_*` sensors are off by default; the four above hold the same figures.
+`sensor.{name}_integration_health` has the same `status_text` and `recommendation`. With an iRobot account it loses 20 points when a mission the robot ran has had no record from iRobot for 48 hours (`unreported_mission_hours`); `arc1_age_hours`, the age of the newest mission iRobot reported, only informs, since it also grows while the robot rests. The single `recent_*` sensors are off by default; the four above hold the same figures.
 
 **Why the floor is getting dirtier.** `dirt_trend` is rising, stable or falling, from the median of the five newest missions against the ten before. While it rises, `dirt_cause` says why: `brush_wear` (more dirt and *slower*: the sensor fires again on debris the brush does not pick up, and the robot slows down) or `floor_dirty` (more dirt at the same speed: the floor is dirtier). The first cleans after a gap of more than a week are left out: they run on an unusually dirty floor and would read as brush wear.
 

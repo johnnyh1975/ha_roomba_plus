@@ -28,6 +28,7 @@ from .const import (
     INTEGRATION_HEALTH_GOOD_THRESHOLD,
     INTEGRATION_HEALTH_LOW_THRESHOLD,
     INTEGRATION_HEALTH_MQTT_STALE_HOURS,
+    INTEGRATION_HEALTH_REPORT_GRACE_SEC,
     PHASE_LABELS,
     READINESS_STATE_LABELS,
     SQFT_TO_M2,
@@ -783,6 +784,44 @@ def _health_band(score: int) -> str:
     return "critical"
 
 
+def _parse_end(value: Any) -> datetime.datetime | None:
+    """An ISO end time, or None."""
+    if not value:
+        return None
+    try:
+        return dt_util.parse_datetime(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _first_unreported_end(
+    store: Any, newest_archived_end: datetime.datetime | None
+) -> datetime.datetime | None:
+    """The end of the first mission the robot ran after the newest one the
+    archive holds, allowing INTEGRATION_HEALTH_REPORT_GRACE_SEC; None when
+    every mission the robot ran is in the archive.
+
+    Only missions Home Assistant saw: a record taken from the cloud
+    (`source: cloud`) came from the archive's own source.
+    """
+    if store is None:
+        return None
+    first: datetime.datetime | None = None
+    for record in store.records:
+        if record.get("source") == "cloud":
+            continue
+        end = _parse_end(record.get("ended_at"))
+        if end is None:
+            continue
+        if newest_archived_end is not None and end <= newest_archived_end + (
+            datetime.timedelta(seconds=INTEGRATION_HEALTH_REPORT_GRACE_SEC)
+        ):
+            continue
+        if first is None or end < first:
+            first = end
+    return first
+
+
 def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, Any]]:
     """Return (score 0-100, breakdown) for the integration_health sensor.
 
@@ -801,17 +840,16 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
        — most installs go hours between missions with no MQTT traffic at
        all, and that's completely normal.
 
-    3. ARC1 (MissionArchive) freshness — only evaluated when cloud is
-       configured. The newest archived mission being older than
-       INTEGRATION_HEALTH_ARC1_STALE_HOURS (48h) suggests the cloud→
-       archive sync pipeline itself may be stuck, even if the coordinator's
-       own refresh calls are nominally succeeding (a DIFFERENT failure
-       mode than CLOUD-STALE, which only checks the refresh call itself).
-       This is a proxy, not a direct "last sync attempt" timestamp — no
-       such field exists yet, and recent mission age also legitimately
-       reflects "the robot just hasn't cleaned in a while", not only sync
-       health. Documented as a known limitation rather than over-claiming
-       precision here.
+    3. ARC1 (MissionArchive) sync — only evaluated when cloud is
+       configured. A mission the robot ran (a record in the mission store)
+       that still has no record in the archive after
+       INTEGRATION_HEALTH_ARC1_STALE_HOURS (48h) says the cloud→archive
+       sync is stuck, even if the coordinator's own refresh calls succeed
+       (a DIFFERENT failure mode than CLOUD-STALE, which only checks the
+       refresh call itself). `arc1_age_hours`, the age of the newest
+       archived mission, stays in the breakdown for information; it also
+       grows while the robot does not clean, so it is not penalised
+       (#293).
 
     Two signals from the original plan were deliberately NOT implemented
     as separate items:
@@ -855,22 +893,37 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
     archive = getattr(data, "mission_archive", None)
     cloud = getattr(data, "cloud_coordinator", None)
     arc1_age_hours: float | None = None
-    if archive is not None and cloud is not None and archive.record_count > 0:
-        newest = archive.all_derived_oldest_first()[-1]
-        end_ts = newest.get("end_ts")
-        if end_ts:
-            try:
-                parsed = dt_util.parse_datetime(end_ts)
-            except (TypeError, ValueError):
-                parsed = None
-            if parsed is not None:
-                arc1_age_hours = (
-                    dt_util.utcnow() - parsed
-                ).total_seconds() / 3600
-                if arc1_age_hours > INTEGRATION_HEALTH_ARC1_STALE_HOURS:
-                    score -= 20
+    unreported_hours: float | None = None
+    if archive is not None and cloud is not None:
+        newest_end = None
+        if archive.record_count > 0:
+            newest_end = _parse_end(
+                archive.all_derived_oldest_first()[-1].get("end_ts")
+            )
+        if newest_end is not None:
+            arc1_age_hours = (
+                dt_util.utcnow() - newest_end
+            ).total_seconds() / 3600
+        # THE ROBOT RESTING IS NOT A STUCK SYNC (#293). The age of the
+        # newest archived mission alone also grows while the robot does not
+        # clean; a 980 that rested for 17 days read "Cloud connection has
+        # been stuck for 415h, check your credentials" with the login
+        # working. What says the sync is stuck is a mission the robot ran
+        # that the archive still has no record of.
+        first_unreported = _first_unreported_end(
+            getattr(data, "mission_store", None), newest_end
+        )
+        if first_unreported is not None:
+            unreported_hours = (
+                dt_util.utcnow() - first_unreported
+            ).total_seconds() / 3600
+            if unreported_hours > INTEGRATION_HEALTH_ARC1_STALE_HOURS:
+                score -= 20
     breakdown["arc1_age_hours"] = (
         round(arc1_age_hours, 1) if arc1_age_hours is not None else None
+    )
+    breakdown["unreported_mission_hours"] = (
+        round(unreported_hours, 1) if unreported_hours is not None else None
     )
 
     score = max(0, score)
@@ -946,23 +999,25 @@ _INTEG_HEALTH_MQTT_STALE_REC: dict[str, str] = {
 }
 
 _INTEG_HEALTH_ARC1_STALE: dict[str, str] = {
-    "en": "Cloud connection has been stuck for {n}h",
-    "de": "Cloud-Verbindung hängt seit {n}h",
-    "fr": "La connexion cloud est bloquée depuis {n}h",
-    "it": "La connessione cloud è bloccata da {n}h",
-    "es": "La conexión a la nube lleva {n}h bloqueada",
-    "nl": "Cloudverbinding hangt al {n}u vast",
-    "pt": "A conexão com a nuvem está travada há {n}h",
+    "en": "iRobot has not sent the record of a mission that ended {n}h ago",
+    "de": "iRobot hat den Bericht einer vor {n} h beendeten Mission nicht geliefert",
+    "fr": "iRobot n'a pas transmis le rapport d'une mission terminée il y a {n} h",
+    "it": "iRobot non ha inviato il resoconto di una missione terminata {n} h fa",
+    "es": "iRobot no ha enviado el registro de una misión que terminó hace {n} h",
+    "nl": "iRobot heeft het verslag van een missie die {n} u geleden eindigde niet geleverd",
+    "pt": "A iRobot não enviou o registro de uma missão que terminou há {n} h",
 }
 
+# Not the credentials (#293): a login that fails starts Home Assistant's
+# own re-authentication (ConfigEntryAuthFailed in the cloud coordinator).
 _INTEG_HEALTH_ARC1_STALE_REC: dict[str, str] = {
-    "en": "Check your iRobot credentials in the options",
-    "de": "iRobot-Zugangsdaten in den Optionen prüfen",
-    "fr": "Vérifiez vos identifiants iRobot dans les options",
-    "it": "Controlla le credenziali iRobot nelle opzioni",
-    "es": "Revisa tus credenciales de iRobot en las opciones",
-    "nl": "Controleer je iRobot-gegevens in de opties",
-    "pt": "Verifique suas credenciais iRobot nas opções",
+    "en": "Check whether the iRobot app lists this mission",
+    "de": "Prüfen, ob die iRobot-App diese Mission anzeigt",
+    "fr": "Vérifiez si l'app iRobot affiche cette mission",
+    "it": "Controlla se l'app iRobot mostra questa missione",
+    "es": "Comprueba si la app de iRobot muestra esta misión",
+    "nl": "Controleer of de iRobot-app deze missie toont",
+    "pt": "Verifique se o app iRobot mostra esta missão",
 }
 
 
@@ -971,14 +1026,14 @@ def _integration_health_plain_status(
 ) -> tuple[str, str | None]:
     """v3.1.0 PLAIN-STATUS — derive (status_text, recommendation) from the
     integration_health breakdown. Priority mirrors the score's own
-    weighting: active_issues (strongest signal) > mqtt_age > arc1_age.
+    weighting: active_issues (strongest signal) > mqtt_age > unreported mission.
     Only one condition is surfaced even if several apply — the strongest
     signal is the most actionable one.
     """
     lang = _plain_lang(hass)
     issue_count = breakdown.get("active_issues", 0)
     mqtt_age = breakdown.get("mqtt_age_hours")
-    arc1_age = breakdown.get("arc1_age_hours")
+    unreported = breakdown.get("unreported_mission_hours")
 
     if issue_count:
         text = _INTEG_HEALTH_ACTIVE_ISSUES[lang].format(n=issue_count)
@@ -988,8 +1043,8 @@ def _integration_health_plain_status(
     if mqtt_age is not None and mqtt_age > INTEGRATION_HEALTH_MQTT_STALE_HOURS:
         return _INTEG_HEALTH_MQTT_STALE[lang], _INTEG_HEALTH_MQTT_STALE_REC[lang]
 
-    if arc1_age is not None and arc1_age > INTEGRATION_HEALTH_ARC1_STALE_HOURS:
-        text = _INTEG_HEALTH_ARC1_STALE[lang].format(n=round(arc1_age))
+    if unreported is not None and unreported > INTEGRATION_HEALTH_ARC1_STALE_HOURS:
+        text = _INTEG_HEALTH_ARC1_STALE[lang].format(n=round(unreported))
         rec = _INTEG_HEALTH_ARC1_STALE_REC[lang]
         return text, rec
 
