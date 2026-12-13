@@ -2592,6 +2592,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_archive.py', 'tests/test_cloud_coordinator.py'),
     ),
     Mutation(
+        'X323', "the setup hands the maintenance store the cloud's raw parts answer instead of the coordinator's part list (rule 11)",
+        '__init__.py',
+        '                _parts = cloud_coordinator.parts\n',
+        '                _parts = (cloud_coordinator.data or {}).get("parts")\n',
+        ('tests/test_init.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

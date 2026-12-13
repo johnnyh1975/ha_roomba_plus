@@ -5361,18 +5361,12 @@ class TestARoomCleanFromTheActionToTheRobot:
 
     async def _set_up(self, hass, monkeypatch, aioclient_mock):
         from tests.fake_classic_robot import FakeClassicRobot
-        from tests.fake_irobot_cloud import FakeIRobotCloud, load_fixture
+        from tests.fake_irobot_cloud import i3plus_cloud, idle_on_the_i3plus_map
         from tests.replay import Replay
 
-        cloud = FakeIRobotCloud()
-        cloud.add_classic_robot(
-            self.BLID, sku="i355640",
-            pmaps=load_fixture("irobot_pmaps_i3plus.json"),
-            missions=load_fixture("irobot_missionhistory_i3plus.json"),
-        )
+        cloud = i3plus_cloud()
         cloud.install(aioclient_mock)
-        state = load_fixture("recordings/classic_i7_plain_dock_recharge_bin_full.json")["initial"]
-        state["pmaps"] = [{self.MAP: self.VERSION}]
+        state = idle_on_the_i3plus_map()
         robot = FakeClassicRobot(self.BLID)
         replay = Replay(hass, monkeypatch, blid=self.BLID)
         entry = await replay.setup(state, cloud=cloud, robot=robot)

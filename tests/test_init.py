@@ -3607,3 +3607,38 @@ class TestRealLifecycleWithTwoRobots:
         assert second.entry.runtime_data.prime_status_coordinator.data[
             "ro-currentstate"]["batPct"] == 40
         await second.unload()
+
+
+class TestTheCloudsPartCountersBecomeTheBaseline:
+    """The setup adopts iRobot's part counters as the maintenance
+    baseline, through the real cloud coordinator and login against
+    tests/fake_irobot_cloud.py. Only a test with a fake cloud sees the
+    coordinator's `parts` reach the store: one that replaces the
+    coordinator hands the store whatever it was given."""
+
+    @pytest.mark.asyncio
+    async def test_each_part_is_kept_and_the_brushes_and_filter_start_from_it(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        from tests.fake_irobot_cloud import i3plus_cloud, idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        cloud = i3plus_cloud()
+        cloud.install(aioclient_mock)
+        state = idle_on_the_i3plus_map()
+        assert state["runtimeStats"]["hr"] == 495   # the robot's lifetime hours
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(state, cloud=cloud)
+        store = entry.runtime_data.maintenance_store
+        try:
+            # irobot_parts_i3plus.json: minutes used since each reset.
+            assert {k: v["count_used"] for k, v in store.cloud_parts.items()} == {
+                "139": 1001, "35": 1344, "36": 3450, "37": 17662,
+            }
+            # The reset, in lifetime hours: 495 less the minutes used.
+            assert store.filter_reset_hr == 495 - 1344 // 60
+            assert store.side_brush_reset_hr == 495 - 3450 // 60
+            assert store.brush_reset_hr == 495 - 17662 // 60
+            assert store.filter_baseline_seeded
+        finally:
+            await replay.unload()

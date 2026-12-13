@@ -15,6 +15,7 @@ import types
 import pytest
 
 from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.fake_irobot_cloud import I3PLUS_NO_UMF
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.models import RoombaData
 from custom_components.roomba_plus.models import MapCapability
@@ -3549,35 +3550,18 @@ class TestAgainstTheFakeCloud:
 
     @staticmethod
     def _idle():
-        """A real i7's first state (recording
-        classic_i7_plain_dock_recharge_bin_full.json), on the map of the
-        i3+ capture the cloud serves."""
-        from tests.fake_irobot_cloud import load_fixture
+        from tests.fake_irobot_cloud import idle_on_the_i3plus_map
 
-        state = load_fixture("recordings/classic_i7_plain_dock_recharge_bin_full.json")["initial"]
-        state["pmaps"] = [{"D8MepS5KRD6DTWlG-g5IEw": "251229T165154"}]
-        return state
+        return idle_on_the_i3plus_map()
 
     @staticmethod
     def _cloud():
-        from tests.fake_irobot_cloud import FakeIRobotCloud, load_fixture
+        from tests.fake_irobot_cloud import i3plus_cloud
 
-        cloud = FakeIRobotCloud()
-        cloud.add_classic_robot(
-            "0123456789ABCDEF", sku="i355640", name="Robbie",
-            pmaps=load_fixture("irobot_pmaps_i3plus.json"),
-            missions=load_fixture("irobot_missionhistory_i3plus.json"),
-            parts=load_fixture("irobot_parts_i3plus.json"),
-        )
-        return cloud
+        return i3plus_cloud()
 
-    #: The active map's room outlines. No capture of this map's UMF
-    #: exists (the UMF capture is of a mission's map), so the fake
-    #: answers 404, and the coordinator goes on without outlines.
-    _NO_UMF = (
-        "GET https://auth.irobot.example/v1/0123456789ABCDEF/pmaps/"
-        "D8MepS5KRD6DTWlG-g5IEw/versions/251229T165154/umf?activeDetails=2"
-    )
+    #: The active map's room outlines: no capture, unanswered.
+    _NO_UMF = I3PLUS_NO_UMF
 
     async def _set_up(self, hass, monkeypatch, aioclient_mock, cloud, *, password=None, loads=True):
         from tests.replay import Replay

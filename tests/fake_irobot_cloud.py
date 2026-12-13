@@ -249,3 +249,45 @@ class FakeIRobotCloud:
             "robots": copy.deepcopy(self.robots),
             "connection_tokens": [],
         }
+
+
+#: The robot of the i3+ captures, under the placeholder id.
+I3PLUS_BLID = "0123456789ABCDEF"
+#: The active map and its version in irobot_pmaps_i3plus.json.
+I3PLUS_MAP = "D8MepS5KRD6DTWlG-g5IEw"
+I3PLUS_MAP_VERSION = "251229T165154"
+
+
+def i3plus_cloud() -> FakeIRobotCloud:
+    """An account with the robot of the i3+ captures: its maps, its
+    mission history and its part counters, as iRobot's cloud served
+    them (tests/fixtures/irobot_*_i3plus.json).
+
+    No capture of that map's UMF exists (irobot_mission_umf_i3plus.json
+    is a mission's map), so the request for it stays unanswered: see
+    I3PLUS_NO_UMF."""
+    cloud = FakeIRobotCloud()
+    cloud.add_classic_robot(
+        I3PLUS_BLID, sku="i355640", name="Robbie",
+        pmaps=load_fixture("irobot_pmaps_i3plus.json"),
+        missions=load_fixture("irobot_missionhistory_i3plus.json"),
+        parts=load_fixture("irobot_parts_i3plus.json"),
+    )
+    return cloud
+
+
+#: The UMF request i3plus_cloud() has no answer for.
+I3PLUS_NO_UMF = (
+    f"GET https://auth.irobot.example/v1/{I3PLUS_BLID}/pmaps/"
+    f"{I3PLUS_MAP}/versions/{I3PLUS_MAP_VERSION}/umf?activeDetails=2"
+)
+
+
+def idle_on_the_i3plus_map() -> dict[str, Any]:
+    """A real robot's first state, idle on the dock (recording
+    classic_i7_plain_dock_recharge_bin_full.json), on the map
+    i3plus_cloud() serves: the recording's own map is not in a capture."""
+    state: dict[str, Any] = load_fixture(
+        "recordings/classic_i7_plain_dock_recharge_bin_full.json")["initial"]
+    state["pmaps"] = [{I3PLUS_MAP: I3PLUS_MAP_VERSION}]
+    return state
