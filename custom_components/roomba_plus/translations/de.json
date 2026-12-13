@@ -2789,7 +2789,7 @@
       "message": "Raumreinigung erfordert einen Roboter mit finalisierter Smart Map (i7, s9, j-Serie oder Braava jet m6). Dieser Roboter hat keine Smart Map — falls es ein kompatibles Modell ist, stelle sicher, dass seine Karte in der iRobot-App gespeichert ist."
     },
     "no_rooms_configured": {
-      "message": "Noch keine Räume konfiguriert. Vorgehensweise: (1) iRobot-App öffnen, (2) Für jeden Raum eine raumbasierte Reinigung starten, (3) In Home Assistant öffnen sich die Roomba+-Optionen automatisch, wo die Räume benannt werden können."
+      "message": "Für {entity_id} wurden keine Räume mit Namen gefunden. Sind die Räume in der iRobot-App benannt, zeigt ein Diagnose-Download, was Roomba+ sieht; sonst zuerst eine Kartierungsfahrt abschließen und die Räume in der App benennen."
     },
     "pmap_not_resolved": {
       "message": "Karten-ID konnte für einen oder mehrere Räume nicht aufgelöst werden. Bitte sicherstellen, dass der Roboter seinen Kartenstatus via MQTT übermittelt hat."

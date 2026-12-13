@@ -2789,7 +2789,7 @@
       "message": "La limpieza por habitación requiere un robot con un Smart Map finalizado (i7, s9, serie j o Braava jet m6). Este robot no tiene Smart Map — si es un modelo compatible, asegúrate de que su mapa esté guardado en la app de iRobot."
     },
     "no_rooms_configured": {
-      "message": "No hay habitaciones configuradas aún. Para usar esta acción: (1) Abre la app iRobot, (2) Inicia una limpieza por habitación para cada habitación, (3) Vuelve a Home Assistant — las habitaciones aparecerán automáticamente en las opciones de Roomba+ donde podrás asignarles nombres."
+      "message": "No se encontraron habitaciones con nombre para {entity_id}. Si las habitaciones tienen nombre en la app iRobot, una descarga de diagnóstico muestra lo que ve Roomba+; si no, termina primero una pasada de mapeo y pon nombre a las habitaciones en la app."
     },
     "pmap_not_resolved": {
       "message": "No se pudo resolver el ID del mapa para una o más habitaciones. Asegúrate de que el robot haya transmitido su estado de mapa via MQTT."

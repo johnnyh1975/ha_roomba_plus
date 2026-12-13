@@ -53,6 +53,8 @@ On Prime robots `two_pass`, `cleaning_mode`, `smart_scrub` and `pad_wetness` go 
 
 **Whether the robot can scrub.** The vacuum's `smart_scrub_supported` attribute says it, from the robot's own capabilities: `true`, `false`, or `null` while the robot has not said, as on every Classic robot seen so far. A dashboard can offer `smart_scrub` only where it is not `false`. On Prime, `pad_wetness_levels` says how many levels `pad_wetness` takes: `0` for none, and `null` while the robot has not said, when a run with `pad_wetness` is refused until it has, since the robot's levels decide how the wetness is sent.
 
+**When the robot refuses a room** (Classic). A robot that beeps, stays on the dock and shows *Smart Map localization failed* (error 224) did not accept the map version the command carried: one saved in an app schedule or favourite, or the robot's own, from before the map last changed. Roomba+ then tries another version on the next start, and when it knows no other, the next start goes without one, as the *Clean zone (Smart Map)* button always does. If the same room keeps failing, a diagnostics download shows the version each map's commands carry and where it came from.
+
 **Zones among the rooms.** `clean_room` also takes a zone's name, and cleans it in its place in the list, typed as a zone. Where a room and a zone share a name, the room wins; `clean_zone` reaches the zone.
 
 The cleaning mode chosen on the vacuum (the *Cleaning mode* select) applies to every start, room and zone cleaning included; see [Controls](../reference/status-and-controls.md#controls).

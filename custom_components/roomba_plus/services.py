@@ -853,12 +853,15 @@ async def _matched_rooms(
             # robot had five named rooms and was told to go and name
             # them -- they lived in a source this reader did not
             # consult. He had done the thing the message asked for.
+            # The text users see is strings.json's (#294: it still gave
+            # the old instructions there long after this was fixed).
             f"No rooms with names could be found for {entity_id}. If the "
             "rooms are named in the iRobot app, a diagnostics download "
-            "will show what this integration can see; otherwise finish "
-            "a mapping run and name them there first.",
+            "shows what Roomba+ can see; otherwise finish a mapping run "
+            "and name the rooms in the app first.",
             translation_domain=DOMAIN,
             translation_key="no_rooms_configured",
+            translation_placeholders={"entity_id": entity_id},
         )
 
     # The comma case needs the room list, which only exists here.

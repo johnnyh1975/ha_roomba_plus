@@ -2789,7 +2789,7 @@
       "message": "Kamerreinigen vereist een robot met een voltooide Smart Map (i7, s9, j-serie of Braava jet m6). Deze robot heeft geen Smart Map — als het een compatibel model is, zorg dan dat de kaart is opgeslagen in de iRobot-app."
     },
     "no_rooms_configured": {
-      "message": "Nog geen kamers geconfigureerd. Om deze actie te gebruiken: (1) Open de iRobot-app, (2) Start een kamergerichte schoonmaak voor elke kamer, (3) Ga terug naar Home Assistant — de kamers verschijnen automatisch in Roomba+-opties waar je namen kunt toewijzen."
+      "message": "Er zijn geen kamers met een naam gevonden voor {entity_id}. Hebben de kamers een naam in de iRobot-app, dan laat een diagnosedownload zien wat Roomba+ ziet; rond anders eerst een kaartrit af en geef de kamers een naam in de app."
     },
     "pmap_not_resolved": {
       "message": "Kan kaart-ID niet oplossen voor een of meer kamers. Zorg ervoor dat de robot zijn kaartstatus via MQTT heeft gerapporteerd."

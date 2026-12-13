@@ -5091,3 +5091,30 @@ class TestAZoneStartOfSeveralRobotsWaitsForEach:
         await start_a()
         backends["entry_a"].clean_rooms.assert_awaited_once()
         backends["entry_b"].clean_rooms.assert_not_awaited()
+
+
+class TestNoNamedRoomsSaysWhatToCheck:
+    """#294: users see strings.json's text, which still told them to start
+    a room clean in the app and name the rooms in the options -- the
+    instruction the code's own text had dropped after @utkjmitch, whose
+    rooms were named and only unreadable."""
+
+    @pytest.mark.asyncio
+    async def test_the_robot_is_named_in_the_message(self):
+        backend = MagicMock()
+        backend._config_entry = entry_mock()
+        backend.available_rooms = AsyncMock(return_value={})
+        with pytest.raises(HAServiceValidationError) as raised:
+            await svc._matched_rooms(backend, "vacuum.test", ["Kitchen"])
+        assert raised.value.translation_key == "no_rooms_configured"
+        assert raised.value.translation_placeholders == {"entity_id": "vacuum.test"}
+
+    def test_every_language_points_to_the_app_and_diagnostics(self):
+        root = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
+        files = [root / "strings.json", *sorted((root / "translations").glob("*.json"))]
+        for path in files:
+            text = json.loads(path.read_text(encoding="utf-8"))[
+                "exceptions"]["no_rooms_configured"]["message"]
+            assert "{entity_id}" in text, path.name
+            assert "(1)" not in text, path.name
+            assert "Roomba+" in text, path.name

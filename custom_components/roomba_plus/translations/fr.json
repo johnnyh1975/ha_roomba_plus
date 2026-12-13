@@ -2789,7 +2789,7 @@
       "message": "Le nettoyage par pièce nécessite un robot avec une Smart Map finalisée (i7, s9, série j ou Braava jet m6). Ce robot na pas de Smart Map — sil sagit dun modèle compatible, assurez-vous que sa carte est enregistrée dans lapplication iRobot."
     },
     "no_rooms_configured": {
-      "message": "Aucune pièce configurée pour l'instant. Pour utiliser cette action : (1) Ouvrez l'application iRobot, (2) Démarrez un nettoyage ciblé par pièce pour chaque pièce, (3) Revenez dans Home Assistant — les pièces apparaîtront automatiquement dans les options Roomba+ où vous pourrez leur attribuer des noms."
+      "message": "Aucune pièce nommée n'a été trouvée pour {entity_id}. Si les pièces sont nommées dans l'application iRobot, un téléchargement des diagnostics montre ce que voit Roomba+ ; sinon, terminez d'abord une cartographie et nommez les pièces dans l'application."
     },
     "pmap_not_resolved": {
       "message": "Impossible de résoudre l'ID de carte pour une ou plusieurs pièces. Assurez-vous que le robot a transmis son état de carte via MQTT."

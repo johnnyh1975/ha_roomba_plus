@@ -2789,7 +2789,7 @@
       "message": "Sprzątanie pomieszczeń wymaga robota z ukończoną Smart Map (i7, s9, seria j lub Braava jet m6). Ten robot nie ma Smart Map — jeśli jest to kompatybilny model, upewnij się, że jego mapa jest zapisana w aplikacji iRobot."
     },
     "no_rooms_configured": {
-      "message": "Brak skonfigurowanych pomieszczeń. Aby użyć tej akcji: (1) Otwórz aplikację iRobot, (2) Rozpocznij sprzątanie ukierunkowane na pomieszczenie dla każdego pomieszczenia, (3) Wróć do Home Assistant — pomieszczenia pojawią się automatycznie w opcjach Roomba+ gdzie możesz przypisać nazwy."
+      "message": "Nie znaleziono nazwanych pomieszczeń dla {entity_id}. Jeśli pomieszczenia mają nazwy w aplikacji iRobot, pobranie diagnostyki pokaże, co widzi Roomba+; w przeciwnym razie najpierw dokończ mapowanie i nazwij pomieszczenia w aplikacji."
     },
     "pmap_not_resolved": {
       "message": "Nie można rozwiązać ID mapy dla jednego lub kilku pomieszczeń. Upewnij się, że robot zgłosił stan mapy przez MQTT."

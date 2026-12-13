@@ -3166,9 +3166,13 @@ def resolve_user_pmapv_id(
     a map edit, and step 1 would then win on every attempt. When the
     robot's last command for this map ended in error 224, its version is
     passed over for the next source that differs -- so one failed clean
-    is enough for the next one to try something else. Only when every
-    source gives the failed version is it sent again: nothing better is
-    known.
+    is enough for the next one to try something else.
+
+    AND NO VERSION WHEN THE FAILED ONE IS ALL THERE IS (#294). This sent
+    it again, "nothing better is known". Something is: no version. The
+    Smart Map zone button has sent none since 1.4.4.8 and works, and on
+    @travheintz's j8+ it started the very room that `clean_room` could
+    not, with a version from October, on every attempt.
     """
     if not pmap_id:
         return None
@@ -3182,9 +3186,14 @@ def resolve_user_pmapv_id(
     found = [(source, value) for source, value in candidates if value]
     if not found:
         return None
-    source, value = next(
-        ((s, v) for s, v in found if v != failed), found[0]
-    )
+    untried = [(s, v) for s, v in found if v != failed]
+    if not untried:
+        _LOGGER.debug(
+            "Map %s: only version %s is known, and it failed with error "
+            "224; sending none", pmap_id, failed,
+        )
+        return None
+    source, value = untried[0]
     _LOGGER.debug(
         "Map %s: version %s from %s%s", pmap_id, value, source,
         f" (passed over {failed}, which failed with error 224)"

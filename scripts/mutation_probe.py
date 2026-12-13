@@ -2550,6 +2550,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_sensor_helpers.py',),
     ),
     Mutation(
+        'X317', 'the version that failed with 224 is sent again when it is the only one (#294)',
+        'room_cleaning.py',
+        '    untried = [(s, v) for s, v in found if v != failed]\n',
+        '    untried = [(s, v) for s, v in found if v != failed] or found[:1]\n',
+        ('tests/test_room_cleaning.py',),
+    ),
+    Mutation(
+        'X318', "the no-rooms message loses the robot's name (#294)",
+        'services.py',
+        '            translation_key="no_rooms_configured",\n            translation_placeholders={"entity_id": entity_id},\n',
+        '            translation_key="no_rooms_configured",\n',
+        ('tests/test_services.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

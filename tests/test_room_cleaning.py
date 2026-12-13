@@ -4811,10 +4811,26 @@ class TestAVersionThatFailedIsPassedOver:
     def test_a_failure_on_another_map_changes_nothing(self):
         assert rc.resolve_user_pmapv_id(self._state(self._STALE, pmap_id="Q"), self._cloud(), "P") == self._STALE
 
-    def test_when_every_source_says_the_same_it_is_sent_again(self):
+    def test_when_every_source_says_the_failed_one_none_is_sent(self):
+        """#294: the zone button sends no version and works; sending the
+        failed one again failed again on every attempt."""
         cloud = self._cloud()
         cloud["favorites"][0]["commanddefs"][0]["user_pmapv_id"] = self._ACTIVE
-        assert rc.resolve_user_pmapv_id(self._state(self._ACTIVE), cloud, "P") == self._ACTIVE
+        assert rc.resolve_user_pmapv_id(self._state(self._ACTIVE), cloud, "P") is None
+
+    def test_his_j8_without_an_account(self):
+        """#294 (@travheintz, j8+, local only): a schedule from October is
+        the one version known; after it failed the next clean_room goes
+        without one, and the next after that tries it again only once the
+        224 has cleared."""
+        state = {
+            "cleanSchedule2": [{"cmd": {"pmap_id": "P", "user_pmapv_id": "261028T182112"}}],
+            "lastCommand": {"pmap_id": "P", "user_pmapv_id": "261028T182112"},
+            "cleanMissionStatus": {"error": 224},
+        }
+        assert rc.resolve_user_pmapv_id(state, None, "P") is None
+        state["cleanMissionStatus"]["error"] = 0
+        assert rc.resolve_user_pmapv_id(state, None, "P") == "261028T182112"
 
     def test_without_a_version_nothing_is_sent(self):
         assert rc.resolve_user_pmapv_id({}, {}, "P") is None
