@@ -241,8 +241,19 @@ need 20 values first); `effective_map` when both maps are empty; at
 exactly two fifths of the usual area, a comparison of floats in square
 metres.
 
-Left: `async_backfill_statistics` 66 (needs the recorder), then the
-functions below 15 survivors.
+Third pass: **`async_backfill_statistics()`**, 66 survivors, because
+its tests captured the call to the recorder and checked the ids only.
+A test against Home Assistant's own recorder (`recorder_mock`), which
+checks the metadata and keeps what arrives, kills them and found a
+fault: on Home Assistant before 2025.11 the recorder rejected every
+import, as `unit_class` is unknown there, and logged an error instead
+of writing anything. The metadata now carries only the fields the
+running version declares. Mutation X375 is caught on the minimum
+version only, so the curated probe runs there (X375-X379). Equivalent:
+`has_mean` (both versions read `mean_type`), the rounding of the area
+sum to three places.
+
+Left: the functions below 15 survivors.
 
 ### mission_flow.py (13 December 2026)
 

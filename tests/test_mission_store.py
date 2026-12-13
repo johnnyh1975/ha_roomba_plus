@@ -5125,6 +5125,54 @@ async def _import(hass, monkeypatch, records):
 
 
 @pytest.mark.asyncio
+async def test_the_statistics_reach_the_recorder(recorder_mock, hass):
+    """Against Home Assistant's own recorder, which checks the metadata
+    and keeps what arrives (mutmut, mission_store: the tests above
+    capture the call, so a wrong source, name, unit or start went
+    through). It also found that HA before 2025.11 rejected every
+    import: `unit_class` is unknown there, and the recorder logged an
+    error instead of writing anything."""
+    from datetime import datetime, timezone
+
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.statistics import (
+        get_metadata, statistics_during_period,
+    )
+    from pytest_homeassistant_custom_component.components.recorder.common import (
+        async_wait_recording_done,
+    )
+
+    store = MissionStore()
+    store._records = [
+        _rec("2026-12-01T10:05:00+00:00", sqft=100, minutes=30),
+        _rec("2026-12-01T10:40:00+00:00", sqft=50, minutes=15, result="stuck_and_resumed"),
+        _rec("2026-12-02T08:00:00", minutes=20, result="error"),   # no zone: UTC
+    ]
+    await store.async_backfill_statistics(hass, "ENTRY01ABC", "Robbie")
+    await async_wait_recording_done(hass)
+
+    recorder = get_instance(hass)
+    meta = await recorder.async_add_executor_job(get_metadata, hass)
+    assert {sid: (m["name"], m["source"], m["unit_of_measurement"], m["has_sum"], m["has_mean"])
+            for sid, (_id, m) in meta.items()} == {
+        "roomba_plus:entry01abc_area_cleaned_m2": ("Robbie — Area cleaned", "roomba_plus", "m²", True, False),
+        "roomba_plus:entry01abc_mission_duration_min": ("Robbie — Mission duration", "roomba_plus", "min", True, False),
+        "roomba_plus:entry01abc_missions_completed": ("Robbie — Missions completed", "roomba_plus", "missions", True, False),
+    }
+    stats = await recorder.async_add_executor_job(
+        statistics_during_period, hass, datetime(2026, 11, 30, tzinfo=timezone.utc), None,
+        set(meta), "hour", None, {"state", "sum"},
+    )
+    hours = {sid: [(datetime.fromtimestamp(row["start"], timezone.utc).strftime("%d %H"),
+                    row["state"], row["sum"]) for row in rows] for sid, rows in stats.items()}
+    assert hours == {
+        "roomba_plus:entry01abc_area_cleaned_m2": [("01 10", 13.94, 13.94)],
+        "roomba_plus:entry01abc_mission_duration_min": [("01 10", 45.0, 45.0), ("02 08", 20.0, 65.0)],
+        "roomba_plus:entry01abc_missions_completed": [("01 10", 2.0, 2.0), ("02 08", 0.0, 2.0)],
+    }
+
+
+@pytest.mark.asyncio
 async def test_no_statistics_without_a_recorder(hass):
     """Without a recorder set up, HA's statistics import raises KeyError
     'recorder_instance', which a startup task reported only as "Task

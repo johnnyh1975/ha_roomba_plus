@@ -3078,22 +3078,28 @@ class MissionStore:
             if _inspect.isawaitable(result):
                 await result
 
+        # THE FIELDS THIS HOME ASSISTANT KNOWS, and no others. Newer
+        # versions require `mean_type` and `unit_class` (from 2025.11:
+        # None = no unit conversion); before 2025.11 the recorder rejects
+        # `unit_class` and logs an error instead of writing anything,
+        # which every installation on 2025.5-2025.10 got and none
+        # reported. So the metadata carries what StatisticMetaData
+        # declares here.
+        _known_fields = set(getattr(StatisticMetaData, "__annotations__", {}))
+
         def _make_meta(name: str, statistic_id: str, unit: str | None) -> Any:
-            # FORWARD-COMPATIBLE ON PURPOSE. `mean_type` and
-            # `unit_class` are required from HA 2026.11 and unknown to
-            # the version pinned here, so mypy reports them as extra
-            # keys against the older TypedDict. Removing them would
-            # break the newer HA; the ignore goes when the pin moves.
-            return StatisticMetaData(  # type: ignore[typeddict-unknown-key]
-                has_mean=False,
-                has_sum=True,
-                mean_type=_mean_type_none,  # 0 = NONE (no mean), required from HA 2026.11
-                name=name,
-                source=source,
-                statistic_id=statistic_id,
-                unit_class=None,            # required from HA 2025.11 — None = no unit conversion
-                unit_of_measurement=unit,
-            )
+            fields: dict[str, Any] = {
+                "has_mean": False,
+                "has_sum": True,
+                "mean_type": _mean_type_none,   # 0 = NONE (no mean)
+                "name": name,
+                "source": source,
+                "statistic_id": statistic_id,
+                "unit_class": None,
+                "unit_of_measurement": unit,
+            }
+            # A TypedDict is a dict: the filtered one is the metadata.
+            return {k: v for k, v in fields.items() if k in _known_fields}
 
         if not self._records:
             return
