@@ -120,7 +120,7 @@ jobs:
       - name: Install a recent Home Assistant and test tooling
         run: |
           uv pip install --system "pytest-homeassistant-custom-component==0.13.374" \
-                      "roombapy==2.0.2" aiohttp pillow
+                      "roombapy==2.0.2" aiohttp pillow "hypothesis==6.173.2"
 
       # --no-deps is NOT required here:
       # phahc 0.13.374 allows paho-mqtt 2.x, so roombapy-prime's own
@@ -134,9 +134,16 @@ jobs:
       # job: see the note at the top of `jobs`. Every module is at 95 %
       # on both HA versions, so the gate below means the same thing it
       # did there.
+      # THE NIGHTLY RUN IS THE PROPERTY RUN (as in aio-syslog-netflow's
+      # nightly.yml). On the schedule the Hypothesis properties take
+      # their "nightly" profile from tests/conftest.py: 20,000 examples
+      # instead of 200, generated missions 2,000 instead of 25. Every
+      # night brings new random inputs. A failure prints the example and
+      # a @reproduce_failure blob; it becomes an example test first.
       - name: Run full test suite with coverage
         env:
           COVERAGE_CORE: sysmon
+          HYPOTHESIS_PROFILE: ${{ github.event_name == 'schedule' && 'nightly' || 'ci' }}
         run: |
           python -m pytest tests/ -q -p no:randomly -n auto \
             --cov=custom_components/roomba_plus --cov-branch \
@@ -225,7 +232,7 @@ jobs:
         run: |
           uv pip install --system "pytest-homeassistant-custom-component==0.13.245" \
                       "pycares==4.11.0" \
-                      aiohttp pillow
+                      aiohttp pillow "hypothesis==6.173.2"
 
       - name: Install roombapy and roombapy-prime
         run: |

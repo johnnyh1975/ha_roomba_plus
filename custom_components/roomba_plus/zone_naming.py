@@ -141,10 +141,14 @@ def classic_region_names(
             if not rid or rid in hidden:
                 continue
             stored = zone_data.get(rid) if isinstance(zone_data, dict) else None
+            # A name that is the id is no name, as in room_display_name():
+            # the map's `rooms` attribute says "Zone 12" for it, and the
+            # card matches the two by name (I12).
+            cloud_name = item.get("name") or None
             out.append((rid, resolve_zone_name(
                 rid,
                 aliases if isinstance(aliases, dict) else {},
-                item.get("name") or None,
+                cloud_name if cloud_name != rid else None,
                 stored.get("name") if isinstance(stored, dict) else None,
                 labels if isinstance(labels, dict) else {},
             ), kind))

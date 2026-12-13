@@ -2606,6 +2606,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_models.py',),
     ),
     Mutation(
+        'X325', "a Classic room whose account name is its own id is named by it in the select, \"Zone N\" on the map (found by a property)",
+        'zone_naming.py',
+        '                cloud_name if cloud_name != rid else None,\n',
+        '                cloud_name,\n',
+        ('tests/test_zone_naming.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

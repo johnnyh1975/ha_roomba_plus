@@ -80,6 +80,13 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    passed before. The fakes answer only what a recording or capture
    shows, and say where it comes from; what none shows is not answered,
    and a test that needs it sends it itself.
+12. **Properties for what takes many inputs.** A resolver, a parser or a
+   rule over mission records gets a Hypothesis property beside its
+   example tests, in the module's test file. Pushes run 200 examples,
+   the scheduled CI run 20 000 (`HYPOTHESIS_PROFILE`, `tests/conftest.py`).
+   A failing example becomes an example test before the fix. Before a
+   release, the changed modules go through mutmut
+   (`docs/MUTATION_TESTING.md`).
 
 ## Pull requests
 

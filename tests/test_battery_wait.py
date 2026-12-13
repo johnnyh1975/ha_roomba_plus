@@ -419,3 +419,74 @@ class TestTheWaitingStartIsShown:
         }
         assert waiting_start(entry(None, SimpleNamespace(queued_since=None))) is None
         assert waiting_start(entry(None, None)) is None
+
+
+# ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
+
+from hypothesis import assume, given, strategies as st  # noqa: E402
+
+from custom_components.roomba_plus.battery_wait import (  # noqa: E402
+    CEILING_PCT,
+    FLOOR_PCT,
+    Room,
+    needed_battery,
+)
+
+_ROOMS = (Room("1", "Kitchen"), Room("2", "Hall"), Room("3", "Office"))
+
+
+@st.composite
+def _record(draw):
+    """A mission record as needed_battery reads it: usable or not, one
+    room, several, or the whole home."""
+    scope = draw(st.sampled_from(("rooms", "whole_home", "spot")))
+    record = {
+        "scope": scope,
+        "battery_used_pct": draw(st.one_of(st.none(), st.integers(-5, 100), st.floats(0, 100))),
+        "duration_min": draw(st.one_of(st.none(), st.integers(0, 240), st.floats(0, 240))),
+        "result": draw(st.sampled_from(("completed", "stuck_and_resumed", "cancelled"))),
+    }
+    if draw(st.booleans()):
+        record["battery_recharged"] = draw(st.booleans())
+    if scope == "rooms":
+        rooms = draw(st.lists(st.sampled_from(_ROOMS), min_size=1, max_size=2, unique=True))
+        if draw(st.booleans()):
+            record["requested_region_ids"] = [r.region_id for r in rooms]
+        else:
+            record["zones"] = [r.name for r in rooms]
+    return record
+
+
+_records = st.lists(_record(), max_size=25)
+_estimate = st.one_of(st.none(), st.floats(0, 120, allow_nan=False))
+
+
+# needed_battery over any mission history.
+@given(records=_records, rooms=st.one_of(st.none(), st.lists(st.sampled_from(_ROOMS), unique=True)),
+       minutes=_estimate)
+def test_a_need_is_a_whole_percent_between_floor_and_ceiling(records, rooms, minutes):
+    need = needed_battery(records, rooms, lambda _room: minutes)
+
+    assert need is None or (isinstance(need, int) and FLOOR_PCT <= need <= CEILING_PCT)
+
+@given(records=_records, rooms=st.lists(st.sampled_from(_ROOMS), min_size=1, unique=True),
+       extra=st.sampled_from(_ROOMS), minutes=_estimate)
+def test_one_more_room_never_needs_less(records, rooms, extra, minutes):
+    assume(extra not in rooms)
+    estimate = lambda _room: minutes  # noqa: E731
+
+    fewer = needed_battery(records, rooms, estimate)
+    more = needed_battery(records, [*rooms, extra], estimate)
+
+    assert fewer is None or more is None or more >= fewer
+
+@given(records=_records, rooms=st.lists(st.sampled_from(_ROOMS), min_size=1, unique=True))
+def test_unusable_missions_change_nothing(records, rooms):
+    """A mission that recharged, was cancelled or was too short is
+    not read: adding one leaves the answer as it was."""
+    noise = {"scope": "rooms", "zones": [rooms[0].name], "battery_used_pct": 90,
+             "duration_min": 60, "result": "cancelled"}
+    estimate = lambda _room: 10.0  # noqa: E731
+
+    assert needed_battery([*records, noise], rooms, estimate) == \
+        needed_battery(records, rooms, estimate)

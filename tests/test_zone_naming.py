@@ -206,3 +206,82 @@ class TestRoomDisplayName:
                 rid, options[CONF_SMART_ZONE_ALIASES], cloud, local, options["smart_zone_labels"]
             )
             assert self._name(rid, cloud, options) == expected
+
+
+# ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
+
+from hypothesis import given, strategies as st  # noqa: E402
+
+from custom_components.roomba_plus.const import (  # noqa: E402
+    CONF_SMART_ZONE_ALIASES,
+    CONF_SMART_ZONE_HIDDEN,
+)
+from custom_components.roomba_plus.zone_naming import (  # noqa: E402
+    classic_region_names,
+    room_display_name,
+)
+
+_IDS = ("1", "4", "12", "21")
+_NAMES = st.sampled_from(("", "Kitchen", "Kuchnia", "Hall", "Zone 4", "12"))
+_region = st.fixed_dictionaries({"id": st.sampled_from(_IDS), "name": _NAMES})
+_zone = st.fixed_dictionaries({"zone_id": st.sampled_from(_IDS), "name": _NAMES})
+
+
+@st.composite
+def _options(draw):
+    by_id = lambda values: st.dictionaries(st.sampled_from(_IDS), values, max_size=3)  # noqa: E731
+    return {
+        CONF_SMART_ZONE_ALIASES: draw(by_id(st.sampled_from(("Office", "Kids")))),
+        CONF_SMART_ZONE_HIDDEN: draw(st.lists(st.sampled_from(_IDS), max_size=2)),
+        "smart_zone_labels": draw(by_id(st.sampled_from(("Old label",)))),
+        "smart_zone_data": draw(by_id(st.fixed_dictionaries({"name": _NAMES}))),
+    }
+
+
+# #292 and I12: the room select, `clean_room`, `get_rooms` and the
+# map's `rooms` attribute name a room the same way, for any options.
+@given(regions=st.lists(_region, max_size=4), zones=st.lists(_zone, max_size=2), options=_options())
+def test_each_shown_room_has_a_name_and_no_hidden_one_is_shown(regions, zones, options):
+    named = classic_region_names(regions, zones, options)
+
+    hidden = set(options[CONF_SMART_ZONE_HIDDEN])
+    assert all(name for _rid, name, _kind in named)
+    assert not {rid for rid, _name, _kind in named} & hidden
+    assert len(named) == sum(1 for item in [*regions, *zones]
+                             if (item.get("id") or item.get("zone_id")) not in hidden)
+
+@given(regions=st.lists(_region, max_size=4), options=_options())
+def test_the_alias_always_wins(regions, options):
+    aliases = options[CONF_SMART_ZONE_ALIASES]
+
+    for rid, name, _kind in classic_region_names(regions, [], options):
+        if rid in aliases:
+            assert name == aliases[rid]
+
+@given(regions=st.lists(_region, max_size=4), options=_options())
+def test_the_select_and_the_map_attribute_agree(regions, options):
+    """room_display_name() is what the map's `rooms` attribute
+    carries; a region whose account name is its own id has no name
+    there, and none in the select either."""
+    for (rid, name, _kind), region in zip(
+        classic_region_names(regions, [], options),
+        [r for r in regions if r["id"] not in set(options[CONF_SMART_ZONE_HIDDEN])],
+        strict=True,
+    ):
+        assert name == room_display_name(rid, region["name"] or None, options)
+
+
+class TestARoomNamedItsOwnIdIsUnnamed:
+    """Found by test_the_select_and_the_map_attribute_agree: a region
+    whose account name is its own id was "12" in the select and "Zone 12"
+    in the map's `rooms` attribute, so the card could not match one to
+    the other (I12)."""
+
+    def test_the_select_says_zone_12_as_the_map_does(self):
+        options = {CONF_SMART_ZONE_ALIASES: {}, CONF_SMART_ZONE_HIDDEN: [],
+                   "smart_zone_labels": {}, "smart_zone_data": {}}
+
+        assert classic_region_names([{"id": "12", "name": "12"}], [], options) == [
+            ("12", "Zone 12", "rid"),
+        ]
+        assert room_display_name("12", "12", options) == "Zone 12"

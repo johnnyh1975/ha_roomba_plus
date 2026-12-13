@@ -5401,3 +5401,104 @@ class TestARoomCleanFromTheActionToTheRobot:
             assert cloud.unanswered in ([], [f"GET https://auth.irobot.example/v1/{self.BLID}/pmaps/{self.MAP}/versions/{self.VERSION}/umf?activeDetails=2"])
         finally:
             await replay.unload()
+
+
+# ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
+
+import json  # noqa: E402
+
+from hypothesis import given, strategies as st  # noqa: E402
+
+_MAPS = ("MAP-A", "MAP-B")
+#: Few versions, so that sources often agree and a failed one is often
+#: also offered elsewhere: the cases the resolver exists for.
+_VERSIONS = ("250101T000000", "251229T165154", "261028T182112", "260601T120000")
+_cmd = st.fixed_dictionaries({
+    "pmap_id": st.sampled_from(_MAPS),
+    "user_pmapv_id": st.sampled_from(_VERSIONS + ("",)),
+})
+
+
+@st.composite
+def _robot_state(draw):
+    """A robot's state as the resolver reads it, each part optional."""
+    state = {}
+    if draw(st.booleans()):
+        state["lastCommand"] = draw(_cmd)
+    if draw(st.booleans()):
+        state["cleanMissionStatus"] = {"error": draw(st.sampled_from((0, 15, 224)))}
+    if draw(st.booleans()):
+        state["cleanSchedule2"] = draw(st.lists(st.fixed_dictionaries({"cmd": _cmd}), max_size=3))
+    if draw(st.booleans()):
+        state["pmaps"] = draw(st.lists(
+            st.dictionaries(st.sampled_from(_MAPS), st.sampled_from(_VERSIONS), max_size=1),
+            max_size=2))
+    return state
+
+
+@st.composite
+def _cloud(draw):
+    """Cloud data as the coordinator keeps it, or none."""
+    if draw(st.booleans()):
+        return None
+    pmap = st.fixed_dictionaries({
+        "pmap_id": st.sampled_from(_MAPS),
+        "active_pmapv_id": st.sampled_from(_VERSIONS),
+        "user_pmapv_id": st.sampled_from(_VERSIONS),
+    })
+    favorite = st.fixed_dictionaries({"commanddefs": st.lists(_cmd, max_size=2)})
+    return {
+        "pmaps": draw(st.lists(pmap, max_size=2)),
+        "favorites": draw(st.lists(favorite, max_size=2)),
+    }
+
+
+def _offered(state, cloud) -> set[str]:
+    """Every version the inputs carry anywhere."""
+    found = set(_VERSIONS) & set(json.dumps([state, cloud]).replace('"', " ").split())
+    return found
+
+
+# resolve_user_pmapv_id over every combination of the sources it
+# reads, not only the reported ones.
+@given(state=_robot_state(), cloud=_cloud(), pmap_id=st.sampled_from(_MAPS))
+def test_it_answers_a_version_it_was_given_or_none(state, cloud, pmap_id):
+    version = rc.resolve_user_pmapv_id(state, cloud, pmap_id)
+
+    assert version is None or version in _offered(state, cloud)
+
+@given(state=_robot_state(), cloud=_cloud(), pmap_id=st.sampled_from(_MAPS))
+def test_it_never_resends_the_version_that_failed_with_224(state, cloud, pmap_id):
+    last = state.get("lastCommand") or {}
+    failed = (
+        last.get("user_pmapv_id")
+        if (state.get("cleanMissionStatus") or {}).get("error") == 224
+        and last.get("pmap_id") == pmap_id else None
+    )
+
+    version = rc.resolve_user_pmapv_id(state, cloud, pmap_id)
+
+    assert not failed or version != failed
+
+@given(state=_robot_state(), cloud=_cloud(), pmap_id=st.sampled_from(_MAPS))
+def test_the_app_s_newest_stored_version_wins_unless_it_failed(state, cloud, pmap_id):
+    stored = [
+        entry["cmd"]["user_pmapv_id"] for entry in state.get("cleanSchedule2") or []
+        if entry["cmd"]["pmap_id"] == pmap_id and entry["cmd"]["user_pmapv_id"]
+    ] + [
+        cmd["user_pmapv_id"] for fav in (cloud or {}).get("favorites") or []
+        for cmd in fav["commanddefs"]
+        if cmd["pmap_id"] == pmap_id and cmd["user_pmapv_id"]
+    ]
+    last = state.get("lastCommand") or {}
+    failed_224 = (state.get("cleanMissionStatus") or {}).get("error") == 224 \
+        and last.get("pmap_id") == pmap_id and last.get("user_pmapv_id")
+
+    version = rc.resolve_user_pmapv_id(state, cloud, pmap_id)
+
+    if stored and not (failed_224 and max(stored) == last["user_pmapv_id"]):
+        assert version == max(stored)
+
+@given(state=_robot_state(), cloud=_cloud())
+def test_no_map_no_version(state, cloud):
+    assert rc.resolve_user_pmapv_id(state, cloud, None) is None
