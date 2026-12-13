@@ -2585,6 +2585,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_recorded_missions.py',),
     ),
     Mutation(
+        'X322', "the archive's first load asks the cloud again for the window the first refresh already stored (found with the fake cloud)",
+        'mission_archive.py',
+        '        if not self._initial_load_done and self._derived:\n',
+        '        if not self._initial_load_done and self._derived and False:\n',
+        ('tests/test_mission_archive.py', 'tests/test_cloud_coordinator.py'),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

@@ -3602,7 +3602,12 @@ class TestAgainstTheFakeCloud:
             # Every robot request names this robot: a request for another
             # id would be answered 404 and listed as unanswered.
             assert cloud.calls(r"^/v1/0123456789ABCDEF/pmaps$") == 1
-            assert cloud.calls(r"^/v1/0123456789ABCDEF/missionhistory$") >= 1
+            # The recent window once: the archive's first load takes it from
+            # this refresh instead of asking for the same window again. Then
+            # one page further back (maxReports), as the archive pages.
+            history = [u for u in cloud.urls if "/missionhistory?" in u]
+            assert len([u for u in history if "maxReports=" not in u]) == 1, history
+            assert len([u for u in history if "maxReports=" in u]) == 1, history
             assert cloud.calls(r"^/v1/robots/0123456789ABCDEF/parts$") == 1
             assert [p["pmap_id"] for p in coordinator.data["pmaps"]] == ["D8MepS5KRD6DTWlG-g5IEw"]
             assert [r["nMssn"] for r in coordinator.data["mission_history_raw"]] == [434, 433, 432]
