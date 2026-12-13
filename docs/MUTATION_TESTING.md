@@ -29,6 +29,10 @@ gate. How much to run:
 
 ## Running it
 
+Run it on the current Home Assistant (the second CI version): the
+supported minimum lacks parts of the API, `vacuum.Segment` among them,
+and what reads them survives there whatever the code does.
+
 ```sh
 pip install mutmut hypothesis
 # For this round only, in pyproject.toml under [tool.mutmut]:
@@ -174,6 +178,47 @@ stand-in in its place.
 Left for the next pass: in `available_rooms`, which of a room and a
 zone with one number and one name a name resolves to; the rest below
 15 survivors a function.
+
+### commands.py (13 December 2026)
+
+340 mutants, run on Home Assistant 2026.10 with the tests of the
+modules that build commands. 339 killed (99.7 %). The one survivor was
+a parameter: `prime_region_start()` took the cleaning-mode select's pick,
+but its only caller resolves the modes first and passed `None`. The
+parameter is gone.
+
+### mission_store.py (13 December 2026, first pass)
+
+3,410 mutants, run on Home Assistant 2026.10 with the 34 test files
+that use the module. 2,651 killed (78 %); 759 survivors: 102 in log
+calls, 123 in strings, 534 others. Read so far:
+
+- **`merge_latest_from_cloud()` was dead code**: nothing called it
+  since every cloud refresh runs `backfill_from_cloud()`. Removed, with
+  its tests. A test of the demand-cleaning evaluation after a cloud
+  refresh replayed its own copy of the handler; it is replaced by one
+  that runs the real handler against the fake cloud (X362).
+- **`backfill_from_cloud()`**, at its edges: the end corrected with the
+  start, the two-minute tolerance and the five-minute start rule at
+  their limits, the nearest of several cloud missions, a settled mission
+  corrected only when it has no length or starts where it ends, naive
+  times read as UTC, each enriched record counted (X352-X355).
+- **`_merge_cloud_fields()`**: whether it wrote, which decides whether
+  the result is saved, for each correction; a correction from the cloud
+  applied once (the existing test passed either way, as an error is
+  never rewritten); the robot's own error code kept; an array the
+  mission has kept; a timeline that is no object (X356-X358).
+- **`adopt_missing_from_cloud()`**: the tolerance, the ten minutes a
+  mission settles, the floor, a mission of no length, minutes, naive
+  times, the room index rebuilt (X359-X361).
+
+`tests/test_const.py::TestEveryReaderIsDeliberatelyPlaced` reads the
+source and is left out of runs (`pyproject.toml`).
+
+Left for the next pass, by function: `async_backfill_statistics` 66
+(needs the recorder), `room_coverage_health` 43, `anomaly_reason` 21,
+`compute_rolling_stats` 18, `seed_room_runs` 17, `compute_archive_stats`
+17, the rest below 15.
 
 ### mission_flow.py (13 December 2026)
 

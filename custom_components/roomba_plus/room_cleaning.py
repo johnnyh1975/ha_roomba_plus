@@ -1893,7 +1893,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             blid=self._data.blid,
             p2map_id=p2map_id,
             ordered=ordered,
-            selected_mode=None,
             operating_mode=modes,
             two_pass=two_pass,
             suction_level=suction_level,

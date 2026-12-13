@@ -845,59 +845,6 @@ class TestAsyncEvaluate:
         await mgr.async_evaluate(coord, "test_entry")
 
 
-class TestF11WiringInInit:
-    """v2.4.2 — async_evaluate must be scheduled after every cloud refresh.
-
-    Before the fix, DirtThresholdManager was instantiated but async_evaluate
-    was never called, making demand cleaning completely non-functional.
-    """
-
-    @pytest.mark.asyncio
-    async def test_async_evaluate_called_after_cloud_refresh(self):
-        """async_evaluate is scheduled via async_create_task after merge."""
-        from unittest.mock import AsyncMock, MagicMock, call, patch
-
-        hass = hass_mock()
-        # `hass.async_create_task` is left to hass_mock(): it records
-        # calls AND closes the coroutine; a bare MagicMock drops it.
-        config_entry = entry_mock()
-        config_entry.entry_id = "test_entry"
-
-        ms = MagicMock()
-        ms.merge_latest_from_cloud.return_value = False
-
-        dtm = MagicMock()
-        evaluate_coro = AsyncMock()
-        dtm.async_evaluate.return_value = evaluate_coro()
-
-        runtime = MagicMock()
-        runtime.mission_store = ms
-        runtime.dirt_threshold_manager = dtm
-        config_entry.runtime_data = runtime
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.raw_records = []
-
-        # Simulate _on_cloud_refresh_complete inline — matches __init__.py logic
-        if not cloud_coordinator.last_update_success:
-            return
-        if ms is None:
-            return
-        ms.merge_latest_from_cloud(cloud_coordinator.raw_records)
-        _dtm = config_entry.runtime_data.dirt_threshold_manager
-        if _dtm is not None:
-            hass.async_create_task(
-                _dtm.async_evaluate(cloud_coordinator, config_entry.entry_id),
-                name="roomba_plus_demand_clean_eval",
-            )
-
-        dtm.async_evaluate.assert_called_once_with(cloud_coordinator, "test_entry")
-        hass.async_create_task.assert_called_once()
-        _, kwargs = hass.async_create_task.call_args
-        assert kwargs.get("name") == "roomba_plus_demand_clean_eval"
-
-
 class TestPerRefreshBackfillWiring:
     """v2.9.0 — _on_cloud_refresh_complete must call backfill_from_cloud()
     on EVERY cloud refresh, not merge_latest_from_cloud() (single-shot,
@@ -944,11 +891,6 @@ class TestPerRefreshBackfillWiring:
             "whenever its one match attempt failed (Thonno's stale "
             "last_cleaned_rooms report)"
         )
-
-    def test_merge_latest_from_cloud_no_longer_called_in_refresh_handler(self):
-        """The narrower, no-retry function must not have crept back in."""
-        body = self._refresh_handler_body()
-        assert "ms.merge_latest_from_cloud(" not in body
 
     def test_save_gated_on_corrected_or_enriched(self):
         """Must check BOTH corrected and enriched (matching the existing

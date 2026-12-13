@@ -1500,6 +1500,28 @@ class TestAnAbandonedStuckTheTimelineContradicts:
     def test_only_an_abandoned_stuck_is_reconsidered(self):
         assert self._merge([self.HOME], result="completed")["result"] == "completed"
 
+    def test_a_mission_the_cloud_called_resumed_is_not_corrected_again(self):
+        """Cloud truth applies once (mutmut, mission_store): resumed by
+        its timeline, a later record saying the battery ran out does not
+        turn it into an error. The other once-only test passes either
+        way, as an error is not rewritten anyway."""
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        local = self._merge([self.HOME])
+        assert local["result"] == "stuck_and_resumed"
+
+        MissionStore._merge_cloud_fields(local, {"done": "bat", "done_raw": "bat", "pauseId": 2})
+
+        assert local["result"] == "stuck_and_resumed"
+
+    def test_a_timeline_that_is_no_object_is_no_recovery(self):
+        local = {"id": "m_1", "result": "stuck_and_abandoned", "stuck_at_ts": self.STUCK}
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        MissionStore._merge_cloud_fields(local, {"timeline": [self.HOME], "done": "done"})
+
+        assert local["result"] == "stuck_and_abandoned"
+
     # ── query_by_day integration: the original field bug ─────────────────────
 
     @freeze_time("2026-07-10 12:00:00")
@@ -1571,65 +1593,6 @@ class TestAnAbandonedStuckTheTimelineContradicts:
             f"for a day with only error+cancelled missions"
         )
         assert s.total == 2
-
-
-    """merge_latest_from_cloud() post-mission hook (CR2)."""
-
-    def test_merges_into_last_record(self):
-        store = MissionStore()
-        ts = 1700001000
-        store._records = [
-            {"id": "m_old", "ended_at": _ts(ts - 10000), "result": "completed"},
-            {"id": "m_new", "ended_at": _ts(ts), "result": "completed"},
-        ]
-        cloud = [{"timestamp": ts, "dirt": 7, "chrgM": 5, "wlBars": [4, 3]}]
-        wrote = store.merge_latest_from_cloud(cloud)
-        assert wrote is True
-        assert store._records[-1]["dirt"] == 7
-        assert store._records[0].get("dirt") is None  # older record untouched
-
-    def test_no_match_returns_false(self):
-        store = MissionStore()
-        ts = 1700001000
-        store._records = [{"id": "m_new", "ended_at": _ts(ts), "result": "completed"}]
-        cloud = [{"timestamp": ts + 9999, "dirt": 7}]
-        assert store.merge_latest_from_cloud(cloud) is False
-
-    def test_empty_records_returns_false(self):
-        store = MissionStore()
-        assert store.merge_latest_from_cloud([{"timestamp": 1700001000, "dirt": 7}]) is False
-
-    def test_empty_cloud_returns_false(self):
-        store = MissionStore()
-        store._records = [{"id": "m_new", "ended_at": _ts(1700001000)}]
-        assert store.merge_latest_from_cloud([]) is False
-
-    def test_backfills_area_sqft_into_last_record(self):
-        """Same field bug as backfill_from_cloud, on the post-mission
-        single-record hook — this is the path that actually runs after
-        every mission end, so the gap here was the dominant cause of
-        area_sqft never populating in practice."""
-        store = MissionStore()
-        ts = 1700001000
-        store._records = [
-            {"id": "m_new", "ended_at": _ts(ts), "result": "completed",
-             "area_sqft": None},
-        ]
-        cloud = [{"timestamp": ts, "sqft": 351, "dirt": 2}]
-        wrote = store.merge_latest_from_cloud(cloud)
-        assert wrote is True
-        assert store._records[-1]["area_sqft"] == 351
-
-    def test_does_not_overwrite_existing_area_sqft_on_latest_merge(self):
-        store = MissionStore()
-        ts = 1700001000
-        store._records = [
-            {"id": "m_new", "ended_at": _ts(ts), "result": "completed",
-             "area_sqft": 120},
-        ]
-        cloud = [{"timestamp": ts, "sqft": 999}]
-        store.merge_latest_from_cloud(cloud)
-        assert store._records[-1]["area_sqft"] == 120
 
 
 class TestCompletionRate30d:
@@ -2573,22 +2536,6 @@ class TestBackfillBasicCorrection:
             "once cloud-corrected, a terminal result is immutable"
         )
 
-    def test_terminal_result_rewrite_is_exempt_only_for_first_cloud_truth(self):
-        """merge_latest_from_cloud applies the same once-only rule."""
-        store = MissionStore()
-        local = _local_rec(started_ts=1700000000, ended_ts=1700003600)
-        local["result"] = "completed"
-        store = _make_store([local])
-
-        store.merge_latest_from_cloud([{**_cloud_rec(1700000000, 1700003600),
-                                           "done": "bat", "done_raw": "bat"}])
-        assert store._records[0]["result"] == "error"
-        store.merge_latest_from_cloud([{
-            "startTime": 1700000000, "timestamp": 1700003600,
-            "done": "cncl", "done_raw": "usrEnd", "pauseId": 5,
-        }])
-        assert store._records[0]["result"] == "error"
-
 
 class TestBackfillMatching:
 
@@ -2654,6 +2601,162 @@ class TestBackfillMatching:
         assert n.corrected == 1
         assert store._records[0]["started_at"] == _utc(start_accurate)
         assert store._records[1]["started_at"] == _utc(1700003700)
+
+
+class TestBackfillRulesAtTheirEdges:
+    """The rules of backfill_from_cloud at their boundaries (mutmut,
+    mission_store: each could move by one, or a branch flip, without a
+    test noticing)."""
+
+    def test_the_end_is_corrected_with_the_start(self):
+        local = _local_rec(started_ts=1700003660, ended_ts=1700003660)
+        store = _make_store([local])
+
+        store.backfill_from_cloud([_cloud_rec(1700000000, 1700003600)])
+
+        assert store._records[0]["ended_at"] == _utc(1700003600)
+
+    @pytest.mark.parametrize(("off", "matched"), [(120, True), (121, False)])
+    def test_the_end_matches_up_to_the_tolerance(self, off, matched):
+        local = _local_rec(started_ts=1700003600 + off, ended_ts=1700003600 + off)
+        store = _make_store([local])
+
+        result = store.backfill_from_cloud([_cloud_rec(1700000000, 1700003600)])
+
+        assert result.corrected == (1 if matched else 0)
+
+    @pytest.mark.parametrize(("off", "corrected"), [(299, 0), (300, 1)])
+    def test_a_start_five_minutes_off_is_corrected(self, off, corrected):
+        """In progress, so not settled: the start alone decides."""
+        local = _local_rec(started_ts=1700000000 + off, ended_ts=1700003600,
+                           result="in_progress")
+        store = _make_store([local])
+
+        assert store.backfill_from_cloud(
+            [_cloud_rec(1700000000, 1700003600)]).corrected == corrected
+
+    def test_the_nearest_of_two_cloud_missions_is_taken(self):
+        local = _local_rec(started_ts=1700003600, ended_ts=1700003600)
+        store = _make_store([local])
+
+        store.backfill_from_cloud([
+            _cloud_rec(1699990000, 1700003690),   # 90 s off
+            _cloud_rec(1700000000, 1700003630),   # 30 s off
+            _cloud_rec(1699995000, 1700003660),   # 60 s off
+        ])
+
+        assert store._records[0]["started_at"] == _utc(1700000000)
+
+    @pytest.mark.parametrize(("started", "duration", "corrected"), [
+        (1700001200, 40, 0),     # settled, with a real length: kept
+        (1700003600, 0, 1),      # settled, start == end (980): corrected
+        (1700001200, 0, 1),      # settled, no length: corrected
+    ])
+    def test_a_settled_mission_is_corrected_only_when_degenerate(
+        self, started, duration, corrected,
+    ):
+        local = _local_rec(started_ts=started, ended_ts=1700003600)
+        local["duration_min"] = duration
+        store = _make_store([local])
+
+        assert store.backfill_from_cloud(
+            [_cloud_rec(1700000000, 1700003600)]).corrected == corrected
+
+    @pytest.mark.parametrize(("started", "corrected"), [(1700003600, 1), (1700000000, 0)])
+    def test_times_without_a_zone_are_read_as_utc(self, started, corrected):
+        """Records from before 4.x carry naive times: a wrong start is
+        corrected, a right one is not mistaken for one."""
+        local = _local_rec(started_ts=started, ended_ts=1700003600, result="in_progress")
+        local["started_at"] = local["started_at"].removesuffix("+00:00")
+        local["ended_at"] = local["ended_at"].removesuffix("+00:00")
+        store = _make_store([local])
+
+        assert store.backfill_from_cloud(
+            [_cloud_rec(1700000000, 1700003600)]).corrected == corrected
+
+    def test_each_enriched_record_is_counted(self):
+        store = _make_store([
+            _local_rec(1700000000, 1700003600, area_sqft=None),
+            _local_rec(1700010000, 1700013600, area_sqft=None),
+        ])
+
+        result = store.backfill_from_cloud([
+            _cloud_rec(1700000000, 1700003600), _cloud_rec(1700010000, 1700013600)])
+
+        assert (result.corrected, result.enriched) == (0, 2)
+
+
+class TestWhatAMergeFromTheCloudWrites:
+    """_merge_cloud_fields says whether it wrote, and its callers save
+    only then (mutmut, mission_store: a result corrected from the cloud
+    could go unsaved, or every match count as news)."""
+
+    @staticmethod
+    def _complete(result="completed", **extra):
+        local = _local_rec(1700000000, 1700003600, area_sqft=150, result=result)
+        local.update({"sqft": 150, "chrgM": 0, "dirt": 0, "runM": 60, "durationM": 60,
+                      "chrgs": 0, "evacs": 0, "wlBars": [1, 2, 3, 4, 5],
+                      "pmaps_info": [{"pmap_id": "MAP-A"}]}, **extra)
+        return local
+
+    def test_nothing_new_is_no_enrichment(self):
+        from custom_components.roomba_plus.mission_store import _CLOUD_MERGE_SCALAR
+
+        local = self._complete()
+        for field in _CLOUD_MERGE_SCALAR:
+            local.setdefault(field, 0)
+        store = _make_store([local])
+        cloud = {**_cloud_rec(1700000000, 1700003600, sqft=150), **{f: 0 for f in _CLOUD_MERGE_SCALAR}}
+
+        assert store.backfill_from_cloud([cloud]) == (0, 0)
+
+    @pytest.mark.parametrize(("result", "cloud", "expected"), [
+        ("stuck", {"pauseId": 224}, "error"),
+        ("completed", {"done": "bat", "done_raw": "bat"}, "error"),
+        ("completed", {"done_raw": "usrEnd"}, "cancelled"),
+    ])
+    def test_a_result_the_cloud_corrects_counts_as_written(self, result, cloud, expected):
+        from custom_components.roomba_plus.mission_store import (
+            MissionStore, _CLOUD_MERGE_SCALAR,
+        )
+
+        local = self._complete(result=result)
+        for field in _CLOUD_MERGE_SCALAR:
+            local.setdefault(field, 0)
+
+        assert MissionStore._merge_cloud_fields(local, cloud) is True
+        assert local["result"] == expected
+
+    def test_a_recovery_the_timeline_shows_counts_as_written(self):
+        from custom_components.roomba_plus.mission_store import (
+            MissionStore, _CLOUD_MERGE_SCALAR,
+        )
+
+        local = self._complete(result="stuck_and_abandoned", stuck_at_ts=1700000500)
+        for field in _CLOUD_MERGE_SCALAR:
+            local.setdefault(field, 0)
+        home = {"type": "travel", "ts": 1700000620, "travel": {"dest": "dock"}}
+
+        assert MissionStore._merge_cloud_fields(local, {"timeline": {"finEvents": [home]}}) is True
+        assert local["result"] == "stuck_and_resumed"
+
+    def test_an_error_code_the_robot_gave_is_kept(self):
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        local = self._complete(result="stuck", error_code=17)
+
+        MissionStore._merge_cloud_fields(local, {"pauseId": 224})
+
+        assert (local["result"], local["error_code"]) == ("error", 17)
+
+    def test_an_array_the_mission_has_is_kept(self):
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        local = self._complete()
+
+        MissionStore._merge_cloud_fields(local, {"wlBars": [9, 9, 9, 9, 9], "pmaps_info": []})
+
+        assert local["wlBars"] == [1, 2, 3, 4, 5]
 
 
 class TestBackfillEdgeCases:
@@ -4103,19 +4206,19 @@ class TestPmapsInfoMerge:
     merges from cloud records into local ones."""
 
     def test_pmaps_info_merged_from_cloud(self):
-        """Same fixture shape as the shipped area_sqft merge tests —
-        merge_latest_from_cloud is the path that runs after every
-        mission end."""
+        """Through backfill_from_cloud, the path that runs after every
+        cloud refresh."""
         store = MissionStore()
         ts = 1700001000
         store._records = [
-            {"id": "m_new", "ended_at": _ts(ts), "result": "completed"},
+            {"id": "m_new", "started_at": _ts(ts - 1800), "ended_at": _ts(ts),
+             "duration_min": 30, "result": "completed"},
         ]
         cloud = [{
-            "timestamp": ts,
+            "startTime": ts - 1800, "timestamp": ts,
             "pmaps_info": [{"pmap_id": "P1", "pmapv_id": "V7"}],
         }]
-        assert store.merge_latest_from_cloud(cloud) is True
+        assert store.backfill_from_cloud(cloud).enriched == 1
         assert store._records[-1]["pmaps_info"] == [
             {"pmap_id": "P1", "pmapv_id": "V7"}
         ]
@@ -5011,6 +5114,50 @@ class TestMissionsMissingLocallyAreRecordedFromTheCloud:
         by_end = {r["ended_at"]: r for r in store.records if r.get("source") == "cloud"}
         results = sorted((r["result"], r["error_code"]) for r in by_end.values())
         assert results == [("cancelled", None), ("error", 17)]
+
+    @pytest.mark.parametrize(("offset", "adopted"), [(120, 0), (121, 1)])
+    def test_a_local_record_ending_within_two_minutes_is_the_same_mission(self, offset, adopted):
+        """At the edges (mutmut, mission_store)."""
+        end = self._NOW - 3_600
+        store = self._store(end)
+        assert store.adopt_missing_from_cloud([self._cloud(end + offset)], now_ts=self._NOW) == adopted
+
+    @pytest.mark.parametrize(("ago", "adopted"), [(599, 0), (600, 1)])
+    def test_a_mission_settles_for_ten_minutes(self, ago, adopted):
+        store = self._store(self._NOW - 86_400)
+        assert store.adopt_missing_from_cloud(
+            [self._cloud(self._NOW - ago)], now_ts=self._NOW) == adopted
+
+    def test_a_mission_ending_at_the_floor_is_adopted(self):
+        set_up = self._NOW - 86_400
+        assert MissionStore().adopt_missing_from_cloud(
+            [self._cloud(set_up)], now_ts=self._NOW, since_ts=set_up) == 1
+
+    def test_a_mission_of_no_length_is_adopted_with_no_length(self):
+        store = self._store(self._NOW - 86_400)
+        assert store.adopt_missing_from_cloud(
+            [self._cloud(self._NOW - 3_600, startTime=self._NOW - 3_600)], now_ts=self._NOW) == 1
+        assert store.latest()["duration_min"] == 0
+
+    def test_its_length_is_in_minutes(self):
+        store = self._store(self._NOW - 86_400)
+        store.adopt_missing_from_cloud(
+            [self._cloud(self._NOW - 3_600, startTime=self._NOW - 3_600 - 3_660)], now_ts=self._NOW)
+        assert store.latest()["duration_min"] == 61
+
+    def test_a_local_end_without_a_zone_is_read_as_utc(self):
+        end = self._NOW - 3_600
+        store = self._store(end)
+        store._records[0]["ended_at"] = store._records[0]["ended_at"].removesuffix("+00:00")
+        assert store.adopt_missing_from_cloud([self._cloud(end + 60)], now_ts=self._NOW) == 0
+
+    def test_the_room_index_is_rebuilt_after_an_adoption(self):
+        """An adopted mission brings rooms (mutmut, mission_store: the
+        index cache was cleared to a value that reads as built)."""
+        store = self._store(self._NOW - 86_400)
+        store._region_index_cache = {"stale": True}
+        store.adopt_missing_from_cloud([self._cloud(self._NOW - 3_600)], now_ts=self._NOW)
+        assert store._region_index_cache is None
 
     def test_junk_and_local_fallback_records_are_skipped(self):
         """raw_records can be the store's own records (CR3 fallback);

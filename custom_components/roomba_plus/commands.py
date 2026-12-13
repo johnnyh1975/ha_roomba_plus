@@ -297,7 +297,6 @@ def prime_region_start(
     blid: str,
     p2map_id: str,
     ordered: bool,
-    selected_mode: int | None,
     operating_mode: Sequence[int | None] | None = None,
     two_pass: Sequence[bool | None] | None = None,
     suction_level: Sequence[int | None] | None = None,
@@ -309,6 +308,10 @@ def prime_region_start(
     """The Prime region `start` as a `RoutineCommand`.
 
     `top_suction_level` goes into the command's own `params` (top_suction).
+    `operating_mode` is each region's mode as the caller resolved it, the
+    select's pick included: unlike classic_region_start(), this builder
+    takes no pick of its own (the only caller resolves it first, so one
+    here was never used; mutmut, commands).
 
     `initiator` is `rmtApp`: without it the robot acknowledges the
     command and ignores it. The dataclass field `map_id` goes out as
@@ -323,7 +326,7 @@ def prime_region_start(
         RoutineCommand,
     )
 
-    modes = region_modes(len(region_ids), operating_mode, selected_mode)
+    modes = region_modes(len(region_ids), operating_mode, None)
     regions = []
     for index, raw in enumerate(region_ids):
         region_id, is_zone = split_region_id(raw)

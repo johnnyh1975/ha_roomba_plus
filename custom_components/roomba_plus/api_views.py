@@ -458,8 +458,8 @@ def _local_record_to_unified(
 
 def _local_record_has_cloud_merge_signal(record: dict[str, Any]) -> bool:
     """True if this local MissionStore record was ever successfully
-    matched against a cloud record by backfill_from_cloud() or
-    merge_latest_from_cloud() — i.e. at least one cloud-only analytics
+    matched against a cloud record by backfill_from_cloud() (or, before
+    4.9, merge_latest_from_cloud()) — i.e. at least one cloud-only analytics
     field landed on it.
 
     v2.10.2 (RECORDS-UNION) — same heuristic cloud_coordinator.py's CR3

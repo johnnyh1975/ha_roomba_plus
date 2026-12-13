@@ -462,7 +462,7 @@ class TestRecordsUnionWithLocal:
     archive had format=summary's total=3 for a day while the cloud-
     sourced format=records array for that same day only had 2; the
     missing local record had no nMssn/dirt/chrgM/wlBars at all (never
-    matched by backfill_from_cloud() or merge_latest_from_cloud())."""
+    matched by backfill_from_cloud())."""
 
     @staticmethod
     def _make_entry(cloud_raw_records, local_records, entry_id="abc123"):

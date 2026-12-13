@@ -2397,7 +2397,7 @@ class MissionStore:
         by RobotProfileStore.update_mission_stats() and
         compute_rolling_stats(). The two must be kept in sync at every
         call site that merges cloud fields — see backfill_from_cloud()
-        and merge_latest_from_cloud() for why this is a separate step
+        and adopt_missing_from_cloud() for why this is a separate step
         rather than folded into _merge_cloud_fields()/_CLOUD_MERGE_SCALAR
         (the field NAME differs, "sqft" → "area_sqft", which that
         generic same-name copy loop cannot express).
@@ -2985,57 +2985,6 @@ class MissionStore:
             if delta < best_delta:
                 best, best_delta = cr, delta
         return best
-
-    def merge_latest_from_cloud(
-        self,
-        cloud_records: list[dict[str, Any]],
-        tolerance_sec: int = 120,
-    ) -> bool:
-        """Merge cloud analytics fields into the most recent local record.
-
-        Called after the post-mission cloud refresh (F4b). Targets only
-        the last record — the mission that just ended is newest in both stores.
-        Uses the same ±tolerance_sec end-timestamp matching as backfill_from_cloud.
-
-        Returns True if any field was written to the record.
-        """
-        if not self._records or not cloud_records:
-            return False
-
-        local = self._records[-1]
-        ended_str = local.get("ended_at", "")
-        if not ended_str:
-            return False
-
-        try:
-            ended_dt = datetime.fromisoformat(ended_str)
-        except (ValueError, TypeError):
-            return False
-
-        if ended_dt.tzinfo is None:
-            ended_dt = ended_dt.replace(tzinfo=timezone.utc)
-
-        local_end_ts = int(ended_dt.timestamp())
-
-        best_cr: dict[str, Any] | None = None
-        best_delta = tolerance_sec + 1
-        for cr in cloud_records:
-            ts = cr.get("timestamp")
-            if ts is None:
-                continue
-            delta = abs(int(ts) - local_end_ts)
-            if delta <= tolerance_sec and delta < best_delta:
-                best_delta = delta
-                best_cr = cr
-
-        if best_cr is None:
-            best_cr = self._cloud_twin_of(local, cloud_records, tolerance_sec)
-        if best_cr is None:
-            return False
-
-        merge_wrote = self._merge_cloud_fields(local, best_cr)
-        area_wrote = self._backfill_area_sqft(local)
-        return merge_wrote or area_wrote
 
     async def async_backfill_statistics(
         self,

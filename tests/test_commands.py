@@ -204,7 +204,7 @@ class TestWithFreshVersion:
 class TestPrimeRegionStart:
     def test_a_prefixed_id_is_a_zone_and_a_bare_one_a_room(self):
         command = commands.prime_region_start(
-            ["zid_7", "3"], blid="B", p2map_id="MAP-A", ordered=True, selected_mode=None,
+            ["zid_7", "3"], blid="B", p2map_id="MAP-A", ordered=True,
         ).to_json()
         assert [(r["region_id"], r["type"]) for r in command["regions"]] == [("7", "zid"), ("3", "rid")]
 
@@ -212,7 +212,7 @@ class TestPrimeRegionStart:
         """Without `initiator` the robot acknowledges and ignores it; the
         dataclass field `map_id` goes out as `p2map_id`."""
         command = commands.prime_region_start(
-            ["3"], blid="B", p2map_id="MAP-A", ordered=False, selected_mode=None,
+            ["3"], blid="B", p2map_id="MAP-A", ordered=False,
         ).to_json()
         assert command["initiator"] == "rmtApp"
         assert command["p2map_id"] == "MAP-A"

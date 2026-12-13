@@ -123,6 +123,7 @@ pytest_add_cli_args = [
     "-p", "no:cacheprovider", "-x", "-q",
     "--ignore=tests/test_guards_can_fail.py", "--ignore=tests/test_translations.py",
     "--deselect=tests/test_room_cleaning.py::TestOneVersionForEveryRoomCommand::test_no_sender_resolves_the_version_any_other_way",
+    "--deselect=tests/test_const.py::TestEveryReaderIsDeliberatelyPlaced::test_no_reader_is_unclassified",
 ]
 # The repository checks among the tests read these; mutmut copies only
 # the code and the tests by itself.

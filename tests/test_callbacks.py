@@ -8403,3 +8403,38 @@ class TestALateCloudReportEndToEnd:
             assert record["nMssn"] == 811
         finally:
             await replay.unload()
+
+
+@pytest.mark.asyncio
+async def test_a_cloud_refresh_asks_demand_cleaning_to_evaluate(
+    hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+):
+    """v2.4.2: demand cleaning is evaluated after every cloud refresh.
+    The test that guarded this replayed its own copy of the handler
+    (removed in 4.9); this runs the real one, against the fake cloud."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
+    from tests.fake_classic_robot import FakeClassicRobot
+    from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+    from tests.replay import Replay
+
+    evaluate = AsyncMock()
+    monkeypatch.setattr(DirtThresholdManager, "async_evaluate", evaluate)
+    cloud = i3plus_cloud()
+    cloud.install(aioclient_mock)
+    replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+    entry = await replay.setup(
+        idle_on_the_i3plus_map(), cloud=cloud, robot=FakeClassicRobot(I3PLUS_BLID),
+        options={"demand_cleaning_enabled": True},
+    )
+    try:
+        coordinator = entry.runtime_data.cloud_coordinator
+        evaluate.reset_mock()
+
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        evaluate.assert_awaited_once_with(coordinator, entry.entry_id)
+    finally:
+        await replay.unload()
