@@ -858,6 +858,7 @@ class TestPrivateDataIsFound:
             (_joined("172", ".20.1.1"), "private IPv4 address"),
             (_joined("mac = '50:14:79:", "1a:2b:3c'"), "MAC address"),
             (_joined("blid = '31B809", "1051311850'"), "robot id (BLID)"),
+            (_joined("'robot_id': '4C1D2E3F", "4A5B6C7D8E9F0A1B2C3D4E5F'"), "robot id (cloud)"),
             (_joined("pw = ':1:16", "00000000:AbCdEfGhIjKlMnOp'"), "robot password"),
             (_joined("user = 'jane", "@gmail.com'"), "e-mail address"),
             (_joined("key = 'AKIA", "ABCDEFGHIJKLMNOP'"), "AWS access key"),
@@ -885,6 +886,8 @@ class TestPrivateDataLooksAlikesPass:
             "mac = 'aa:bb:cc:dd:ee:ff'",
             "mac = '00:11:22:33:44:55'",
             "blid = '0123456789ABCDEF'",
+            "'robot_id': '0123456789ABCDEF0123456789ABCDEF'",
+            "uuid = '0123456789abcdef0123456789abcdef'",  # lower case: a hash
             "x = 5549999999999999",          # a float's digits, no letter
             "sha = 'deadbeefcafebabe'",      # lower case: a hash, not a BLID
             "pw = ':1:1234567890:RobotSecretValue'",

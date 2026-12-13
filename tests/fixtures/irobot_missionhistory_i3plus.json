@@ -99,7 +99,7 @@
       25,
       0
     ],
-    "robot_id": "9A37307A20804F0CABE9B6011B82DDBE",
+    "robot_id": "0123456789ABCDEF0123456789ABCDEF",
     "done_raw": "ok"
   },
   {
@@ -202,7 +202,7 @@
       0
     ],
     "nMssn": 433,
-    "robot_id": "9A37307A20804F0CABE9B6011B82DDBE",
+    "robot_id": "0123456789ABCDEF0123456789ABCDEF",
     "done_raw": "ok"
   },
   {
@@ -310,7 +310,7 @@
         "pmapv_id": "260824T071948"
       }
     ],
-    "robot_id": "9A37307A20804F0CABE9B6011B82DDBE",
+    "robot_id": "0123456789ABCDEF0123456789ABCDEF",
     "done_raw": "ok"
   }
 ]

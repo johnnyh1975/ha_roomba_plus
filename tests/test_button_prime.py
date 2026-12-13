@@ -756,7 +756,7 @@ class TestTheRemovalPrefixMatchesTheActualUniqueId:
             PrimeFavoriteButton,
         )
 
-        blid = "6F55705AE0BF169D69BDBFC9D858B5D2"
+        blid = "0123456789ABCDEF0123456789ABCDEF"
         button = PrimeFavoriteButton(
             blid, MagicMock(), "8a106edbf128112254cd182814b426bd", "Test_03"
         )
@@ -926,7 +926,7 @@ class TestBothFavouritePathsFilterByRobot:
 
 class TestInternalFavouritesAreHidden:
     """Firmware-internal favourites like
-    `_mission_init_config_9A37307A20804F0CABE9B6011B82DDBE` are not
+    `_mission_init_config_0123456789ABCDEF0123456789ABCDEF` are not
     something a user created in the app and must not appear as a button
     or in the `favorites` attribute -- the ownership filter only ever
     checked which robot a favourite belongs to, never whether it was a

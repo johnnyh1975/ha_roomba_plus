@@ -54,7 +54,7 @@ def _is_internal_favorite_name(name: str) -> bool:
     """Whether a favourite name is a firmware-internal id rather than
     something a user named in the app.
 
-    Confirmed case: `_mission_init_config_9A37307A20804F0CABE9B6011B82DDBE`.
+    Confirmed case: `_mission_init_config_0123456789ABCDEF0123456789ABCDEF`.
     Every such name starts with an underscore, and no favourite in this
     project's fixtures or reports ever has -- iRobot's own app does not
     let a user start a routine name that way -- so the check is the

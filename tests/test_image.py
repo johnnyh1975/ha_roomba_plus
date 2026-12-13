@@ -3926,7 +3926,7 @@ def _make_entity_m(
     config_entry = MagicMock()
     entity._config_entry = config_entry
     data = config_entry.runtime_data
-    data.blid = "9A37307A20804F0CABE9B6011B82DDBE"
+    data.blid = "0123456789ABCDEF0123456789ABCDEF"
     data.mission_map_cache = {}
     # No keepout/observed-zone/room-outline overlays by default — kept
     # minimal so tests assert on the cloud-vs-local split, not overlays.
