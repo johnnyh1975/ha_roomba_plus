@@ -732,6 +732,26 @@ def _zone_select(regions=None, zones=None, pmap_id="map1", map_name="Ground floo
 
 # ── CloudSmartZoneSelect — option list ────────────────────────────────────────
 
+class TestARoomsSettingsStayWithTheRoom:
+    """Room 4 and zone 4 on one map (@FJSoninC): Zone management's
+    alias and "hidden" are the room's. The zone took the alias, and two
+    options named "Küche" then both selected the room."""
+
+    def _select(self, **options):
+        sel = _zone_select(regions=[{"id": "4", "name": "Kuchnia"}],
+                           zones=[{"id": "4", "name": "Rug"}])
+        sel._config_entry.options = options
+        return sel
+
+    def test_the_room_s_alias_names_the_room_only(self):
+        sel = self._select(smart_zone_aliases={"4": "Küche"})
+        assert sel.options == ["Küche", "Rug"]
+
+    def test_hiding_the_room_leaves_the_zone(self):
+        sel = self._select(smart_zone_hidden=["4"])
+        assert sel.options == ["Rug"]
+
+
 class TestCloudSmartZoneSelectOptions:
     def test_empty_when_no_regions_or_zones(self):
         sel = _zone_select()

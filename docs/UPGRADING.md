@@ -262,6 +262,11 @@ What you may notice:
   `sensor.<robot>_obstacle_review`. Switching the option reloads the
   integration.
 - **Prime rooms that were merged in the app are no longer offered.**
+- **Classic: a clean zone with the number of a room keeps its own
+  name.** A name or *hidden* set for the room under Zone management
+  reached the zone of the same number too, which then appeared under the
+  room's name or not at all. Such a zone now shows the name it has in
+  the iRobot app; `clean_zone` takes that name, not the room's.
 
 ---
 ## Older versions

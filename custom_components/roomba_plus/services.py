@@ -60,8 +60,8 @@ from .const import (
     SERVICE_PLAN_CLEAN,
     CONF_RESEND_SWALLOWED,
     DEFAULT_RESEND_SWALLOWED,
-    CONF_SMART_ZONE_ALIASES,
     CONF_SMART_ZONE_DATA,
+    CONF_SMART_ZONE_HIDDEN,
     maintenance_changed_signal,
     error_label,
     not_ready_entry,
@@ -116,7 +116,7 @@ from .room_cleaning import (
     region_maps_for,
     regions_by_pmap_for,
 )
-from .zone_naming import resolve_zone_name
+from .zone_naming import classic_zone_name
 from . import command_watch, mission_queries, mission_recorder
 from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
 from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
@@ -1052,26 +1052,28 @@ def _classic_zone_ids(config_entry: Any, names: list[str]) -> list[str]:
 
     THE SAME NAMES THE ZONE SELECT OFFERS: the clean zones of the active
     Smart Map from the iRobot account, named the way the select names
-    them -- an alias from Zone management first, then the account's
-    name. Matching is `clean_room`'s: case-insensitive, accents optional.
+    them (classic_zone_name(): a rename where no room has the zone's
+    number, else the account's name, else "Zone N").
+    Matching is `clean_room`'s: case-insensitive, accents optional.
     """
     from .room_cleaning import match_room_names  # noqa: PLC0415
 
     coordinator = getattr(config_entry.runtime_data, "cloud_coordinator", None)
-    options = config_entry.options
-    aliases = options.get(CONF_SMART_ZONE_ALIASES) or {}
-    labels = options.get("smart_zone_labels") or {}
-    zone_data = options.get("smart_zone_data") or {}
     available: dict[str, str] = {}
     if coordinator is not None and getattr(coordinator, "data", None) is not None:
+        regions = getattr(coordinator, "regions", None)
+        rooms = [str(r.get("id") or "") for r in regions if isinstance(r, dict)] if isinstance(
+            regions, list) else []
+        reachable = {
+            k: v for k, v in config_entry.options.items() if k != CONF_SMART_ZONE_HIDDEN}
         for zone in coordinator.zones or []:
             zid = str(zone.get("id") or "")
             if not zid:
                 continue
-            stored = zone_data.get(zid)
-            local = stored.get("name") if isinstance(stored, dict) else None
-            shown = resolve_zone_name(zid, aliases, zone.get("name"), local, labels)
-            available.setdefault(shown, zid)
+            # "Hidden" leaves a zone out of the select, not out of reach.
+            shown = classic_zone_name(zid, zone.get("name"), reachable, rooms)
+            if shown is not None:
+                available.setdefault(shown, zid)
             # The account's own name keeps working after a rename.
             if zone.get("name"):
                 available.setdefault(str(zone["name"]), zid)

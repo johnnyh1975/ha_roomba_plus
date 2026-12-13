@@ -29,7 +29,9 @@ from .const import (
 from .entity import IRobotEntity
 from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
-from .zone_naming import collect_region_ids, resolve_zone_name, unlabelled_zone_ids
+from .zone_naming import (
+    classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
+)
 
 
 
@@ -911,14 +913,16 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
             local_name = zone_data.get(rid, {}).get("name") if rid in zone_data else None
             name = resolve_zone_name(rid, aliases, cloud_name, local_name, labels)
             items.append({"id": rid, "name": name, "pmap_id": self._pmap_id, "type": "rid"})
+        room_ids = [str(r.get("id") or r.get("region_id") or "") for r in self._regions]
         for z in self._zones:
             zid = str(z.get("zone_id") or z.get("id") or "")
-            if not zid or zid in hidden_ids:
+            if not zid:
                 continue
-            cloud_name = z.get("name")
-            local_name = zone_data.get(zid, {}).get("name") if zid in zone_data else None
-            name = resolve_zone_name(zid, aliases, cloud_name, local_name, labels)
-            items.append({"id": zid, "name": name, "pmap_id": self._pmap_id, "type": "zid"})
+            # A room's settings stay with the room: see classic_zone_name().
+            zone_name = classic_zone_name(zid, z.get("name"), options, room_ids)
+            if zone_name is None:
+                continue
+            items.append({"id": zid, "name": zone_name, "pmap_id": self._pmap_id, "type": "zid"})
         return items
 
     @property

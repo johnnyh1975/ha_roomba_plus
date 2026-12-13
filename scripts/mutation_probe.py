@@ -2608,8 +2608,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X325', "a Classic room whose account name is its own id is named by it in the select, \"Zone N\" on the map (found by a property)",
         'zone_naming.py',
-        '                cloud_name if cloud_name != rid else None,\n',
-        '                cloud_name,\n',
+        '            if cloud_name == rid:\n                cloud_name = None\n',
+        '',
         ('tests/test_zone_naming.py',),
     ),
     Mutation(
@@ -2716,6 +2716,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         '                "complete, then try again.",\n                translation_domain=DOMAIN,\n                translation_key="map_updating",\n',
         '                "complete, then try again.",\n                translation_domain=DOMAIN,\n                translation_key=None,\n',
         ('tests/test_room_cleaning.py',),
+    ),
+    Mutation(
+        'X341', "a Classic zone takes the alias and 'hidden' of the room with its number (@FJSoninC)",
+        'zone_naming.py',
+        '    if zone_id in {str(r) for r in room_ids}:\n',
+        '    if False:\n',
+        ('tests/test_zone_naming.py',),
+    ),
+    Mutation(
+        'X342', "the room select's zones take the settings of the room with their number (@FJSoninC)",
+        'select.py',
+        '            zone_name = classic_zone_name(zid, z.get("name"), options, room_ids)\n',
+        '            zone_name = classic_zone_name(zid, z.get("name"), options, [])\n',
+        ('tests/test_select.py',),
+    ),
+    Mutation(
+        'X343', "clean_zone takes a room's alias for the zone of its number (@FJSoninC)",
+        'services.py',
+        '            shown = classic_zone_name(zid, zone.get("name"), reachable, rooms)\n',
+        '            shown = classic_zone_name(zid, zone.get("name"), reachable, [])\n',
+        ('tests/test_services.py',),
     ),
     Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",

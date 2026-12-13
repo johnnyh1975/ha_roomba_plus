@@ -149,6 +149,7 @@ Configure → Rooms & zones → **Zone management**
 - Browse all zones in one list, with the area map above it on a 900-series: each area in its colour with its name or number.
 - Rename any zone. On a Smart Map robot the new name is used alongside the account's name, and `clean_room` takes either.
 - Hide zones: they leave the selects, `clean_room` and repair issues.
+- On a Smart Map, a room and a clean zone can have the same number. The list then shows the number once, as the room, and a name or *hidden* set there stays with the room: the clean zone keeps the name it has in the iRobot app and stays in the selects. A clean zone whose number no room has can be renamed and hidden here like a room.
 - **900-series areas:** hide an area that is not a real space (for example one left by a mission that started away from the dock): it is no longer drawn as an area and is not recorded as cleaned. Give several areas the same name to make one room of them: the mission's cleaned rooms list that name once. The areas themselves stay separate on the map, and an area cannot be split.
 - Changes are saved together or not at all.
 

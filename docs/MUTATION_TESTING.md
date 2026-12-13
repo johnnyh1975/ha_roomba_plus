@@ -137,9 +137,9 @@ builder leaves a vacuum-only room's wetness out again); the wetness
 values passed on only when a key is known, and the key read again
 when one is already there (the same value either way); the `zid_`
 prefix in the second name loop of `available_rooms` (the first loop
-already lists every zone it adds, except where a room's alias or
-"hidden" also reaches the zone of its number, a fault in its own right
-and not covered here); the robot's name in a refused start, which only
+already lists every zone it adds; that a room's alias or "hidden"
+also reached the zone of its number was a fault of its own, since
+fixed, X341-X343); the robot's name in a refused start, which only
 the vendor's texts could carry.
 
 Left for the next pass, by function, the "other" survivors:

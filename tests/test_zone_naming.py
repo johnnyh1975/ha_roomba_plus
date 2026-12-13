@@ -245,10 +245,25 @@ def test_each_shown_room_has_a_name_and_no_hidden_one_is_shown(regions, zones, o
     named = classic_region_names(regions, zones, options)
 
     hidden = set(options[CONF_SMART_ZONE_HIDDEN])
+    rooms = {r["id"] for r in regions}
     assert all(name for _rid, name, _kind in named)
-    assert not {rid for rid, _name, _kind in named} & hidden
-    assert len(named) == sum(1 for item in [*regions, *zones]
-                             if (item.get("id") or item.get("zone_id")) not in hidden)
+    # A number a room has is the room's to hide; the zone of it stays.
+    assert not {rid for rid, _name, kind in named
+                if kind == "rid" or rid not in rooms} & hidden
+    assert len(named) == sum(1 for r in regions if r["id"] not in hidden) + sum(
+        1 for z in zones if z["zone_id"] in rooms or z["zone_id"] not in hidden)
+
+
+# A setting under a number a room has is the room's: a zone of that
+# number goes by the account's name, or "Zone N" (@FJSoninC).
+@given(regions=st.lists(_region, max_size=4), zones=st.lists(_zone, max_size=2), options=_options())
+def test_a_zone_takes_nothing_set_for_a_room(regions, zones, options):
+    rooms = {r["id"] for r in regions}
+    shown = [(rid, name) for rid, name, kind in classic_region_names(regions, zones, options)
+             if kind == "zid" and rid in rooms]
+
+    assert shown == [(z["zone_id"], z["name"] if z["name"] not in ("", z["zone_id"])
+                      else f"Zone {z['zone_id']}") for z in zones if z["zone_id"] in rooms]
 
 @given(regions=st.lists(_region, max_size=4), options=_options())
 def test_the_alias_always_wins(regions, options):
@@ -285,3 +300,51 @@ class TestARoomNamedItsOwnIdIsUnnamed:
             ("12", "Zone 12", "rid"),
         ]
         assert room_display_name("12", "12", options) == "Zone 12"
+
+
+class TestARoomsSettingsStayWithTheRoom:
+    """Room 4 and zone 4 can share a number on one map (@FJSoninC, j7+).
+    Zone management lists rooms, so its alias, its "hidden" and the
+    name typed for a region are the room's: they reached the zone of the
+    same number too, which was then named like the room or vanished
+    with it."""
+
+    _REGIONS = [{"id": "4", "name": "Kuchnia"}]
+    _ZONES = [{"zone_id": "4", "name": "Rug"}]
+
+    @staticmethod
+    def _options(**changed):
+        return {CONF_SMART_ZONE_ALIASES: {}, CONF_SMART_ZONE_HIDDEN: [],
+                "smart_zone_labels": {}, "smart_zone_data": {}, **changed}
+
+    def test_the_room_s_alias_names_the_room_only(self):
+        options = self._options(**{CONF_SMART_ZONE_ALIASES: {"4": "Küche"}})
+
+        assert classic_region_names(self._REGIONS, self._ZONES, options) == [
+            ("4", "Küche", "rid"), ("4", "Rug", "zid"),
+        ]
+
+    def test_hiding_the_room_leaves_the_zone(self):
+        options = self._options(**{CONF_SMART_ZONE_HIDDEN: ["4"]})
+
+        assert classic_region_names(self._REGIONS, self._ZONES, options) == [
+            ("4", "Rug", "zid"),
+        ]
+
+    def test_an_unnamed_zone_takes_no_room_s_name(self):
+        options = self._options(
+            smart_zone_data={"4": {"name": "Kitchen"}}, smart_zone_labels={"4": "Old"})
+
+        assert classic_region_names(self._REGIONS, [{"zone_id": "4", "name": ""}], options) == [
+            ("4", "Kuchnia", "rid"), ("4", "Zone 4", "zid"),
+        ]
+
+    def test_a_zone_no_room_shares_a_number_with_keeps_its_settings(self):
+        """The rename `clean_zone` answers to (TestCleanZoneOnClassic)."""
+        options = self._options(**{CONF_SMART_ZONE_ALIASES: {"31": "Tisch"},
+                                   CONF_SMART_ZONE_HIDDEN: ["30"]})
+        zones = [{"zone_id": "30", "name": "Toilette"}, {"zone_id": "31", "name": "Esstisch"}]
+
+        assert classic_region_names(self._REGIONS, zones, options) == [
+            ("4", "Kuchnia", "rid"), ("31", "Tisch", "zid"),
+        ]

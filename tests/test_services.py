@@ -5118,3 +5118,29 @@ class TestNoNamedRoomsSaysWhatToCheck:
             assert "{entity_id}" in text, path.name
             assert "(1)" not in text, path.name
             assert "Roomba+" in text, path.name
+
+
+class TestAZoneTakesNothingSetForARoom:
+    """`clean_zone` by name on Classic: room 4's alias is the room's, so
+    it names no zone 4 (@FJSoninC: a room and a zone can share a number)."""
+
+    @staticmethod
+    def _entry(**options):
+        from types import SimpleNamespace
+
+        coordinator = SimpleNamespace(
+            data={}, regions=[{"id": "4", "name": "Kuchnia"}], zones=[{"id": "4", "name": "Rug"}])
+        return SimpleNamespace(
+            runtime_data=SimpleNamespace(cloud_coordinator=coordinator), options=options)
+
+    def test_the_zone_goes_by_its_own_name(self):
+        from custom_components.roomba_plus.services import _classic_zone_ids
+
+        assert _classic_zone_ids(self._entry(smart_zone_aliases={"4": "Küche"}), ["Rug"]) == ["4"]
+
+    def test_the_room_s_alias_is_no_zone_name(self):
+        from homeassistant.exceptions import ServiceValidationError
+        from custom_components.roomba_plus.services import _classic_zone_ids
+
+        with pytest.raises(ServiceValidationError):
+            _classic_zone_ids(self._entry(smart_zone_aliases={"4": "Küche"}), ["Küche"])
