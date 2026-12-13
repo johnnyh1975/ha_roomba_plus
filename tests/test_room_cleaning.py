@@ -179,6 +179,100 @@ class TestPrimeRoomCleaning:
         assert data.sent_commands[-1]["ok"] is published
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("options", "top", "params"), [
+        ({}, {"ordered": 1}, [None, None]),
+        ({"ordered": False}, {"ordered": 0}, [None, None]),
+        ({"two_pass": [True, False]}, {"ordered": 1}, [{"twoPass": True}, {"twoPass": False}]),
+        ({"smart_scrub": [True], "operating_mode": [4, 4]}, {"ordered": 1},
+         [{"operatingMode": 4, "swScrub": 1}, {"operatingMode": 4}]),
+        ({"pad_wetness": [2, None], "operating_mode": [32, 2]}, {"ordered": 1},
+         [{"operatingMode": 32, "padWetness": {"padPlate": 2}}, {"operatingMode": 2}]),
+    ])
+    @pytest.mark.parametrize("rooms", [["MAP-1/12", "MAP-1/13"], ["12", "13"]])
+    async def test_each_option_of_a_room_clean_reaches_the_robot(self, options, top, params, rooms):
+        """clean_rooms hands its options on to the command, for ids
+        with their map and for bare ids on a robot with one map: two
+        separate hand-overs (mutmut, room_cleaning: ordered, two_pass
+        and smart_scrub could be dropped on either and no test noticed).
+        The builder's own tests hold the shape; this holds the
+        hand-over."""
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = SimpleNamespace(
+            send_routine_command_via_cmd_topic=AsyncMock(return_value=True),
+            get_active_map_versions=AsyncMock(return_value=[{"p2map_id": "MAP-1"}]),
+        )
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(
+                data={"classic": {"cap": {"ppWetLvl": 3}}},
+            ),
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+        await backend.clean_rooms(rooms, **options)
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert {k: sent[k] for k in top} == top
+        assert (sent["robot_id"], sent["p2map_id"]) == ("0123456789ABCDEF", "MAP-1")
+        assert [r.get("params") for r in sent["regions"]] == params
+        # Our side of the wire, for diagnostics: what went out.
+        assert data.sent_commands[-1]["verb"] == "start (regions)"
+        assert data.sent_commands[-1]["ok"] is True
+        assert "MAP-1" in str(data.sent_commands[-1]["payload"])
+
+    @pytest.mark.asyncio
+    async def test_the_mission_plan_names_a_zone_by_its_bare_id(self, monkeypatch):
+        """The robot reports a zone as `7`; a plan carrying our `zid_`
+        marker would never match it (mutmut, room_cleaning: the source
+        check below sees the strip, not that it happens)."""
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=True))
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+        plan = MagicMock()
+        monkeypatch.setattr(backend, "_note_mission_plan", plan)
+
+        await backend.clean_rooms(["MAP-1/12", "MAP-1/zid_7"])
+
+        plan.assert_called_once_with("MAP-1", ["12", "7"])
+        regions = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()["regions"]
+        assert [(r["region_id"], r["type"]) for r in regions] == [("12", "rid"), ("7", "zid")]
+
+    @pytest.mark.asyncio
+    async def test_a_robot_updating_its_map_is_not_sent_rooms(self):
+        """notReady 67: the ids may be about to change, so nothing goes
+        and the user is told why (mutmut, room_cleaning: the reason's
+        key could be lost and no test noticed)."""
+        from homeassistant.exceptions import ServiceValidationError
+        from custom_components.roomba_plus.const import MAP_UPDATING_NOT_READY
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=True))
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
+                "cleanMissionStatus": {"notReady": MAP_UPDATING_NOT_READY}}}),
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+        with pytest.raises(ServiceValidationError) as err:
+            await backend.clean_rooms(["MAP-1/12"])
+
+        assert (err.value.translation_domain, err.value.translation_key) == (
+            "roomba_plus", "map_updating")
+        robot.send_routine_command_via_cmd_topic.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_the_suction_level_picked_goes_with_the_start(self):
         """4.8-13 (#279): as the app sends it, per region; a level the
         caller gives for a room wins, and a room that only mops gets
@@ -208,6 +302,31 @@ class TestPrimeRoomCleaning:
         # F12: the pick at the top of params too, as the app sends its
         # global level beside each room's.
         assert sent["params"] == {"suctionLevel": 2}
+
+    @pytest.mark.asyncio
+    async def test_a_start_where_every_room_only_mops_has_no_top_level(self):
+        """F12: the app leaves the global level out when no room
+        vacuums; the pick then goes nowhere (mutmut, room_cleaning: the
+        modes were not handed to the top level and no test noticed)."""
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        robot = SimpleNamespace(send_routine_command_via_cmd_topic=AsyncMock(return_value=True))
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data={
+                "rw-software": {"lastCommand": {"command": "start", "time": 5}},
+            }),
+            prime_suction_pick=(2, 5),
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+        await backend.clean_rooms(["MAP-1/12", "MAP-1/13"], operating_mode=[4, 4])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert "suctionLevel" not in sent.get("params", {})
+        assert [r["params"].get("suctionLevel") for r in sent["regions"]] == [None, None]
 
     @pytest.mark.asyncio
     async def test_a_level_for_the_whole_start_is_its_top_level(self):
@@ -428,16 +547,31 @@ class TestPrimeRoomCleaning:
         assert "padWetness" not in sent.get("params", {})
 
     @pytest.mark.asyncio
-    async def test_a_pick_alone_takes_the_robot_s_key(self):
+    @pytest.mark.parametrize(("pp_wet_lvl", "key"), [(2, "reusable"), (3, "padPlate")])
+    async def test_a_pick_alone_takes_the_robot_s_key(self, pp_wet_lvl, key):
         """No wetness from the caller: the pick's key is the robot's,
-        `reusable` below a ppWetLvl of 3."""
-        backend, robot = self._wet_backend(2)
+        `reusable` below a ppWetLvl of 3, `padPlate` at 3 (mutmut,
+        room_cleaning: the key was read for no robot, which is
+        `reusable`, and only the 2 was tested)."""
+        backend, robot = self._wet_backend(pp_wet_lvl)
         backend._data.prime_wetness_pick = (1, None)
 
         await backend.clean_rooms(["12"], operating_mode=[32])
 
         sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
-        assert sent["regions"][0]["params"]["padWetness"] == {"reusable": 1}
+        assert sent["regions"][0]["params"]["padWetness"] == {key: 1}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("level", [1, 3])
+    async def test_the_lowest_and_highest_wetness_go(self, level):
+        """Both ends of 1 to 3 are taken (mutmut, room_cleaning: a range
+        starting at 2 refused the lightest level and no test noticed)."""
+        backend, robot = self._wet_backend(3)
+
+        await backend.clean_rooms(["12"], pad_wetness=[level], operating_mode=[32])
+
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert sent["regions"][0]["params"]["padWetness"] == {"padPlate": level}
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("pp_wet_lvl", [None, 1, 2])
@@ -5154,9 +5288,11 @@ async def test_prime_select_mode_reaches_every_room(monkeypatch):
         blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
         connection_type=ConnectionType.CLOUD_ONLY,
     )
-    backend = rc.PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+    entry = SimpleNamespace(runtime_data=data, options={})
+    backend = rc.PrimeRoomCleaning(data, entry)
     monkeypatch.setattr(backend, "_note_mission_plan", MagicMock())
-    monkeypatch.setattr(rc, "_selected_cleaning_mode", lambda _entry: 2)
+    # This robot's own select: another entry's would be another robot's.
+    monkeypatch.setattr(rc, "_selected_cleaning_mode", lambda asked: 2 if asked is entry else None)
 
     await backend.clean_rooms(["MAP-1/12", "MAP-1/13"], ordered=True)
 
@@ -5418,6 +5554,168 @@ class TestARoomCleanFromTheActionToTheRobot:
             await hass.async_block_till_done()
             (command,) = robot.commands[before:]
             assert command["regions"][0]["params"] == {"noAutoPasses": False, "twoPass": False}
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("fields", "top", "params"), [
+        ({"ordered": False}, {"ordered": 0}, {}),
+        ({}, {"ordered": 1}, {}),
+        ({"cleaning_mode": "vacuum"}, {"ordered": 1}, {"operatingMode": 2}),
+        ({"two_pass": True}, {"ordered": 1}, {"twoPass": True}),
+        ({"smart_scrub": True}, {"ordered": 1}, {"swScrub": 1}),
+        ({"pad_wetness": "2"}, {"ordered": 1}, {"padWetness": {"disposable": 2, "reusable": 2}}),
+    ])
+    async def test_each_field_of_the_action_reaches_the_robot(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+        fields, top, params,
+    ):
+        """What the action names goes into the command, the rest as the
+        robot is set (mutmut, room_cleaning: `ordered` and the per-room
+        options could be dropped in clean_rooms and no test noticed)."""
+        replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia", **fields},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            assert {k: command[k] for k in top} == top
+            # The recording's robot: noAutoPasses on, twoPass off.
+            assert command["regions"][0]["params"] == {
+                "noAutoPasses": True, "twoPass": False, **params}
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_the_mode_on_the_select_goes_with_a_room_clean(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """Without a mode in the action, the one the cleaning-mode select
+        shows goes out. The i3+ has no such select, so its reading is
+        stood in for; the reading has its own tests below."""
+        from custom_components.roomba_plus import room_cleaning as rc
+
+        replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        # This robot's own select: another entry's would be another robot's.
+        monkeypatch.setattr(
+            rc, "_selected_cleaning_mode", lambda asked: 4 if asked is entry else None)
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia"},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            assert command["regions"][0]["params"]["operatingMode"] == 4
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_robot_updating_its_map_is_not_sent_rooms(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """notReady 67 on a Classic robot: the action fails with the
+        reason and nothing reaches the robot."""
+        from homeassistant.exceptions import ServiceValidationError
+        from custom_components.roomba_plus.const import MAP_UPDATING_NOT_READY
+
+        replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        try:
+            idle = entry.runtime_data.roomba_reported_state()["cleanMissionStatus"]
+            assert idle.get("notReady") != MAP_UPDATING_NOT_READY
+            status = {**idle, "notReady": MAP_UPDATING_NOT_READY}
+            await replay.at(1, {"cleanMissionStatus": status})
+            before = len(robot.commands)
+            with pytest.raises(ServiceValidationError) as err:
+                await hass.services.async_call(
+                    "roomba_plus", "clean_room",
+                    {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia"},
+                    blocking=True,
+                )
+            assert err.value.translation_key == "map_updating"
+            assert robot.commands[before:] == []
+        finally:
+            await replay.unload()
+
+    async def _with_a_zone_numbered_like_the_kitchen(self, hass, monkeypatch, aioclient_mock):
+        """The i3+ map with a zone `4` beside room `4` (Kuchnia), as on
+        @FJSoninC's j7+, where the zone took the room's place, and a zone
+        `9` with no room of its number. No capture of that map has
+        zones, so this test adds them itself."""
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import (
+            FakeIRobotCloud, I3PLUS_BLID, idle_on_the_i3plus_map, load_fixture,
+        )
+        from tests.replay import Replay
+
+        pmaps = load_fixture("irobot_pmaps_i3plus.json")
+        pmaps[0]["active_pmapv_details"]["zones"] = [
+            {"id": "4", "name": "Rug"}, {"id": "9", "name": "Doormat"}]
+        cloud = FakeIRobotCloud()
+        cloud.add_classic_robot(
+            I3PLUS_BLID, sku="i355640", name="Robbie", pmaps=pmaps,
+            missions=load_fixture("irobot_missionhistory_i3plus.json"),
+            parts=load_fixture("irobot_parts_i3plus.json"),
+        )
+        cloud.install(aioclient_mock)
+        robot = FakeClassicRobot(self.BLID)
+        replay = Replay(hass, monkeypatch, blid=self.BLID)
+        entry = await replay.setup(idle_on_the_i3plus_map(), cloud=cloud, robot=robot)
+        return replay, entry, robot
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "kind", "version"), [
+        ("Kuchnia", "rid", True), ("Rug", "zid", False),
+    ])
+    async def test_a_room_and_a_zone_of_one_number_each_go_as_themselves(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+        name, kind, version,
+    ):
+        """By name, each goes with its own type, and a zones-only start
+        without the map version, as the app sends it."""
+        replay, entry, robot = await self._with_a_zone_numbered_like_the_kitchen(
+            hass, monkeypatch, aioclient_mock)
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": name},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            assert [(r["region_id"], r["type"]) for r in command["regions"]] == [("4", kind)]
+            assert ("user_pmapv_id" in command) is version
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_bare_id_is_a_room_where_a_zone_shares_its_number(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """A caller with a bare id gets the room, not the zone of the
+        same number: rooms are learned first and the zone does not
+        overwrite one (@FJSoninC). A bare id of a zone alone is a zone."""
+        from custom_components.roomba_plus.room_cleaning import (
+            async_get_room_cleaning_backend,
+        )
+
+        replay, entry, robot = await self._with_a_zone_numbered_like_the_kitchen(
+            hass, monkeypatch, aioclient_mock)
+        try:
+            backend = async_get_room_cleaning_backend(entry, hass)
+            await backend.available_rooms()
+            before = len(robot.commands)
+            await backend.clean_rooms(["4", "9"])
+            (command,) = robot.commands[before:]
+            assert [(r["region_id"], r["type"]) for r in command["regions"]] == [
+                ("4", "rid"), ("9", "zid")]
         finally:
             await replay.unload()
 

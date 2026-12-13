@@ -110,12 +110,44 @@ These kill 23 of the survivors read. Read and equivalent: `split("/", 1)`
 against `rsplit` or a higher limit (a map id has no `/`), `bool(None)`
 for `bool(False)`.
 
+Second pass, the same day: `clean_rooms`, `_send_region_command`,
+`_checked_pad_wetness` and `_raise_if_map_updating`. Real gaps, each
+with a test now and a curated mutation:
+
+- what `clean_rooms` hands on to the command, for every option, on
+  both Prime paths (ids with their map, bare ids on a one-map robot)
+  and on Classic through the action: `ordered`, the per-room
+  `two_pass`, `smart_scrub`, `pad_wetness` and cleaning mode, and on
+  Classic the mode the cleaning-mode select shows (X329-X333);
+- on Classic, a zone numbered like a room each going with its own
+  type, by name and by bare id, and a zones-only start without the map
+  version (@FJSoninC's case, X334). No capture of the i3+ map has
+  zones; the test adds two to its copy of the map;
+- on Prime: no suction level at the top of a start where every room
+  only mops (X335), the wetness key of a pick alone on a `padPlate`
+  robot (X336), the lightest and heaviest wetness taken (X337), the
+  robot id in the command (X338), the diagnostic record, the mission
+  plan naming a zone by its bare id (X339);
+- a robot updating its map refuses a room clean with its reason, on
+  Prime (X340) and Classic.
+
+Read and equivalent: the `notReady` default (any value other than 67
+reads as ready); `region_wetness` without the modes (the command
+builder leaves a vacuum-only room's wetness out again); the wetness
+values passed on only when a key is known, and the key read again
+when one is already there (the same value either way); the `zid_`
+prefix in the second name loop of `available_rooms` (the first loop
+already lists every zone it adds, except where a room's alias or
+"hidden" also reaches the zone of its number, a fault in its own right
+and not covered here); the robot's name in a refused start, which only
+the vendor's texts could carry.
+
 Left for the next pass, by function, the "other" survivors:
-`clean_rooms` (Classic and Prime) 115, `_resolve_rooms` 77 (called from
-`prime_schedule_services.py`, whose tests were not in this round's
-selection), `clean_segments` 71, `available_rooms` 53, `get_segments`
-42, `_checked_pad_wetness` 22, `_send_region_command` 20,
-`_raise_if_map_updating` 17, the rest below 15 each.
+`_resolve_rooms` 77 (called from `prime_schedule_services.py`, whose
+tests were not in this round's selection), `clean_segments` 71,
+`available_rooms` 53, `get_segments` 42, the rest below 15 each. The
+part of `clean_rooms` not listed above is log lines, the warning when
+the robot stands on another map, and the splits read as equivalent.
 
 ### mission_flow.py (13 December 2026)
 
