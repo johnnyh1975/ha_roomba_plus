@@ -1152,6 +1152,211 @@ class TestRoomCoverageHealth:
         assert result["Attic"]["status"] == "insufficient_data"
 
 
+class TestRoomCoverageHealthAtItsEdges:
+    """room_coverage_health() at its thresholds, on a fixed clock and
+    exact visits (mutmut, mission_store: the tests above use distances
+    far from every threshold, so each could move, or flip, unnoticed)."""
+
+    NOW = datetime.datetime(2026, 12, 13, 12, 0, tzinfo=datetime.timezone.utc)
+
+    def _health(self, freezer, visits_days_ago, *, naive=False, **kwargs):
+        freezer.move_to(self.NOW)
+        store = MissionStore()
+        for i, ago in enumerate(sorted(visits_days_ago, reverse=True)):
+            ended = self.NOW - datetime.timedelta(days=ago)
+            text = ended.replace(tzinfo=None).isoformat() if naive else ended.isoformat()
+            store._records.append({"id": f"m_{i}", "ended_at": text, "result": "completed",
+                                   "last_cleaned_rooms": ["Kitchen"]})
+        return store.room_coverage_health(self.NOW.isoformat(), **kwargs).get("Kitchen")
+
+    @pytest.mark.parametrize(("last", "status"), [(15.0, "healthy"), (15.1, "overdue")])
+    def test_no_spread_allows_half_as_long_again(self, freezer, last, status):
+        """Every ten days: overdue after 15."""
+        assert self._health(freezer, [last + 30, last + 20, last + 10, last])["status"] == status
+
+    @pytest.mark.parametrize(("last", "status"), [(12.0, "healthy"), (12.1, "overdue")])
+    def test_a_spread_allows_two_deviations(self, freezer, last, status):
+        """Gaps of 6, 8 and 10 days: mean 8, deviation 2, overdue after 12."""
+        assert self._health(freezer, [last + 24, last + 18, last + 10, last])["status"] == status
+
+    def test_a_small_spread_is_a_spread(self, freezer):
+        """Gaps of 9.5, 10 and 10.5 days: overdue after 11, not after the
+        15 that no spread at all would allow."""
+        assert self._health(freezer, [42, 32.5, 22.5, 12])["status"] == "overdue"
+
+    def test_days_and_interval_are_rounded_to_a_tenth(self, freezer):
+        health = self._health(freezer, [3.34 + 24.25, 3.34 + 18, 3.34 + 10, 3.34])
+        assert (health["days_since_last"], health["expected_interval_days"]) == (3.3, 8.1)
+
+    def test_three_intervals_are_enough(self, freezer):
+        assert self._health(freezer, [30, 20, 10, 1])["status"] != "insufficient_data"
+        assert self._health(freezer, [20, 10, 1], )["status"] == "insufficient_data"
+
+    def test_a_visit_on_the_first_day_of_the_window_counts(self, freezer):
+        assert self._health(freezer, [90, 60, 30, 1])["status"] != "insufficient_data"
+        assert self._health(freezer, [90.01, 60, 30, 1])["status"] == "insufficient_data"
+
+    def test_two_visits_at_one_time_are_no_interval(self, freezer):
+        health = self._health(freezer, [30, 30, 20, 10, 1])
+        assert health["expected_interval_days"] == pytest.approx(9.7, abs=0.05)
+
+    def test_times_without_a_zone_are_read_as_utc(self, freezer):
+        health = self._health(freezer, [30, 20, 10, 1.5], naive=True)
+        assert (health["days_since_last"], health["status"]) == (1.5, "healthy")
+
+    def test_a_clock_it_cannot_read_gives_no_verdict(self, freezer):
+        freezer.move_to(self.NOW)
+        store = MissionStore()
+        store._records.append({"id": "m_1", "ended_at": self.NOW.isoformat(),
+                               "result": "completed", "last_cleaned_rooms": ["Kitchen"]})
+        assert store.room_coverage_health("not a time") == {}
+
+
+class TestAnomalyReasonAtItsEdges:
+    """anomaly_reason(): each rule just at and just past its threshold
+    (mutmut, mission_store: none was tested at its edge)."""
+
+    STATS = {"duration_mean": 30.0, "duration_std": 0.5, "area_mean": 400.0, "area_std": 0.5,
+             "recharge_mean": 10.0, "dirt_p75": 0.5}
+
+    @staticmethod
+    def _reason(record, stats=None, profile=None):
+        return MissionStore().anomaly_reason(
+            record, {**TestAnomalyReasonAtItsEdges.STATS, **(stats or {})}, profile)
+
+    @pytest.mark.parametrize(("dur", "area", "reason"), [
+        (31.0, 399.0, None),                     # exactly two deviations long
+        (31.1, 399.5, None),                     # long, area exactly one deviation short
+        (31.1, 399.4, "obstacle_or_blockage"),
+    ])
+    def test_long_and_small_is_a_blockage(self, dur, area, reason):
+        assert self._reason({"duration_min": dur, "area_sqft": area}) == reason
+
+    @pytest.mark.parametrize("stats", [{"duration_std": 0}, {"area_std": 0}, {"area_mean": None}])
+    def test_no_spread_is_no_blockage(self, stats):
+        assert self._reason({"duration_min": 99, "area_sqft": 1}, stats) is None
+
+    @pytest.mark.parametrize(("recharge", "reason"), [(130, None), (130.1, "excessive_recharge")])
+    def test_two_hours_more_charging_is_excessive(self, recharge, reason):
+        assert self._reason({"recharge_min": recharge}) == reason
+
+    @pytest.mark.parametrize(("dirt", "p75", "reason"), [
+        (1.25, 0.5, None), (1.26, 0.5, "dirt_spike"), (5, 0, None), (5, None, None),
+    ])
+    def test_two_and_a_half_times_the_usual_dirt_is_a_spike(self, dirt, p75, reason):
+        assert self._reason({"dirt": dirt}, {"dirt_p75": p75}) == reason
+
+    @pytest.mark.parametrize(("area", "typical", "reason"), [
+        (41.0, 100.0, None), (39.9, 100.0, "incomplete_coverage"),
+        (0.1, 0.5, "incomplete_coverage"), (1.0, 0, None),
+    ])
+    def test_under_two_fifths_of_the_usual_area_is_incomplete(self, area, typical, reason):
+        """Only while the store has no area statistics of its own. At
+        exactly two fifths the comparison is one of floats in square
+        metres, so the edge is tested a little either side."""
+        from types import SimpleNamespace
+
+        profile = SimpleNamespace(typical_coverage_sqft=typical)
+        assert self._reason({"area_sqft": area}, {"area_mean": None}, profile) == reason
+
+
+class TestRunsOfMissionsLearnedBeforeFromTheStore:
+    """seed_room_runs() names each record's rooms as learn_room_times()
+    does: from the mission's own map where its record names one, else
+    the active map's names (mutmut, mission_store: every hand-over to
+    room_times.seed_runs survived; the tests of learn_into() use a
+    stand-in for the store, so the store's own method never ran)."""
+
+    @staticmethod
+    def _mission(mission_id, rid, seconds, pmap=None):
+        record = {
+            "missionId": mission_id, "id": f"m_{mission_id}", "timestamp": 1000 + seconds,
+            "timeline": {"finEvents": [
+                {"type": "room", "ts": 1000, "ets": 99999,
+                 "room": {"rid": rid, "status": 0, "area": 100, "passArea": 80}},
+            ]},
+        }
+        if pmap:
+            record["pmaps_info"] = [{"pmap_id": pmap}]
+        return record
+
+    def test_each_record_is_named_from_its_own_map(self):
+        store = MissionStore()
+        store._records = [
+            self._mission("A", "1", 600),               # no map: the active map's names
+            self._mission("B", "1", 700, pmap="P2"),    # its own map's names
+        ]
+        names, by_pmap = {"1": "Office"}, {"P2": {"1": "Attic"}}
+        cache: dict = {}
+        keys: list = []
+        # The records say no mode; the robot's default is the runs' mode.
+        store.learn_room_times(cache, keys, names, by_pmap, "vacuum")
+
+        runs = store.seed_room_runs(cache, keys, names, by_pmap, "vacuum")
+
+        assert sorted((r["mission"], r["room"], r["seconds"], r["mode"]) for r in runs) == [
+            ("missionId:A", "Office", 600.0, "vacuum"), ("missionId:B", "Attic", 700.0, "vacuum")]
+
+
+class TestTheStatisticsAtTheirEdges:
+    """compute_rolling_stats() and compute_archive_stats() on the values
+    they filter (mutmut, mission_store: an unreadable value ended the
+    scan, a positive area under one counted as none, one area had a
+    spread, no dirt read as a value)."""
+
+    @staticmethod
+    def _rolling(**fields_by_index):
+        globals()["_make_record_counter"] = 0
+        store = MissionStore()
+        for i in range(20):
+            rec = _make_record(days_ago=i + 0.5, duration_min=30 + i, area_sqft=None)
+            rec.pop("dirt", None)
+            for field, values in fields_by_index.items():
+                if i in values:
+                    rec[field] = values[i]
+            store._records.append(rec)
+        return store.compute_rolling_stats()
+
+    def test_rolling_with_no_area_recharge_or_dirt(self):
+        stats = self._rolling()
+        assert (stats["area_mean"], stats["area_std"], stats["recharge_mean"], stats["dirt_p75"]) == (
+            None, 0.0, 0.0, None)
+
+    def test_rolling_areas_are_positive_and_one_has_no_spread(self):
+        stats = self._rolling(area_sqft={0: 0.5, 1: 0})
+        assert (stats["area_mean"], stats["area_std"]) == (0.5, 0.0)
+
+    def test_rolling_recharge_is_the_mean_of_those_reported(self):
+        assert self._rolling(recharge_min={0: 10, 1: 20})["recharge_mean"] == 15
+
+    def test_rolling_looks_back_thirty_days(self):
+        globals()["_make_record_counter"] = 0
+        store = MissionStore()
+        for i in range(19):
+            store._records.append(_make_record(days_ago=i + 0.5))
+        store._records.append(_make_record(days_ago=30.5))
+        assert store.compute_rolling_stats() is None
+
+    def test_an_unreadable_value_skips_that_mission_only(self):
+        records = [{"result": "completed", "duration_min": 30 + i, "sqft": 100 + i, "dirt": i}
+                   for i in range(21)]
+        records[0].update(duration_min="x", sqft="x", dirt="x")
+        records[1].update(duration_min=None, sqft=None, dirt=None)
+        stats = MissionStore.compute_archive_stats(records)
+        assert stats is None, "19 readable durations are too few"
+        records.append({"result": "completed", "duration_min": 99, "sqft": 0.5, "dirt": 1})
+        stats = MissionStore.compute_archive_stats(records)
+        assert stats["duration_mean"] == pytest.approx(sum([*range(32, 51), 99]) / 20)
+        assert stats["area_mean"] == pytest.approx((sum(range(102, 121)) + 0.5) / 20)
+        assert stats["dirt_p75"] is not None
+
+    def test_one_area_has_no_spread(self):
+        records = [{"result": "completed", "duration_min": 30 + i} for i in range(20)]
+        records[0]["sqft"] = 100
+        stats = MissionStore.compute_archive_stats(records)
+        assert (stats["area_mean"], stats["area_std"]) == (100, 0.0)
+
+
 class TestSerialisation:
     @pytest.mark.asyncio
     async def test_round_trip_preserves_records(self):
@@ -6055,3 +6260,43 @@ class TestRoomHistoryByMode:
         assert store.room_cleaning_history() == {
             "Hall": "2026-11-12T10:00:00+00:00", "Kitchen": "2026-11-11T10:00:00+00:00",
         }
+
+
+# ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
+
+from hypothesis import given, strategies as st  # noqa: E402
+
+_REASONS = {None, "obstacle_or_blockage", "excessive_recharge", "dirt_spike", "incomplete_coverage"}
+_maybe = lambda values: st.none() | values  # noqa: E731
+_stats = st.fixed_dictionaries({
+    "duration_mean": st.floats(1, 300), "duration_std": st.floats(0, 60),
+    "area_mean": _maybe(st.floats(1, 3000)), "area_std": st.floats(0, 500),
+    "recharge_mean": st.floats(0, 300), "dirt_p75": _maybe(st.floats(0, 50)),
+})
+
+
+@given(stats=_stats, data=st.data())
+def test_a_mission_within_every_threshold_is_no_anomaly(stats, data):
+    """However the statistics fall, a mission no longer than two
+    deviations, no smaller than one, charging at most two hours more and
+    with at most 2.5 times the usual dirt is not flagged."""
+    area_mean = stats["area_mean"]
+    record = {
+        "duration_min": data.draw(st.floats(0, stats["duration_mean"] + 2 * stats["duration_std"])),
+        "area_sqft": None if area_mean is None else data.draw(
+            st.floats(area_mean - stats["area_std"], area_mean + 1000)),
+        "recharge_min": data.draw(_maybe(st.floats(0, stats["recharge_mean"] + 120))),
+        "dirt": None if stats["dirt_p75"] is None else data.draw(st.floats(0, stats["dirt_p75"] * 2.5)),
+    }
+    assert MissionStore().anomaly_reason(record, stats) is None
+
+
+@given(stats=_stats, record=st.fixed_dictionaries({}, optional={
+    "duration_min": st.floats(0, 1000), "area_sqft": st.floats(0, 5000),
+    "recharge_min": st.floats(0, 1000), "dirt": st.floats(0, 500),
+}), typical=_maybe(st.floats(0, 5000)))
+def test_an_anomaly_is_one_of_the_known_reasons(stats, record, typical):
+    from types import SimpleNamespace
+
+    profile = None if typical is None else SimpleNamespace(typical_coverage_sqft=typical)
+    assert MissionStore().anomaly_reason(record, stats, profile) in _REASONS

@@ -1389,6 +1389,20 @@ class MissionStore:
             return None
         return [str(r) for r in tracked if isinstance(r, str)]
 
+    def _learning_names(
+        self,
+        rec: dict[str, Any],
+        effective_map: dict[str, str],
+        by_pmap: dict[str, dict[str, str]] | None,
+    ) -> dict[str, str]:
+        """The names learn_room_times() and seed_room_runs() give a
+        record's rooms: its own map's where the record names one (none if
+        that map is unknown), else the active map's. One method, so the
+        runs seeded are named as the times were learned."""
+        if self._record_pmap_id(rec) is not None:
+            return self._record_region_map(rec, by_pmap) or {}
+        return effective_map
+
     def learn_room_times(
         self,
         cache: dict[str, float],
@@ -1406,9 +1420,7 @@ class MissionStore:
         Returns (figures learned, missions added); either non-zero means
         the profile store needs saving."""
         def names_for(rec: dict[str, Any]) -> dict[str, str]:
-            if self._record_pmap_id(rec) is not None:
-                return self._record_region_map(rec, by_pmap) or {}
-            return effective_map
+            return self._learning_names(rec, effective_map, by_pmap)
 
         return learn_from_records(
             self._records, cache, learned_keys, names_for, default_mode, runs,
@@ -1425,9 +1437,7 @@ class MissionStore:
         """The runs of already learned missions, from their records
         (room_times.seed_runs), named as learn_room_times() names them."""
         def names_for(rec: dict[str, Any]) -> dict[str, str]:
-            if self._record_pmap_id(rec) is not None:
-                return self._record_region_map(rec, by_pmap) or {}
-            return effective_map
+            return self._learning_names(rec, effective_map, by_pmap)
 
         return seed_runs(self._records, cache, learned_keys, names_for, default_mode)
 

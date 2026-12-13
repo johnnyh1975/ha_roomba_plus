@@ -215,10 +215,34 @@ calls, 123 in strings, 534 others. Read so far:
 `tests/test_const.py::TestEveryReaderIsDeliberatelyPlaced` reads the
 source and is left out of runs (`pyproject.toml`).
 
-Left for the next pass, by function: `async_backfill_statistics` 66
-(needs the recorder), `room_coverage_health` 43, `anomaly_reason` 21,
-`compute_rolling_stats` 18, `seed_room_runs` 17, `compute_archive_stats`
-17, the rest below 15.
+Second pass, the same evening:
+
+- **`room_coverage_health()`** on a fixed clock with exact visits: the
+  threshold with and without spread (including a spread under a day),
+  the day it is reached, rounding, three intervals, the first day of the
+  window, two visits at one time, naive times, a clock it cannot read
+  (X363-X366). The earlier tests used distances far from every
+  threshold.
+- **`anomaly_reason()`**: each rule just at and just past its threshold,
+  with a Hypothesis property that a mission within every threshold is
+  never flagged and every reason is a known one (X367-X369).
+- **`seed_room_runs()`**: every hand-over survived, because the tests
+  of `room_times.learn_into()` use a stand-in for the store. Now tested
+  on the real store, rooms named from each record's own map and the
+  robot's default mode. The naming rule it shared with
+  `learn_room_times()` as a copy is one method, `_learning_names()`
+  (X370, X371).
+- **`compute_rolling_stats()`** and **`compute_archive_stats()`**:
+  areas of nothing, one area, no recharge or dirt, the thirty days, an
+  unreadable value (it ended the scan in one mutant) (X372-X374).
+
+Read and equivalent: the spread's length check in both statistics (they
+need 20 values first); `effective_map` when both maps are empty; at
+exactly two fifths of the usual area, a comparison of floats in square
+metres.
+
+Left: `async_backfill_statistics` 66 (needs the recorder), then the
+functions below 15 survivors.
 
 ### mission_flow.py (13 December 2026)
 
