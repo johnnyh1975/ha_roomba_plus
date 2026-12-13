@@ -1,0 +1,109 @@
+# Mutation testing
+
+For contributors. The procedure follows aio-syslog-netflow's.
+
+Line and branch coverage say which code the tests run, not whether they
+would notice it being wrong. Mutation testing changes the code in small
+ways (`<` to `<=`, `+ 1` to `+ 2`, `and` to `or`, a string to another
+string) and runs the tests against each change. A change no test
+notices, a *surviving mutant*, marks either a missing test or a change
+that cannot alter behaviour (an *equivalent mutant*).
+
+Roomba+ has two kinds:
+
+- **The curated probe** (`scripts/mutation_probe.py`): one mutation per
+  fixed bug, each with the tests that must catch it. It guards against
+  regressions of known faults; every fix adds its mutation.
+- **mutmut**: every mutation a tool can make in a module. It finds the
+  faults nobody has reported yet. This page is about mutmut.
+
+It runs by hand, not in CI: its result needs reading, not a pass/fail
+gate. How much to run:
+
+- **Before a release:** every module that changed since the last
+  release, whole.
+- **For a fix in between:** only the module it touched.
+- **List every other module in `do_not_mutate`** for the run, and leave
+  log messages, error texts and type casts out of the reading: they are
+  nearly always equivalent.
+
+## Running it
+
+```sh
+pip install mutmut hypothesis
+# For this round only, in pyproject.toml under [tool.mutmut]:
+#   do_not_mutate = [every other module, e.g. "custom_components/roomba_plus/callbacks.py", ...]
+#   pytest_add_cli_args_test_selection = [the tests that use the module]
+mutmut run --max-children 2
+mutmut results            # the survivors
+mutmut show '<name>'      # what one changes
+```
+
+The tests that use a module are the ones that import or set it up:
+`grep -l <module> tests/test_*.py`. Every entry setup reaches
+`mission_flow.py`, so without the selection each of its mutants ran
+thousands of tests.
+
+Settings are under `[tool.mutmut]` in `pyproject.toml`. Two things are
+particular to this repository:
+
+- `also_copy` names the files the repository checks among the tests
+  read (scripts, docs, release notes); mutmut copies only code and tests
+  by itself.
+- Tests that read the integration's source text are left out with
+  `--ignore`, because mutmut rewrites that text: the curated probe's own
+  check (`tests/test_guards_can_fail.py`) is one.
+- A Hypothesis property written as a method of a test class fails
+  mutmut's double run with "differing executors"; properties are module
+  level functions.
+
+mutmut 3 picks the tests to run per mutant from its own statistics and
+has reported mutants as surviving that the full suite kills. Recheck
+every survivor against the full suite before acting on it:
+
+```sh
+cd mutants && MUTANT_UNDER_TEST='<name>' python -m pytest -q -x -p no:cacheprovider tests
+```
+
+Exit code 1 (or a timeout) means the mutant is killed after all.
+
+A survivor that is a real gap gets a test; one that is equivalent gets
+a row in the table of its round below, with the reason no test can tell.
+
+## Results
+
+Rounds are listed newest first.
+
+### mission_flow.py (13 December 2026)
+
+197 mutants, run with the tests that use the module
+(`test_mission_flow.py`, `test_recorded_missions.py`,
+`test_callbacks.py`, `test_init.py`). 151 killed in the first run (77 %).
+
+Of the 46 survivors, 11 were real gaps. Tests were added to
+`tests/test_mission_flow.py`:
+
+- the storage file as the last release wrote it (version 1) is read;
+- a kept mission that is no object is dropped;
+- a battery part that is no object is no mission number;
+- a restart without a stuck robot leaves none behind;
+- a change is written at once, not only every five minutes;
+- a mission exactly a day old is still resumed.
+
+They kill all 11 (162 of 197, 82 %). The 35 left are equivalent by
+reading. They were rechecked against the module's tests, not yet
+against the full suite:
+
+| Where | Why no test can tell |
+|---|---|
+| Log texts and `exc_info` in `async_load` and `announce` (11) | What is logged, not what happens. |
+| Name of the write task in `_write` (4) | A label for Home Assistant's task list. |
+| Initial values in `__init__` (6) | `async_load` sets each before it is read. |
+| `data = None` → `""` after an unreadable file | Both are empty: `("" or {}).get(...)`. |
+| `_last_saved = None` → `""` in `restore` and `forget` | Either differs from any snapshot, so the next `keep` writes. |
+| `store is not None and owner` → `or` in `_write` | `async_load` sets both together. |
+| Key names of the change comparison in `keep` (4) | The comparison only needs to differ when the state does. |
+| `current_mission_zones` written under another key (2) | `RESUME_FIELDS` already writes the zones under their own name. |
+| Heartbeat `<` → `<=`, `saved_at or 0` → `or 1` (2) | A write one moment later; `saved_at` is always set. |
+| Bounds in the stuck clock (`1e-6` → `1.000001`, `max(0.0` → `max(1.0`) (2) | Only the value of a time already long past changes; it stays above 0. |
+

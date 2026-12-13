@@ -109,3 +109,19 @@ exclude_lines = [
   "if TYPE_CHECKING:",
   "@overload",
 ]
+
+
+# MUTATION TESTING (docs/MUTATION_TESTING.md), as in aio-syslog-netflow:
+# by hand, not in CI; its result needs reading, not a pass/fail gate.
+# A round names its module's tests in pytest_add_cli_args_test_selection
+# and every other module in do_not_mutate, for that run only.
+[tool.mutmut]
+source_paths = ["custom_components/roomba_plus/"]
+# The curated probe's own check reads the source, which mutmut rewrites.
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-x", "-q", "--ignore=tests/test_guards_can_fail.py"]
+# The repository checks among the tests read these; mutmut copies only
+# the code and the tests by itself.
+also_copy = [
+    ".github", "AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "SECURITY.md",
+    "blueprints", "docs", "hacs.json", "mypy.ini", "release-notes", "scripts",
+]
