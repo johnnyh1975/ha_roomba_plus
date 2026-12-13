@@ -72,7 +72,10 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    robot, the cloud coordinator reaching iRobot's cloud, a mission end
    reaching its report), use `tests/fake_classic_robot.py` and
    `tests/fake_irobot_cloud.py` with `tests/replay.py`, so the real
-   roombapy client, roombapy-prime and coordinator run. A mock takes any
+   roombapy client, roombapy-prime and coordinator run. For Prime,
+   `PrimeReplay` stands in for the robot, the REST client and the
+   account, and accepts only names and arguments the real
+   `PrimeRobot`, `PrimeRestClient` and `CloudAccount` take. A mock takes any
    name and any argument, which is how a wrong id or a renamed attribute
    passed before. The fakes answer only what a recording or capture
    shows, and say where it comes from; what none shows is not answered,

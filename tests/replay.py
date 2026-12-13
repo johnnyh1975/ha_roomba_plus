@@ -33,6 +33,7 @@ estimates come from there, as on a robot with a Smart Map.
 
 from __future__ import annotations
 
+import inspect
 import json
 import sys
 from datetime import UTC, datetime
@@ -434,8 +435,23 @@ class _Stream:
                 self.queue.task_done()
 
 
+#: What FakePrimeRobot answers itself; each must exist on the real robot.
+_OWN_PRIME_NAMES = (
+    "connect", "disconnect", "get_named_shadow", "get_state", "get_household_id",
+    "get_serial_number_data", "get_mission_history", "topic_prefix_changed",
+    "set_topic_prefix_changed_callback", "watch_named_shadows_updates",
+    "watch_mission_timeline", "watch_rejected_commands", "watch_dock_reports",
+    "watch_live_map",
+)
+
+
 class FakePrimeRobot:
-    """A `roombapy_prime.PrimeRobot` without a network."""
+    """A `roombapy_prime.PrimeRobot` without a network.
+
+    It answers only names the real robot has (`_OWN_PRIME_NAMES`, and
+    in `__getattr__` its coroutines, checked against their signatures),
+    as `_ReplayRest` does for `PrimeRestClient` and `_ReplayAccount` for
+    `CloudAccount`."""
 
     def __init__(self, blid: str, sku: str, shadows: dict[str, dict[str, Any]]) -> None:
         from roombapy_prime.models import RobotSerialInfo
@@ -457,6 +473,10 @@ class FakePrimeRobot:
         self.watch_rejected_commands = self._idle.watch
         self.watch_dock_reports = self._idle.watch
         self.watch_live_map = self._idle.watch
+        from roombapy_prime import PrimeRobot  # noqa: PLC0415
+
+        missing = [name for name in _OWN_PRIME_NAMES if not hasattr(PrimeRobot, name)]
+        assert not missing, f"roombapy_prime.PrimeRobot has no {missing}"
 
     #: The broker never moves this robot's topics in a replay.
     topic_prefix_changed = False
@@ -482,11 +502,12 @@ class FakePrimeRobot:
     async def get_serial_number_data(self) -> Any:
         return self.serial
 
-    async def get_mission_history(self, *_args: Any, **_kwargs: Any) -> Any:
+    async def get_mission_history(self, *args: Any, **kwargs: Any) -> Any:
         """What the robot answered at this moment of the recording: its
         newest read so far, or the history it was set up with. Answered
         by time, not in order: a replay asks when the integration's own
         triggers say so, which need not be when the recording asked."""
+        _real_prime_coroutine("get_mission_history").bind(self, *args, **kwargs)
         now = self.now() + HISTORY_READ_LAG_SEC
         for t, payload in self.answers:
             if t <= now:
@@ -494,11 +515,34 @@ class FakePrimeRobot:
         return self.history
 
     def __getattr__(self, name: str) -> Any:
-        # Everything else the setup reads (parts, favorites, maps,
-        # schedules, time estimates) has nothing to say in a replay.
-        if name.startswith(("get_", "download_", "send_", "set_", "update_", "create_", "delete_")):
-            return AsyncMock(return_value=None)
-        raise AttributeError(name)
+        """Everything else the setup reads (parts, favorites, maps,
+        schedules, time estimates) has nothing to say in a replay: it is
+        answered None and kept in `calls`. Only a coroutine the real
+        PrimeRobot has, called as the real one takes it: a stand-in that
+        took any name and any argument let a wrong one pass (AGENTS.md,
+        rule 11)."""
+        if name.startswith("_"):
+            raise AttributeError(name)
+        real = _real_prime_coroutine(name)
+        calls = self.__dict__.setdefault("calls", [])
+
+        async def _answer(*args: Any, **kwargs: Any) -> None:
+            real.bind(self, *args, **kwargs)
+            calls.append((name, args, kwargs))
+
+        return _answer
+
+
+def _real_prime_coroutine(name: str, owner: Any = None) -> inspect.Signature:
+    """The signature of the coroutine `name` on `owner` (PrimeRobot by
+    default), or AttributeError when the real class has none by that
+    name."""
+    if owner is None:
+        from roombapy_prime import PrimeRobot as owner  # noqa: PLC0415, N813
+    real = getattr(owner, name, None)
+    if real is None or not inspect.iscoroutinefunction(real):
+        raise AttributeError(f"roombapy_prime {owner.__name__} has no coroutine {name!r}")
+    return inspect.signature(real)
 
 
 _PRIME_ROBOTS = "roomba_plus_replay_prime_robots"
@@ -521,7 +565,16 @@ class _ReplayRest:
         self._robots = robots
 
     def __getattr__(self, name: str) -> Any:
+        """Only a coroutine the real PrimeRestClient has, called as the
+        real one takes it (AGENTS.md, rule 11)."""
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from roombapy_prime.rest.prime import PrimeRestClient  # noqa: PLC0415
+
+        real = _real_prime_coroutine(name, PrimeRestClient)
+
         async def call(*args: Any, **kwargs: Any) -> Any:
+            real.bind(self, *args, **kwargs)
             robot = self._robots.get(args[0]) if args and isinstance(args[0], str) else None
             if robot is None:
                 return None
@@ -535,7 +588,10 @@ class _ReplayAccount:
 
     def __init__(self, robots: dict[str, FakePrimeRobot]) -> None:
         self.robots = robots
-        self.account = MagicMock()
+        from roombapy_prime.account import CloudAccount  # noqa: PLC0415
+
+        # Only names the real account has (AGENTS.md, rule 11).
+        self.account = MagicMock(spec=CloudAccount)
         self.account.generation.return_value = "prime"
 
         async def _robot(blid: str, **_kwargs: Any) -> FakePrimeRobot:

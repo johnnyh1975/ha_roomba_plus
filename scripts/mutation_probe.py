@@ -2578,6 +2578,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_callbacks.py',),
     ),
     Mutation(
+        'X321', "the Prime mission history is asked with an argument the REST client has no such parameter for; the old stand-in took any (rule 11)",
+        'prime_mission_sync.py',
+        '        raw_history = await rest.get_mission_history(rest.blid)\n',
+        '        raw_history = await rest.get_mission_history(rest.blid, count=20)\n',
+        ('tests/test_recorded_missions.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
