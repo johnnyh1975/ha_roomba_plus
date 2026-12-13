@@ -5359,7 +5359,7 @@ class TestARoomCleanFromTheActionToTheRobot:
     MAP = "D8MepS5KRD6DTWlG-g5IEw"
     VERSION = "251229T165154"
 
-    async def _set_up(self, hass, monkeypatch, aioclient_mock):
+    async def _set_up(self, hass, monkeypatch, aioclient_mock, *, without=()):
         from tests.fake_classic_robot import FakeClassicRobot
         from tests.fake_irobot_cloud import i3plus_cloud, idle_on_the_i3plus_map
         from tests.replay import Replay
@@ -5367,10 +5367,59 @@ class TestARoomCleanFromTheActionToTheRobot:
         cloud = i3plus_cloud()
         cloud.install(aioclient_mock)
         state = idle_on_the_i3plus_map()
+        for key in without:
+            state.pop(key, None)
         robot = FakeClassicRobot(self.BLID)
         replay = Replay(hass, monkeypatch, blid=self.BLID)
         entry = await replay.setup(state, cloud=cloud, robot=robot)
         return replay, entry, robot, cloud
+
+    @pytest.mark.asyncio
+    async def test_the_robot_s_own_pass_settings_reach_the_room_command(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """Without a pass count in the action, a room is cleaned as the
+        robot is set: `twoPass` and `noAutoPasses` from its state go into
+        each region. The builder's tests hand it these values; only here
+        is it seen that clean_rooms reads them (mutmut, room_cleaning)."""
+        replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        try:
+            await replay.at(1, {"twoPass": True, "noAutoPasses": True})
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia"},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            (region,) = command["regions"]
+            assert region["params"] == {"noAutoPasses": True, "twoPass": True}
+            # Our side of the wire, for diagnostics: what went out.
+            sent = entry.runtime_data.sent_commands[-1]
+            assert sent["verb"] == "start (regions)"
+            assert "4" in str(sent["payload"]) and self.MAP[:12] in str(sent["payload"])
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_reports_no_pass_settings_gets_single_passes(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        replay, entry, robot, cloud = await self._set_up(
+            hass, monkeypatch, aioclient_mock, without=("twoPass", "noAutoPasses"))
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia"},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            assert command["regions"][0]["params"] == {"noAutoPasses": False, "twoPass": False}
+        finally:
+            await replay.unload()
 
     @pytest.mark.asyncio
     async def test_the_kitchen_reaches_the_robot_and_opens_a_mission(

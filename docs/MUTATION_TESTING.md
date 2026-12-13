@@ -51,8 +51,14 @@ particular to this repository:
   read (scripts, docs, release notes); mutmut copies only code and tests
   by itself.
 - Tests that read the integration's source text are left out with
-  `--ignore`, because mutmut rewrites that text: the curated probe's own
-  check (`tests/test_guards_can_fail.py`) is one.
+  `--ignore` or `--deselect`, because mutmut rewrites that text: the
+  curated probe's own check (`tests/test_guards_can_fail.py`), the
+  translation checks that find keys in raises (`tests/test_translations.py`)
+  and a scan for callers of the map version resolver. To find more, run
+  the round's tests once inside `mutants/` before any mutant: every
+  failure there is such a test. A file named in the round's test
+  selection is collected even when `--ignore` names it: leave it out of
+  the selection too.
 - A Hypothesis property written as a method of a test class fails
   mutmut's double run with "differing executors"; properties are module
   level functions.
@@ -73,6 +79,43 @@ a row in the table of its round below, with the reason no test can tell.
 ## Results
 
 Rounds are listed newest first.
+
+### room_cleaning.py (13 December 2026, first pass)
+
+3,423 mutants, run with the 25 test files that name the module.
+2,323 killed in the first run (68 %); 1,100 survivors. A recheck of
+each against the full suite takes about half a minute per mutant, ten
+hours for this module, and was not done. The survivors were sorted
+instead, by machine and then by reading:
+
+| Group | Survivors | Outcome |
+|---|---|---|
+| Log calls and their arguments | 217 | Equivalent: what is logged, not what happens. |
+| Texts of messages (the English fallback of a translated error) | 176 | Equivalent: the translation is shown; its key is checked by `tests/test_translations.py`. |
+| Arguments of raises: `translation_domain`, `translation_key`, `translation_placeholders` | 85 | Caught by `tests/test_translations.py`, which mutmut cannot run (it reads the source). It only asked that the arguments be there; it now also checks that the domain is `DOMAIN` and that `translation_placeholders=None` gives a text needing placeholders none. Curated mutations X326, X327. |
+| Other string literals: keys, attribute names | 134 | To read. |
+| Everything else | 488 | To read. |
+
+Read so far, with tests added (`tests/test_room_cleaning.py`, against
+the fake robot and cloud):
+
+- `clean_rooms` on Classic passes the robot's own `twoPass` and
+  `noAutoPasses` into each region, and `False` when the robot reports
+  neither (X328). The builder's tests hand it these values; nothing
+  showed that `clean_rooms` reads them.
+- The diagnostic record of a Classic room command (`sent_commands`)
+  holds the map and the regions sent.
+
+These kill 23 of the survivors read. Read and equivalent: `split("/", 1)`
+against `rsplit` or a higher limit (a map id has no `/`), `bool(None)`
+for `bool(False)`.
+
+Left for the next pass, by function, the "other" survivors:
+`clean_rooms` (Classic and Prime) 115, `_resolve_rooms` 77 (called from
+`prime_schedule_services.py`, whose tests were not in this round's
+selection), `clean_segments` 71, `available_rooms` 53, `get_segments`
+42, `_checked_pad_wetness` 22, `_send_region_command` 20,
+`_raise_if_map_updating` 17, the rest below 15 each.
 
 ### mission_flow.py (13 December 2026)
 

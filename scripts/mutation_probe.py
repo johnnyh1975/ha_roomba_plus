@@ -2613,6 +2613,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_zone_naming.py',),
     ),
     Mutation(
+        'X326', "a raise names no translation domain, so Home Assistant has no text for its key (mutmut, room_cleaning)",
+        'room_cleaning.py',
+        '        if len({m for m in wanted if m}) > 1:\n            raise ServiceValidationError(\n                translation_domain=DOMAIN,\n',
+        '        if len({m for m in wanted if m}) > 1:\n            raise ServiceValidationError(\n                translation_domain=None,\n',
+        ('tests/test_translations.py',),
+    ),
+    Mutation(
+        'X327', "a raise passes no placeholders to a text that needs them (mutmut, room_cleaning)",
+        'room_cleaning.py',
+        '                translation_key="rooms_different_floors",\n                translation_placeholders={\n                    "pmap_ids": ", ".join(sorted({m for m in wanted if m}))\n                },\n',
+        '                translation_key="rooms_different_floors",\n                translation_placeholders=None,\n',
+        ('tests/test_translations.py',),
+    ),
+    Mutation(
+        'X328', "a Classic room clean ignores the robot's own two-pass setting (mutmut, room_cleaning)",
+        'room_cleaning.py',
+        '            robot_two_pass=bool(state.get("twoPass", False)),\n',
+        '            robot_two_pass=bool(state.get("twoPass", True)),\n',
+        ('tests/test_room_cleaning.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

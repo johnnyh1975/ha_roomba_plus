@@ -776,7 +776,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             raise ServiceValidationError(
                 "The robot is currently updating its map. Wait for the update to "
                 "complete, then try again.",
-                translation_domain="roomba_plus",
+                translation_domain=DOMAIN,
                 translation_key="map_updating",
             )
 
