@@ -5346,3 +5346,64 @@ async def test_prime_zones_by_name_needs_no_segment_type(monkeypatch):
     backend = rc.PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
 
     assert await backend.zones_by_name() == {"Foyer Zone": "MAP-1/zid_100"}
+
+
+class TestARoomCleanFromTheActionToTheRobot:
+    """`roomba_plus.clean_room` from the action to the robot and back, with
+    nothing replaced in between: the action, the room lookup on the map
+    the fake cloud serves, the command, roombapy's JSON and region check,
+    the robot's answer and the mission it opens. The tests of the payload
+    builder replace `send_command`; this is the seam they cannot see."""
+
+    BLID = "0123456789ABCDEF"
+    MAP = "D8MepS5KRD6DTWlG-g5IEw"
+    VERSION = "251229T165154"
+
+    async def _set_up(self, hass, monkeypatch, aioclient_mock):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import FakeIRobotCloud, load_fixture
+        from tests.replay import Replay
+
+        cloud = FakeIRobotCloud()
+        cloud.add_classic_robot(
+            self.BLID, sku="i355640",
+            pmaps=load_fixture("irobot_pmaps_i3plus.json"),
+            missions=load_fixture("irobot_missionhistory_i3plus.json"),
+        )
+        cloud.install(aioclient_mock)
+        state = load_fixture("recordings/classic_i7_plain_dock_recharge_bin_full.json")["initial"]
+        state["pmaps"] = [{self.MAP: self.VERSION}]
+        robot = FakeClassicRobot(self.BLID)
+        replay = Replay(hass, monkeypatch, blid=self.BLID)
+        entry = await replay.setup(state, cloud=cloud, robot=robot)
+        return replay, entry, robot, cloud
+
+    @pytest.mark.asyncio
+    async def test_the_kitchen_reaches_the_robot_and_opens_a_mission(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        started = []
+        hass.bus.async_listen("roomba_plus_mission_started", lambda e: started.append(e.data))
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia"},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            assert command["command"] == "start"
+            assert command["pmap_id"] == self.MAP
+            assert [r["region_id"] for r in command["regions"]] == ["4"]
+            assert command["user_pmapv_id"] == self.VERSION
+            # The robot's answer is followed as one mission, started here.
+            (mission,) = started
+            assert mission["initiator"] == "localApp"
+            assert mission["scope"] == "rooms"
+            assert mission["rooms"] == ["Kuchnia"]
+            assert mission["mission_number"] == 811  # the recording's 810, plus one
+            assert cloud.unanswered in ([], [f"GET https://auth.irobot.example/v1/{self.BLID}/pmaps/{self.MAP}/versions/{self.VERSION}/umf?activeDetails=2"])
+        finally:
+            await replay.unload()

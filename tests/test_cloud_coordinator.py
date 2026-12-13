@@ -3539,3 +3539,87 @@ class TestTheMapsDoorLayersAreKept:
         geo = await c._fetch_active_umf([_pmap()])
         assert geo["doors"] == [{"id": "d1"}]
         assert len(geo["thresholds"]) == 2
+
+
+class TestAgainstTheFakeCloud:
+    """The cloud coordinator whole, login and requests included, against
+    tests/fake_irobot_cloud.py instead of a replaced fetch: a wrong
+    argument, a lost assignment or a renamed attribute fails here, where
+    a mock of the REST client would take it."""
+
+    @staticmethod
+    def _idle():
+        """A real i7's first state (recording
+        classic_i7_plain_dock_recharge_bin_full.json), on the map of the
+        i3+ capture the cloud serves."""
+        from tests.fake_irobot_cloud import load_fixture
+
+        state = load_fixture("recordings/classic_i7_plain_dock_recharge_bin_full.json")["initial"]
+        state["pmaps"] = [{"D8MepS5KRD6DTWlG-g5IEw": "251229T165154"}]
+        return state
+
+    @staticmethod
+    def _cloud():
+        from tests.fake_irobot_cloud import FakeIRobotCloud, load_fixture
+
+        cloud = FakeIRobotCloud()
+        cloud.add_classic_robot(
+            "0123456789ABCDEF", sku="i355640", name="Robbie",
+            pmaps=load_fixture("irobot_pmaps_i3plus.json"),
+            missions=load_fixture("irobot_missionhistory_i3plus.json"),
+            parts=load_fixture("irobot_parts_i3plus.json"),
+        )
+        return cloud
+
+    #: The active map's room outlines. No capture of this map's UMF
+    #: exists (the UMF capture is of a mission's map), so the fake
+    #: answers 404, and the coordinator goes on without outlines.
+    _NO_UMF = (
+        "GET https://auth.irobot.example/v1/0123456789ABCDEF/pmaps/"
+        "D8MepS5KRD6DTWlG-g5IEw/versions/251229T165154/umf?activeDetails=2"
+    )
+
+    async def _set_up(self, hass, monkeypatch, aioclient_mock, cloud, *, password=None, loads=True):
+        from tests.replay import Replay
+
+        cloud.install(aioclient_mock)
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(
+            self._idle(), cloud=cloud, cloud_password=password, loads=loads)
+        return replay, entry
+
+    @pytest.mark.asyncio
+    async def test_the_first_refresh_reads_the_robots_cloud(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        cloud = self._cloud()
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, cloud)
+        coordinator = entry.runtime_data.cloud_coordinator
+        try:
+            assert coordinator is not None
+            assert coordinator.last_update_success
+            assert set(cloud.unanswered) == {self._NO_UMF}
+            # Every robot request names this robot: a request for another
+            # id would be answered 404 and listed as unanswered.
+            assert cloud.calls(r"^/v1/0123456789ABCDEF/pmaps$") == 1
+            assert cloud.calls(r"^/v1/0123456789ABCDEF/missionhistory$") >= 1
+            assert cloud.calls(r"^/v1/robots/0123456789ABCDEF/parts$") == 1
+            assert [p["pmap_id"] for p in coordinator.data["pmaps"]] == ["D8MepS5KRD6DTWlG-g5IEw"]
+            assert [r["nMssn"] for r in coordinator.data["mission_history_raw"]] == [434, 433, 432]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_wrong_password_is_a_rejected_login(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        from homeassistant.config_entries import ConfigEntryState
+
+        cloud = self._cloud()
+        replay, entry = await self._set_up(
+            hass, monkeypatch, aioclient_mock, cloud, password="another", loads=False)
+        assert cloud.rejected_logins == 1
+        assert cloud.calls(r"/pmaps$") == 0
+        assert entry.state is ConfigEntryState.SETUP_ERROR
+        flows = hass.config_entries.flow.async_progress_by_handler("roomba_plus")
+        assert [f["context"]["source"] for f in flows] == ["reauth"]

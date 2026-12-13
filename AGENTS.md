@@ -67,6 +67,16 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 10. **Leave versions to the maintainer.** No version bump in
    `manifest.json`, no new release-notes file; describe the change in the
    pull request and it is written up at release.
+11. **Test the wiring against the fakes, not against mocks.** Where a
+   test checks that one part reaches another (an action reaching the
+   robot, the cloud coordinator reaching iRobot's cloud, a mission end
+   reaching its report), use `tests/fake_classic_robot.py` and
+   `tests/fake_irobot_cloud.py` with `tests/replay.py`, so the real
+   roombapy client, roombapy-prime and coordinator run. A mock takes any
+   name and any argument, which is how a wrong id or a renamed attribute
+   passed before. The fakes answer only what a recording or capture
+   shows, and say where it comes from; what none shows is not answered,
+   and a test that needs it sends it itself.
 
 ## Pull requests
 

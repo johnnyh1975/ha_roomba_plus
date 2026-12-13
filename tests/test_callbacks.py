@@ -8314,3 +8314,99 @@ class TestNoMissionStartFromTheMonotonicClock:
         """As the robot reports `mssnStrtTm`; never near 0, which is "no
         start" (callbacks, "NOT A MISSION")."""
         assert _started(3600) > 1_700_000_000
+
+
+class TestALateCloudReportEndToEnd:
+    """C12 through everything real: a room clean sent by the action, the
+    fake robot's mission, its end, and iRobot's record arriving 1 000 s
+    later at the fake cloud. Only the checkpoint 20 minutes after the end
+    can find it; before C12 the asking stopped at 10 minutes and the
+    record went to the next mission (@msva17)."""
+
+    BLID = "0123456789ABCDEF"
+    MAP = "D8MepS5KRD6DTWlG-g5IEw"
+    VERSION = "251229T165154"
+
+    def _record(self, number, started, ended):
+        """iRobot's record of the mission: the shape of the i3+ capture
+        (irobot_missionhistory_i3plus.json, mission 434), with this
+        mission's number, times and map."""
+        from tests.fake_irobot_cloud import load_fixture
+
+        record = load_fixture("irobot_missionhistory_i3plus.json")[0]
+        record.update({
+            "nMssn": number, "startTime": started, "timestamp": ended,
+            "pmaps": [{self.MAP: self.VERSION}], "pmaps_robot": [{self.MAP: self.VERSION}],
+            "pmaps_info": [{"pmap_id": self.MAP, "pmapv_id": self.VERSION}],
+            "cmd": {"time": started, "initiator": "localApp", "command": "start"},
+        })
+        record["timeline"].update({"nMssn": number, "cmd": record["cmd"]})
+        return record
+
+    @pytest.mark.asyncio
+    async def test_the_record_found_at_twenty_minutes_is_reported(
+        self, hass, monkeypatch, aioclient_mock, freezer, enable_custom_integrations,
+    ):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import FakeIRobotCloud, load_fixture
+        from tests.replay import Replay
+
+        cloud = FakeIRobotCloud()
+        cloud.add_classic_robot(
+            self.BLID, sku="i355640",
+            pmaps=load_fixture("irobot_pmaps_i3plus.json"),
+            missions=load_fixture("irobot_missionhistory_i3plus.json"),
+        )
+        cloud.install(aioclient_mock)
+        state = load_fixture("recordings/classic_i7_plain_dock_recharge_bin_full.json")["initial"]
+        state["pmaps"] = [{self.MAP: self.VERSION}]
+        robot = FakeClassicRobot(self.BLID)
+        replay = Replay(hass, monkeypatch, blid=self.BLID)
+        await replay.setup(state, cloud=cloud, robot=robot)
+        reported = []
+        hass.bus.async_listen("roomba_plus_mission_reported", lambda e: reported.append(e.data))
+        completed = []
+        hass.bus.async_listen("roomba_plus_mission_completed", lambda e: completed.append(e.data))
+        try:
+            # roombapy stamps a command with the wall clock; at home that
+            # is the clock Home Assistant runs on, here the replay's.
+            freezer.move_to(datetime.datetime.fromtimestamp(replay.clock.time(), datetime.UTC))
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kuchnia"},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+            started = int(replay.clock.time())
+            status = dict(replay.client.master_state["state"]["reported"]["cleanMissionStatus"])
+            assert status["nMssn"] == 811
+            assert status["mssnStrtTm"] == started
+            status["sqft"] = 78
+
+            # Ten minutes in the kitchen, home, charging.
+            await replay.run_timers_until(600, freezer)
+            await replay.at(600, {"cleanMissionStatus": {**status, "phase": "hmPostMsn"}})
+            # Docked and held there, as in the j9 recording (charge at
+            # 2240 s, `none` at 2265 s): a burst would not end it.
+            await replay.at(615, {"cleanMissionStatus": {**status, "phase": "charge"}})
+            await replay.at(620, {"cleanMissionStatus": {**status, "cycle": "none", "phase": "charge"}})
+            await replay.at(630, {"cleanMissionStatus": {**status, "cycle": "none", "phase": "charge"}})
+            assert len(completed) == 1
+            ended = int(replay.clock.time())
+
+            # Asked at 90 s and 10 minutes after the end: nothing yet.
+            await replay.run_timers_until(620 + 1000, freezer)
+            assert reported == []
+            asked = cloud.calls(rf"^/v1/{self.BLID}/missionhistory$")
+
+            cloud.report_mission(self.BLID, self._record(811, started, ended))
+            await replay.run_timers_until(620 + 1250, freezer)
+            assert cloud.calls(rf"^/v1/{self.BLID}/missionhistory$") > asked
+            (event,) = reported
+            assert event["after_sec"] == 1200
+            assert event["rooms"] == ["Kuchnia"]
+            (record,) = replay.entry.runtime_data.mission_store.records
+            assert event["mission_id"] == record["id"]
+            assert record["nMssn"] == 811
+        finally:
+            await replay.unload()

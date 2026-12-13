@@ -8,6 +8,17 @@ code they were testing.
 Most are referenced by exactly one test. That is not duplication waiting
 to be tidied — it is one capture answering one question.
 
+## What the fakes answer from
+
+`tests/fake_irobot_cloud.py` and `tests/fake_classic_robot.py` answer
+from the captures here and the recordings under `recordings/`: the
+cloud's maps, mission history and parts from the `irobot_*_i3plus.json`
+captures, the robot's answer to a start from the j7, j9, i7, m6 and 600
+recordings. Each fake's docstring names its source per answer. Only the
+cloud's discovery and Gigya answers are made up (no capture of them
+exists), and both are marked SYNTHETIC there. Change a capture and the
+fakes change with it.
+
 ## fonts/roomba_plus_test_cjk.ttf — the one generated file
 
 Not a capture: a 760-byte TrueType font made for the map-font tests,

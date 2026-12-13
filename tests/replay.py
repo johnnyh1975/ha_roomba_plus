@@ -54,6 +54,9 @@ from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinat
 from custom_components.roomba_plus.const import DOMAIN
 from custom_components.roomba_plus.reported_state import roomba_reported_state
 
+from tests.fake_classic_robot import FakeClassicRobot
+from tests.fake_irobot_cloud import FakeIRobotCloud
+
 BLID = "0123456789ABCDEF"
 HOST = "192.0.2.10"
 
@@ -215,10 +218,24 @@ class Replay:
         options: dict[str, Any] | None = None,
         title: str = "Robbie",
         cloud_pmaps: list[dict[str, Any]] | None = None,
+        cloud: FakeIRobotCloud | None = None,
+        cloud_password: str | None = None,
+        loads: bool = True,
+        robot: FakeClassicRobot | None = None,
         platforms: tuple[str, ...] = (),
         before_platforms: dict[str, Any] | None = None,
     ) -> MockConfigEntry:
         """Set the robot up with `reported` as the state it reported first.
+
+        `cloud`: an iRobot account served by tests/fake_irobot_cloud.py,
+        installed by the test on `aioclient_mock`. The cloud coordinator
+        then runs whole, its login and requests included; `cloud_pmaps`
+        replaces only its fetch. `cloud_password`: what the entry holds,
+        when it should differ from what the account accepts. `loads`:
+        whether the setup is expected to succeed. `robot`: a
+        tests/fake_classic_robot.py robot behind the client, so commands
+        reach it through roombapy and it answers; without one the client
+        is not connected and a command fails as on a robot that is away.
 
         `platforms`: entity platforms to set up for real (4.7.0b5), such
         as `("image",)`; the others stay off as before.
@@ -232,6 +249,9 @@ class Replay:
         if cloud_pmaps is not None:
             mp.setattr(integration, "IrobotCloudCoordinator", _cloud_answering(cloud_pmaps))
             data |= {"irobot_username": "user@example.com", "irobot_password": "password"}
+        elif cloud is not None:
+            data |= {"irobot_username": cloud.username,
+                     "irobot_password": cloud_password or cloud.password}
         self.client = RoombaClient(self.host, self.blid, "password")
         self.send(reported)
 
@@ -252,6 +272,8 @@ class Replay:
                 self._unknown_on_reconnect = ()
                 self.client = RoombaClient(self.host, self.blid, "password")
                 self.send(known)
+            if robot is not None:
+                robot.attach(self.client)
             ctx.roomba = self.client
             ctx.state = roomba_reported_state(self.client)
             return True
@@ -280,7 +302,7 @@ class Replay:
 
         mp.setattr(self.hass.config_entries, "async_unload_platforms", _unload)
         mp.setattr(self.hass, "http", MagicMock())
-        assert await self.hass.config_entries.async_setup(entry.entry_id)
+        assert await self.hass.config_entries.async_setup(entry.entry_id) is loads
         await self.hass.async_block_till_done()
         self.vacuum_entity_id = er.async_get(self.hass).async_get_or_create(
             "vacuum", DOMAIN, self.blid, config_entry=entry,

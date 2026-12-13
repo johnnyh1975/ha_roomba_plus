@@ -2564,6 +2564,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_services.py',),
     ),
     Mutation(
+        'X319', "the map list is asked for another robot's id; only the fake cloud notices (790 mock-based tests pass)",
+        'cloud_coordinator.py',
+        '                    result["pmaps"] = await self.api.get_pmaps(self.blid)\n',
+        '                    result["pmaps"] = await self.api.get_pmaps(self._entry_id)\n',
+        ('tests/test_cloud_coordinator.py',),
+    ),
+    Mutation(
+        'X320', "the mission history is asked for another robot's id, so no late report is ever found (C12 through the fakes)",
+        'cloud_coordinator.py',
+        '                    raw_history = await self.api.get_mission_history(self.blid)\n',
+        '                    raw_history = await self.api.get_mission_history(self._entry_id)\n',
+        ('tests/test_callbacks.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
