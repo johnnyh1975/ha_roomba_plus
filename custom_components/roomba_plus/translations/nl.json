@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Onbekende kamer(s): {names}. Controleer of de namen overeenkomen met de namen die zijn toegewezen in Roomba+-opties."
-    },
     "rooms_different_floors": {
       "message": "Alle kamers moeten op dezelfde verdieping liggen. Kamers van verschillende kaarten gevonden: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "Er zijn geen kamers met een naam gevonden voor {entity_id}. Hebben de kamers een naam in de iRobot-app, dan laat een diagnosedownload zien wat Roomba+ ziet; rond anders eerst een kaartrit af en geef de kamers een naam in de app."
-    },
-    "pmap_not_resolved": {
-      "message": "Kan kaart-ID niet oplossen voor een of meer kamers. Zorg ervoor dat de robot zijn kaartstatus via MQTT heeft gerapporteerd."
     },
     "map_updating": {
       "message": "De robot werkt momenteel zijn Smart Map bij. Wacht tot de gereedheidsensor 'Gereed' toont en probeer het opnieuw."

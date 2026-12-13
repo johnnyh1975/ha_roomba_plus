@@ -307,8 +307,7 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
                 if rid in unlabelled and name:
                     parsed[rid] = name
 
-            # Resolve pmap_id from live state using the same priority order
-            # as _resolve_rooms in __init__.py:
+            # Resolve pmap_id from live state, in this order:
             #   1. lastCommand.pmap_id (canonical for multi-map robots)
             #   2. cleanSchedule2[].cmd.pmap_id
             #   3. pmaps[0] key as last resort

@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Habitación(es) desconocida(s): {names}. Comprueba que los nombres coincidan con los asignados en las opciones de Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Todas las habitaciones deben estar en la misma planta. Se detectaron habitaciones de mapas diferentes: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "No se encontraron habitaciones con nombre para {entity_id}. Si las habitaciones tienen nombre en la app iRobot, una descarga de diagnóstico muestra lo que ve Roomba+; si no, termina primero una pasada de mapeo y pon nombre a las habitaciones en la app."
-    },
-    "pmap_not_resolved": {
-      "message": "No se pudo resolver el ID del mapa para una o más habitaciones. Asegúrate de que el robot haya transmitido su estado de mapa via MQTT."
     },
     "map_updating": {
       "message": "El robot está actualizando su Smart Map. Espera a que el sensor de disponibilidad muestre 'Listo' e inténtalo de nuevo."

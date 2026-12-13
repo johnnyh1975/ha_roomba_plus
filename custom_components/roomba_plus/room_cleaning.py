@@ -104,7 +104,8 @@ def match_room_names(
     clean_overdue_rooms and auto_clean_dirty_rooms sort their lists by
     urgency, and reordering silently discards that work.
 
-    EXTRACTED FROM services.py::_resolve_rooms (this session), which
+    EXTRACTED FROM the old Classic name resolver (`_resolve_rooms`,
+    removed in 4.9 when mutation testing found nothing called it), which
     could not simply be reused: 51 of its 141 lines deal with pmap ids
     and cross-map conflicts, and it returns (region_id, pmap_id) tuples
     that mean nothing to a Prime robot.
@@ -877,7 +878,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         the code: both halves are individually correct.
 
         DUPLICATE NAMES: the room from the map the robot is currently
-        on wins. Borrowed from services.py::_resolve_rooms, which has
+        on wins. Borrowed from the old Classic name resolver, which
         handled this for Classic robots for a long time -- a first draft
         here used "whichever came back first", i.e. server order, which
         decides by coin flip what Classic decides by relevance.
@@ -3570,143 +3571,3 @@ def smart_rooms_to_name(runtime_data: Any, options: Any) -> list[str]:
             unnamed.append(rid)
     return sorted(unnamed, key=lambda x: x.zfill(4))
 
-
-def _resolve_rooms(
-    zone_data: dict[str, dict[str, Any]],
-    room_names: list[str],
-    state: dict[str, Any],
-    cloud_pmap_id: str | None = None,
-) -> list[tuple[str, str]]:
-    """Resolve room names to (region_id, pmap_id) tuples.
-
-    Args:
-        zone_data:      smart_zone_data from config_entry.options —
-                        {region_id: {"name": str, "pmap_id": str}}
-        room_names:     user-supplied room names from the service call.
-        state:          live robot state — used to resolve pmap_id when the stored
-                        value is empty (MQTT fallback).
-        cloud_pmap_id:  authoritative pmap_id from the cloud coordinator.
-                        When present this is preferred over the MQTT cascade.
-
-    Returns:
-        Ordered list of (region_id, pmap_id) matching each room name.
-
-    Raises:
-        ServiceValidationError: unknown name, unresolvable pmap_id, or
-            rooms spanning more than one pmap_id.
-    """
-    index: dict[str, tuple[str, str]] = {}
-    for rid, meta in zone_data.items():
-        if not meta.get("name"):
-            continue
-        key = meta["name"].casefold()
-        pmap_id = meta.get("pmap_id", "")
-        if key in index:
-            existing_rid, existing_pmap = index[key]
-            if cloud_pmap_id and pmap_id == cloud_pmap_id:
-                _LOGGER.warning(
-                    "clean_room: duplicate room name '%s' across maps "
-                    "(region %s from map %.8s overwrites region %s from map %.8s). "
-                    "Delete the old Smart Map in the iRobot app to prevent this.",
-                    meta["name"], rid, pmap_id, existing_rid, existing_pmap,
-                )
-                index[key] = (rid, pmap_id)
-            else:
-                _LOGGER.warning(
-                    "clean_room: duplicate room name '%s' — keeping region %s "
-                    "(region %s ignored, not from active map %.8s). "
-                    "Delete the old Smart Map in the iRobot app.",
-                    meta["name"], existing_rid, rid,
-                    cloud_pmap_id[:8] if cloud_pmap_id else "unknown",
-                )
-        else:
-            index[key] = (rid, pmap_id)
-
-    resolved: list[tuple[str, str]] = []
-    unknown: list[str] = []
-
-    # v2.7.3 (ROOM-SLUG): XVMC sends room_id (ASCII slug) as [[selection]].
-    # Build a secondary slug index so "kuche" resolves to "Küche".
-
-    # Uses the shared room_slug from const.py. A THIRD copy of this rule
-    # lived here as a nested function, invisible to a module-level scan --
-    # and it used a different unicode test (`category(c) != "Mn"` rather
-    # than `combining(c)`), which agree for accents but not for every mark.
-
-    slug_index: dict[str, tuple[str, str]] = {
-        room_slug(meta["name"]): val
-        for val in [index[k] for k in index]
-        for meta in zone_data.values()
-        if meta.get("name") and index.get(meta["name"].casefold()) == val
-    }
-    # Simpler rebuild: slug → (rid, pmap_id) from the name index
-    slug_index = {
-        room_slug(display_name): match_val
-        for display_name, match_val in (
-            (meta["name"], index.get(meta["name"].casefold()))
-            for meta in zone_data.values()
-            if meta.get("name") and index.get(meta["name"].casefold())
-        )
-        if match_val is not None
-    }
-
-    for name in room_names:
-        match = index.get(name.casefold()) or slug_index.get(room_slug(name))
-        if match is None:
-            unknown.append(name)
-        else:
-            resolved.append(match)
-
-    if unknown:
-        raise ServiceValidationError(
-            f"Unknown room(s): {', '.join(unknown)}. "
-            f"Known rooms: {', '.join(meta['name'] for meta in zone_data.values() if meta.get('name'))}",
-            translation_domain=DOMAIN,
-            translation_key="rooms_not_found",
-            translation_placeholders={"names": ", ".join(unknown)},
-        )
-
-    # Resolve empty pmap_ids — priority:
-    #   0. cloud_pmap_id  — authoritative, immune to stale MQTT
-    #   1. lastCommand.pmap_id
-    #   2. cleanSchedule2[].cmd.pmap_id
-    #   3. pmaps[0] key   — last resort
-    last = state.get("lastCommand", {})
-    pmaps: list[dict[str, Any]] = state.get("pmaps", [])
-    fallback_pmap_id: str = (
-        cloud_pmap_id
-        or last.get("pmap_id")
-        or next(
-            (
-                cmd.get("cmd", {}).get("pmap_id")
-                for cmd in state.get("cleanSchedule2", [])
-                if cmd.get("cmd", {}).get("pmap_id")
-            ),
-            None,
-        )
-        or (next(iter(pmaps[0]), None) if pmaps else None)
-        or ""
-    )
-    resolved = [
-        (rid, pmap_id if pmap_id else fallback_pmap_id)
-        for rid, pmap_id in resolved
-    ]
-
-    pmap_ids = {pmap_id for _, pmap_id in resolved}
-    if "" in pmap_ids:
-        raise ServiceValidationError(
-            "Could not resolve map ID (pmap_id) for one or more rooms. "
-            "Ensure the robot has reported its map state via MQTT.",
-            translation_domain=DOMAIN,
-            translation_key="pmap_not_resolved",
-        )
-    if len(pmap_ids) > 1:
-        raise ServiceValidationError(
-            "All rooms must be on the same floor (same pmap). "
-            f"Got rooms from maps: {', '.join(pmap_ids)}",
-            translation_domain=DOMAIN,
-            translation_key="rooms_different_floors",
-            translation_placeholders={"pmap_ids": ", ".join(pmap_ids)},
-        )
-
-    return resolved

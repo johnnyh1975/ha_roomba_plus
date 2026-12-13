@@ -142,12 +142,38 @@ also reached the zone of its number was a fault of its own, since
 fixed, X341-X343); the robot's name in a refused start, which only
 the vendor's texts could carry.
 
-Left for the next pass, by function, the "other" survivors:
-`_resolve_rooms` 77 (called from `prime_schedule_services.py`, whose
-tests were not in this round's selection), `clean_segments` 71,
-`available_rooms` 53, `get_segments` 42, the rest below 15 each. The
-part of `clean_rooms` not listed above is log lines, the warning when
-the robot stands on another map, and the splits read as equivalent.
+Third pass, the same evening:
+
+- **`_resolve_rooms`, 77 survivors: dead code.** Nothing in the
+  integration called it; `prime_schedule_services.py` has its own
+  function of that name. Its only callers were five tests, and
+  `tests/test_services.py` held a reference copy of it with tests of
+  that copy (and a test of command parameters it built itself). All of
+  it is removed: code with tests of its own looks alive.
+- **`clean_segments` (Classic, HA's Clean Area):** the order, the mode
+  the select shows, the diagnostic record (X344, X345), and a room still
+  sent when the account's copy of the map lists no rooms, where the
+  stale-room check had nothing to compare against (X346).
+- **Which map's rooms are offered.** `_maps_to_offer()` had tests of
+  its own and a check that the four offering methods call it, but
+  nothing showed that it reaches them: asked about no robot, it offers
+  every map. Now tested through `available_rooms()` and `get_segments()`
+  on both generations with two maps, rooms and zones (X347-X350), and a
+  name given under Zone management to a room on the other map stays
+  with that map (X351).
+
+Read and equivalent: the defaults of `next(iter(by_map), ...)` once
+`by_map` is known not to be empty; the warning when the robot stands on
+another map (a log line inside `suppress`); a stale room's empty label;
+`handed_out.get(rid, ...)`'s default (every id the alias loop reaches is
+in it). Many `get_segments` survivors are an artefact of the run:
+mutmut ran on Home Assistant 2025.5, which has no `vacuum.Segment`, so
+the Classic list was empty whatever the code did. The new tests put a
+stand-in in its place.
+
+Left for the next pass: in `available_rooms`, which of a room and a
+zone with one number and one name a name resolves to; the rest below
+15 survivors a function.
 
 ### mission_flow.py (13 December 2026)
 

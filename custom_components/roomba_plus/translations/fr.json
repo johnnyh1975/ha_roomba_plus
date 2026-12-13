@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Pièce(s) inconnue(s) : {names}. Vérifiez que les noms correspondent à ceux assignés dans les options Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Toutes les pièces doivent être au même étage. Des pièces provenant de cartes différentes ont été détectées : {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "Aucune pièce nommée n'a été trouvée pour {entity_id}. Si les pièces sont nommées dans l'application iRobot, un téléchargement des diagnostics montre ce que voit Roomba+ ; sinon, terminez d'abord une cartographie et nommez les pièces dans l'application."
-    },
-    "pmap_not_resolved": {
-      "message": "Impossible de résoudre l'ID de carte pour une ou plusieurs pièces. Assurez-vous que le robot a transmis son état de carte via MQTT."
     },
     "map_updating": {
       "message": "Le robot est en train de mettre à jour sa Smart Map. Attendez que le capteur de disponibilité indique « Prêt », puis réessayez."

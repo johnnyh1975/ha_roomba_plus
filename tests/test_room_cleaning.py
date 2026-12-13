@@ -273,6 +273,57 @@ class TestPrimeRoomCleaning:
         robot.send_routine_command_via_cmd_topic.assert_not_awaited()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("on_map", "offered", "zones"), [
+        ("MAP-2", {"Attic": "MAP-2/30"}, {"Mat": "zid_MAP-2/200"}),
+        (None, {"Kitchen": "MAP-1/12", "Attic": "MAP-2/30"},
+         {"Rug": "zid_MAP-1/100", "Mat": "zid_MAP-2/200"}),
+    ])
+    async def test_the_rooms_offered_are_the_ones_the_robot_can_reach(
+        self, monkeypatch, on_map, offered, zones,
+    ):
+        """Two maps, each with a room and a zone: a robot on MAP-2 is
+        offered that map's alone, in the room list and as Clean Area
+        segments; one that says nothing is offered both (mutmut,
+        room_cleaning: the rule could be asked about no robot at all, on
+        rooms and on zones, and no test noticed)."""
+        from dataclasses import dataclass
+
+        import homeassistant.components.vacuum as vacuum_mod
+
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        @dataclass
+        class Segment:  # vacuum.Segment arrives in 2026.3
+            id: str
+            name: str
+            group: str | None = None
+
+        monkeypatch.setattr(vacuum_mod, "Segment", Segment, raising=False)
+        meta = {
+            "MAP-1": MagicMock(rooms_metadata=[self._room("12", "Kitchen")], zones_metadata=[]),
+            "MAP-2": MagicMock(rooms_metadata=[self._room("30", "Attic")], zones_metadata=[]),
+        }
+        robot = MagicMock()
+        robot.get_active_map_versions = AsyncMock(
+            return_value=[{"p2map_id": "MAP-1"}, {"p2map_id": "MAP-2"}])
+        robot.get_map_metadata = AsyncMock(side_effect=lambda map_id: meta[map_id])
+        robot.get_map_region_names = AsyncMock(side_effect=lambda map_id, _version: {
+            "MAP-1": {"12": "Kitchen", "100": "Rug"}, "MAP-2": {"30": "Attic", "200": "Mat"},
+        }[map_id])
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
+                "cleanMissionStatus": {"p2mapId": on_map}}} if on_map else {}),
+        )
+        backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
+
+        assert await backend.available_rooms() == offered
+        assert {s.name: s.id for s in await backend.get_segments()} == {
+            **{name: f"rid_{room}" for name, room in offered.items()}, **zones}
+
+    @pytest.mark.asyncio
     async def test_the_suction_level_picked_goes_with_the_start(self):
         """4.8-13 (#279): as the app sends it, per region; a level the
         caller gives for a room wins, and a room that only mops gets
@@ -765,10 +816,10 @@ class TestPrimeRoomCleaning:
 class TestRoomNameMatching:
     """Matching typed names against a robot's actual rooms.
 
-    Extracted from services.py::_resolve_rooms rather than reused: 51 of
-    its 141 lines deal with pmap ids and cross-map conflicts, and it
-    returns (region_id, pmap_id) tuples that mean nothing to a Prime
-    robot. The name matching itself is generation-independent, so only
+    Extracted from the old Classic resolver `_resolve_rooms` (removed in
+    4.9, nothing called it) rather than reused: 51 of its 141 lines dealt
+    with pmap ids and cross-map conflicts, and it returned
+    (region_id, pmap_id) tuples that mean nothing to a Prime robot. The name matching itself is generation-independent, so only
     that part moved.
 
     The room names below are real ones from field testers' robots."""
@@ -5640,6 +5691,138 @@ class TestARoomCleanFromTheActionToTheRobot:
                 )
             assert err.value.translation_key == "map_updating"
             assert robot.commands[before:] == []
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_an_area_clean_reaches_the_robot_in_order_on_its_map(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """clean_segments, the Classic side of HA's Clean Area: the
+        segment's map and room, in the given order, with the map's
+        version and the mode the select shows for this robot, and a
+        diagnostic record of what went out (mutmut, room_cleaning: none
+        of these was checked on this path)."""
+        from custom_components.roomba_plus import room_cleaning as rc
+
+        replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
+        monkeypatch.setattr(
+            rc, "_selected_cleaning_mode", lambda asked: 2 if asked is entry else None)
+        try:
+            backend = rc.async_get_room_cleaning_backend(entry, hass)
+            before = len(robot.commands)
+            await backend.clean_segments([f"{self.MAP}_4", f"{self.MAP}_1"])
+            (command,) = robot.commands[before:]
+            assert (command["ordered"], command["pmap_id"], command["user_pmapv_id"]) == (
+                1, self.MAP, self.VERSION)
+            assert [(r["region_id"], r["type"], r["params"]["operatingMode"])
+                    for r in command["regions"]] == [("4", "rid", 2), ("1", "rid", 2)]
+            sent = entry.runtime_data.sent_commands[-1]
+            assert sent["verb"] == "start (regions)"
+            assert self.MAP[:12] in str(sent["payload"])
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_an_area_clean_goes_when_the_account_lists_no_rooms(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """With no rooms in the account's copy of the map there is
+        nothing to call stale: the room goes as the segment names it,
+        rather than being dropped as unknown (mutmut, room_cleaning)."""
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import (
+            FakeIRobotCloud, I3PLUS_BLID, idle_on_the_i3plus_map, load_fixture,
+        )
+        from tests.replay import Replay
+        from custom_components.roomba_plus import room_cleaning as rc
+
+        pmaps = load_fixture("irobot_pmaps_i3plus.json")
+        pmaps[0]["active_pmapv_details"]["regions"] = []
+        cloud = FakeIRobotCloud()
+        cloud.add_classic_robot(
+            I3PLUS_BLID, sku="i355640", name="Robbie", pmaps=pmaps,
+            missions=load_fixture("irobot_missionhistory_i3plus.json"),
+            parts=load_fixture("irobot_parts_i3plus.json"),
+        )
+        cloud.install(aioclient_mock)
+        robot = FakeClassicRobot(self.BLID)
+        replay = Replay(hass, monkeypatch, blid=self.BLID)
+        entry = await replay.setup(idle_on_the_i3plus_map(), cloud=cloud, robot=robot)
+        try:
+            backend = rc.async_get_room_cleaning_backend(entry, hass)
+            assert backend is not None
+            before = len(robot.commands)
+            await backend.clean_segments([f"{self.MAP}_4"])
+            (command,) = robot.commands[before:]
+            assert [r["region_id"] for r in command["regions"]] == ["4"]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("last_map", "garage"), [
+        ("D8MepS5KRD6DTWlG-g5IEw", None),
+        (None, "OTHERMAP0000000000000A/9"),
+    ])
+    async def test_the_rooms_offered_are_the_ones_the_robot_can_reach(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+        last_map, garage,
+    ):
+        """A second, older map with a Garage: a robot last sent to the
+        i3+ map is offered that map's rooms only, in the room list and
+        as Clean Area segments; a robot that has never said which map it
+        is on is offered both (@Thonno's father's house). The rule had
+        tests of its own and a check that all four offering methods
+        call it, but nothing showed that it reaches them (mutmut,
+        room_cleaning: the rule could be asked about no robot at all)."""
+        import copy
+        from dataclasses import dataclass
+
+        import homeassistant.components.vacuum as vacuum_mod
+
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.fake_irobot_cloud import (
+            FakeIRobotCloud, I3PLUS_BLID, idle_on_the_i3plus_map, load_fixture,
+        )
+        from tests.replay import Replay
+        from custom_components.roomba_plus import room_cleaning as rc
+
+        @dataclass
+        class Segment:  # vacuum.Segment arrives in 2026.3
+            id: str
+            name: str
+            group: str | None = None
+
+        monkeypatch.setattr(vacuum_mod, "Segment", Segment, raising=False)
+        pmaps = load_fixture("irobot_pmaps_i3plus.json")
+        older = copy.deepcopy(pmaps[0])
+        older["pmap_id"] = "OTHERMAP0000000000000A"
+        older["active_pmapv_details"]["active_pmapv"]["pmap_id"] = older["pmap_id"]
+        older["user_pmapv_id"] = older["active_pmapv_id"] = "200101T000000"
+        older["active_pmapv_details"]["regions"] = [
+            {**older["active_pmapv_details"]["regions"][0], "id": "9", "name": "Garage"}]
+        cloud = FakeIRobotCloud()
+        cloud.add_classic_robot(
+            I3PLUS_BLID, sku="i355640", name="Robbie", pmaps=[*pmaps, older],
+            missions=load_fixture("irobot_missionhistory_i3plus.json"),
+            parts=load_fixture("irobot_parts_i3plus.json"),
+        )
+        cloud.install(aioclient_mock)
+        state = idle_on_the_i3plus_map()
+        state["lastCommand"] = {**state["lastCommand"], "pmap_id": last_map}
+        robot = FakeClassicRobot(self.BLID)
+        replay = Replay(hass, monkeypatch, blid=self.BLID)
+        # A name given to the Garage under Zone management goes with it.
+        entry = await replay.setup(state, cloud=cloud, robot=robot,
+                                   options={"smart_zone_aliases": {"9": "Workshop"}})
+        try:
+            backend = rc.async_get_room_cleaning_backend(entry, hass)
+            rooms = await backend.available_rooms()
+            segments = {s.name: s.id for s in await backend.get_segments()}
+            assert rooms.get("Garage") == garage
+            assert rooms.get("Workshop") == garage
+            assert segments.get("Garage") == (garage and garage.replace("/", "_"))
+            assert rooms["Kuchnia"] == "4" and segments["Kuchnia"] == f"{self.MAP}_4"
         finally:
             await replay.unload()
 

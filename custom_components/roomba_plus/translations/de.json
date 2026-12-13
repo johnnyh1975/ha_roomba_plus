@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Unbekannte(r) Raum/Räume: {names}. Bitte Schreibweise mit den Roomba+-Optionen vergleichen."
-    },
     "rooms_different_floors": {
       "message": "Alle Räume müssen sich auf demselben Stockwerk befinden. Räume von verschiedenen Karten: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "Für {entity_id} wurden keine Räume mit Namen gefunden. Sind die Räume in der iRobot-App benannt, zeigt ein Diagnose-Download, was Roomba+ sieht; sonst zuerst eine Kartierungsfahrt abschließen und die Räume in der App benennen."
-    },
-    "pmap_not_resolved": {
-      "message": "Karten-ID konnte für einen oder mehrere Räume nicht aufgelöst werden. Bitte sicherstellen, dass der Roboter seinen Kartenstatus via MQTT übermittelt hat."
     },
     "map_updating": {
       "message": "Der Roboter aktualisiert gerade seine Smart Map. Warte, bis der Bereitschaftssensor 'Bereit' anzeigt, und versuche es erneut."

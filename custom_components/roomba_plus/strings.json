@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Unknown room(s): {names}. Check the names match those assigned in Roomba+ options."
-    },
     "rooms_different_floors": {
       "message": "All rooms must be on the same floor. Got rooms from different maps: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "No rooms with names could be found for {entity_id}. If the rooms are named in the iRobot app, a diagnostics download shows what Roomba+ can see; otherwise finish a mapping run and name the rooms in the app first."
-    },
-    "pmap_not_resolved": {
-      "message": "Could not resolve map ID for one or more rooms. Ensure the robot has reported its map state via MQTT."
     },
     "map_updating": {
       "message": "The robot is currently updating its Smart Map. Wait for the readiness sensor to show 'Ready', then try again."

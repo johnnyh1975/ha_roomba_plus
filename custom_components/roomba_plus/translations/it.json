@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Stanza/e sconosciuta/e: {names}. Verifica che i nomi corrispondano a quelli assegnati nelle opzioni Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Tutte le stanze devono essere allo stesso piano. Stanze da mappe diverse: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "Nessuna stanza con nome trovata per {entity_id}. Se le stanze hanno un nome nell'app iRobot, un download della diagnostica mostra cosa vede Roomba+; altrimenti completa prima una mappatura e dai un nome alle stanze nell'app."
-    },
-    "pmap_not_resolved": {
-      "message": "Impossibile risolvere l'ID mappa per una o più stanze. Assicurati che il robot abbia trasmesso lo stato della mappa via MQTT."
     },
     "map_updating": {
       "message": "Il robot sta aggiornando la sua Smart Map. Attendi che il sensore di disponibilità mostri 'Pronto', poi riprova."

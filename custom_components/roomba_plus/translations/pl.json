@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Nieznane pomieszczenie(-a): {names}. Sprawdź, czy nazwy odpowiadają tym przypisanym w opcjach Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Wszystkie pomieszczenia muszą być na tym samym piętrze. Podano pomieszczenia z różnych map: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "Nie znaleziono nazwanych pomieszczeń dla {entity_id}. Jeśli pomieszczenia mają nazwy w aplikacji iRobot, pobranie diagnostyki pokaże, co widzi Roomba+; w przeciwnym razie najpierw dokończ mapowanie i nazwij pomieszczenia w aplikacji."
-    },
-    "pmap_not_resolved": {
-      "message": "Nie można rozwiązać ID mapy dla jednego lub kilku pomieszczeń. Upewnij się, że robot zgłosił stan mapy przez MQTT."
     },
     "map_updating": {
       "message": "Robot aktualnie aktualizuje Smart Map. Poczekaj aż czujnik gotowości pokaże 'Gotowy', a następnie spróbuj ponownie."

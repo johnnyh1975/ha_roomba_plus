@@ -2779,9 +2779,6 @@
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Divisão(ões) desconhecida(s): {names}. Verifica que os nomes correspondem aos atribuídos nas opções do Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Todas as divisões devem estar no mesmo andar. Foram detetadas divisões de mapas diferentes: {pmap_ids}."
     },
@@ -2790,9 +2787,6 @@
     },
     "no_rooms_configured": {
       "message": "Não foram encontradas divisões com nome para {entity_id}. Se as divisões tiverem nome na app iRobot, uma transferência de diagnósticos mostra o que o Roomba+ vê; caso contrário, conclui primeiro um mapeamento e dá nome às divisões na app."
-    },
-    "pmap_not_resolved": {
-      "message": "Não foi possível resolver o ID do mapa para uma ou mais divisões. Garante que o robô transmitiu o estado do mapa via MQTT."
     },
     "map_updating": {
       "message": "O robô está a atualizar o seu Smart Map. Aguarda que o sensor de disponibilidade mostre 'Pronto' e tenta novamente."
