@@ -2788,7 +2788,6 @@ class TestRechargeAccumulation:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock(side_effect=fake_append)
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
 
@@ -2831,7 +2830,6 @@ class TestRechargeAccumulation:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock(side_effect=fake_append)
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
 
@@ -2878,7 +2876,6 @@ class TestRechargeAccumulationDoubleCountingFix:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock()
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
 

@@ -6423,7 +6423,6 @@ class TestAReachedRoomIsNotACleanedRoom:
         entry = entry_mock()
         entry.options = {}
         entry.runtime_data.cloud_coordinator = None
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.prime_status_coordinator = None   # Classic

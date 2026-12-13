@@ -53,7 +53,6 @@ def _make_entry(mts: MissionTimerStore) -> MagicMock:
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -98,7 +97,6 @@ def _make_entry_v280_bug_hunt_r5(mts) -> MagicMock:
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -126,7 +124,6 @@ def _make_entry_v280_bug_hunt_r6(mts: MissionTimerStore, last_command_value) -> 
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -1146,7 +1143,6 @@ class TestCallbacksLastCommandNoneGuard:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock()
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.presence_manager = None
@@ -1194,7 +1190,6 @@ class TestCallbacksLastCommandNoneGuard:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock()
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.presence_manager = None
@@ -1599,8 +1594,6 @@ class TestCleanRoomNotReadyNoneGuard:
             "cleanMissionStatus": None
         }
         config_entry.runtime_data.has_cloud = False
-        config_entry.runtime_data.vacuum = MagicMock()
-        config_entry.runtime_data.vacuum.send_command = AsyncMock()
         hass.config_entries.async_get_entry.return_value = config_entry
 
         call = MagicMock()

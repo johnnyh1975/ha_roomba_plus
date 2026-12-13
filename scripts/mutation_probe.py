@@ -2599,6 +2599,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_init.py',),
     ),
     Mutation(
+        'X324', "unloading reads a runtime_data name RoombaData does not have (rule 11, name guard)",
+        '__init__.py',
+        '            bm.cancel_queue()\n        bw = config_entry.runtime_data.battery_wait\n',
+        '            bm.cancel_queue()\n        bw = config_entry.runtime_data.battery_waits\n',
+        ('tests/test_models.py',),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",

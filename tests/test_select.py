@@ -1094,7 +1094,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1134,7 +1133,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1166,7 +1164,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1200,7 +1197,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)

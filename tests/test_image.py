@@ -174,7 +174,6 @@ def _make_callback_env():
     runtime_data.demand_triggered_ts = None
     runtime_data.mission_timer_store = None
     runtime_data.presence_manager = None
-    runtime_data.zone_store = None
     runtime_data.map_capability = MagicMock()
 
     entry = entry_mock()
