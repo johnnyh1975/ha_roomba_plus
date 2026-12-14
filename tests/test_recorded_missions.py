@@ -646,6 +646,46 @@ class TestASilentCleanBaseOnB7:
         assert record["last_cleaned_rooms"] == ["Room 7", "Room 8"]
 
 
+class TestTwoRechargesInOneMission:
+    """@travisboss's i8+ on a Clean Base, a whole-home clean from Home
+    Assistant, mission 846, four hours. Home on 16 % at 3190 s, the bin
+    emptied, charged from 3279 s (`rechrgTm` set) and away at 7680 s;
+    home for a full bin at 9751 s, emptied, 3 s on the dock without
+    `rechrgTm`, away; home on 24 % at 10650 s, charged from 10761 s to
+    14073 s; `hmPostMsn` at 14551 s, emptied, done at 14668 s."""
+
+    NAME = "classic_i8_clean_base_two_recharges_bin_full.json"
+
+    @pytest.mark.asyncio
+    async def test_one_mission_with_both_recharges(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played = await _play(hass, monkeypatch, self.NAME, freezer=freezer)
+        record = _one_mission(played, "localApp", "completed")
+        # 1797177606 to the end at 14668 s: 244.5 minutes.
+        assert record["duration_min"] == pytest.approx(245, abs=1)
+        assert record["battery_start_pct"] == 100
+        assert record["battery_recharged"] is True
+        # 73.3 and 55.2 minutes on the dock; the stop for the bin is not one.
+        assert record["recharge_min"] == pytest.approx(128, abs=2)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reload_at", [5000.0, 9855.0, 12000.0],
+                             ids=["first-recharge", "bin-stop", "second-recharge"])
+    async def test_a_restart_on_the_dock_changes_nothing(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, reload_at,
+    ):
+        """Restarted while the robot sat on the dock mid-mission: still
+        one start and one end, and the same record."""
+        played = await _play(hass, monkeypatch, self.NAME, freezer=freezer,
+                             reload_at=reload_at)
+        assert [i for _t, i in played.started] == ["localApp"]
+        assert [r for _t, r in played.completed] == ["completed"]
+        (record,) = played.records
+        assert record["duration_min"] == pytest.approx(245, abs=1)
+        assert record["recharge_min"] == pytest.approx(128, abs=2)
+
+
 # ── Prime ────────────────────────────────────────────────────────────────────
 #
 # A Prime recording carries the robot's state, its mission timeline and
