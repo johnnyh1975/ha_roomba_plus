@@ -13,6 +13,11 @@ Adding a robot, its local connection, and moving a robot.
 
 A Classic robot takes one local connection at a time. From Home Assistant 2026.11 the built-in Roomba integration loads next to Roomba+, so a robot it is connected to refuses Roomba+. The setup dialog says so when the built-in integration has the same robot. Disable the robot's entry there (⋮ → **Disable**), add it in Roomba+, and leave the built-in entry disabled or delete it: with both running, the two take the connection from each other ([A robot set up in two integrations](installing.md#a-robot-set-up-in-two-integrations-home-assistant-202611-and-later)). A robot on a separate network is not the cause when the built-in integration reaches it: both connect the same way.
 
+A robot that is slow to report gets time: setup waits up to 40 seconds
+for the robot's name, and a 980 can take more than 20. A robot that has
+reported its state by then but not its name is added as *Roomba*; rename
+the entry afterwards. One that has reported nothing fails as above.
+
 After a failed try, wait about ten seconds before the next: the attempt the dialog gave up on holds the connection until it ends, and Roomba+ closes it then.
 
 Press the physical **Clean** button on the robot to start a manual cleaning job, then immediately retry credential retrieval in HA. Some models only respond while actively running.

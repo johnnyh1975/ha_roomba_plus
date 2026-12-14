@@ -153,6 +153,11 @@ What you may notice:
   mission, emptying the bin from the app for one; it went into area
   cleaned today and the long-term statistics a second time. Missions
   recorded before keep their area.
+- **Classic: setup waits longer for a slow robot.** It gave the
+  connection 16 seconds, and a 980 that reports its name after 20 never
+  set up and never loaded after a restart. Setup now waits up to 40
+  seconds for the name; a robot that reports its state but no name in
+  that time is added as *Roomba*.
 
 ---
 

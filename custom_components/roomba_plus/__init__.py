@@ -2845,20 +2845,50 @@ async def _async_reload_on_options_change(
 
 # ── Connection helpers ────────────────────────────────────────────────────────
 
+#: How long a connection may take, from the connect to the robot's name
+#: and maps (seconds).
+_CONNECT_TIMEOUT = 50
+#: How long the name is waited for, from the connect (seconds): 16 s for
+#: the connect and the name together left @jakeb1221's 980 (firmware
+#: 2.4.17) unable to set up, and an entry that never loaded: it reports
+#: its name 20 to 22 s after the connect starts (#295).
+_NAME_WAIT = 40
+#: The name of a robot that reports its state but not its name in time.
+#: The entry's title only; it can be renamed.
+_FALLBACK_NAME = "Roomba"
+
+
 async def async_connect_or_timeout(
     hass: HomeAssistant, roomba: RoombaClient
 ) -> dict[str, Any]:
-    """Connect to the vacuum and wait for first state report."""
+    """Connect to the vacuum and wait for first state report.
+
+    A ROBOT THAT REPORTS BUT NOT ITS NAME IS STILL A ROBOT. Once the
+    name wait is over, a connected robot that has reported its mission
+    status goes on under `_FALLBACK_NAME`; only one that has reported
+    nothing is a failed connection."""
+    started = asyncio.get_running_loop().time()
     try:
         name: str | None = None
-        async with asyncio.timeout(16):
+        async with asyncio.timeout(_CONNECT_TIMEOUT):
             _LOGGER.debug("Connecting to the robot")
             await roomba.connect()
-            while not roomba.connected or name is None:
-                name = roomba_reported_state(roomba).get("name")
-                if name:
-                    break
-                await asyncio.sleep(1)
+            try:
+                async with asyncio.timeout_at(started + _NAME_WAIT):
+                    while not roomba.connected or name is None:
+                        name = roomba_reported_state(roomba).get("name")
+                        if name:
+                            break
+                        await asyncio.sleep(1)
+            except TimeoutError:
+                if not (roomba.connected
+                        and roomba_reported_state(roomba).get("cleanMissionStatus")):
+                    raise
+                name = _FALLBACK_NAME
+                _LOGGER.debug(
+                    "The robot reported no name within %s s; going on as %r",
+                    _NAME_WAIT, name,
+                )
             await asyncio.sleep(2)
             cap = roomba_reported_state(roomba).get("cap")
             if capabilities.keeps_persistent_maps(cap):

@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 import pytest
@@ -328,9 +329,11 @@ class TestSavingAnEntityOptionTakesEffect:
 class _Robot:
     """Reports connected and its name after `steps` polls."""
 
-    def __init__(self, *, steps=1, name="Robbie", cap=None, pmaps_after=0, error=None):
+    def __init__(self, *, steps=1, name="Robbie", cap=None, pmaps_after=0, error=None,
+                 reported=None):
         self._polls, self._steps, self._name = 0, steps, name
         self._cap, self._pmaps_after, self._error = cap or {}, pmaps_after, error
+        self._reported = reported or {}
         self.connected = False
 
     async def connect(self):
@@ -341,12 +344,25 @@ class _Robot:
     @property
     def master_state(self):
         self._polls += 1
-        reported = {"cap": self._cap}
+        reported = {"cap": self._cap, **self._reported}
         if self._polls >= self._steps:
             reported["name"] = self._name
         if self._polls >= self._steps + self._pmaps_after:
             reported["pmaps"] = [{"p1": "v"}]
         return {"state": {"reported": reported}}
+
+
+def _scaled_seconds(monkeypatch, scale=0.01):
+    """Every wait and timeout of the connection at `scale`: a robot that
+    answers after 22 polls answers after 22 "seconds"."""
+    real_sleep = asyncio.sleep
+
+    async def _sleep(s):
+        await real_sleep(s * scale)
+
+    monkeypatch.setattr(init_mod.asyncio, "sleep", _sleep)
+    for name in ("_CONNECT_TIMEOUT", "_NAME_WAIT"):
+        monkeypatch.setattr(init_mod, name, getattr(init_mod, name) * scale)
 
 
 @pytest.fixture
@@ -482,6 +498,31 @@ class TestConnectOrTimeout:
         result = await init_mod.async_connect_or_timeout(hass, robot)
         assert result[CONF_NAME] == "Robbie"
         assert _fast == [2]
+
+    @pytest.mark.asyncio
+    async def test_a_name_reported_late_is_waited_for(self, hass, monkeypatch):
+        """@jakeb1221's 980 (#295) reports its name 20 to 22 s after the
+        connect starts; 16 s for the whole connection left it unable to
+        set up. Here a second is 10 ms, and the name comes at 22 s."""
+        _scaled_seconds(monkeypatch)
+        result = await init_mod.async_connect_or_timeout(hass, _Robot(steps=22))
+        assert result[CONF_NAME] == "Robbie"
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_reports_but_not_its_name_is_set_up(self, hass, monkeypatch):
+        _scaled_seconds(monkeypatch)
+        robot = _Robot(steps=10_000, reported={"cleanMissionStatus": {"phase": "charge"}})
+        result = await init_mod.async_connect_or_timeout(hass, robot)
+        assert result == {ROOMBA_SESSION: robot, CONF_NAME: init_mod._FALLBACK_NAME}
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_reports_nothing_is_cannot_connect(self, hass, monkeypatch):
+        _scaled_seconds(monkeypatch)
+        disconnect = AsyncMock()
+        monkeypatch.setattr(init_mod, "async_disconnect_or_timeout", disconnect)
+        with pytest.raises(init_mod.CannotConnect):
+            await init_mod.async_connect_or_timeout(hass, _Robot(steps=10_000))
+        disconnect.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_a_refused_connection_is_cannot_connect(self, hass, _fast):
