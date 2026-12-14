@@ -8748,3 +8748,171 @@ class TestTheStartsCommandIsNoted:
         assert note["command_age_sec"] == 1
         assert note["in_this_message"] is False   # it came in its own message before
         assert note["scope"] == "whole_home"
+
+
+class TestWhatTheRecordKeeps:
+    """async_record_mission field by field, on a real MissionStore."""
+
+    @staticmethod
+    def _run(mission, reported=None, *, seconds=3600, zones=None, timer=None, **kw):
+        from custom_components.roomba_plus.callbacks import async_record_mission
+
+        store = _make_store()
+        loop = asyncio.new_event_loop()
+        entry = _make_entry(store)
+        entry.runtime_data.last_error_code = None
+        entry.runtime_data.last_error_at = None
+        entry.runtime_data.last_error_zone = None
+        if timer is not None:
+            entry.runtime_data.mission_timer_store = timer
+        try:
+            loop.run_until_complete(async_record_mission(
+                _make_hass(loop), entry, mission, reported or {}, zones or [],
+                kw.pop("start_ts", _started(seconds)), kw.pop("nstuck_delta", 0), **kw,
+            ))
+        finally:
+            loop.close()
+        return store.latest(), entry.runtime_data
+
+    def test_an_error_keeps_where_and_in_which_phase(self):
+        """The pose is in cm; the record keeps mm. The robot remembers its
+        last error, with the first room asked for."""
+        rec, data = self._run({"phase": "stuck", "error": 17},
+                              {"pose": {"point": {"x": 12, "y": -3}}},
+                              zones=["Kitchen", "Hall"])
+        assert (rec["error_code"], rec["phase_at_error"]) == (17, "stuck")
+        assert rec["error_position_mm"] == {"x": 120.0, "y": -30.0}
+        assert (data.last_error_code, data.last_error_zone) == (17, "Kitchen")
+        assert data.last_error_at == rec["ended_at"]
+
+    def test_a_mission_without_an_error_keeps_none(self):
+        rec, data = self._run({"phase": "charge", "error": 0, "sqft": 50},
+                              {"pose": {"point": {"x": 12, "y": -3}}})
+        assert (rec["error_code"], rec["phase_at_error"], rec["error_position_mm"]) == (
+            None, None, None)
+        assert data.last_error_code is None
+
+    @pytest.mark.parametrize(("result", "recovered"), [
+        ("stuck_and_resumed", True), ("stuck_and_abandoned", False), ("cancelled", None)])
+    def test_whether_it_freed_itself(self, result, recovered):
+        rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50},
+                           result_override=result, nstuck_delta=1)
+        assert rec["self_recovered"] is recovered
+
+    def test_without_an_initiator(self):
+        rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50})
+        assert rec["initiator"] == "none"
+
+    @pytest.mark.parametrize(("minutes", "kept", "recharged"), [(0, None, False), (1, 1, True)])
+    def test_the_recharge(self, minutes, kept, recharged):
+        from custom_components.roomba_plus import callbacks as cb
+
+        with patch.object(cb.mission_battery, "finish", wraps=cb.mission_battery.finish) as finish:
+            rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50}, {"batPct": 60},
+                               recharge_min=minutes)
+        assert rec["recharge_min"] == kept
+        assert finish.call_args.kwargs == {"recharged": recharged}
+
+    def test_room_changes_while_travelling(self):
+        rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50}, travel_room_changes=3)
+        assert rec["travel_room_changes"] == 3
+        rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50})
+        assert "travel_room_changes" not in rec
+
+    @pytest.mark.parametrize(("estimate", "minutes"), [(1830.0, 30.5), (0.0, None)])
+    def test_the_estimate(self, estimate, minutes):
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        timer = MissionTimerStore()
+        timer.total_estimated_sec = estimate
+        rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50}, timer=timer)
+        assert rec.get("estimated_duration_min") == minutes
+        assert "room_learning" not in rec   # nothing learned
+
+    @pytest.mark.parametrize(("seconds", "kw", "kept"), [
+        (29, {}, False),            # under 30 s with nothing done: no mission
+        (30, {}, True),
+        (10, {"npicks_delta": 1}, True),   # picked up: something happened
+    ])
+    def test_a_run_with_nothing_done(self, seconds, kw, kept, monkeypatch):
+        import datetime
+
+        from custom_components.roomba_plus import callbacks as cb
+
+        start = 1_790_000_000
+        monkeypatch.setattr(cb.dt_util, "utcnow", lambda: datetime.datetime.fromtimestamp(
+            start + seconds, datetime.timezone.utc))
+        rec, _ = self._run({"phase": "charge", "error": 0}, start_ts=start, **kw)
+        assert (rec is not None) is kept
+
+    def test_a_stuck_without_a_code_is_the_last_error_without_one(self):
+        rec, data = self._run({"phase": "charge", "error": 0, "sqft": 50}, nstuck_delta=1,
+                              zones=["Hall"])
+        assert rec["result"] == "stuck"
+        assert (data.last_error_code, data.last_error_zone) == (None, "Hall")
+        assert data.last_error_at == rec["ended_at"]
+
+    def test_the_same_mission_recorded_again_stays_one(self, monkeypatch):
+        """A replay of the end (same start, seconds later) merges what it
+        adds into the record kept, and leaves its end, result and duration
+        as they were: a replay re-derives them from a later clock."""
+        import datetime
+
+        from custom_components.roomba_plus import callbacks as cb
+
+        store = _make_store()
+        loop = asyncio.new_event_loop()
+        entry = _make_entry(store)
+        start = 1_790_000_000
+        try:
+            for seconds, changes, result in ((3600, None, None), (3610, 3, "cancelled")):
+                monkeypatch.setattr(cb.dt_util, "utcnow", lambda s=seconds: (
+                    datetime.datetime.fromtimestamp(start + s, datetime.timezone.utc)))
+                loop.run_until_complete(cb.async_record_mission(
+                    _make_hass(loop), entry, {"phase": "charge", "error": 0, "sqft": 50},
+                    {}, [], start, 0, travel_room_changes=changes, result_override=result,
+                ))
+        finally:
+            loop.close()
+        (record,) = store.records
+        assert record["travel_room_changes"] == 3   # what the replay adds is kept
+        assert (record["result"], record["duration_min"]) == ("completed", 60)
+
+    def test_a_completed_mission_ends_a_run_of_skipped_ones(self):
+        """F6g: the count of skipped schedule slots starts again at one
+        completed mission."""
+        from custom_components.roomba_plus.callbacks import async_record_mission
+
+        store = _make_store()
+        loop = asyncio.new_event_loop()
+        entry = _make_entry(store)
+        maintenance = MagicMock(consecutive_skips=1)
+        maintenance.async_save = AsyncMock()
+        entry.runtime_data.maintenance_store = maintenance
+        try:
+            loop.run_until_complete(async_record_mission(
+                _make_hass(loop), entry, {"phase": "charge", "error": 0, "sqft": 50},
+                {}, [], _started(3600), 0,
+            ))
+        finally:
+            loop.close()
+        assert maintenance.consecutive_skips == 0
+        maintenance.async_save.assert_awaited_once()
+
+    def test_the_event_says_why_it_ended(self):
+        from custom_components.roomba_plus.callbacks import async_record_mission
+
+        store = _make_store()
+        loop = asyncio.new_event_loop()
+        entry = _make_entry(store)
+        hass = _make_hass(loop)
+        hass.bus = MagicMock()
+        try:
+            loop.run_until_complete(async_record_mission(
+                hass, entry, {"phase": "charge", "error": 0, "sqft": 50}, {}, [],
+                _started(3600), 0, result_override="cancelled", ended_by="low_battery",
+            ))
+        finally:
+            loop.close()
+        _name, payload = hass.bus.async_fire.call_args[0]
+        assert (payload["result"], payload["ended_by"]) == ("cancelled", "low_battery")
