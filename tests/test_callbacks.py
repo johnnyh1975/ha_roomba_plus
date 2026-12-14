@@ -8878,6 +8878,37 @@ class TestWhatTheRecordKeeps:
         assert record["travel_room_changes"] == 3   # what the replay adds is kept
         assert (record["result"], record["duration_min"]) == ("completed", 60)
 
+    @pytest.mark.parametrize("seconds", [3600, 45])
+    def test_a_replayed_end_is_announced_once(self, monkeypatch, seconds):
+        """One mission, one roomba_plus_mission_completed: the replay of
+        its end, seconds later, merged into the record and fired the event
+        again, so an automation on "finished cleaning" ran twice. A short
+        one (45 s) is one async_append's own same-mission rule (60 s and
+        more) does not catch."""
+        import datetime
+
+        from custom_components.roomba_plus import callbacks as cb
+
+        store = _make_store()
+        loop = asyncio.new_event_loop()
+        entry = _make_entry(store)
+        hass = _make_hass(loop)
+        hass.bus = MagicMock()
+        start = 1_790_000_000
+        try:
+            for at in (seconds, seconds + 10):
+                monkeypatch.setattr(cb.dt_util, "utcnow", lambda s=at: (
+                    datetime.datetime.fromtimestamp(start + s, datetime.timezone.utc)))
+                loop.run_until_complete(cb.async_record_mission(
+                    hass, entry, {"phase": "charge", "error": 0, "sqft": 50}, {}, [],
+                    start, 0,
+                ))
+        finally:
+            loop.close()
+        fired = [c.args[0] for c in hass.bus.async_fire.call_args_list]
+        assert fired == ["roomba_plus_mission_completed"]
+        assert len(store.records) == 1
+
     def test_a_completed_mission_ends_a_run_of_skipped_ones(self):
         """F6g: the count of skipped schedule slots starts again at one
         completed mission."""

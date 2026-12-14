@@ -158,6 +158,10 @@ What you may notice:
   rate, the averages and `roomba_plus_mission_completed`. It no longer
   does, and one recorded before leaves the mission history at the next
   sync.
+- **Classic: a mission end reported twice is announced once.** A
+  repeat of the end within two minutes was merged into the mission's
+  record and fired `roomba_plus_mission_completed` a second time, so an
+  automation on it ran twice.
 - **Classic: setup waits longer for a slow robot.** It gave the
   connection 16 seconds, and a 980 that reports its name after 20 never
   set up and never loaded after a restart. Setup now waits up to 40

@@ -1200,14 +1200,24 @@ async def async_record_mission(
         )
         return
 
-    if not data.mission_store.update_terminal_fields(record["id"], record):
-        if not await data.mission_store.async_append(record):
-            # NOT STORED: the same mission is already there -- a re-
-            # delivered end, or one mission recorded under a second id.
-            # Whatever it added was folded in; nothing past this point
-            # (completion event, baselines, statistics) may run twice.
-            await data.mission_store.async_save(hass, entry.entry_id)
-            return
+    if data.mission_store.update_terminal_fields(record["id"], record):
+        # A REPLAY OF AN END ALREADY RECORDED (same start, within two
+        # minutes): what it adds is merged, and that is all. It went on
+        # as a new mission and fired roomba_plus_mission_completed a
+        # second time, so an automation on "finished cleaning" ran twice.
+        # Saved, and the entities read the merged record.
+        await data.mission_store.async_save(hass, entry.entry_id)
+        _blid = (getattr(entry, "data", None) or {}).get(CONF_BLID)
+        if _blid:
+            async_dispatcher_send(hass, mission_store_changed_signal(_blid))
+        return
+    if not await data.mission_store.async_append(record):
+        # NOT STORED: the same mission is already there -- a re-
+        # delivered end, or one mission recorded under a second id.
+        # Whatever it added was folded in; nothing past this point
+        # (completion event, baselines, statistics) may run twice.
+        await data.mission_store.async_save(hass, entry.entry_id)
+        return
     await data.mission_store.async_save(hass, entry.entry_id)
     # AND SHOW IT NOW (4.2.15). Entities re-render on robot messages,
     # and a robot that has just docked sends few: the vacuum's

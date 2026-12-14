@@ -3173,6 +3173,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_callbacks.py",),
     ),
     Mutation(
+        'X406', 'a replayed end goes on as a mission and announces it again',
+        "callbacks.py",
+        '            async_dispatcher_send(hass, mission_store_changed_signal(_blid))\n        return\n    if not await data.mission_store.async_append(record):\n',
+        '            async_dispatcher_send(hass, mission_store_changed_signal(_blid))\n    if not await data.mission_store.async_append(record):\n',
+        ("tests/test_callbacks.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
