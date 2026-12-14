@@ -138,6 +138,21 @@ What you may notice:
   saw it running, without `roomba_plus_mission_completed`, so an
   automation on that event does not run for it; with an iRobot account
   the cloud's end usually replaces it once the cloud has the mission.
+- **Long-term statistics on Home Assistant 2025.5 to 2025.10.** The
+  three `roomba_plus:` series (area cleaned, mission duration, missions
+  completed) were never written there: the recorder rejected the import
+  and logged an error. They are filled at the next start, up to 365 days
+  back.
+- **Classic: a clean zone with the number of a room keeps its own
+  name.** A name or *hidden* set for the room under Zone management
+  reached the zone of the same number too, which then appeared under the
+  room's name or not at all. Such a zone now shows the name it has in
+  the iRobot app; `clean_zone` takes that name, not the room's.
+- **Prime: a mission in which the robot did not run counts no area.**
+  The Roomba Mini repeats the area of the mission before in such a
+  mission, emptying the bin from the app for one; it went into area
+  cleaned today and the long-term statistics a second time. Missions
+  recorded before keep their area.
 
 ---
 
@@ -262,16 +277,6 @@ What you may notice:
   `sensor.<robot>_obstacle_review`. Switching the option reloads the
   integration.
 - **Prime rooms that were merged in the app are no longer offered.**
-- **Long-term statistics on Home Assistant 2025.5 to 2025.10.** The
-  three `roomba_plus:` series (area cleaned, mission duration, missions
-  completed) were never written there: the recorder rejected the import
-  and logged an error. They are filled at the next start, up to 365 days
-  back.
-- **Classic: a clean zone with the number of a room keeps its own
-  name.** A name or *hidden* set for the room under Zone management
-  reached the zone of the same number too, which then appeared under the
-  room's name or not at all. Such a zone now shows the name it has in
-  the iRobot app; `clean_zone` takes that name, not the room's.
 
 ---
 ## Older versions

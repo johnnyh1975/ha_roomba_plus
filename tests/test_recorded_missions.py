@@ -624,6 +624,28 @@ class TestASilentCleanBase:
         assert [i for _t, i in played.started] == ["localApp"]
 
 
+class TestASilentCleanBaseOnB7:
+    """@chebedewel's J7+ again, on 4.9.0b7: the same two rooms from Home
+    Assistant, the bin emptied at the end. "Nothing special to report,
+    everything was normal." The Clean Base is known from the start now.
+    The start carries the map version of the app's favourite or schedule
+    (261206T080635), five days older than the robot's own (261211T022625),
+    and the robot cleans with it (#294: a j8+ refused an older one)."""
+
+    NAME = "classic_j7_clean_base_rooms_evac_b7.json"
+
+    @pytest.mark.asyncio
+    async def test_the_mission_completes_once(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played = await _play(hass, monkeypatch, self.NAME, freezer=freezer)
+        assert [i for _t, i in played.started] == ["localApp"]
+        assert [r for _t, r in played.completed] == ["completed"]
+        assert played.flow == ["MissionStarted", "MissionEnded"]
+        (record,) = played.records
+        assert record["last_cleaned_rooms"] == ["Room 7", "Room 8"]
+
+
 # ── Prime ────────────────────────────────────────────────────────────────────
 #
 # A Prime recording carries the robot's state, its mission timeline and
@@ -656,7 +678,11 @@ async def _play_prime(
 
 
 def _record(played: _Played, number: int) -> dict[str, Any]:
-    (record,) = [r for r in played.records if str(r["id"]).startswith(f"p_nmssn_{number}_")]
+    """The record of mission `number`: by its id where the history gave
+    no mission id, by its number where it did (@tmendo's Mini)."""
+    (record,) = [r for r in played.records
+                 if str(r["id"]).startswith(f"p_nmssn_{number}_")
+                 or r.get("nMssn") == number]
     return record
 
 
@@ -732,3 +758,47 @@ class TestAPrimeWithRooms:
     ):
         played = await _play_prime(hass, monkeypatch, freezer, self.NAME, "X185040")
         assert sorted(played.rooms) == ["12", "14", "15"]
+
+
+class TestARoombaMini:
+    """@tmendo's Roomba Mini (sku prefix f, ss-mini 2.9.4) on a plain
+    dock: a whole-home clean of 11 rooms from Home Assistant, suction
+    light, no recharge; home with phase `hmUsrDock` (the timeline's
+    travel to the dock has reason 2), the bin emptied after the mission.
+    Mission 162. The timeline messages carry the mission's start command
+    each time: dozens of them, but one command. Its area figures differ
+    from the other Primes: `area` is 10 in every room and `totalArea`
+    is the mission's running total (107, 247 ... 775)."""
+
+    NAME = "prime_mini_ha_whole_home_evac.json"
+    SKU = "F150000"   # placeholder: the recording names the prefix only
+
+    @pytest.mark.asyncio
+    async def test_one_mission_completed_from_home_assistant(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Home at 7398 s; the history has the mission at its next read."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
+        assert [n for _t, n in played.started] == [162]
+        record = _record(played, 162)
+        ((at, mission),) = played.completed
+        assert mission == record["id"] and 7398 < at <= 7398 + 30
+        assert (record["result"], record["initiator"], record["area_sqft"],
+                record["duration_min"]) == ("completed", "localApp", 775, 96)
+
+    @pytest.mark.asyncio
+    async def test_a_bin_run_from_the_app_cleaned_no_floor(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 160, `evac` from the app, repeats the 279 sqft of 159."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
+        assert _record(played, 160)["area_sqft"] == 0
+
+    @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
+    @pytest.mark.asyncio
+    async def test_each_room_is_completed_once(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
+        assert sorted(played.rooms, key=int) == [
+            "0", "1", "2", "3", "4", "6", "7", "8", "9", "10", "12"]

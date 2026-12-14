@@ -296,6 +296,15 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         if value is not None:
             record[target] = value
 
+    # A MISSION THE ROBOT DID NOT RUN IN CLEANED NOTHING. @tmendo's
+    # Roomba Mini (#286) repeats the area of the mission before in such a
+    # record (279 sqft for an evac from the app, after a 279 sqft
+    # mission); the Combo and the 416 report 0. Counted, the area went in
+    # twice: area cleaned today, the statistics. Only an explicit 0 says
+    # it: a missing `runM` says nothing.
+    if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):
+        record["area_sqft"] = 0
+
     # Prime-only fields, kept because they are genuinely useful and cost
     # nothing: MissionStore stores records as opaque dicts.
     for target, source in (

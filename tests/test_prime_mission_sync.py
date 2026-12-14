@@ -2094,3 +2094,38 @@ class TestWhatARepeatNeeds:
             "command": "start", "regions": [{"region_id": "10", "type": "rid"}],
         })
         assert "requested_zone_ids" not in record
+
+
+class TestAMissionThatDidNotRunCleanedNothing:
+    """@tmendo's Roomba Mini (#286): a mission in which the robot did not
+    run (`runM` 0), such as emptying the bin from the app, repeats the
+    area of the mission before it (279 sqft for mission 160 after 279 for
+    159, 699 after 699 for 124). The Combo and the 416 report 0 there.
+    The area went into the store twice, and into area cleaned today and
+    the long-term statistics with it."""
+
+    @staticmethod
+    def _record(**fields):
+        from roombapy_prime.models import MissionHistoryEntry
+
+        from custom_components.roomba_plus.prime_mission_sync import (
+            prime_entry_to_record,
+        )
+
+        return prime_entry_to_record(MissionHistoryEntry.from_json({
+            "missionId": "M1", "timestamp": 1796654198, "startTime": 1796653228,
+            "done": "ok", **fields,
+        }))
+
+    def test_the_repeated_area_is_not_counted(self):
+        """Mission 160 from the recording, an evac from the app."""
+        record = self._record(cmd={"command": "evac", "initiator": "rmtApp"},
+                              sqft=279, durationM=0, runM=0)
+        assert record["area_sqft"] == 0
+
+    @pytest.mark.parametrize(("run", "sqft"), [(1, 32), (None, 279)])
+    def test_a_mission_that_ran_or_says_nothing_keeps_its_area(self, run, sqft):
+        fields = {"sqft": sqft, "durationM": 3}
+        if run is not None:
+            fields["runM"] = run
+        assert self._record(**fields)["area_sqft"] == sqft

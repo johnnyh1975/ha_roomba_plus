@@ -2991,6 +2991,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_store.py',),
     ),
     Mutation(
+        "X380", "a mission the robot did not run keeps the area it repeats (@tmendo's Mini, #286)",
+        "prime_mission_sync.py",
+        '    if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):\n',
+        '    if getattr(entry, "minutes_running", None) == -1 and record.get("area_sqft"):\n',
+        ("tests/test_prime_mission_sync.py",),
+    ),
+    Mutation(
+        "X381", "any reported running time drops the area, not just none (@tmendo's Mini, #286)",
+        "prime_mission_sync.py",
+        '    if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):\n',
+        '    if getattr(entry, "minutes_running", None) is not None and record.get("area_sqft"):\n',
+        ("tests/test_prime_mission_sync.py",),
+    ),
+    Mutation(
         "T3", "an action on several robots refuses a device as its target (review of 1706010, F1)",
         "service_guard.py",
         "        if taken is ONE_ROBOT or taken is cv.entity_ids:\n",
