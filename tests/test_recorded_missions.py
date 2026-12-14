@@ -60,6 +60,8 @@ class _Played:
         self.timer_after: dict[str, Any] = {}
         #: The recharge minutes the timer shows then (live during a mission).
         self.live_recharge_min: float | None = None
+        #: The mission's estimated seconds on the timer then.
+        self.estimate_sec: float | None = None
         #: The Prime mission archive: every history entry read.
         self.archive: list[dict[str, Any]] = []
         #: What the entry's MissionFlow announced, by event type.
@@ -175,6 +177,7 @@ async def _play(
     played.timer_after = {"mission_id": timer.mission_id, "planned_rooms": list(timer.planned_rooms),
                           "visited_rooms": list(timer.visited_rooms)} if timer else {}
     played.live_recharge_min = timer.recharge_min if timer else None
+    played.estimate_sec = timer.total_estimated_sec if timer else None
     store = entry.runtime_data.mission_store
     played.records = [dict(r) for r in (store.records if store else [])]
     await replay.unload()
