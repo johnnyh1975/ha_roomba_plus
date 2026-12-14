@@ -8947,3 +8947,91 @@ class TestWhatTheRecordKeeps:
             loop.close()
         _name, payload = hass.bus.async_fire.call_args[0]
         assert (payload["result"], payload["ended_by"]) == ("cancelled", "low_battery")
+
+
+class TestWhatTheMessagesTell:
+    """make_mission_callback: what single messages change on the entry."""
+
+    @staticmethod
+    def _feed(messages):
+        """Feed (monotonic seconds, reported) pairs."""
+        hass, entry, _recorded, _store = _make_callback_env()
+        entry.runtime_data.last_firmware_version = None
+        entry.runtime_data.firmware_updated_at = None
+        cb = make_mission_callback(hass, entry)
+        captured: list[dict] = []
+        now = [0.0]
+
+        async def _capture(*args, **kwargs):
+            captured.append(dict(kwargs))
+
+        with patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new_callable=AsyncMock) as record, \
+             patch("custom_components.roomba_plus.callbacks._time_mod") as tmock:
+            record.side_effect = _capture
+            tmock.monotonic.side_effect = lambda: now[0]
+            tmock.time.return_value = 1000.0
+            for at, message in messages:
+                now[0] = at
+                cb({"state": {"reported": message}})
+            hass.loop.run_until_complete(asyncio.sleep(0))
+        return entry.runtime_data, captured
+
+    @staticmethod
+    def _status(phase, cycle="clean", **extra):
+        return {"cleanMissionStatus": {"cycle": cycle, "phase": phase, "sqft": 100,
+                                       "mssnStrtTm": 1700000000, "initiator": "schedule",
+                                       "error": 0, **extra},
+                "bbrun": {"nStuck": 0, "nPicks": 0}}
+
+    def test_a_new_firmware_is_noticed_once(self):
+        """binary_sensor.*_firmware_updated: the first version seen is no
+        update; a different one is, and the same one again is not."""
+        idle = self._status("charge", cycle="none")
+        data, _ = self._feed([(10.0, {**idle, "softwareVer": "v1"})])
+        assert (data.last_firmware_version, data.firmware_updated_at) == ("v1", None)
+        data, _ = self._feed([(10.0, {**idle, "softwareVer": "v1"}),
+                              (20.0, {**idle, "softwareVer": "v1"})])
+        assert data.firmware_updated_at is None
+        data, _ = self._feed([(10.0, {**idle, "softwareVer": "v1"}),
+                              (20.0, {**idle, "softwareVer": "v2"})])
+        assert (data.last_firmware_version, data.firmware_updated_at) == ("v2", 1000.0)
+
+    def _mission_with_a_stop_home(self, home, *, rechrgM=None):
+        s = self._status
+        extra = {} if rechrgM is None else {"rechrgM": rechrgM}
+        return self._feed([
+            (10.0, s("run")), (20.0, s("run")),
+            (100.0, s("hmMidMsn", **extra)), (100.0 + home / 2, s("hmMidMsn", **extra)),
+            (100.0 + home, s("run")), (110.0 + home, s("run")),
+            (200.0 + home, s("charge", cycle="none")), (210.0 + home, s("charge", cycle="none")),
+            (230.0 + home, s("charge", cycle="none")),
+        ])
+
+    def test_a_recharge_the_robot_does_not_count_is_timed(self):
+        """A robot that reports no `rechrgM`: the minutes it spends home in
+        the middle of the mission (`hmMidMsn`) are the recharge: 20 here."""
+        _, captured = self._mission_with_a_stop_home(1200.0)
+        (record,) = captured
+        assert record["recharge_min"] == 20
+
+    def test_a_recharge_the_robot_counts_is_taken(self):
+        """With `rechrgM` the robot's own count of the leg is taken."""
+        _, captured = self._mission_with_a_stop_home(1200.0, rechrgM=15)
+        (record,) = captured
+        assert record["recharge_min"] == 15
+
+    @pytest.mark.asyncio
+    async def test_the_recharge_shows_while_the_mission_runs(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@travisboss's i8+ stopped at 12000 s, in its second recharge
+        (charging since 10761 s): the mission's timer shows the 73 min of
+        the first and of the second at least up to its last message
+        (11707 s, 16 min), at most up to 12000 s (21 min)."""
+        from tests.test_recorded_missions import _play
+
+        played = await _play(hass, monkeypatch,
+                             "classic_i8_clean_base_two_recharges_bin_full.json",
+                             freezer=freezer, until=12000.0)
+        assert 73 + 16 <= played.live_recharge_min <= 73 + 21
