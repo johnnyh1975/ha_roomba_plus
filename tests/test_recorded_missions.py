@@ -52,10 +52,18 @@ class _Played:
         self.completed: list[tuple[float, str | None]] = []
         self.rooms: list[str | None] = []
         self.records: list[dict[str, Any]] = []
+        #: The entry's MissionState once the recording has played.
+        self.state_after: dict[str, Any] = {}
+        #: What the entry noted of each start's command (diagnostics).
+        self.start_commands: list[dict[str, Any]] = []
+        #: The mission timer's plan once the recording has played.
+        self.timer_after: dict[str, Any] = {}
         #: The Prime mission archive: every history entry read.
         self.archive: list[dict[str, Any]] = []
         #: What the entry's MissionFlow announced, by event type.
         self.flow: list[str] = []
+        #: The same events themselves.
+        self.flow_events: list[Any] = []
 
 
 async def _play(
@@ -111,6 +119,7 @@ async def _play(
 
     async def _load_and_listen(flow: Any, *args: Any) -> None:
         flow.add_listener(lambda event: played.flow.append(type(event).__name__))
+        flow.add_listener(played.flow_events.append)
         await _load(flow, *args)
 
     monkeypatch.setattr(MissionFlow, "async_load", _load_and_listen)
@@ -156,6 +165,13 @@ async def _play(
             await replay.run_timers_until(end + 30 * repeat, freezer)
         if repeats:
             await replay.at(end + 30 * repeat, {"cleanMissionStatus": last})
+    import dataclasses
+
+    played.state_after = dataclasses.asdict(entry.runtime_data.mission_flow.state)
+    played.start_commands = list(entry.runtime_data.mission_start_commands)
+    timer = entry.runtime_data.mission_timer_store
+    played.timer_after = {"mission_id": timer.mission_id, "planned_rooms": list(timer.planned_rooms),
+                          "visited_rooms": list(timer.visited_rooms)} if timer else {}
     store = entry.runtime_data.mission_store
     played.records = [dict(r) for r in (store.records if store else [])]
     await replay.unload()

@@ -8438,3 +8438,313 @@ async def test_a_cloud_refresh_asks_demand_cleaning_to_evaluate(
         evaluate.assert_awaited_once_with(coordinator, entry.entry_id)
     finally:
         await replay.unload()
+
+
+class TestNothingOfAMissionOutlivesIt:
+    """Once a mission has ended, the entry's MissionState is a fresh one,
+    but for what belongs to the robot or to the last command rather than
+    to the mission. The next start resets the same fields, so a reset
+    the end forgot shows only between missions: in what the entities
+    read while the robot sits on its dock, and in a restart's resumed
+    state. Played through the real setup (rule 11)."""
+
+    #: Kept on purpose, each for its reason.
+    KEPT = {
+        "last_phase",          # the robot's last phase, which the next message compares with
+        "plan_command_time",   # the room plan belongs to the last command, not to a mission
+        "plan_built",
+        "saw_travelling",      # read by the record write the end schedules; reset at the start
+        "cleaned_in_room",
+    }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", [
+        "classic_i8_clean_base_two_recharges_bin_full.json",   # recharges, bin full
+        "classic_i7_plain_dock_recharge_bin_full.json",        # recharge on a plain dock
+        "classic_j7_clean_base_rooms_evac.json",                # rooms from HA
+        "classic_j9_rooms_one_by_one_with_a_braava.json",       # several missions in a row
+        "classic_combo_essential_ha_start_ends_low_battery.json",   # ends home for its battery
+    ])
+    async def test_the_state_after_the_end_is_fresh(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, name,
+    ):
+        import dataclasses
+
+        from custom_components.roomba_plus.mission_flow import MissionState
+        from tests.test_recorded_missions import _play
+
+        played = await _play(hass, monkeypatch, name, freezer=freezer)
+        assert played.completed, "the recording ends a mission"
+        fresh = dataclasses.asdict(MissionState())
+        left = {k: v for k, v in played.state_after.items()
+                if k not in self.KEPT and v != fresh[k]}
+        assert left == {}
+        # Nor the mission's room plan, on a robot that keeps one.
+        if played.timer_after:
+            assert played.timer_after == {"mission_id": None, "planned_rooms": [],
+                                          "visited_rooms": []}
+
+
+class TestHowAMissionEnds:
+    """The result `_confirm_mission_end` hands the record, case by case.
+    Decision logic on a MissionState, with the record write captured."""
+
+    @staticmethod
+    def _end(monkeypatch, *, error=0, stuck=False, nstuck=1, finished=False,
+             recovered=None, cleared_ago=None, home_for_battery=False, error_code=0):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus import callbacks as cb
+
+        captured = {}
+
+        def _record(*args, **kwargs):
+            captured.update(kwargs)
+            return MagicMock()
+
+        monkeypatch.setattr(cb, "async_record_mission", _record)
+        monkeypatch.setattr(cb, "_mission_recovered_after_stuck", lambda *a: recovered)
+        monkeypatch.setattr(cb._time_mod, "monotonic", lambda: 10_000.0)
+        ms = cb._MissionState()
+        ms.had_cleaning_phase = True
+        ms.end_signal_streak = 99
+        ms.mission_start_ts = 1700000000
+        ms.had_stuck_event = stuck
+        ms.finished_by_robot = finished
+        ms.home_for_battery = home_for_battery
+        ms.mission_error_code = error_code
+        ms.stuck_cleared_ts = 10_000.0 - cleared_ago if cleared_ago is not None else 0.0
+        entry = SimpleNamespace(
+            runtime_data=SimpleNamespace(mission_timer_store=None, mission_store=None,
+                                         cloud_coordinator=None),
+            async_create_task=lambda _hass, _coro, **_kw: None,
+            entry_id="e",
+        )
+        cb._confirm_mission_end(
+            ms, MagicMock(), entry, end_gate_passes=True, looks_like_end=True,
+            mission={"phase": "charge", "cycle": "none", "error": error},
+            phase="charge", reported={"bbrun": {"nStuck": nstuck, "nPicks": 0}},
+        )
+        return captured
+
+    @pytest.mark.parametrize(("case", "result"), [
+        ({}, None),
+        # An empty battery (46) after a stuck: an error, not a recovery.
+        ({"error": 46, "stuck": True}, "error"),
+        # ... but only with a stuck the robot counted.
+        ({"error": 46, "stuck": True, "nstuck": 0}, None),
+        ({"stuck": True, "finished": True}, "stuck_and_resumed"),
+        ({"stuck": True, "recovered": False}, "stuck_and_abandoned"),
+        ({"stuck": True, "recovered": True}, "stuck_and_resumed"),
+        # The cloud cannot say: freed more than five minutes before the end.
+        ({"stuck": True, "cleared_ago": 301.0}, "stuck_and_resumed"),
+        ({"stuck": True, "cleared_ago": 300.0}, "stuck_and_abandoned"),
+        ({"stuck": True}, "stuck_and_abandoned"),
+        ({"stuck": True, "nstuck": 0}, None),
+        ({"home_for_battery": True}, "cancelled"),
+        # Home for the battery, but the mission ended on an error.
+        ({"home_for_battery": True, "error": 17}, None),
+        ({"home_for_battery": True, "error_code": 17}, None),
+        ({"home_for_battery": True, "error": 46}, None),
+    ], ids=lambda v: v if isinstance(v, str) or v is None else ",".join(f"{k}={x}" for k, x in v.items()) or "plain")
+    def test_the_result(self, monkeypatch, case, result):
+        captured = self._end(monkeypatch, **case)
+        assert captured["result_override"] == result
+        assert captured["ended_by"] == ("low_battery" if result == "cancelled" else None)
+
+    def test_the_record_carries_the_mission(self, monkeypatch):
+        """What the end hands the record besides the result: the start, the
+        count of stuck events and the stuck time only with a stuck."""
+        captured = self._end(monkeypatch)
+        assert captured["start_ts"] == 1700000000
+        assert captured["nstuck_delta"] == 1
+        assert captured["stuck_at"] == 0.0
+        assert captured["ended_at_ts"] is None
+
+
+class TestTheRecordSaysWhatWasAskedFor:
+    """The record's scope comes from the start command in the recording:
+    rooms when it named regions, the whole home when it named none."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "scope"), [
+        ("classic_j7_clean_base_rooms_evac.json", "rooms"),             # regions 7 and 8
+        ("classic_i8_clean_base_two_recharges_bin_full.json", "whole_home"),  # no regions
+    ])
+    async def test_the_scope(self, hass, monkeypatch, freezer, enable_custom_integrations,
+                             name, scope):
+        from tests.test_recorded_missions import _play
+
+        played = await _play(hass, monkeypatch, name, freezer=freezer)
+        (record,) = played.records
+        assert record["scope"] == scope
+        assert record.get("stuck_at_ts") is None   # no stuck in either
+
+
+class TestAStartLeavesNothingOfTheMissionBefore:
+    """A start on a state the last mission left behind (it never ended:
+    Home Assistant missed the end, or a new start came first) keeps none
+    of it. Every field holds a stale value; after the start each is fresh
+    or set from this start's message, but for those kept on purpose."""
+
+    #: Not the start's to reset, each for its reason.
+    KEPT = {
+        "last_phase", "plan_command_time", "plan_built",   # the robot's and the last command's
+        "was_travelling", "cleaned_in_room", "travel_started_at",   # room tracking resets them
+        "end_signal_streak", "end_signal_first_ts",   # reset by the next message that is no end
+        "ended_while_away_at",                        # reset by the next `run`
+    }
+
+    @staticmethod
+    def _start(*, start_ts=1700000000, options=None, states=None, battery=None):
+        import dataclasses
+
+        from custom_components.roomba_plus import callbacks as cb
+        from custom_components.roomba_plus.mission_flow import MissionState
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+        from tests.conftest import entry_mock
+
+        entry = entry_mock()
+        entry.options = options or {}
+        entry.runtime_data.cloud_coordinator = None
+        entry.runtime_data.map_capability = None
+        entry.runtime_data.mission_store = MagicMock()
+        entry.runtime_data.prime_status_coordinator = None
+        entry.runtime_data.mission_timer_store = MissionTimerStore()
+        ms = MissionState()
+        for field in dataclasses.fields(ms):
+            stale = {bool: True, int: 7, float: 7.0, str: "x", list: ["Old room"]}
+            setattr(ms, field.name, stale.get(type(getattr(ms, field.name)), "x"))
+        ms.had_cleaning_phase = False   # what lets a start through
+        status = {"cycle": "clean", "phase": "run", "nMssn": 5, "mssnStrtTm": start_ts,
+                  "initiator": "localApp", "error": 0}
+        reported = {"cleanMissionStatus": status, "bbrun": {"nStuck": 3, "nPicks": 4},
+                    "lastCommand": {"command": "start", "initiator": "localApp",
+                                    "time": 1700000000}}
+        if battery is not None:
+            reported["batPct"] = battery
+        hass = MagicMock()
+        hass.states.get = lambda eid: (states or {}).get(eid)
+        cb._handle_mission_start(
+            ms, hass, entry, phase="run", reported=reported, mission=status,
+            candidate_cycle="clean", candidate_mission_start_ts=start_ts,
+        )
+        return ms, entry
+
+    def test_the_state_after_a_start(self):
+        import dataclasses
+
+        from custom_components.roomba_plus.mission_flow import MissionState
+
+        ms, _entry = self._start()
+        fresh = dataclasses.asdict(MissionState())
+        left = {k: v for k, v in dataclasses.asdict(ms).items()
+                if k not in self.KEPT and v != fresh[k]}
+        assert left == {
+            "had_cleaning_phase": True,
+            "mission_start_ts": 1700000000,
+            "current_mission_scope": "whole_home",   # the command named no regions
+            "nstuck_at_start": 3,                    # the counters at the start
+            "npicks_at_start": 4,
+            "start_initiator": "localApp",
+        }
+
+    @pytest.mark.parametrize("start_ts", [1700000000, 0])
+    def test_presence_hears_of_the_start(self, start_ts, monkeypatch):
+        """Pausing for presence counts cleanings by when they began: the
+        robot's start time, or now when it gave none."""
+        import datetime
+
+        _ms, entry = self._start(start_ts=start_ts)
+        (when,), _ = entry.runtime_data.presence_manager.record_clean_event.call_args
+        if start_ts:
+            assert when == datetime.datetime(2023, 11, 14, 22, 13, 20, tzinfo=datetime.timezone.utc)
+        else:
+            assert abs((datetime.datetime.now(datetime.timezone.utc) - when).total_seconds()) < 60
+
+    def test_the_start_notes_its_battery_and_number(self):
+        _ms, entry = self._start(battery=83)
+        assert entry.runtime_data.mission_battery == {
+            "number": 5, "start": 83, "last": 83, "recharged": False}
+
+    def test_the_outside_sensors_are_noted_at_the_start(self):
+        """Correlation (4.8-10): the numeric ones of the chosen sensors,
+        each by its id; one without a state or a number is left out."""
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.const import CONF_CORRELATION_ENTITIES
+
+        states = {"sensor.humidity": SimpleNamespace(state="61.5"),
+                  "sensor.window": SimpleNamespace(state="open"),
+                  "sensor.pollen": SimpleNamespace(state="3")}
+        _ms, entry = self._start(
+            options={CONF_CORRELATION_ENTITIES: [
+                "sensor.humidity", "sensor.gone", "sensor.window", "sensor.pollen"]},
+            states=states,
+        )
+        store = entry.runtime_data.robot_profile_store
+        (values, at), _ = store.record_correlation_snapshot.call_args
+        assert values == {"sensor.humidity": 61.5, "sensor.pollen": 3.0}
+        assert at > 1_700_000_000
+        assert entry.async_create_task.call_args.kwargs["name"] == "roomba_plus_corr_snapshot_save"
+
+
+class TestAMissionCarriedOverARestart:
+    """`_resume_kept_mission`, played through the real setup."""
+
+    @pytest.mark.asyncio
+    async def test_the_resumed_start_is_the_same_mission(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@azeiop's i7, restarted at 1500 s while it cleaned: the start
+        announced again is the mission's own, with the phase it is in."""
+        from tests.test_recorded_missions import _play
+
+        played = await _play(hass, monkeypatch, "classic_i7_plain_dock_recharge_bin_full.json",
+                             freezer=freezer, reload_at=1500.0)
+        first, again = [e for e in played.flow_events if type(e).__name__ == "MissionStarted"]
+        assert first.start_ts == 1796718389
+        assert (again.start_ts, again.initiator, again.scope, again.rooms, again.mission_number) == (
+            first.start_ts, first.initiator, first.scope, first.rooms, first.mission_number)
+        assert (first.phase, again.phase) == ("run", "run")
+
+    @pytest.mark.asyncio
+    async def test_away_in_the_second_recharge_until_after_the_end(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@travisboss's i8+, Home Assistant away from 12000 s (charging
+        since 10761 s, last seen at 11707 s) to 20000 s, after its end at
+        14668 s. The first recharge (3279 s to 7680 s, 73 min) stays, and
+        the second counts to when it was last seen: 16 min. The mission
+        ends there too: 195 min, end unknown, no mission_completed."""
+        from tests.test_recorded_missions import _play
+
+        played = await _play(hass, monkeypatch, "classic_i8_clean_base_two_recharges_bin_full.json",
+                             freezer=freezer, away=(12000.0, 20000.0))
+        assert played.completed == []
+        (record,) = played.records
+        assert record["recharge_min"] == 73 + 16
+        assert record["duration_min"] == 195
+        assert record["end_unknown"] is True
+
+
+class TestTheStartsCommandIsNoted:
+    """The diagnostics keep, per start, the mission and the command that
+    began it (`mission_start_commands`)."""
+
+    @pytest.mark.asyncio
+    async def test_the_note(self, hass, monkeypatch, freezer, enable_custom_integrations):
+        """@travisboss's i8+: the start command at 0.7 s (time
+        1797177605), mission 846 running from 1.65 s, started at
+        1797177606: one second after the command."""
+        from tests.test_recorded_missions import _play
+
+        played = await _play(hass, monkeypatch,
+                             "classic_i8_clean_base_two_recharges_bin_full.json",
+                             freezer=freezer)
+        (note,) = played.start_commands
+        assert note["mission"] == {"initiator": "localApp", "cycle": "clean",
+                                   "phase": "run", "nMssn": 846}
+        assert note["command_age_sec"] == 1
+        assert note["in_this_message"] is False   # it came in its own message before
+        assert note["scope"] == "whole_home"
