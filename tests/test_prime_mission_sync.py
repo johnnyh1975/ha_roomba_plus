@@ -2129,3 +2129,63 @@ class TestAMissionThatDidNotRunCleanedNothing:
         if run is not None:
             fields["runM"] = run
         assert self._record(**fields)["area_sqft"] == sqft
+
+
+class TestABinEmptiedFromTheAppIsNoMission:
+    """@tmendo's Mini (#286): emptying the bin from the app is a mission
+    of its own in the history, `evac`, no running time, done "ok"."""
+
+    _record = staticmethod(TestAMissionThatDidNotRunCleanedNothing._record)
+
+    def test_it_is_evac_only(self):
+        record = self._record(cmd={"command": "evac", "initiator": "rmtApp"},
+                              sqft=279, durationM=0, runM=0)
+        assert record["result"] == "evac_only"
+
+    @pytest.mark.parametrize(("command", "run"), [("start", 0), ("evac", 3)])
+    def test_a_start_or_a_run_stays_a_mission(self, command, run):
+        """A start that never ran is a cancelled or failed mission, not a
+        bin run; and an evac that ran is something this has not seen."""
+        record = self._record(cmd={"command": command, "initiator": "rmtApp"},
+                              sqft=0, durationM=0, runM=run)
+        assert record["result"] == "completed"
+
+    @pytest.mark.asyncio
+    async def test_one_stored_before_leaves_the_store(self):
+        """Stored as "completed" before: the next sync takes it out, the
+        archive keeps it, and the missions around it stay."""
+        from roombapy_prime.models import MissionHistoryEntry
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.prime_mission_archive import PrimeMissionArchive
+        from custom_components.roomba_plus.prime_mission_sync import (
+            async_sync_prime_missions,
+            prime_entry_to_record,
+        )
+
+        def entry(n, command, run):
+            return MissionHistoryEntry.from_json({
+                "missionId": f"M{n}", "nMssn": n, "timestamp": 1796654198 + n * 3600,
+                "startTime": 1796653228 + n * 3600, "done": "ok", "runM": run,
+                "durationM": run, "sqft": 279, "cmd": {"command": command,
+                                                       "initiator": "rmtApp"},
+            })
+
+        history = [entry(159, "start", 32), entry(160, "evac", 0), entry(161, "start", 60)]
+        store = MissionStore()
+        for e in history:
+            old = prime_entry_to_record(e)
+            old["result"] = "completed"   # as 4.8 stored it
+            store.append_validated(old)
+        archive = PrimeMissionArchive()
+        config_entry = MagicMock()
+        config_entry.runtime_data.prime_rest.get_mission_history = AsyncMock(return_value=history)
+        config_entry.runtime_data.mission_store = store
+        config_entry.runtime_data.prime_mission_archive = archive
+        store.async_save = AsyncMock()
+        archive.async_save = AsyncMock()
+
+        assert await async_sync_prime_missions(config_entry) == 0
+        assert [r["nMssn"] for r in store.records] == [159, 161]
+        store.async_save.assert_awaited()
+        assert {r["nMssn"]: r["result"] for r in archive.records}[160] == "evac_only"

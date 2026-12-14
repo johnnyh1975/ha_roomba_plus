@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
 
-from .const import EVENT_MISSION_COMPLETED, mission_store_changed_signal
+from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, mission_store_changed_signal
 from .mission_result import note_last_error
 from . import correlation, mission_battery, mission_recorder
 from .room_times import region_visits, visit_learning
@@ -304,6 +304,17 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     # it: a missing `runM` says nothing.
     if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):
         record["area_sqft"] = 0
+
+    # ONLY THE BIN EMPTIED (#286). Emptying the bin from the app is a
+    # mission of its own in the history: command `evac`, no running time,
+    # done "ok". Filed "completed", it counted as a cleaning everywhere:
+    # missions completed, the success rate, the average duration (with 0
+    # minutes), the mission-completed event. `evac_only` keeps it in the
+    # archive and out of the mission store (see _async_sync_locked).
+    cmd = getattr(entry, "command", None)
+    if (getattr(cmd, "command", None) == "evac"
+            and not (getattr(entry, "minutes_running", None) or 0) > 0):
+        record["result"] = RESULT_EVAC_ONLY
 
     # Prime-only fields, kept because they are genuinely useful and cost
     # nothing: MissionStore stores records as opaque dicts.
@@ -634,6 +645,8 @@ async def _async_sync_locked(
     read: list[dict[str, Any]] = []
     added = 0
     backfilled = 0
+    #: Missions stored before as "completed" that only emptied the bin.
+    dropped = 0
     newest: dict[str, Any] | None = None
     paired = False
     # Oldest first, so the store's own ordering assumptions and any
@@ -646,6 +659,13 @@ async def _async_sync_locked(
         if record is None:
             continue
         read.append(record)
+        if record.get("result") == RESULT_EVAC_ONLY:
+            # In the archive (`read`), not among the missions; one stored
+            # before 4.9 as "completed" leaves the store.
+            if store.drop_evac_only(record):
+                backfilled += 1
+                dropped += 1
+            continue
         if record["id"] in known:
             # A MISSION STORED WITHOUT ITS ROOMS (before 4.2.21) gets them
             # now, from the same history entry read again.
@@ -723,8 +743,12 @@ async def _async_sync_locked(
                 _hass_of(config_entry), mission_store_changed_signal(_blid)
             )
 
-    if added:
-        # BACKFILL STATISTICS HERE TOO, not only at setup.
+    if added or dropped:
+        # BACKFILL STATISTICS HERE TOO, not only at setup. And after a
+        # mission that only emptied the bin left the store: the hours
+        # after it count one mission less. Its own hour keeps what the
+        # recorder has, when no other mission started in it: an import
+        # writes the hours it has missions for.
         #
         # Setup starts the backfill before this sync has ever run, so on
         # a FIRST install the store is empty at that moment and the

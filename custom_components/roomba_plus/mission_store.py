@@ -28,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from .cloud_coordinator import classify_mission_result
 from .const import (
+    RESULT_EVAC_ONLY,
     ROOM_EVENT_DONE_STATUSES,
     ROOMS_AWAITING_CLOUD,
     ROOMS_AWAITING_CLOUD_MAX_SEC,
@@ -575,6 +576,21 @@ class MissionStore:
             existing["result"] = result
             return True
         return False
+
+    def drop_evac_only(self, record: dict[str, Any]) -> bool:
+        """Take out the stored mission `record` says only emptied the bin
+        (`evac_only`, id match). Before, such a Prime mission was stored
+        as "completed", and a record is never read again once stored.
+        Returns whether one was taken out.
+        """
+        record_id = record.get("id")
+        if not record_id or record.get("result") != RESULT_EVAC_ONLY:
+            return False
+        kept = [r for r in self._records if r.get("id") != record_id]
+        if len(kept) == len(self._records):
+            return False
+        self._records = kept
+        return True
 
     #: The command fields a Prime record gained in 4.6.0, and in 4.8 what
     #: repeating it needs: which ids were zones, and the map.

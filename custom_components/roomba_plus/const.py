@@ -310,6 +310,10 @@ EVENT_COMMAND_NOT_DELIVERED: Final = f"{DOMAIN}_command_not_delivered"
 EVENT_STATE_FROZEN: Final = f"{DOMAIN}_state_frozen"
 #: 4.6.0 -- how a mission ended, as a type (mission_result.py).
 EVENT_MISSION_RESULT: Final = f"{DOMAIN}_mission_result"
+#: The result of a Prime "mission" that only emptied the bin (`evac` from
+#: the app, no running time): kept in the mission archive, never in the
+#: mission store, so it counts as no cleaning anywhere (#286).
+RESULT_EVAC_ONLY: Final = "evac_only"
 #: C12 (4.9.0): the iRobot cloud's report of a mission has arrived: the
 #: rooms it cleaned and their coverage are known from now on.
 EVENT_MISSION_REPORTED: Final = f"{DOMAIN}_mission_reported"

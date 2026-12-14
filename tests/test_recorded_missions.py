@@ -52,6 +52,8 @@ class _Played:
         self.completed: list[tuple[float, str | None]] = []
         self.rooms: list[str | None] = []
         self.records: list[dict[str, Any]] = []
+        #: The Prime mission archive: every history entry read.
+        self.archive: list[dict[str, Any]] = []
         #: What the entry's MissionFlow announced, by event type.
         self.flow: list[str] = []
 
@@ -713,6 +715,8 @@ async def _play_prime(
     await replay.play(recording, freezer=freezer)
     store = entry.runtime_data.mission_store
     played.records = [dict(r) for r in (store.records if store else [])]
+    archive = entry.runtime_data.prime_mission_archive
+    played.archive = [dict(r) for r in (archive.records if archive else [])]
     await replay.unload()
     return played
 
@@ -827,12 +831,16 @@ class TestARoombaMini:
                 record["duration_min"]) == ("completed", "localApp", 775, 96)
 
     @pytest.mark.asyncio
-    async def test_a_bin_run_from_the_app_cleaned_no_floor(
+    async def test_a_bin_emptied_from_the_app_is_no_cleaning(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
-        """Mission 160, `evac` from the app, repeats the 279 sqft of 159."""
+        """Mission 160 is `evac` from the app with no running time, and
+        repeats the 279 sqft of 159. The archive keeps it as `evac_only`
+        with no area; the missions are 159, 161 and 162."""
         played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
-        assert _record(played, 160)["area_sqft"] == 0
+        assert sorted(r["nMssn"] for r in played.records) == [159, 161, 162]
+        (evac,) = [r for r in played.archive if r.get("nMssn") == 160]
+        assert (evac["result"], evac["area_sqft"]) == ("evac_only", 0)
 
     @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
     @pytest.mark.asyncio

@@ -209,6 +209,8 @@ Per-mission unified records. Source is cloud when credentials are configured and
 
 **`result` values:** `completed` · `cancelled` · `error` · `stuck` · `stuck_and_resumed` · `stuck_and_abandoned` · `blocked_timeout` · `cancelled_by_user` · `unknown`
 
+A Prime robot's bin emptied from the app is no mission here: the history lists it as a mission of its own, and Roomba+ keeps it out of the mission store (`evac_only`).
+
 ```bash
 curl -H "Authorization: Bearer <token>" \
      "https://<ha>/api/roomba_plus/<entry_id>/mission_history?format=records&days=30"

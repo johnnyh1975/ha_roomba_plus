@@ -150,9 +150,14 @@ What you may notice:
   the iRobot app; `clean_zone` takes that name, not the room's.
 - **Prime: a mission in which the robot did not run counts no area.**
   The Roomba Mini repeats the area of the mission before in such a
-  mission, emptying the bin from the app for one; it went into area
-  cleaned today and the long-term statistics a second time. Missions
-  recorded before keep their area.
+  mission; it went into area cleaned today and the long-term statistics
+  a second time. Missions recorded before keep their area.
+- **Prime: emptying the bin from the app is no mission.** iRobot's
+  history lists it as a mission of its own, and it counted as a
+  completed cleaning of 0 minutes: in missions completed, the success
+  rate, the averages and `roomba_plus_mission_completed`. It no longer
+  does, and one recorded before leaves the mission history at the next
+  sync.
 - **Classic: setup waits longer for a slow robot.** It gave the
   connection 16 seconds, and a 980 that reports its name after 20 never
   set up and never loaded after a restart. Setup now waits up to 40
