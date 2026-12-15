@@ -1103,3 +1103,29 @@ class TestTheReleaseBody:
         assert "Changed since" not in body
         assert "first release" in body
 
+
+
+def _step_run(workflow: str, step_name: str) -> str:
+    """The `run:` text of the named step, as written in the workflow."""
+    text = (Path(__file__).parent.parent / ".github" / "workflows" / workflow).read_text()
+    start = text.index(f"- name: {step_name}")
+    run = text.index("run: |", start)
+    end = text.find("\n      - name:", run)
+    return text[run:end if end != -1 else None]
+
+
+def test_the_release_gate_installs_what_the_tests_need() -> None:
+    """4.9.0rc1: the release workflow's own test run stopped at
+    `No module named 'hypothesis'`. The property tests came after the
+    last release, and only validate.yml learned to install it. The gate
+    installs the same Home Assistant 2025.5 tooling as CI's job for it."""
+    import re
+
+    step = "Install Home Assistant 2025.5 and test tooling"
+
+    def packages(workflow: str) -> set[str]:
+        return set(re.findall(r'"?([A-Za-z0-9_.\-\[\]]+==[0-9][^"\s]*)"?', _step_run(workflow, step))) | set(
+            re.findall(r"\b(aiohttp|pillow)\b", _step_run(workflow, step))
+        )
+
+    assert packages("release.yml") == packages("validate.yml")
