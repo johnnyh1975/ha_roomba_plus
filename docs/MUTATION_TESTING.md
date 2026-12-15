@@ -27,6 +27,36 @@ gate. How much to run:
   log messages, error texts and type casts out of the reading: they are
   nearly always equivalent.
 
+## Which survivors get a test
+
+A survivor is a hint, not an order. Since the review of the December
+rounds:
+
+- **Name the bug first.** A new test states, in its name or a line of
+  its docstring, the realistic fault it catches: a wrong id, key,
+  timeout, boundary, type or reason, or a leaked id. If there is none,
+  the survivor is noted in the round's results with a one-line argument
+  (equivalent, text only, debug only) and gets no test.
+- **Facts, not prose.** Assert the exception's type and `reason`, and
+  the one fact a message carries: the masked id present and the full id
+  absent, the number, the key named. No `==` or anchored `match` on a
+  whole message or log line. A warning users paste into issues is
+  pinned by one stable fragment, in one test.
+- **No defaults, no constants of our own.** A parameter's default, a
+  cache's last second or a buffer's size is not a test case. Boundaries
+  are tested where the limit is external or user-visible: a rate limit,
+  the compression-bomb limit, token freshness.
+- **Public path and fakes first.** Go through the public API, the
+  fakes and `_play` with the recordings (AGENTS.md rule 11). A private
+  helper only where no public input reaches the case, and never for a
+  branch nothing reaches.
+- **Extend, don't duplicate.** Look for a test of the behaviour and add
+  a row to its table.
+- **Nothing that cannot fail.** No real waits and no ordering by
+  `sleep`: wait on a condition. A case about a time zone, locale or
+  platform sets it. A kill rate quoted in the results is measured after
+  the tests, not estimated.
+
 ## Running it
 
 Run it on the current Home Assistant (the second CI version): the
