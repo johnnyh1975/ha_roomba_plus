@@ -167,6 +167,13 @@ What you may notice:
   set up and never loaded after a restart. Setup now waits up to 40
   seconds for the name; a robot that reports its state but no name in
   that time is added as *Roomba*.
+- **Prime: *Bin present* only for a robot that reports it.** A robot
+  whose state carries no `bin.present` had the sensor permanently
+  `unknown`; it no longer gets it, as on Classic, and the same goes for
+  *Robot water tank* without `tankPresent`. Both entities are removed
+  from the registry at the next start. An automation or dashboard that
+  used them on such a robot read nothing; remove it there. A part
+  without the field (`"bin": {}`) reads `unknown`, not *off*.
 
 ---
 

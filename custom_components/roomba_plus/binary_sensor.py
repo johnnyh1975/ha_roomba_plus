@@ -102,6 +102,44 @@ def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
     return "tankPresent" in current
 
 
+def _prime_current_state(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
+    """The robot's `ro-currentstate` as the status coordinator last read
+    it, or None while it has none yet."""
+    coordinator = getattr(config_entry.runtime_data, "prime_status_coordinator", None)
+    data = getattr(coordinator, "data", None) or {}
+    current = data.get("ro-currentstate")
+    return current if isinstance(current, dict) else None
+
+
+def _prime_reports_bin_presence(config_entry: RoombaConfigEntry) -> bool | None:
+    """Whether the robot reports if its bin is in, as `bin.present`:
+    None while no state has been read.
+
+    THE SAME RULE AS THE TANK: the field decides, not the model. A robot
+    that leaves it out would carry a *Bin present* sensor that is
+    unknown for good; the Classic sensor is made only for a robot that
+    reports the field, and this one is now too."""
+    current = _prime_current_state(config_entry)
+    if current is None:
+        return None
+    bin_part = current.get("bin")
+    return isinstance(bin_part, dict) and "present" in bin_part
+
+
+def _forget_prime_entity(
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, key: str
+) -> None:
+    """Removes the registry record of a Prime binary sensor this robot no
+    longer gets, so it does not stay behind as unavailable."""
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    unique_id = f"roomba_plus_{config_entry.runtime_data.blid}_{key}"
+    entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, unique_id)
+    if entity_id is not None:
+        registry.async_remove(entity_id)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: RoombaConfigEntry,
@@ -123,7 +161,6 @@ async def async_setup_entry(
             cap, _dock_cap = get_prime_capability_flags(config_entry)
 
             entities: list[BinarySensorEntity] = [
-                PrimeBinPresentSensor(data.blid, config_entry),
                 PrimeRobotConnectivitySensor(data.blid, config_entry),
                 # NEW (this session): ro-currentstate.dock.error-backed,
                 # confirmed type (int), no real error value observed yet.
@@ -158,6 +195,15 @@ async def async_setup_entry(
             # Field presence answers the question the sensor asks.
             if _prime_reports_tank(config_entry):
                 entities.append(PrimeTankPresentSensor(data.blid, config_entry))
+            elif _prime_current_state(config_entry) is not None:
+                _forget_prime_entity(hass, config_entry, "mop_tank_present")
+            # Made while no state has been read yet: it reads unknown
+            # until the first refresh rather than going missing.
+            reports_bin = _prime_reports_bin_presence(config_entry)
+            if reports_bin is not False:
+                entities.append(PrimeBinPresentSensor(data.blid, config_entry))
+            else:
+                _forget_prime_entity(hass, config_entry, "bin_present")
             # NO CAPABILITY GATE. The four blocking codes are not
             # hardware-specific: 286 (robot off the floor) applies to
             # every robot, and a vacuum-only model can still report the

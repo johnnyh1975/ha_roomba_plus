@@ -1497,7 +1497,7 @@ class TestAsyncSetupEntryCloudOnlyBranchBinarySensor:
         # at all -- see TestAsyncSetupEntryTankSensorGating for why the
         # gate moved off the mop capability flag.
         entry.runtime_data.prime_status_coordinator.data = {
-            "ro-currentstate": {"tankPresent": True}
+            "ro-currentstate": {"tankPresent": True, "bin": {"present": True}}
         }
         created = []
 
@@ -1559,14 +1559,14 @@ class TestAsyncSetupEntryTankSensorGating:
     async def test_excluded_when_the_robot_never_reports_a_tank(self):
         """The reported case: no tankPresent field, so no entity."""
         from custom_components.roomba_plus.binary_sensor import (
-            PrimeBinPresentSensor,
+            PrimeRobotConnectivitySensor,
             PrimeTankPresentSensor,
         )
 
         created = await self._created(self._entry({"batPct": 90}))
 
         assert not any(isinstance(e, PrimeTankPresentSensor) for e in created)
-        assert any(isinstance(e, PrimeBinPresentSensor) for e in created), (
+        assert any(isinstance(e, PrimeRobotConnectivitySensor) for e in created), (
             "the other sensors must be unaffected"
         )
 
@@ -2581,3 +2581,65 @@ class TestReadyForAMission:
         state = hass.states.get(entity_id)
         assert (state.state, state.attributes["waiting_for"]) == ("on", None)
         await replay.unload()
+
+
+class TestPrimeBinSensorOnlyForARobotThatReportsIt:
+    """*Bin present* on Prime is made, like the Classic one, only for a
+    robot that reports `bin.present`. One that does not would show the
+    sensor unknown for good; its old registry record goes too."""
+
+    @staticmethod
+    async def _setup(hass, current_state):
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        from custom_components.roomba_plus import binary_sensor as binary_sensor_mod
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.models import ConnectionType
+
+        config = MockConfigEntry(domain=DOMAIN, data={"blid": "0123456789ABCDEF"})
+        config.add_to_hass(hass)
+        registry = er.async_get(hass)
+        for key in ("bin_present", "mop_tank_present"):
+            registry.async_get_or_create(
+                "binary_sensor", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}",
+                config_entry=config,
+            )
+        entry = entry_mock()
+        entry.entry_id = config.entry_id
+        entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        entry.runtime_data.blid = "0123456789ABCDEF"
+        entry.runtime_data.prime_status_coordinator.data = (
+            None if current_state is None else {"ro-currentstate": current_state}
+        )
+        created: list = []
+        await binary_sensor_mod.async_setup_entry(hass, entry, created.extend)
+        kept = {
+            key for key in ("bin_present", "mop_tank_present")
+            if registry.async_get_entity_id(
+                "binary_sensor", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}") is not None
+        }
+        return {type(e).__name__ for e in created}, kept
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_reports_it_gets_it(self, hass):
+        made, kept = await self._setup(hass, {"bin": {"present": False}, "tankPresent": True})
+        assert {"PrimeBinPresentSensor", "PrimeTankPresentSensor"} <= made
+        assert kept == {"bin_present", "mop_tank_present"}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("bin_part", [None, {}, {"full": False}])
+    async def test_a_robot_that_does_not_report_it_loses_it(self, hass, bin_part):
+        state = {"batPct": 90} if bin_part is None else {"bin": bin_part}
+        made, kept = await self._setup(hass, state)
+        assert "PrimeBinPresentSensor" not in made
+        assert "PrimeTankPresentSensor" not in made
+        assert kept == set()
+
+    @pytest.mark.asyncio
+    async def test_before_the_first_read_it_is_made_and_nothing_is_removed(self, hass):
+        """No state yet says nothing about the robot: the sensor reads
+        unknown until the first refresh, and no record is touched."""
+        made, kept = await self._setup(hass, None)
+        assert "PrimeBinPresentSensor" in made
+        assert kept == {"bin_present", "mop_tank_present"}
