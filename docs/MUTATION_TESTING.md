@@ -51,7 +51,13 @@ rounds:
   helper only where no public input reaches the case, and never for a
   branch nothing reaches.
 - **Extend, don't duplicate.** Look for a test of the behaviour and add
-  a row to its table.
+  a row to its table. A second test is no duplicate when the first
+  reaches the code where mutmut cannot see it (through `runpy` or a
+  subprocess).
+- **Build in the test, not at collection.** A parametrize value that
+  calls the code under test is computed while the tests are collected,
+  before mutmut switches a mutant on; no test then sees that mutant
+  (mutmut shows it as having no tests). Pass what builds it instead.
 - **Nothing that cannot fail.** No real waits and no ordering by
   `sleep`: wait on a condition. A case about a time zone, locale or
   platform sets it. A kill rate quoted in the results is measured after
