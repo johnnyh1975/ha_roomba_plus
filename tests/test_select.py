@@ -1934,3 +1934,30 @@ class TestPrimeLevelsFollowTheRobot:
         selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=1, pp_wet_lvl=1))
         assert "prime_suction_level" not in selects
         assert "prime_pad_wetness" not in selects
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("levels", "kept"), [(0, False), (1, False), (2, True)])
+    async def test_a_select_withheld_on_one_level_leaves_no_record(
+        self, hass, monkeypatch, levels, kept,
+    ):
+        """4.9 withholds both selects from a robot with one level. Their
+        records from before went as "no longer provided"; now they go."""
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        from custom_components.roomba_plus.const import DOMAIN
+
+        config = MockConfigEntry(domain=DOMAIN, data={"blid": "0123456789ABCDEF"})
+        config.add_to_hass(hass)
+        registry = er.async_get(hass)
+        keys = ("prime_suction_level", "prime_pad_wetness")
+        for key in keys:
+            registry.async_get_or_create(
+                "select", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}", config_entry=config)
+
+        await self._selects(hass, monkeypatch, MagicMock(suction_lvl=levels, pp_wet_lvl=levels))
+
+        for key in keys:
+            found = registry.async_get_entity_id(
+                "select", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}")
+            assert (found is not None) is kept, key

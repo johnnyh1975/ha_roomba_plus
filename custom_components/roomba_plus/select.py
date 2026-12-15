@@ -26,7 +26,7 @@ from .const import (
     FAN_SPEED_PERFORMANCE,
     FAN_SPEEDS,
 )
-from .entity import IRobotEntity
+from .entity import IRobotEntity, forget_withheld_entity
 from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
 from .zone_naming import (
@@ -141,6 +141,8 @@ async def async_setup_entry(
                 or cap is None
                 or getattr(cap, description.cap_attr, None) != 0
             ):
+                # The robot says it has no such thing: an old record goes.
+                forget_withheld_entity(hass, "select", data.blid, description.key)
                 continue
             # A START CHOICE IS NO SETTING (4.9.0b3): the wetness is sent
             # with each start, and its dotted key matched no top-level
@@ -180,6 +182,9 @@ async def async_setup_entry(
             # `taskEndOnly` offers no choice at all. A select with no
             # options is worse than no select.
             if values is not None and not values:
+                # No choice to offer, on the robot's own count (one
+                # suction level, a wetness count of 1): an old record goes.
+                forget_withheld_entity(hass, "select", data.blid, description.key)
                 continue
             if description.key == "prime_suction_level":
                 # Sent with each start since 4.8, not written (#279).

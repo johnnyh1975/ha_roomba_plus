@@ -112,7 +112,7 @@ What you may notice:
   robot's settings stays there; the app does not show it.
 - **Prime: a robot without a suction or wetness choice loses that
   select**: one with a single suction level, or a wetness count of 1. Its
-  entity stays in the registry as no longer provided; delete it there.
+  entity is removed from the registry at the next start.
 - **Classic: a mission the robot ends on its battery is `cancelled`, not
   `completed`.** A robot that drives home to recharge and closes the
   mission there instead of cleaning on was not done; the result says

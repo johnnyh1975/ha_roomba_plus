@@ -31,6 +31,20 @@ _LOGGER = logging.getLogger(__name__)
 
 
 
+def forget_withheld_entity(hass: Any, domain: str, blid: str, key: str) -> None:
+    """Removes the registry record of an entity this robot no longer
+    gets, `roomba_plus_<blid>_<key>` on `domain`, so it does not stay
+    behind as no longer provided. Only for a decision taken on what the
+    robot reported, never on missing data: the record carries the
+    user's name and area for the entity."""
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(domain, DOMAIN, f"roomba_plus_{blid}_{key}")
+    if entity_id is not None:
+        registry.async_remove(entity_id)
+
+
 def _device_info(fields: Mapping[str, Any]) -> DeviceInfo:
     """A DeviceInfo from plain fields, in one call.
 
