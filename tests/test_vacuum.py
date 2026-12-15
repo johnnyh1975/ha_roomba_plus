@@ -4320,6 +4320,13 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
         with pytest.raises(ServiceValidationError):
             await vacuum.async_set_fan_speed("7")
 
+    def test_a_level_without_a_name_shows_as_its_number(self):
+        """A robot with more than the four named levels: its fifth shows
+        as 5, not as no fan speed at all (F9)."""
+        vacuum, _robot = self._vacuum({"command": "start", "time": 1, "regions": [
+            {"region_id": "4", "params": {"suctionLevel": 5}}]})
+        assert vacuum.fan_speed == "5"
+
     @pytest.mark.parametrize(("suction_lvl", "speeds"), [
         (2, ["low", "light"]), (4, ["low", "light", "normal", "deep"]),
         (1, []),   # independent review 8.12., finding 2: no choice, no four

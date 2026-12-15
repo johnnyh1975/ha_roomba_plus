@@ -9088,6 +9088,15 @@ class TestWhatTheMessagesTell:
             (230.0 + home, s("charge", cycle="none")),
         ])
 
+    def test_a_recharge_the_robot_does_not_count_is_timed(self):
+        """A robot that reports no `rechrgM`: the minutes it spends home in
+        the middle of the mission (`hmMidMsn`) are the recharge: 20 here.
+        Exact, unlike the recordings, which allow two minutes either way
+        and so would not notice a minute of 61 seconds."""
+        _, captured = self._mission_with_a_stop_home(1200.0)
+        (record,) = captured
+        assert record["recharge_min"] == 20
+
     def test_a_recharge_the_robot_counts_is_taken(self):
         """With `rechrgM` the robot's own count of the leg is taken."""
         _, captured = self._mission_with_a_stop_home(1200.0, rechrgM=15)

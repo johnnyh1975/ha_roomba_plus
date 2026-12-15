@@ -1507,15 +1507,23 @@ class TestRoomsReview49Round2Code:
         )
         assert self._mode(options) == 4
 
-    def test_a_new_room_takes_a_shape_from_the_schedule_s_map(self):
-        """S1: a name has no map; the schedule's own map is meant."""
+    @pytest.mark.parametrize("new", [False, True], ids=["update", "create"])
+    @pytest.mark.parametrize("room", ["12", "Hall"])
+    def test_a_new_room_takes_a_shape_from_the_schedule_s_map(self, room, new):
+        """S1: a name has no map; the schedule's own map is meant, not
+        the first schedule anywhere with a room of that number. On an
+        update the schedule's own rooms give the shape anyway; a new
+        schedule takes it from its map."""
         upstairs = copy.deepcopy(_options("U", regions=("12",)))
         upstairs.options.commands[0]["p2map_id"] = "map2"
         upstairs.options.commands[0]["regions"][0]["params"]["operatingMode"] = 4
         ground = _options("G", regions=("12",))
         target = _options("S", regions=("11",))
+        entry = self._entry()
+        entry.runtime_data.prime_schedule_coordinator.room_names["12"] = "Hall"
         options = pss._reshaped_options(
-            target.options, {"rooms": ["12"]}, [("c0", [upstairs]), ("c1", [ground, target])], self._entry()
+            target.options, {"rooms": [room]}, [("c0", [upstairs]), ("c1", [ground, target])], entry,
+            new=new,
         )
         assert self._mode(options, "12") == 2
 

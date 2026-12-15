@@ -455,6 +455,19 @@ class TestASilentCleanBase:
         assert await CapabilityStore(hass, "e3").async_clean_base_seen()
 
     @pytest.mark.asyncio
+    async def test_an_entry_set_up_with_its_clean_base_does_not_reload(self, hass, monkeypatch):
+        """Its entities are there already: a reload would only drop the
+        connection and the running mission state for nothing."""
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        reported = {"dock": dict(self.ANSWERS), "cleanMissionStatus": self.ON_THE_DOCK}
+        listener = caps_mod.make_classic_listener(self._entry(hass, reported), hass)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        _later(hass, 2 * caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC)
+        await hass.async_block_till_done()
+        assert reload == []
+
+    @pytest.mark.asyncio
     async def test_a_mission_restarts_the_wait(self, hass, monkeypatch):
         reload = []
         monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)

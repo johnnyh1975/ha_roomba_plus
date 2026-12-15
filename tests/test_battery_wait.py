@@ -275,6 +275,22 @@ class TestTheStartWaits:
         start.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_a_mission_running_when_asked_is_waited_out_past_the_grace(
+        self, hass, freezer,
+    ):
+        """The mission was running when the start was asked: it is never
+        one started some other way, also when the first look at it comes
+        after the 90 s in which a start just sent is still forgiven."""
+        robot = _Robot(60, cycle="clean", phase="run")
+        wait, _ = await _wait(hass, robot)
+        start = AsyncMock()
+        await wait.async_start_when_charged(51, 120, "start", None, start)
+        await _tick(hass, freezer, timedelta(seconds=120))
+        assert wait.waiting
+        start.assert_not_awaited()
+        wait.cancel()
+
+    @pytest.mark.asyncio
     async def test_a_mission_sent_just_before_is_waited_out(self, hass, freezer):
         """`clean_room A`, then `clean_room B` with min_battery: A returns
         before the robot reports its mission, so B saw the robot idle.

@@ -53,7 +53,9 @@ rounds:
 - **Extend, don't duplicate.** Look for a test of the behaviour and add
   a row to its table. A second test is no duplicate when the first
   reaches the code where mutmut cannot see it (through `runpy` or a
-  subprocess).
+  subprocess), or checks within a tolerance what the second checks
+  exactly: the recordings allow a recharge two minutes either way, and
+  removing the exact test let a minute of 61 seconds through (X409).
 - **Build in the test, not at collection.** A parametrize value that
   calls the code under test is computed while the tests are collected,
   before mutmut switches a mutant on; no test then sees that mutant
