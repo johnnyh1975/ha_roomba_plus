@@ -1631,7 +1631,7 @@ class PrimeBinPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         state = self._current_state
-        if state is None or state.bin is None:
+        if state is None or state.bin is None or state.bin.present is None:
             return None
         return bool(state.bin.present)
 

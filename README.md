@@ -194,7 +194,7 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
 - **Obstacle photos to review** (Classic robots with a camera): whether the iRobot app has
   photos of the last mission to review, as a sensor.
 - **Rooms maps without a background of their own**, for light and dark dashboards.
-- Built on **roombapy-prime 1.0.0**.
+- Built on **roombapy-prime 1.1.0**.
 
 Details: [release notes 4.7.0](release-notes/v4.7.0.md) · [upgrade notes](docs/UPGRADING.md#v470--from-v46x).
 

@@ -1396,6 +1396,16 @@ class TestPrimeBinPresentSensor:
 
         assert sensor.is_on is True
 
+    def test_a_bin_part_without_presence_is_unknown_not_absent(self):
+        """roombapy-prime 1.1 parses `"bin": {}` to a part whose `present`
+        is None. Read as False, that showed the bin as removed and could
+        set off an automation for it."""
+        from custom_components.roomba_plus.binary_sensor import PrimeBinPresentSensor
+
+        sensor = PrimeBinPresentSensor("BLID123", _make_prime_status_entry({"bin": {}}))
+
+        assert sensor.is_on is None
+
     def test_is_on_none_when_no_coordinator_data_yet(self):
         from custom_components.roomba_plus.binary_sensor import PrimeBinPresentSensor
 
