@@ -3369,6 +3369,56 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    _attr_entity_category = EntityCategory.DIAGNOSTIC\n",
         ("tests/test_sensor_prime.py",),
     ),
+    # ── 4.9.0rc2 ──
+    Mutation(
+        "Y1", "plan_clean rates a docked vacuum's learned room times as runs: 0 (rc2, #286)",
+        "mission_queries.py",
+        "    mode = current_cleaning_mode(state) or robot_default_mode(state)\n",
+        "    mode = current_cleaning_mode(state)\n",
+        ("tests/test_mission_queries.py",),
+    ),
+    Mutation(
+        "Y2", "min_battery auto keeps back 8 %, below where a robot heads home (rc2, #286)",
+        "battery_wait.py",
+        "RESERVE_PCT: Final = 15.0\n",
+        "RESERVE_PCT: Final = 8.0\n",
+        ("tests/test_battery_wait.py",),
+    ),
+    Mutation(
+        "Y3", "a cloud mission closed minutes after the local one is shown as another (rc2, #286)",
+        "mission_store.py",
+        "        and cloud_end <= end + LATE_CLOUD_END_SEC",
+        "        and cloud_end <= end + SAME_MISSION_TOLERANCE_SEC",
+        ("tests/test_mission_store.py",),
+    ),
+    Mutation(
+        "Y4", "mission progress counts a recharge as cleaning time (rc2, #286)",
+        "sensor_rooms.py",
+        "                _elapsed_wall = max(0.0, _elapsed_wall - float(_recharged) * 60)\n",
+        "                pass\n",
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
+        "Y5", "a recharge in the middle of a mission reads 100 % (rc2, #286)",
+        "sensor_rooms.py",
+        '        if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):\n',
+        "        if False:\n",
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
+        "Y6", "a schedule command written as cmdStr is read as the whole home (rc2, #296)",
+        "schedule_parser.py",
+        "    text = entry.get(\"cmdStr\")\n",
+        "    text = None\n",
+        ("tests/test_schedule_parser.py", "tests/test_schedules.py", "tests/test_calendar.py"),
+    ),
+    Mutation(
+        "Y7", "the Classic calendar names rooms without the entry's names (rc2, #296)",
+        "calendar.py",
+        "        name = classic_room_name(self._config_entry)\n",
+        "        name = classic_room_name(None)\n",
+        ("tests/test_calendar.py",),
+    ),
 )
 
 
