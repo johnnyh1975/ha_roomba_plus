@@ -52,7 +52,7 @@ from .prime_coordinator import prime_last_command, prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
 from .reported_state import roomba_reported_state
 from .room_cleaning import region_names_across_maps
-from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences
+from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences, schedule2_command
 from .zone_naming import resolve_zone_name
 
 _LOGGER = logging.getLogger(__name__)
@@ -259,7 +259,7 @@ def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, A
 
 
 def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]]:
-    cmd = _dict(entry.get("cmd"))
+    cmd = schedule2_command(entry) or {}
     regions = cmd.get("regions")
     regions = regions if isinstance(regions, list) else []
     pmap = cmd.get("pmap_id")

@@ -75,12 +75,12 @@ from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry
 from .schedule_ownership import this_robots
+from .schedules import classic_room_name
 from .schedule_parser import (
     DEFAULT_EVENT_DURATION,
     parse_schedule_occurrences_with_regions,
     parse_prime_schedule_occurrences,
 )
-from .zone_naming import resolve_zone_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -516,23 +516,15 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
             await self._async_write(schedule, key)
 
     def _zone_labels(self, region_ids: list[str]) -> list[str]:
-        """Resolves region_ids into display names via the SAME
-        priority chain SmartZoneSelect uses (resolve_zone_name(),
-        select.py) -- no cloud_name here (this entity has no cloud
-        coordinator access of its own), so falls to local_name/
-        labels/auto-generated "Zone {id}", same as that entity's own
-        non-cloud fallback path."""
-        options = self._config_entry.options if self._config_entry is not None else {}
-        from .const import CONF_SMART_ZONE_ALIASES
-        aliases: dict[str, Any] = options.get(CONF_SMART_ZONE_ALIASES, {})
-        zone_data: dict[str, Any] = options.get("smart_zone_data", {})
-        labels: dict[str, Any] = options.get("smart_zone_labels", {})
-        return [
-            resolve_zone_name(
-                rid, aliases, None, zone_data.get(rid, {}).get("name"), labels,
-            )
-            for rid in region_ids
-        ]
+        """The rooms of a schedule entry, named as GET /schedules names
+        them: alias, then the account's name, then the local one.
+
+        The account's name was missing (#296, @springernetha): this
+        passed None for it, so a robot whose rooms were named only in
+        the iRobot account showed "Zone 3" instead of "Kitchen".
+        """
+        name = classic_room_name(self._config_entry)
+        return [name(rid) or f"Zone {rid}" for rid in region_ids]
 
     @property
     def event(self) -> CalendarEvent | None:

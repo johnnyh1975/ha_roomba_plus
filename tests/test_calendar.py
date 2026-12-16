@@ -336,6 +336,31 @@ class TestZoneLabelsInSummary:
         assert events[0].summary == "Cleaning: Kitchen, Living Room"
 
 
+class TestRoomNamesFromTheAccount:
+    """#296 (@springernetha, S9+): the Classic calendar named rooms
+    without the iRobot account's names, so his "Kitchen" was "Zone 23"
+    (and with his `cmdStr` entries, not named at all)."""
+
+    @pytest.mark.asyncio
+    async def test_a_room_is_called_what_the_account_calls_it(self):
+        reported = {"cleanSchedule2": [{
+            "enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
+            "cmdStr": "{'command': 'start', 'pmap_id': 'map1', "
+                      "'regions': [{'region_id': '23', 'type': 'rid'}]}",
+        }]}
+        robot = SimpleNamespace(master_state={"state": {"reported": reported}})
+        account = SimpleNamespace(regions=[{"id": "23", "name": "Kitchen"}], zones=[],
+                                  regions_by_pmap={})
+        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie", runtime_data=SimpleNamespace(
+            roomba=robot, prime_robot=None, cloud_coordinator=account))
+        calendar = cal.RoombaScheduleCalendar(robot, "0123456789ABCDEF", entry)
+        start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)  # a Monday
+
+        events = await calendar.async_get_events(MagicMock(), start, start + datetime.timedelta(days=1))
+
+        assert [e.summary for e in events] == ["Cleaning: Kitchen"]
+
+
 def _make_prime_calendar(prime_household_id="hh1", prime_robot=None,
                          schedule_containers=None):
     """Minimal PrimeScheduleCalendar — bypasses IRobotEntity.__init__,

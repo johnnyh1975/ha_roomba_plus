@@ -18,6 +18,7 @@ just finished untangling).
 from __future__ import annotations
 
 import datetime
+import json
 from typing import Any
 
 from roombapy_prime.models.schedules_dnd import ScheduleFrequency
@@ -162,6 +163,33 @@ def occurrences_from_schedule2(
     return occurrences
 
 
+def schedule2_command(entry: Any) -> dict[str, Any] | None:
+    """The command of one `cleanSchedule2` entry, in either form.
+
+    TWO FORMS (4.4.2, APK 7.18.0): the iRobot app writes the command as
+    the object `cmd`, or for some robots as `cmdStr`, the same JSON as
+    text with ' for ". lewis firmware refuses `cmdStr`
+    (classic_schedule_write), so it is read for the robots that take it.
+
+    ONE READER FOR EVERY PLACE (#296, @springernetha's S9+): diagnostics
+    read both forms, while the calendar and GET /schedules read only
+    `cmd`, so his room schedules showed as the whole home.
+    """
+    if not isinstance(entry, dict):
+        return None
+    cmd = entry.get("cmd")
+    if isinstance(cmd, dict):
+        return cmd
+    text = entry.get("cmdStr")
+    if not isinstance(text, str):
+        return None
+    try:
+        parsed = json.loads(text.replace("'", '"'))
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
     """CONFIRMED NECESSARY (real UX review): cleanSchedule2 entries
     carry a "cmd" sub-object with a "regions" list (same shape already
@@ -174,9 +202,7 @@ def _region_ids_from_schedule2_entry(entry: dict[str, Any]) -> list[str]:
     not "unknown"."""
     from .const import extract_region_id
 
-    cmd = entry.get("cmd") or {}
-    if not isinstance(cmd, dict):
-        return []
+    cmd = schedule2_command(entry) or {}
     regions = cmd.get("regions")
     if not isinstance(regions, list):
         return []

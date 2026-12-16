@@ -115,6 +115,17 @@ class TestTheRoomsFormat:
         assert shown[1]["next_run"] is None, "an entry that is off does not run"
         assert shown[2]["next_run"] == "2026-12-05T18:00:00+00:00"
 
+    def test_a_command_written_as_text_has_its_rooms(self) -> None:
+        """#296: the iRobot app writes some robots' command as `cmdStr`;
+        the card showed those schedules as the whole home."""
+        entry = {"enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
+                 "cmdStr": "{'command': 'start', 'pmap_id': 'map1', "
+                           "'regions': [{'region_id': '23', 'type': 'rid'}]}"}
+
+        shown = sch.schedule2_schedules([entry], lambda rid, *_a: {"23": "Kitchen"}.get(rid))
+
+        assert shown[0]["rooms"] == [{"id": "map1/23", "name": "Kitchen", "kind": "room"}]
+
     def test_an_id_points_at_its_entry(self) -> None:
         assert sch.schedule2_index(self.ENTRIES, "sat~2") == 2
         assert sch.schedule2_index(self.ENTRIES, "sun") is None

@@ -6,7 +6,6 @@ Accessible via Settings → Devices & Services → Roomba+ → Download diagnost
 from __future__ import annotations
 
 from collections.abc import Mapping
-import json
 import logging
 import math
 
@@ -38,6 +37,7 @@ from .const import (
     DEFAULT_WALL_THICKNESS_CM,
 )
 from .map_renderer import fallback_font_names
+from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
 from . import capabilities
@@ -776,30 +776,6 @@ def _debug_logging_on() -> bool:
     return logging.getLogger(__package__ or "custom_components.roomba_plus").isEnabledFor(
         logging.DEBUG
     )
-
-
-def _schedule_cmd(entry: Any) -> dict[str, Any] | None:
-    """The command of one `cleanSchedule2` entry, in either form.
-
-    TWO FORMS (4.4.2, APK 7.18.0): the iRobot app writes the command as
-    the object `cmd`, or for some robots as `cmdStr`, the same JSON as
-    text with ' for ". lewis firmware refuses `cmdStr`
-    (classic_schedule_write), so it is read for the robots that take it.
-    Reading only `cmd` left those schedules out of this file.
-    """
-    if not isinstance(entry, dict):
-        return None
-    cmd = entry.get("cmd")
-    if isinstance(cmd, dict):
-        return cmd
-    text = entry.get("cmdStr")
-    if not isinstance(text, str):
-        return None
-    try:
-        parsed = json.loads(text.replace("'", '"'))
-    except ValueError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 def _sent_commands(data: Any) -> list[dict[str, Any]] | str:
@@ -2655,7 +2631,7 @@ async def _build_diagnostics(
                     "params": _mode_params(cmd.get("params")),
                 }
                 for entry in state.get("cleanSchedule2", [])
-                if (cmd := _schedule_cmd(entry)) is not None
+                if (cmd := schedule2_command(entry)) is not None
                 and not cmd.get("regions")
             ],
             # cleanSchedule2 stores scheduled/recent app-initiated region cleans.
@@ -2671,7 +2647,7 @@ async def _build_diagnostics(
                     ],
                 }
                 for entry in state.get("cleanSchedule2", [])
-                if (cmd := _schedule_cmd(entry)) is not None and cmd.get("pmap_id")
+                if (cmd := schedule2_command(entry)) is not None and cmd.get("pmap_id")
             ],
         },
 

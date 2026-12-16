@@ -560,3 +560,51 @@ class TestAOnceScheduleIsDrawnOnce:
         )
 
         assert result == []
+
+
+class TestTheCommandAsText:
+    """#296 (@springernetha, S9+): the iRobot app writes some robots'
+    schedule command as `cmdStr`, JSON with ' for ". The calendar read
+    only `cmd`, and every room schedule showed as the whole home."""
+
+    ENTRY = {
+        "enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
+        "cmdStr": "{'command': 'start', 'pmap_id': 'map1', "
+                  "'regions': [{'region_id': '23', 'type': 'rid'}, {'region_id': '4', 'type': 'rid'}]}",
+    }
+
+    def test_its_rooms_reach_the_calendar(self):
+        from custom_components.roomba_plus.schedule_parser import (
+            parse_schedule_occurrences_with_regions,
+        )
+
+        found = parse_schedule_occurrences_with_regions(
+            {"cleanSchedule2": [self.ENTRY]}, _monday(), _monday() + datetime.timedelta(days=1))
+
+        assert [regions for _s, _e, regions in found] == [["23", "4"]]
+
+
+# ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
+
+from hypothesis import given, strategies as st  # noqa: E402
+
+from custom_components.roomba_plus.schedule_parser import (  # noqa: E402
+    _region_ids_from_schedule2_entry,
+)
+
+_REGION = st.fixed_dictionaries({
+    "region_id": st.text("0123456789", min_size=1, max_size=3),
+    "type": st.sampled_from(["rid", "zid"]),
+})
+
+
+@given(regions=st.lists(_REGION, max_size=6), pmap=st.text("abcdef0123456789", min_size=1, max_size=8))
+def test_both_forms_of_a_command_name_the_same_rooms(regions, pmap):
+    """The object and the text the app writes for it are one command."""
+    import json
+
+    cmd = {"command": "start", "pmap_id": pmap, "regions": regions}
+    as_text = json.dumps(cmd).replace('"', "'")
+
+    assert _region_ids_from_schedule2_entry({"cmdStr": as_text}) == \
+        _region_ids_from_schedule2_entry({"cmd": cmd}) == [r["region_id"] for r in regions]
