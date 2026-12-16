@@ -87,6 +87,11 @@ What you may notice:
   seconds, and changes on one robot go one at a time. When the robot is
   not connected, the calendar says so instead of failing with a library
   error.
+- **Classic: calendar events name rooms as the iRobot account does**,
+  after an alias of your own: "Cleaning: Kitchen" where 4.8 showed
+  "Cleaning: Zone 23", and rooms on robots whose schedules the app
+  stores as text, which 4.8 showed as "Cleaning". An automation that
+  matches an event's title may need the new one.
 - **The schedule actions answer with the stored schedule.** With a
   response variable, `create_schedule` and `update_schedule` return the
   schedule as read back, with `confirmed`. The keys they returned before
