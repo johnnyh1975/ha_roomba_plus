@@ -191,9 +191,10 @@ def _without_duplicate_ids(records: list[Any]) -> tuple[list[Any], int]:
 SAME_MISSION_TOLERANCE_SEC = 120
 #: How much later than the local record the cloud may close the same
 #: mission. A robot can keep it open after Home Assistant saw it end:
-#: @djdelorie's j7+ docked without charging, tried again on its own
-#: three minutes later under the same mission number, and the history
-#: showed the mission twice (#286). A cloud mission hours longer than
+#: @djdelorie's j7+ docked without charging, was lifted off to wipe its
+#: contacts and set back three minutes later, which counted as a docking
+#: under the same mission number, and the history showed the mission
+#: twice (#286). A cloud mission hours longer than
 #: the local one is still another mission.
 LATE_CLOUD_END_SEC = 30 * 60
 
