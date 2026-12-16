@@ -1284,8 +1284,9 @@ class TestProgressUsesTheRobotsOwnStartTime:
     accumulate, nothing to clamp, no dependence on how talkative the
     robot is.
 
-    DELIBERATELY WALL TIME, pauses and recharges included: "how far
-    through is this mission" is a question about the clock on the wall.
+    WALL TIME, pauses included (recharges are not, see
+    TestARechargeIsNotProgress): "how far through is this mission" is a
+    question about the clock on the wall.
     `run_sec` stays what it is, and the room-transition guard keeps
     using it, because "has this room had enough cleaning" is a
     different question.
@@ -1352,7 +1353,7 @@ class TestProgressUsesTheRobotsOwnStartTime:
         source = inspect.getsource(sensor_rooms)
         block = source[source.index("_elapsed_wall = _mission_elapsed_wall_sec"):]
 
-        assert "_elapsed_wall if _elapsed_wall is not None" in block[:400]
+        assert "_elapsed_wall if _elapsed_wall is not None" in block[:1000]
 
 
 class TestAMeasuredRoomTimeIsActuallyUsed:
@@ -1755,6 +1756,43 @@ class TestWhyNoRoomEstimates:
     ])
     def test_prime_reasons(self, estimates, text):
         assert text in sr.why_no_room_estimates(_entry(cloud=False, estimates=estimates))
+
+
+class TestARechargeIsNotProgress:
+    """#286 (@djdelorie, j7+): the card read "Living Room 100 %" for the
+    rest of a mission after an 85-minute recharge."""
+
+    @staticmethod
+    def _sensor(phase, *, recharged, minutes_on_clock, last=None):
+        import time
+
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        reported = {"cleanMissionStatus": {
+            "cycle": "clean", "phase": phase,
+            "mssnStrtTm": time.time() - minutes_on_clock * 60,
+        }}
+        roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+        entry = MagicMock()
+        entry.runtime_data.roomba = roomba
+        entry.runtime_data.roomba_reported_state.return_value = reported
+        timer = MissionTimerStore()
+        timer.mission_id = "m1"
+        timer.recharge_min = recharged
+        entry.runtime_data.mission_timer_store = timer
+        entry.runtime_data.robot_profile_store = SimpleNamespace(
+            mission_duration_mean_sec=120 * 60)
+        sensor = sr.RoombaMissionProgress(roomba, "0123456789ABCDEF", entry)
+        sensor._last_mission_id = "m1"
+        sensor._last_progress = last
+        return sensor
+
+    def test_the_time_on_the_dock_is_not_counted(self):
+        # 156 minutes on the clock, 85 of them charging: 71 of 120.
+        assert self._sensor("run", recharged=85, minutes_on_clock=156).native_value == 59
+
+    def test_a_recharge_in_the_middle_holds_the_figure(self):
+        assert self._sensor("charge", recharged=0, minutes_on_clock=75, last=62).native_value == 62
 
 
 class TestMissionProgress:

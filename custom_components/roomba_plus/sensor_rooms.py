@@ -1216,6 +1216,14 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # reporting gap, and there the cached value is wrong.
         _terminal = phase in ("charge", "hmPostMsn", "stop", "cancelled")
         _mission_active = mts is not None and mts.mission_id is not None
+        # A RECHARGE IS NOT THE END. `charge` with the cycle still running
+        # is the robot charging in the middle of the mission: it read 100%
+        # there and the card showed "Living Room 100 %" through the rest of
+        # @djdelorie's j7+ mission (#286). The figure is held instead.
+        _cms = getattr(self, "clean_mission_status", None)
+        _cycle = _cms.get("cycle") if isinstance(_cms, dict) else None
+        if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):
+            return self._last_progress
         if _terminal or (
             not _mission_active and phase not in ("run", "hmMidMsn", "evac")
         ):
@@ -1267,14 +1275,23 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # either. But `mssnStrtTm` is there -- a wall-clock timestamp of
         # when this mission began -- and needs no accumulating at all.
         #
-        # THIS IS DELIBERATELY WALL TIME, pauses and recharges included:
-        # "how far through is this mission" is a question about the
-        # clock on the wall. `run_sec` stays what it is, and the room
-        # transition guard keeps using it, because "has this room had
-        # enough cleaning" is a different question.
+        # THIS IS WALL TIME, pauses included: "how far through is this
+        # mission" is a question about the clock on the wall. `run_sec`
+        # stays what it is, and the room transition guard keeps using it,
+        # because "has this room had enough cleaning" is a different
+        # question.
+        #
+        # RECHARGES ARE NOT. The figure it is held against is cleaning
+        # time; @djdelorie's j7+ (#286) came off an 85-minute recharge
+        # with 156 minutes on the clock against 116 to clean, and read
+        # 100% for the rest of the mission.
         _elapsed_wall = _mission_elapsed_wall_sec(
             getattr(self, "clean_mission_status", None)
         )
+        if _elapsed_wall is not None:
+            _recharged = getattr(mts, "recharge_min", 0) or 0
+            if isinstance(_recharged, (int, float)) and not isinstance(_recharged, bool):
+                _elapsed_wall = max(0.0, _elapsed_wall - float(_recharged) * 60)
 
         effective_min = mts.effective_elapsed_min
         elapsed = (
