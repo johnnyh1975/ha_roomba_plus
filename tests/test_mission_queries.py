@@ -66,6 +66,26 @@ class TestRooms:
         # Unnamed, as the room select lists it (#292).
         assert (rooms[1]["id"], rooms[1]["name"]) == ("2", "Zone 2")
 
+    def test_a_docked_vacuum_rates_the_times_it_learned(self):
+        """#286 (@msva17, j7+ and j9+): every room showed `runs: 0` and
+        rating "none". Learned times are kept under the robot's mode
+        ("vacuum"); docked, the robot reports `operatingMode` 0, and the
+        rating looked them up under no mode."""
+        cache: dict[str, float] = {}
+        for value in (600.0, 610.0, 590.0):
+            remember(cache, "Kitchen", value, "vacuum")
+        data = _data(cloud_coordinator=SimpleNamespace(regions=[
+            {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
+        ]))
+        data.robot_profile_store.room_estimate_cache = cache
+        data.roomba_reported_state = lambda: {
+            "sku": "j855020",
+            "cleanMissionStatus": {"cycle": "none", "phase": "charge", "operatingMode": 0},
+        }
+        with _estimates({"Kitchen": 600}):
+            rooms = mq.rooms_of(MagicMock(), _entry(data))
+        assert rooms[0]["estimate_quality"]["runs"] == 3
+
     def test_classic_rooms_by_the_room_selects_names(self):
         """#292 (@travisboss, i8+): the account names 3, 6 and 7; 1 and 2
         are named in Roomba+, 6 carries the alias "TV", 8 is hidden. The

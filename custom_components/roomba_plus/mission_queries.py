@@ -28,7 +28,7 @@ from .estimate_quality import mission_estimate_error, room_quality
 from .mission_result import mission_outcome, named_rooms
 from .models import ConnectionType
 from .prime_coordinator import prime_reported_state
-from .room_times import current_cleaning_mode, room_learning
+from .room_times import current_cleaning_mode, robot_default_mode, room_learning
 from .zone_naming import classic_region_names
 
 #: The mission fields every answer carries, in this order.
@@ -82,7 +82,10 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
     estimates know it by (the account's on Classic, the shown one on
     Prime)."""
     data = entry.runtime_data
-    mode = current_cleaning_mode(reported_state(data))
+    state = reported_state(data)
+    # Docked, a robot reports no mode; its learned times are kept under
+    # what it is (a vacuum vacuums), as callbacks.py learns them (#286).
+    mode = current_cleaning_mode(state) or robot_default_mode(state)
     cache = _cache(data)
     #: id, the name shown, map, type, and the name the area mapping and
     #: the estimates know the room by (the account's on Classic).
