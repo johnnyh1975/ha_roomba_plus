@@ -5916,6 +5916,18 @@ class TestTheCloudsCopyOfAnErrorMission:
         )
         assert dropped == 0 and len(kept) == 2
 
+    def test_a_cloud_mission_closed_minutes_later_is_the_same(self):
+        """#286 (@djdelorie, j7+): Home Assistant saw the mission end; the
+        robot, not charging, docked again on its own three minutes later
+        under the same mission number, and the cloud closed it then. The
+        history showed the mission twice, the robot's record never paired."""
+        store = MissionStore()
+        store.append_validated(self._local(minutes=219, result="completed", error_code=None))
+        end = self._START + 219 * 60
+        cloud = self._raw_cloud(start=self._START + 12, minutes=0, timestamp=end + 180, done="ok")
+        store.backfill_from_cloud([cloud])
+        assert store.records[0].get("dirt") == 6
+
     def test_a_cloud_mission_ending_after_the_local_one_is_another_mission(self):
         from custom_components.roomba_plus.mission_store import (
             _without_same_mission_twice,

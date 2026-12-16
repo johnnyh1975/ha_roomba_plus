@@ -189,6 +189,13 @@ def _without_duplicate_ids(records: list[Any]) -> tuple[list[Any], int]:
 #: How far apart the start and the end of two records may be for them to
 #: be one mission recorded twice.
 SAME_MISSION_TOLERANCE_SEC = 120
+#: How much later than the local record the cloud may close the same
+#: mission. A robot can keep it open after Home Assistant saw it end:
+#: @djdelorie's j7+ docked without charging, tried again on its own
+#: three minutes later under the same mission number, and the history
+#: showed the mission twice (#286). A cloud mission hours longer than
+#: the local one is still another mission.
+LATE_CLOUD_END_SEC = 30 * 60
 
 
 def _span(record: Any) -> tuple[float, float] | None:
@@ -275,7 +282,7 @@ def _local_has_cloud_twin(
         return False
     return (
         abs(cloud_start - start) <= SAME_MISSION_TOLERANCE_SEC
-        and cloud_end <= end + SAME_MISSION_TOLERANCE_SEC
+        and cloud_end <= end + LATE_CLOUD_END_SEC
     )
 
 
