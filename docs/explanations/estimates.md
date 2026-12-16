@@ -60,6 +60,8 @@ An automation that should act only on a verified room can check the source.
 - **With a planned room order**: rooms completed against rooms planned.
 - **Without one**: elapsed time against this robot's mean mission length.
 
+Time on the dock to recharge in the middle of a mission does not count, and while the robot recharges the figure holds.
+
 The second is the common case on Prime, and it is convincing: it climbs at a steady rate and reads exactly like measured progress. It is arithmetic on the clock.
 
 **It never reaches 100.** "Finished" is a change of phase, not a percentage, so the sensor stops at 99 and the end of the mission clears it. If the phase gets stuck, which can happen on the cloud's side, it stays at 99.
