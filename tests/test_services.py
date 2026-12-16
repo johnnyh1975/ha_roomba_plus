@@ -4411,14 +4411,14 @@ class TestAStartWaitsForTheBattery:
 
     @pytest.mark.asyncio
     async def test_auto_is_worked_out_for_the_rooms_as_the_robot_names_them(self):
-        """`room 3` is the robot's Room 3, which used 37 %: 8 + 37 × 1.15
-        is 50.55, so 51 %."""
+        """`room 3` is the robot's Room 3, which used 37 %: 15 + 37 × 1.15
+        is 57.55, so 58 %."""
         wait, _, hass = await self._run(
             "async_handle_smart_start", {"min_battery": "auto", "rooms": ["room 3"]},
             records=self._records(),
         )
         needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
-        assert (needed, rooms) == (51, ["Room 3"])
+        assert (needed, rooms) == (58, ["Room 3"])
         await start()
         assert hass.services.async_call.await_args.args[2]["room_name"] == ["room 3"]
 
@@ -4439,7 +4439,7 @@ class TestAStartWaitsForTheBattery:
             records=self._records(), backend=backend, cloud=cloud,
         )
         needed, _, _, rooms, _ = wait.async_start_when_charged.await_args.args
-        assert (needed, rooms) == (51, ["Küche"])
+        assert (needed, rooms) == (58, ["Küche"])
 
     @pytest.mark.asyncio
     async def test_auto_reads_a_prime_room_by_its_region(self):
@@ -4458,8 +4458,8 @@ class TestAStartWaitsForTheBattery:
             "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Flur"]},
             records=records, backend=backend,
         )
-        # 8 + 20 × 1.15 = 31
-        assert wait.async_start_when_charged.await_args.args[0] == 31
+        # 15 + 20 × 1.15 = 38
+        assert wait.async_start_when_charged.await_args.args[0] == 38
 
     @pytest.mark.asyncio
     async def test_clean_zone_waits_too(self):
@@ -4481,7 +4481,7 @@ class TestAStartWaitsForTheBattery:
             records=records, backend=backend, cloud=cloud,
         )
         needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
-        assert (needed, rooms) == (51, ["7"])
+        assert (needed, rooms) == (58, ["7"])
         backend.clean_rooms.assert_not_awaited()
         await start()
         assert backend.clean_rooms.await_args.args[0] == ["zid_7"]
@@ -4508,8 +4508,8 @@ class TestAStartWaitsForTheBattery:
             records=records, backend=backend, prime=True, setup=_names,
         )
         needed, _, _, rooms, _ = wait.async_start_when_charged.await_args.args
-        # 8 + 20 × 1.15 = 31
-        assert (needed, rooms) == (31, ["Window"])
+        # 15 + 20 × 1.15 = 38
+        assert (needed, rooms) == (38, ["Window"])
 
     @pytest.mark.asyncio
     async def test_clean_zone_takes_the_snapshot_when_the_start_goes(self, monkeypatch):
@@ -4571,7 +4571,7 @@ class TestAStartWaitsForTheBattery:
             records=self._records(), backend=backend,
         )
         needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
-        assert (needed, rooms) == (51, ["Room 3"])
+        assert (needed, rooms) == (58, ["Room 3"])
         backend.clean_rooms.assert_not_awaited()
         await start()
         backend.clean_rooms.assert_awaited_once()

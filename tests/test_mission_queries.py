@@ -288,17 +288,17 @@ class TestPlanClean:
 
     def test_it_says_what_min_battery_auto_would_wait_for(self):
         """Card I34: the dialog names the battery before the start, by
-        the rule of `min_battery: auto` -- Kitchen used 37 %: 8 + 37 ×
-        1.15 = 50.55, so 51 %. A room shown by its alias is found by
+        the rule of `min_battery: auto` -- Kitchen used 37 %: 15 + 37 ×
+        1.15 = 57.55, so 58 %. A room shown by its alias is found by
         the name its missions carry."""
         records = [self._mission("Kitchen", 40, 37)]
-        assert self._battery(["Kitchen"], {}, records) == 51
-        assert self._battery(["Cooking"], {}, records, names={"1": "Cooking"}) == 51
+        assert self._battery(["Kitchen"], {}, records) == 58
+        assert self._battery(["Cooking"], {}, records, names={"1": "Cooking"}) == 58
 
     def test_a_room_never_cleaned_alone_uses_its_estimate(self):
-        # Hall: 30 min at Kitchen's 37 % in 40 min, × 1.15 + 8 = 39.9.
+        # Hall: 30 min at Kitchen's 37 % in 40 min, × 1.15 + 15 = 46.9.
         records = [self._mission("Kitchen", 40, 37)]
-        assert self._battery(["Hall"], {"Hall": 1800}, records) == 40
+        assert self._battery(["Hall"], {"Hall": 1800}, records) == 47
 
     def test_a_prime_room_is_found_by_its_region(self):
         """Prime records list region ids (review of I34, C3)."""
@@ -310,8 +310,8 @@ class TestPlanClean:
         data = _data(prime=True, prime_room_names={"7": "Flur"}, records=records)
         with _estimates({}):
             plan = mq.plan_clean(MagicMock(), _entry(data), ["Flur"])
-        # 8 + 20 × 1.15 = 31
-        assert plan["battery_needed"] == 31
+        # 15 + 20 × 1.15 = 38
+        assert plan["battery_needed"] == 38
 
     def test_it_knows_nothing_without_missions_or_with_an_unknown_room(self):
         records = [self._mission("Kitchen", 40, 37)]

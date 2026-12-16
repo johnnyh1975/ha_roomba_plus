@@ -220,9 +220,11 @@ without rooms; it also waits for the blocking sensors.
 
 - `min_battery`: a percentage, or `auto`. `auto` takes what each room
   used in its last one-room missions without a recharge (the median of
-  up to five), adds 15 % of that and 8 percentage points on top, and
-  rounds up, never below 30 % and never above 95 %. A room that used 37 %
-  of the battery: 8 + 37 × 1.15 = 50.55, so the start waits for 51 %. A
+  up to five), adds 15 % of that and 15 percentage points on top, and
+  rounds up, never below 30 % and never above 95 %. The 15 points are
+  what a robot keeps when it heads home to recharge. A room that used
+  37 % of the battery: 15 + 37 × 1.15 = 57.55, so the start waits for
+  58 %. A
   room never cleaned on its own uses its time estimate and the robot's
   battery use per minute; for the whole home, the last whole-home
   missions of 10 minutes or more. Without any of these the action is

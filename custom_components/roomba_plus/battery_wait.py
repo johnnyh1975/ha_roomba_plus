@@ -39,8 +39,12 @@ from .robot_log import robot_logger
 
 _LOGGER = logging.getLogger(__name__)
 
-#: `auto`: kept back on top of what the rooms use (msva17's 8 %).
-RESERVE_PCT: Final = 8.0
+#: `auto`: kept back on top of what the rooms use. Not msva17's 8 %:
+#: a Classic robot heads home to recharge at about 15 % (i7 13, i8 13-15,
+#: j7+ 16, Combo Essential 18 in the recordings), so a start that leaves
+#: it 8 % at the end of the room is a start that recharges in the middle
+#: of it (#286, his j7+'s room 0, started on a fresh 40 %).
+RESERVE_PCT: Final = 15.0
 #: `auto`: on top of what they used before (his 1.15).
 MARGIN: Final = 1.15
 #: `auto` is held between these: never start below the floor, never wait

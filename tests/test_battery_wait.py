@@ -72,16 +72,16 @@ def R(name: str, region_id: str | None = None) -> Room:  # noqa: N802
 
 class TestWhatARoomNeeds:
     def test_a_room_needs_what_it_used_with_reserve_and_margin(self):
-        """Room 3 used 37 %: 8 + 37 × 1.15 = 50.55, so 51 %."""
-        assert needed_battery(J9, [R("Room 3")], _no_estimate) == 51
+        """Room 3 used 37 %: 15 + 37 × 1.15 = 57.55, so 58 %."""
+        assert needed_battery(J9, [R("Room 3")], _no_estimate) == 58
 
     def test_the_name_is_matched_whatever_its_case(self):
-        assert needed_battery(J9, [R("room 3")], _no_estimate) == 51
+        assert needed_battery(J9, [R("room 3")], _no_estimate) == 58
 
     def test_rooms_add_up(self):
-        """Room 1 (25 %) and Room 4 (24 %): 8 + 49 × 1.15 = 64.35, so 65 %:
+        """Room 1 (25 %) and Room 4 (24 %): 15 + 49 × 1.15 = 71.35, so 72 %:
         rounded up, never to the nearest."""
-        assert needed_battery(J9, [R("Room 1"), R("Room 4")], _no_estimate) == 65
+        assert needed_battery(J9, [R("Room 1"), R("Room 4")], _no_estimate) == 72
 
     def test_the_last_missions_count_by_their_median(self):
         records = [_mission(["Hall"], 20, used) for used in (90, 10, 12, 14, 11, 13)]
@@ -104,8 +104,8 @@ class TestWhatARoomNeeds:
         room's estimate stands in for it."""
         rate = robot_rate(J9)
         assert rate == pytest.approx(105 / 169)
-        # 8 + 60 min × 0.621 %/min × 1.15 = 50.9
-        assert needed_battery(J9, [R("Room 25")], lambda room: 60.0) == 51
+        # 15 + 60 min × 0.621 %/min × 1.15 = 57.9
+        assert needed_battery(J9, [R("Room 25")], lambda room: 60.0) == 58
 
     def test_without_its_own_missions_or_an_estimate_a_room_is_unknown(self):
         assert needed_battery(J9, [R("Room 25")], _no_estimate) is None
@@ -121,13 +121,13 @@ class TestWhatARoomNeeds:
         assert room_use(prime, R("Flur", "8")) is None
 
     def test_a_spot_clean_is_no_whole_home(self):
-        records = [_mission(None, 90, 70), _mission(None, 5, 4)]
-        assert needed_battery(records, None, _no_estimate) == 89
+        records = [_mission(None, 90, 60), _mission(None, 5, 4)]
+        assert needed_battery(records, None, _no_estimate) == 84
 
     def test_the_whole_home_needs_what_it_used(self):
-        records = [*J9, _mission(None, 90, 70)]
-        # 8 + 70 × 1.15 = 88.5, up to 89.
-        assert needed_battery(records, None, _no_estimate) == 89
+        records = [*J9, _mission(None, 90, 60)]
+        # 15 + 60 × 1.15 = 84.
+        assert needed_battery(records, None, _no_estimate) == 84
         assert needed_battery(J9, None, _no_estimate) is None
 
     def test_it_is_held_between_floor_and_ceiling(self):
