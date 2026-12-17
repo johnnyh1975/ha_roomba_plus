@@ -37,7 +37,14 @@ from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry
 from .robot_profile_store import RobotProfileStore
 from .prime_coordinator import prime_current_state, prime_last_command
-from .room_times import STAT_SUFFIXES, current_cleaning_mode, measured_room_seconds, typical_room_seconds
+from .room_times import (
+    STAT_SUFFIXES,
+    current_cleaning_mode,
+    measured_room_seconds,
+    robot_default_mode,
+    trusted_room_seconds,
+    typical_room_seconds,
+)
 from .room_cleaning import CommandRegionNames, region_names_across_maps
 from .room_cleaning import region_maps_for, regions_by_pmap_for
 
@@ -327,11 +334,23 @@ def _prime_room_time_estimates(
             _estimate_for_mission(by_region.get(rid) or [], command_params.get(rid))
             if rid else None
         )
+        # Our own figure first once it rests on three runs, as on
+        # Classic (4.9.0, #286).
+        own = trusted_room_seconds(_profile_cache(config_entry), key, None)
+        if own:
+            out.append(int(own))
+            continue
         if best is None or not best.is_confident or best.seconds is None:
             out.append(None)
             continue
         out.append(int(best.seconds))
     return out
+
+
+def _profile_cache(config_entry: Any) -> dict[str, float]:
+    profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+    cache = getattr(profile, "room_estimate_cache", None)
+    return cache if isinstance(cache, dict) else {}
 
 
 def _prime_command_params(config_entry: Any) -> dict[str, dict[str, Any]]:
@@ -708,6 +727,9 @@ def _compute_room_time_estimates(
     _profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
     _cache = getattr(_profile, "room_estimate_cache", None) or {}
     _mode = current_cleaning_mode(reported)
+    # Docked, a robot reports no mode; its runs are kept under what it is
+    # (a vacuum vacuums), as callbacks.py learns them.
+    _trust_mode = _mode or robot_default_mode(reported)
 
     # Build name→estimates map from coordinator
     region_map: dict[str, dict[str, Any]] = {}
@@ -745,7 +767,13 @@ def _compute_room_time_estimates(
         #
         # THIRD INSTANCE IN THREE RELEASES. Repairing one branch and
         # leaving its siblings is the mistake this keeps being.
-        if _cloud:
+        # OUR OWN FIGURE FIRST once it rests on three runs (4.9.0): the
+        # cloud's is one per room and parameter set, and was a third short
+        # to almost double across the recordings (#286).
+        _own = trusted_room_seconds(_cache, str(room_name), _trust_mode)
+        if _own:
+            result.append(int(_own))
+        elif _cloud:
             result.append(_cloud)
         else:
             # Whole seconds, as the cloud figures are: a measurement is

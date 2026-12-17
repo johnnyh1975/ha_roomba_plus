@@ -1615,18 +1615,36 @@ class TestEveryEstimateLookupReadsOurMeasurements:
 
         assert checked == 3, f"expected 3 lookups, found {checked}"
 
-    def test_a_cloud_figure_still_wins(self) -> None:
-        """The measurement is a fallback, not an override: where iRobot
-        offers an estimate for the room, that is the better number."""
-        import inspect
+    @staticmethod
+    def _classic(runs):
+        """@msva17's room 3 (#286): the cloud says 852 s, the room took
+        about 21 minutes every day."""
+        from custom_components.roomba_plus.room_times import remember
 
-        from custom_components.roomba_plus.sensor_rooms import (
-            _compute_room_time_estimates,
-        )
+        cache: dict[str, float] = {}
+        for _ in range(runs):
+            remember(cache, "Room 3", 1290.0, "vacuum")
+        entry = MagicMock()
+        data = entry.runtime_data
+        data.cloud_coordinator = SimpleNamespace(regions=[
+            {"id": "3", "name": "Room 3", "time_estimates": {"one_pass_sec": 852, "two_pass_sec": 1704}},
+        ])
+        data.roomba_reported_state.return_value = {
+            "sku": "j755020", "noAutoPasses": True, "twoPass": False,
+            "cleanMissionStatus": {"cycle": "none", "phase": "charge"},
+        }
+        data.robot_profile_store = SimpleNamespace(room_estimate_cache=cache)
+        return entry
 
-        source = inspect.getsource(_compute_room_time_estimates)
+    def test_the_cloud_figure_wins_below_three_runs(self) -> None:
+        from custom_components.roomba_plus.sensor_rooms import _compute_room_time_estimates
 
-        assert "if _cloud:" in source
+        assert _compute_room_time_estimates(self._classic(2), ["Room 3"]) == [852]
+
+    def test_three_runs_of_its_own_win_over_the_cloud(self) -> None:
+        from custom_components.roomba_plus.sensor_rooms import _compute_room_time_estimates
+
+        assert _compute_room_time_estimates(self._classic(3), ["Room 3"]) == [1290]
 
 
 # ── formerly tests/test_coverage_sensor_rooms.py ────────────────────────────────
@@ -2361,6 +2379,18 @@ class TestThePrimeEstimateIsForTheMissionsSettings:
         entry = self._entry([self._region("14", **settings)])
 
         assert sr._prime_room_time_estimates(entry, ["14"]) == [294]
+
+    def test_three_runs_of_its_own_win_over_the_cloud(self):
+        from custom_components.roomba_plus.room_times import remember
+
+        settings = {"operatingMode": 2, "suctionLevel": 2, "twoPass": False}
+        entry = self._entry([self._region("14", **settings)])
+        cache: dict[str, float] = {}
+        for _ in range(3):
+            remember(cache, "14", 420.0, "vacuum")
+        entry.runtime_data.robot_profile_store = SimpleNamespace(room_estimate_cache=cache)
+
+        assert sr._prime_room_time_estimates(entry, ["14"]) == [420]
 
     def test_without_settings_the_first_estimate_as_before(self):
         entry = self._entry(None)

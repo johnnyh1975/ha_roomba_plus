@@ -609,3 +609,58 @@ class TestLearnInto:
         profile = self._profile([_mission("A", {"1": 600})])
         rt.learn_into(self._Store([]), profile, {}, None, None)
         assert profile.room_runs_seeded is False
+
+
+class TestTrustedRoomSeconds:
+    """4.9.0 (#286): our own figure counts over the cloud's once it rests
+    on three runs."""
+
+    def test_two_runs_are_not_enough(self):
+        cache: dict[str, float] = {}
+        for seconds in (1200.0, 1300.0):
+            rt.remember(cache, "Kitchen", seconds, "vacuum")
+        assert rt.trusted_room_seconds(cache, "Kitchen", "vacuum") is None
+
+    def test_three_runs_in_this_mode(self):
+        cache: dict[str, float] = {}
+        for seconds in (1200.0, 1300.0, 1400.0):
+            rt.remember(cache, "Kitchen", seconds, "vacuum")
+        rt.remember(cache, "Kitchen", 600.0, "mop")
+        assert rt.trusted_room_seconds(cache, "Kitchen", "vacuum") == 1300.0
+        assert rt.trusted_room_seconds(cache, "Kitchen", "mop") is None
+
+    def test_without_a_mode_the_one_it_is_cleaned_in_most(self):
+        cache: dict[str, float] = {}
+        for _ in range(3):
+            rt.remember(cache, "Kitchen", 1200.0, "vacuum")
+        rt.remember(cache, "Kitchen", 600.0, "mop")
+        assert rt.trusted_room_seconds(cache, "Kitchen", None) == 1200.0
+
+
+# ── Properties (Hypothesis; "ci" 200 examples, "nightly" 20 000) ────────
+
+from hypothesis import given, strategies as st  # noqa: E402
+
+_RUNS = st.lists(st.tuples(st.sampled_from(["vacuum", "mop", "vacuum_mop"]),
+                           st.floats(min_value=30, max_value=7200)), max_size=12)
+
+
+@given(runs=_RUNS, mode=st.sampled_from([None, "vacuum", "mop", "vacuum_mop"]))
+def test_a_trusted_figure_rests_on_three_runs_of_one_mode(runs, mode):
+    """Never a figure from fewer than three runs of the mode it stands for,
+    and never one outside the times those runs took."""
+    cache: dict[str, float] = {}
+    for run_mode, seconds in runs:
+        rt.remember(cache, "Kitchen", seconds, run_mode)
+
+    value = rt.trusted_room_seconds(cache, "Kitchen", mode)
+
+    candidates = [mode] if mode is not None else ["vacuum", "mop", "vacuum_mop"]
+    backing = [[s for m, s in runs if m == c] for c in candidates]
+    if value is None:
+        if mode is not None:
+            assert len(backing[0]) < rt.TRUSTED_RUNS
+        else:
+            assert max(len(b) for b in backing) < rt.TRUSTED_RUNS
+    else:
+        assert any(len(b) >= rt.TRUSTED_RUNS and min(b) - 1e-6 <= value <= max(b) + 1e-6 for b in backing)
