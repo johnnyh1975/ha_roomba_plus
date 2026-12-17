@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 from .area_resolver import async_room_area_fields
 from .battery_wait import Room, needed_battery
 from .estimate_quality import mission_estimate_error, room_quality
+from .mission_estimate import overhead_sec
 from .mission_result import mission_outcome, named_rooms
 from .models import ConnectionType
 from .prime_coordinator import prime_reported_state
@@ -233,14 +234,15 @@ def plan_clean(
     """What a clean would take, started now, without starting it (B8).
 
     ROOMS IN THE ORDER GIVEN, each with its estimate and how good that is
-    (estimate_quality). The total is their sum, and None when any room has
-    no estimate -- a total that leaves a room out would look complete. A
-    whole-home plan (no rooms) is the robot's mean mission length: which
-    rooms a whole-home run visits in which order is the robot's choice.
+    (estimate_quality). The total is their sum and the robot's fixed time
+    per mission (4.9.0, mission_estimate: leaving the dock, the drives,
+    the way home), and None when any room has no estimate -- a total that
+    leaves a room out would look complete. A whole-home plan (no rooms)
+    is what sensor_rooms.whole_home_estimate_sec() says: the home's rooms
+    and the fixed time, else the robot's whole-home runs.
 
-    NOT IN IT: travel between rooms and to the dock, and a recharge on the
-    way. `past_error` says how far the recent missions' estimates were off,
-    which is what that leaves out, measured.
+    NOT IN IT: a recharge on the way. `past_error` says how far the recent
+    missions' estimates were off, recharges left out.
 
     `end_by`: whether the plan ends by then (`fits`); None when the total
     is not known.
@@ -275,11 +277,13 @@ def plan_clean(
                 total += room["estimate_sec"]
         if not planned:
             total = None
+        if total is not None:
+            total += overhead_sec(data)
         scope = "rooms"
     else:
-        profile = getattr(data, "robot_profile_store", None)
-        mean = getattr(profile, "mission_duration_mean_sec", None)
-        total = float(mean) if isinstance(mean, (int, float)) and mean > 0 else None
+        from .sensor_rooms import whole_home_estimate_sec  # noqa: PLC0415
+
+        total = whole_home_estimate_sec(entry)
         scope = "whole_home"
     # WHAT `min_battery: auto` WOULD WAIT FOR (Card I34), by the same
     # rule, so a dialog can say it before the start. None where the rule

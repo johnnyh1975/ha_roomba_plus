@@ -403,7 +403,7 @@ class TestAsyncRecordMissionResult:
             loop.close()
         rec = store.latest()
         assert rec["room_learning"] == timer.learned_rooms
-        assert rec["estimated_duration_min"] == 30.0
+        assert rec["estimated_duration_min"] == 33.0   # the rooms and the fixed time (4.9.0)
 
     def test_completed(self):
         rec = self._run({"phase": "charge", "error": 0, "sqft": 100}, {})
@@ -8897,7 +8897,9 @@ class TestWhatTheRecordKeeps:
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50})
         assert "travel_room_changes" not in rec
 
-    @pytest.mark.parametrize(("estimate", "minutes"), [(1830.0, 30.5), (0.0, None)])
+    # The rooms and the robot's fixed time per mission, three minutes until
+    # it is learned (4.9.0).
+    @pytest.mark.parametrize(("estimate", "minutes"), [(1830.0, 33.5), (0.0, None)])
     def test_the_estimate(self, estimate, minutes):
         from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 

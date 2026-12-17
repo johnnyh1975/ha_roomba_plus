@@ -1813,6 +1813,64 @@ class TestARechargeIsNotProgress:
         assert self._sensor("charge", recharged=0, minutes_on_clock=75, last=62).native_value == 62
 
 
+class TestTheWholeHome:
+    """#286 (@djdelorie, j7+): a run that names no rooms was measured
+    against the mean of every mission, one-room runs mixed in, and read
+    99 % long before the robot was done."""
+
+    REGIONS = [
+        {"id": "1", "name": "Kitchen", "time_estimates": {"one_pass_sec": 1452}},
+        {"id": "2", "name": "Dining Room", "time_estimates": {"one_pass_sec": 1500}},
+    ]
+
+    @classmethod
+    def _entry(cls, regions=None, *, whole_home=None, minutes_on_clock=0):
+        import time
+
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        reported = {
+            "sku": "j755020", "noAutoPasses": True, "twoPass": False,
+            "lastCommand": {"command": "start", "initiator": "schedule"},
+            "cleanMissionStatus": {"cycle": "clean", "phase": "run",
+                                   "mssnStrtTm": time.time() - minutes_on_clock * 60},
+        }
+        roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+        entry = MagicMock()
+        data = entry.runtime_data
+        data.roomba = roomba
+        data.roomba_reported_state.return_value = reported
+        data.cloud_coordinator = SimpleNamespace(regions=cls.REGIONS if regions is None else regions)
+        timer = MissionTimerStore()
+        timer.mission_id = "m1"
+        data.mission_timer_store = timer
+        data.robot_profile_store = SimpleNamespace(
+            room_estimate_cache={}, mission_overhead_sec=None,
+            whole_home_mean_sec=whole_home, mission_duration_mean_sec=40 * 60)
+        return roomba, entry
+
+    def test_its_rooms_and_the_fixed_time(self):
+        _robot, entry = self._entry()
+        assert sr.whole_home_estimate_sec(entry) == 1452 + 1500 + 180
+
+    def test_then_its_whole_home_runs(self):
+        _robot, entry = self._entry([{"id": "1", "name": "Kitchen"}], whole_home=134 * 60)
+        assert sr.whole_home_estimate_sec(entry) == 134 * 60
+
+    def test_then_every_mission_as_before(self):
+        _robot, entry = self._entry([])
+        assert sr.whole_home_estimate_sec(entry) == 40 * 60
+
+    def test_progress_is_measured_against_it(self):
+        # 40 minutes in: the mean of every mission says 99 %, the home's
+        # two rooms and the fixed time (52.2 minutes) say 77 %.
+        robot, entry = self._entry(minutes_on_clock=40)
+        sensor = sr.RoombaMissionProgress(robot, "0123456789ABCDEF", entry)
+        sensor._last_mission_id = "m1"
+
+        assert sensor.native_value == 77
+
+
 class TestMissionProgress:
 
     def _entry_for(self, phase, **kw):
@@ -1902,6 +1960,13 @@ class TestProgressWithEstimates:
         mts = _mts_full(run_sec=600, current_room_idx=1, time_in_current_room_sec=300,
                         expected_room_sec=600)
         assert _running(mts, [600, 600, 600]).native_value == 50
+
+    def test_the_rooms_estimated_time_is_not_the_end(self):
+        """The fixed time per mission is in no room (4.9.0, #286):
+        @msva17's two-minute rooms took five and six. Thirty minutes into
+        three ten-minute rooms is 91 %, not 99."""
+        mts = _mts_full(run_sec=1800, current_room_idx=0, time_in_current_room_sec=0)
+        assert _running(mts, [600, 600, 600]).native_value == 91
 
     def test_progress_never_goes_backwards(self):
         """A room estimate that grows mid-mission must not pull the bar

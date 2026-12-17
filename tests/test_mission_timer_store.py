@@ -539,8 +539,9 @@ class TestAttributesUseElapsedSec:
         ):
             pct = RoombaMissionProgress.native_value.fget(sensor)
 
-        # 360s elapsed / 1200s total = 30%
-        assert pct == 30
+        # 360 s elapsed / (1200 s of rooms + the 180 s fixed time per
+        # mission, 4.9.0) = 26 %
+        assert pct == 26
 
     def test_native_value_auto_mode_all_estimates_none_falls_back_to_mean(self):
         """v2.9.0 — Thonno's original Auto-mode field report: planned_order

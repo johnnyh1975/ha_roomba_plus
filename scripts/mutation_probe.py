@@ -3154,8 +3154,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X403', 'the estimate is rounded to whole minutes',
         "callbacks.py",
-        '        record["estimated_duration_min"] = round(float(_estimate) / 60, 1)\n',
-        '        record["estimated_duration_min"] = round(float(_estimate) / 60)\n',
+        '        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60, 1)\n',
+        '        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60)\n',
         ("tests/test_callbacks.py",),
     ),
     Mutation(

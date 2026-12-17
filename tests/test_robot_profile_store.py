@@ -256,6 +256,52 @@ class TestRobotProfileStore:
         assert again.travel_checks == [check]
 
 
+class TestTheMissionsFixedTime:
+    """4.9.0 (#286): the time outside the rooms and the whole-home run,
+    learned after each mission and kept."""
+
+    @staticmethod
+    def _records():
+        timeline = {"finEvents": [
+            {"type": "room", "ts": 100, "room": {"rid": "1", "status": 0, "area": 100, "passArea": 80}},
+            {"type": "travel", "ts": 700, "travel": {"dest": "room"}},
+            {"type": "room", "ts": 760, "room": {"rid": "2", "status": 0, "area": 100, "passArea": 80}},
+        ]}
+        rooms = {"timestamp": 3000, "scope": "rooms", "result": "completed", "duration_min": 50,
+                 "timeline": timeline}
+        whole = [{"scope": "whole_home", "result": "completed", "duration_min": m, "recharge_min": r}
+                 for m, r in ((134, None), (219, 85), (140, None))]
+        return [rooms, *whole]
+
+    @pytest.mark.asyncio
+    async def test_learned_and_kept(self):
+        saved: dict = {}
+
+        async def save(data: dict) -> None:
+            saved.update(data)
+
+        async def load() -> dict:
+            return dict(saved)
+
+        rps = RobotProfileStore()
+        assert rps.update_mission_stats(self._records()) is True
+        assert (rps.mission_overhead_sec, rps.whole_home_mean_sec) == (160.0, 136 * 60)
+        store_mock = MagicMock(async_save=save, async_load=load)
+        with patch("custom_components.roomba_plus.robot_profile_store.Store",
+                   return_value=store_mock):
+            await rps.async_save(_make_hass(), "entry123")
+            again = RobotProfileStore()
+            await again.async_load(_make_hass(), "entry123")
+
+        assert (again.mission_overhead_sec, again.whole_home_mean_sec) == (160.0, 136 * 60)
+
+    def test_a_month_without_a_timeline_unlearns_nothing(self):
+        rps = RobotProfileStore()
+        rps.update_mission_stats(self._records())
+        assert rps.update_mission_stats([]) is False
+        assert rps.mission_overhead_sec == 160.0
+
+
 class TestLifetimeSqftStaleness:
     """v2.9.0 (J) — STALENESS TRACKING. Field-confirmed (980 9-series +
     aftermarket NiMH battery): the robot's onboard lifetime sqft counter

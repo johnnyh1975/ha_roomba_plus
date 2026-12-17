@@ -2046,7 +2046,7 @@ class TestThePrimeMissionsBattery:
         figures = data.prime_mission_end_figures["7"]
         assert figures["battery_used_pct"] == 28
         assert figures["battery_recharged"] is False
-        assert figures["estimated_duration_min"] == 30.0
+        assert figures["estimated_duration_min"] == 33.0   # with the fixed time (4.9.0)
 
     @pytest.mark.asyncio
     async def test_a_recharge_gives_no_use(self):
@@ -2062,7 +2062,7 @@ class TestThePrimeMissionsBattery:
         assert data.prime_mission_end_figures["7"] == {
             "battery_start_pct": None, "battery_end_pct": 40,
             "battery_used_pct": None, "battery_recharged": None,
-            "estimated_duration_min": 30.0,
+            "estimated_duration_min": 33.0,
         }
 
     @pytest.mark.asyncio

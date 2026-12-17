@@ -58,6 +58,7 @@ from homeassistant.util import dt as dt_util
 
 from . import cloud_errors
 from . import mission_battery, mission_recorder
+from .mission_estimate import overhead_sec
 from .area_resolver import async_room_area_fields
 from .command_watch import note_prime_shadows
 from .correlation import capture_snapshot
@@ -1214,7 +1215,10 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             ) or status.get("nMssn")
             fields = mission_battery.finish(data, level)
             if self._mission_estimate_sec:
-                fields["estimated_duration_min"] = round(self._mission_estimate_sec / 60, 1)
+                # With the fixed time per mission (4.9.0), as on Classic.
+                fields["estimated_duration_min"] = round(
+                    (self._mission_estimate_sec + overhead_sec(data)) / 60, 1
+                )
             self._mission_estimate_sec = None
             if fields["battery_start_pct"] is not None or "estimated_duration_min" in fields:
                 mission_battery.keep_prime(data, number, fields)

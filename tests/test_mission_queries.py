@@ -247,8 +247,10 @@ class TestPlanClean:
                           end_by=NOW + datetime.timedelta(minutes=20))
         assert [r["room"] for r in plan["rooms"]] == ["Hall", "Kitchen"]
         assert plan["unknown_rooms"] == ["Attic"]
-        assert plan["total_sec"] == 900
-        assert plan["end"] == (NOW + datetime.timedelta(seconds=900)).isoformat(timespec="seconds")
+        # The rooms and the fixed time per mission (4.9.0, three minutes
+        # until the robot's own is learned).
+        assert plan["total_sec"] == 900 + 180
+        assert plan["end"] == (NOW + datetime.timedelta(seconds=1080)).isoformat(timespec="seconds")
         assert plan["fits"] is True
         assert plan["past_error"] == {"missions": 1, "median_error_pct": 10.0}
 
@@ -258,7 +260,13 @@ class TestPlanClean:
         assert plan["rooms_without_estimate"] == ["Hall"]
         assert plan["end"] is None and plan["fits"] is None
 
-    def test_whole_home_is_the_mean_mission(self):
+    def test_whole_home_is_the_homes_rooms_and_the_fixed_time(self):
+        """Not the mean of every mission, which one-room runs pull down
+        (@djdelorie, #286)."""
+        plan = self._plan(None, {"Kitchen": 600, "Hall": 300})
+        assert (plan["scope"], plan["total_sec"]) == ("whole_home", 900 + 180)
+
+    def test_whole_home_without_room_figures_is_the_mean_mission(self):
         plan = self._plan(None, {}, end_by=datetime.datetime(2026, 11, 13, 20, 30))
         assert (plan["scope"], plan["total_sec"]) == ("whole_home", 3600)
         assert plan["fits"] is False

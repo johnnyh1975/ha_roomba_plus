@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
+from .mission_estimate import overhead_sec
 from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
@@ -797,6 +798,47 @@ def _compute_room_time_estimates(
     return result
 
 
+def whole_home_rooms(config_entry: Any) -> list[str]:
+    """The rooms a run that names none cleans: the active map's rooms
+    (Classic, by name, as the estimates are looked up), or the Prime
+    robot's rooms by region id."""
+    data = config_entry.runtime_data
+    cc = getattr(data, "cloud_coordinator", None)
+    if cc is not None:
+        return [
+            str(region["name"]) for region in (getattr(cc, "regions", None) or [])
+            if isinstance(region, dict) and region.get("name")
+        ]
+    coordinator = getattr(data, "prime_schedule_coordinator", None)
+    names = getattr(coordinator, "room_names", None)
+    return [str(rid) for rid in names] if isinstance(names, dict) else []
+
+
+def whole_home_estimate_sec(config_entry: Any) -> float | None:
+    """What a run that names no rooms takes (4.9.0, #286).
+
+    Its rooms and the fixed time per mission, where every room has a
+    figure; else the mean of this robot's whole-home runs without their
+    recharges; else, as before, the mean of all its missions -- one-room
+    runs and recharges mixed in, which put @djdelorie's whole-home run a
+    third done when it had hardly started.
+    """
+    data = config_entry.runtime_data
+    rooms = whole_home_rooms(config_entry)
+    if rooms:
+        estimates = _compute_room_time_estimates(config_entry, rooms)
+        if estimates and all(e for e in estimates):
+            return float(sum(estimates)) + overhead_sec(data)  # type: ignore[arg-type]
+    profile = getattr(data, "robot_profile_store", None)
+    whole = getattr(profile, "whole_home_mean_sec", None)
+    if isinstance(whole, (int, float)) and not isinstance(whole, bool) and whole > 0:
+        return float(whole)
+    mean = getattr(profile, "mission_duration_mean_sec", None)
+    if isinstance(mean, (int, float)) and not isinstance(mean, bool) and mean > 0:
+        return float(mean)
+    return None
+
+
 # ── MP1 — Mission Progress sensor ─────────────────────────────────────────────
 
 def _prime_pass_settings(data: Any) -> dict[str, Any]:
@@ -1054,10 +1096,15 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
         # same fallback rather than leaving estimated_remaining_min (and
         # therefore the whole "Unknown" percentage) stuck for the entire
         # mission whenever per-room estimates aren't available.
-        rps = getattr(data, "robot_profile_store", None)
-        mean_sec = rps.mission_duration_mean_sec if rps is not None else 0
-        if mean_sec > 0:
-            estimated_remaining_min = max(0, round((mean_sec - elapsed) / 60))
+        # A run that names no rooms against the whole home, as
+        # native_value() measures it (4.9.0, #286).
+        if not planned_order:
+            whole_sec = whole_home_estimate_sec(config_entry) or 0.0
+        else:
+            rps = getattr(data, "robot_profile_store", None)
+            whole_sec = rps.mission_duration_mean_sec if rps is not None else 0
+        if whole_sec > 0:
+            estimated_remaining_min = max(0, round((whole_sec - elapsed) / 60))
 
     return {
         # Prefer estimate-based room when the calculation succeeded (all
@@ -1360,10 +1407,12 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             # Kept because the alternative is no percentage at all on a
             # robot with no planned room order -- but it is an estimate,
             # and the release notes and the feature docs now say so.
-            rps = getattr(data, "robot_profile_store", None)
-            mean_sec = rps.mission_duration_mean_sec if rps is not None else 0
-            if mean_sec > 0:
-                self._last_progress = min(99, round(elapsed / mean_sec * 100))
+            #
+            # AGAINST THE WHOLE HOME (4.9.0, #286), not the mean of every
+            # mission: whole_home_estimate_sec().
+            whole_sec = whole_home_estimate_sec(self._config_entry)
+            if whole_sec:
+                self._last_progress = min(99, round(elapsed / whole_sec * 100))
                 return self._last_progress
             return None
 
@@ -1453,6 +1502,10 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         total_sec = sum(estimates)  # type: ignore[arg-type]
         if total_sec == 0:
             return None
+        # THE FIXED TIME PER MISSION (4.9.0, mission_estimate): leaving the
+        # dock, the drives and the way home are in no room's figure.
+        # @msva17's two-minute rooms took five and six (#286).
+        total_sec += overhead_sec(data)
 
         # THE SAME OBSERVED-ROOM RULE AS THE BRANCH ABOVE.
         #

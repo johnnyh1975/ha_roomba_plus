@@ -44,6 +44,7 @@ from .mission_rules import (
 )
 from .area_resolver import async_room_area_fields
 from . import mission_battery
+from .mission_estimate import overhead_sec
 from . import travel_rooms
 from .mission_started import fire_mission_started
 from .mission_flow import MissionEnded, MissionFlow, MissionStarted
@@ -1151,7 +1152,9 @@ async def async_record_mission(
     # estimates against what missions took (estimate_quality.py).
     _estimate = getattr(getattr(data, "mission_timer_store", None), "total_estimated_sec", None)
     if isinstance(_estimate, (int, float)) and not isinstance(_estimate, bool) and _estimate > 0:
-        record["estimated_duration_min"] = round(float(_estimate) / 60, 1)
+        # With the fixed time per mission (4.9.0): what the mission is
+        # estimated to take, not only its rooms.
+        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60, 1)
 
     # GUESSES WAIT FOR THE CLOUD (4.2.15). A robot that reports no room
     # change (no travel signal, no position) leaves room tracking to the
