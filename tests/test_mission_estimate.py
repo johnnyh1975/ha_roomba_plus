@@ -54,8 +54,8 @@ class TestOneMission:
 
 class TestLearned:
     def test_the_median_of_the_newest(self):
-        # 600 (held), 0 (held), 100, 160, 280 s
-        records = [_mission(m) for m in (90, 40, 49, 50, 52)]
+        # 600 (held), 0 (held), 100, 160, 280 s, and a record that is none
+        records = [_mission(m) for m in (90, 40, 49, 50)] + ["junk", _mission(52)]
         assert me.learned_overhead_sec(records) == 160.0
 
     def test_the_window(self):
@@ -79,7 +79,9 @@ class TestWholeHome:
     def test_the_whole_home_runs_alone_without_their_recharges(self):
         # @djdelorie's runs: one-room runs do not pull the whole home down.
         records = [self._run(134), self._run(219, recharge=85), self._run(140),
-                   self._run(12, scope="rooms"), self._run(30, result="cancelled")]
+                   self._run(12, scope="rooms"), self._run(30, result="cancelled"),
+                   # No duration, or all of it recharging: they say nothing.
+                   self._run(None), self._run(90, recharge=90)]
         assert me.whole_home_mean_sec(records) == 136 * 60
 
     def test_three_runs_before_it_counts(self):

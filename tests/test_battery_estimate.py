@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from hypothesis import given, strategies as st
+import pytest
 
 from custom_components.roomba_plus import battery_estimate as be
 
@@ -39,10 +40,44 @@ class TestCarriedForward:
         clock.note(last + 720, level=33)
         assert clock.estimate(last + 720, 1.2) == 33.0
 
+    def test_each_stretch_by_its_own_length(self):
+        """Ten minutes of cleaning, home to charge for ten, ten more of
+        cleaning: a stretch ends where the next begins, not elsewhere."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 42)           # charging: a point per 12 min
+        clock.note(last, phase="run")
+        clock.note(last + 600, phase="charge")
+        clock.note(last + 1200, phase="run")
+        assert round(clock.estimate(last + 1800, 1.0), 2) == round(42 - 10 + 10 / 12 - 10, 2)
+
+    def test_the_robots_own_use_per_minute(self):
+        """@msva17's j9+ uses 0.75 % a minute, not the default."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 42, phase="run")
+        data = SimpleNamespace(battery_clock=clock)
+        assert be.estimated_level(data, last + 1200, 0.75) == 27
+
+    @pytest.mark.parametrize("level", [0, 100])
+    def test_an_empty_and_a_full_battery_are_reports(self, level):
+        clock = be.BatteryClock()
+        last = _regular(clock, 50)
+        clock.note(last + 720, level=level, phase="charge")
+        assert clock.level == level
+
     def test_within_bounds(self):
         clock = be.BatteryClock()
         last = _regular(clock, 3, phase="run")
         assert clock.estimate(last + 600, 1.2) == 0.0
+        clock = be.BatteryClock()
+        last = _regular(clock, 99)            # charging
+        assert clock.estimate(last + 25 * 60, 1.0) == 100.0
+
+    def test_a_report_seconds_after_another_teaches_no_charging_rate(self):
+        """One point in ten seconds would read as six points a minute."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 42)
+        clock.note(last + 10, level=43)
+        assert clock.charge_per_min == pytest.approx(1 / 12)
 
 
 class TestOnlyOnAClock:

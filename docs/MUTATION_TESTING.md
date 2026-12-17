@@ -122,6 +122,26 @@ a row in the table of its round below, with the reason no test can tell.
 
 Rounds are listed newest first.
 
+### mission_estimate.py, battery_estimate.py, estimate_quality.py (17 December 2026, 4.9.0rc3)
+
+378 mutants, run with the tests of the three modules and of their callers
+(`test_robot_profile_store`, `test_battery_wait`, `test_mission_queries`).
+42 survived the first run; new tests and rows then killed 18 of them: a stretch of
+cleaning or charging ended by its neighbour instead of its own end, the
+robot's use per minute not passed on, a report of 0 or 100 % ignored, a
+charge carried past 100 %, a charging rate taken from two reports seconds
+apart, and a run with no duration or all of it recharging counted as a
+whole-home run. 24 survive:
+
+| Survivors | Why no test |
+|---|---|
+| `_mode` returning another word than `idle`; the start values in `BatteryClock.__init__` | Equivalent: any word but `drain` and `charge` is idle, and every start value is read only behind a check that it is set. |
+| A report of 101 % accepted; the carry limit of 30 or 30.5 minutes; the charging interval at exactly 60 s; a recharge or a duration at exactly one minute; the window at 10 or 11 missions | Limits of our own (no defaults, no constants of our own). |
+| A charging rate learned from two equal reports | Equivalent in effect: a rate of 0 credits nothing, as no rate does, and a full battery is held at 100. |
+| `level is None and at is None`; `drain_per_min >= 0` | Equivalent: both are set together, and a rate of 0 is already falsy. |
+| `getattr(data, "robot_profile_store")` without a default | Every runtime data has the field. |
+| `mission_estimate_error`: an estimate or duration above 1 instead of 0, the rounding of the median | In the code before this round; a mission of under a minute has neither. |
+
 ### room_cleaning.py (13 December 2026, first pass)
 
 3,423 mutants, run with the 25 test files that name the module.
