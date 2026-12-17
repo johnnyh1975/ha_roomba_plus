@@ -92,6 +92,13 @@ What you may notice:
   "Cleaning: Zone 23", and rooms on robots whose schedules the app
   stores as text, which 4.8 showed as "Cleaning". An automation that
   matches an event's title may need the new one.
+- **Time estimates include the time outside the rooms.** `plan_clean`'s
+  `total_sec` and `end`, *Mission progress* and its remaining minutes add
+  the robot's time for leaving the dock, driving and going home: three
+  minutes until Roomba+ has learned it from your missions. A room with
+  three runs of its own is estimated from them rather than from iRobot's
+  figure. A script that compares `total_sec` with a fixed limit may need
+  a few more minutes of room.
 - **The schedule actions answer with the stored schedule.** With a
   response variable, `create_schedule` and `update_schedule` return the
   schedule as read back, with `confirmed`. The keys they returned before
