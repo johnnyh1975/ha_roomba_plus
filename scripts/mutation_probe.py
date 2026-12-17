@@ -3419,6 +3419,70 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        name = classic_room_name(None)\n",
         ("tests/test_calendar.py",),
     ),
+    # ── 4.9.0rc3 ──
+    Mutation(
+        "Y8", "the cloud's room figure wins over three runs of the robot's own (rc3, #286)",
+        "sensor_rooms.py",
+        "        if _own:\n            result.append(int(_own))\n        elif _cloud:",
+        "        if _own and not _cloud:\n            result.append(int(_own))\n        elif _cloud:",
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
+        "Y9", "two runs of its own count over the cloud's figure (rc3, #286)",
+        "room_times.py",
+        "TRUSTED_RUNS = 3\n",
+        "TRUSTED_RUNS = 2\n",
+        ("tests/test_room_times.py", "tests/test_sensor_rooms.py"),
+    ),
+    Mutation(
+        "Y10", "progress leaves the time outside the rooms out (rc3, #286)",
+        "sensor_rooms.py",
+        "        total_sec = rooms_sec + overhead_sec(data)\n",
+        "        total_sec = rooms_sec\n",
+        ("tests/test_sensor_rooms.py", "tests/test_mission_timer_store.py"),
+    ),
+    Mutation(
+        "Y11", "a whole-home run is measured against every mission's mean (rc3, #286)",
+        "sensor_rooms.py",
+        "            whole_sec = whole_home_estimate_sec(self._config_entry)\n",
+        "            whole_sec = getattr(getattr(data, 'robot_profile_store', None), 'mission_duration_mean_sec', 0)\n",
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
+        "Y12", "the fixed time is learned from a mission with an unfinished room (rc3, #286)",
+        "mission_estimate.py",
+        "    if not rooms or any(reason not in _ROOM_TIME_COUNTS for _rid, _sec, reason in rooms):",
+        "    if not rooms:",
+        ("tests/test_mission_estimate.py",),
+    ),
+    Mutation(
+        "Y13", "the past error counts the recharge as estimate error (rc3, #286)",
+        "estimate_quality.py",
+        "            took = took - recharge\n",
+        "            pass\n",
+        ("tests/test_estimate_quality.py",),
+    ),
+    Mutation(
+        "Y14", "the waiting start reads the stale reported battery (rc3, #286)",
+        "battery_wait.py",
+        "        if estimate is not None:\n            return estimate\n        status = mission_status(self._entry) or {}",
+        "        status = mission_status(self._entry) or {}",
+        ("tests/test_battery_wait.py",),
+    ),
+    Mutation(
+        "Y15", "a robot reporting each point is carried forward like one on a clock (rc3)",
+        "battery_estimate.py",
+        "        if not self.regular or now - self.at > MAX_CARRY_MIN * 60:",
+        "        if now - self.at > MAX_CARRY_MIN * 60:",
+        ("tests/test_battery_estimate.py", "tests/test_recorded_missions.py"),
+    ),
+    Mutation(
+        "Y16", "charging without a measured rate is credited (rc3)",
+        "battery_estimate.py",
+        "            elif mode == \"charge\" and self.charge_per_min:\n                level += self.charge_per_min * minutes",
+        "            elif mode == \"charge\":\n                level += (self.charge_per_min or 1.0) * minutes",
+        ("tests/test_battery_estimate.py",),
+    ),
 )
 
 
