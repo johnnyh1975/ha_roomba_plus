@@ -3194,3 +3194,27 @@ class TestPrimeTimeEstimates:
         from custom_components.roomba_plus.diagnostics import _prime_time_estimates_summary
 
         assert _prime_time_estimates_summary(SimpleNamespace()) == {"available": False}
+
+
+class TestTheBatteryClock:
+    """4.9.0 (#286): whether the battery is carried forward between
+    reports, and from what, so a report about a start that came too
+    early or too late can be read."""
+
+    def test_a_robot_on_a_clock(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus import diagnostics as diag
+        from custom_components.roomba_plus.battery_estimate import BatteryClock
+
+        clock = BatteryClock()
+        for i, level in enumerate((40, 41, 42)):
+            clock.note(1000.0 + i * 730, level=level, phase="charge")
+
+        summary = diag._battery_clock_summary(SimpleNamespace(battery_clock=clock))
+
+        assert summary["regular"] is True
+        assert summary["report_intervals_sec"] == [730, 730]
+        assert summary["reported_pct"] == 42.0
+        assert summary["since_report"] == ["charge"]
+        assert diag._battery_clock_summary(SimpleNamespace()) is None

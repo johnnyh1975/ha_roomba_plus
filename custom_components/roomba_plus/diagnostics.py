@@ -37,6 +37,7 @@ from .const import (
     DEFAULT_WALL_THICKNESS_CM,
 )
 from .map_renderer import fallback_font_names
+from .battery_estimate import BatteryClock
 from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
@@ -1203,6 +1204,24 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
     }
 
 
+def _battery_clock_summary(data: Any) -> dict[str, Any] | None:
+    """The battery carried forward between reports (4.9.0,
+    battery_estimate.py): whether this robot reports on a clock, its
+    charging rate, the last report and how old it is."""
+    clock = getattr(data, "battery_clock", None)
+    if not isinstance(clock, BatteryClock):
+        return None
+    now = _time_mod.time()
+    return {
+        "regular": clock.regular,
+        "report_intervals_sec": [round(i) for i in clock.intervals],
+        "charge_per_min": round(clock.charge_per_min, 2) if clock.charge_per_min else None,
+        "reported_pct": clock.level,
+        "report_age_sec": round(now - clock.at) if clock.at is not None else None,
+        "since_report": [mode for _t, mode in clock.segments],
+    }
+
+
 def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
     """What the room-advance logic is actually working with.
 
@@ -1426,6 +1445,10 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
         # It answered "has the Classic path run" while appearing to
         # answer "are there stats", and cost @utkjmitch an hour of
         # chasing the wrong absence.
+        # 4.9.0 (#286): the time outside the rooms and the whole-home
+        # run the estimates add and fall back to (mission_estimate).
+        "mission_overhead_sec": getattr(store, "mission_overhead_sec", None),
+        "whole_home_mean_sec": getattr(store, "whole_home_mean_sec", None),
         "has_stats": any(
             getattr(store, name, None)
             for name in (
@@ -2067,6 +2090,7 @@ async def _build_diagnostics(
                 "sku": _shadow_state.get("sku"),
             },
             "room_tracking": _room_tracking_summary(data),
+            "battery_clock": _battery_clock_summary(data),
             "cloud": _cloud_diag(data),
             "map_picture": _shadow_map_picture(data),
             "rooms": {
