@@ -188,6 +188,29 @@ class TestTheStartWaits:
         assert not wait.waiting
 
     @pytest.mark.asyncio
+    async def test_a_report_is_carried_forward(self, hass, freezer):
+        """@msva17's room 0 (#286): reported 42 %, then ten minutes of the
+        rooms before it; its next report said 33. A start that needs 40
+        waits."""
+        import time
+
+        from custom_components.roomba_plus.battery_estimate import BatteryClock
+
+        clock = BatteryClock()
+        now = time.time()
+        for minutes_ago, level in ((34, 44), (22, 43), (10, 42)):
+            clock.note(now - minutes_ago * 60, level=level, phase="run")
+        robot = _Robot(42)
+        wait, entry = await _wait(hass, robot)
+        entry.runtime_data.battery_clock = clock
+        start = AsyncMock()
+
+        assert await wait.async_start_when_charged(40, 120, "start", ["Room 0"], start) is False
+        assert wait.battery() == 32
+        start.assert_not_awaited()
+        wait.cancel()
+
+    @pytest.mark.asyncio
     async def test_it_waits_for_the_robot_to_be_ready(self, hass, freezer):
         """After a mission a Smart Map robot is still saving its map
         (C10): with *Ready for a new mission* off, a full battery waits."""

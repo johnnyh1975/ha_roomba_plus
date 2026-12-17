@@ -45,6 +45,8 @@ from .mission_rules import (
 from .area_resolver import async_room_area_fields
 from . import mission_battery
 from .mission_estimate import overhead_sec
+from .battery_estimate import estimated_level
+from .battery_wait import robot_rate
 from . import travel_rooms
 from .mission_started import fire_mission_started
 from .mission_flow import MissionEnded, MissionFlow, MissionStarted
@@ -695,7 +697,22 @@ def _merged_top_level(
 
 
 def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
-    """`batPct` of this message, else the robot's last known one (B12)."""
+    """The battery now, for a mission's start and end level (B12).
+
+    CARRIED FORWARD FROM THE LAST REPORT (4.9.0, battery_estimate.py):
+    Classic reports the level about every 12 minutes, and a mission that
+    started or ended between two reports took one up to 12 minutes old.
+    @msva17's room 0 started on a reported 42 % that had been 33 % for
+    minutes (#286). Else `batPct` of this message, else the robot's last
+    known one.
+    """
+    data = entry.runtime_data
+    store = getattr(data, "mission_store", None)
+    estimate = estimated_level(
+        data, _time_mod.time(), robot_rate(getattr(store, "records", None) or []),
+    )
+    if estimate is not None:
+        return estimate
     value = reported.get("batPct")
     if value is not None:
         return value
@@ -1420,6 +1437,14 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
         entry.runtime_data.last_mqtt_message_ts = _time_mod.time()
         reported = json_data.get("state", {}).get("reported", {})
         mission = reported.get("cleanMissionStatus")
+        # 4.9.0: every report of the level and every phase, so the level
+        # can be carried forward between reports (battery_estimate.py).
+        clock = getattr(entry.runtime_data, "battery_clock", None)
+        if clock is not None and isinstance(reported, dict):
+            clock.note(
+                _time_mod.time(), level=reported.get("batPct"),
+                phase=mission.get("phase") if isinstance(mission, dict) else None,
+            )
         if not isinstance(mission, dict):
             return
         phase = mission.get("phase", "")

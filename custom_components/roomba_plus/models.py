@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 
+from .battery_estimate import BatteryClock
 from .command_watch import FrozenStateDetector
 from .position_room import PathTurnLearner, PositionRoomTracker
 
@@ -616,6 +617,10 @@ class RoombaData:
     #: mission_battery.py). On Classic kept for a restart with the rest
     #: of the running mission (mission_flow.MissionFlow.keep, 4.9-1).
     mission_battery: dict[str, Any] | None = None
+    #: The last reported battery level and what the robot did since, to
+    #: carry it forward between Classic's 12-minute reports (4.9.0,
+    #: battery_estimate.py). Fed by every message.
+    battery_clock: BatteryClock = field(default_factory=BatteryClock)
     #: What Roomba+ saw of finished Prime missions -- the battery figures
     #: and the estimate at the start -- by mission number, until the
     #: history sync stores the mission (mission_battery.keep_prime).

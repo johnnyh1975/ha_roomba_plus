@@ -243,12 +243,17 @@ out; a mission started later some other way drops the waiting start. It
 is not kept across a restart of Home Assistant.
 
 Classic robots of the i and j series and the Braava jet m6 report their
-battery only about every 12 minutes, whether it changed or not, and the
-start goes by the last value reported. Right after a mission that value
-can be several percentage points too high, so a room may still need a
-recharge; while the robot charges it lags behind, so the start can go up
-to 12 minutes later than the battery allows. A script that starts on the
-battery sensor sees the same values.
+battery only about every 12 minutes, whether it changed or not. Once a
+robot has reported on that clock twice, the start carries the last value
+forward: minus the robot's use per minute for the time it cleaned or
+drove since, plus the rate of its last two reports on the dock for the
+time it charged. Without a measured charging rate nothing is added, so
+the start never comes earlier than the reports allow. The battery used
+by each mission is worked out the same way. Robots that report each
+percentage point as it changes, and the 600 series, are not carried
+forward. The battery sensor keeps the reported value, so a script that
+starts on it can still start a few points too early after a mission, or
+up to 12 minutes late while the robot charges.
 
 The *Command* event entity reports `start_waiting` when a start begins to
 wait, with `needed_battery`, `battery`, `rooms` and `until`, and

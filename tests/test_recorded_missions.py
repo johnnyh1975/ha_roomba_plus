@@ -324,6 +324,26 @@ class TestAComboEssential:
         assert record["result"] == result
 
 
+class TestTheBatteryBetweenReports:
+    """@msva17's j7+ (#286), seven rooms one per mission: the robot reports
+    its level every 12 minutes. Room 0 started on a reported 42 % that had
+    been 33 % for minutes and went home to recharge in the middle of the
+    room; rooms 7 and 2, three to four minutes each between two reports,
+    used 0 %."""
+
+    @pytest.mark.asyncio
+    async def test_the_level_is_carried_forward_from_the_last_report(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_seven_rooms_recharge_b7.json",
+                             freezer=freezer)
+        by_room = {r["zones"][0]: r for r in played.records}
+        # Its next report, 47 s after the start, said 33.
+        assert by_room["Room 0"]["battery_start_pct"] == 33
+        assert by_room["Room 7"]["battery_used_pct"] > 0
+        assert by_room["Room 2"]["battery_used_pct"] > 0
+
+
 class TestHomeAssistantAwayAsTheMissionEnds:
     """A mission that ended while Home Assistant was away (C8; review of
     4.9.0b5, S1-S3). The robot sends its whole state when it connects;

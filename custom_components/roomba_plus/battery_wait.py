@@ -23,6 +23,7 @@ from collections.abc import Awaitable, Callable, Iterable
 import logging
 import math
 import statistics
+import time
 from datetime import datetime, timedelta
 from typing import Any, Final, NamedTuple
 
@@ -32,6 +33,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from .battery_estimate import estimated_level
 from .command_watch import mission_status
 from .const import DOMAIN, EVENT_START_TIMEOUT, EVENT_START_WAITING
 from .mission_handoff import WAITING_DOCK
@@ -239,6 +241,14 @@ class BatteryWait:
         )
 
     def battery(self) -> int | None:
+        """The level now: carried forward from the last report (4.9.0,
+        battery_estimate.py), else the one reported."""
+        data = self._entry.runtime_data
+        store = getattr(data, "mission_store", None)
+        records = [r for r in getattr(store, "records", None) or [] if isinstance(r, dict)]
+        estimate = estimated_level(data, time.time(), robot_rate(records))
+        if estimate is not None:
+            return estimate
         status = mission_status(self._entry) or {}
         value = status.get("batPct")
         return value if isinstance(value, int) and not isinstance(value, bool) else None

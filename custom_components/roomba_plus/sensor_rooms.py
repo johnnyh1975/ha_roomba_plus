@@ -1499,13 +1499,13 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
                 return self._last_progress
             return None
 
-        total_sec = sum(estimates)  # type: ignore[arg-type]
-        if total_sec == 0:
+        rooms_sec = sum(estimates)  # type: ignore[arg-type]
+        if rooms_sec == 0:
             return None
         # THE FIXED TIME PER MISSION (4.9.0, mission_estimate): leaving the
         # dock, the drives and the way home are in no room's figure.
         # @msva17's two-minute rooms took five and six (#286).
-        total_sec += overhead_sec(data)
+        total_sec = rooms_sec + overhead_sec(data)
 
         # THE SAME OBSERVED-ROOM RULE AS THE BRANCH ABOVE.
         #

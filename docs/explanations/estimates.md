@@ -16,9 +16,12 @@ How mission progress, the current room and the remaining time are worked out, an
 
 **Where the per-room estimates come from**, in order:
 
-1. iRobot's own estimate for the room, where the cloud offers one. On Prime there is one per set of cleaning settings, and Roomba+ takes the one for the settings the room is cleaned with in this mission; the diagnostics list them all (`prime_time_estimates`);
-2. how long the room took your robot, averaged over its runs and kept separately per cleaning mode;
-3. a whole-house average divided by the rooms of this mission, a last resort and a poor one.
+1. how long the room took your robot, once it has at least three runs of it in the mission's cleaning mode: averaged over those runs. The same room on the same robot takes about the same time each day, and iRobot's figure for it can be a third short or nearly double;
+2. iRobot's own estimate for the room, where the cloud offers one. On Prime there is one per set of cleaning settings, and Roomba+ takes the one for the settings the room is cleaned with in this mission; the diagnostics list them all (`prime_time_estimates`);
+3. how long the room took your robot over fewer runs;
+4. a whole-house average divided by the rooms of this mission, a last resort and a poor one.
+
+**The time outside the rooms.** Leaving the dock, the drives between rooms and the way home are in no room's figure. Roomba+ learns this time for your robot from the iRobot account's room timeline: what each mission took without its recharges, less the time in its rooms, as the median of the recent missions. Until a mission has taught it, it is three minutes. It is added once per mission to the progress, to the estimate a mission is recorded with, and to the total of `plan_clean`.
 
 A robot that decides its number of passes while running (auto pass mode) gets no estimate from the cloud: there is nothing to forecast before the run. It relies on the second source, and until a room has been measured, the percentage and `estimated_remaining_min` fall back to the robot's average mission length. A room without a figure from the cloud may gain one: iRobot builds its estimates from cleaning history.
 
@@ -57,8 +60,8 @@ An automation that should act only on a verified room can check the source.
 
 `sensor.{name}_mission_progress` has two modes, and neither measures how much floor has been cleaned:
 
-- **With a planned room order**: rooms completed against rooms planned.
-- **Without one**: elapsed time against this robot's mean mission length.
+- **With a planned room order**: rooms completed against rooms planned, and the time against the rooms' estimates and the time outside the rooms.
+- **Without one** (a whole-home run): the time against the whole home: the estimates of every room of the active map and the time outside the rooms. Where a room has no estimate, the mean of the robot's whole-home runs without their recharges; without those, the mean of all its missions.
 
 Time on the dock to recharge in the middle of a mission does not count, and while the robot recharges the figure holds.
 
