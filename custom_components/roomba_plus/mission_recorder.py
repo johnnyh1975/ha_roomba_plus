@@ -62,7 +62,11 @@ _LOGGER = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
 DEFAULT_MINUTES = 180
-MAX_MINUTES = 360
+#: A day of rooms one after another (4.9.0, #286: @msva17 scripted around
+#: six hours). What the memory needs is held by MAX_MESSAGES: the
+#: recordings so far ran at up to ~100 messages an hour, so twelve hours
+#: is about 1,200.
+MAX_MINUTES = 720
 MAX_MESSAGES = 20_000
 
 #: Top-level keys of the reported state a recording keeps.

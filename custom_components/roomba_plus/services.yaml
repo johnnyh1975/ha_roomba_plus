@@ -264,7 +264,7 @@ mission_recording_start:
       selector:
         number:
           min: 1
-          max: 360
+          max: 720
           unit_of_measurement: min
 
 mission_recording_stop:
