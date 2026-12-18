@@ -3483,6 +3483,28 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            elif mode == \"charge\":\n                level += (self.charge_per_min or 1.0) * minutes",
         ("tests/test_battery_estimate.py",),
     ),
+    # ── 4.9.0rc4 ──
+    Mutation(
+        "Y17", "a start the robot's readiness holds says it waits for the battery (rc4, #286)",
+        "battery_wait.py",
+        "            return WAITING_FOR_READY\n",
+        "            return WAITING_FOR_BATTERY\n",
+        ("tests/test_battery_wait.py",),
+    ),
+    Mutation(
+        "Y18", "a start waiting for the robot goes only at the next check (rc4, #286)",
+        "battery_wait.py",
+        "        if new is not None and new.state == \"on\":\n            self._check()",
+        "        if new is not None and new.state == \"on\":\n            pass",
+        ("tests/test_battery_wait.py",),
+    ),
+    Mutation(
+        "Y19", "a mission recording stops after six hours (rc4, #286)",
+        "mission_recorder.py",
+        "MAX_MINUTES = 720\n",
+        "MAX_MINUTES = 360\n",
+        ("tests/test_mission_recorder.py",),
+    ),
 )
 
 
