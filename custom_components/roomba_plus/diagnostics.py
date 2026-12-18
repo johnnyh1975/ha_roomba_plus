@@ -1222,6 +1222,16 @@ def _battery_clock_summary(data: Any) -> dict[str, Any] | None:
     }
 
 
+def _mission_estimates_summary(data: Any) -> dict[str, Any]:
+    """The learned time outside the rooms and the whole-home run
+    (mission_estimate.py), None until learned."""
+    store = getattr(data, "robot_profile_store", None)
+    return {
+        "mission_overhead_sec": getattr(store, "mission_overhead_sec", None),
+        "whole_home_mean_sec": getattr(store, "whole_home_mean_sec", None),
+    }
+
+
 def _room_tracking_summary(data: Any) -> dict[str, Any] | str:
     """What the room-advance logic is actually working with.
 
@@ -2091,6 +2101,7 @@ async def _build_diagnostics(
             },
             "room_tracking": _room_tracking_summary(data),
             "battery_clock": _battery_clock_summary(data),
+            "mission_estimates": _mission_estimates_summary(data),
             "cloud": _cloud_diag(data),
             "map_picture": _shadow_map_picture(data),
             "rooms": {
@@ -2771,6 +2782,12 @@ async def _build_diagnostics(
         # Map and zone subsystem
         "map": map_diag,
         "rooms": room_diag,
+        # THE BATTERY BETWEEN REPORTS AND WHAT THE ESTIMATES ADD (4.9.0,
+        # #286). Classic only: the battery clock is fed by Classic's
+        # reports. In rc3 both went into the Prime download alone, and
+        # @msva17 found neither in his.
+        "battery_clock": _battery_clock_summary(data),
+        "mission_estimates": _mission_estimates_summary(data),
         # WHAT HAS NEVER WORKED. Empty on a healthy install; anything
         # listed here is a code path that has failed every time it ran,
         # which is a lead rather than a statistic.
