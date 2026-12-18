@@ -266,8 +266,13 @@ wait, with `needed_battery`, `battery`, `rooms` and `until`, and
 - `cancelled`: `roomba_plus.cancel_waiting_start` dropped it.
 
 While a start waits, the vacuum's `waiting_start` attribute shows it:
-`waiting_for` (`battery`, or `blocking_sensors` for a start the blocking
-sensors hold back), `needed_battery`, `rooms`, `since` and `until`.
+`waiting_for` (`battery`; `ready` once the battery covers the start but
+the robot is not ready for it yet, such as in the half minute after a
+mission while it saves and loads its map; or `blocking_sensors` for a
+start the blocking sensors hold back), `needed_battery`, `rooms`, `since`
+and `until`. A start that waits for the robot goes the moment *Ready for
+a new mission* turns on; one that waits for the battery is checked every
+30 seconds.
 Otherwise, and after a restart of Home Assistant, it is empty. A
 `smart_start` that waited for the battery and then waits for the
 blocking sensors shows empty for a moment in between.

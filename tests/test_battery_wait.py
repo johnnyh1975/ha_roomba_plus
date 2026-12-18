@@ -227,6 +227,46 @@ class TestTheStartWaits:
         start.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_it_says_it_waits_for_the_robot_and_starts_when_it_is_ready(self, hass):
+        """#286 (@msva17): after each room `waiting_for` said `battery`
+        with 61 % against 32 needed, and the start went at the next 30-s
+        check after the robot was ready."""
+        robot = _Robot(90)
+        wait, _ = await _wait(hass, robot)
+        entity_id = er.async_get(hass).async_get_or_create(
+            "binary_sensor", DOMAIN, "roomba_plus_BLID1_ready_for_mission",
+        ).entity_id
+        hass.states.async_set(entity_id, "off", {"waiting_for": "map"})
+        start = AsyncMock()
+        assert await wait.async_start_when_charged(51, 120, "start", None, start) is False
+        assert wait.as_attribute()["waiting_for"] == "ready"
+
+        hass.states.async_set(entity_id, "on")       # no tick of the clock
+        await hass.async_block_till_done()
+
+        start.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_short_of_battery_it_says_so(self, hass, freezer):
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+        from custom_components.roomba_plus.battery_wait import SIGNAL_WAITING_START
+
+        robot = _Robot(40)
+        wait, _ = await _wait(hass, robot)
+        changes = []
+        async_dispatcher_connect(hass, SIGNAL_WAITING_START.format("E1"), lambda: changes.append(1))
+        await wait.async_start_when_charged(51, 120, "start", None, AsyncMock())
+        assert wait.as_attribute()["waiting_for"] == "battery"
+
+        robot.set(60, cycle="clean", phase="run")    # charged, but a mission runs
+        await _tick(hass, freezer)
+
+        assert wait.as_attribute()["waiting_for"] == "ready"
+        assert len(changes) == 2                     # the vacuum is told of the change
+        wait.cancel()
+
+    @pytest.mark.asyncio
     async def test_a_robot_in_a_room_starts_from_there(self, hass):
         """Off its dock *Ready for a new mission* waits for the dock; with
         enough battery the start goes anyway, as without min_battery and

@@ -30,7 +30,7 @@ from typing import Any, Final, NamedTuple
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .battery_estimate import estimated_level
@@ -168,6 +168,11 @@ GIVEN_UP_CANCELLED: Final = "cancelled"
 SIGNAL_WAITING_START: Final = "roomba_plus_waiting_start_{}"
 #: What `waiting_start.waiting_for` names.
 WAITING_FOR_BATTERY: Final = "battery"
+#: The battery covers the start; the robot is not ready for it yet: a
+#: mission still open, or *Ready for a new mission* off while it saves
+#: and loads its map (4.9.0, #286: @msva17 saw `battery` there for the
+#: half minute after each room).
+WAITING_FOR_READY: Final = "ready"
 WAITING_FOR_BLOCKING: Final = "blocking_sensors"
 
 #: A mission that opens this soon after the start was asked was most
@@ -194,6 +199,11 @@ class BatteryWait:
         #: that opens after this was started some other way.
         self._seen_idle = False
         self._unsub: Callable[[], None] | None = None
+        #: The ready sensor followed while waiting, to start the moment
+        #: it turns on rather than at the next check.
+        self._unsub_ready: Callable[[], None] | None = None
+        #: What `waiting_for` said last, to tell the vacuum when it changes.
+        self._shown_for: str | None = None
 
     @property
     def waiting(self) -> bool:
@@ -204,14 +214,22 @@ class BatteryWait:
         if not self.waiting:
             return None
         return {
-            "waiting_for": WAITING_FOR_BATTERY,
+            "waiting_for": self._waiting_for(),
             "needed_battery": self.needed,
             "rooms": list(self.rooms or []),
             "since": self._since.isoformat() if self._since else None,
             "until": self.until.isoformat() if self.until else None,
         }
 
+    def _waiting_for(self) -> str:
+        """`ready` once the battery covers the start, else `battery`."""
+        battery = self.battery()
+        if self.needed is not None and battery is not None and battery >= self.needed:
+            return WAITING_FOR_READY
+        return WAITING_FOR_BATTERY
+
     def _changed(self) -> None:
+        self._shown_for = self._waiting_for() if self.waiting else None
         async_dispatcher_send(self._hass, SIGNAL_WAITING_START.format(self._entry.entry_id))
 
     def cancel_by_request(self) -> bool:
@@ -222,6 +240,12 @@ class BatteryWait:
         self._give_up(GIVEN_UP_CANCELLED)
         return True
 
+    def _ready_entity(self) -> str | None:
+        blid = getattr(self._entry.runtime_data, "blid", None)
+        return er.async_get(self._hass).async_get_entity_id(
+            "binary_sensor", DOMAIN, f"roomba_plus_{blid}_ready_for_mission",
+        )
+
     def _not_ready(self) -> bool:
         """The robot's *Ready for a new mission* (C10), where there is one,
         is off for a reason a start must wait out: the map work after a
@@ -230,10 +254,7 @@ class BatteryWait:
         Not for `dock`: a robot standing in a room with enough battery
         starts from there, as without `min_battery` and as on Prime
         (review of C11, S1)."""
-        blid = getattr(self._entry.runtime_data, "blid", None)
-        entity_id = er.async_get(self._hass).async_get_entity_id(
-            "binary_sensor", DOMAIN, f"roomba_plus_{blid}_ready_for_mission",
-        )
+        entity_id = self._ready_entity()
         state = self._hass.states.get(entity_id) if entity_id else None
         return (
             state is not None and state.state == "off"
@@ -283,6 +304,13 @@ class BatteryWait:
         self._since, self.until = now, now + timedelta(minutes=max_wait_min)
         self._seen_idle = not self._mission_open()
         self._unsub = async_track_time_interval(self._hass, self._check, CHECK_EVERY)
+        # THE MOMENT IT IS READY, not at the next check: after each room
+        # the start waited out the map work and then up to 30 s more
+        # (#286).
+        if (ready := self._ready_entity()) is not None:
+            self._unsub_ready = async_track_state_change_event(
+                self._hass, [ready], self._ready_changed,
+            )
         self._hass.bus.async_fire(EVENT_START_WAITING, {
             "entry_id": self._entry.entry_id,
             "name": getattr(self._entry, "title", None),
@@ -293,6 +321,12 @@ class BatteryWait:
         })
         self._changed()
         return False
+
+    @callback
+    def _ready_changed(self, event: Any) -> None:
+        new = event.data.get("new_state")
+        if new is not None and new.state == "on":
+            self._check()
 
     @callback
     def _check(self, _now: Any = None) -> None:
@@ -314,6 +348,9 @@ class BatteryWait:
             self._go(timed_out=False)
         elif now >= self.until:
             self._go(timed_out=True)
+        elif self._waiting_for() != self._shown_for:
+            # Still waiting, now for something else: the vacuum says so.
+            self._changed()
 
     def _give_up(self, reason: str) -> None:
         """End the wait without a start."""
@@ -369,6 +406,9 @@ class BatteryWait:
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
+        if self._unsub_ready is not None:
+            self._unsub_ready()
+            self._unsub_ready = None
         self.needed = self.until = self._since = self.rooms = self._start = None
         if was_waiting:
             self._changed()
