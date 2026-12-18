@@ -94,6 +94,48 @@ class TestOnlyOnAClock:
         clock.note(720.0, level=67)
         assert clock.estimate(1200.0, 1.2) == 67.0
 
+    def test_once_on_a_clock_a_long_gap_keeps_it(self):
+        """4.9.0rc4: a night on the dock, or Home Assistant away, is no
+        sign the robot stopped reporting on a clock."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 60, phase="run")
+        clock.note(last + 3 * 3600, level=100, phase="charge")
+        clock.note(last + 3 * 3600 + 60, phase="run")
+        assert clock.regular
+        assert clock.estimate(last + 3 * 3600 + 660, 1.2) == pytest.approx(88.0)
+
+    def test_two_short_intervals_end_it(self):
+        clock = be.BatteryClock()
+        last = _regular(clock, 60, phase="run")
+        for i, value in enumerate((59, 58), start=1):
+            clock.note(last + i * 180, level=value)
+        assert not clock.regular
+
+    def test_the_same_level_resent_is_no_report(self):
+        """The whole state after a reconnect: not an interval of its own."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 60, phase="run")
+        clock.note(last + 30, level=60)
+        clock.note(last + 60, level=60)
+        assert clock.regular
+        assert clock.at == last
+
+    def test_what_it_learned_is_kept(self):
+        clock = be.BatteryClock()
+        _regular(clock, 60)
+        kept = clock.learned()
+        assert kept == {"on_clock": True, "charge_per_min": pytest.approx(1 / 12, abs=0.01)}
+        again = be.BatteryClock()
+        again.restore(kept)
+        assert again.regular and again.charge_per_min == kept["charge_per_min"]
+
+    @pytest.mark.parametrize("kept", [None, [], {"on_clock": "yes"}, {"charge_per_min": -1},
+                                      {"charge_per_min": True}])
+    def test_nothing_else_is_restored(self, kept):
+        clock = be.BatteryClock()
+        clock.restore(kept)
+        assert not clock.regular and clock.charge_per_min is None
+
     def test_not_past_half_an_hour(self):
         clock = be.BatteryClock()
         last = _regular(clock, 42, phase="run")

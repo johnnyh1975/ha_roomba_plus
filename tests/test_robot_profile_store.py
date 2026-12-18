@@ -295,6 +295,27 @@ class TestTheMissionsFixedTime:
 
         assert (again.mission_overhead_sec, again.whole_home_mean_sec) == (160.0, 136 * 60)
 
+    @pytest.mark.asyncio
+    async def test_the_battery_clock_is_kept(self):
+        """4.9.0rc4: whether the robot reports on a clock, across restarts."""
+        saved: dict = {}
+
+        async def save(data: dict) -> None:
+            saved.update(data)
+
+        async def load() -> dict:
+            return dict(saved)
+
+        rps = RobotProfileStore()
+        rps.battery_clock = {"on_clock": True, "charge_per_min": 1.06}
+        store_mock = MagicMock(async_save=save, async_load=load)
+        with patch("custom_components.roomba_plus.robot_profile_store.Store",
+                   return_value=store_mock):
+            await rps.async_save(_make_hass(), "entry123")
+            again = RobotProfileStore()
+            await again.async_load(_make_hass(), "entry123")
+        assert again.battery_clock == {"on_clock": True, "charge_per_min": 1.06}
+
     def test_a_month_without_a_timeline_unlearns_nothing(self):
         rps = RobotProfileStore()
         rps.update_mission_stats(self._records())

@@ -64,14 +64,18 @@ CHECK_EVERY: Final = timedelta(seconds=30)
 AFTER_START: Final = "start"
 
 
-def _usable(record: dict[str, Any]) -> bool:
+def _usable(record: dict[str, Any], *, recharged: bool = False) -> bool:
+    """A mission to learn from. `recharged`: one that recharged on the
+    way counts too, with the use its legs add up to (mission_battery,
+    4.9.0rc4) -- for what a room or the home needs, not for the use per
+    minute, whose minutes hold the charge."""
     used = record.get("battery_used_pct")
     minutes = record.get("duration_min")
     return (
         isinstance(used, (int, float)) and not isinstance(used, bool) and used > 0
         and isinstance(minutes, (int, float)) and minutes >= MIN_MINUTES
-        and not record.get("battery_recharged")
-        and not record.get("recharge_min")
+        and (recharged or not record.get("battery_recharged"))
+        and (recharged or not record.get("recharge_min"))
         and not record.get("skipped_rooms")
         and record.get("result") in ("completed", "stuck_and_resumed")
     )
@@ -106,7 +110,7 @@ def room_use(records: Iterable[dict[str, Any]], room: Room) -> float | None:
     """The battery `room` used in its last one-room missions: a median."""
     used = [
         float(r["battery_used_pct"]) for r in records
-        if _usable(r) and _alone(r, room)
+        if _usable(r, recharged=True) and _alone(r, room)
     ][-RECENT:]
     return statistics.median(used) if used else None
 
@@ -124,7 +128,7 @@ def whole_home_use(records: Iterable[dict[str, Any]]) -> float | None:
     """What the robot's last whole-home missions used: a median."""
     used = [
         float(r["battery_used_pct"]) for r in records
-        if _usable(r) and r.get("scope") == "whole_home"
+        if _usable(r, recharged=True) and r.get("scope") == "whole_home"
         # A spot clean is no whole home either (review of C11, C4).
         and float(r["duration_min"]) >= WHOLE_HOME_MIN_MINUTES
     ][-RECENT:]

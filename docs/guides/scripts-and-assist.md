@@ -83,8 +83,12 @@ before 4.6 keeps its mean and count and starts its spread with the next run.
 `battery_used_pct`, `battery_used_pct_per_m2` and `battery_recharged` on the
 stored mission and on `sensor.<robot>_last_mission`. The robots report a
 percentage, not energy, so the use is the drop in points. A mission that
-recharged on the way has no figure (`battery_recharged: true`): its end
-level says nothing about what it used. A mission that began before Home
+recharged on the way (`battery_recharged: true`) adds up its legs: the
+start to the level it docked at, and the level it went out again at to
+the end. That needs the level carried through the charge (below), so it
+is there on Classic robots of the i and j series and the Braava jet m6
+once Roomba+ has measured their charging; otherwise, and on Prime, such
+a mission has no figure. A mission that began before Home
 Assistant started has no start level. On Prime the figures exist for
 missions Home Assistant saw run; they are attached when the history sync
 stores the mission.
@@ -219,8 +223,8 @@ called, not when the start goes. For the whole home, use `smart_start`
 without rooms; it also waits for the blocking sensors.
 
 - `min_battery`: a percentage, or `auto`. `auto` takes what each room
-  used in its last one-room missions without a recharge (the median of
-  up to five), adds 15 % of that and 15 percentage points on top, and
+  used in its last one-room missions (the median of up to five; one that
+  recharged on the way counts where its legs could be added up, above), adds 15 % of that and 15 percentage points on top, and
   rounds up, never below 30 % and never above 95 %. The 15 points are
   what a robot keeps when it heads home to recharge. A room that used
   37 % of the battery: 15 + 37 × 1.15 = 57.55, so the start waits for
@@ -245,9 +249,11 @@ is not kept across a restart of Home Assistant.
 Classic robots of the i and j series and the Braava jet m6 report their
 battery only about every 12 minutes, whether it changed or not. Once a
 robot has reported on that clock twice, the start carries the last value
-forward: minus the robot's use per minute for the time it cleaned or
+forward, and keeps doing so across restarts and nights on the dock until
+the robot reports twice in a row sooner than ten minutes apart: minus the robot's use per minute for the time it cleaned or
 drove since, plus the rate of its last two reports on the dock for the
-time it charged. Without a measured charging rate nothing is added, so
+time it charged (kept too, once measured). Without a measured charging
+rate nothing is added, so
 the start never comes earlier than the reports allow. The battery used
 by each mission is worked out the same way. Robots that report each
 percentage point as it changes, and the 600 series, are not carried

@@ -68,6 +68,8 @@ class _Played:
         self.flow: list[str] = []
         #: The same events themselves.
         self.flow_events: list[Any] = []
+        #: What the robot profile kept of the battery clock.
+        self.kept_battery_clock: dict[str, Any] | None = None
 
 
 async def _play(
@@ -180,6 +182,8 @@ async def _play(
     played.estimate_sec = timer.total_estimated_sec if timer else None
     store = entry.runtime_data.mission_store
     played.records = [dict(r) for r in (store.records if store else [])]
+    profile = entry.runtime_data.robot_profile_store
+    played.kept_battery_clock = profile.battery_clock if profile else None
     await replay.unload()
     return played
 
@@ -342,6 +346,68 @@ class TestTheBatteryBetweenReports:
         assert by_room["Room 0"]["battery_start_pct"] == 33
         assert by_room["Room 7"]["battery_used_pct"] > 0
         assert by_room["Room 2"]["battery_used_pct"] > 0
+
+
+class TestARoomADayOnRc3:
+    """@msva17's j7+ on 4.9.0rc3 (#286): seven rooms one per mission from
+    the app, the first after a night full on the dock; room 0 recharges
+    in the middle. The ids and names are the recording's placeholders."""
+
+    @staticmethod
+    async def _play_kept(hass, monkeypatch, freezer, kept):
+        """As on a day after one that taught the battery clock: the
+        profile store has it from before."""
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+
+        _load = RobotProfileStore.async_load
+
+        async def load(store, *args):
+            await _load(store, *args)
+            store.battery_clock = kept
+
+        monkeypatch.setattr(RobotProfileStore, "async_load", load)
+        return await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_one_by_one_rc3.json",
+                           freezer=freezer)
+
+    @pytest.mark.asyncio
+    async def test_a_command_reported_after_the_start_is_what_was_asked_for(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 628 reported its start 0.07 s before its own command,
+        and the record kept the room of the mission before as asked for."""
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_one_by_one_rc3.json",
+                             freezer=freezer)
+        second = played.records[1]
+        assert second["last_cleaned_rooms"] == ["Room 3"]
+        assert second["zones"] == ["Room 3"]
+
+    @pytest.mark.asyncio
+    async def test_a_clock_learned_before_carries_the_first_rooms(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Without it, Room 3 and Room 4 were measured from the reports
+        of 81 and 71: 10 and 29 points, where they used about the same."""
+        played = await self._play_kept(hass, monkeypatch, freezer,
+                                       {"on_clock": True, "charge_per_min": 1.06})
+        room_3, room_4 = played.records[1], played.records[2]
+        assert room_3["battery_used_pct"] == pytest.approx(18, abs=2)
+        assert room_4["battery_used_pct"] == pytest.approx(19, abs=2)
+        assert played.kept_battery_clock["on_clock"] is True
+
+    @pytest.mark.asyncio
+    async def test_a_recharged_room_has_the_use_of_its_legs(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Room 0 left at 44, docked at about 15 and went out again at
+        about 63 after 47 minutes on the dock; it ended at 58. The clock
+        is learned during the day, from no clock kept before."""
+        played = await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_one_by_one_rc3.json",
+                             freezer=freezer)
+        room_0 = next(r for r in played.records if r["zones"] == ["Room 0"])
+        assert room_0["battery_recharged"] is True
+        assert room_0["battery_used_pct"] == pytest.approx(33, abs=3)
+        assert played.kept_battery_clock["on_clock"] is True
+        assert played.kept_battery_clock["charge_per_min"] == pytest.approx(1.06, abs=0.1)
 
 
 class TestHomeAssistantAwayAsTheMissionEnds:

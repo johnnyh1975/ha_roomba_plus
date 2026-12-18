@@ -89,8 +89,6 @@ class TestWhatARoomNeeds:
         assert room_use(records, R("Hall")) == 12
 
     @pytest.mark.parametrize("spoilt", [
-        {"battery_recharged": True},
-        {"recharge_min": 40},
         {"skipped_rooms": ["Hall"]},
         {"result": "cancelled"},
         {"duration_min": 2},
@@ -98,6 +96,16 @@ class TestWhatARoomNeeds:
     def test_a_mission_that_says_little_is_left_out(self, spoilt):
         records = [_mission(["Hall"], 20, 10), _mission(["Hall"], 20, 60, **spoilt)]
         assert room_use(records, R("Hall")) == 10
+
+    def test_a_room_that_needs_a_recharge_is_learned_from_its_legs(self):
+        """4.9.0rc4: a recharged mission has a figure when its legs could
+        be added up (mission_battery). @msva17's Wyatt Bedroom never had
+        one, and `auto` kept asking 43 % from the robot's rate; its legs
+        add up to 33: 15 + 33 × 1.15 = 52.95, so 53 %. Its minutes hold
+        the charge, so the use per minute leaves it out."""
+        recharged = _mission(["Room 0"], 130, 33, battery_recharged=True, recharge_min=47)
+        assert needed_battery([recharged], [R("Room 0")], _no_estimate) == 53
+        assert robot_rate([recharged]) is None
 
     def test_a_room_of_a_several_room_mission_is_not_read_as_alone(self):
         """Room 25 was only cleaned with Room 26: the robot's rate times the

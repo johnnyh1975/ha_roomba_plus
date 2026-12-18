@@ -45,7 +45,7 @@ from .mission_rules import (
 from .area_resolver import async_room_area_fields
 from . import mission_battery
 from .mission_estimate import overhead_sec
-from .battery_estimate import estimated_level
+from .battery_estimate import BatteryClock, estimated_level
 from .battery_wait import robot_rate
 from . import travel_rooms
 from .mission_started import fire_mission_started
@@ -721,6 +721,23 @@ def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     if not isinstance(master, dict):
         return None
     return ((master.get("state") or {}).get("reported") or {}).get("batPct")
+
+
+def _resume_level(entry: RoombaConfigEntry) -> int | None:
+    """The level a Classic robot leaves a recharge at, or None.
+
+    Only from the battery clock with a charging rate: the last report
+    during a charge is up to 12 minutes old, and that much charge
+    uncounted would make the second leg of a mission look cheap
+    (mission_battery.py)."""
+    data = entry.runtime_data
+    clock = getattr(data, "battery_clock", None)
+    if not isinstance(clock, BatteryClock) or not clock.regular or not clock.charge_per_min:
+        return None
+    store = getattr(data, "mission_store", None)
+    return estimated_level(
+        data, _time_mod.time(), robot_rate(getattr(store, "records", None) or []),
+    )
 
 
 # ── Zone-name capture ─────────────────────────────────────────────────────────
@@ -1445,6 +1462,8 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
                 _time_mod.time(), level=reported.get("batPct"),
                 phase=mission.get("phase") if isinstance(mission, dict) else None,
             )
+            if "batPct" in reported:
+                _keep_battery_clock(entry, clock)
         if not isinstance(mission, dict):
             return
         phase = mission.get("phase", "")
@@ -1453,6 +1472,29 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
         last_seen_phase = phase
 
     return _on_any_message
+
+
+def _keep_battery_clock(entry: RoombaConfigEntry, clock: Any) -> None:
+    """Keep what the battery clock learned of the robot, when it changed
+    (4.9.0rc4, battery_estimate.py)."""
+    data = entry.runtime_data
+    store = getattr(data, "robot_profile_store", None)
+    hass = getattr(data, "hass_ref", None)
+    if store is None or hass is None:
+        return
+    learned = clock.learned()
+    if learned == store.battery_clock:
+        return
+    store.battery_clock = learned
+
+    async def _save() -> None:
+        try:
+            await store.async_save(hass, entry.entry_id)
+        except Exception:  # noqa: BLE001
+            # A failed save loses only what one report taught.
+            _LOGGER.debug("Roomba+: battery clock not saved", exc_info=True)
+
+    entry.async_create_task(hass, _save())
 
 
 def _seed_maintenance_baselines(
@@ -1909,6 +1951,14 @@ def _update_room_progress(
             if not _is_new_mission and not ms.plan_built:
                 ms.plan_command_time = _held_time
                 ms.plan_built = True
+            if _replanned:
+                # AND WHAT THE RECORD SAYS WAS ASKED FOR (4.9.0, #286).
+                # The start took its rooms from the command it found; a
+                # command sent for this mission and reported after the
+                # start left @msva17's j7+ recording "Office" as asked
+                # for and "Charlie Bedroom" as cleaned instead.
+                ms.current_mission_zones = _capture_zone_names(entry, {})
+                ms.current_mission_scope = _capture_scope(entry, {})
             if _is_new_mission or _replanned:
                 _position_room = getattr(entry.runtime_data, "position_room", None)
                 if isinstance(_position_room, PositionRoomTracker):
@@ -3098,9 +3148,13 @@ def make_mission_callback(
         if phase == "charge" and _cycle_open and ms.had_cleaning_phase:
             if ms.charge_stretch_started == 0.0:
                 ms.charge_stretch_started = _time_mod.time()
+                # The level it docked at, for the use leg by leg (4.9.0rc4).
+                mission_battery.note_dock(entry.runtime_data, _battery_level(entry, reported))
             if mission.get("rechrgTm"):
                 ms.charge_stretch_recharging = True
         elif ms.charge_stretch_started > 0.0:
+            if ms.charge_stretch_recharging:
+                mission_battery.note_resume(entry.runtime_data, _resume_level(entry))
             if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
                 ms.recharge_min_accumulator += round(
                     (_time_mod.time() - ms.charge_stretch_started) / 60

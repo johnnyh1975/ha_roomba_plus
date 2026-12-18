@@ -282,6 +282,10 @@ class RobotProfileStore:
     mission_overhead_sec: float | None = None
     #: The mean whole-home run without recharges, in seconds (4.9.0).
     whole_home_mean_sec: float | None = None
+    #: What the battery clock learned of this robot (4.9.0rc4,
+    #: battery_estimate.BatteryClock.learned): whether it reports on a
+    #: clock, and its charging rate. None until a report has taught it.
+    battery_clock: dict[str, Any] | None = None
 
     # Navigation efficiency baseline (L6)
     coverage_baseline: float | None = None
@@ -437,6 +441,8 @@ class RobotProfileStore:
             self.mission_overhead_sec = float(mo) if mo is not None else None
             wh = data.get("whole_home_mean_sec")
             self.whole_home_mean_sec = float(wh) if wh is not None else None
+            bc = data.get("battery_clock")
+            self.battery_clock = dict(bc) if isinstance(bc, dict) else None
 
             # Coverage baseline
             cb = data.get("coverage_baseline")
@@ -524,6 +530,7 @@ class RobotProfileStore:
             "mission_area_mean": self.mission_area_mean,
             "mission_overhead_sec": self.mission_overhead_sec,
             "whole_home_mean_sec": self.whole_home_mean_sec,
+            "battery_clock": self.battery_clock,
             "coverage_baseline": self.coverage_baseline,
             "coverage_mission_count": self.coverage_mission_count,
             "reloc_baseline": self.reloc_baseline,
@@ -563,6 +570,7 @@ class RobotProfileStore:
         self.mission_area_mean = None
         self.mission_overhead_sec = None
         self.whole_home_mean_sec = None
+        self.battery_clock = None
         self.coverage_baseline = None
         self.coverage_mission_count = 0
         self.reloc_baseline = None

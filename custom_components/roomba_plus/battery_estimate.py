@@ -22,6 +22,15 @@ Without a measured charging rate nothing is added, so a start never
 comes earlier than the reports allow. Past MAX_CARRY_MIN without a report
 the last one stands: something else is wrong then.
 
+ONCE ON A CLOCK, ON A CLOCK (4.9.0rc4). Two intervals take 25 minutes
+after a restart or a night on the dock, and @msva17's first two rooms of
+the day were both measured from stale reports. So what the clock learned
+is kept per robot (RobotProfileStore.battery_clock): a robot seen
+reporting on a clock stays so until REGULAR_REPORTS intervals in a row
+come shorter than REGULAR_MIN_SEC, and the charging rate is kept too. A
+report of the level it already had, sooner than that, is a resend (the
+whole state after a reconnect), not a report.
+
 The battery sensor keeps the reported value. This is for the waiting
 start (`min_battery`) and a mission's battery use.
 """
@@ -69,15 +78,42 @@ class BatteryClock:
         self.charge_per_min: float | None = None
         #: The newest intervals between reports, in seconds.
         self.intervals: list[float] = []
+        #: Seen reporting on a clock, kept across restarts.
+        self.on_clock = False
         self._phase: Any = None
 
     @property
     def regular(self) -> bool:
         """Whether this robot reports on a clock (see the module text)."""
+        return self.on_clock
+
+    def learned(self) -> dict[str, Any]:
+        """What is kept per robot (RobotProfileStore.battery_clock)."""
+        return {
+            "on_clock": self.on_clock,
+            "charge_per_min": (
+                round(self.charge_per_min, 2) if self.charge_per_min else None
+            ),
+        }
+
+    def restore(self, kept: Any) -> None:
+        """What learned() gave, from the profile store; anything else is
+        ignored."""
+        if not isinstance(kept, dict):
+            return
+        self.on_clock = kept.get("on_clock") is True
+        rate = kept.get("charge_per_min")
+        if isinstance(rate, (int, float)) and not isinstance(rate, bool) and 0 < rate <= 10:
+            self.charge_per_min = float(rate)
+
+    def _learn(self) -> None:
         recent = self.intervals[-REGULAR_REPORTS:]
-        return len(recent) == REGULAR_REPORTS and all(
-            REGULAR_MIN_SEC <= i <= REGULAR_MAX_SEC for i in recent
-        )
+        if len(recent) < REGULAR_REPORTS:
+            return
+        if all(REGULAR_MIN_SEC <= i <= REGULAR_MAX_SEC for i in recent):
+            self.on_clock = True
+        elif all(i < REGULAR_MIN_SEC for i in recent):
+            self.on_clock = False
 
     def note(self, now: float, *, level: Any = None, phase: Any = None) -> None:
         """A message: a report of the level, a phase, or both."""
@@ -87,6 +123,14 @@ class BatteryClock:
         if isinstance(level, (int, float)) and not isinstance(level, bool) and 0 <= level <= 100:
             if (
                 self.level is not None and self.at is not None
+                and float(level) == self.level and now - self.at < REGULAR_MIN_SEC
+            ):
+                # A resend of the level it had (module text).
+                if self.segments and self.segments[-1][1] != mode:
+                    self.segments.append((now, mode))
+                return
+            if (
+                self.level is not None and self.at is not None
                 and now - self.at >= MIN_RATE_INTERVAL_SEC
                 and self.segments and all(m == "charge" for _t, m in self.segments)
                 and level > self.level
@@ -94,6 +138,7 @@ class BatteryClock:
                 self.charge_per_min = (level - self.level) / ((now - self.at) / 60)
             if self.at is not None:
                 self.intervals = [*self.intervals, now - self.at][-REGULAR_REPORTS:]
+                self._learn()
             self.level, self.at = float(level), now
             self.segments = [(now, mode)]
             return

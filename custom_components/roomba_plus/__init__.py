@@ -1630,6 +1630,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: RoombaConfigEntry
     await _phase_cloud(ctx)
 
     config_entry.runtime_data = _build_runtime_data(ctx)
+    # What the battery clock learned of this robot before (4.9.0rc4).
+    if ctx.robot_profile_store is not None:
+        config_entry.runtime_data.battery_clock.restore(
+            ctx.robot_profile_store.battery_clock
+        )
     await capabilities.async_check_classification(hass, config_entry)
 
     await _phase_finalize(ctx)

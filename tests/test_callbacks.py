@@ -8740,7 +8740,8 @@ class TestAStartLeavesNothingOfTheMissionBefore:
     def test_the_start_notes_its_battery_and_number(self):
         _ms, entry = self._start(battery=83)
         assert entry.runtime_data.mission_battery == {
-            "number": 5, "start": 83, "last": 83, "recharged": False}
+            "number": 5, "start": 83, "last": 83, "recharged": False,
+            "used_before": 0, "leg_start": 83, "dock": None, "legs": 0, "legs_known": True}
 
     def test_the_outside_sensors_are_noted_at_the_start(self):
         """Correlation (4.8-10): the numeric ones of the chosen sensors,
