@@ -170,7 +170,11 @@ conditions:
   - condition: template
     value_template: >
       {% if trigger.id in ("mission_complete", "stuck", "map_retrain") %}
-        {{ trigger.event.data.entry_id in (device_attr(robot_device, "config_entries") or []) }}
+        {# config_entry_id from Home Assistant 2026; config_entries, read only
+           where it is missing, stops working in 2027.10 (#298). #}
+        {% set entry = device_attr(robot_device, "config_entry_id") %}
+        {{ (trigger.event.data.entry_id == entry) if entry
+           else (trigger.event.data.entry_id in (device_attr(robot_device, "config_entries") or [])) }}
       {% else %}
         true
       {% endif %}

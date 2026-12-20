@@ -37,7 +37,19 @@ Release notes, with everything that changed in each version:
 ## v4.9.0 — from v4.8.x
 
 Your entity ids and options stay as they are. Check an automation or a
-calendar habit only if it creates Prime schedules with rooms (below).
+calendar habit only if it creates Prime schedules with rooms (below), and
+re-import two blueprints if you use them.
+
+What to do:
+
+- **Re-import the *Curated Notifications* and *Roomba then Braava*
+  blueprints** if you use them. Both read the robot's device attribute
+  `config_entries`, which Home Assistant 2026 reports as deprecated in the
+  log and 2027.10 removes; from then on their automations would never
+  match their robot, and stay silent. 4.9.0 ships both fixed, but a copy
+  already in `blueprints/automation/roomba_plus/` is never replaced: open
+  the blueprint under Settings → Automations & scenes → Blueprints and
+  choose *Re-import blueprint*.
 
 What you may notice:
 
