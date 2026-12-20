@@ -1,0 +1,107 @@
+# What Roomba+ connects to and handles.
+# Format: Barkley's disclosure.yaml, version 1 (https://ha-barkley.github.io/disclosure/).
+# Fields starting with x- are proposals for a later version; Barkley ignores them today.
+version: 1
+
+connections:
+  - destination_set_by: setup
+    source: home_assistant
+    purpose: "Classic robots on the local network (MQTT over TLS, port 8883): state, commands, maps."
+    run_by: user
+    network: home
+    encrypted: always
+    when: always
+    sends: [credentials]
+    note: >-
+      The robot presents a self-signed certificate, so it is not checked against a
+      certificate authority. Setup also finds robots with a UDP broadcast on the
+      local network (port 5678).
+    x-verified: never
+    x-authenticated: always
+  - destination: content-prod.iot.irobotapi.com
+    source: home_assistant
+    purpose: Public parts lists and help pages for the robot's model, once per start; no account needed.
+    run_by: vendor
+    run_by_name: iRobot
+    network: internet
+    encrypted: always
+    when: always
+    sends: [versions]
+    note: >-
+      Sends the model number and Home Assistant's language and country; the
+      version is Home Assistant's, in the User-Agent.
+  - destination: ["*.gigya.com", "*.iot.irobotapi.com"]
+    source: home_assistant
+    purpose: >-
+      The iRobot cloud the iRobot app uses: login, cloud MQTT (state, commands),
+      maps, mission history, part counters. Prime robots always need it.
+    run_by: vendor
+    run_by_name: iRobot
+    network: internet
+    encrypted: always
+    when: setting
+    setting: iRobot account (optional for Classic robots)
+    sends: [credentials, device_ids]
+    x-verified: always
+  - destination_set_by: server_reply
+    source: home_assistant
+    purpose: Cloud MQTT and file endpoints (AWS IoT, S3) that the iRobot cloud names after login.
+    run_by: vendor
+    run_by_name: iRobot
+    network: internet
+    encrypted: always
+    when: setting
+    setting: iRobot account
+    sends: [credentials, device_ids]
+    x-verified: always
+
+links:
+  - host: help.irobot.com
+    purpose: Help articles for robot errors.
+  - host: www.home-assistant.io
+    purpose: How to find a Classic robot's password, linked from setup.
+  - url: https://github.com/johnnyh1975/ha_roomba_plus
+    purpose: Documentation and issue links.
+
+pages:
+  - path: /api/roomba_plus/care/
+    protection: own_token
+    purpose: Care guides opened from a notification or the card.
+    checks: >-
+      Roomba+'s own signature over the entry, guide, language and expiry time
+      (HMAC-SHA256); no Home Assistant login.
+
+credentials:
+  - what: Robot password (BLID and password of a Classic robot)
+    asked_in: config_flow
+    stored_in: config_entry
+    sent_to: [setup_address]
+  - what: iRobot account e-mail and password
+    asked_in: config_flow
+    stored_in: config_entry
+    sent_to: ["*.gigya.com"]
+    x-privilege: owner
+    note: The account owner's own login; iRobot has no limited accounts.
+
+login_tokens: []
+home_assistant_access: []
+embedded_keys: []
+telemetry: []
+encoded_content: []
+compiled_code: []
+runtime_downloads: []
+
+generated_files:
+  - path: blueprints/automation/roomba_plus/
+    note: The shipped blueprints, copied here when Home Assistant starts.
+  - path: .storage/roomba_plus.*
+    note: Maps, room outlines, cleaning paths and mission history.
+    x-contains: [floor_plans, location_history]
+  - path: roomba_plus_backups/
+    note: Backups made with the roomba_plus.create_backup action.
+    x-contains: [floor_plans, location_history]
+
+x-changes:
+  - what: Cleaning commands, schedules, robot settings
+    "on": device
+    on_by_default: true
