@@ -2679,6 +2679,19 @@ class TestBackfillBasicCorrection:
         store.backfill_from_cloud([_cloud_rec(start_ts, end_ts, sqft=185)])
         assert store._records[0]["area_sqft"] == 185
 
+    def test_the_battery_per_m2_follows_the_area(self):
+        """4.9.0 (#286): an i7 reports no area at the end; the battery per
+        m² was worked out before the cloud's area arrived and stayed None.
+        21 points over 112 sq ft (10.405 m²): 2.018 per m²."""
+        end_ts   = 1700003600
+        start_ts = 1700000000
+        local = _local_rec(started_ts=start_ts, ended_ts=end_ts, area_sqft=None)
+        local.update(battery_used_pct=21, battery_used_pct_per_m2=None)
+        store = _make_store([local])
+
+        store.backfill_from_cloud([_cloud_rec(start_ts, end_ts, sqft=112)])
+        assert store._records[0]["battery_used_pct_per_m2"] == pytest.approx(2.018)
+
     def test_does_not_overwrite_existing_area_sqft(self):
         """area_sqft already set locally is never overwritten."""
         end_ts   = 1700003600

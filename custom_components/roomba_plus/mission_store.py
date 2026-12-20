@@ -38,6 +38,7 @@ from .const import (
 from .mission_rules import room_event_covered_share, room_event_was_cleaned
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
+from .mission_battery import per_m2
 from .mission_rules import fin_events_in_order, recovered_after_stuck
 
 _LOGGER = logging.getLogger(__name__)
@@ -2436,10 +2437,17 @@ class MissionStore:
         (the field NAME differs, "sqft" → "area_sqft", which that
         generic same-name copy loop cannot express).
 
+        AND THE BATTERY PER m² WITH IT (4.9.0, #286). It is worked out
+        from the area when the record is written; a robot that reports no
+        area at the end, as @azrael-229's i7, had `battery_used_pct_per_m2`
+        None on every mission, the area arriving only here.
+
         Returns True if area_sqft was written.
         """
         if local.get("area_sqft") is None and local.get("sqft") is not None:
             local["area_sqft"] = local["sqft"]
+            if "battery_used_pct" in local:
+                local["battery_used_pct_per_m2"] = per_m2(local)
             return True
         return False
 
