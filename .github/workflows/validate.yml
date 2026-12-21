@@ -117,10 +117,19 @@ jobs:
       # the old library tests the old library: the whole 4.2 async
       # migration would have passed against 1.9.1 without touching a
       # single line of what it changed.
+      #
+      # habluetooth IS PINNED to the version Home Assistant 2026.10.3's
+      # bluetooth integration requires. HA itself pulls it in through
+      # home-assistant-bluetooth, which asks only for habluetooth>=4.0, so
+      # without a pin the newest release arrives. 10.0 removed
+      # `habluetooth.util.recover_adapter`, which this phahc patches in a
+      # fixture, and every test errored at setup (21.12.2026). Move it
+      # with the phahc pin: take the version from the new HA's
+      # components/bluetooth/manifest.json.
       - name: Install a recent Home Assistant and test tooling
         run: |
           uv pip install --system "pytest-homeassistant-custom-component==0.13.374" \
-                      "roombapy==2.0.2" aiohttp pillow "hypothesis==6.173.2"
+                      "habluetooth==7.1.2" "roombapy==2.0.2" aiohttp pillow "hypothesis==6.173.2"
 
       # --no-deps is NOT required here:
       # phahc 0.13.374 allows paho-mqtt 2.x, so roombapy-prime's own
