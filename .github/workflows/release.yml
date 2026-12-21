@@ -105,6 +105,30 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # A STABLE RELEASE IS CUT FROM main, AND ONLY FROM main.
+      #
+      # main takes changes through pull requests with the required checks
+      # green; dev-* branches take direct pushes. A stable tag on a dev-*
+      # commit would ship code that never passed main's gate, and HACS
+      # offers a stable release to everyone. Pre-releases (a, b, rc) still
+      # come from dev-* branches for testers.
+      #
+      # The commit being released (the tag's, or the head of the branch
+      # picked for a manual run) must already be on main: merge the
+      # release branch into main first, then run this from main.
+      - name: Refuse a stable tag that isn't on main
+        if: steps.version.outputs.prerelease == 'false'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::${TAG} is a stable release, and ${GITHUB_SHA} is not on main."
+            echo "::error::Merge the release branch into main, then run the release from main."
+            exit 1
+          fi
+          echo "OK: ${GITHUB_SHA} is on main"
+
       - name: Validate manifest.json version matches tag
         run: |
           MANIFEST_VERSION=$(python3 -c "import json; print(json.load(open('custom_components/roomba_plus/manifest.json'))['version'])")
@@ -211,7 +235,7 @@ jobs:
             ha_roomba_plus-${{ steps.version.outputs.tag }}-full.zip
 
       - name: Create GitHub Release with assets
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           # THE COMMIT THIS RUN ACTUALLY BUILT.
