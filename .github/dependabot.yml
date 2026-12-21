@@ -75,3 +75,10 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    # CodeQL's `init` and `analyze` must be the same version, or the
+    # analysis fails. Apart, Dependabot opens one PR for each, and each
+    # fails CodeQL on its own (#301, #302).
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"

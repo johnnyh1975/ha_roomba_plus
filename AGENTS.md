@@ -93,3 +93,15 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 Say which robot you tested on (model, firmware, Classic or Prime) and
 whether a coding assistant helped. Both are fine; the maintainer reviews
 and tests either way.
+
+## Branches and releases
+
+- **`main` changes only through pull requests**, merged when the
+  required checks are green. Nothing is pushed to `main` directly.
+- **Work for the next version happens on `dev-<version>`** (for example
+  `dev-4.9`), which takes direct pushes.
+- **Pre-releases** (`a`, `b`, `rc`) are released from the `dev-*` branch.
+- **A stable release is released from `main` only.** Merge the `dev-*`
+  branch into `main` with a pull request first, then run the release
+  workflow from `main`. `release.yml` refuses a stable tag whose commit
+  is not on `main` ("Refuse a stable tag that isn't on main").
