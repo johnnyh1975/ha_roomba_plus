@@ -35,7 +35,7 @@ from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
-from .models import RoombaConfigEntry
+from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
 from .robot_profile_store import RobotProfileStore
 from .prime_coordinator import prime_current_state, prime_last_command
 from .room_times import (
@@ -1859,6 +1859,7 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
             config, dt_util.now().isoformat(),
             region_map=region_map, umf_regions=umf_regions,
             regions_by_pmap=_regions_by_pmap_for(data),
+            gone=prime_rooms_gone(data),
         )
 
     @property
@@ -2059,9 +2060,8 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             region_map = region_names_across_maps(data.cloud_coordinator)
         # PRIME (4.6.0): the names its maps give, the same the room
         # history uses. A Prime entry has no Classic cloud or aligner.
-        prime_names = getattr(data, "prime_room_names", None)
-        if not region_map and isinstance(prime_names, dict) and prime_names:
-            region_map = {str(k): str(v) for k, v in prime_names.items()}
+        if not region_map:
+            region_map = prime_names_for_history(data)
         umf_regions: dict[str, str] | None = None
         if not region_map and data.umf_aligner and data.umf_aligner.aligned:
             umf_regions = data.umf_aligner.rid_to_name()
@@ -2204,7 +2204,12 @@ class RoombaRoomCleaningHistorySensor(IRobotEntity, SensorEntity):
         by_pmap: dict[str, dict[str, str]] | None = None
         if data.has_cloud and data.cloud_coordinator is not None:
             by_pmap = data.cloud_coordinator.regions_by_pmap
-        return store.room_cleaning_history(region_map, umf_regions, by_pmap)
+        gone = prime_rooms_gone(data)
+        return {
+            room: at
+            for room, at in store.room_cleaning_history(region_map, umf_regions, by_pmap).items()
+            if room not in gone
+        }
 
     @property
     def native_value(self) -> int:

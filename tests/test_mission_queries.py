@@ -183,6 +183,12 @@ class TestMissions:
         assert out["cleaned_rooms"] == ["Flur"]
         assert out["missed_rooms"] == ["Bad"]
 
+    def test_a_room_merged_away_keeps_its_name_in_the_past(self):
+        """#300: and is not among the rooms there are."""
+        data = _data(prime=True, prime_room_names={"7": "Flur"},
+                     prime_former_room_names={"8": "Bad"})
+        assert mq.mission_summary(data, _PRIME)["missed_rooms"] == ["Bad"]
+
     def test_the_detail_carries_the_learning(self):
         data = _data(prime=True, prime_room_names={"7": "Flur"})
         out = mq.mission_detail(data, _PRIME)

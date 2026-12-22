@@ -2254,15 +2254,21 @@ def prime_region_names_from_command(data: Any) -> dict[str, str]:
 
     Only names the command actually carries. A region cleaned without
     a label stays unnamed rather than getting an invented one.
+
+    NOT A REGION THE MAP HAS LOST (#300): the last command may be from
+    before the rooms were merged, and would bring the old one back.
     """
     last = prime_last_command(data)
+    former = getattr(data, "prime_former_room_names", None)
+    if not isinstance(former, dict):
+        former = {}
     names: dict[str, str] = {}
     for region in (last or {}).get("regions") or []:
         if not isinstance(region, dict):
             continue
         region_id = region.get("region_id") or region.get("id")
         label = region.get("region_name")
-        if region_id and label:
+        if region_id and label and str(region_id) not in former:
             names[str(region_id)] = str(label)
     return names
 

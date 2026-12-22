@@ -78,7 +78,7 @@ from .const import (
 from .mission_rules import prime_start_refusal
 from .structural_failures import record_failure, record_success
 from .zone_naming import classic_region_names, map_room_label
-from .models import ConnectionType, MapCapability
+from .models import ConnectionType, MapCapability, prime_names_for_history
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
@@ -3254,10 +3254,8 @@ def region_maps_for(runtime_data: Any) -> tuple[dict[str, str], dict[str, str] |
     # PRIME HAS NO CLOUD COORDINATOR AT ALL. `prime_room_names` is flat
     # and holds rooms and zones together, so a Prime robot's template
     # gets the same list a Classic one does.
-    for rid, name in (
-        getattr(runtime_data, "prime_room_names", None) or {}
-    ).items():
-        region_map.setdefault(str(rid), name)
+    for rid, name in prime_names_for_history(runtime_data).items():
+        region_map.setdefault(rid, name)
     umf_regions: dict[str, str] | None = None
     if not region_map and runtime_data.umf_aligner and runtime_data.umf_aligner.aligned:
         umf_regions = runtime_data.umf_aligner.rid_to_name()

@@ -120,7 +120,7 @@ from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
 from .mission_result import named_rooms, rooms_to_retry
 from .room_times import mission_keys, set_excluded
-from .models import ConnectionType, RoombaConfigEntry, RoombaData
+from .models import ConnectionType, RoombaConfigEntry, RoombaData, prime_rooms_gone
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
@@ -1667,6 +1667,7 @@ async def async_handle_clean_overdue_rooms(call: ServiceCall) -> None:
         merged = ms.rooms_overdue_merged(
             config, dt_util.now().isoformat(),
             region_map=region_map, umf_regions=umf_regions,
+            gone=prime_rooms_gone(data),
         )
         overdue = sorted(
             (n for n, i in merged.items() if i["status"] == "overdue"),

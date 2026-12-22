@@ -60,6 +60,8 @@ There is nothing to discover on your network for a Prime robot, so the
   rooms from every saved map, so an automation works whichever floor the
   robot is parked on. Names match accent-tolerantly
   ("kuche" finds "Küche").
+  A room merged away or deleted in the app leaves the lists the next time the
+  map is read; past missions keep its name.
 - **Zones** — `roomba_plus.clean_zone`, by name or id. The iRobot app no
   longer makes zone favorites; this is the way to send a robot to a zone from
   Home Assistant.

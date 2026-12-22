@@ -206,6 +206,11 @@ class RoombaData:
     #: drift apart.
     prime_room_map_ids: dict[str, str] = field(default_factory=dict)
 
+    #: {region_id: name} of regions their map no longer has: a room merged
+    #: away, a zone deleted (#300). Not offered anywhere; past missions
+    #: are still named by them (`prime_names_for_history`).
+    prime_former_room_names: dict[str, str] = field(default_factory=dict)
+
     #: {p2map_id: {zone name: room name}}: the room each saved zone lies
     #: in, from the outlines the rooms map draws (4.8, card I20). Only
     #: the maps the rooms map has drawn.
@@ -708,3 +713,29 @@ class RoombaData:
 
 # Typed config entry — gives full IDE type safety throughout the integration
 type RoombaConfigEntry = ConfigEntry[RoombaData]
+
+
+def prime_names_for_history(data: Any) -> dict[str, str]:
+    """{region_id: name} for naming PAST missions: today's names, and the
+    last known one of a region the map has lost since (#300). What can be
+    cleaned now is in `prime_room_names` alone."""
+    names: dict[str, str] = {}
+    for source in ("prime_former_room_names", "prime_room_names"):
+        found = getattr(data, source, None)
+        if isinstance(found, dict):
+            names.update({str(k): str(v) for k, v in found.items() if v})
+    return names
+
+
+def prime_rooms_gone(data: Any) -> set[str]:
+    """Names and ids of regions their map has lost, as the history knows
+    them (#300). A room that no longer exists is never due again, and a
+    clean of it is refused. A name a present region carries is not gone:
+    a merged room often keeps one of the two names."""
+    former = getattr(data, "prime_former_room_names", None)
+    if not isinstance(former, dict):
+        return set()
+    present = getattr(data, "prime_room_names", None) or {}
+    return ({str(rid) for rid in former} | {str(n) for n in former.values()}) - {
+        str(n) for n in present.values()
+    }

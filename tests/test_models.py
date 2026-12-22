@@ -279,6 +279,24 @@ class TestModelAccessors:
         d.roomba = None
         assert d.roomba_reported_state() == {}
 
+    def test_a_lost_region_names_the_past_and_is_gone_for_the_rest(self):
+        """#300: a merged room often keeps one of the two names."""
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.models import (
+            prime_names_for_history, prime_rooms_gone,
+        )
+
+        data = SimpleNamespace(
+            prime_room_names={"10": "Kitchen", "18": "Hall"},
+            prime_former_room_names={"18": "Old hall", "19": "Raum1", "20": "Kitchen"},
+        )
+        assert prime_names_for_history(data) == {
+            "10": "Kitchen", "18": "Hall", "19": "Raum1", "20": "Kitchen",
+        }
+        assert prime_rooms_gone(data) == {"18", "Old hall", "19", "Raum1", "20"}
+        assert prime_rooms_gone(SimpleNamespace()) == set()
+
     def test_asking_for_a_cloud_that_is_not_there_is_a_bug_not_none(self):
         from custom_components.roomba_plus.models import RoombaData
 

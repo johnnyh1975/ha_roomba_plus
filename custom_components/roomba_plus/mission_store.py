@@ -1971,6 +1971,7 @@ class MissionStore:
         region_map: dict[str, str] | None = None,
         umf_regions: dict[str, str] | None = None,
         regions_by_pmap: dict[str, dict[str, str]] | None = None,
+        gone: set[str] | None = None,
     ) -> dict[str, dict[str, Any]]:
         """v3.3.0 ROOM-SCHED — the ONE home for the overdue rule, shared
         by sensor.*_rooms_overdue and the clean_overdue_rooms service
@@ -1990,6 +1991,7 @@ class MissionStore:
         service's worst-first ordering; None without an interval.
         Rooms configured but never seen in the history are absent —
         days_since_last cannot be computed before the first clean.
+        Rooms in `gone` are absent too: the map no longer has them (#300).
         """
         from .const import ROOM_SCHEDULE_INTERVALS
 
@@ -2000,6 +2002,8 @@ class MissionStore:
         config = config or {}
         result: dict[str, dict[str, Any]] = {}
         for room, info in health.items():
+            if gone and room in gone:
+                continue
             days_since = info["days_since_last"]
             freq_key = config.get(room)
             if freq_key in ROOM_SCHEDULE_INTERVALS:

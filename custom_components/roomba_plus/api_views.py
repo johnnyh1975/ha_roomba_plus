@@ -41,7 +41,7 @@ from roombapy_prime import CloudError
 
 from .const import DOMAIN, SQFT_TO_M2
 from .mission_store import MissionStore
-from .models import ConnectionType
+from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
 from .reported_state import roomba_reported_state
@@ -726,11 +726,7 @@ class MissionHistoryView(RoombaPlusView):
         # PRIME KEEPS ITS NAMES ELSEWHERE: no cloud coordinator, a flat
         # `{region_id: name}` of rooms and zones instead (I1).
         if not _names:
-            _names = {
-                str(k): str(v)
-                for k, v in (getattr(data, "prime_room_names", None) or {}).items()
-                if v
-            }
+            _names = prime_names_for_history(data)
         _by_pmap = (getattr(_cc, "regions_by_pmap", None) or {}) if _cc is not None else {}
 
         if _cc is not None and _cc.data is not None and _cc.raw_records:
@@ -922,11 +918,7 @@ class MissionPathView(RoombaPlusView):
         id_to_name: dict[str, str] = {}
         cc = data.cloud_coordinator
         if prime_store is not None:
-            id_to_name = {
-                str(rid): name
-                for rid, name in (getattr(data, "prime_room_names", None) or {}).items()
-                if name
-            }
+            id_to_name = prime_names_for_history(data)
         elif cc is not None and cc.regions:
             id_to_name = region_names_across_maps(cc)
         elif data.room_seg_store is not None:

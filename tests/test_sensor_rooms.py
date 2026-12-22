@@ -873,6 +873,30 @@ class TestPrimeRoomsOverdueSensor:
         sensor._merged = lambda: merged
         return sensor
 
+    def test_a_room_the_map_has_lost_is_in_neither_list(self):
+        """#300: neither overdue nor among the rooms last cleaned."""
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.sensor_rooms import (
+            PrimeRoomCleaningHistorySensor, PrimeRoomsOverdueSensor,
+        )
+
+        store = MissionStore()
+        store._records = [{"id": "p_1", "ended_at": "2026-06-10T10:00:00+00:00",
+                           "timeline": {"finEvents": [
+                               {"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}}]
+        entry = SimpleNamespace(options={}, entry_id="E1", unique_id="BLID1", title="Robo", data={}, runtime_data=SimpleNamespace(
+            mission_store=store, has_cloud=False, cloud_coordinator=None, umf_aligner=None,
+            robot_profile_store=None, prime_room_names={"10": "Kitchen"},
+            prime_former_room_names={"19": "Raum1"},
+            roomba_reported_state=lambda: {}, device_info=None,
+        ))
+        overdue = PrimeRoomsOverdueSensor("BLID1", entry)
+        assert set(overdue.extra_state_attributes["rooms"]) == {"Kitchen"}
+        history = PrimeRoomCleaningHistorySensor("BLID1", entry)
+        assert set(history.extra_state_attributes["rooms"]) == {"Kitchen"}
+
     def test_it_counts_only_the_overdue_ones(self):
         sensor = self._sensor({
             "Kitchen": {"status": "overdue"},

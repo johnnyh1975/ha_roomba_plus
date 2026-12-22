@@ -2248,6 +2248,8 @@ async def _build_diagnostics(
             "region_names": {
                 "merged": dict(getattr(data, "prime_room_names", None) or {}),
                 "from_last_command": _safe_region_names_from_command(data),
+                # Regions their map has lost (#300), kept for the history.
+                "former": dict(getattr(data, "prime_former_room_names", None) or {}),
             },
 
             # PER-ROOM PREFERENCES, WHICH NOTHING HAS EVER CONFIRMED.
