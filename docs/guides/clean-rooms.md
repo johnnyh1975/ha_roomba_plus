@@ -142,7 +142,7 @@ Rooms you have not named fall back to iRobot's own room type where its classific
 
 **Applies to:** Classic robots
 
-<img src="../images/zone-management.png" alt="The Zone management dialog: a map of five detected rooms, each in its own colour with its name, and the list of rooms to rename or hide" width="420">
+<img src="../images/zone-management.png" alt="The Zone management dialog: a map of six detected rooms, each in its own colour with its name, and the list of rooms to rename or hide" width="420">
 
 Configure → Rooms & zones → **Zone management**
 

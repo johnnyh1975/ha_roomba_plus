@@ -48,7 +48,7 @@ STATE = {
     "cleanMissionStatus": {"cycle": "none", "phase": "charge", "expireM": 0, "rechrgM": 0,
                            "error": 0, "notReady": 0, "mssnM": 0, "sqft": 0, "initiator": "", "nMssn": 412},
     "pose": {"theta": 0, "point": {"x": 0, "y": 0}},
-    "bbrun": {"hr": 312, "min": 48, "sqft": 1873, "nStuck": 31, "nScrubs": 224, "nPicks": 2049,
+    "bbrun": {"hr": 374, "min": 48, "sqft": 1873, "nStuck": 31, "nScrubs": 224, "nPicks": 2049,
               "nPanics": 96, "nCliffsF": 3512, "nCliffsR": 187, "nMBStll": 0, "nWStll": 2, "nCBump": 0},
     "bbmssn": {"nMssn": 412, "nMssnOk": 341, "nMssnC": 61, "nMssnF": 10, "aMssnM": 52, "aCycleM": 50},
     "bbchg3": {"avgMin": 110, "hOnDock": 4021, "nAvail": 680, "estCap": 12311,

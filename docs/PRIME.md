@@ -48,6 +48,10 @@ There is nothing to discover on your network for a Prime robot, so the
 
 ## What works
 
+<img src="images/prime-map.png" alt="The map of a Prime robot after a run: the living room vacuumed in green, the bathroom mopped in blue, the kitchen both in teal, and the drive between them in grey" width="420">
+
+<sub>The map after a run, drawn for an invented home.</sub>
+
 **Control**
 
 - Start, pause, stop, return to the dock, and **locate**: an audible chime,
@@ -199,25 +203,9 @@ but their effect on the robot has not been observed:
 
 - eco charging, two-pass cleaning and extra suction (child lock is confirmed:
   the robot announces it);
-- the **suction level select** and the vacuum's **fan speed**. Since 4.8
-  they no longer write the robot's stored suction setting (`rw-settings`),
-  which the iRobot app never writes and where a lowered level often came
-  back one step higher (#279). A level picked on either goes with the next
-  starts from Home Assistant instead, per room and at the top of the
-  start's own settings, as the app sends it: room
-  starts (`clean_room`, room buttons, zones, *Repeat last mission*) and a
-  whole-home *Start* in a cleaning mode or on a robot that only vacuums.
-  Every room that is vacuumed gets it, a room that is only mopped gets
-  none. A resume of an open mission, `smart_start` without rooms and a
-  start while the robot's rooms are not known stay bare starts without a
-  level. Without a pick nothing is sent and each room keeps its own level
-  from the app. The pick holds until the robot starts again, from here or
-  the app. The select shows it, else the level of the robot's last start
-  for information; the stored setting is the suction level sensor's.
-  Whether the robot cleans with the level sent has not been seen yet. The
-  select offers 1 up to the robot's `cap.suctionLvl` and names them *Low*,
-  *Medium*, *High*, *Maximum*; the option keys of 2, 3 and 4 stay `light`,
-  `normal`, `deep` until 5.0, for automations that name them, 1 is `low`;
+- the **suction level select** and the vacuum's **fan speed**: whether the
+  robot cleans with the level sent has not been seen yet
+  ([how a level is sent](#how-a-suction-level-is-sent));
 - the **pad wetness select**, the same way since 4.9: it no longer writes
   `rw-settings`, which the app never writes; a level picked goes with the
   next starts from Home Assistant, for the rooms that mop, under the key the
@@ -232,6 +220,32 @@ but their effect on the robot has not been observed:
   partial list deletes what it leaves out.
 
 Uploading a changed map is not built.
+
+### How a suction level is sent
+
+**Applies to:** Prime
+
+A level picked on the suction select or the fan speed goes with the next
+starts from Home Assistant, per room and at the top of the start's own
+settings, as the app sends it. The robot's stored suction setting
+(`rw-settings`) is not written: the iRobot app never writes it, and a
+lowered level often came back one step higher (#279).
+
+- **Starts that carry it:** room starts (`clean_room`, room buttons, zones,
+  *Repeat last mission*) and a whole-home *Start* in a cleaning mode or on a
+  robot that only vacuums. Every room that is vacuumed gets it; a room that
+  is only mopped gets none.
+- **Starts that stay without one:** a resume of an open mission,
+  `smart_start` without rooms, and a start while the robot's rooms are not
+  known.
+- **Without a pick** nothing is sent, and each room keeps its own level from
+  the app.
+- **The pick holds** until the robot starts again, from here or the app. The
+  select shows it, else the level of the robot's last start; the stored
+  setting is the suction level sensor's.
+- **The options** are 1 up to the robot's `cap.suctionLvl`, named *Low*,
+  *Medium*, *High*, *Maximum*. The option keys of 2, 3 and 4 stay `light`,
+  `normal`, `deep` until 5.0, for automations that name them; 1 is `low`.
 
 ---
 

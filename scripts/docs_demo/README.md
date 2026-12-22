@@ -1,18 +1,32 @@
 # The documentation demo
 
-The screenshots in [`docs/images`](../../docs/images) come from a Home
-Assistant with a simulated Roomba 980, made by `run.sh` in this folder. Run it
-again after a change to the interface, and the pictures follow.
+The pictures in [`docs/images`](../../docs/images) are made here, by `run.sh`:
+
+- **The screenshots** come from a Home Assistant with a simulated Roomba 980.
+- **The Smart Map and Prime maps** come from `maps.py`: the integration's own
+  drawing code with the floor plan of an invented home, since the simulated
+  robot has no Smart Map.
+
+Run it again after a change to the interface, and the pictures follow.
 
 ```bash
 DEMO_PY=<venv>/bin/python BROKER_PY=<venv2>/bin/python \
   bash scripts/docs_demo/run.sh /tmp/roomba_plus_demo
 ```
 
-It takes about twenty minutes, most of them four simulated cleans of two minutes each with a rest on the dock between them, and writes the eight pictures of `docs/images`.
-Look at them before committing: the clicks in the Configure dialog hit fixed
-positions, and a Home Assistant release that moves a button moves the picture
-too.
+It takes about twenty minutes, most of them four simulated cleans of two
+minutes each with a rest on the dock between them. **Look at every picture
+before committing**: a step that was renamed in the Configure menu stops the
+run, but a changed page is only seen by looking.
+
+The maps alone take seconds and need no running Home Assistant:
+
+```bash
+<venv>/bin/python scripts/docs_demo/maps.py docs/images
+```
+
+The flow diagrams in the docs are Mermaid blocks in the pages themselves;
+GitHub draws them.
 
 ## What it needs
 
@@ -33,7 +47,8 @@ robot, its broker and Home Assistant listen on `127.0.0.1` only.
 |---|---|
 | `broker.py` | The robot's own MQTT broker, TLS on port 8883, with `amqtt`. |
 | `robot.py` | A Roomba 980: its reported state, the answers to `start`, `pause`, `dock` and the other commands, and a cleaning path over the floor of the test fixtures' coverage grid. |
-| `demo.py` | The steps: onboarding, the robot's entry and stored history, the dashboard, naming the rooms, starting a clean, the screenshots, and cropping them. |
+| `demo.py` | The steps: onboarding, the robot's entry and stored history, the dashboard, naming the rooms, a scene with a due filter, blocking sensors and two automations, starting a clean, the screenshots, and cropping them. |
+| `maps.py` | The rooms map, the rotations, a Prime map after a run and the zones, for an invented home. |
 | `run.sh` | All of it in order. |
 
 The entry, missions, coverage and rooms come from the anonymised fixtures in

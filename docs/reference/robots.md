@@ -8,6 +8,20 @@ Which robots Roomba+ supports, how Classic and Prime differ, and the controls of
 
 **Classic and Prime are different generations, not tiers of one.**
 
+```mermaid
+flowchart LR
+    subgraph home["Your home network"]
+        C["Classic robot"]
+        HA["Home Assistant<br/>with Roomba+"]
+    end
+    CL["iRobot's cloud"]
+    P["Prime robot"]
+    C <== "local, always" ==> HA
+    HA <-. "Classic: optional<br/>room names, history" .-> CL
+    HA <== "Prime: always" ==> CL
+    P <==> CL
+```
+
 - A **Classic** robot talks to Home Assistant over your own network and can work with no internet at all. Adding the iRobot account gives it room names, the floor plan and iRobot's part counters.
 - A **Prime** robot (Roomba Max, Combo 400-series and other robots on iRobot's newer cloud protocol) has **no local connection**: everything goes through iRobot's cloud, so the account is required. What works and what is not yet confirmed: [V4/Prime robots](../PRIME.md).
 

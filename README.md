@@ -20,8 +20,8 @@ at Home Assistant's highest quality level, Platinum, in eight languages.
 
 ![A Home Assistant dashboard with Roomba+: the robot cleaning, its live path on the room map, status, history and maintenance](docs/images/dashboard.png)
 
-<sub>Screenshots come from a demo Home Assistant with a simulated Roomba 980; the rooms and
-history are made up.</sub>
+<sub>All pictures come from a demo Home Assistant with a simulated Roomba 980 or show an
+invented home; the rooms and history are made up.</sub>
 
 ## Contents
 
@@ -74,6 +74,10 @@ history are made up.</sub>
 - **Local first.** Classic robots work without an iRobot account; the account adds cloud
   room names, favorites and history. Nothing goes anywhere but your Home Assistant and
   iRobot — see [data privacy](docs/DATA_PRIVACY.md).
+
+| Smart Map robot | Prime robot, after a run | Maintenance |
+|---|---|---|
+| <img src="docs/images/rooms-map.png" alt="The rooms map of a Smart Map robot: six rooms in their own colours with names, walls and doors" width="270"> | <img src="docs/images/prime-map.png" alt="The map of a Prime robot after a run: vacuumed rooms in green, mopped in blue, both in teal" width="270"> | <img src="docs/images/care-guide.png" alt="A care guide in Home Assistant: a drawing of the bin with the filter marked, and the steps to replace it" width="200"> |
 
 ## Supported robots
 
@@ -253,6 +257,8 @@ how often the cloud is asked, and what a download contains: [Data privacy](docs/
 puts the map, room buttons and mission history in one card. Add it as a custom repository of
 type *Dashboard* (Marketplace: add from link, with a connected GitHub account). Home
 Assistant's own cards are enough for the controls alone.
+
+[![The Roomba+ card: the map with its rooms and coverage, the robot's state, a start button and the mission history of four weeks](https://raw.githubusercontent.com/johnnyh1975/ha_roomba_plus_card/main/docs/images/wide.png)](https://github.com/johnnyh1975/ha_roomba_plus_card)
 
 ## Removal
 

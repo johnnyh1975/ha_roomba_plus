@@ -30,7 +30,43 @@ On Prime, each schedule has a switch to turn it on and off, and it is the target
 
 **A Classic robot stores less.** One cleaning per day, weekly, without rooms, a name or pad wetness; on a 900-series or older, a day is on or absent, so a call with three days makes three schedules. What the robot cannot store is refused with a message rather than stored differently. A day another schedule already cleans on is refused too, unless the call says `replace_day: true`; then that day leaves the other schedule. Changes on one robot go one at a time, the calendar's included.
 
-**Rooms on Prime** are given by name or by id as the REST list shows it (`map/12`, `map/zid_3`). A name is a room, or a zone where no room has that name; a bare number takes the type it has in the schedule. A schedule cleans the rooms of one map; rooms are taken by a schedule that already cleans rooms on that map, and a schedule that cleans the whole home takes none. A room given by id on another map than the schedule's is refused; a name carries no map, so it is taken on the schedule's map. The ids are on the *Select room or zone* as `segment_id`. A room added to a schedule cleans as the schedule's first room does (mode, suction, passes and wetness; a zone as its first zone), not with the settings another schedule has for it; a room it already cleans keeps its own, and in a schedule with no room of that kind it takes the settings another schedule has for it, if any. A name is looked up on the schedule's own map first. A new schedule with rooms is made from a schedule with rooms on their map; without one, create it in the iRobot app first. A new schedule without rooms keeps the rooms of the schedule it is made from. In a household of several robots it is made only from this robot's schedules or the household's, never another robot's. The REST list marks each schedule's robot. Once a schedule names this robot, another robot's schedules are not changed or deleted here, in the calendar either (change them through that robot or in the iRobot app), and get no switch, no calendar event and no part in *Next clean* here: they appear on their own robot, if it is set up in Roomba+. Until a schedule names this robot, or once its last one is deleted, every schedule shows on it and can be changed. A schedule that names no robot is the household's and stays on every robot. An empty room list means the whole home, as the REST list shows such a schedule: a schedule that cleans the whole home keeps it, a new one is made from such a schedule, and a schedule with rooms is not turned into one here. In the calendar, rooms named in the event of a schedule that cleans the whole home are left out, so it can still be moved.
+### Rooms in a Prime schedule
+
+**Applies to:** Prime
+
+**Naming a room.** By name, or by id as the REST list shows it (`map/12`, `map/zid_3`). The ids are also on the *Select room or zone* as `segment_id`.
+
+- A name is looked up on the schedule's own map first. It means a room, or a zone where no room has that name.
+- A bare number takes the type it has in the schedule.
+- An id on another map than the schedule's is refused.
+
+**One schedule, one map.** What a schedule can hold depends on what it cleans now:
+
+| The schedule | Rooms you give it | No rooms (`[]`) |
+|---|---|---|
+| cleans rooms | must be on its map | refused: it is not turned into a whole-home schedule here |
+| cleans the whole home | refused | stays the whole home |
+| is new | needs an existing schedule with rooms on that map to start from; without one, create it in the iRobot app first | is made from a whole-home schedule |
+
+- A new schedule that says nothing about rooms keeps the rooms of the schedule it is made from.
+- In the calendar, rooms named in the event of a whole-home schedule are left out, so the event can still be moved.
+
+**How an added room is cleaned.** Like the schedule's first room (mode, suction, passes and wetness), and a zone like its first zone. A room it already cleans keeps its own settings. If the schedule has no room of that kind, the settings come from another schedule that has it, if any.
+
+### Several robots in one household
+
+**Applies to:** Prime
+
+The REST list marks each schedule's robot.
+
+- **A schedule that names a robot belongs to that robot.** Its switch, its calendar events and its part in *Next clean* are there, if the robot is set up in Roomba+. Another robot does not show it and cannot change or delete it, in the calendar either.
+- **A schedule that names no robot is the household's** and stays on every robot.
+- **Until a schedule names this robot**, or once its last one is deleted, every schedule shows on it and can be changed.
+- A new schedule is made only from this robot's schedules or the household's.
+
+### What the actions return, and what an update leaves alone
+
+**Applies to:** all robots
 
 **The answer is what the robot stored.** Called with a response variable, `create_schedule` and `update_schedule` return the schedule as the robot reports it back, in the shape of the REST list, with `confirmed: true`, and in `ids` every schedule the write left on those days (on Prime the one schedule). A Classic robot has 10 seconds to report it; if it has not, or the read on Prime failed, the answer is the schedule as sent, with `confirmed: false`. A create on Prime whose read failed answers `id: null`, `confirmed: false`, `ids: []` and the container's `household_schedule_id`. The switch of a new Prime schedule appears a moment later, so `switch` is `null` in that answer. `delete_schedule` returns `{"deleted": "<id>"}`.
 
@@ -53,7 +89,11 @@ Configure → **Presence-aware scheduling**
 
 Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule hold* switch is left alone. While the schedule is on hold, by either, `sensor.{name}_next_clean` is unknown, since the robot will not run it, and its attribute `held` is `true`. Events: `roomba_plus_all_away` and `roomba_plus_person_detected_during_clean`.
 
-**On Prime** the robot has no schedule hold, so Roomba+ switches the robot's schedules off instead: once everyone has been away and someone comes home, they are off, and the iRobot app shows them off. When everyone has left again it switches back on only the schedules it switched off itself; one you turned off stays off. Quiet hours are left alone, and so are the schedules of another robot in the household once its schedules carry their robot. Roomba+ remembers which schedules it switched off across a restart of Home Assistant. Switching presence-aware scheduling off, removing every tracked person or choosing *Fire event* during a pause switches them back on at the next start; removing the integration does not, so switch the feature off first.
+**On Prime** the robot has no schedule hold, so Roomba+ switches the robot's schedules off instead, and the iRobot app shows them off:
+
+- When someone comes home after everyone was away, the schedules go off. When everyone has left again, Roomba+ switches back on only the ones it switched off itself, also across a restart of Home Assistant. One you turned off stays off.
+- Quiet hours are left alone, and so are the schedules of another robot in the household once its schedules carry their robot.
+- Switching the feature off, removing every tracked person or choosing *Fire event* during a pause switches the schedules back on at the next start. Removing the integration does not, so switch the feature off first.
 
 **Presence analytics** come with it:
 
@@ -87,7 +127,7 @@ Configure → **Demand cleaning**
 
 **Applies to:** Smart Map robots with the iRobot account · Prime
 
-- **`sensor.{name}_rooms_overdue`** lists the rooms due for a clean. Each room's rhythm is learned from its own history; Configure → *Cleaning frequency per room* sets a fixed one (daily, every 2 days, 3× a week, weekly). The attributes carry a suggested interval per room and `daily_suggested`, the rooms that get dirty fast.
+- **`sensor.{name}_rooms_overdue`** lists the rooms due for a clean. Each room's rhythm is learned from its own history. On a Smart Map robot, Configure → *Cleaning frequency per room* sets a fixed one (daily, every 2 days, 3× a week, weekly). The attributes carry a suggested interval per room and `daily_suggested`, the rooms that get dirty fast.
 - **`roomba_plus.clean_overdue_rooms`** cleans everything that is due, worst first, in a route planned from the dock. It does nothing when nothing is due, so it is safe to call daily from an automation.
 - **Cleaning cadence health**: a room that has gone clearly longer than its own usual rhythm without a clean gets a repair issue. The same is in the [REST API](../API.md) as `format=zone_coverage_health`.
 - **Dirt and other sensors** (optional): pick sensors such as humidity or pollen under Configure → Behavior → *Correlate dirt with sensors*. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally.

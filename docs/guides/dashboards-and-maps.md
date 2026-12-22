@@ -14,6 +14,12 @@ The map images Roomba+ draws, what their colours mean, where the robot is, and h
 - **The companion card**, [ha_roomba_plus_card](https://github.com/johnnyh1975/ha_roomba_plus_card), puts the map, room buttons and mission history in one card. Add it as a custom repository of type *Dashboard* (Marketplace: add from link, with a connected GitHub account).
 - **xiaomi-vacuum-map-card** has a Roomba+ platform (card version 2.4.1 or newer), as does its fork *Better Xiaomi Vacuum Map Card*: pick `johnnyh1975/ha_roomba_plus` as `vacuum_platform` in the card editor and press **Generate Room Configs**; it reads the map's `rooms` attribute and builds the room overlay. Full setup: [xiaomi-vacuum-map-card](../xiaomi-vacuum-map-card.md).
 
+The companion card on a wide dashboard:
+
+<img src="https://raw.githubusercontent.com/johnnyh1975/ha_roomba_plus_card/main/docs/images/wide.png" alt="The Roomba+ card: the map with its rooms and coverage, the robot's state, a start button and the mission history of four weeks" width="640">
+
+And xiaomi-vacuum-map-card with Roomba+:
+
 ```yaml
 type: custom:xiaomi-vacuum-map-card
 entity: vacuum.roomba
@@ -54,8 +60,14 @@ show_state: false
 
 `image.{name}_rooms_map` shows the rooms of the robot's floor plan, each in its own colour, with names. On a Classic robot it appears once the robot's positions have been lined up with the floor plan, usually after two missions that went through doors; on a robot that reports no position of its own the lining up starts from the cloud's room events. It is drawn once per map version. Outside the rooms the picture is transparent, so it sits on your dashboard's own background, light or dark.
 
+| Smart Map robot | Prime, after a run | 900 series, from its own areas |
+|---|---|---|
+| <img src="../images/rooms-map.png" alt="The rooms map of a Smart Map robot: six rooms in their own colours with names, walls, and doors as green lines" width="260"> | <img src="../images/prime-map.png" alt="The map of a Prime robot after a run: the living room vacuumed in green, the bathroom mopped in blue, the kitchen both in teal, and the drive between them in grey" width="260"> | <img src="../images/rooms-map-900.png" alt="The rooms map of a 900 series: rooms with straight walls, and furniture in brown" width="220"> |
+
+<sub>The Smart Map and Prime pictures show an invented home, drawn by Roomba+ itself.</sub>
+
 - **Walls and doors.** Where two rooms touch is an opening (a door, or an open passage when clearly wider than the *Door width* option); every other edge is a wall as thick as *Wall thickness*. Prime maps that come with iRobot's own floor plan keep its walls and get the doors marked.
-- **Zones are outlines**, not filled shapes: a zone sits inside a room, and filling it would hide the room. Configure → Map → *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
+- **Zones are outlines**, not filled shapes: a zone sits inside a room, and filling it would hide the room ([picture](#what-the-colours-on-the-map-mean)). Configure → Map → *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
 - **Cleaning modes on Prime.** When the robot sends its operating modes with the map, the rooms map and the live map show vacuuming (green), mopping (blue) and both at once (teal); travel without cleaning is grey and does not count as covered. During a run the live positions are shown; after it, the robot's own classified path replaces them if it arrived after the run's first position.
 - **Which map, with more than one Smart Map.** The rooms map shows the map the robot's last command went to. Without such a command (a start that names no map, or after *Smart Map localization failed*) it shows the map edited most recently, the one the room list uses. This changes only what is shown: room and zone commands go to the map of their room, and the account's own "active map" is not touched. The diagnostics say which map is shown and why (`floor_plan_pmap_id`, `floor_plan_map_source`).
 - **The rooms map and the cleaning path share one frame**: both publish the same `calibration_points`, so one can lie over the other in a map card, and a mission that covered part of the house shows as that part.
@@ -98,6 +110,12 @@ Four kinds of zone are drawn, and the distinction that matters is not visible fr
 | 🟣 purple | Carpet zones | **The robot**: detected while cleaning |
 | 🟠 orange | Observed obstacles | **The robot**: inferred from repeated bumps |
 
+On a Prime map, with every zone switched on under Configure → Map:
+
+<img src="../images/map-zones.png" alt="A Prime map with a clean zone in green, a keep-out zone in red, a no-mop zone in purple and two obstacles as orange triangles" width="420">
+
+A Prime map has no-mop zones too, which you draw in the app, and marks obstacles as triangles.
+
 Clean zones and keep-out zones are outlines, because they have shapes you drew. **Observed obstacles are circles**: they arrive as a centre and a radius, a cluster of contacts rather than a boundary. Orange circles often sit on white, unmapped parts of the raw live map: an obstacle the robot could not get past leaves a hole in the map *and* a cluster of contacts on top of it. On the live map, keep-out zones and observed obstacles are drawn where its floor plan is: over the robot's own positions once those are lined up with the floor plan, over positions requested from the robot (`position_source: request`) right away.
 
 ## The coverage map
@@ -108,7 +126,14 @@ Clean zones and keep-out zones are outlines, because they have shapes you drew. 
 
 `image.{name}_coverage_map` shows how often each part of the floor gets cleaned, weighted towards recent missions, and is updated at the end of each mission.
 
-**Placing something on it.** The image is square, the floor usually is not. `x_min_mm` … `y_max_mm` are the bounding box of the visited cells; the attribute `render_extent_mm` (`x_min`, `x_max`, `y_min`, `y_max`, `size_px`) is the frame the picture is drawn in. A point at (x, y) mm sits at pixel `((x − x_min) · s, (y_max − y) · s)` with `s = size_px / (x_max − x_min)`, or at `((x_max − x) · s, (y_max − y) · s)` when `mirror_x` is true ([why](../explanations/maps.md#frames-mirroring-and-rotation)). `quarter_turns` is the rotation chosen in the options: with `p` and `q` the pixel position divided by `size_px`, each clockwise quarter turn takes `(p, q)` to `(1 − q, p)`. The millimetres are the robot's own frame, which the attribute `frame: pose` says ([frames](../explanations/maps.md#frames-mirroring-and-rotation)). The vacuum's `position` attribute (x mm, y mm, heading) is in the same frame; while the robot is on its dock it is the dock, (0, 0), since its own reading drifts by metres over a mission.
+**Placing something on it.** The image is square, the floor usually is not, so the attributes say which frame the picture is drawn in:
+
+- `render_extent_mm` (`x_min`, `x_max`, `y_min`, `y_max`, `size_px`) is the frame of the picture; `x_min_mm` … `y_max_mm` are only the bounding box of the visited cells.
+- A point at (x, y) mm sits at pixel `((x − x_min) · s, (y_max − y) · s)` with `s = size_px / (x_max − x_min)`.
+- When `mirror_x` is true, it is `((x_max − x) · s, (y_max − y) · s)` instead ([why](../explanations/maps.md#frames-mirroring-and-rotation)).
+- `quarter_turns` is the rotation chosen in the options: with `p` and `q` the pixel position divided by `size_px`, each clockwise quarter turn takes `(p, q)` to `(1 − q, p)`.
+
+The millimetres are the robot's own frame, which the attribute `frame: pose` says ([frames](../explanations/maps.md#frames-mirroring-and-rotation)). The vacuum's `position` attribute (x mm, y mm, heading) is in the same frame. While the robot is on its dock it is the dock, (0, 0), since its own reading drifts by metres over a mission.
 
 ## Room names in Japanese, Chinese or Korean
 

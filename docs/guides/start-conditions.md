@@ -12,6 +12,8 @@ Keep a clean from starting while a door is open, a room is occupied or people ar
 
 Configure → **Blocking sensors**
 
+<img src="../images/blocking-sensors.png" alt="The Blocking sensors dialog: a front door and a home office in use as blocking sensors, Queue and wait as the behavior, and a queue timeout of 30 minutes" width="420">
+
 | Option | Values | Default |
 |---|---|---|
 | Blocking sensors | Any binary sensor entity IDs | (empty) |
@@ -27,6 +29,17 @@ data:
   rooms:                     # robots that clean by room; omit for the whole home
     - Kitchen
     - Hallway
+```
+
+```mermaid
+flowchart TD
+    A["smart_start"] --> B{{"Is a blocking sensor on?"}}
+    B -- no --> S(["The clean starts"])
+    B -- yes --> C{{"Behavior when blocked"}}
+    C -- abort --> X["No start:<br/>roomba_plus_start_blocked"]
+    C -- "queue and wait" --> W["The start waits"]
+    W -- "all sensors off" --> S
+    W -- "queue timeout is over" --> T["Given up:<br/>roomba_plus_start_timeout"]
 ```
 
 - **abort**: fires `roomba_plus_start_blocked` at once if any sensor is on.

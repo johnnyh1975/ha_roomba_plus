@@ -190,7 +190,18 @@ run each mission contributed, so one mission can be taken out of the learning an
 
 **Applies to the code, Classic only unless said.** A mission's start and end are decided once, in
 `callbacks.py`, and announced by `mission_flow.py`; the mission record, the map and the cloud refresh
-after a mission listen. Before 4.9 each read the robot's phases with its own rule, and a rule
+after a mission listen:
+
+```mermaid
+flowchart LR
+    M["Robot's messages"] --> C["callbacks.py<br/>decides start and end"]
+    C --> F["mission_flow.py<br/>announces them"]
+    F --> R["Mission record"]
+    F --> P["Map and learning"]
+    F --> K["Cloud refresh"]
+```
+
+Before 4.9 each read the robot's phases with its own rule, and a rule
 corrected in one was missed in the next. The open mission is kept across a restart.
 
 | Module | What it answers |

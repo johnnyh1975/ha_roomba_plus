@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the screenshots in docs/images from a demo Home Assistant with
+# Regenerate the pictures in docs/images from a demo Home Assistant with
 # a simulated Roomba 980. See README.md in this folder for what it needs.
 #
 #   bash scripts/docs_demo/run.sh [demo_dir]
@@ -47,11 +47,21 @@ homeassistant:
   latitude: 52.52
   longitude: 13.40
   elevation: 34
+template:
+  - binary_sensor:
+      - name: Front door
+        device_class: door
+        state: "off"
+      - name: Home office in use
+        device_class: occupancy
+        state: "off"
+automation: !include automations.yaml
 logger:
   default: warning
   logs:
     custom_components.roomba_plus: info
 EOF
+touch "$DEMO/config/automations.yaml"
 [ -f "$DEMO/cert.pem" ] || openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=roomba" \
   -keyout "$DEMO/key.pem" -out "$DEMO/cert.pem" 2>/dev/null
 
@@ -83,13 +93,20 @@ for _ in 1 2 3; do
   sleep 90
 done
 
+"$PY" "$HERE/demo.py" scene "$DEMO"
+
 echo "== screenshots"
 "$PY" "$HERE/demo.py" start "$DEMO"
 sleep 45
 "$PY" "$HERE/demo.py" shots "$DEMO" dashboard live_map
 "$PY" "$HERE/demo.py" wait-docked "$DEMO"
-"$PY" "$HERE/demo.py" shots "$DEMO" device calendar options_menu options_zones options_settings coverage_map
+sleep 60  # the mission's end is confirmed and its notification there
+"$PY" "$HERE/demo.py" shots "$DEMO" device calendar notification todo blueprints blueprint_form action_battery \
+  options_menu options_zones options_blocking options_maintenance care_guide coverage_map rooms_map areas
 "$PY" "$HERE/demo.py" images "$DEMO" "$REPO/docs/images"
+
+echo "== the maps of an invented home"
+"$PY" "$HERE/maps.py" "$REPO/docs/images"
 
 if grep -E "ERROR|Detected blocking" "$DEMO/ha.log" | grep -i roomba_plus; then
   echo "!! Roomba+ logged errors in the demo, see $DEMO/ha.log"

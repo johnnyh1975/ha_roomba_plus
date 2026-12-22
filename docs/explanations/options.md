@@ -4,6 +4,10 @@
 
 Nothing under **Configure** is required; the defaults are what a robot does out of the box. This page says what the optional features cost and why some are off. Every option with its text and menu path: [Options](../reference/options.md). How often each part talks to the cloud: [Data privacy](../DATA_PRIVACY.md).
 
+<img src="../images/options-menu.png" alt="The Configure menu of a 900-series: Map, Behavior, iRobot cloud credentials, Blocking sensors, Presence-aware scheduling, Rooms and zones, Maintenance" width="420">
+
+<sub>The menu of a 900-series. With the iRobot account, a Smart Map robot also has *Demand cleaning* and *Cleaning frequency per room*; a Prime robot has *Demand cleaning*.</sub>
+
 ## The map
 
 **Applies to:** Classic robots with position sensing; rotation, names and zone layers on every map

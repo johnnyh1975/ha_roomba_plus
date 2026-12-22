@@ -81,18 +81,19 @@ from five runs within 15 % of the mean, `medium` from three within 30 %,
 before 4.6 keeps its mean and count and starts its spread with the next run.
 
 **Battery per mission**: `battery_start_pct`, `battery_end_pct`,
-`battery_used_pct`, `battery_used_pct_per_m2` and `battery_recharged` on the
-stored mission and on `sensor.<robot>_last_mission`. The robots report a
-percentage, not energy, so the use is the drop in points. A mission that
-recharged on the way (`battery_recharged: true`) adds up its legs: the
-start to the level it docked at, and the level it went out again at to
-the end. That needs the level carried through the charge (below), so it
-is there on Classic robots of the i and j series and the Braava jet m6
-once Roomba+ has measured their charging; otherwise, and on Prime, such
-a mission has no figure. A mission that began before Home
-Assistant started has no start level. On Prime the figures exist for
-missions Home Assistant saw run; they are attached when the history sync
-stores the mission.
+`battery_used_pct`, `battery_used_pct_per_m2` and `battery_recharged`, on
+the stored mission and on `sensor.<robot>_last_mission`. The robots report
+a percentage, not energy, so the use is the drop in points.
+
+- **With a recharge on the way** (`battery_recharged: true`) the legs are
+  added up: from the start to the level it docked at, and from the level
+  it went out again at to the end. This works on Classic robots of the i
+  and j series and the Braava jet m6, once Roomba+ has measured their
+  charging ([why](#the-battery-between-two-reports)). On other robots such
+  a mission has no figure.
+- **A mission that began before Home Assistant started** has no start level.
+- **On Prime** the figures exist for missions Home Assistant saw run; they
+  come with the next history sync.
 
 ## When a mission starts, and which room it is in
 
@@ -104,19 +105,8 @@ stores the mission.
   `mission_number`, `started_at`. Classic reads who and where from the
   mission; Prime from the last command, and only when it is under five
   minutes old: a schedule start issues no command, so an older one would
-  describe some other start. Not again when Home Assistant restarts
-  during a mission: on Classic the mission carries on with what it had
-  (its start, battery and recharge so far), and Prime reports only a
-  start it sees. A Classic mission that began while Home Assistant was
-  not running fires it when Home Assistant first sees the robot cleaning.
-  A Classic mission that ended while Home Assistant was not running is
-  still recorded, from the state the robot reports when it connects
-  again. Up to ten minutes between Home Assistant's last save of the
-  mission (every five minutes at most) and its start, it ends once
-  Home Assistant has started, with the event; longer, it ends at that
-  last save, without an end battery level and without
-  `roomba_plus_mission_completed`, and with an iRobot account the
-  cloud's end usually replaces that time once the cloud has the mission.
+  describe some other start. What a restart of Home Assistant does to it:
+  [below](#when-home-assistant-restarts-during-a-mission).
 - **`roomba_plus_room_completed`** fires when the robot moves on from a
   room. On Classic, the room a mission ends in gets one when the mission
   ends, if the robot cleaned there, the room was not skipped, and the
@@ -138,27 +128,64 @@ stores the mission.
 The area of a room is the vacuum's segment mapping first and the area name
 second, one rule for these events, the sensors and the device tracker.
 
+The events of one mission, in order:
+
+```mermaid
+flowchart LR
+    A["roomba_plus_<br/>mission_started"] --> B["roomba_plus_<br/>room_completed<br/>(once per room)"]
+    B --> C["roomba_plus_<br/>mission_completed"]
+    C --- D["roomba_plus_<br/>mission_result"]
+    D -- "minutes later, Classic<br/>with an account" --> E["roomba_plus_<br/>mission_reported"]
+```
+
+Every field of each: [Events](../reference/events.md#event-bus).
+
+### When Home Assistant restarts during a mission
+
+**Applies to:** Classic, unless the row says otherwise
+
+| What happened | What Roomba+ does |
+|---|---|
+| Home Assistant restarted while the robot cleaned | The mission carries on with its start, battery and recharge so far. No second `mission_started` |
+| The mission began while Home Assistant was not running | `mission_started` fires when Home Assistant first sees the robot cleaning. Prime reports only a start it sees |
+| It ended while Home Assistant was away for up to ten minutes | It is recorded once Home Assistant has started, with `mission_completed` |
+| It ended while Home Assistant was away longer | It is recorded as ended at the last time Home Assistant saved it (every five minutes at most), without an end battery level and without `mission_completed`. With an iRobot account, the cloud's end usually replaces that time |
+
 ## When the robot will take the next mission
 
 *New in 4.9.* **Applies to:** Classic
 
 A script that sends one room after another, or hands a room from a
-vacuum to a mop, should wait for `binary_sensor.<robot>_ready_for_mission`
-(*Ready for a new mission*) to turn on, not for the dock. After each
-mission a Smart Map robot saves its map and loads it again, up to two
-minutes after it docked; a command sent before that is accepted and
-dropped, and the robot goes back to charging. The sensor turns on once
-the robot is docked with no mission, its map is loaded again (or five
-minutes have passed without that showing), and nothing has held it back
-for 15 seconds. A robot without a Smart Map only needs the 15 seconds.
+vacuum to a mop, waits for `binary_sensor.<robot>_ready_for_mission`
+(*Ready for a new mission*) to turn on, not for the dock:
 
-Its attribute `waiting_for` says what it waits for: `mission` (one is
-running), `dock` (the robot is not on its dock), `map` (the map is not
-saved and loaded yet, including while the robot reports *Saving map* or
-*Downloading map*), `robot` (the robot reports it is not ready for any
-other reason, such as a full bin, an open lid or a low battery; the
-readiness sensor says which), `settle` (the last few seconds), or
-nothing when it is on.
+```mermaid
+flowchart LR
+    A["Cleans the kitchen"] --> B["On its dock"]
+    B --> C["Saves its map<br/>and loads it again<br/>(up to 2 minutes)"]
+    C --> D["15 seconds<br/>of quiet"]
+    D --> E(["Ready for a new mission:<br/>on"])
+    E --> F["Cleans the hallway"]
+    B -. "a command sent here<br/>is accepted and dropped" .-> X["Stays on its dock"]
+    C -.-> X
+```
+
+After each mission a Smart Map robot saves its map and loads it again, up
+to two minutes after it docked. A command sent before that is accepted and
+dropped, and the robot goes back to charging. The sensor turns on once the
+robot is docked with no mission, its map is loaded again (or five minutes
+have passed without that showing), and nothing has held it back for 15
+seconds. A robot without a Smart Map only needs the 15 seconds.
+
+Its attribute `waiting_for` says what it waits for, and is empty when it is on:
+
+| `waiting_for` | Meaning |
+|---|---|
+| `mission` | A mission is running |
+| `dock` | The robot is not on its dock |
+| `map` | The map is not saved and loaded yet |
+| `robot` | The robot reports it is not ready for another reason, such as a full bin, an open lid or a low battery; the readiness sensor says which |
+| `settle` | The last few seconds |
 
 ```yaml
 - action: roomba_plus.clean_room
@@ -183,19 +210,21 @@ the mission; the trigger above only fires once it comes back on.
 
 Which rooms a mission cleaned, and how much of each (`last_cleaned_rooms`,
 `room_coverage` on the vacuum, the *Last cleaned* sensors per room), come
-from iRobot's cloud, which files its report of a mission some minutes
-after the robot docks, sometimes more than ten. Roomba+ asks about 90
-seconds after the end and, while the report is missing, again at about
-10, 20, 30 and 45 minutes. When it is in, `roomba_plus_mission_reported`
-fires with `mission_id`, `ended_at`, `rooms`, `room_coverage`,
-`rooms_source` and `after_sec` (when Roomba+ asked, counted from the end:
-the report arrived at the latest then). `rooms` and `room_coverage` are
-empty for a robot without a Smart Map. When the next mission ends before
-the report of the last one is in, the last one is still reported once its
-report comes, without `rooms` and `room_coverage` (read them from the
-*Last cleaned* sensors). A report that arrives only after 45 minutes,
-through the daily poll or a later mission's asks, fires nothing. A script
-that judges a room by its coverage waits for this event:
+from iRobot's cloud. It files its report some minutes after the robot
+docks, sometimes more than ten. Roomba+ asks about 90 seconds after the
+end and, while the report is missing, again at about 10, 20, 30 and 45
+minutes. When it is in, `roomba_plus_mission_reported` fires with
+`mission_id`, `ended_at`, `rooms`, `room_coverage`, `rooms_source` and
+`after_sec` (when Roomba+ asked, counted from the end).
+
+- `rooms` and `room_coverage` are empty for a robot without a Smart Map.
+- If the next mission ends first, the earlier one is still reported once
+  its report comes, without `rooms` and `room_coverage`: read them from
+  the *Last cleaned* sensors.
+- A report that arrives only after 45 minutes, through the daily poll or a
+  later mission's asks, fires nothing.
+
+A script that judges a room by its coverage waits for this event:
 
 ```yaml
 - wait_for_trigger:
@@ -218,49 +247,98 @@ way, so waiting for it to change can wait in vain.
 
 A robot started on a room with too little battery goes back to charge in
 the middle of it. With `min_battery` the start waits until the battery is
-at least that high, then goes; the action itself returns at once. Room
-and zone names, and the suction level, are checked when the action is
-called, not when the start goes. For the whole home, use `smart_start`
-without rooms; it also waits for the blocking sensors.
+high enough, then goes:
 
-- `min_battery`: a percentage, or `auto`. `auto` takes what each room
-  used in its last one-room missions (the median of up to five; one that
-  recharged on the way counts where its legs could be added up, above), adds 15 % of that and 15 percentage points on top, and
-  rounds up, never below 30 % and never above 95 %. The 15 points are
-  what a robot keeps when it heads home to recharge. A room that used
-  37 % of the battery: 15 + 37 × 1.15 = 57.55, so the start waits for
-  58 %. A
-  room never cleaned on its own uses its time estimate and the robot's
-  battery use per minute; for the whole home, the last whole-home
-  missions of 10 minutes or more. Without any of these the action is
-  refused and asks for a percentage. A room is matched to its missions
-  by its region, so a name given in Roomba+ or an alias finds the same
-  missions as the account's name. Two passes are not counted on top.
-- `max_wait`: how long the start may wait, in minutes (default 120).
-- `after_max_wait`: `start` (start anyway, the default) or `cancel`.
+```yaml
+- action: roomba_plus.clean_room
+  target: {entity_id: vacuum.downstairs_vac}
+  data:
+    room_name: Kitchen
+    min_battery: auto
+    max_wait: 180
+```
 
-On a Classic robot on its dock the start also waits for *Ready for a new
-mission* (above); a robot standing in a room starts from there once the
-battery is high enough. Each robot has one waiting start; a newer one
-replaces it. A mission running when the start is asked, or starting
-within 90 seconds of it (a `clean_room` sent just before), is waited
-out; a mission started later some other way drops the waiting start. It
-is not kept across a restart of Home Assistant.
+The same in the automation editor, here for the whole home with `smart_start`:
 
-Classic robots of the i and j series and the Braava jet m6 report their
-battery only about every 12 minutes, whether it changed or not. Once a
-robot has reported on that clock twice, the start carries the last value
-forward, and keeps doing so across restarts and nights on the dock until
-the robot reports twice in a row sooner than ten minutes apart: minus the robot's use per minute for the time it cleaned or
-drove since, plus the rate of its last two reports on the dock for the
-time it charged (kept too, once measured). Without a measured charging
-rate nothing is added, so
-the start never comes earlier than the reports allow. The battery used
-by each mission is worked out the same way. Robots that report each
-percentage point as it changes, and the 600 series, are not carried
-forward. The battery sensor keeps the reported value, so a script that
-starts on it can still start a few points too early after a mission, or
-up to 12 minutes late while the robot charges.
+<img src="../images/action-min-battery.png" alt="The Smart start action in the automation editor, with Minimum battery set to auto, a longest wait of 180 minutes and Give up when the wait is over" width="420">
+
+| Field | Values |
+|---|---|
+| `min_battery` | A percentage, or `auto`: what the rooms used before, with a margin ([how](#what-auto-waits-for)) |
+| `max_wait` | How long the start may wait, in minutes (default 120) |
+| `after_max_wait` | `start` (start anyway, the default) or `cancel` |
+
+```mermaid
+flowchart TD
+    A["clean_room, clean_zone or smart_start<br/>with min_battery"] --> B{{"Battery high enough and robot ready?"}}
+    B -- yes --> S(["The clean starts"])
+    B -- no --> W["The start waits<br/>waiting_start shows it"]
+    W -- "battery reached<br/>and robot ready" --> S
+    W -- "max_wait is over" --> T{{"after_max_wait"}}
+    T -- start --> S
+    T -- cancel --> G["Given up:<br/>start_timeout with a reason"]
+    W -- "cancel_waiting_start, or<br/>another mission started" --> G
+```
+
+- The action itself returns at once. Room and zone names, and the suction
+  level, are checked when it is called, not when the start goes.
+- For the whole home, use `smart_start` without rooms; it also waits for
+  the blocking sensors.
+- On a Classic robot on its dock the start also waits for *Ready for a new
+  mission* (above). A robot standing in a room starts from there once the
+  battery is high enough.
+- Each robot has one waiting start; a newer one replaces it.
+- A mission running when the start is asked, or starting within 90 seconds
+  of it (a `clean_room` sent just before), is waited out. A mission started
+  later some other way drops the waiting start.
+- A waiting start is not kept across a restart of Home Assistant.
+
+### What `auto` waits for
+
+**Applies to:** all robots
+
+What the rooms used in their last one-room missions, plus 15 % of that,
+plus 15 percentage points, rounded up, never below 30 % and never above
+95 %. The 15 points are what a robot keeps when it heads home to recharge.
+
+> A room that used 37 % of the battery: 15 + 37 × 1.15 = 57.55, so the
+> start waits for 58 %.
+
+- **The room's use** is the median of up to five missions. One that
+  recharged on the way counts where its legs could be added up (above).
+- **A room never cleaned on its own** uses its time estimate and the
+  robot's battery use per minute.
+- **The whole home** uses the last whole-home missions of 10 minutes or more.
+- **Without any of these** the action is refused and asks for a percentage.
+- A room is matched to its missions by its region, so a name given in
+  Roomba+ or an alias finds the same missions as the account's name.
+- Two passes are not counted on top.
+
+### The battery between two reports
+
+**Applies to:** Classic robots of the i and j series and the Braava jet m6
+
+These robots report their battery only about every 12 minutes, whether it
+changed or not. The start, and the battery used by each mission, carry the
+last value forward in between:
+
+- **Down** by the robot's use per minute for the time it cleaned or drove.
+- **Up** by the rate of its last two reports on the dock for the time it
+  charged. Without a measured rate nothing is added, so the start never
+  comes earlier than the reports allow.
+
+This begins once a robot has reported on that clock twice, and is kept
+across restarts and nights on the dock until the robot reports twice in a
+row sooner than ten minutes apart. Robots that report each percentage point
+as it changes, and the 600 series, are not carried forward.
+
+The battery sensor keeps the reported value. A script that starts on the
+sensor can therefore start a few points too early after a mission, or up to
+12 minutes late while the robot charges.
+
+### While a start waits
+
+**Applies to:** all robots
 
 The *Command* event entity reports `start_waiting` when a start begins to
 wait, with `needed_battery`, `battery`, `rooms` and `until`, and
@@ -272,14 +350,15 @@ wait, with `needed_battery`, `battery`, `rooms` and `until`, and
 - `start_failed`: the robot did not take the start;
 - `cancelled`: `roomba_plus.cancel_waiting_start` dropped it.
 
-While a start waits, the vacuum's `waiting_start` attribute shows it:
-`waiting_for` (`battery`; `ready` once the battery covers the start but
-the robot is not ready for it yet, such as in the half minute after a
-mission while it saves and loads its map; or `blocking_sensors` for a
-start the blocking sensors hold back), `needed_battery`, `rooms`, `since`
-and `until`. A start that waits for the robot goes the moment *Ready for
-a new mission* turns on; one that waits for the battery is checked every
-30 seconds.
+The vacuum's `waiting_start` attribute shows it, with `needed_battery`,
+`rooms`, `since` and `until`:
+
+| `waiting_for` | Meaning |
+|---|---|
+| `battery` | The battery is not high enough yet; checked every 30 seconds |
+| `ready` | The battery is enough, the robot is not ready yet, such as while it saves and loads its map after a mission; the start goes the moment *Ready for a new mission* turns on |
+| `blocking_sensors` | The blocking sensors hold the start back |
+
 Otherwise, and after a restart of Home Assistant, it is empty. A
 `smart_start` that waited for the battery and then waits for the
 blocking sensors shows empty for a moment in between.
@@ -289,15 +368,6 @@ battery; if none does, the one the blocking sensors hold back. Both at
 once take two calls. `vacuum.stop` and `vacuum.return_to_base` leave a
 waiting start alone: *Send home after a pause* sends a robot home through
 `return_to_base` in the middle of a mission a start may be waiting out.
-
-```yaml
-- action: roomba_plus.clean_room
-  target: {entity_id: vacuum.downstairs_vac}
-  data:
-    room_name: Kitchen
-    min_battery: auto
-    max_wait: 180
-```
 
 ## When each area was last vacuumed and mopped
 
