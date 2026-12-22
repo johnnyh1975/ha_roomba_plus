@@ -61,7 +61,7 @@ A 600-series has no map: the robot works, the map entities are not there. [Maps 
 - **Smart Map robots without the account:** add the account (step 3), or enter room numbers under Configure → Rooms & zones → *Manually enter Smart Map zones*.
 - **900-series:** the robot keeps no map, so Roomba+ finds areas in its runs. After three missions that started on the dock, a repair notice asks you to name them: Configure → Rooms & zones → *Name rooms and zones*, one field per numbered area on the picture. A 900-series cannot be sent to an area, but its areas name where it is and what a mission covered. [How a 900-series finds its rooms](explanations/how-rooms-are-found.md).
 
-<img src="images/zone-management.png" alt="The Zone management dialog: a map of five detected rooms, each in its own colour with its name, and the list of rooms to rename or hide" width="380">
+<img src="images/zone-management.png" alt="The Zone management dialog: a map of six detected rooms, each in its own colour with its name, and the list of rooms to rename or hide" width="380">
 
 ## 7. Clean a room, and match rooms to areas
 

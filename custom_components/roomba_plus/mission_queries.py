@@ -23,11 +23,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .area_resolver import async_room_area_fields
+from .battery_wait import Room, needed_battery
 from .estimate_quality import mission_estimate_error, room_quality
+from .mission_estimate import overhead_sec
 from .mission_result import mission_outcome, named_rooms
 from .models import ConnectionType
 from .prime_coordinator import prime_reported_state
-from .room_times import current_cleaning_mode, room_learning
+from .room_times import current_cleaning_mode, robot_default_mode, room_learning
+from .zone_naming import classic_region_names
 
 #: The mission fields every answer carries, in this order.
 _SUMMARY_FIELDS = (
@@ -72,37 +75,60 @@ def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
     from the room names of its maps (`type` None: Prime keeps rooms and
     zones in one id set). Empty for a robot without a room map.
     """
+    return [room for room, _known_as in _rooms_known_as(hass, entry)]
+
+
+def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any], str]]:
+    """`rooms_of`, each with the name the mission records and the
+    estimates know it by (the account's on Classic, the shown one on
+    Prime)."""
     data = entry.runtime_data
-    mode = current_cleaning_mode(reported_state(data))
+    state = reported_state(data)
+    # Docked, a robot reports no mode; its learned times are kept under
+    # what it is (a vacuum vacuums), as callbacks.py learns them (#286).
+    mode = current_cleaning_mode(state) or robot_default_mode(state)
     cache = _cache(data)
-    rows: list[tuple[str, str, Any, Any]] = []
+    #: id, the name shown, map, type, and the name the area mapping and
+    #: the estimates know the room by (the account's on Classic).
+    rows: list[tuple[str, str, Any, Any, str]] = []
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         maps = getattr(data, "prime_room_map_ids", None) or {}
         for rid, name in sorted((getattr(data, "prime_room_names", None) or {}).items()):
             if name:
-                rows.append((str(rid), str(name), maps.get(rid), None))
+                rows.append((str(rid), str(name), maps.get(rid), None, str(name)))
     else:
+        # The room select's rooms, by its names (#292): the account's
+        # names alone left out the rooms named in Roomba+ and listed a
+        # room under a name `clean_room` sends elsewhere.
         cloud = getattr(data, "cloud_coordinator", None)
-        for region in getattr(cloud, "regions", None) or []:
-            if isinstance(region, dict) and region.get("name"):
-                rows.append((
-                    str(region.get("id") or ""), str(region["name"]),
-                    region.get("pmap_id"), region.get("region_type"),
-                ))
-    out: list[dict[str, Any]] = []
-    for rid, name, map_id, kind in rows:
-        out.append({
+        regions = [r for r in getattr(cloud, "regions", None) or [] if isinstance(r, dict)]
+        by_id = {str(r.get("id") or r.get("region_id") or ""): r for r in regions}
+        options = getattr(entry, "options", None) or {}
+        for rid, name, _kind in classic_region_names(regions, [], options):
+            region = by_id.get(rid) or {}
+            # LOOKED UP BY THE ACCOUNT'S NAME. Only the shown name changed
+            # (#292); area mappings and estimates still know a region by
+            # the account's name, and the shown one found another room's
+            # -- "Living Room" got region 6's estimate (review, B1). A
+            # region the account has no name for has none of either.
+            rows.append((
+                rid, name, region.get("pmap_id"), region.get("region_type"),
+                str(region.get("name") or ""),
+            ))
+    out: list[tuple[dict[str, Any], str]] = []
+    for rid, name, map_id, kind, known_as in rows:
+        out.append(({
             "id": rid,
             "name": name,
             "map_id": map_id,
             "type": kind,
             **async_room_area_fields(
-                hass, entry, name,
+                hass, entry, known_as,
                 rid if data.connection_type is ConnectionType.CLOUD_ONLY else None,
             ),
-            "estimate_sec": _estimate(entry, name),
-            "estimate_quality": room_quality(cache, name, mode),
-        })
+            "estimate_sec": _estimate(entry, known_as),
+            "estimate_quality": room_quality(cache, known_as, mode),
+        }, known_as))
     return out
 
 
@@ -208,21 +234,23 @@ def plan_clean(
     """What a clean would take, started now, without starting it (B8).
 
     ROOMS IN THE ORDER GIVEN, each with its estimate and how good that is
-    (estimate_quality). The total is their sum, and None when any room has
-    no estimate -- a total that leaves a room out would look complete. A
-    whole-home plan (no rooms) is the robot's mean mission length: which
-    rooms a whole-home run visits in which order is the robot's choice.
+    (estimate_quality). The total is their sum and the robot's fixed time
+    per mission (4.9.0, mission_estimate: leaving the dock, the drives,
+    the way home), and None when any room has no estimate -- a total that
+    leaves a room out would look complete. A whole-home plan (no rooms)
+    is what sensor_rooms.whole_home_estimate_sec() says: the home's rooms
+    and the fixed time, else the robot's whole-home runs.
 
-    NOT IN IT: travel between rooms and to the dock, and a recharge on the
-    way. `past_error` says how far the recent missions' estimates were off,
-    which is what that leaves out, measured.
+    NOT IN IT: a recharge on the way. `past_error` says how far the recent
+    missions' estimates were off, recharges left out.
 
     `end_by`: whether the plan ends by then (`fits`); None when the total
     is not known.
     """
     data = entry.runtime_data
     now = dt_util.utcnow()
-    known = {r["name"].casefold(): r for r in rooms_of(hass, entry)}
+    known = {r["name"].casefold(): (r, known_as) for r, known_as in _rooms_known_as(hass, entry)}
+    keys: list[Room] = []
     store = getattr(data, "mission_store", None)
     past = mission_estimate_error(getattr(store, "records", None) or [])
     planned: list[dict[str, Any]] = []
@@ -231,10 +259,12 @@ def plan_clean(
     if rooms:
         total = 0.0
         for name in rooms:
-            room = known.get(str(name).casefold())
-            if room is None:
+            found = known.get(str(name).casefold())
+            if found is None:
                 unknown.append(str(name))
                 continue
+            room, known_as = found
+            keys.append(Room(str(room["id"]), known_as or room["name"]))
             planned.append({
                 "room": room["name"],
                 "area_id": room["area_id"],
@@ -247,12 +277,29 @@ def plan_clean(
                 total += room["estimate_sec"]
         if not planned:
             total = None
+        if total is not None:
+            total += overhead_sec(data)
         scope = "rooms"
     else:
-        profile = getattr(data, "robot_profile_store", None)
-        mean = getattr(profile, "mission_duration_mean_sec", None)
-        total = float(mean) if isinstance(mean, (int, float)) and mean > 0 else None
+        from .sensor_rooms import whole_home_estimate_sec  # noqa: PLC0415
+
+        total = whole_home_estimate_sec(entry)
         scope = "whole_home"
+    # WHAT `min_battery: auto` WOULD WAIT FOR (Card I34), by the same
+    # rule, so a dialog can say it before the start. None where the rule
+    # knows nothing -- the start would be refused then -- and for a room
+    # list with a name the robot does not know.
+    estimates = {key.name: room["estimate_sec"] for key, room in zip(keys, planned, strict=True)}
+
+    def _minutes(room: Room) -> float | None:
+        sec = estimates.get(room.name)
+        return sec / 60 if isinstance(sec, (int, float)) and sec else None
+
+    records = [r for r in getattr(store, "records", None) or [] if isinstance(r, dict)]
+    battery_needed = (
+        None if unknown or (rooms and not keys)
+        else needed_battery(records, keys or None, _minutes)
+    )
     end = now + datetime.timedelta(seconds=total) if total is not None else None
     if end_by is not None and end_by.tzinfo is None:
         end_by = end_by.replace(tzinfo=dt_util.get_default_time_zone())
@@ -267,4 +314,5 @@ def plan_clean(
         "end_by": end_by.isoformat(timespec="seconds") if end_by is not None else None,
         "fits": (end <= end_by) if end is not None and end_by is not None else None,
         "past_error": past,
+        "battery_needed": battery_needed,
     }

@@ -28,6 +28,7 @@ from custom_components.roomba_plus.models import ConnectionType
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 
 
@@ -583,14 +584,25 @@ class TestBlockingQueue:
         store.async_save = AsyncMock()
         m = _bm(hass, maintenance_store=store)
         m._cancel_listeners = [MagicMock()]
+        m._queued_since = "2026-12-11T10:00:00+01:00"
         monkeypatch.setattr(callbacks, "async_record_mission", AsyncMock())
         fired = []
-        hass.bus.async_listen(EVENT_START_TIMEOUT, lambda e: fired.append(e))
+        queued_when_told = []
+
+        def _heard(event):
+            fired.append(event)
+            queued_when_told.append(m.queued_since)
+
+        hass.bus.async_listen(EVENT_START_TIMEOUT, callback(_heard))
 
         await m._run_timeout(0)
         await hass.async_block_till_done()
 
         assert fired, "the timeout is announced"
+        # Cleared before it is told, with the reason a cancel also gives
+        # (review of I34, C1): the vacuum's `waiting_start` is empty then.
+        assert queued_when_told == [None]
+        assert fired[0].data["reason"] == "max_wait"
         assert m.is_queued is False
         assert store.consecutive_skips == 3
 
@@ -764,3 +776,33 @@ class TestTheEventsNameTheRobot:
         assert fired[0].data["entry_id"] == "E1"
         assert fired[0].data["name"] == "Upstairs"
         assert fired[0].data["waited_sec"] == 5
+
+
+# ── I34 (4.9): a queued start shown and cancelled ─────────────────────────────
+
+class TestAQueuedStartCanBeCancelled:
+    """Card I34: the card shows a start the blocking sensors hold back
+    (`waiting_start` on the vacuum) and offers to cancel it."""
+
+    @pytest.mark.asyncio
+    async def test_cancel_drops_it_and_says_so(self):
+        hass = _FakeHass({"binary_sensor.door": "on"})
+        entry = _make_entry(["binary_sensor.door"], behavior="queue")
+        bm = BlockingManager(hass, entry)
+        await bm.check_and_start(rooms=["Kitchen"], override=False)
+        assert bm.queued_rooms == ["Kitchen"]
+
+        assert bm.cancel_by_request() is True
+
+        assert bm.is_queued is False and bm.queued_since is None
+        event_type, data = hass._fired_events[-1]
+        assert event_type == EVENT_START_TIMEOUT
+        assert data["reason"] == "cancelled"
+        assert data["blocking_entities"] == ["binary_sensor.door"]
+        assert isinstance(data["waited_sec"], int)
+
+    def test_nothing_queued_is_no_error(self):
+        hass = _FakeHass({})
+        bm = BlockingManager(hass, _make_entry([], behavior="queue"))
+        assert bm.cancel_by_request() is False
+        assert hass._fired_events == []

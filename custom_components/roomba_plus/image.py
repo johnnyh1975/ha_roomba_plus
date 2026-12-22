@@ -55,7 +55,9 @@ from homeassistant.util import dt as dt_util
 
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
+from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
 from .const import (
+    ANY_MISSION_END_PHASES,
     CHARGING_PHASES,
     FRAME_CLOUD_MAP,
     FRAME_POSE,
@@ -73,14 +75,12 @@ from .const import (
     room_slug,
     CONF_MAP_ROOM_LABELS,
     DEFAULT_MAP_ROOM_LABELS,
-    CLEANING_PHASES,
     DOMAIN,
     END_SIGNAL_DEBOUNCE_COUNT,
     END_SIGNAL_MIN_HOLD_SECONDS,
     GAP_THRESHOLD_MM,
     MAX_DOOR_WIDTH_MM,
     MIN_DOOR_WIDTH_MM,
-    MISSION_END_PHASES,
     REGION_TYPE_ICONS,
     ROOM_TRANSITION_CANDIDATE_PHASES,
     reports_local_pose,
@@ -112,7 +112,7 @@ from .live_position import LivePositionStream, requested_position_mm
 from .room_cleaning import region_names_across_maps
 from .segment_anchoring import anchor_segment
 from .trajectory_segments import split_into_segments
-from .grid_store import GridStore, CELL_SIZE_MM, DECAY, VISIT_INCREMENT
+from .grid_store import GridStore, CELL_SIZE_MM, DECAY, VISIT_INCREMENT, epoch_day
 from .map_renderer import (
     ROBOT_DIAMETER_MM_900_SERIES,
     MapRenderer,
@@ -915,42 +915,18 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # know how much of _mission_points to correct — everything since
         # this index, not the whole mission.
         self._last_dock_anchor_index: int = 0
-        # v3.2.1 DOCK-ANCHOR — separate debounce counter from
-        # _end_signal_streak (below). "Confirmed at the dock" fires on
-        # ANY sustained charge/hmPostMsn phase, whether the mission is
-        # ending (Fall A/B end-of-mission) or just recharging mid-mission
-        # (Fall B, mission continues) — unlike _end_signal_streak, this
-        # doesn't need the extra END_SIGNAL_MIN_HOLD_SECONDS grace period
-        # (that grace period exists to decide "is this really the END",
-        # a question this mechanism doesn't need answered first).
+        # v3.2.1 DOCK-ANCHOR — "confirmed at the dock" fires on ANY
+        # sustained charge/hmPostMsn phase, whether the mission is ending
+        # or just recharging mid-mission (Fall B, mission continues).
         self._dock_contact_streak: int = 0
-        # v3.2.1 DOCK-ANCHOR — field-confirmed gap in the FIRST version of
-        # this mechanism: a rapid ~21ms firmware burst reporting
-        # charge/hmPostMsn during a normal inter-room transition (the
-        # EXACT scenario the existing END-DEBOUNCE mechanism's
-        # END_SIGNAL_MIN_HOLD_SECONDS hold-time exists to filter out)
-        # would satisfy a pure count-based streak threshold just as
-        # easily as a genuine dock contact — count alone doesn't
-        # distinguish "sustained" from "coincidentally happened twice
-        # fast." Can't reuse _end_signal_first_ts/_end_signal_streak
-        # directly: that mechanism deliberately RESETS its own streak for
-        # exactly the Fall-B scenario this needs to catch (cycle=clean +
-        # phase=charge, i.e. _looks_like_end=False) — needs independent
-        # tracking, not shared state.
+        # v3.2.1 DOCK-ANCHOR — a hold time as well as a count: a ~21 ms
+        # firmware burst of charge/hmPostMsn between rooms satisfies a
+        # count as easily as a genuine dock contact.
         self._dock_contact_first_ts: float = 0.0
-        # v2.6.3 A+D — True once robot enters CLEANING_PHASES in this mission.
-        # Replaces last_phase-in-CLEANING_PHASES guard; fixes stuck-bypass and
-        # false mission-restart on stuck → run recovery.
+        # True from the mission's start to its end, as MissionFlow
+        # announces them (_on_mission_event), or from a checkpoint that
+        # resumed a mission after a restart.
         self._had_cleaning_phase: bool = False
-        # v2.8.1 (END-DEBOUNCE) — consecutive-message counter, mirrors the
-        # same mechanism in callbacks.py. See _on_message for details.
-        self._end_signal_streak: int = 0
-        # v2.8.3 — monotonic timestamp when the current streak started.
-        # Mirrors callbacks.py end_signal_first_ts — see that module for the
-        # full rationale.  Required in both places because image.py's
-        # mission-end detection is independent of callbacks.py (it feeds
-        # ZoneStore/GeometryStore/GridStore/OutlineStore).
-        self._end_signal_first_ts: float = 0.0
         # v2.8.2 — mission-in-progress checkpoint state. mssn_strt_tm
         # identifies "is this still the same mission" across an HA restart
         # (same field callbacks.py already uses for this purpose — robust
@@ -1027,6 +1003,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if isinstance(live, LivePositionStream):
             on_remove(live.add_listener(self._handle_live_position))
         on_remove(self._cancel_dock_pose_timer)
+        # THE MISSION'S START AND END FROM MISSIONFLOW (4.9-1, S2): the
+        # rule the mission records use, not one of the map's own.
+        flow = getattr(
+            getattr(self._config_entry, "runtime_data", None), "mission_flow", None
+        )
+        if isinstance(flow, MissionFlow):
+            on_remove(flow.add_listener(self._on_mission_event))
         # Options saved without a reload (4.4.1).
         blid = getattr(getattr(self._config_entry, "runtime_data", None), "blid", None)
         if isinstance(blid, str):
@@ -1049,6 +1032,22 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # checkpoint, if one exists. The first live MQTT message decides
         # whether to resume it or salvage it — see _consume_pending_checkpoint().
         await self._async_load_pending_checkpoint()
+        # A START MISSIONFLOW DECIDED BEFORE THIS MAP SUBSCRIBED: the
+        # mission callback hears messages from before the platforms are
+        # set up, so a restart in the middle of a mission can open it
+        # while the map is still loading (review of 4.9-1).
+        if isinstance(flow, MissionFlow) and flow.in_mission and not self._had_cleaning_phase:
+            if self.vacuum is not None:
+                self.vacuum_state = roomba_reported_state(self.vacuum)
+            if self._pending_checkpoint is not None:
+                self._consume_pending_checkpoint()
+            self._start_mission(MissionStarted(
+                start_ts=flow.state.mission_start_ts,
+                initiator=None,
+                scope=flow.state.current_mission_scope,
+                rooms=tuple(flow.state.current_mission_zones),
+                mission_number=None,
+            ))
 
     # ── ImageEntity interface ─────────────────────────────────────────────────
 
@@ -1518,78 +1517,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         )
 
         # v2.8.2 — resolve any checkpoint loaded at startup against this,
-        # the first live MQTT message since restart. Must run before the
-        # phase-transition block below: if this resumes a still-ongoing
-        # mission, _had_cleaning_phase is set True here, which correctly
-        # makes the "mission started" reset below a no-op for this message.
+        # the first live MQTT message since restart, unless MissionFlow's
+        # start already did (_on_mission_event).
         if self._pending_checkpoint is not None:
             self._consume_pending_checkpoint()
 
         # Phase transitions
         if current_phase != self._last_phase:
-            # v2.6.3 D — guard with _had_cleaning_phase so stuck → run (recovery)
-            # does NOT reset the renderer mid-mission.
-            # A BIN EMPTIED AFTER THE MISSION IS NOT A NEW ONE (4.5.1,
-            # @nareso's j7+): once docked, the Clean Base empties the bin
-            # (phase `evac`, or cycle `evac` for an evacuation on command).
-            # Taken as a mission start, it reset the path the mission had
-            # just drawn, and the picture fell back to the cloud's coverage
-            # dots. The mission callback leaves evacuations out the same way.
-            _cycle_now = (
-                (self.vacuum_state.get("cleanMissionStatus") or {}).get("cycle")
-            )
-            _only_evacuating = current_phase == "evac" or _cycle_now == "evac"
-            if (
-                current_phase in CLEANING_PHASES
-                and not self._had_cleaning_phase
-                and not _only_evacuating
-                and not self._replays_ended_mission()
-            ):
-                self._had_cleaning_phase = True
-                if self._renderer:
-                    self._renderer.reset()
-                    # Decided again by whichever position arrives first.
-                    self._position_source = None
-                    # The app's turn is the one the robot loaded for
-                    # this mission, read at its first position.
-                    self._live_position_turn_rad = None
-                    self._live_turn_auto_rad = None
-                    self._mission_points = []
-                    self._mission_thetas = []
-                    self._stuck_mission_points = []
-                    # Per-mission, not lifetime: a pickup in the last
-                    # run must not change how this one is corrected.
-                    self._npicks_at_start = None
-                    self._picked_up_this_mission = False
-                    self._unverified_ranges = []
-                    # v3.2.1 DOCK-ANCHOR — a new mission starting means any
-                    # still-buffered segment from the PREVIOUS mission never
-                    # got a dock-contact confirmation (stuck_and_abandoned,
-                    # see Dock_Anchor_Korrektur_Plan.md Abschnitt 5) — it is
-                    # discarded here exactly as the old flag-based version
-                    # discarded it, just via clearing the buffer instead of
-                    # flipping a boolean.
-                    self._dock_anchor_buffering = False
-                    self._pending_segment_points = []
-                    self._pending_segment_thetas = []
-                    self._last_dock_anchor_index = 0
-                    self._dock_contact_streak = 0
-                    self._dock_contact_first_ts = 0.0
-                    self._pose_seen_docked = False
-                    self._awaiting_dock_pose = False
-                    self._mission_end_waiting = None
-                    self._cancel_dock_pose_timer()
-                    self._mission_start_ts: str | None = dt_util.now().isoformat()
-                    self._mission_started_on_dock = _mission_start_on_dock(
-                        self._last_phase
-                    )
-                    # v2.8.2 — cached the same way callbacks.py caches it:
-                    # needed so a later checkpoint (saved on a stuck event)
-                    # can be matched against the live mission on restart.
-                    self._mission_checkpoint_mssn_strt_tm = (
-                        (self.vacuum_state.get("cleanMissionStatus") or {}).get("mssnStrtTm") or 0
-                    )
-                    _LOGGER.debug("Map: mission started, renderer reset")
 
             # WHERE THE DOCK IS, for requested positions (Jamd-pt): a robot
             # that drove home and is charging stands on it. Only after a
@@ -1609,80 +1543,21 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
             self._last_phase = current_phase
 
-        # v2.8.1 (END-DEBOUNCE): mirrors the fix in callbacks.py's
-        # _on_mission_message. Before this fix, a single transient MQTT
-        # message momentarily reporting an ambiguous phase (charge/hmPostMsn)
-        # — without even a cycle check, unlike callbacks.py's pre-v2.8.1
-        # state — was enough to fire _handle_mission_end() mid-mission. That
-        # call clears self._mission_points (line 556 below) and feeds the
-        # partial trajectory-so-far into ZoneStore, GeometryStore, GridStore,
-        # and OutlineStore. The next genuine "run" message then wipes
-        # self._mission_points again via the mission-start reset above —
-        # fragmenting one continuous multi-room mission into several small,
-        # disconnected pieces, none of which individually shows the gap
-        # needed to ever split a zone or register a door marker. This is the
-        # same root cause confirmed (and fixed) in callbacks.py for the
-        # MissionTimerStore progress-reset regression; this is the matching
-        # fix for the map/zone/geometry/grid/outline side, which had no
-        # protection at all (not even the v2.8.0 cycle-only guard).
-        #
-        # Deliberately evaluated on every message that actually carries a
-        # cleanMissionStatus update — NOT folded into the "phase transitions"
-        # edge-trigger above. A real "stays in charge for two consecutive
-        # messages" sequence has the same current_phase value both times, so
-        # an edge-triggered (`current_phase != self._last_phase`) check would
-        # only ever see ONE transition and could never count two consecutive
-        # confirmations. Restricting to "cleanMissionStatus" in state (the
-        # raw per-message delta, not the merged self.vacuum_state) instead of
-        # running on every on_message() call avoids over-counting against
-        # pose-only/bbrun-only updates that don't represent a new mission
-        # status reading at all.
         if "cleanMissionStatus" in state:
-            _cycle = (self.vacuum_state.get("cleanMissionStatus") or {}).get("cycle", "")
-            _is_inter_room_transition = _cycle in ("clean", "quick")
-            _looks_like_end = (
-                current_phase in MISSION_END_PHASES and not _is_inter_room_transition
-            )
-            _ambiguous_end_phase = current_phase in ROOM_TRANSITION_CANDIDATE_PHASES
-            # v3.2.1 DOCK-ANCHOR — captured BEFORE the mission-end block
-            # below can reset self._had_cleaning_phase to False. Without
-            # this, a message that BOTH confirms mission-end AND is the
-            # dock-contact-confirming message would see
-            # self._had_cleaning_phase already flipped False and silently
-            # skip dock-contact detection for that message.
+            # The mission's end is MissionFlow's (_on_mission_event), which
+            # settles a dock contact the end confirms before the map
+            # learns from the mission (_settle_dock_contact_at_end).
             _was_in_cleaning_phase_this_message = self._had_cleaning_phase
 
-            if self._had_cleaning_phase:
-                if not _looks_like_end:
-                    self._end_signal_streak = 0
-                    self._end_signal_first_ts = 0.0
-                elif _ambiguous_end_phase:
-                    if self._end_signal_streak == 0:
-                        self._end_signal_first_ts = _time_mod.monotonic()
-                    self._end_signal_streak += 1
-                else:
-                    # Unambiguous terminal phase (stop) — confirm immediately.
-                    self._end_signal_streak = END_SIGNAL_DEBOUNCE_COUNT
-
-            # v3.2.1 DOCK-ANCHOR — MUST run before the mission-end block
-            # below, not after (this was a real bug in the first version
-            # of this feature, caught before shipping): _handle_mission_end()
-            # calls grid_store.update_from_mission(self._mission_points, ...)
-            # — a SINGLE, one-shot feed of GridStore/RoomSegStore/
-            # OutlineStore. If the dock-anchor correction ran AFTER that
-            # call (as it did in the first version), the most important
-            # case this whole mechanism exists for — a stuck-buffered
-            # segment resolving exactly at the mission's final dock
-            # contact — would have its correction applied only to the
-            # live map, never reaching the stores at all for that
-            # mission's contribution. Running first here guarantees
-            # _mission_points already reflects the correction by the
-            # time _handle_mission_end() reads it.
+            # v3.2.1 DOCK-ANCHOR — a dock contact is confirmed before the
+            # map learns from the mission: _handle_mission_end feeds the
+            # stores once, so the last segment must be corrected first.
+            # Mid-mission it is confirmed here; at the end MissionFlow
+            # decides first and _settle_dock_contact_at_end confirms it.
             #
-            # v3.2.1 DOCK-ANCHOR — separate, simpler debounce than
-            # _end_signal_streak: "confirmed at the dock" fires on ANY
+            # v3.2.1 DOCK-ANCHOR — its own debounce: "confirmed at the dock" fires on ANY
             # SUSTAINED charge/hmPostMsn phase, whether the mission is
-            # ending (Fall A/B, handled above too) or just a mid-mission
+            # ending (Fall A/B, settled at the end) or just a mid-mission
             # recharge (Fall B only, mission continues —
             # _handle_mission_end() is NOT called for this case, so
             # without this block Fall B would never be detected at all).
@@ -1738,39 +1613,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     if getattr(self, "_awaiting_dock_pose", False):
                         self._dock_contact_without_pose()
 
-            # v2.6.3 A — use _had_cleaning_phase so stuck → stop/charge
-            # (stuck_and_abandoned) correctly triggers _handle_mission_end().
-            if (
-                current_phase in MISSION_END_PHASES
-                and self._had_cleaning_phase
-                and _looks_like_end
-                and self._end_signal_streak >= END_SIGNAL_DEBOUNCE_COUNT
-                and (
-                    not _ambiguous_end_phase
-                    or (
-                        _time_mod.monotonic() - self._end_signal_first_ts
-                        >= END_SIGNAL_MIN_HOLD_SECONDS
-                    )
-                )
-            ):
-                self._had_cleaning_phase = False
-                self._end_signal_streak = 0
-                self._end_signal_first_ts = 0.0
-                self._ended_mission_mssn_strt_tm = getattr(
-                    self, "_mission_checkpoint_mssn_strt_tm", 0
-                ) or 0
-                self._ended_mission_at = dt_util.utcnow()
-                if getattr(self, "_awaiting_dock_pose", False):
-                    # The dock contact must resolve first (order point 4
-                    # in _handle_mission_end); it ends the mission then.
-                    self._mission_end_waiting = current_phase
-                else:
-                    self._handle_mission_end(current_phase)
+            self._end_resumed_mission_if_over(
+                current_phase,
+                (self.vacuum_state.get("cleanMissionStatus") or {}).get("cycle"),
+            )
 
         # Pose update — process regardless of phase so the map and direction
         # vector stay live even when the robot is stuck, returning, or
-        # between phases.  Renderer reset (mission-start) and _handle_mission_end()
-        # remain gated on phase transitions.
+        # between phases. Starts and ends come from MissionFlow.
         if "pose" in state and self._renderer:
             self._handle_pose(state["pose"])
 
@@ -1828,6 +1678,177 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self.schedule_update_ha_state()
 
     # ── Private helpers ───────────────────────────────────────────────────────
+    def _on_mission_event(self, event: MissionEvent) -> None:
+        """A mission's start or end, as MissionFlow decided it (4.9-1, S2).
+
+        The map used to read both from the phases itself, with its own
+        copy of the end rule but without the wait for planned rooms and
+        the 30 s recheck: a mission the recheck ended stayed open on the
+        map, and the next one was drawn onto its path.
+        """
+        # MissionFlow hears a message before the map does: the state the
+        # map reads below is the one this message brought.
+        if self.vacuum is not None:
+            self.vacuum_state = roomba_reported_state(self.vacuum)
+        if isinstance(event, MissionStarted):
+            # A checkpoint from before a restart is resolved first: if it
+            # resumes this mission, the map is already in it.
+            if self._pending_checkpoint is not None:
+                self._consume_pending_checkpoint()
+            self._start_mission(event)
+        elif isinstance(event, MissionEnded):
+            self._end_mission(event.phase)
+
+    def _start_mission(self, event: MissionStarted) -> None:
+        """Reset the path for a new mission.
+
+        Not when the map is already in this one (a checkpoint resumed it),
+        not for the robot repeating the state of the mission the map just
+        closed (_replays_ended_mission, 4.5.2), and not for a bin emptied
+        right after it (4.5.1): MissionFlow tells that evacuation apart by
+        the mission's start time, which a robot may report as 0.
+        """
+        if self._had_cleaning_phase:
+            held = getattr(self, "_mission_checkpoint_mssn_strt_tm", 0) or 0
+            if not (held and event.start_ts and held != event.start_ts):
+                return
+            # THE MAP STILL HOLDS ANOTHER MISSION OPEN (a resumed one that
+            # never ended where the map could see it): closed first, so
+            # this one is not drawn onto its path. Closed as it stands:
+            # waiting for a dock position now would let the reset below
+            # discard it unlearned (review of 4.9-1).
+            self._awaiting_dock_pose = False
+            self._dock_contact_streak = -1
+            self._end_mission(self._last_phase or "stop")
+        if self._replays_ended_mission() or (
+            event.phase == "evac" and self._ended_moments_ago()
+        ):
+            return
+        self._had_cleaning_phase = True
+        if not self._renderer:
+            return
+        self._renderer.reset()
+        # Decided again by whichever position arrives first.
+        self._position_source = None
+        # The app's turn is the one the robot loaded for this mission,
+        # read at its first position.
+        self._live_position_turn_rad = None
+        self._live_turn_auto_rad = None
+        self._mission_points = []
+        self._mission_thetas = []
+        self._stuck_mission_points = []
+        # Per-mission, not lifetime: a pickup in the last run must not
+        # change how this one is corrected.
+        self._npicks_at_start = None
+        self._picked_up_this_mission = False
+        self._unverified_ranges = []
+        # v3.2.1 DOCK-ANCHOR — a segment still buffered from the previous
+        # mission never got a dock contact (stuck_and_abandoned); it is
+        # discarded here.
+        self._dock_anchor_buffering = False
+        self._pending_segment_points = []
+        self._pending_segment_thetas = []
+        self._last_dock_anchor_index = 0
+        self._dock_contact_streak = 0
+        self._dock_contact_first_ts = 0.0
+        self._pose_seen_docked = False
+        self._awaiting_dock_pose = False
+        self._mission_end_waiting = None
+        self._cancel_dock_pose_timer()
+        self._mission_start_ts: str | None = dt_util.now().isoformat()
+        self._mission_started_on_dock = _mission_start_on_dock(self._last_phase)
+        # Matched against a checkpoint saved on a stuck event, after a
+        # restart (v2.8.2).
+        self._mission_checkpoint_mssn_strt_tm = event.start_ts or 0
+        _LOGGER.debug("Map: mission started, renderer reset")
+
+    def _end_mission(self, phase: str) -> None:
+        """Close the mission on the map and learn from it."""
+        if not self._had_cleaning_phase:
+            return
+        self._resumed_outside_flow = False
+        self._settle_dock_contact_at_end(phase)
+        self._had_cleaning_phase = False
+        self._ended_mission_mssn_strt_tm = getattr(
+            self, "_mission_checkpoint_mssn_strt_tm", 0
+        ) or 0
+        self._ended_mission_at = dt_util.utcnow()
+        if getattr(self, "_awaiting_dock_pose", False):
+            # The dock contact must resolve first (order point 4 in
+            # _handle_mission_end); it ends the mission then.
+            self._mission_end_waiting = phase
+        else:
+            self._handle_mission_end(phase)
+
+    def _mission_flow(self) -> MissionFlow | None:
+        flow = getattr(
+            getattr(self._config_entry, "runtime_data", None), "mission_flow", None
+        )
+        return flow if isinstance(flow, MissionFlow) else None
+
+    def _ended_moments_ago(self) -> bool:
+        """The map closed a mission within the replay window."""
+        ended_at = getattr(self, "_ended_mission_at", None)
+        return ended_at is not None and (
+            (dt_util.utcnow() - ended_at).total_seconds() <= MISSION_REPLAY_WINDOW_SECONDS
+        )
+
+    def _end_resumed_mission_if_over(self, phase: str, cycle: Any) -> None:
+        """End a mission resumed from a checkpoint that MissionFlow does
+        not know of, when the robot reports it over.
+
+        After a restart MissionFlow opens a mission only on an active
+        phase. A robot stuck across the restart and then sent home never
+        reports one, so MissionFlow announces no end, and the map held the
+        resumed mission open until the next one was drawn onto it (review
+        of 4.9-1). Once MissionFlow has the mission, its end decides.
+        """
+        if not getattr(self, "_resumed_outside_flow", False):
+            return
+        flow = self._mission_flow()
+        if flow is not None and flow.in_mission:
+            self._resumed_outside_flow = False
+            return
+        if phase not in ANY_MISSION_END_PHASES or cycle not in (None, "", "none"):
+            self._resumed_end_streak = 0
+            return
+        self._resumed_end_streak = getattr(self, "_resumed_end_streak", 0) + 1
+        if (
+            phase in ROOM_TRANSITION_CANDIDATE_PHASES
+            and self._resumed_end_streak < END_SIGNAL_DEBOUNCE_COUNT
+        ):
+            return
+        self._end_mission(phase)
+
+    def _settle_dock_contact_at_end(self, phase: str) -> None:
+        """The dock contact the end confirms, before the map learns.
+
+        v3.2.1 DOCK-ANCHOR: _handle_mission_end feeds the stores once, so
+        the last segment must be corrected first. The map counted the
+        contact on the same messages as its own end rule and confirmed
+        both on the last one. MissionFlow ends the mission before the map
+        reads that message, so the contact it began counting is confirmed
+        here: the robot is at the dock, and MissionFlow held the end for
+        as long as the contact needs. Also when the map counted no
+        contact yet: an end the 30 s recheck decides comes without a new
+        message.
+        """
+        if (
+            self._map_capability != MapCapability.EPHEMERAL
+            or phase not in ROOM_TRANSITION_CANDIDATE_PHASES
+            or self._dock_contact_streak < 0
+        ):
+            return
+        if (
+            getattr(self, "_pose_seen_docked", False)
+            or not self._stretch_since_anchor()
+            or self._last_position_at_dock()
+        ):
+            self._handle_dock_contact_confirmed()
+        else:
+            self._wait_for_dock_pose()
+        self._dock_contact_streak = -1
+
     def _replays_ended_mission(self) -> bool:
         """A cleaning phase under the start time of the mission the map
         just closed: the robot repeating its last state, not a new mission.
@@ -2885,7 +2906,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         if _parsed is not None:
                             _local = dt_util.as_local(_parsed)
                             _stuck_wh = (_local.weekday(), _local.hour)
-                            _stuck_day = int(_parsed.timestamp() // 86400)
+                            _stuck_day = epoch_day(_local.date())
                     except Exception:  # noqa: BLE001
                         pass
                 # ANCHOR WHAT THE DOCK COULD NOT VERIFY.
@@ -3382,8 +3403,8 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         Same mission still running (mssnStrtTm matches) -> resume: restore
         _mission_points/_stuck_mission_points/_mission_start_ts/
         _last_stuck_count and the renderer state, set
-        _had_cleaning_phase=True so the normal "mission started" reset
-        below this call becomes a no-op for this message.
+        _had_cleaning_phase=True so MissionFlow's start of this mission
+        does not reset the restored path.
 
         v2.8.2 bug-hunt fix — deliberately does NOT also require
         current_phase to be an actively-cleaning phase. mssnStrtTm matching
@@ -3396,12 +3417,9 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         one continuous mission into an orphaned piece plus a fresh restart,
         exactly the kind of fragmentation this whole feature exists to
         prevent. Resuming unconditionally on a mssnStrtTm match instead lets
-        the normal phase-transition / END-DEBOUNCE logic below — which runs
-        immediately after, against this same message — correctly decide
-        what to do with whatever phase we're actually in: keep going if
-        still cleaning, or end correctly (with the real ending_phase, e.g.
-        for accurate dock-return/drift detection) if it turns out the
-        mission genuinely did conclude while HA was down.
+        the end decide: MissionFlow's, if it opens the mission; otherwise
+        _end_resumed_mission_if_over, when the robot reports it over (with
+        the real ending phase, for dock-return/drift detection).
 
         Otherwise (different mission already started, or mssnStrtTm absent
         from either side) -> orphaned -> salvage once through the same
@@ -3448,6 +3466,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._mission_started_on_dock = _checkpoint_on_dock(checkpoint)
             self._mission_checkpoint_mssn_strt_tm = live_mssn_strt_tm
             self._had_cleaning_phase = True
+            # MissionFlow decides the end of a mission it opened. One it
+            # never opened (Home Assistant came back while the robot was
+            # stuck, and it was then sent home) only the map knows of
+            # (_end_resumed_mission_if_over).
+            flow = self._mission_flow()
+            self._resumed_outside_flow = not (flow is not None and flow.in_mission)
+            self._resumed_end_streak = 0
             # v2.8.2 bug-hunt fix — see _async_save_mission_checkpoint()
             # docstring for why this must be restored, not left at the
             # post-__init__ default of 0.
@@ -3991,6 +4016,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         # depends on them matching whatever PNG was actually returned.
         self._room_render_cache_key: tuple[Any, ...] | None = None
         self._room_render_cache: dict[str, Any] | None = None
+        #: A 900-series' own layout as attributes (_refresh_local_attributes).
+        self._local_attrs: dict[str, Any] | None = None
 
     async def async_added_to_hass(self) -> None:
         await IRobotEntity.async_added_to_hass(self)
@@ -4003,11 +4030,21 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         if data.umf_aligner and data.umf_aligner.room_polygons_umf:
             await self.hass.async_add_executor_job(self._render_rooms_png)
 
+        if getattr(data, "map_capability", None) == MapCapability.EPHEMERAL:
+            await self._async_refresh_local_attributes()
+
         @callback
         def _on_mission_images_updated() -> None:
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
             self._cache = None
-            self.async_write_ha_state()
+            if getattr(self._config_entry.runtime_data, "map_capability", None) != MapCapability.EPHEMERAL:
+                self.async_write_ha_state()
+                return
+            self._config_entry.async_create_background_task(
+                self.hass,
+                self._async_write_with_local_attributes(),
+                name="roomba_plus_rooms_map_attributes",
+            )
 
         # A NAME TYPED INTO THE NAMING NOTICE IS AN OPTIONS CHANGE, with
         # no reload behind it. Without a new timestamp the frontend keeps
@@ -4028,6 +4065,35 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return False  # Cloud entity — no MQTT updates
+
+    def _refresh_local_attributes(self) -> None:
+        """The 900-series' layout and its attributes, worked out here, in
+        the executor, for extra_state_attributes to hand out (4.9.0,
+        review 4.8 C9). The layout and the room outlines took the event
+        loop on every state write."""
+        source = self._layout_source()
+        self._local_attrs = (
+            self._local_attributes(source[1])
+            if source is not None and source[0] == LAYOUT_SOURCE_LOCAL
+            else None
+        )
+
+    async def _async_refresh_local_attributes(self) -> None:
+        """Rework the local attributes in the executor. A layout that
+        fails leaves the picture: on adding too (review S9), where it
+        failed the whole entity."""
+        try:
+            await self.hass.async_add_executor_job(self._refresh_local_attributes)
+        except Exception:  # noqa: BLE001 - the picture still updates
+            _LOGGER.warning(
+                "Roomba+ rooms map: the room layout could not be worked out",
+                exc_info=True,
+            )
+
+    async def _async_write_with_local_attributes(self) -> None:
+        """Rework the local attributes, then write the state."""
+        await self._async_refresh_local_attributes()
+        self.async_write_ha_state()
 
     async def async_image(self) -> bytes | None:
         """Render room polygons from UmfAligner onto a dark canvas."""
@@ -4061,7 +4127,9 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return self._blank_png()
         source = self._layout_source()
         if source is not None and source[0] == LAYOUT_SOURCE_LOCAL:
+            self._local_attrs = self._local_attributes(source[1])
             return self._render_local_png(source[1], force_labels=force_labels)
+        self._local_attrs = None
         data    = self._config_entry.runtime_data
         aligner = data.umf_aligner
         if not aligner:
@@ -4221,6 +4289,14 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         layout = _local_room_layout(self, self._config_entry, float(ROBOT_DIAMETER_MM_900_SERIES))
         return layout if layout is not None and layout.rooms else None
 
+    def _cloud_aligned(self) -> bool:
+        """Whether the cloud map is there and aligned: it wins (A′)."""
+        aligner = getattr(getattr(self._config_entry, "runtime_data", None), "umf_aligner", None)
+        return (
+            bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
+            and getattr(aligner, "aligned", False) is True
+        )
+
     def _layout_source(self) -> tuple[str, Any] | None:
         """Which rooms this map draws: (source, aligner or layout).
 
@@ -4233,7 +4309,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         data = getattr(self._config_entry, "runtime_data", None)
         aligner = getattr(data, "umf_aligner", None)
         has_cloud = bool(aligner) and bool(getattr(aligner, "room_polygons_umf", None))
-        if has_cloud and getattr(aligner, "aligned", False) is True:
+        if self._cloud_aligned():
             return LAYOUT_SOURCE_CLOUD, aligner
         layout = self._local_layout()
         if layout is not None:
@@ -4397,9 +4473,11 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         attrs: dict[str, Any] = {}
         if self._config_entry is None:
             return attrs
-        source = self._layout_source()
-        if source is not None and source[0] == LAYOUT_SOURCE_LOCAL:
-            return self._local_attributes(source[1])
+        # THE 900-SERIES' OWN LAYOUT, AS WORKED OUT IN THE EXECUTOR
+        # (_refresh_local_attributes); never computed here, on the loop.
+        local = getattr(self, "_local_attrs", None)
+        if local is not None and not self._cloud_aligned():
+            return dict(local)
         data    = self._config_entry.runtime_data
         aligner = data.umf_aligner
         if not aligner:

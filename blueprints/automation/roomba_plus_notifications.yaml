@@ -170,7 +170,11 @@ conditions:
   - condition: template
     value_template: >
       {% if trigger.id in ("mission_complete", "stuck", "map_retrain") %}
-        {{ trigger.event.data.entry_id in (device_attr(robot_device, "config_entries") or []) }}
+        {# config_entry_id from Home Assistant 2026; config_entries, read only
+           where it is missing, stops working in 2027.10 (#298). #}
+        {% set entry = device_attr(robot_device, "config_entry_id") %}
+        {{ (trigger.event.data.entry_id == entry) if entry
+           else (trigger.event.data.entry_id in (device_attr(robot_device, "config_entries") or [])) }}
       {% else %}
         true
       {% endif %}
@@ -192,7 +196,11 @@ actions:
         {% endif %}
       notification_message: >
         {% if trigger.id == "mission_complete" %}
-          {{ trigger.event.data.rooms_cleaned }} room(s), {{ trigger.event.data.area_sqft }} sq ft.
+          {%- set rooms = trigger.event.data.rooms_cleaned | int(0) %}
+          {%- set sqft = trigger.event.data.area_sqft | float(0) %}
+          {%- set parts = ([(rooms | string) ~ (" room" if rooms == 1 else " rooms")] if rooms else [])
+                + ([((sqft * 0.092903) | round(0) | int | string) ~ " m² (" ~ (sqft | round(0) | int | string) ~ " sq ft)"] if sqft else []) %}
+          {{- parts | join(", ") ~ "." if parts }}
           {%- if trigger.event.data.is_anomalous %} {{ trigger.event.data.anomaly_reason }} — {{ trigger.event.data.recommended_action }}{% endif %}
         {% elif trigger.id == "maintenance_due" %}
           Due: {{ trigger.to_state.attributes.due | join(", ") }}.

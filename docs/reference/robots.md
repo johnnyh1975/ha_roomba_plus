@@ -8,6 +8,20 @@ Which robots Roomba+ supports, how Classic and Prime differ, and the controls of
 
 **Classic and Prime are different generations, not tiers of one.**
 
+```mermaid
+flowchart LR
+    subgraph home["Your home network"]
+        C["Classic robot"]
+        HA["Home Assistant<br/>with Roomba+"]
+    end
+    CL["iRobot's cloud"]
+    P["Prime robot"]
+    C <== "local, always" ==> HA
+    HA <-. "Classic: optional<br/>room names, history" .-> CL
+    HA <== "Prime: always" ==> CL
+    P <==> CL
+```
+
 - A **Classic** robot talks to Home Assistant over your own network and can work with no internet at all. Adding the iRobot account gives it room names, the floor plan and iRobot's part counters.
 - A **Prime** robot (Roomba Max, Combo 400-series and other robots on iRobot's newer cloud protocol) has **no local connection**: everything goes through iRobot's cloud, so the account is required. What works and what is not yet confirmed: [V4/Prime robots](../PRIME.md).
 
@@ -50,7 +64,8 @@ protocol does not give the data. Where that is so, the reason is in
 | [Robot health](../guides/maintenance.md#robot-health): navigation, dock contacts, health score, reset causes | ✓ | partly: navigation resets, dock counters once reported |
 | [Mission log](../explanations/history.md), [progress](../explanations/estimates.md), phase, error explanation, statistics, REST history | ✓ | ✓ |
 | Mission anomaly detection | ✓ | the count sensor; the repair issue and events are not checked on Prime |
-| Room intelligence, map intelligence, performance sensors | ✓ | — (read Classic cloud history; a Prime variant is planned) |
+| Performance sensors, 30-day analytics, room areas, dirt correlation | ✓ | ✓ |
+| Map learning, zone summary | ✓ | — (read from Classic's cloud map) |
 | [Rhythms, overdue rooms, cadence health](../guides/schedules.md#rooms-that-are-due) | ✓ | ✓ |
 | [Schedule calendar, presence scheduling, demand cleaning](../guides/schedules.md), favorites | ✓ | ✓ |
 | Pad wash and dry, pad wetness, per-room preferences, [quiet hours, the robot's start-blocking codes](../guides/start-conditions.md) | not recorded on Classic | ✓ |
@@ -58,6 +73,9 @@ protocol does not give the data. Where that is so, the reason is in
 | [Events and device triggers](events.md) | ✓ | ✓ (map retrain: Classic) |
 | [Mission started, areas on room events, current room and estimated end](../guides/scripts-and-assist.md) | ✓ | ✓ (who and where from the last command only) |
 | `get_rooms`, `get_missions`, `get_mission`, `plan_clean` | ✓ | ✓ |
+| [Starts that wait for the battery](../guides/scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it) | ✓ | ✓ |
+| [*Ready for a new mission*](../guides/scripts-and-assist.md#when-the-robot-will-take-the-next-mission), [the cloud's report of a mission](../guides/scripts-and-assist.md#when-the-cloud-has-reported-a-mission) | ✓ | — (built on the local connection and Classic's cloud report) |
+| [Schedule actions](../guides/schedules.md#changing-schedules-from-a-script-or-a-dashboard) | ✓ (weekly, one cleaning per day, no rooms) | ✓ |
 | Learning reasons, estimate quality, battery per mission | ✓ | ✓ (battery only for missions seen running) |
 | Area last vacuumed / mopped, pause timeout, shipped blueprints | ✓ | ✓ |
 | [Cloud stream times](status-and-controls.md#cloud-stream-times) | — (one local connection, `mqtt_stale`) | ✓ |
@@ -110,18 +128,19 @@ its own set, which has no position to name.
 
 ### Pad wetness
 
-**Applies to:** Prime robots that report a wetness control
+**Applies to:** Prime robots that report a wetness choice
 
-`select.{name}_prime_pad_wetness` writes `padWetness.padPlate`, gated on
-`cap.ppWetLvl`. A robot reporting `0` there has no wetness control and gets no
-entity: a real difference between two robots of the same model with
-different docks.
+`select.{name}_prime_pad_wetness` picks the wetness the next cleans started
+from Home Assistant carry, as the iRobot app sends it with each start: for
+the rooms that mop, until the robot starts again. It is not a setting of the
+robot. Without a pick it shows the wetness of the robot's last start.
 
-**The level range is the one value set in this integration with no documented
-source.** The key, its addressing and its gate are all confirmed; the range is
-in no vendor enum, no settings-key type and no locale string. Four is the
-highest anyone has seen, and the picker widens itself to include whatever your
-robot reports, so a guessed ceiling cannot hide a real setting.
+It offers 1 up to the robot's `cap.ppWetLvl`, at most 3, and all three while
+the robot has not reported it; a pick is sent only once it has, because the
+robot's count decides how the wetness is sent. A robot reporting `0` or `1`
+has no wetness choice and gets no entity: a real difference between two
+robots of the same model with different docks. A room clean with
+`pad_wetness` of its own uses that instead.
 
 ### The mop tank sensor is unreliable on some Combos
 

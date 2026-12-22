@@ -336,6 +336,31 @@ class TestZoneLabelsInSummary:
         assert events[0].summary == "Cleaning: Kitchen, Living Room"
 
 
+class TestRoomNamesFromTheAccount:
+    """#296 (@springernetha, S9+): the Classic calendar named rooms
+    without the iRobot account's names, so his "Kitchen" was "Zone 23"
+    (and with his `cmdStr` entries, not named at all)."""
+
+    @pytest.mark.asyncio
+    async def test_a_room_is_called_what_the_account_calls_it(self):
+        reported = {"cleanSchedule2": [{
+            "enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
+            "cmdStr": "{'command': 'start', 'pmap_id': 'map1', "
+                      "'regions': [{'region_id': '23', 'type': 'rid'}]}",
+        }]}
+        robot = SimpleNamespace(master_state={"state": {"reported": reported}})
+        account = SimpleNamespace(regions=[{"id": "23", "name": "Kitchen"}], zones=[],
+                                  regions_by_pmap={})
+        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie", runtime_data=SimpleNamespace(
+            roomba=robot, prime_robot=None, cloud_coordinator=account))
+        calendar = cal.RoombaScheduleCalendar(robot, "0123456789ABCDEF", entry)
+        start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)  # a Monday
+
+        events = await calendar.async_get_events(MagicMock(), start, start + datetime.timedelta(days=1))
+
+        assert [e.summary for e in events] == ["Cleaning: Kitchen"]
+
+
 def _make_prime_calendar(prime_household_id="hh1", prime_robot=None,
                          schedule_containers=None):
     """Minimal PrimeScheduleCalendar — bypasses IRobotEntity.__init__,
@@ -635,6 +660,24 @@ class TestThePrimeCalendarIsDrivenByTheCoordinator:
         await cal.async_update()
 
         assert cal._cached_occurrences
+
+    @pytest.mark.asyncio
+    async def test_another_robot_s_schedules_are_not_this_robot_s_cleans(self):
+        """Decided 8.12.: robot A's calendar showed robot B's cleans."""
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        def schedule(sid, robot, hour):
+            return HouseholdSchedule.from_json({"schedule_id": sid, "options": {
+                "enabled": True, "name": sid, "frequency": "WEEKLY", "robot_id": robot,
+                "start": {"day": [1], "hour": hour, "min": 0},
+            }})
+
+        cal, _coordinator, _listeners = self._calendar([("c1", [
+            schedule("mine", "BLID", 9), schedule("theirs", "ABCDEF1234567890", 15),
+        ])])
+        await cal.async_update()
+        assert cal._cached_occurrences
+        assert {start.hour for start, *_rest in cal._cached_occurrences} == {9}
 
     @pytest.mark.asyncio
     async def test_it_does_not_poll(self):
@@ -2067,3 +2110,56 @@ class TestTheMaintenanceCalendar:
              patch.object(type(cal), "_async_load_wording", AsyncMock()) as load:
             await cal.async_added_to_hass()
         load.assert_awaited_once()
+
+
+class TestTheCalendarWritesInTurnWithTheActions:
+    """Review 4.9.0b1, K2 and V4: the calendar and the schedule actions
+    share one lock per robot. Without it a calendar edit and an action at
+    the same time read the same schedule, and the later write lost the
+    earlier one."""
+
+    @staticmethod
+    def _robot(reported):
+        import asyncio
+        import copy
+
+        class _Robot:
+            def __init__(self):
+                self.master_state = {"state": {"reported": reported}}
+
+            async def set_preference(self, key, value):
+                stored = copy.deepcopy(value)
+                asyncio.get_running_loop().call_later(
+                    0.02, lambda: reported.__setitem__(key, stored))
+
+        return _Robot()
+
+    @pytest.mark.parametrize("edit", ["create", "delete"])
+    @pytest.mark.asyncio
+    async def test_a_calendar_change_and_an_action_both_stay(self, hass, monkeypatch, edit):
+        import asyncio
+
+        from custom_components.roomba_plus import classic_schedule_actions as csa
+
+        monkeypatch.setattr(csa, "CONFIRM_S", 0.5)
+        monkeypatch.setattr(csa, "_POLL_S", 0.005)
+        reported = {"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [6], "hour": 10, "min": 0},
+             "cmd": {"command": "start"}},
+        ]}
+        robot = self._robot(reported)
+        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie",
+                                runtime_data=SimpleNamespace(roomba=robot, prime_robot=None))
+        # Through its constructor (review R5): it reads the robot's state.
+        c = cal.RoombaScheduleCalendar(robot, "BLID", entry)
+        assert c.vacuum_state is reported
+        change = (
+            c.async_create_event(dtstart=_at(1), summary="x") if edit == "create"
+            else c.async_delete_event("weekday-6")
+        )
+        await asyncio.gather(
+            change, csa.async_create(hass, entry, {"days": ["thu"], "time": dt.time(9, 0)}),
+        )
+        days = [e["start"]["day"] for e in reported["cleanSchedule2"] if e.get("enabled")]
+        assert sorted(days) == ([[2], [4], [6]] if edit == "create" else [[4]])
+

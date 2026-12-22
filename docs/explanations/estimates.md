@@ -12,13 +12,16 @@ How mission progress, the current room and the remaining time are worked out, an
 
 `sensor.{name}_mission_progress` is the mission's progress in percent, from per-room time estimates and the mission's effective time. It survives a restart of Home Assistant.
 
-**Effective time.** `elapsed_run_min` is `mission_duration_min` (time since the mission started) minus `recharge_min` (the mid-mission charging the robot reported). Driving between rooms counts as cleaning time; only charging is left out. Both parts are attributes too.
+**Effective time.** `elapsed_run_min` is `mission_duration_min` (time since the mission started) minus `recharge_min`, the time the robot spent recharging mid-mission. Where the robot gives the minutes of a recharge itself, they are used; otherwise Roomba+ times the stretch on the dock while the robot reports that it is recharging, minute by minute as it charges. Emptying the bin or waiting with a full one is not a recharge. Driving between rooms counts as cleaning time; only charging is left out. Both parts are attributes too.
 
 **Where the per-room estimates come from**, in order:
 
-1. iRobot's own estimate for the room, where the cloud offers one. On Prime there is one per set of cleaning settings, and Roomba+ takes the one for the settings the room is cleaned with in this mission; the diagnostics list them all (`prime_time_estimates`);
-2. how long the room took your robot, averaged over its runs and kept separately per cleaning mode;
-3. a whole-house average divided by the rooms of this mission, a last resort and a poor one.
+1. how long the room took your robot, once it has at least three runs of it in the mission's cleaning mode: averaged over those runs. The same room on the same robot takes about the same time each day, and iRobot's figure for it can be a third short or nearly double;
+2. iRobot's own estimate for the room, where the cloud offers one. On Prime there is one per set of cleaning settings, and Roomba+ takes the one for the settings the room is cleaned with in this mission; the diagnostics list them all (`prime_time_estimates`);
+3. how long the room took your robot over fewer runs;
+4. a whole-house average divided by the rooms of this mission, a last resort and a poor one.
+
+**The time outside the rooms.** Leaving the dock, the drives between rooms and the way home are in no room's figure. Roomba+ learns this time for your robot from the iRobot account's room timeline: what each mission took without its recharges, less the time in its rooms, as the median of the recent missions. Until a mission has taught it, it is three minutes. It is added once per mission to the progress, to the estimate a mission is recorded with, and to the total of `plan_clean`.
 
 A robot that decides its number of passes while running (auto pass mode) gets no estimate from the cloud: there is nothing to forecast before the run. It relies on the second source, and until a room has been measured, the percentage and `estimated_remaining_min` fall back to the robot's average mission length. A room without a figure from the cloud may gain one: iRobot builds its estimates from cleaning history.
 
@@ -30,11 +33,28 @@ Attributes: `current_room`, `current_room_source`, `next_room`, `elapsed_run_min
 
 **The room follows the robot, not the clock**, where Roomba+ can tell where the robot is. Otherwise it is worked out from the elapsed time against the room estimates, and a room that takes longer or shorter than estimated moves the value on while the robot has not.
 
-**From the position.** A robot that reports its position, or answers when asked for it, is placed in a room where that can be done: a Smart Map with rooms in the cloud, or a 900-series floor Roomba+ has divided into areas. A room counts once the robot has stayed in it for 15 seconds while cleaning, so crossing a doorway or a hall changes nothing. The display then follows the robot in its own order; `room_completed` fires for the room it left; the countdown covers the rest of that room and the rooms not yet entered. A whole-home run lists the rooms as the robot enters them. A zone clean on a Smart Map is followed zone by zone, by the outline of each zone in the cloud map, so two zones in one room are told apart; a zone the robot crosses on the way does not count. While positions arrive, phase changes and estimates do not move the room; when they stop for a minute, they take over again. A whole-home run has no plan for them to move on to, so the last room a position confirmed stays on display, marked `last_position`. The diagnostics show the rooms seen by position (`rooms.tracking.visited_rooms`, `position_room`).
+**From the position.** A robot that reports its position, or answers when asked for it, is placed in a room where that can be done: a Smart Map with rooms in the cloud, or a 900-series floor Roomba+ has divided into areas.
 
-**From the cloud's room events.** On Smart Map robots with the account and on Prime, the robot's own timeline says when it moves to the next room, and that moves the display too. On Prime, only a room, a drive to a room or the dock, and the mission's end move it; a drive through another room on the way, relocalising or a pad wash do not. On Prime, a room clean started in the iRobot app gets its plan when it starts, from the rooms of the command that started it, as on Classic. A run with no rooms in its command, such as a whole-home clean or one started on the robot, has no plan; the rooms the timeline names become the list, in the order the robot enters them, without a forecast of the rooms still to come and so without a remaining time.
+- A room counts once the robot has stayed in it for 15 seconds while cleaning, so crossing a doorway or a hall changes nothing.
+- The display then follows the robot in its own order, `room_completed` fires for the room it left, and the countdown covers the rest of that room and the rooms not yet entered. A whole-home run lists the rooms as the robot enters them.
+- A zone clean on a Smart Map is followed zone by zone, by the outline of each zone in the cloud map. Two zones in one room are told apart; a zone the robot crosses on the way does not count.
+- While positions arrive, phase changes and estimates do not move the room; when they stop for a minute, they take over again. A whole-home run has no plan for them to move on to, so the last room a position confirmed stays on display, marked `last_position`.
 
-**From the robot's drives.** A Smart Map robot without positions reports when it is driving rather than cleaning. A drive that ends after the robot cleaned in a room moves the display to the next planned room. The drive off the dock in the mission's first minute and a drive home (sent home, to recharge, after the mission) do not. A drive inside a room looks the same as one into the next, so the display can run ahead; with the iRobot account, the mission record takes its rooms from the cloud's room events afterwards. With the account, Roomba+ also compares each mission's drives with the room changes in the cloud's timeline. When a robot's drives clearly outnumber its room changes in two missions in a row, its drives stop moving the room and the phase and the estimates decide; two missions in a row that agree again bring the drives back. The diagnostics show the decision and the missions behind it (`room_tracking.travel_route`).
+The diagnostics show the rooms seen by position (`rooms.tracking.visited_rooms`, `position_room`).
+
+**From the cloud's room events.** On Smart Map robots with the account and on Prime, the robot's own timeline says when it moves to the next room, and that moves the display too. On Prime:
+
+- Only a room, a drive to a room or the dock, and the mission's end move it; a drive through another room on the way, relocalising or a pad wash do not.
+- A room clean started in the iRobot app gets its plan when it starts, from the rooms of the command that started it, as on Classic.
+- A run with no rooms in its command, such as a whole-home clean or one started on the robot, has no plan. The rooms the timeline names become the list, in the order the robot enters them, without a forecast of the rooms still to come and so without a remaining time.
+
+**From the robot's drives.** A Smart Map robot without positions reports when it is driving rather than cleaning. A drive that ends after the robot cleaned in a room moves the display to the next planned room.
+
+- The drive off the dock in the mission's first minute and a drive home (sent home, to recharge, after the mission) do not count.
+- A drive inside a room looks the same as one into the next, so the display can run ahead. With the iRobot account, the mission record takes its rooms from the cloud's room events afterwards.
+- With the account, Roomba+ also compares each mission's drives with the room changes in the cloud's timeline. When the drives clearly outnumber the room changes in two missions in a row, they stop moving the room, and the phase and the estimates decide; two missions in a row that agree again bring the drives back. The diagnostics show the decision and the missions behind it (`room_tracking.travel_route`).
+
+On Classic, the room a mission ends in has no next room to move on to; its `room_completed` fires when the mission ends, if the robot cleaned there, the room was not skipped, and the robot finished the mission itself: not when it was stopped or sent home, ended with an error, or got stuck and gave up.
 
 A new start command while a mission runs replaces its room plan. If the progress ever sticks on a room the robot has finished, `roomba_plus.advance_room` moves it on.
 
@@ -55,8 +75,10 @@ An automation that should act only on a verified room can check the source.
 
 `sensor.{name}_mission_progress` has two modes, and neither measures how much floor has been cleaned:
 
-- **With a planned room order**: rooms completed against rooms planned.
-- **Without one**: elapsed time against this robot's mean mission length.
+- **With a planned room order**: rooms completed against rooms planned, and the time against the rooms' estimates and the time outside the rooms.
+- **Without one** (a whole-home run): the time against the whole home: the estimates of every room of the active map and the time outside the rooms. Where a room has no estimate, the mean of the robot's whole-home runs without their recharges; without those, the mean of all its missions.
+
+Time on the dock to recharge in the middle of a mission does not count, and while the robot recharges the figure holds.
 
 The second is the common case on Prime, and it is convincing: it climbs at a steady rate and reads exactly like measured progress. It is arithmetic on the clock.
 

@@ -76,6 +76,7 @@ Prime maintenance in `maintenance_due`.
 | `POST` | `/api/roomba_plus/{entry_id}/mission_history/import` | Import a history export bundle |
 | `GET` | `/api/roomba_plus/{entry_id}/digest` | One-day summary for a single robot |
 | `GET` | `/api/roomba_plus/{entry_id}/maintenance` | Maintenance entries of a single robot |
+| `GET` | `/api/roomba_plus/{entry_id}/schedules` | Cleaning schedules of a single robot, and what its format can store |
 | `GET` | `/api/roomba_plus/care/{entry_id}/{guide}` | A care guide page, signed link, no token |
 | `GET` | `/api/roomba_plus/household` | Household aggregate across all robots |
 | `GET` | `/api/roomba_plus/{entry_id}/mission/{mission_id}/explain` | Anomaly explanation for a specific mission |
@@ -197,6 +198,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `initiator` | string | `initiator` | `initiator` |
 | `zones` | array | Injected from local MissionStore | `zones` |
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |
+| `ended_by` | string / null | Always null | `low_battery` when a Classic robot drove home to recharge and ended the mission there instead of cleaning on (result `cancelled`); else null (4.9) |
 | `recharges` | int / null | `chrgs` | Always null |
 | `evacuations` | int / null | `evacs` | Always null |
 | `dirt_events` | int / null | `dirt` | null (populated from merge if credentials configured) |
@@ -206,6 +208,8 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `source` | string | `"cloud"` | `"local"` |
 
 **`result` values:** `completed` · `cancelled` · `error` · `stuck` · `stuck_and_resumed` · `stuck_and_abandoned` · `blocked_timeout` · `cancelled_by_user` · `unknown`
+
+A Prime robot's bin emptied from the app is no mission here: the history lists it as a mission of its own, and Roomba+ keeps it out of the mission store (`evac_only`).
 
 ```bash
 curl -H "Authorization: Bearer <token>" \
@@ -269,6 +273,10 @@ curl -H "Authorization: Bearer <token>" \
 **Applies to:** all robots
 
 Full mission log as a versioned JSON bundle for backup and migration.
+The records are as stored: besides the fields of `format=records`, they
+may carry internal ones, such as `end_unknown` on a Classic mission that
+ended while Home Assistant was away, until the cloud's end replaces its
+own.
 
 ```json
 {
@@ -423,6 +431,80 @@ GET /api/roomba_plus/{entry_id}/maintenance
 ```
 
 `404` for an unknown entry, `503` while the robot is starting.
+
+---
+
+## GET /schedules
+
+**Applies to:** all robots
+
+The robot's cleaning schedules, what its format can store, the schedule
+hold and, on Prime, the quiet hours. Read from what Roomba+ already holds
+(the robot's state on Classic, the last schedule read on Prime, every 15
+minutes and after every change), never from the cloud on request. Written
+with the `create_schedule`, `update_schedule` and `delete_schedule`
+actions; [Schedules](guides/schedules.md) explains them.
+
+```
+GET /api/roomba_plus/{entry_id}/schedules
+```
+
+```json
+{
+  "format": "prime",
+  "can_create": true,
+  "cannot_create_reason": null,
+  "limits": {"one_per_day": false, "rooms": true,
+             "frequency": ["weekly", "bi_weekly", "monthly", "once"],
+             "name": true, "pad_wetness": true, "enabled": true},
+  "hold": {"on": false, "source": null, "entity_id": null},
+  "quiet_hours": [{"start": "22:00", "end": "07:00", "enabled": null,
+                   "frequency": null, "schedule_id": null}],
+  "schedules": [
+    {"id": "0123456789ABCDEF", "enabled": true, "name": "Kitchen, weekday mornings",
+     "days": ["mon", "tue", "wed", "thu", "fri"], "time": "09:00",
+     "frequency": "weekly",
+     "rooms": [{"id": "map1/12", "name": "Kitchen", "kind": "room"}],
+     "mode": "vacuum_and_mop", "pad_wetness": 2,
+     "switch": "switch.robot_schedule_<schedule id>",
+     "next_run": "2026-12-07T09:00:00+01:00",
+     "robot": "own", "robot_entity": null}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | `classic_legacy` (`cleanSchedule`, 900-series and older), `classic_rooms` (`cleanSchedule2`), `prime`, or `none` when the robot reports no schedule |
+| `can_create`, `cannot_create_reason` | Whether `create_schedule` can add one here; the reason is a key: `no_robot_schedule`, or on Prime `no_template` (the household has no schedule to derive one from) |
+| `limits` | What this format stores. `one_per_day`: a day holds one cleaning, and a day another schedule holds is refused unless the action says `replace_day`. `enabled`: a schedule can be off and kept; a legacy day is on or absent |
+| `hold` | The pause of all schedules. Classic: the robot's `schedHold`, `source` `presence_manager` or `manual` while it is on, `entity_id` the *Schedule hold* switch. Prime: on while presence-aware scheduling has switched the schedules off (the robot ignores `schedHold`), `entity_id` `null`; after a restart of Home Assistant it shows off until presence-aware scheduling switches them again |
+| `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
+| `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |
+| `schedules[].rooms` | Empty: the whole home. Ids as `clean_room` and the schedule actions take them: `map/12` for a room, `map/zid_3` for a zone (`kind: "zone"`); `zid_3` when the command names no map. A zone's `name` is the zone's own: on Prime from the zones of the robot's last command, on Classic from the map's zones; `null` where none is known. A Prime room is named from its own map (since 4.9): room numbers repeat across maps |
+| `schedules[].mode` | A `cleaning_mode` key when every room shares it, else `null` |
+| `schedules[].next_run` | The next run within a week, for a weekly schedule that is on; else `null` |
+| `schedules[].robot` | Whose the schedule is. Classic: always `own`. Prime: `own` (it names this robot), `household` (it names no robot), `other` (it names another robot), or `null` when that cannot be told (below) |
+| `schedules[].robot_entity` | For an `other` schedule whose robot is set up in Roomba+ too: that robot's vacuum entity. Else `null` |
+
+On `classic_rooms`, entries made in the iRobot app may carry rooms; they
+are shown, but writing rooms to a Classic robot has not been tried, so
+`limits.rooms` is `false`. On Prime the list holds every schedule of the
+household, also those of another robot in it, marked `other`.
+`update_schedule` and `delete_schedule` refuse an `other` schedule, as do
+edits and deletions in this robot's calendar: it is changed through its
+own robot or in the iRobot app. Such a schedule gets no switch, no
+calendar event and no part in `next_clean` on this robot.
+
+A Prime schedule names its robot by an id. Roomba+ tells `own` from
+`other` once a schedule names this robot, which shows the ids are robot
+ids. Until then every schedule that names a robot is `null`, shows on
+this robot and can be changed as before. A schedule that names no robot
+is the household's, and stays changeable from each of its robots.
+
+`404` for an unknown entry, `503` while the robot is starting: on
+Classic until the robot has reported its state, on Prime until the first
+schedule read.
 
 ---
 

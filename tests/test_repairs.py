@@ -1751,6 +1751,7 @@ class TestComputeIntegrationHealth:
         entry.runtime_data.silence_reference_ts = 0.0
         entry.runtime_data.mission_archive = None
         entry.runtime_data.cloud_coordinator = None
+        entry.runtime_data.mission_store = None
         return entry
 
     def test_perfect_score_with_no_issues_and_no_data(self):
@@ -1846,7 +1847,10 @@ class TestComputeIntegrationHealth:
 
         assert score == 100
 
-    def test_stale_arc1_penalised_only_when_cloud_enabled(self):
+    def test_an_old_archive_alone_is_not_penalised(self):
+        """The newest archived mission 72 h old and no mission since: the
+        robot rested. Until 4.9 this cost 20 points and blamed the cloud
+        connection (#293); the age stays in the breakdown."""
         from custom_components.roomba_plus.sensor import _compute_integration_health
         from homeassistant.util import dt as dt_util
         import datetime as _dt
@@ -1868,8 +1872,9 @@ class TestComputeIntegrationHealth:
         ):
             score, breakdown = _compute_integration_health(hass, entry)
 
-        assert score == 80  # 100 - 20
+        assert score == 100
         assert breakdown["arc1_age_hours"] == pytest.approx(72.0, abs=0.2)
+        assert breakdown["unreported_mission_hours"] is None
 
     def test_arc1_freshness_skipped_without_cloud(self):
         """No cloud coordinator configured — ARC1 freshness must not be
@@ -2693,10 +2698,12 @@ class TestIntegrationHealthPlainStatus:
         """Stale ARC1 (no issues, MQTT fresh) → cloud-specific status_text with hours."""
         from custom_components.roomba_plus.sensor import _integration_health_plain_status
         hass = self._hass("en")
-        breakdown = {"active_issues": 0, "mqtt_age_hours": 1.0, "arc1_age_hours": 60.0}
+        breakdown = {"active_issues": 0, "mqtt_age_hours": 1.0,
+                     "arc1_age_hours": 60.0, "unreported_mission_hours": 60.0}
         text, rec = _integration_health_plain_status(hass, breakdown)
         assert "60" in text
         assert rec is not None
+        assert "credentials" not in rec
 
     def test_active_issues_takes_priority_over_stale_signals(self):
         """When multiple conditions apply, active_issues (strongest) wins."""

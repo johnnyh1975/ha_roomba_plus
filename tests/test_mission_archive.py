@@ -1299,6 +1299,22 @@ class TestInitialLoad:
         assert a._paged_back_done is True
 
     @pytest.mark.asyncio
+    async def test_a_window_the_first_refresh_stored_is_not_asked_for_again(self):
+        """The cloud coordinator's first refresh hands its window to
+        async_delta_update() before this task runs; the first page would
+        be the same request (the cloud ignores `count`)."""
+        api = _api(first=[_raw_m(3, 300), _raw_m(2, 200)], pages=[[]])
+        a = _archive()
+        for record in (_raw_m(2, 200), _raw_m(3, 300)):
+            await a.async_delta_update(record, MagicMock(), "e1")
+        await a.async_initial_load(api, "B", MagicMock(), "e1")
+
+        api.get_mission_history.assert_not_awaited()
+        assert a.initial_load_done
+        assert _befores(api) == [200], "paging back still starts behind the window"
+        assert [d["nMssn"] for d in a._derived] == [3, 2]
+
+    @pytest.mark.asyncio
     async def test_the_first_page_is_stored_by_start_time_whatever_the_cloud_order(self):
         api = _api(first=[_raw_m(2, 200), _raw_m(3, 300), _raw_m(1, 100)])
         a = _archive()

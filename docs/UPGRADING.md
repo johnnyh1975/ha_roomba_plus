@@ -10,29 +10,197 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
-| 4.7.x | [4.8.0](#v480--from-v47x) |
-| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0 |
-| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0 and 4.8.0 |
-| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0 and 4.8.0 |
-| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0 and 4.8.0 |
+| 4.8.x | [4.9.0](#v490--from-v48x) |
+| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0 |
+| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0 and 4.9.0 |
+| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
 | 4.3.x or older | The notes of your line under [Older versions](#older-versions), then everything above them |
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
 
 ---
+## v4.9.0 — from v4.8.x
+
+Your entity ids and options stay as they are. Check an automation or a
+calendar habit only if it creates Prime schedules with rooms (below), and
+re-import two blueprints if you use them.
+
+What to do:
+
+- **Re-import the *Curated Notifications* and *Roomba then Braava*
+  blueprints** if you use them. Both read the robot's device attribute
+  `config_entries`, which Home Assistant 2026 reports as deprecated in the
+  log and 2027.10 removes; from then on their automations would never
+  match their robot, and stay silent. 4.9.0 ships both fixed, but a copy
+  already in `blueprints/automation/roomba_plus/` is never replaced: open
+  the blueprint under Settings → Automations & scenes → Blueprints and
+  choose *Re-import blueprint*.
+
+What you may notice:
+
+- **Schedules can be changed from a script on every robot.**
+  `create_schedule`, `update_schedule` and `delete_schedule` work on a
+  Classic robot too: the robot is the target, and a schedule is named by
+  its `schedule_id`, the weekday such as `mon` on a 900-series or older,
+  the entry's days such as `mon-wed-fri` on an i-, s- or j-series. A
+  Classic robot stores what its format can: one weekly cleaning per day,
+  no rooms, no name. On Prime the switch stays the target, or the robot
+  with the schedule's id. [Schedules](guides/schedules.md)
+- **Prime: rooms given by id on another map are refused** by the
+  schedule actions instead of being written as the room of that number on
+  the schedule's map, and a schedule that cleans the whole home takes no
+  rooms. A room given by name has no map and is taken on the schedule's
+  map, as before.
+- **Prime: a new schedule with rooms needs a schedule with rooms on that
+  map to start from**, in the actions and in the calendar. 4.8 made a
+  schedule for the whole home when the household had only such
+  schedules; now the call is refused and says to create a schedule with
+  rooms in the iRobot app first. A new schedule starts from one of the
+  robot's own schedules where it has one, never from quiet hours, so it
+  can carry other settings than in 4.8.
+- **Prime, two robots in one iRobot home: each schedule is on its own
+  robot.** Each robot carried a switch and calendar events for every
+  schedule of the home, and *Next clean* counted them all. Once a
+  schedule names the robot, another robot's schedules leave it: their
+  switches are removed at the next schedule refresh and come back only
+  on the robot they belong to, if it is set up in Roomba+. An automation
+  that switched robot B's schedule through robot A's switch needs B's
+  switch now. Schedules that name no robot stay on every robot.
+- **Prime: another robot's schedule is not changed here.** Once a
+  schedule names the robot, `update_schedule`, `delete_schedule` and the
+  calendar refuse another robot's schedule; change it through its own
+  robot or in the iRobot app.
+- **Classic: *Next clean* is unknown while the schedule is held**, by
+  presence-aware scheduling or the *Schedule hold* switch; its `held`
+  attribute says so. An automation that reads *Next clean* gets
+  `unknown` while someone is home with presence-aware scheduling on.
+- **Prime: `pad_wetness` in `clean_room` and `clean_zone` is sent.** It
+  was accepted and dropped. Now it reaches the robot for the rooms that
+  mop, or the call is refused: on a robot without a wetness choice, with
+  a level the robot does not have, when no room mops, or while the robot
+  has not reported its levels. A script that passes `pad_wetness` to
+  several robots may need it only for those that mop.
+- **Classic: a change in the calendar waits for the robot**, up to 10
+  seconds, and changes on one robot go one at a time. When the robot is
+  not connected, the calendar says so instead of failing with a library
+  error.
+- **Classic: calendar events name rooms as the iRobot account does**,
+  after an alias of your own: "Cleaning: Kitchen" where 4.8 showed
+  "Cleaning: Zone 23", and rooms on robots whose schedules the app
+  stores as text, which 4.8 showed as "Cleaning". An automation that
+  matches an event's title may need the new one.
+- **Time estimates include the time outside the rooms.** `plan_clean`'s
+  `total_sec` and `end`, *Mission progress* and its remaining minutes add
+  the robot's time for leaving the dock, driving and going home: three
+  minutes until Roomba+ has learned it from your missions. A room with
+  three runs of its own is estimated from them rather than from iRobot's
+  figure. A script that compares `total_sec` with a fixed limit may need
+  a few more minutes of room.
+- **The schedule actions answer with the stored schedule.** With a
+  response variable, `create_schedule` and `update_schedule` return the
+  schedule as read back, with `confirmed`. The keys they returned before
+  (`household_schedule_id`, `updated`) are still there.
+- **Four sensors that repeat a control are named *Status – …***:
+  *Status – Cleaning passes*, *Status – Carpet boost*, *Status – Suction
+  level* and *Status – Cleaning mode*, so they no longer share a name with
+  the select or switch beside them. Only the names change, not the ids; a
+  name you gave an entity yourself stays.
+- **Prime: suction level 1 is an option, and each robot offers its own
+  levels.** The suction select and the vacuum's fan speed gain *Low*
+  (option value `low`), the level the app's Light preset uses, and offer
+  only the levels the robot has: 1 up to its `cap.suctionLvl`. The
+  values `light`, `normal` and `deep` stay for levels 2, 3 and 4.
+- **Prime: the pad wetness goes with the start, not into the robot's
+  settings**, as the suction level since 4.8. A level picked on the pad
+  wetness select goes with the next cleans started from Home Assistant,
+  for the rooms that mop, until the robot starts again; without a pick
+  the select shows the wetness of the robot's last start. It offers 1 up
+  to the robot's levels, at most 3 (it offered 1 to 4 on every robot).
+  The select also appears now on robots where it was missing once their
+  settings had arrived. A wetness an earlier version wrote into the
+  robot's settings stays there; the app does not show it.
+- **Prime: a robot without a suction or wetness choice loses that
+  select**: one with a single suction level, or a wetness count of 1. Its
+  entity is removed from the registry at the next start.
+- **Classic: a mission the robot ends on its battery is `cancelled`, not
+  `completed`.** A robot that drives home to recharge and closes the
+  mission there instead of cleaning on was not done; the result says
+  `cancelled` with `ended_by: low_battery` beside it. An automation or a
+  notification on `result == "completed"` no longer fires for such a
+  mission, the *Clean streak* ends there, the mission result event has
+  type `cancelled`, and the repeated-cancellation repair counts it. Check
+  `ended_by` to tell it from a cancel by hand.
+- **Prime: a room name two floors share carries its floor** in the
+  *Select room or zone* options: "Hall (Upstairs)", "Hall (Ground)" (the
+  map's id while the floors have no names). A `select.select_option` with
+  the plain name of such a room fails; use the new option, or the room's
+  id from the select's `segment_id` attribute. A name that occurs once is
+  unchanged.
+- **Classic: `get_rooms` lists the room select's rooms by its names**: a
+  name given under Zone management first, then the iRobot app's, an
+  unnamed room as "Zone N", hidden rooms left out. An automation that
+  looks a room up in `get_rooms` by the app's name finds it under the name
+  you gave it there. `clean_room` resolves the same names to the same rooms.
+- **Classic: a mission that ended while Home Assistant was not running
+  is recorded.** After a restart it closes when Home Assistant is back.
+  Away for more than ten minutes, it ends at the last time Home Assistant
+  saw it running, without `roomba_plus_mission_completed`, so an
+  automation on that event does not run for it; with an iRobot account
+  the cloud's end usually replaces it once the cloud has the mission.
+- **Long-term statistics on Home Assistant 2025.5 to 2025.10.** The
+  three `roomba_plus:` series (area cleaned, mission duration, missions
+  completed) were never written there: the recorder rejected the import
+  and logged an error. They are filled at the next start, up to 365 days
+  back.
+- **Classic: a clean zone with the number of a room keeps its own
+  name.** A name or *hidden* set for the room under Zone management
+  reached the zone of the same number too, which then appeared under the
+  room's name or not at all. Such a zone now shows the name it has in
+  the iRobot app; `clean_zone` takes that name, not the room's.
+- **Prime: a mission in which the robot did not run counts no area.**
+  The Roomba Mini repeats the area of the mission before in such a
+  mission; it went into area cleaned today and the long-term statistics
+  a second time. Missions recorded before keep their area.
+- **Prime: emptying the bin from the app is no mission.** iRobot's
+  history lists it as a mission of its own, and it counted as a
+  completed cleaning of 0 minutes: in missions completed, the success
+  rate, the averages and `roomba_plus_mission_completed`. It no longer
+  does, and one recorded before leaves the mission history at the next
+  sync.
+- **Classic: a mission end reported twice is announced once.** A
+  repeat of the end within two minutes was merged into the mission's
+  record and fired `roomba_plus_mission_completed` a second time, so an
+  automation on it ran twice.
+- **Classic: setup waits longer for a slow robot.** It gave the
+  connection 16 seconds, and a 980 that reports its name after 20 never
+  set up and never loaded after a restart. Setup now waits up to 40
+  seconds for the name; a robot that reports its state but no name in
+  that time is added as *Roomba*.
+- **Prime: *Bin present* only for a robot that reports it.** A robot
+  whose state carries no `bin.present` had the sensor permanently
+  `unknown`; it no longer gets it, as on Classic, and the same goes for
+  *Robot water tank* without `tankPresent`. Both entities are removed
+  from the registry at the next start. An automation or dashboard that
+  used them on such a robot read nothing; remove it there. A part
+  without the field (`"bin": {}`) reads `unknown`, not *off*.
+
+---
+
 ## v4.8.0 — from v4.7.x
 
 Your entity ids and options stay as they are. Check an automation or

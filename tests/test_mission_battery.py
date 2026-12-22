@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from custom_components.roomba_plus import mission_battery as mb
 
 
@@ -34,6 +36,35 @@ class TestStartAndEnd:
         data = _data()
         mb.note_start(data, 90)
         assert mb.finish(data, 50, recharged=True)["battery_used_pct"] is None
+
+    def test_a_recharge_is_the_sum_of_its_legs(self):
+        """4.9.0rc4: 44 to 15 on the way out, 63 to 58 after the charge:
+        34 points, where the end level alone (44 to 58) says nothing."""
+        data = _data()
+        mb.note_start(data, 44)
+        mb.note_dock(data, 15)
+        mb.note_resume(data, 63)
+        fields = mb.finish(data, 58, recharged=True)
+        assert fields["battery_used_pct"] == 34
+        assert fields["battery_recharged"] is True
+
+    def test_two_recharges_add_three_legs(self):
+        data = _data()
+        mb.note_start(data, 80)
+        mb.note_dock(data, 20)
+        mb.note_resume(data, 70)
+        mb.note_dock(data, 25)
+        mb.note_resume(data, 50)
+        assert mb.finish(data, 40, recharged=True)["battery_used_pct"] == 60 + 45 + 10
+
+    @pytest.mark.parametrize("dock, resume", [(None, 63), (15, None)])
+    def test_a_leg_not_known_is_no_figure(self, dock, resume):
+        """No level carried through the charge: none rather than a part."""
+        data = _data()
+        mb.note_start(data, 44)
+        mb.note_dock(data, dock)
+        mb.note_resume(data, resume)
+        assert mb.finish(data, 58, recharged=True)["battery_used_pct"] is None
 
     def test_no_start_no_figure(self):
         data = _data()

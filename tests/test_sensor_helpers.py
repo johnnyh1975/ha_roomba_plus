@@ -1213,3 +1213,115 @@ class TestIrobotsArticleAndTheAppsWordsOnTheStatusSensors:
     def test_ready_or_odd_values_carry_nothing(self):
         for raw in (0, None, "7", True, 99999):
             assert self._attrs("readiness", self._entity({"notReady": raw})) == {}, raw
+
+
+class TestAMissionTheArchiveHasNoRecordOf:
+    """Integration health counts a stuck cloud sync only from a mission the
+    robot ran that the archive has no record of, not from the age of the
+    newest archived mission (#293: a 980 that rested 17 days read "Cloud
+    connection has been stuck for 415h, check your credentials")."""
+
+    @staticmethod
+    def _health(archived_hours_ago, local, store=True):
+        from homeassistant.util import dt as dt_util
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.sensor_helpers import (
+            _compute_integration_health,
+        )
+
+        now = dt_util.utcnow()
+        archive = MagicMock()
+        archive.record_count = 1
+        archive.all_derived_oldest_first.return_value = [
+            {"end_ts": (now - datetime.timedelta(hours=archived_hours_ago)).isoformat()}
+        ]
+        mission_store = MissionStore()
+        for n, (hours_ago, source) in enumerate(local):
+            record = {
+                "id": f"m{n}",
+                "ended_at": (now - datetime.timedelta(hours=hours_ago)).isoformat(),
+            }
+            if source:
+                record["source"] = source
+            assert mission_store.append_validated(record)
+        entry = MagicMock()
+        entry.entry_id = "0123456789ABCDEF"
+        entry.runtime_data.silence_reference_ts = 0.0
+        entry.runtime_data.mission_archive = archive
+        entry.runtime_data.cloud_coordinator = MagicMock()
+        entry.runtime_data.mission_store = mission_store if store else None
+        registry = MagicMock()
+        registry.issues = {}
+        with patch(
+            "custom_components.roomba_plus.sensor_helpers.ir.async_get",
+            return_value=registry,
+        ):
+            return _compute_integration_health(MagicMock(), entry)
+
+    def test_a_robot_that_rested_is_healthy(self):
+        score, breakdown = self._health(415, [(415, None)])
+        assert score == 100
+        assert breakdown["unreported_mission_hours"] is None
+        assert breakdown["arc1_age_hours"] == 415.0
+
+    def test_a_mission_without_a_record_for_two_days_counts(self):
+        score, breakdown = self._health(100, [(100, None), (72, None), (10, None)])
+        assert score == 80
+        # From the first mission missing, not the last.
+        assert breakdown["unreported_mission_hours"] == 72.0
+
+    def test_a_mission_missing_for_a_day_does_not_count_yet(self):
+        score, breakdown = self._health(100, [(30, None)])
+        assert score == 100
+        assert breakdown["unreported_mission_hours"] == 30.0
+
+    def test_a_record_within_the_grace_counts_as_reported(self):
+        """The robot's clock and Home Assistant's differ; the archive's end
+        may be up to an hour before the local one."""
+        score, breakdown = self._health(72.5, [(72, None)])
+        assert score == 100
+        assert breakdown["unreported_mission_hours"] is None
+
+    def test_a_mission_taken_from_the_cloud_is_not_the_robot(self):
+        score, breakdown = self._health(100, [(72, "cloud")])
+        assert score == 100
+        assert breakdown["unreported_mission_hours"] is None
+
+    def test_without_a_mission_store_nothing_counts(self):
+        score, breakdown = self._health(415, [], store=False)
+        assert score == 100
+        assert breakdown["unreported_mission_hours"] is None
+
+    def test_an_empty_archive_misses_every_mission(self):
+        from homeassistant.util import dt as dt_util
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.sensor_helpers import (
+            _first_unreported_end,
+        )
+
+        store = MissionStore()
+        ended = dt_util.utcnow() - datetime.timedelta(hours=60)
+        assert store.append_validated({"id": "m0", "ended_at": ended.isoformat()})
+        assert _first_unreported_end(store, None) == ended
+
+    def test_the_status_names_the_mission_not_the_credentials(self):
+        from custom_components.roomba_plus.sensor_helpers import (
+            _integration_health_plain_status,
+        )
+
+        hass = MagicMock()
+        hass.config.language = "en"
+        text, rec = _integration_health_plain_status(hass, {
+            "active_issues": 0, "mqtt_age_hours": 1.0,
+            "arc1_age_hours": 415.0, "unreported_mission_hours": None,
+        })
+        assert text == "Everything is fine"
+        assert rec is None
+        text, rec = _integration_health_plain_status(hass, {
+            "active_issues": 0, "mqtt_age_hours": 1.0,
+            "arc1_age_hours": 415.0, "unreported_mission_hours": 60.0,
+        })
+        assert "60h" in text
+        assert "credentials" not in rec

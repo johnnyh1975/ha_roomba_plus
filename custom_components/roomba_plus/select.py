@@ -26,10 +26,12 @@ from .const import (
     FAN_SPEED_PERFORMANCE,
     FAN_SPEEDS,
 )
-from .entity import IRobotEntity
+from .entity import IRobotEntity, forget_withheld_entity
 from .entity_cleanup import async_remove_entities_by_suffix
 from .models import ConnectionType, RoombaConfigEntry
-from .zone_naming import collect_region_ids, resolve_zone_name, unlabelled_zone_ids
+from .zone_naming import (
+    classic_zone_name, collect_region_ids, resolve_zone_name, unlabelled_zone_ids,
+)
 
 
 
@@ -94,6 +96,7 @@ async def async_setup_entry(
         from .prime_coordinator import get_prime_capability_flags  # noqa: PLC0415
         from .select_prime import (  # noqa: PLC0415
             PRIME_SELECTS,
+            PrimePadWetnessSelect,
             PrimeSuctionLevelSelect,
             PrimeMapSelect,
             PrimeSettingSelect,
@@ -103,12 +106,14 @@ async def async_setup_entry(
         from .select_prime import (  # noqa: PLC0415
             _autoevac_options,
             _pad_wash_heat_options,
-            _reported_wetness,
+            _wetness_levels,
             _wetness_options,
             _robot_sku,
             _settings_keys,
             _sku_narrowed,
         )
+
+        from .prime_start_choice import suction_levels_of  # noqa: PLC0415
 
         cap, dock_cap = get_prime_capability_flags(config_entry)
         # WHICH SETTINGS THIS ROBOT ACTUALLY HAS, read from its own
@@ -136,8 +141,17 @@ async def async_setup_entry(
                 or cap is None
                 or getattr(cap, description.cap_attr, None) != 0
             ):
+                # The robot says it has no such thing: an old record goes.
+                forget_withheld_entity(hass, "select", data.blid, description.key)
                 continue
-            if present is not None and description.wire_key not in present:
+            # A START CHOICE IS NO SETTING (4.9.0b3): the wetness is sent
+            # with each start, and its dotted key matched no top-level
+            # settings key, so the select never appeared once the
+            # settings had arrived (independent review 8.12.).
+            if (
+                present is not None and description.wire_key not in present
+                and description.key != "prime_pad_wetness"
+            ):
                 continue
             # TWO CONTROLS HAVE DOCK- OR ROBOT-DEPENDENT OPTION SETS.
             # Everything else offers its full map.
@@ -146,10 +160,12 @@ async def async_setup_entry(
             elif description.wire_key == "pwHeat":
                 values = _pad_wash_heat_options(dock_cap)
             elif description.wire_key == "padWetness.padPlate":
-                # WIDENED BY WHAT THE ROBOT REPORTS, because the ceiling
-                # here is a guess and a guess must not hide a real
-                # setting. Four is the highest anyone has seen.
-                values = _wetness_options(_reported_wetness(config_entry))
+                # 1 up to the robot's count, at most 3; all three while it
+                # has not said (APK_WISCHNAESSE_RECHERCHE).
+                values = _wetness_options(_wetness_levels(cap))
+            elif description.wire_key == "suctionLevel":
+                # THE ROBOT'S OWN RANGE (4.9): 1 up to `cap.suctionLvl`.
+                values = suction_levels_of(cap)
             else:
                 # THREE CONTROLS ARE NARROWED BY PRODUCT MODE. Five SKUs
                 # see shorter interval and duration lists than the enums
@@ -166,11 +182,20 @@ async def async_setup_entry(
             # `taskEndOnly` offers no choice at all. A select with no
             # options is worse than no select.
             if values is not None and not values:
+                # No choice to offer, on the robot's own count (one
+                # suction level, a wetness count of 1): an old record goes.
+                forget_withheld_entity(hass, "select", data.blid, description.key)
                 continue
             if description.key == "prime_suction_level":
                 # Sent with each start since 4.8, not written (#279).
                 selects.append(
-                    PrimeSuctionLevelSelect(data.blid, config_entry, description)
+                    PrimeSuctionLevelSelect(data.blid, config_entry, description, values)
+                )
+                continue
+            if description.key == "prime_pad_wetness":
+                # Sent with each start since 4.9.0b3, as the suction level.
+                selects.append(
+                    PrimePadWetnessSelect(data.blid, config_entry, description, values)
                 )
                 continue
             selects.append(
@@ -893,14 +918,16 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
             local_name = zone_data.get(rid, {}).get("name") if rid in zone_data else None
             name = resolve_zone_name(rid, aliases, cloud_name, local_name, labels)
             items.append({"id": rid, "name": name, "pmap_id": self._pmap_id, "type": "rid"})
+        room_ids = [str(r.get("id") or r.get("region_id") or "") for r in self._regions]
         for z in self._zones:
             zid = str(z.get("zone_id") or z.get("id") or "")
-            if not zid or zid in hidden_ids:
+            if not zid:
                 continue
-            cloud_name = z.get("name")
-            local_name = zone_data.get(zid, {}).get("name") if zid in zone_data else None
-            name = resolve_zone_name(zid, aliases, cloud_name, local_name, labels)
-            items.append({"id": zid, "name": name, "pmap_id": self._pmap_id, "type": "zid"})
+            # A room's settings stay with the room: see classic_zone_name().
+            zone_name = classic_zone_name(zid, z.get("name"), options, room_ids)
+            if zone_name is None:
+                continue
+            items.append({"id": zid, "name": zone_name, "pmap_id": self._pmap_id, "type": "zid"})
         return items
 
     @property

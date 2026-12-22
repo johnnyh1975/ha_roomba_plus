@@ -858,6 +858,7 @@ class TestPrivateDataIsFound:
             (_joined("172", ".20.1.1"), "private IPv4 address"),
             (_joined("mac = '50:14:79:", "1a:2b:3c'"), "MAC address"),
             (_joined("blid = '31B809", "1051311850'"), "robot id (BLID)"),
+            (_joined("'robot_id': '4C1D2E3F", "4A5B6C7D8E9F0A1B2C3D4E5F'"), "robot id (cloud)"),
             (_joined("pw = ':1:16", "00000000:AbCdEfGhIjKlMnOp'"), "robot password"),
             (_joined("user = 'jane", "@gmail.com'"), "e-mail address"),
             (_joined("key = 'AKIA", "ABCDEFGHIJKLMNOP'"), "AWS access key"),
@@ -885,6 +886,8 @@ class TestPrivateDataLooksAlikesPass:
             "mac = 'aa:bb:cc:dd:ee:ff'",
             "mac = '00:11:22:33:44:55'",
             "blid = '0123456789ABCDEF'",
+            "'robot_id': '0123456789ABCDEF0123456789ABCDEF'",
+            "uuid = '0123456789abcdef0123456789abcdef'",  # lower case: a hash
             "x = 5549999999999999",          # a float's digits, no letter
             "sha = 'deadbeefcafebabe'",      # lower case: a hash, not a BLID
             "pw = ':1:1234567890:RobotSecretValue'",
@@ -1100,3 +1103,29 @@ class TestTheReleaseBody:
         assert "Changed since" not in body
         assert "first release" in body
 
+
+
+def _step_run(workflow: str, step_name: str) -> str:
+    """The `run:` text of the named step, as written in the workflow."""
+    text = (Path(__file__).parent.parent / ".github" / "workflows" / workflow).read_text()
+    start = text.index(f"- name: {step_name}")
+    run = text.index("run: |", start)
+    end = text.find("\n      - name:", run)
+    return text[run:end if end != -1 else None]
+
+
+def test_the_release_gate_installs_what_the_tests_need() -> None:
+    """4.9.0rc1: the release workflow's own test run stopped at
+    `No module named 'hypothesis'`. The property tests came after the
+    last release, and only validate.yml learned to install it. The gate
+    installs the same Home Assistant 2025.5 tooling as CI's job for it."""
+    import re
+
+    step = "Install Home Assistant 2025.5 and test tooling"
+
+    def packages(workflow: str) -> set[str]:
+        return set(re.findall(r'"?([A-Za-z0-9_.\-\[\]]+==[0-9][^"\s]*)"?', _step_run(workflow, step))) | set(
+            re.findall(r"\b(aiohttp|pillow)\b", _step_run(workflow, step))
+        )
+
+    assert packages("release.yml") == packages("validate.yml")

@@ -1022,6 +1022,16 @@ def test_every_raise_is_translatable():
     assert not missing, missing
 
 
+def test_every_raise_names_this_integration_as_its_domain():
+    """`translation_domain=None` passed the check above, which only asks
+    that the argument be there; Home Assistant then has no text for the
+    key and shows the bare English message (mutmut, room_cleaning)."""
+    wrong = [f"{f}:{l}" for f, l, _n, kw in RAISES
+             if "translation_domain" in kw
+             and not (isinstance(kw["translation_domain"], ast.Name) and kw["translation_domain"].id == "DOMAIN")]
+    assert not wrong, wrong
+
+
 def test_every_key_exists_and_its_placeholders_match_exactly():
     problems = []
     for f, l, _n, kw in RAISES:
@@ -1034,7 +1044,7 @@ def test_every_key_exists_and_its_placeholders_match_exactly():
             continue
         needed = _placeholders(STRINGS[key])
         ph = kw.get("translation_placeholders")
-        if ph is None:
+        if ph is None or (isinstance(ph, ast.Constant) and ph.value is None):
             given = set()
         elif isinstance(ph, ast.Dict):
             given = {k.value for k in ph.keys if isinstance(k, ast.Constant)}

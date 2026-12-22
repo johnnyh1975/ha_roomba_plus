@@ -327,6 +327,8 @@ class TestRecordsFormat:
             "room_coverage", "alignment_confidence",
             # v3.2.1 — card F4 path replay key
             "n_mssn",
+            # 4.9 — why a mission ended before it was done (local only)
+            "ended_by",
         }
         assert required == set(u.keys())
 
@@ -341,6 +343,8 @@ class TestRecordsFormat:
             "room_coverage", "alignment_confidence",
             # v3.2.1 — card F4 path replay key
             "n_mssn",
+            # 4.9 — why a mission ended before it was done (local only)
+            "ended_by",
         }
         assert required == set(u.keys())
 
@@ -458,7 +462,7 @@ class TestRecordsUnionWithLocal:
     archive had format=summary's total=3 for a day while the cloud-
     sourced format=records array for that same day only had 2; the
     missing local record had no nMssn/dirt/chrgM/wlBars at all (never
-    matched by backfill_from_cloud() or merge_latest_from_cloud())."""
+    matched by backfill_from_cloud())."""
 
     @staticmethod
     def _make_entry(cloud_raw_records, local_records, entry_id="abc123"):
@@ -3047,3 +3051,52 @@ class TestMaintenanceView:
         assert (await view.get(self._hass(other), "x")).status == 404
         starting = SimpleNamespace(domain="roomba_plus", runtime_data=None)
         assert (await view.get(self._hass(starting), "x")).status == 503
+
+
+class TestSchedulesView:
+    """4.9.0, Card I27: GET /api/roomba_plus/{entry_id}/schedules."""
+
+    def _request(self, entry):
+        hass = MagicMock()
+        hass.config_entries.async_get_entry.return_value = entry
+        req = MagicMock()
+        req.app = {"hass": hass}
+        return req
+
+    @pytest.mark.asyncio
+    async def test_the_payload_with_the_api_version(self, monkeypatch):
+        import json as _json
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus import api_views
+        from custom_components.roomba_plus.api_views import SchedulesView
+
+        monkeypatch.setattr(api_views, "schedules_payload", lambda _h, _e: {"format": "none", "schedules": []})
+        entry = SimpleNamespace(domain="roomba_plus", runtime_data=SimpleNamespace())
+        response = await SchedulesView().get(self._request(entry), "e1")
+        assert _json.loads(response.body) == {"format": "none", "schedules": []}
+        assert response.headers["X-Roomba-Plus-Api-Version"] == "2"
+        assert SchedulesView.url == "/api/roomba_plus/{entry_id}/schedules"
+        assert SchedulesView.requires_auth is True
+
+    @pytest.mark.asyncio
+    async def test_unknown_starting_and_not_read_yet(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus import api_views
+        from custom_components.roomba_plus.api_views import SchedulesView
+        from custom_components.roomba_plus.schedules import SchedulesNotLoaded
+
+        view = SchedulesView()
+        assert (await view.get(self._request(None), "x")).status == 404
+        other = SimpleNamespace(domain="other", runtime_data=None)
+        assert (await view.get(self._request(other), "x")).status == 404
+        starting = SimpleNamespace(domain="roomba_plus", runtime_data=None)
+        assert (await view.get(self._request(starting), "x")).status == 503
+
+        def _not_read(_h, _e):
+            raise SchedulesNotLoaded
+
+        monkeypatch.setattr(api_views, "schedules_payload", _not_read)
+        prime = SimpleNamespace(domain="roomba_plus", runtime_data=SimpleNamespace())
+        assert (await view.get(self._request(prime), "x")).status == 503

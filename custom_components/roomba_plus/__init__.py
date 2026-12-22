@@ -50,6 +50,7 @@ import homeassistant.helpers.config_validation as cv
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .callbacks import (
@@ -113,12 +114,13 @@ from .const import (
     get_robot_profile,
     maintenance_profile_hours,
 )
-from .api_views import DailyDigestView, MaintenanceView, MissionHistoryView, HouseholdSummaryView, MissionHistoryImportView, ExplainMissionView, MissionPathView, MissionMapJsonView, MissionMapPngView
+from .api_views import DailyDigestView, MaintenanceView, SchedulesView, MissionHistoryView, HouseholdSummaryView, MissionHistoryImportView, ExplainMissionView, MissionPathView, MissionMapJsonView, MissionMapPngView
 from .naming_map import NamingMapView
 from .parts_catalog import async_load_into as _load_parts_catalogue
 from .grid_store import GridStore
 from .room_seg_store import RoomSegStore
 from .obstacle_review import ObstacleReviewChecker, enabled as obstacle_review_enabled
+from .mission_flow import MissionFlow
 from .mission_store import MissionStore
 from .mission_result import async_setup_mission_result, note_last_error
 from .pause_timeout import async_setup_pause_timeout
@@ -1300,6 +1302,16 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         # the map entity draws the first requested position.
         await _path_turn.async_load(hass, config_entry.entry_id)
     _attach_maintenance(hass, config_entry)
+    # ONE MISSIONFLOW PER ENTRY (4.9-1), made before anything listens to
+    # it: the map subscribes while its platform is set up, the cloud
+    # catch-up below. The mission callback that feeds it hears each
+    # message before the platforms' entities do, so the map reads a
+    # message only after MissionFlow has decided what it means.
+    config_entry.runtime_data.mission_flow = MissionFlow()
+    # A mission Home Assistant restarted in carries on (4.9-1).
+    await config_entry.runtime_data.mission_flow.async_load(hass, config_entry)
+    _mission_cb = make_mission_callback(hass, config_entry)
+    roomba.register_on_message_callback(_mission_cb)
     await hass.config_entries.async_forward_entry_setups(config_entry, platforms)
     _start_maintenance(config_entry)
 
@@ -1337,17 +1349,12 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         roomba.register_on_message_callback(
             make_map_retrain_callback(hass, cloud_coordinator, config_entry)
         )
-        roomba.register_on_message_callback(
-            make_mission_complete_callback(hass, cloud_coordinator, config_entry)
-        )
+        make_mission_complete_callback(hass, cloud_coordinator, config_entry)
         config_entry.async_on_unload(
             cloud_coordinator.async_add_listener(
                 make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
             )
         )
-
-    _mission_cb = make_mission_callback(hass, config_entry)
-    roomba.register_on_message_callback(_mission_cb)
 
     config_entry.async_on_unload(
         async_track_time_interval(
@@ -1356,6 +1363,17 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             timedelta(seconds=30),
         )
     )
+
+    # A MISSION KEPT BEFORE THE RESTART, against the state the robot sent
+    # when it connected (review of 4.9.0b5, S1). Last, once the cloud
+    # catch-up and the recheck listen, and once Home Assistant has
+    # started: the automations on its events listen only then (fixes
+    # review, C1).
+    @callback
+    def _resume_kept_mission(_hass: HomeAssistant) -> None:
+        _mission_cb.resume_from_cached_state()
+
+    config_entry.async_on_unload(async_at_started(hass, _resume_kept_mission))
 
     config_entry.async_on_unload(
         config_entry.add_update_listener(_async_reload_on_options_change)
@@ -1612,6 +1630,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: RoombaConfigEntry
     await _phase_cloud(ctx)
 
     config_entry.runtime_data = _build_runtime_data(ctx)
+    # What the battery clock learned of this robot before (4.9.0rc4).
+    if ctx.robot_profile_store is not None:
+        config_entry.runtime_data.battery_clock.restore(
+            ctx.robot_profile_store.battery_clock
+        )
     await capabilities.async_check_classification(hass, config_entry)
 
     await _phase_finalize(ctx)
@@ -2607,6 +2630,9 @@ async def async_unload_entry(
             bm = config_entry.runtime_data.blocking_manager
             if bm is not None:
                 bm.cancel_queue()
+            bw = config_entry.runtime_data.battery_wait
+            if bw is not None:
+                bw.cancel()
             prime_robot = config_entry.runtime_data.prime_robot
             if prime_robot is not None:
                 await prime_robot.disconnect()
@@ -2664,6 +2690,9 @@ async def async_unload_entry(
         bm = config_entry.runtime_data.blocking_manager
         if bm is not None:
             bm.cancel_queue()
+        bw = config_entry.runtime_data.battery_wait
+        if bw is not None:
+            bw.cancel()
 
         pm = config_entry.runtime_data.presence_manager
         if pm is not None:
@@ -2821,20 +2850,50 @@ async def _async_reload_on_options_change(
 
 # ── Connection helpers ────────────────────────────────────────────────────────
 
+#: How long a connection may take, from the connect to the robot's name
+#: and maps (seconds).
+_CONNECT_TIMEOUT = 50
+#: How long the name is waited for, from the connect (seconds): 16 s for
+#: the connect and the name together left @jakeb1221's 980 (firmware
+#: 2.4.17) unable to set up, and an entry that never loaded: it reports
+#: its name 20 to 22 s after the connect starts (#295).
+_NAME_WAIT = 40
+#: The name of a robot that reports its state but not its name in time.
+#: The entry's title only; it can be renamed.
+_FALLBACK_NAME = "Roomba"
+
+
 async def async_connect_or_timeout(
     hass: HomeAssistant, roomba: RoombaClient
 ) -> dict[str, Any]:
-    """Connect to the vacuum and wait for first state report."""
+    """Connect to the vacuum and wait for first state report.
+
+    A ROBOT THAT REPORTS BUT NOT ITS NAME IS STILL A ROBOT. Once the
+    name wait is over, a connected robot that has reported its mission
+    status goes on under `_FALLBACK_NAME`; only one that has reported
+    nothing is a failed connection."""
+    started = asyncio.get_running_loop().time()
     try:
         name: str | None = None
-        async with asyncio.timeout(16):
+        async with asyncio.timeout(_CONNECT_TIMEOUT):
             _LOGGER.debug("Connecting to the robot")
             await roomba.connect()
-            while not roomba.connected or name is None:
-                name = roomba_reported_state(roomba).get("name")
-                if name:
-                    break
-                await asyncio.sleep(1)
+            try:
+                async with asyncio.timeout_at(started + _NAME_WAIT):
+                    while not roomba.connected or name is None:
+                        name = roomba_reported_state(roomba).get("name")
+                        if name:
+                            break
+                        await asyncio.sleep(1)
+            except TimeoutError:
+                if not (roomba.connected
+                        and roomba_reported_state(roomba).get("cleanMissionStatus")):
+                    raise
+                name = _FALLBACK_NAME
+                _LOGGER.debug(
+                    "The robot reported no name within %s s; going on as %r",
+                    _NAME_WAIT, name,
+                )
             await asyncio.sleep(2)
             cap = roomba_reported_state(roomba).get("cap")
             if capabilities.keeps_persistent_maps(cap):
@@ -2884,6 +2943,7 @@ def _async_register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(MissionHistoryImportView())
     hass.http.register_view(DailyDigestView())
     hass.http.register_view(MaintenanceView())
+    hass.http.register_view(SchedulesView())
     hass.http.register_view(ExplainMissionView())
     hass.http.register_view(MissionPathView())
     # v3.3.0 MISSION-MAP
@@ -2988,6 +3048,7 @@ _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("path turn", "roomba_plus_path_turn_{entry_id}"),
     # What presence scheduling paused, across restarts (4.8.2).
     ("presence pause", "roomba_plus_presence_{entry_id}"),
+    ("mission flow", "roomba_plus_mission_flow_{entry_id}"),
 ]
 
 

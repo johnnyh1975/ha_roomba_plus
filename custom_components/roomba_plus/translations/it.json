@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Impostazione – Passate di pulizia",
+        "name": "Stato – Passate di pulizia",
         "state": {
           "auto": "Automatico",
           "one_pass": "Un passaggio",
@@ -672,7 +672,7 @@
         "name": "Manutenzione – Spazzole"
       },
       "carpet_boost_mode": {
-        "name": "Impostazione – Boost moquette",
+        "name": "Stato – Boost tappeto",
         "state": {
           "auto": "Auto",
           "performance": "Prestazioni",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Livello di aspirazione",
+        "name": "Stato – Livello di aspirazione",
         "state": {
           "invalid": "Non valido",
           "low": "Basso",
@@ -1499,7 +1499,7 @@
         "name": "Manutenzione – Panno lavabile"
       },
       "prime_cleaning_mode": {
-        "name": "Modalità di pulizia",
+        "name": "Stato – Modalità di pulizia",
         "state": {
           "vacuuming": "Aspirazione",
           "mopping": "Lavaggio",
@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In ore di silenzio"
+      },
+      "ready_for_mission": {
+        "name": "Pronto per una nuova missione",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "In attesa di",
+            "state": {
+              "mission": "La fine della missione",
+              "dock": "La base",
+              "map": "Il salvataggio e il caricamento della mappa",
+              "robot": "Il robot",
+              "settle": "Alcuni secondi"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -1900,6 +1915,7 @@
       "prime_suction_level": {
         "name": "Livello di aspirazione",
         "state": {
+          "low": "Basso",
           "light": "Medio",
           "normal": "Alto",
           "deep": "Massimo"
@@ -2101,7 +2117,8 @@
               "not_delivered": "Non eseguito",
               "state_frozen": "Stato bloccato",
               "start_blocked": "Avvio trattenuto",
-              "start_timeout": "Avvio in attesa abbandonato"
+              "start_timeout": "Avvio in attesa abbandonato",
+              "start_waiting": "In attesa della batteria"
             }
           }
         }
@@ -2304,11 +2321,27 @@
         },
         "pad_wetness": {
           "name": "Umidità del panno",
-          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot lavapavimenti Classic."
+          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot che lavano; su Prime fino ai livelli offerti dal robot."
+        },
+        "suction_level": {
+          "name": "Livello di aspirazione",
+          "description": "Potenza di aspirazione, solo per questo passaggio. Robot Prime, fino ai livelli offerti dal robot; l'impostazione del livello di aspirazione resta invariata."
         },
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
           "description": "Al posto del nome della stanza: le stanze in ordine, ognuna con i propri two_pass, cleaning_mode, smart_scrub e pad_wetness."
+        },
+        "min_battery": {
+          "name": "Batteria minima",
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+        },
+        "max_wait": {
+          "name": "Attesa massima",
+          "description": "Quanto a lungo un avvio può attendere la batteria, in minuti."
+        },
+        "after_max_wait": {
+          "name": "Alla fine dell'attesa",
+          "description": "Avvia comunque o rinuncia all'avvio."
         }
       }
     },
@@ -2339,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignora i sensori di blocco",
           "description": "Avviare subito, anche se un sensore di blocco è attivo."
+        },
+        "min_battery": {
+          "name": "Batteria minima",
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+        },
+        "max_wait": {
+          "name": "Attesa massima",
+          "description": "Quanto a lungo un avvio può attendere la batteria, in minuti."
+        },
+        "after_max_wait": {
+          "name": "Alla fine dell'attesa",
+          "description": "Avvia comunque o rinuncia all'avvio."
         }
       }
     },
@@ -2418,7 +2463,23 @@
         },
         "pad_wetness": {
           "name": "Umidità del panno",
-          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot lavapavimenti Classic."
+          "description": "Quanto è bagnato il panno, solo per questo passaggio. Robot che lavano; su Prime fino ai livelli offerti dal robot."
+        },
+        "suction_level": {
+          "name": "Livello di aspirazione",
+          "description": "Potenza di aspirazione, solo per questo passaggio. Robot Prime, fino ai livelli offerti dal robot; l'impostazione del livello di aspirazione resta invariata."
+        },
+        "min_battery": {
+          "name": "Batteria minima",
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste zone. L'azione ritorna subito."
+        },
+        "max_wait": {
+          "name": "Attesa massima",
+          "description": "Quanto a lungo un avvio può attendere la batteria, in minuti."
+        },
+        "after_max_wait": {
+          "name": "Alla fine dell'attesa",
+          "description": "Avvia comunque o rinuncia all'avvio."
         }
       }
     },
@@ -2612,11 +2673,11 @@
     },
     "create_schedule": {
       "name": "Crea programma",
-      "description": "Crea un programma di pulizia su un robot Prime, che funziona senza Home Assistant. Serve già almeno un programma nella casa.",
+      "description": "Crea un programma di pulizia sul robot, che funziona senza Home Assistant. Su Prime serve già almeno un programma nella casa. Un robot Classic memorizza una pulizia settimanale al giorno, senza stanze né nome.",
       "fields": {
         "name": {
           "name": "Nome",
-          "description": "Un'etichetta a scelta; l'app iRobot non può rinominare i programmi."
+          "description": "Un'etichetta a scelta; l'app iRobot non può rinominare i programmi. Solo Prime."
         },
         "days": {
           "name": "Giorni",
@@ -2628,29 +2689,37 @@
         },
         "frequency": {
           "name": "Frequenza",
-          "description": "Settimanale, ogni due settimane, mensile o una volta: un programma singolo viene eliminato dal cloud dopo l'esecuzione."
+          "description": "Settimanale, ogni due settimane, mensile o una volta: un programma singolo viene eliminato dal cloud dopo l'esecuzione. Robot Classic: solo settimanale."
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Nomi delle stanze come sugli interruttori dei programmi. Vuoto: ovunque."
+          "description": "Nomi delle stanze, o ID stanza come map1/12. Un elenco vuoto: tutta la casa, a partire da un programma che la pulisce già. Solo Prime."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
-          "description": "Da 1 a 3, per stanza. Sostituisce l'impostazione del robot per questo programma."
+          "description": "Da 1 a 3, per stanza. Sostituisce l'impostazione del robot per questo programma. Solo Prime."
         },
         "enabled": {
           "name": "Attivo",
           "description": "Crearlo attivo, o disattivo per attivarlo più tardi."
+        },
+        "replace_day": {
+          "name": "Sostituisci giorno",
+          "description": "Su un robot Classic, occupare un giorno in cui pulisce già un altro programma. Senza questa opzione, quel giorno viene rifiutato."
         }
       }
     },
     "update_schedule": {
       "name": "Modifica programma",
-      "description": "Modifica un programma Prime. Cambiano solo i campi compilati; il resto mantiene i suoi valori.",
+      "description": "Modifica un programma. La destinazione è il suo interruttore su Prime, oppure il robot insieme all'ID del programma. Cambiano solo i campi compilati; il resto mantiene i suoi valori.",
       "fields": {
+        "schedule_id": {
+          "name": "ID del programma",
+          "description": "Quale programma, quando la destinazione è il robot. Su un robot Classic, come lo indica GET /schedules: un giorno come mon, o giorni come mon-wed-fri."
+        },
         "name": {
           "name": "Nome",
-          "description": "Una nuova etichetta."
+          "description": "Una nuova etichetta. Solo Prime."
         },
         "days": {
           "name": "Giorni",
@@ -2662,25 +2731,35 @@
         },
         "frequency": {
           "name": "Frequenza",
-          "description": "Settimanale, ogni due settimane, mensile o una volta."
+          "description": "Settimanale, ogni due settimane, mensile o una volta. Robot Classic: solo settimanale."
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Sostituisce le stanze."
+          "description": "Sostituisce le stanze: nomi, o ID stanza come map1/12. Solo Prime."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
-          "description": "Da 1 a 3, per ogni stanza del programma."
+          "description": "Da 1 a 3, per ogni stanza del programma. Solo Prime."
         },
         "enabled": {
           "name": "Attivo",
           "description": "Attivare o disattivare il programma."
+        },
+        "replace_day": {
+          "name": "Sostituisci giorno",
+          "description": "Su un robot Classic, occupare un giorno in cui pulisce già un altro programma. Senza questa opzione, quel giorno viene rifiutato."
         }
       }
     },
     "delete_schedule": {
       "name": "Elimina programma",
-      "description": "Rimuove un programma Prime. Il suo interruttore sparisce al prossimo aggiornamento; gli altri programmi restano."
+      "description": "Rimuove un programma. La destinazione è il suo interruttore su Prime, oppure il robot insieme all'ID del programma. Gli altri programmi restano.",
+      "fields": {
+        "schedule_id": {
+          "name": "ID del programma",
+          "description": "Quale programma, quando la destinazione è il robot. Su un robot Classic, come lo indica GET /schedules: un giorno come mon, o giorni come mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Ruote pulite",
@@ -2693,12 +2772,13 @@
     "reset_bin_cleaning": {
       "name": "Contenitore pulito",
       "description": "Registra che il contenitore è stato pulito ora."
+    },
+    "cancel_waiting_start": {
+      "name": "Annulla avvio in attesa",
+      "description": "Scarta un avvio che attende la batteria o i sensori di blocco e segnala start_timeout. Se nessun avvio è in attesa, non succede nulla."
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Stanza/e sconosciuta/e: {names}. Verifica che i nomi corrispondano a quelli assegnati nelle opzioni Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Tutte le stanze devono essere allo stesso piano. Stanze da mappe diverse: {pmap_ids}."
     },
@@ -2706,10 +2786,7 @@
       "message": "La pulizia per stanza richiede un robot con una Smart Map finalizzata (i7, s9, serie j o Braava jet m6). Questo robot non ha una Smart Map — se è un modello compatibile, assicurati che la sua mappa sia salvata nellapp iRobot."
     },
     "no_rooms_configured": {
-      "message": "Nessuna stanza configurata. Per usare questa azione: (1) Apri l'app iRobot, (2) Avvia una pulizia per stanza per ogni stanza, (3) Torna in Home Assistant — le stanze appariranno automaticamente nelle opzioni Roomba+ dove potrai assegnare i nomi."
-    },
-    "pmap_not_resolved": {
-      "message": "Impossibile risolvere l'ID mappa per una o più stanze. Assicurati che il robot abbia trasmesso lo stato della mappa via MQTT."
+      "message": "Nessuna stanza con nome trovata per {entity_id}. Se le stanze hanno un nome nell'app iRobot, un download della diagnostica mostra cosa vede Roomba+; altrimenti completa prima una mappatura e dai un nome alle stanze nell'app."
     },
     "map_updating": {
       "message": "Il robot sta aggiornando la sua Smart Map. Attendi che il sensore di disponibilità mostri 'Pronto', poi riprova."
@@ -2849,6 +2926,21 @@
     "schedule_id_gone": {
       "message": "La programmazione {schedule_id} non esiste più sul robot."
     },
+    "pad_wetness_not_offered": {
+      "message": "Questo robot non offre la scelta dell'umidità del panno. Pulisci senza umidità del panno."
+    },
+    "pad_wetness_not_known": {
+      "message": "Il robot non ha ancora comunicato i suoi livelli di umidità del panno. Riprova tra un momento o pulisci senza umidità del panno."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "L'umidità {level} non è disponibile: questo robot accetta da 1 a {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "L'umidità del panno richiede una modalità di pulizia che lava. Scegline una o togli l'umidità."
+    },
+    "schedule_other_robot": {
+      "message": "Il programma {schedule_id} appartiene a un altro robot. Modificalo da quel robot o nell'app iRobot."
+    },
     "schedule_time_required": {
       "message": "È richiesto un orario, perché la programmazione usata come modello non ne ha."
     },
@@ -2899,6 +2991,9 @@
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} non è un aspirapolvere Roomba+."
+    },
+    "suction_level_prime_only": {
+      "message": "Questo robot non accetta un livello di aspirazione per singola pulizia; solo i robot Prime lo fanno."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} non è uno dei livelli di aspirazione di questo robot."
@@ -3043,6 +3138,39 @@
     },
     "reset_ambiguous": {
       "message": "Il robot ha più parti di questo tipo ({items}). Segna quella che hai cambiato con maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Un altro programma pulisce già in questi giorni: {days}. Usa replace_day per occuparli."
+    },
+    "schedule_too_many": {
+      "message": "Questo robot conserva al massimo {max} programmi."
+    },
+    "schedule_field_unsupported": {
+      "message": "Il programma di questo robot non ha un campo per {field}."
+    },
+    "schedule_id_required": {
+      "message": "Indica il programma con schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "Il programma di questo robot si ripete solo ogni settimana."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Su questo robot un giorno è attivo oppure non c'è: lascia fuori il giorno o elimina il programma."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Un programma pulisce le stanze di una sola mappa; queste stanze sono su più mappe."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Questo programma pulisce tutta la casa e qui non accetta stanze. Crea prima un programma con stanze nell'app iRobot."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Un programma che pulisce tutta la casa si crea nell'app iRobot; qui un programma con stanze mantiene le stanze."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Queste stanze sono su un'altra mappa rispetto al programma. Crea prima un programma con stanze di quella mappa nell'app iRobot."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} non ha missioni concluse che indichino di cosa hanno bisogno queste stanze, né una stima dei tempi; indica min_battery come percentuale."
     }
   },
   "selector": {
@@ -3216,6 +3344,14 @@
         "3": "Alto"
       }
     },
+    "suction_level": {
+      "options": {
+        "low": "Basso",
+        "light": "Medio",
+        "normal": "Alto",
+        "deep": "Massimo"
+      }
+    },
     "weekday": {
       "options": {
         "mon": "Lunedì",
@@ -3233,6 +3369,12 @@
         "bi_weekly": "Ogni due settimane",
         "monthly": "Mensile",
         "once": "Una volta"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Avvia comunque",
+        "cancel": "Rinuncia"
       }
     }
   }

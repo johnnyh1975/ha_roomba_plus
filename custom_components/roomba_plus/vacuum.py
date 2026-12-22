@@ -34,6 +34,7 @@ from .prime_commands import _send_confirmed
 from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
+from .battery_wait import SIGNAL_WAITING_START, waiting_start
 from .const import (
     CLEANING_MODES_PRIME,
     DOMAIN,
@@ -54,6 +55,7 @@ from .const import (
     BRAAVA_MOP_BEHAVIORS,
     BRAAVA_SPRAY_AMOUNT,
     CLEANING_PHASES,
+    DOCKED_PHASES,
     FAN_SPEED_AUTOMATIC,
     FAN_SPEED_ECO,
     FAN_SPEED_PERFORMANCE,
@@ -85,10 +87,12 @@ from . import capabilities
 from .capabilities import Offer, RobotCapabilities
 from .commands import classic_mode_start
 from .prime_start_choice import (
+    PRIME_SUCTION_LEVELS,
     SIGNAL_SUCTION_PICK,
     prime_suction_choice,
     prime_suction_pick_level,
     set_prime_suction_pick,
+    suction_levels,
 )
 from .room_cleaning import (
     PrimeRoomCleaning,
@@ -290,6 +294,22 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             if sc is not None:
                 self.async_on_remove(
                     sc.async_add_listener(self._handle_prime_coordinator_update)
+                )
+            # `waiting_start` follows the start as it begins and stops
+            # waiting (I34), for the battery or the blocking sensors.
+            from homeassistant.helpers.dispatcher import (  # noqa: PLC0415
+                async_dispatcher_connect as _connect,
+            )
+
+            self.async_on_remove(_connect(
+                self.hass,
+                SIGNAL_WAITING_START.format(self._config_entry.entry_id),
+                self.async_write_ha_state,
+            ))
+            blocking = getattr(self._config_entry.runtime_data, "blocking_manager", None)
+            if blocking is not None:
+                self.async_on_remove(
+                    blocking.register_state_callback(self.async_write_ha_state)
                 )
             # A suction level picked on the select shows as the fan
             # speed at once (4.8-13).
@@ -725,6 +745,16 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 # POSE_POINT_CM_TO_MM in const.py.
                 pos_x = pos_x_raw * POSE_POINT_CM_TO_MM
                 pos_y = pos_y_raw * POSE_POINT_CM_TO_MM
+                # ON THE DOCK, AT THE DOCK (#291, @bebo-creator). The pose
+                # is odometry from where the mission left the dock, the
+                # origin of the map's frame. Back on the dock it has
+                # drifted metres off (3.1 and 4.8 m on his 980), and stays
+                # so until the next mission resets it: a card drew the
+                # docked robot in another room. On the dock it is at the
+                # origin; its heading is left as reported.
+                phase = (state.get("cleanMissionStatus") or {}).get("phase")
+                if phase in DOCKED_PHASES:
+                    pos_x = pos_y = 0.0
                 attrs[ATTR_POSITION] = f"({pos_x}, {pos_y}, {theta})"
             else:
                 attrs[ATTR_POSITION] = None
@@ -1020,6 +1050,20 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         cleaning_mode = self._prime_cleaning_mode()
         if cleaning_mode is not None:
             attrs["cleaning_mode"] = cleaning_mode
+        # WHETHER SMART SCRUB IS THERE TO OFFER (4.9.0, Card I23): None
+        # while the robot has not said.
+        if self._config_entry is not None:
+            attrs["smart_scrub_supported"] = capabilities.smart_scrub(self._config_entry)
+            # HOW MANY PAD WETNESS LEVELS A RUN TAKES (4.9, Card I32), on
+            # Prime: 0 no choice, None while the robot has not said.
+            # Classic keeps what it had.
+            if getattr(self._config_entry.runtime_data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
+                attrs["pad_wetness_levels"] = capabilities.pad_wetness_levels(self._config_entry)
+            # A START THAT WAITS (4.9, Card I34): for the battery
+            # (`min_battery`) or for the blocking sensors; None otherwise,
+            # and after a restart, as the start is gone then. The event
+            # alone could not say that a start had gone ahead.
+            attrs["waiting_start"] = waiting_start(self._config_entry)
         return attrs
 
     def _get_cleaning_status(
@@ -1349,27 +1393,47 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     #: the iRobot app rather than Home Assistant's eco/performance
     #: vocabulary, because a user reading the card should see what the
     #: app taught them.
-    PRIME_SUCTION: dict[str, int] = {"light": 2, "normal": 3, "deep": 4}
+    #: The suction levels by name, as the suction select keys them; level
+    #: 1 ("low") since 4.9. A robot offers 1 up to its `cap.suctionLvl`.
+    PRIME_SUCTION: dict[str, int] = {name: level for level, name in PRIME_SUCTION_LEVELS.items()}
+
+    def _prime_suction(self) -> dict[str, int]:
+        """The robot's levels by name: all four while it has not said,
+        none when it has one or none (independent review 8.12., finding
+        2: a robot with one level was offered four)."""
+        levels = (
+            suction_levels(self._config_entry)
+            if self._config_entry is not None else PRIME_SUCTION_LEVELS
+        )
+        return {name: level for level, name in levels.items()}
 
     @property
     def fan_speed_list(self) -> list[str]:
         if self._prime_robot is None:
             return list(FAN_SPEEDS)
-        return list(self.PRIME_SUCTION)
+        base = list(self._prime_suction())
+        current = self.fan_speed
+        return [*base, current] if current is not None and current not in base else base
 
     @property
     def fan_speed(self) -> str | None:
         """The suction level as the suction select shows it (4.8-13):
         the pick since the robot's last start, which the next start
         carries, else that start's level. None while neither is known.
+
+        A LEVEL WITHOUT A NAME AS ITS NUMBER (4.9.0, F9), as the select
+        shows it. Level 1, which the app sends in some starts, is `low`
+        since 4.9.0b2; a level above 4 would show as its number.
         """
         if self._prime_robot is None or self._config_entry is None:
             return None
         level = prime_suction_choice(self._config_entry)
+        if level is None:
+            return None
         for name, value in self.PRIME_SUCTION.items():
             if level == value:
                 return name
-        return None
+        return str(level)
 
     async def async_set_fan_speed(self, fan_speed: str, **kwargs: Any) -> None:
         """Picks the suction level the next start carries, as the
@@ -1381,7 +1445,9 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         """
         if self._prime_robot is None:
             return
-        value = self.PRIME_SUCTION.get(fan_speed)
+        value = self._prime_suction().get(fan_speed)
+        if value is None and fan_speed.isdigit() and fan_speed == self.fan_speed:
+            value = int(fan_speed)
         if value is None:
             raise ServiceValidationError(
                 f"{fan_speed} is not one of this robot's suction levels", translation_domain=DOMAIN, translation_key="not_a_suction_level", translation_placeholders={"fan_speed": str(fan_speed)}

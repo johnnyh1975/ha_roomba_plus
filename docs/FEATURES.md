@@ -10,7 +10,8 @@ What Roomba+ does, by what you want to do. Each line leads to the page that expl
 
 - **One room, several in order, a zone or a Home Assistant area**, with settings per room; skip the room it is in; name your rooms → [Clean rooms and zones](guides/clean-rooms.md)
 - **Only when the house is ready**: blocking sensors, a paused robot sent home, a Prime robot's quiet hours and start blocks → [Start only when the house is ready](guides/start-conditions.md)
-- **On a schedule, when everyone is out, when the floor is dirtier than usual, the rooms that are due** → [Schedules, presence and demand cleaning](guides/schedules.md)
+- **Room after room**: when the robot takes the next one, and a start that waits until the battery covers the rooms → [Scripts, Assist and the mission record](guides/scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it)
+- **On a schedule (changed from the calendar or a script), when everyone is out, when the floor is dirtier than usual, the rooms that are due** → [Schedules, presence and demand cleaning](guides/schedules.md)
 
 ## Keep it running
 

@@ -29,7 +29,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import travel_rooms
+from . import mission_estimate, travel_rooms
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -277,6 +277,15 @@ class RobotProfileStore:
     travel_checks: list[dict[str, Any]] = field(default_factory=list)
     mission_duration_std: float | None = None
     mission_area_mean: float | None = None
+    #: The fixed time of a mission outside its rooms, in seconds (4.9.0,
+    #: mission_estimate); None until a mission's timeline has taught it.
+    mission_overhead_sec: float | None = None
+    #: The mean whole-home run without recharges, in seconds (4.9.0).
+    whole_home_mean_sec: float | None = None
+    #: What the battery clock learned of this robot (4.9.0rc4,
+    #: battery_estimate.BatteryClock.learned): whether it reports on a
+    #: clock, and its charging rate. None until a report has taught it.
+    battery_clock: dict[str, Any] | None = None
 
     # Navigation efficiency baseline (L6)
     coverage_baseline: float | None = None
@@ -428,6 +437,12 @@ class RobotProfileStore:
             self.mission_duration_std = float(ds) if ds is not None else None
             am = data.get("mission_area_mean")
             self.mission_area_mean = float(am) if am is not None else None
+            mo = data.get("mission_overhead_sec")
+            self.mission_overhead_sec = float(mo) if mo is not None else None
+            wh = data.get("whole_home_mean_sec")
+            self.whole_home_mean_sec = float(wh) if wh is not None else None
+            bc = data.get("battery_clock")
+            self.battery_clock = dict(bc) if isinstance(bc, dict) else None
 
             # Coverage baseline
             cb = data.get("coverage_baseline")
@@ -513,6 +528,9 @@ class RobotProfileStore:
             "mission_duration_mean": self.mission_duration_mean,
             "mission_duration_std": self.mission_duration_std,
             "mission_area_mean": self.mission_area_mean,
+            "mission_overhead_sec": self.mission_overhead_sec,
+            "whole_home_mean_sec": self.whole_home_mean_sec,
+            "battery_clock": self.battery_clock,
             "coverage_baseline": self.coverage_baseline,
             "coverage_mission_count": self.coverage_mission_count,
             "reloc_baseline": self.reloc_baseline,
@@ -550,6 +568,9 @@ class RobotProfileStore:
         self.mission_duration_mean = None
         self.mission_duration_std = None
         self.mission_area_mean = None
+        self.mission_overhead_sec = None
+        self.whole_home_mean_sec = None
+        self.battery_clock = None
         self.coverage_baseline = None
         self.coverage_mission_count = 0
         self.reloc_baseline = None
@@ -1272,6 +1293,17 @@ class RobotProfileStore:
             wrote = True
         if len(areas) >= 5:
             self.mission_area_mean = statistics.mean(areas)
+            wrote = True
+        # 4.9.0 (#286): the fixed time per mission and the whole-home run,
+        # both kept once learned (a month without a timeline unlearns
+        # nothing).
+        overhead = mission_estimate.learned_overhead_sec(records)
+        if overhead is not None and overhead != self.mission_overhead_sec:
+            self.mission_overhead_sec = overhead
+            wrote = True
+        whole = mission_estimate.whole_home_mean_sec(records)
+        if whole is not None and whole != self.whole_home_mean_sec:
+            self.whole_home_mean_sec = whole
             wrote = True
         return wrote
 

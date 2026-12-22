@@ -7,6 +7,7 @@ Assistant, roombapy, roombapy-prime, playwright and Pillow installed.
     python demo.py onboard <demo_dir>     first user and an access token
     python demo.py dashboard <demo_dir>   the dashboard of the screenshots
     python demo.py name-rooms <demo_dir>  name the rooms the robot found
+    python demo.py scene <demo_dir>       a due filter, blocking sensors, an automation
     python demo.py start <demo_dir>       start a clean, wait until it runs
     python demo.py wait-docked <demo_dir>
     python demo.py shots <demo_dir>       every screenshot, into <demo_dir>/shots
@@ -149,6 +150,24 @@ def seed(demo: Path) -> None:
         for old, new in names.items():
             text = text.replace(f'"{old}"', f'"{new}"')
         (storage / f"roomba_plus_{kind}_{ENTRY_ID}").write_text(text)
+
+    # The parts: the filter changed 62 run hours ago, of 60, so it is due;
+    # the brushes cleaned nine days ago, of seven.
+    def ago(days: int) -> str:
+        return (dt.datetime.now(dt.UTC) - dt.timedelta(days=days)).isoformat()
+
+    (storage / f"roomba_plus_maintenance_{ENTRY_ID}").write_text(json.dumps({
+        "version": 1, "minor_version": 1, "key": f"roomba_plus_maintenance_{ENTRY_ID}",
+        "data": {
+            "payload_version": 1, "last_known_hr": 374, "battery_reset_hr": 0,
+            "filter_reset_hr": 312, "filter_reset_at": ago(63), "filter_baseline_seeded": True,
+            "brush_reset_hr": 250, "brush_reset_at": ago(120), "brush_baseline_seeded": True,
+            "side_brush_reset_hr": 312, "side_brush_reset_at": ago(63), "side_brush_baseline_seeded": True,
+            "care_since": ago(30), "brushes_cleaned_at": ago(9), "filter_cleaned_at": ago(4),
+            "wheel_cleaned_at": ago(5), "side_brush_cleaned_at": ago(9),
+            "cliff_sensors_cleaned_at": ago(9), "contact_cleaned_at": ago(9),
+        },
+    }))
     print(f"seeded; history moved by {shift.days} days")
 
 
@@ -220,8 +239,9 @@ def name_rooms(demo: Path) -> None:
     """Configure → Rooms & zones, one name per room the robot found."""
     token = _token(demo)
     flow = _post("/api/config/config_entries/options/flow", {"handler": ENTRY_ID}, token)
-    flow = _post(f"/api/config/config_entries/options/flow/{flow['flow_id']}",
-                 {"next_step_id": "rooms"}, token)
+    for step in ("rooms_menu", "rooms"):
+        flow = _post(f"/api/config/config_entries/options/flow/{flow['flow_id']}",
+                     {"next_step_id": step}, token)
     fields = [f["name"] for f in flow.get("data_schema") or []]
     if not fields:
         print("rooms: nothing to name")
@@ -231,7 +251,76 @@ def name_rooms(demo: Path) -> None:
     print("rooms named:", names)
 
 
+def _options(demo: Path, *steps: dict[str, Any]) -> dict[str, Any]:
+    """Walk through Configure, one answer per step."""
+    token = _token(demo)
+    flow: dict[str, Any] = _post("/api/config/config_entries/options/flow", {"handler": ENTRY_ID}, token)
+    for step in steps:
+        flow = _post(f"/api/config/config_entries/options/flow/{flow['flow_id']}", step, token)
+    return flow
+
+
+def scene(demo: Path) -> None:
+    """What the pictures beyond the dashboard show: a filter that is due,
+    care reminders, blocking sensors and a notification automation."""
+    _options(demo, {"next_step_id": "blocking_sensors"}, {
+        "blocking_sensors": ["binary_sensor.front_door", "binary_sensor.home_office_in_use"],
+        "blocking_behavior": "queue", "blocking_timeout_min": 30,
+    })
+    _reloaded(demo)
+    _options(demo, {"next_step_id": "map_settings"}, {
+        "map_enabled": True, "map_size_px": 600, "map_scale_mm_per_px": 10, "map_rotation": "0",
+        "wall_thickness_cm": 15, "door_width_cm": 80, "map_room_labels": True,
+    })
+    _reloaded(demo)
+    _options(demo, {"next_step_id": "maintenance"}, {"next_step_id": "maintenance_settings"}, {
+        "enable_maintenance_list": True, "care_reminders": True, "pets_in_household": False,
+        "maintenance_soon_at": "80", "care_guide_on_error": "list", "maintenance_overdue_repairs": True,
+        "maintenance_calendar": False, "hide_maintenance_diagnostics": False,
+    })
+    _reloaded(demo)
+    _post("/api/config/automation/config/demo_notifications", {
+        "alias": "Tell me about the Roomba", "description": "",
+        "use_blueprint": {
+            "path": "roomba_plus/roomba_plus_notifications.yaml",
+            "input": {
+                "robot_device": _device_id(demo),
+                "notify_action": [{
+                    "action": "persistent_notification.create",
+                    "data": {"title": "{{ notification_title }}", "message": "{{ notification_message }}"},
+                }],
+            },
+        },
+    }, _token(demo))
+    _post("/api/config/automation/config/demo_battery", {
+        "alias": "Clean after lunch", "description": "",
+        "triggers": [{"trigger": "time", "at": "13:30:00"}], "conditions": [],
+        "actions": [{
+            "action": "roomba_plus.smart_start", "target": {"entity_id": "vacuum.roomba"},
+            "data": {"min_battery": "auto", "max_wait": 180, "after_max_wait": "cancel"},
+        }],
+    }, _token(demo))
+    _wait_for(demo, "sensor.roomba_maintenance", "due", 120)
+    print("scene set")
+
+
 # ── the robot ─────────────────────────────────────────────────────────────────
+
+def _reloaded(demo: Path) -> None:
+    """Saved options reload the entry. The reload starts a moment later,
+    and Configure answers with an error until it is over."""
+    in_a_row = 0
+    end = time.monotonic() + 120
+    time.sleep(3)
+    while in_a_row < 3:
+        if time.monotonic() > end:
+            raise SystemExit("Roomba+ did not load again in 120 s")
+        entries = _get("/api/config/config_entries/entry", _token(demo))
+        loaded = any(e["entry_id"] == ENTRY_ID and e["state"] == "loaded" for e in entries)
+        in_a_row = in_a_row + 1 if loaded else 0
+        time.sleep(1)
+    _wait_for(demo, "vacuum.roomba", "docked", 120)
+
 
 def _wait_for(demo: Path, entity_id: str, state: str, timeout: float) -> None:
     end = time.monotonic() + timeout
@@ -269,17 +358,27 @@ def poke(topic: str, payload: str = "{}") -> None:
 
 # ── screenshots ──────────────────────────────────────────────────────────────
 
+#: The Configure gear on the integration's page.
+GEAR = "role=button[name=\"Configure\"]"
+INTEGRATION = "/config/integrations/integration/roomba_plus"
+
 #: name: (path, width, height, clicks, hide sidebar). A click is a playwright
-#: locator, or "xy:x,y" in CSS pixels -- the gear of the entry has no text.
+#: locator, or "xy:x,y" in CSS pixels.
 SHOTS: dict[str, tuple[str, int, int, list[str], bool]] = {
     "dashboard": ("/robot-demo/home", 1200, 780, [], True),
     "device": ("/config/devices/device/{device}", 1300, 1000, [], True),
     "calendar": ("/calendar", 1200, 800, [], True),
-    "options_menu": ("/config/integrations/integration/roomba_plus", 1200, 800, ["xy:1010,331"], True),
-    "options_zones": ("/config/integrations/integration/roomba_plus", 1200, 1300,
-                      ["xy:1010,331", "text=Zone management"], True),
-    "options_settings": ("/config/integrations/integration/roomba_plus", 1200, 1300,
-                         ["xy:1010,331", "text=Connection settings"], True),
+    "options_menu": (INTEGRATION, 1200, 900, [GEAR], True),
+    "options_zones": (INTEGRATION, 1200, 1300, [GEAR, "text=Rooms & zones", "text=Zone management"], True),
+    "options_blocking": (INTEGRATION, 1200, 900, [GEAR, "text=Blocking sensors"], True),
+    "options_maintenance": (INTEGRATION, 1200, 1100, [GEAR, "text=/^Maintenance$/"], True),
+    "care_guide": (INTEGRATION, 1200, 1300,
+                   [GEAR, "text=/^Maintenance$/", "text=Care guides", "text=Submit"], True),
+    "todo": ("/todo?entity_id=todo.roomba_maintenance", 1000, 760, [], True),
+    "blueprints": ("/config/blueprint/dashboard", 1300, 760, [], True),
+    "blueprint_form": ("/config/automation/edit/demo_notifications", 1200, 1200, [], True),
+    "action_battery": ("/config/automation/edit/demo_battery", 1200, 1100, ["text=/Smart start/i"], True),
+    "notification": ("/robot-demo/home", 1200, 780, [".notifications"], False),
 }
 
 
@@ -331,37 +430,67 @@ def shots(demo: Path, only: list[str], chrome: str) -> None:
     asyncio.run(take())
 
     token_str = token["access_token"]
-    for entity, name in (("image.roomba_map", "live_map"), ("image.roomba_coverage_map", "coverage_map")):
+    for source, name in (("image.roomba_map", "live_map"), ("image.roomba_coverage_map", "coverage_map"),
+                         ("image.roomba_rooms_map", "rooms_map"),
+                         (f"/api/roomba_plus/{ENTRY_ID}/naming_map.png", "areas")):
         if only and name not in only:
             continue
-        picture = _get(f"/api/states/{entity}", token_str)["attributes"]["entity_picture"]
+        picture = source if source.startswith("/") else (
+            _get(f"/api/states/{source}", token_str)["attributes"]["entity_picture"])
         req = urllib.request.Request(HA + picture, headers={"Authorization": "Bearer " + token_str})
         with urllib.request.urlopen(req) as r:
             (out / f"{name}.png").write_bytes(r.read())
         print("image", name)
 
 
-#: shot: (file in docs/images, crop box in device pixels or None, width)
-IMAGES: dict[str, tuple[str, tuple[int, int, int, int] | None, int | None]] = {
+#: What to cut out of a shot: nothing, a box in device pixels, or the dialog.
+Crop = tuple[int, int, int, int] | str | None
+
+#: shot: (file in docs/images, crop, width)
+IMAGES: dict[str, tuple[str, Crop, int | None]] = {
     "dashboard": ("dashboard.png", None, 1400),
     "device": ("device-page.png", None, 1300),
-    "options_menu": ("options-menu.png", (465, 252, 1335, 948), 870),
-    "options_zones": ("zone-management.png", (465, 60, 1335, 1890), 700),
-    "options_settings": ("connection-settings.png", (465, 60, 1335, 1890), 700),
     "calendar": ("schedule-calendar.png", None, 1300),
+    "options_menu": ("options-menu.png", "dialog", 700),
+    "options_zones": ("zone-management.png", "dialog", 700),
+    "options_blocking": ("blocking-sensors.png", "dialog", 700),
+    "options_maintenance": ("maintenance-overview.png", "dialog", 800),
+    "care_guide": ("care-guide.png", "dialog", 700),
+    "todo": ("maintenance-todo.png", None, 1100),
+    "blueprints": ("blueprints.png", None, 1300),
+    "blueprint_form": ("blueprint-form.png", None, 1200),
+    "action_battery": ("action-min-battery.png", (1024, 100, 1794, 1645), 700),
+    "notification": ("notification.png", (0, 0, 755, 385), None),
     "live_map": ("live-map.png", None, None),
     "coverage_map": ("coverage-map.png", None, None),
+    "rooms_map": ("rooms-map-900.png", None, None),
+    "areas": ("areas-900.png", None, None),
 }
+
+
+def _dialog_box(img: Any) -> tuple[int, int, int, int]:
+    """Where the dialog is: a dialog dims the page behind it, so nothing
+    else in the shot is white."""
+    box = img.convert("L").point(lambda v: 255 if v > 235 else 0).getbbox()
+    if box is None:
+        raise SystemExit("no dialog in the shot")
+    x0, y0, x1, y1 = box
+    return (int(x0), int(y0), int(x1), int(y1))
 
 
 def images(demo: Path, target: Path) -> None:
     """Crop, scale and reduce the shots to 256 colours for docs/images."""
     from PIL import Image  # noqa: PLC0415
 
-    for shot, (name, box, width) in IMAGES.items():
-        img = Image.open(demo / "shots" / f"{shot}.png").convert("RGB")
-        if box:
-            img = img.crop(box)
+    for shot, (name, crop, width) in IMAGES.items():
+        img = Image.open(demo / "shots" / f"{shot}.png")
+        if shot in ("rooms_map", "areas"):  # transparent outside the rooms: keep it so
+            img.save(target / name, optimize=True)
+            print(name, img.size)
+            continue
+        img = img.convert("RGB")
+        if crop is not None:
+            img = img.crop(_dialog_box(img) if isinstance(crop, str) else crop)
         if width and img.width > width:
             img = img.resize((width, round(img.height * width / img.width)), Image.Resampling.LANCZOS)
         img.quantize(colors=256, method=Image.Quantize.MEDIANCUT,
@@ -383,6 +512,8 @@ def main(argv: list[str]) -> None:
         dashboard(demo)
     elif cmd == "name-rooms":
         name_rooms(demo)
+    elif cmd == "scene":
+        scene(demo)
     elif cmd == "start":
         start(demo)
     elif cmd == "wait-docked":

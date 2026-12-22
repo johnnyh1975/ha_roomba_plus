@@ -433,9 +433,25 @@ class MissionArchive:
         once, for an archive whose first load finished under an older
         version: it lacks `paged_back_done`.
 
+        THE FIRST PAGE IS USUALLY IN ALREADY. The cloud coordinator's first
+        refresh runs before this task and hands its window to
+        async_delta_update(): the same request, since the cloud ignores
+        `count`. With that window stored, step 1 only marks the load done;
+        asking again fetched the same records and skipped every one. It
+        still asks when the refresh brought nothing, for instance because
+        the cloud failed at that moment.
+
         Runs as a background task; handles failures itself.
         """
-        if not (self._initial_load_done and self._derived):
+        if not self._initial_load_done and self._derived:
+            self._initial_load_done = True
+            await self.async_save(hass, entry_id)
+            _LOGGER.info(
+                "MissionArchive: initial load for %s taken from the first cloud "
+                "refresh — %d records (last_nMssn=%d)",
+                entry_id, len(self._derived), self._last_nMssn,
+            )
+        elif not (self._initial_load_done and self._derived):
             await self._async_first_page(cloud_api, blid, hass, entry_id)
         if self._initial_load_done and not self._paged_back_done:
             await self._async_page_back(cloud_api, blid, hass, entry_id)

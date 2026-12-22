@@ -3194,3 +3194,55 @@ class TestPrimeTimeEstimates:
         from custom_components.roomba_plus.diagnostics import _prime_time_estimates_summary
 
         assert _prime_time_estimates_summary(SimpleNamespace()) == {"available": False}
+
+
+class TestTheBatteryClock:
+    """4.9.0 (#286): whether the battery is carried forward between
+    reports, and from what, so a report about a start that came too
+    early or too late can be read."""
+
+    @pytest.mark.asyncio
+    async def test_it_is_in_a_classic_robots_download(self):
+        """rc3 wrote it into the Prime download alone; @msva17 searched
+        his j7+'s for it in vain."""
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.battery_estimate import BatteryClock
+
+        clock = BatteryClock()
+        for i, level in enumerate((40, 41, 42)):
+            clock.note(1000.0 + i * 730, level=level, phase="charge")
+        entry = _make_entry({"batPct": 42})
+        entry.runtime_data.battery_clock = clock
+        entry.runtime_data.robot_profile_store = SimpleNamespace(
+            mission_overhead_sec=160.0, whole_home_mean_sec=None)
+        hass = MagicMock()
+        hass.config_entries.async_entries.return_value = []
+        from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+
+        with patch(
+            "custom_components.roomba_plus.diagnostics.roomba_reported_state",
+            side_effect=lambda r: r.master_state["state"]["reported"],
+        ):
+            diag = await async_get_config_entry_diagnostics(hass, entry)
+
+        assert diag["battery_clock"]["regular"] is True
+        assert diag["mission_estimates"] == {"mission_overhead_sec": 160.0, "whole_home_mean_sec": None}
+
+    def test_a_robot_on_a_clock(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus import diagnostics as diag
+        from custom_components.roomba_plus.battery_estimate import BatteryClock
+
+        clock = BatteryClock()
+        for i, level in enumerate((40, 41, 42)):
+            clock.note(1000.0 + i * 730, level=level, phase="charge")
+
+        summary = diag._battery_clock_summary(SimpleNamespace(battery_clock=clock))
+
+        assert summary["regular"] is True
+        assert summary["report_intervals_sec"] == [730, 730]
+        assert summary["reported_pct"] == 42.0
+        assert summary["since_report"] == ["charge"]
+        assert diag._battery_clock_summary(SimpleNamespace()) is None

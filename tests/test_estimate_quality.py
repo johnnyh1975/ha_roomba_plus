@@ -52,6 +52,12 @@ class TestMissionEstimateError:
         ]
         assert eq.mission_estimate_error(records) == {"missions": 3, "median_error_pct": 10.0}
 
+    def test_a_recharge_is_not_counted(self):
+        # @msva17's room 0 (#286): 23 minutes estimated, 68 taken, 45 of them
+        # on the dock.
+        records = [{"estimated_duration_min": 23, "duration_min": 68, "recharge_min": 45}]
+        assert eq.mission_estimate_error(records) == {"missions": 1, "median_error_pct": 0.0}
+
     def test_the_window(self):
         records = [{"estimated_duration_min": 10, "duration_min": 20}] + [
             {"estimated_duration_min": 10, "duration_min": 10}

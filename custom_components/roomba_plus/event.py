@@ -35,6 +35,7 @@ from .const import (
     EVENT_COMMAND_NOT_DELIVERED,
     EVENT_START_BLOCKED,
     EVENT_START_TIMEOUT,
+    EVENT_START_WAITING,
     EVENT_MISSION_COMPLETED,
     EVENT_MISSION_RESULT,
     EVENT_MISSION_STARTED,
@@ -79,6 +80,8 @@ _GROUPED_MOMENTS: tuple[tuple[str, dict[str, str]], ...] = (
         # waiting start that ran out of time.
         EVENT_START_BLOCKED: "start_blocked",
         EVENT_START_TIMEOUT: "start_timeout",
+        # C11 (4.9.0): a start waiting for the battery.
+        EVENT_START_WAITING: "start_waiting",
     }),
 )
 

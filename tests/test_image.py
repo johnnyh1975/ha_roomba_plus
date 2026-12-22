@@ -10,6 +10,13 @@ from __future__ import annotations
 
 import datetime
 import collections
+import itertools
+
+from homeassistant.util import dt as dt_util
+
+from custom_components.roomba_plus.mission_flow import MissionEnded, MissionStarted
+import datetime as dt
+
 import pytest
 
 from tests.conftest import robot_mock, hass_mock, entry_mock
@@ -167,7 +174,6 @@ def _make_callback_env():
     runtime_data.demand_triggered_ts = None
     runtime_data.mission_timer_store = None
     runtime_data.presence_manager = None
-    runtime_data.zone_store = None
     runtime_data.map_capability = MagicMock()
 
     entry = entry_mock()
@@ -1030,8 +1036,6 @@ def _make_map_entity():
     entity._dock_contact_streak = 0
     entity._dock_contact_first_ts = 0.0
     entity._had_cleaning_phase = False
-    entity._end_signal_streak = 0
-    entity._end_signal_first_ts = 0.0
     entity._mission_start_ts = None
     entity._mission_checkpoint_mssn_strt_tm = 0
     entity._pending_checkpoint = None
@@ -1039,8 +1043,42 @@ def _make_map_entity():
     entity.hass = hass_mock()
     entity.schedule_update_ha_state = MagicMock()
     entity._handle_mission_end = MagicMock()
+    _wire_mission_flow(entity)
 
     return entity
+
+
+#: The mission callback's clock in map tests: 10 s per reading, so its
+#: end hold always passes; the map's own clock is patched separately.
+_MISSION_CLOCK = itertools.count(1.0, 10.0)
+
+
+def _wire_mission_flow(entity) -> None:
+    """Give a map entity what it has in production (4.9-1): the entry's
+    MissionFlow, fed by the real mission callback, with the map listening.
+    The mission callback hears each message first, as at setup."""
+    from custom_components.roomba_plus.callbacks import make_mission_callback
+
+    from custom_components.roomba_plus.mission_store import MissionStore
+
+    data = entity._config_entry.runtime_data
+    data.mission_flow = None
+    data.mission_timer_store = None
+    data.roomba = entity.vacuum
+    data.roomba_reported_state = lambda: entity.vacuum.master_state["state"]["reported"]
+    # A real store: the record a mission end writes is what tells
+    # MissionFlow that an evacuation after it is no new mission.
+    data.mission_store = MissionStore()
+    entity._mission_cb = make_mission_callback(entity.hass, entity._config_entry)
+    data.mission_flow.add_listener(entity._on_mission_event)
+
+
+def _record_mission_now(_hass, entry, mission, *_args, **_kwargs) -> None:
+    """The record a mission end writes, written at once (map tests)."""
+    entry.runtime_data.mission_store._records.append({
+        "id": f"m_{mission.get('mssnStrtTm') or 0}", "result": "completed",
+        "ended_at": dt_util.utcnow().isoformat(),
+    })
 
 
 def _map_msg(phase: str, cycle: str | None = None, mssn_strt_tm: int | None = None) -> dict:
@@ -1065,9 +1103,19 @@ def _pose_msg(x_cm: float, y_cm: float, theta: float = 0.0) -> dict:
 
 
 def _feed_map_entity(entity, msg: dict) -> None:
-    """Simulate roombapy merging the delta into master_state, then deliver it."""
+    """Simulate roombapy merging the delta into master_state, then deliver
+    it: to the mission callback (and through MissionFlow to the map), then
+    to the map's own handler."""
     reported = entity.vacuum.master_state["state"]["reported"]
     reported.update(msg["state"]["reported"])
+    mission_cb = getattr(entity, "_mission_cb", None)
+    if mission_cb is not None:
+        with patch("custom_components.roomba_plus.callbacks._time_mod") as clock, \
+             patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new=_record_mission_now):
+            clock.monotonic.side_effect = lambda: next(_MISSION_CLOCK)
+            clock.time.return_value = 1000.0
+            mission_cb(msg)
     entity.on_message(msg)
 
 
@@ -1182,13 +1230,17 @@ class TestTheBinEmptiedAfterTheMissionKeepsThePath:
     dots once docked. The Clean Base's evacuation after the mission
     (phase `evac`) was taken as a new mission and reset the path."""
 
+    #: A robot reports its mission's start time in every status message;
+    #: the evacuation after the end carries the finished mission's.
+    START = 1_790_000_000
+
     def _ended(self):
         entity = _make_map_entity()
         with patch("custom_components.roomba_plus.image._time_mod") as tmock:
             tmock.monotonic.side_effect = [1.0, 1.0, 4.0, 4.0]
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+            _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
         entity._handle_mission_end.assert_called_once_with("charge")
         entity._renderer.reset.reset_mock()
         return entity
@@ -1196,15 +1248,29 @@ class TestTheBinEmptiedAfterTheMissionKeepsThePath:
     @pytest.mark.parametrize("phase, cycle", [("evac", "none"), ("run", "evac")])
     def test_an_evacuation_after_the_end_does_not_reset_the_path(self, phase, cycle):
         entity = self._ended()
-        _feed_map_entity(entity, _map_msg(phase, cycle=cycle))
+        _feed_map_entity(entity, _map_msg(phase, cycle=cycle, mssn_strt_tm=self.START))
         entity._renderer.reset.assert_not_called()
         assert entity._had_cleaning_phase is False
 
+    def test_an_evacuation_without_a_start_time_does_not_reset_the_path(self):
+        """A robot that reports `mssnStrtTm` 0: MissionFlow cannot tell
+        the evacuation from a new mission by it, the map's own guard
+        does (review of 4.9-1)."""
+        entity = _make_map_entity()
+        with patch("custom_components.roomba_plus.image._time_mod") as tmock:
+            tmock.monotonic.side_effect = [1.0, 1.0, 4.0, 4.0]
+            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+        entity._renderer.reset.reset_mock()
+        _feed_map_entity(entity, _map_msg("evac", cycle="none"))
+        entity._renderer.reset.assert_not_called()
+
     def test_the_next_mission_still_starts_the_path_afresh(self):
         entity = self._ended()
-        _feed_map_entity(entity, _map_msg("evac", cycle="none"))
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
+        _feed_map_entity(entity, _map_msg("evac", cycle="none", mssn_strt_tm=self.START))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+        _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START + 3600))
         entity._renderer.reset.assert_called_once()
         assert entity._had_cleaning_phase is True
 
@@ -1252,121 +1318,96 @@ class TestAReplayAfterTheEndKeepsThePath:
         entity._renderer.reset.assert_called_once()
 
 
-class TestImageEndDebounceV281:
-    """v2.8.1 (END-DEBOUNCE) — image.py's independent mission-end detection
-    had zero protection at all (not even the v2.8.0 cycle-only guard), so a
-    single transient ambiguous-phase blip would fragment _mission_points
-    (and therefore ZoneStore/GeometryStore/GridStore/OutlineStore) mid-
-    mission. This mirrors the callbacks.py coverage for the matching fix.
-    """
+class TestTheMapEndsWithMissionFlow:
+    """4.9-1, S2: the map ends a mission when MissionFlow does. It kept
+    its own copy of the end rule (v2.8.1, v2.8.3), without the wait for
+    planned rooms or the 30 s recheck; the rule and its burst tests live
+    with the mission callback now (test_callbacks, test_mission_timer_store)."""
 
-    def test_single_transient_charge_blip_does_not_trigger_mission_end(self):
+    def test_end_looking_messages_alone_do_not_end_it(self):
         entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        assert entity._had_cleaning_phase is True
-
-        # Single transient blip — must not fire _handle_mission_end()
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-
-        entity._handle_mission_end.assert_not_called()
-        assert entity._had_cleaning_phase is True
-
-    def test_streak_does_not_carry_across_an_interruption(self):
-        entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-
-        entity._handle_mission_end.assert_not_called()
-
-    def test_two_consecutive_charge_messages_confirm_genuine_end(self):
-        """Two consecutive charge+cycle-misreport messages with sufficient
-        time between them DO confirm a genuine end.  Time is mocked so
-        the second message appears 3 s after the first (> 2.0 s hold).
-
-        v3.2.1 DOCK-ANCHOR — 4 monotonic() calls now, not 3: the new
-        dock-contact debounce (separate from _end_signal_streak, see
-        image.py) runs its own, independent hold-time check right after
-        the existing end-signal one, for the SAME two charge messages.
-        """
-        entity = _make_map_entity()
+        entity._mission_cb = None   # the map alone, no MissionFlow feeding it
+        entity._on_mission_event(MissionStarted(
+            start_ts=1_790_000_000, initiator="localApp", scope=None, rooms=(),
+            mission_number=1,
+        ))
         with patch("custom_components.roomba_plus.image._time_mod") as tmock:
-            tmock.monotonic.side_effect = [
-                1.0,   # end_signal_first_ts on first charge
-                1.0,   # dock_contact_first_ts on first charge
-                4.0,   # end-signal time_held check on second charge
-                4.0,   # dock-contact time_held check on second charge
-            ]
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+            tmock.monotonic.side_effect = itertools.count(1.0, 10.0)
+            for _ in range(3):
+                _feed_map_entity(entity, _map_msg("charge", cycle="none"))
+        entity._handle_mission_end.assert_not_called()
+        assert entity._had_cleaning_phase is True
 
+    def test_a_mission_the_recheck_ends_is_closed(self):
+        """The robot reports `charge` once, then only its battery: the 30 s
+        recheck ends the mission. The map's own rule never saw that end,
+        and the next mission was drawn onto the open one's path."""
+        entity = _make_map_entity()
+        _feed_map_entity(entity, _map_msg("run", cycle="none", mssn_strt_tm=1_790_000_000))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=1_790_000_000))
+        entity._handle_mission_end.assert_not_called()
+        with patch("custom_components.roomba_plus.callbacks._time_mod") as clock, \
+             patch("custom_components.roomba_plus.callbacks.async_record_mission",
+                   new=_record_mission_now):
+            clock.monotonic.side_effect = lambda: next(_MISSION_CLOCK)
+            entity._mission_cb.recheck_stuck_end_state()
+        entity._handle_mission_end.assert_called_once_with("charge")
+
+    # ── review of 4.9-1: a mission MissionFlow never opened ───────────────
+
+    START = 1_790_000_000
+
+    def _resumed_while_stuck(self, last=(30.0, 40.0)):
+        """Home Assistant came back while the robot was stuck: the map
+        resumes its checkpoint, MissionFlow (no active phase) opens nothing.
+        `last`: the last position drawn, in mm from the dock."""
+        entity = _make_map_entity()
+        entity._pending_checkpoint = {
+            "mssn_strt_tm": self.START,
+            "mission_points": [(10.0, 20.0), last],
+            "stuck_mission_points": [(30.0, 40.0)],
+            "mission_start_ts": "2026-12-09T05:00:00+00:00",
+            "renderer_state": {"fake": "state"},
+            "last_stuck_count": 1,
+        }
+        _feed_map_entity(entity, _map_msg("stuck", cycle="clean", mssn_strt_tm=self.START))
+        assert entity._had_cleaning_phase is True
+        assert entity._config_entry.runtime_data.mission_flow.in_mission is False
+        return entity
+
+    def test_a_resumed_mission_ends_when_the_robot_is_sent_home(self):
+        entity = self._resumed_while_stuck()
+        _feed_map_entity(entity, _map_msg("hmUsrDock", cycle="none", mssn_strt_tm=self.START))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
+        entity._handle_mission_end.assert_not_called()
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
         entity._handle_mission_end.assert_called_once_with("charge")
         assert entity._had_cleaning_phase is False
 
-    def test_rapid_burst_of_two_end_looking_messages_does_not_trigger_mission_end(self):
-        """v2.8.3 regression — same burst scenario as test_mission_timer_store.py:
-        lewis firmware sends two cleanMissionStatus messages ~21 ms apart
-        during an inter-room transition.  image.py's independent mission-end
-        detection must apply the same time gate and not call
-        _handle_mission_end() mid-mission.
-
-        v3.2.1 DOCK-ANCHOR — this is ALSO the regression test that caught
-        a real gap in the first version of the new dock-contact debounce
-        (image.py): it originally had no hold-time check at all, so this
-        exact ~21ms glitch would have wrongly confirmed a dock contact
-        and applied a bogus correction. 4 monotonic() calls now, not 3
-        — see test_two_consecutive_charge_messages_confirm_genuine_end.
-        """
-        entity = _make_map_entity()
-
-        with patch("custom_components.roomba_plus.image._time_mod") as tmock:
-            tmock.monotonic.side_effect = [
-                1.000,  # end_signal_first_ts on first charge
-                1.000,  # dock_contact_first_ts on first charge
-                1.021,  # end-signal time_held check on second charge (0.021s < 2.0s -> burst)
-                1.021,  # dock-contact time_held check on second charge (same)
-            ]
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-            # Set mission_points AFTER the run message — run triggers new-mission
-            # detection which resets _mission_points, so points must be set here
-            # to simulate accumulated pose data from an ongoing mission.
-            entity._mission_points = [(0.0, 0.0), (100.0, 0.0)]
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-            _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-
+    def test_the_next_mission_is_not_drawn_onto_a_resumed_one(self):
+        """The resumed mission ends out of sight: one `charge`, then
+        silence, away from the dock as far as the map knows. The next
+        mission closes it, and learns from it, before its own path
+        starts."""
+        entity = self._resumed_while_stuck(last=(3000.0, 4000.0))
+        _feed_map_entity(entity, _map_msg("charge", cycle="none", mssn_strt_tm=self.START))
         entity._handle_mission_end.assert_not_called()
-        assert entity._had_cleaning_phase is True
-        assert entity._mission_points == [(0.0, 0.0), (100.0, 0.0)], (
-            "A rapid burst must not fragment _mission_points"
-        )
+        _feed_map_entity(entity, _map_msg("run", cycle="clean", mssn_strt_tm=self.START + 3600))
+        entity._handle_mission_end.assert_called_once_with("charge")
+        entity._renderer.reset.assert_called_once()
+        assert entity._mission_checkpoint_mssn_strt_tm == self.START + 3600
 
-    def test_stop_phase_still_confirms_immediately_no_debounce(self):
+    def test_the_announced_end_ends_it(self):
         entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        _feed_map_entity(entity, _map_msg("stop", cycle="none"))
-
+        entity._on_mission_event(MissionStarted(
+            start_ts=1_790_000_000, initiator="localApp", scope=None, rooms=(),
+            mission_number=1,
+        ))
+        entity._on_mission_event(MissionEnded(
+            start_ts=1_790_000_000, phase="stop", result_override=None,
+        ))
         entity._handle_mission_end.assert_called_once_with("stop")
-
-    def test_mission_points_not_wiped_by_a_transient_blip(self):
-        """Direct regression test for the reported symptom: a transient
-        blip must not cause the live map / zone tracking to lose its
-        accumulated trajectory mid-mission."""
-        entity = _make_map_entity()
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-        entity._mission_points = [(0.0, 0.0), (100.0, 0.0), (200.0, 0.0)]
-
-        _feed_map_entity(entity, _map_msg("charge", cycle="none"))
-        _feed_map_entity(entity, _map_msg("run", cycle="clean"))
-
-        assert entity._mission_points == [(0.0, 0.0), (100.0, 0.0), (200.0, 0.0)], (
-            "A single transient blip must not clear _mission_points — this "
-            "is what fragments ZoneStore/GeometryStore/GridStore/OutlineStore"
-        )
-
+        assert entity._had_cleaning_phase is False
 
 class TestMissionCheckpointV282:
     """v2.8.2 — mission-in-progress checkpoint (save on stuck, resume-or
@@ -3327,6 +3368,24 @@ class TestMapAttributesStayOutOfTheRecorder:
 
 class TestMissionEnd:
 
+    def test_a_stuck_is_dated_by_the_local_day(self):
+        """Review round 2 (F6): 00:30 in Berlin is the next day, not the
+        UTC one before it. Built through the constructor (review R5)."""
+        from custom_components.roomba_plus.grid_store import epoch_day
+
+        gs = MagicMock()
+        entry, _scheduled = _entry(grid_store=gs)
+        m = _map(MapCapability.EPHEMERAL, entry, renderer=MagicMock())
+        m._mission_points = _path()
+        m._stuck_mission_points = [(0.0, 0.0)]
+        m._mission_start_ts = "2026-06-17T22:30:00+00:00"
+        berlin = dt.timezone(dt.timedelta(hours=2))
+        with patch("custom_components.roomba_plus.image.dt_util.as_local",
+                   side_effect=lambda t: t.astimezone(berlin)):
+            m._handle_mission_end("charge")
+        stuck_day = gs.update_from_mission.call_args.kwargs["stuck_day"]
+        assert stuck_day == epoch_day(dt.date(2026, 6, 18))
+
     def test_no_path_saves_nothing_but_clears_the_checkpoint(self):
         geo = MagicMock()
         entry, scheduled = _entry(geometry_store=geo)
@@ -3866,7 +3925,7 @@ def _make_entity_m(
     config_entry = MagicMock()
     entity._config_entry = config_entry
     data = config_entry.runtime_data
-    data.blid = "9A37307A20804F0CABE9B6011B82DDBE"
+    data.blid = "0123456789ABCDEF0123456789ABCDEF"
     data.mission_map_cache = {}
     # No keepout/observed-zone/room-outline overlays by default — kept
     # minimal so tests assert on the cloud-vs-local split, not overlays.
@@ -4518,8 +4577,10 @@ class TestRequestedPositionsOnTheCleaningMap:
         m._handle_live_position(self._pos(1.0, 1.0))
         m.vacuum.master_state = {"state": {"reported": {
             "cleanMissionStatus": {"phase": "run", "cycle": "clean"}}}}
-        m.on_message({"state": {"reported": {
-            "cleanMissionStatus": {"phase": "run", "cycle": "clean"}}}})
+        m._on_mission_event(MissionStarted(
+            start_ts=1_790_000_000, initiator="localApp", scope=None, rooms=(),
+            mission_number=1,
+        ))
         assert m._position_source is None
 
     @pytest.mark.asyncio
@@ -6206,6 +6267,38 @@ async def _drive_one_mission(replay) -> None:
         })
 
 
+class TestAMissionUnderWayAtSetupReachesTheMap:
+    """Review of 4.9-1: MissionFlow hears messages from before the
+    platforms are set up. A restart in the middle of a mission opened it
+    while the map was still loading, and the map never entered it."""
+
+    async def test_its_path_reaches_the_coverage_grid(
+        self, hass, monkeypatch, enable_custom_integrations
+    ):
+        from tests.replay import Replay
+
+        run = {"cycle": "clean", "phase": "run", "mssnStrtTm": 1_789_747_781,
+               "initiator": "localApp", "error": 0}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(
+            _LEARNING_ROBOT, platforms=("image",),
+            before_platforms={"cleanMissionStatus": run},
+        )
+        assert entry.runtime_data.mission_flow.in_mission
+
+        for i in range(60):
+            await replay.at(10 + i * 5, {"pose": {"theta": 0, "point": {"x": i * 10, "y": (i % 7) * 10}}})
+        await replay.at(400, {"cleanMissionStatus": dict(run, phase="hmPostMsn")})
+        for k in range(4):
+            await replay.at(500 + k * 60, {
+                "cleanMissionStatus": dict(run, phase="charge", cycle="none"),
+                "bbmssn": {"nMssn": 42}, "pose": {"theta": 0, "point": {"x": 0, "y": 0}},
+            })
+
+        assert entry.runtime_data.grid_store.last_processed_nmssn == 42
+        await replay.unload()
+
+
 class TestTheLearningDoesNotNeedTheCleaningPathEntity:
 
     @pytest.mark.parametrize("disabled", [False, True], ids=["enabled", "disabled"])
@@ -6273,12 +6366,12 @@ class TestAReplayAfterARestartKeepsThePath:
         m.vacuum.master_state = {"state": {"reported": {}}}
         m.async_write_ha_state = MagicMock()
         m._handle_mission_end = MagicMock()
+        _wire_mission_flow(m)
         return m, renderer
 
     def _phase(self, m, phase, cycle):
         status = {"phase": phase, "cycle": cycle, "mssnStrtTm": self.START}
-        m.vacuum.master_state["state"]["reported"]["cleanMissionStatus"] = status
-        m.on_message({"state": {"reported": {"cleanMissionStatus": status}}})
+        _feed_map_entity(m, {"state": {"reported": {"cleanMissionStatus": status}}})
 
     def _store(self, monkeypatch, saved):
         class _Store:
@@ -6400,7 +6493,9 @@ class TestTheRoomsMapOfA900WithoutCloud:
         data.room_map_extent_mm = None
         roomba = robot_mock()
         roomba.master_state = {"state": {"reported": {}}}
-        return RoombaRoomsImage(roomba, "0123456789ABCDEF", entry), seg
+        entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry)
+        entity._refresh_local_attributes()
+        return entity, seg
 
     @staticmethod
     def _pixel_of(attrs, x, y):
@@ -6486,6 +6581,7 @@ class TestTheRoomsMapOfA900WithoutCloud:
         entity, seg = self._entity()
         before = entity._render_rooms_png()
         seg.rename_room("room_3", "Office")
+        entity._refresh_local_attributes()
         rooms = entity.extra_state_attributes["rooms"]
         assert "Office" in rooms and "3" not in rooms
         assert rooms["Office"]["room_id"] == "room_3"
@@ -6496,8 +6592,9 @@ class TestTheRoomsMapOfA900WithoutCloud:
         """Abnahme 3: too little travel along the axes, or every area
         hidden: the card stays on the coverage map."""
         entity, seg = self._entity()
-        for room in seg.rooms.values():
-            room.hidden = True
+        for room_id in list(seg.rooms):
+            seg.hide_room(room_id)
+        entity._refresh_local_attributes()
         assert entity.extra_state_attributes == {}
 
     def test_an_aligned_cloud_map_wins(self):
@@ -6508,6 +6605,16 @@ class TestTheRoomsMapOfA900WithoutCloud:
         source, _ = entity._layout_source()
         assert source == "cloud"
 
+    def test_attributes_kept_from_the_layout_give_way_to_an_aligned_map(self):
+        """Review round 2 (F1): attributes worked out before the cloud map
+        was aligned outlived the alignment."""
+        aligner = SimpleNamespace(aligned=False, room_polygons_umf={})
+        entity, _seg = self._entity(aligner=aligner)
+        assert "rooms" in entity.extra_state_attributes
+        aligner.aligned = True
+        aligner.room_polygons_umf = {"7": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]}
+        assert "3" not in entity.extra_state_attributes.get("rooms", {})
+
     def test_an_unaligned_cloud_map_gives_way_to_the_layout(self):
         aligner = SimpleNamespace(
             aligned=False, room_polygons_umf={"7": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
@@ -6515,6 +6622,86 @@ class TestTheRoomsMapOfA900WithoutCloud:
         entity, _seg = self._entity(aligner=aligner)
         source, _ = entity._layout_source()
         assert source == "local"
+
+    def test_the_layout_is_not_worked_out_on_the_event_loop(self, monkeypatch):
+        """Review 4.8, C9: the attributes hand out what the executor
+        worked out; reading them builds no layout and no outline."""
+        from custom_components.roomba_plus import image as image_module
+
+        entity, seg = self._entity()
+        seg.rename_room("room_3", "Office")
+        for name in ("layout_from_stores", "cells_outlines"):
+            monkeypatch.setattr(image_module, name, MagicMock(side_effect=AssertionError(name)))
+        rooms = entity.extra_state_attributes["rooms"]
+        assert "3" in rooms, "the attributes as last worked out"
+
+    @pytest.mark.asyncio
+    async def test_a_change_reworks_them_in_the_executor(self, hass):
+        entity, seg = self._entity()
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        seg.rename_room("room_3", "Office")
+        await entity._async_write_with_local_attributes()
+        assert "Office" in entity.extra_state_attributes["rooms"]
+        entity.async_write_ha_state.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_added_and_signalled_it_works_them_out(self, hass):
+        """Review K10, B1/B2: the attributes are worked out when the map
+        is added, and again when a mission or a name changes them."""
+        from custom_components.roomba_plus.image import _SIGNAL_COVERAGE_UPDATED
+
+        entity, seg = self._entity()
+        entity._local_attrs = None
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        entity._config_entry.entry_id = "e1"
+        entity._config_entry.async_create_background_task = (
+            lambda h, coro, name=None: h.async_create_task(coro)
+        )
+        listeners = []
+        with (
+            patch.object(IRobotEntity, "async_added_to_hass", new=AsyncMock()),
+            patch("custom_components.roomba_plus.image.async_dispatcher_connect",
+                  side_effect=lambda _h, signal, listener: listeners.append((signal, listener)) or (lambda: None)),
+        ):
+            entity.async_update_token = MagicMock()
+            entity.async_on_remove = MagicMock()
+            await entity.async_added_to_hass()
+        assert "3" in entity.extra_state_attributes["rooms"]
+
+        seg.rename_room("room_3", "Office")
+        listener = next(cb for signal, cb in listeners if signal == _SIGNAL_COVERAGE_UPDATED.format("e1"))
+        listener()
+        await hass.async_block_till_done()
+        assert "Office" in entity.extra_state_attributes["rooms"]
+        entity.async_write_ha_state.assert_called()
+
+    @pytest.mark.asyncio
+    async def test_a_layout_that_fails_still_writes_the_state(self, hass, monkeypatch):
+        entity, _seg = self._entity()
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        monkeypatch.setattr(entity, "_refresh_local_attributes", MagicMock(side_effect=ValueError))
+        await entity._async_write_with_local_attributes()
+        entity.async_write_ha_state.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_layout_that_fails_does_not_fail_the_add(self, hass, monkeypatch):
+        """Review 4.9.0b1 round 2, S9: the add awaited it unguarded."""
+        entity, _seg = self._entity()
+        entity.hass = hass
+        entity._config_entry.entry_id = "e1"
+        monkeypatch.setattr(entity, "_refresh_local_attributes", MagicMock(side_effect=ValueError))
+        with (
+            patch.object(IRobotEntity, "async_added_to_hass", new=AsyncMock()),
+            patch("custom_components.roomba_plus.image.async_dispatcher_connect",
+                  return_value=lambda: None),
+        ):
+            entity.async_update_token = MagicMock()
+            entity.async_on_remove = MagicMock()
+            await entity.async_added_to_hass()
+        entity._refresh_local_attributes.assert_called_once()
 
     def test_the_cleaning_path_shares_its_extent(self):
         entity, _seg = self._entity()

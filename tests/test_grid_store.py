@@ -2071,3 +2071,21 @@ class TestTheStuckPatternAges:
         with patch("homeassistant.helpers.storage.Store", return_value=store):
             await later.async_load(MagicMock(), "test_entry")
         assert later.stuck_pattern_details(today=first_load + 11) == {}
+
+
+def test_today_is_the_local_day(monkeypatch):
+    """Review K12: the fallback and the end of the pattern window by the
+    local day, as a stuck is dated. 20:00 UTC on 5 December is the 6th in
+    Tokyo."""
+    import time
+
+    from custom_components.roomba_plus import grid_store
+
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        monkeypatch.setattr(grid_store.time, "time", lambda: 1_796_500_800.0)  # 2026-12-05T20:00Z
+        assert grid_store.today_epoch_day() == 20_793
+    finally:
+        monkeypatch.undo()
+        time.tzset()

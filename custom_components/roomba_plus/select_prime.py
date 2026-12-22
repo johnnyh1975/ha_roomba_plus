@@ -20,13 +20,12 @@ offered: a level the robot rejects would fail silently, and a level that
 means something else entirely would be worse. Since 4.8 it is not written
 to the robot's settings but sent with each start (PrimeSuctionLevelSelect).
 
-`padWetness` is offered for the pad plate only (`prime_pad_wetness`,
-`padWetness.padPlate`), and only where the robot reports a wetness
-range (`ppWetLvl` above 0). The model has three levels, one per pad
-type (`disposable`, `pad_plate`, `reusable`), and the robot picks the
-one for the pad fitted; the other two are not offered until somebody
-establishes how the robot chooses between them. Classic offers two
-selects, one per pad type, because its wire format has two fields.
+`padWetness` is offered where the robot has a wetness choice (`ppWetLvl`
+above 1, or not yet said) as `prime_pad_wetness`. Since 4.9.0b3 it is
+not written to the robot's settings either but sent with each start
+(PrimePadWetnessSelect), under the key the app picks by `ppWetLvl`.
+Classic offers two selects, one per pad type, because its wire format
+has two fields.
 """
 
 from __future__ import annotations
@@ -59,10 +58,14 @@ from .const import DOMAIN
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import (
+    PRIME_SUCTION_LEVELS,
     SIGNAL_SUCTION_PICK,
+    SIGNAL_WETNESS_PICK,
     last_start_command,
     prime_suction_choice,
+    prime_wetness_choice,
     set_prime_suction_pick,
+    set_prime_wetness_pick,
     start_marker,
 )
 
@@ -87,7 +90,12 @@ _LOGGER = logging.getLogger(__name__)
 #: is 2 (APK_SAUGSTUFE_RECHERCHE). So "light" (2) shows as Medium,
 #: "normal" (3) as High, "deep" (4) as Maximum, as the sensor names the
 #: same numbers. The option keys stay until 5.0: automations name them.
-SUCTION_LEVELS: dict[int, str] = {2: "light", 3: "normal", 4: "deep"}
+#:
+#: LEVEL 1 AND THE ROBOT'S OWN RANGE (4.9). The app offers 1 up to
+#: `cap.suctionLvl` (a count), and its Light preset is 1; the select
+#: offered 2-4 on every robot. Level 1 is "low"; the range is the
+#: robot's (prime_start_choice.suction_levels).
+SUCTION_LEVELS: dict[int, str] = PRIME_SUCTION_LEVELS
 
 
 #: THE SIX CONTROLS FROM ISSUE #46, and the value sets are the vendor's
@@ -553,75 +561,31 @@ class PrimeSelectDescription(SelectEntityDescription):
 
 #: `padWetness.padPlate` — how wet the mopping pad is kept.
 #:
-#: THE ONLY VALUE SET IN THIS FILE WITH NO DOCUMENTED SOURCE. The key,
-#: its dot notation and its capability gate are all confirmed; the
-#: RANGE is not. It appears in no vendor enum, no settings-key type, no
-#: locale string and no capability table.
-#:
-#: WHAT IS ACTUALLY KNOWN:
-#:   - `cap.ppWetLvl` gates it (`padPlateWetnessLevel`, THING shadow)
-#:   - app 3.0.0 addresses `padWetness.padPlate` as a single field,
-#:     not the whole map -- so a read-modify-write is not required
-#:   - @chairstacker's robot reports `padPlate: 4` with `ppWetLvl: 3`
-#:   - the app labels it "Liquid Amount" and its values "Level N",
-#:     which says a number rather than named settings
-#:
-#: SO ppWetLvl IS A TIER, NOT A COUNT. Every other `cap.*` field in this
-#: vendor's model is a tier (evac, pd, pw, scrub, mc, dSpot), and a
-#: count would make `padPlate: 4` illegal on a robot reporting 3.
-#:
-#: FOUR IS THE HIGHEST VALUE ANYONE HAS SEEN, and that is the guess.
-#: A robot offering five would show four options here and its fifth
-#: would be unreachable -- which is why `_wetness_options()` widens the
-#: set to include whatever the robot actually reports, rather than
-#: telling the owner their own setting does not exist.
-PAD_WETNESS_LEVELS: Final[dict[int, str]] = {
-    1: "1", 2: "2", 3: "3", 4: "4",
-}
+#: The range is the app's (APK_WISCHNAESSE_RECHERCHE, 8.12.): level 1 up
+#: to `cap.ppWetLvl`, a count, and at most 3; vendor enum CleanWaterLevel.
+#: The app knows no 4. A robot reporting `padPlate: 4` (@chairstacker,
+#: beside `ppWetLvl: 3`) most likely got it from this select's own
+#: write before 4.9.0b3, when it was still a setting.
+PAD_WETNESS_LEVELS: Final[dict[int, str]] = {1: "1", 2: "2", 3: "3"}
 
 
-def _reported_wetness(config_entry: Any) -> int | None:
-    """This robot's current `padWetness.padPlate`, or None.
-
-    Read from the shadow rather than from the model, because the model
-    exposes the map and the interesting value is a sub-key -- and the
-    caller only needs it to widen a guessed ceiling.
-    """
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_status_coordinator", None
-    )
-    if coordinator is None or coordinator.data is None:
+def _wetness_levels(cap: Any) -> int | None:
+    """How many wetness levels the robot offers, from `ppWetLvl`; None
+    while it has not said."""
+    count = getattr(cap, "pp_wet_lvl", None) if cap is not None else None
+    if not isinstance(count, int) or isinstance(count, bool):
         return None
-    raw = coordinator.data.get("rw-settings")
-    if not isinstance(raw, dict):
-        return None
-    reported = raw.get("state", {}).get("reported") if "state" in raw else raw
-    if not isinstance(reported, dict):
-        return None
-    wetness = reported.get("padWetness")
-    if not isinstance(wetness, dict):
-        return None
-    value = wetness.get("padPlate")
-    return value if isinstance(value, int) else None
+    return 0 if count <= 1 else min(count, 3)
 
 
-def _wetness_options(current: Any) -> dict[int, str]:
-    """The wetness levels to offer, widened to include the robot's own.
-
-    A GUESSED CEILING MUST NOT HIDE A REAL VALUE. If a robot reports a
-    level above the highest anyone has seen, the honest response is to
-    offer it rather than to render the owner's current setting as
-    invalid -- the guess is ours, and the robot is the authority.
-
-    Narrowing never happens here: a robot reporting 2 still gets 1-4,
-    because nothing says which levels are unavailable, only which one is
-    selected.
-    """
-    values = dict(PAD_WETNESS_LEVELS)
-    if isinstance(current, int) and 1 <= current <= 20:
-        for level in range(1, current + 1):
-            values.setdefault(level, str(level))
-    return dict(sorted(values.items()))
+def _wetness_options(levels: int | None = None) -> dict[int, str]:
+    """The wetness levels to offer: 1 up to the robot's count, all three
+    while it has not said, none for 0. A last start's level outside them
+    still shows (PrimePadWetnessSelect.options)."""
+    if levels == 0:
+        return {}
+    count = 3 if levels is None else levels
+    return {level: name for level, name in PAD_WETNESS_LEVELS.items() if level <= count}
 
 
 #: WHICH VENDOR ENUM EACH VALUE SET COMES FROM, declared so a guard can
@@ -639,14 +603,12 @@ def _wetness_options(current: Any) -> dict[int, str]:
 #: A set with no vendor enum belongs here with None and a reason, not
 #: absent from the table.
 VENDOR_ENUM_SOURCES: dict[str, str | None] = {
-    "SUCTION_LEVELS": None,  # from operating_mode_defaults captures, not an enum
-    # NO SOURCE ANYWHERE, unlike SUCTION_LEVELS which at least came from
-    # field captures. The key, its dot notation and its gate are all
-    # confirmed; the range is in no enum, no settings-key type, no locale
-    # string and no capability table. Four is the highest value seen, and
-    # `_wetness_options()` widens the set to whatever the robot reports
-    # so the guess cannot hide a real value.
-    "PAD_WETNESS_LEVELS": None,
+    # The levels are CleanWindSuction's (silent 1 .. max 4); the option
+    # keys are this project's, kept until 5.0 (APK_SAUGSTUFE_RECHERCHE).
+    "SUCTION_LEVELS": "CleanWindSuction",
+    "PRIME_SUCTION_LEVELS": "CleanWindSuction",
+    # CleanWaterLevel few 1, more 2, veryMore 3 (APK_WISCHNAESSE_RECHERCHE).
+    "PAD_WETNESS_LEVELS": "CleanWaterLevel",
     "PAD_DRY_DURATIONS": "DryDurType",
     "PAD_WASH_HEAT_LEVELS": "HeatType",
     "PAD_WASH_AREA_INTERVALS": "ReturnByArea",
@@ -667,6 +629,10 @@ VENDOR_ENUM_SOURCES: dict[str, str | None] = {
 #: tests read this; a value listed here that the table has, or the enum
 #: lacks, fails them as stale.
 VENDOR_VALUES_NOT_OFFERED: dict[str, dict[int, str]] = {
+    "PAD_WETNESS_LEVELS": {
+        0: "CleanWaterLevel.none: no wetness, the mode that only vacuums",
+        101: "CleanWaterLevel.sprayWater: never sent as padWetness (buildByValues keeps 1-3)",
+    },
     "PAD_WASH_HEAT_LEVELS": {
         3: (
             "HeatType.deepHeat: WashHeatViewModel.initData offers noHeat, "
@@ -1346,6 +1312,7 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
         blid: str,
         config_entry: RoombaConfigEntry,
         description: PrimeSelectDescription,
+        values: dict[int, str] | None = None,
     ) -> None:
         IRobotEntity.__init__(
             self, roomba=None, blid=blid, config_entry=config_entry
@@ -1353,7 +1320,8 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
         self.entity_description = description
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
-        self._values = description.values
+        # The robot's own levels (4.9), else all.
+        self._values = values if values else description.values
 
     @property
     def suggested_object_id(self) -> str:
@@ -1364,7 +1332,7 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
         level = prime_suction_choice(self._config_entry)
         if level is None:
             return None
-        # A level outside the three shows as its number, as before.
+        # A level without a name (above 4) shows as its number, as before.
         return self._values.get(level) or str(level)
 
     @property
@@ -1422,6 +1390,98 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
             self.async_write_ha_state,
         ))
 
+
+class PrimePadWetnessSelect(IRobotEntity, RestoreEntity, SelectEntity):
+    """The pad wetness a clean started from Home Assistant carries.
+
+    NO LONGER A ROBOT SETTING (4.9.0b3), as the suction level since #279.
+    It wrote `rw-settings.padWetness.padPlate`, which the app never
+    writes, and was never created once the settings had arrived. Now a
+    pick goes out with the region starts Home Assistant sends until the
+    robot starts again (prime_start_choice, commands.region_wetness), for
+    the rooms that mop; without one the select shows the wetness the
+    robot last started with.
+
+    Same entity as before: the unique id is the setting select's.
+    """
+    _live_state = True
+
+    _attr_has_entity_name = True
+    entity_description: PrimeSelectDescription
+
+    def __init__(
+        self,
+        blid: str,
+        config_entry: RoombaConfigEntry,
+        description: PrimeSelectDescription,
+        values: dict[int, str] | None = None,
+    ) -> None:
+        IRobotEntity.__init__(
+            self, roomba=None, blid=blid, config_entry=config_entry
+        )
+        self.entity_description = description
+        self._config_entry = config_entry
+        self._attr_unique_id = f"{self.robot_unique_id}_{description.key}"
+        self._values = values if values else _wetness_options()
+
+    @property
+    def suggested_object_id(self) -> str:
+        return self.entity_description.key
+
+    @property
+    def current_option(self) -> str | None:
+        level = prime_wetness_choice(self._config_entry)
+        return None if level is None else str(level)
+
+    @property
+    def options(self) -> list[str]:
+        base = list(self._values.values())
+        current = self.current_option
+        if current is not None and current not in base:
+            return [*base, current]
+        return base
+
+    async def async_select_option(self, option: str) -> None:
+        level = next((v for v, name in self._values.items() if name == option), None)
+        if level is None:
+            # The last start's level, shown though it is not one of the
+            # robot's: picking it again would be a pick that is not sent.
+            raise ServiceValidationError(
+                f"Pad wetness {option} is outside 1 to {len(self._values)}",
+                translation_domain=DOMAIN, translation_key="pad_wetness_out_of_range",
+                translation_placeholders={"level": str(option), "max": str(len(self._values))},
+            )
+        set_prime_wetness_pick(getattr(self, "hass", None), self._config_entry, level)
+        self.async_write_ha_state()
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData | None:
+        """The pick and the start it was made after, for a restart."""
+        pick = self._config_entry.runtime_data.prime_wetness_pick
+        if pick is None:
+            return None
+        return RestoredExtraData({"level": pick[0], "choice_base": pick[1]})
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        extra = await self.async_get_last_extra_data()
+        data = extra.as_dict() if extra is not None else {}
+        if isinstance(data.get("level"), int) and "choice_base" in data:
+            set_prime_wetness_pick(
+                None, self._config_entry, int(data["level"]), data["choice_base"],
+            )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
+        if coordinator is not None:
+            self.async_on_remove(
+                coordinator.async_add_listener(self.async_write_ha_state)
+            )
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect  # noqa: PLC0415
+
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass,
+            SIGNAL_WETNESS_PICK.format(self._config_entry.runtime_data.blid),
+            self.async_write_ha_state,
+        ))
 
 def _robot_sku(config_entry: RoombaConfigEntry) -> str | None:
     """This robot's SKU, for the per-product-mode option lists.
@@ -1489,6 +1549,52 @@ def _map_of(segment_id: str) -> str:
             rest = segment_id[len(prefix):]
             return rest.split("/", 1)[0] if "/" in rest else ""
     return ""
+
+def _schedule_room_id(segment_id: str) -> str:
+    """A segment id as the schedule actions take it (Card I33).
+
+    `rid_<map>/<room>` is `<map>/<room>`, `zid_<map>/<zone>` and
+    `rid_<map>/zid_<zone>` are `<map>/zid_<zone>`: the ids GET
+    /schedules lists and `create_schedule`/`update_schedule` accept as
+    `rooms`. One without a map keeps just its local part.
+    """
+    zone = _is_zone_segment(segment_id)
+    rest = segment_id
+    for prefix in ("rid_", "zid_"):
+        if rest.startswith(prefix):
+            rest = rest[len(prefix):]
+            break
+    map_id, _, local = rest.rpartition("/")
+    if local.startswith(ZID_PREFIX):
+        local = local[len(ZID_PREFIX):]
+    local = f"{ZID_PREFIX}{local}" if zone else local
+    return f"{map_id}/{local}" if map_id else local
+
+
+def _unique_labels(
+    pairs: list[tuple[str, str]], map_names: dict[str, str],
+) -> dict[str, str]:
+    """{label: segment id}, a room's name unless two share it (Card I33).
+
+    Keyed by name, two rooms called "Hall" on two floors were one entry,
+    and the other floor's hall could not be chosen. A name that occurs
+    more than once carries its floor -- "Hall (Upstairs)" -- or, while
+    the floors are not named, its map id. A unique name stays as it is.
+    """
+    counts: dict[str, int] = {}
+    for name, _seg_id in pairs:
+        counts[name] = counts.get(name, 0) + 1
+    labels: dict[str, str] = {}
+    for name, seg_id in pairs:
+        label = name
+        if counts[name] > 1:
+            floor = map_names.get(_map_of(seg_id)) or _map_of(seg_id) or seg_id
+            label = f"{name} ({floor})"
+        if label in labels:
+            label = f"{label} ({seg_id})"
+        labels[label] = seg_id
+    return labels
+
 
 def _is_zone_segment(segment_id: str) -> bool:
     """Whether a segment id names a zone.
@@ -1558,8 +1664,14 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_prime_zone_select"
         self._selected: str | None = None
-        #: name -> segment id, refreshed on every read.
+        #: The chosen one's segment id: a label can change when a floor
+        #: cannot be named (review of 4.9.0b5, S5), the id does not.
+        self._selected_id: str | None = None
+        #: label -> segment id, refreshed on every read.
         self._segments: dict[str, str] = {}
+        #: label -> the segment's own name: a label may carry its floor
+        #: (review of 4.9.0b5, S4).
+        self._segment_names: dict[str, str] = {}
         #: The zone rooms last written to the state: the rooms map
         #: changes prime_zone_rooms before it signals, so a comparison
         #: made after the signal saw no change (review 4.8, C5).
@@ -1719,17 +1831,28 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         )
 
     def _zone_rooms(self) -> dict[str, str]:
-        """{zone name: room name} for the zones this list holds."""
-        known: dict[str, str] = {}
-        for rooms in (
-            getattr(self._config_entry.runtime_data, "prime_zone_rooms", None) or {}
-        ).values():
-            known.update(rooms)
-        return {
-            name: known[name]
-            for name, seg_id in self._segments.items()
-            if _is_zone_segment(seg_id) and name in known
-        }
+        """{zone name: room name} for the zones this list holds.
+
+        EACH ZONE ON ITS OWN MAP (4.9.0, review 4.8 C10). A zone's room was
+        looked up by name across every map, so two floors with a zone of
+        the same name gave both the room of whichever map came last. The
+        map is in the zone's id; only an id without one falls back to all.
+        """
+        by_map = getattr(self._config_entry.runtime_data, "prime_zone_rooms", None) or {}
+        anywhere: dict[str, str] = {}
+        for rooms in by_map.values():
+            anywhere.update(rooms)
+        found: dict[str, str] = {}
+        for label, seg_id in self._segments.items():
+            if not _is_zone_segment(seg_id):
+                continue
+            # By the zone's own name: its label may carry its floor.
+            name = self._segment_names.get(label, label)
+            map_id = _map_of(seg_id) or None
+            room = (by_map.get(map_id) or {}).get(name) if map_id else anywhere.get(name)
+            if room is not None:
+                found[label] = room
+        return found
 
     async def _async_reload_segments(self, signature: Any = ...) -> None:
         """Reload, then tell Home Assistant only if something changed."""
@@ -1763,7 +1886,15 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
                 exc_info=True,
             )
             return False
-        self._segments = {segment.name: segment.id for segment in segments}
+        pairs = [(segment.name, segment.id) for segment in segments]
+        names_by_id = dict((seg_id, name) for name, seg_id in pairs)
+        # With the floors' names from the last read until this one has
+        # them: a failed read must not rename the options (review of
+        # 4.9.0b5, S5).
+        self._segments = _unique_labels(pairs, self._map_names)
+        self._segment_names = {
+            label: names_by_id[seg_id] for label, seg_id in self._segments.items()
+        }
 
         # WHICH FLOOR EACH ONE IS ON, for the attributes. Best effort:
         # a failure here must not cost the room list, which is what the
@@ -1771,10 +1902,14 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         try:
             map_names = await backend.map_names()
             self._map_names = dict(map_names)
+            self._segments = _unique_labels(pairs, dict(map_names))
+            self._segment_names = {
+                label: names_by_id[seg_id] for label, seg_id in self._segments.items()
+            }
             self._segment_maps = {
-                segment.name: map_names.get(_map_of(segment.id), "")
-                for segment in segments
-                if _map_of(segment.id)
+                label: map_names.get(_map_of(seg_id), "")
+                for label, seg_id in self._segments.items()
+                if _map_of(seg_id)
             }
             # `where_the_robot_is()`, not `_current_map_id()`: a docked
             # robot reports no map, and docked is when somebody is
@@ -1800,7 +1935,13 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        """The chosen room, or the first one when nothing is chosen yet."""
+        """The chosen room, or the first one when nothing is chosen yet.
+
+        Found by its id first: its label may have changed since."""
+        if self._selected_id is not None:
+            for label, seg_id in self._segments.items():
+                if seg_id == self._selected_id:
+                    return label
         if self._selected in self._segments:
             return self._selected
         return next(iter(sorted(self._segments)), None)
@@ -1808,6 +1949,7 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Remember the choice. Nothing is sent until the button."""
         self._selected = option
+        self._selected_id = self._segments.get(option)
         self.async_write_ha_state()
 
     @property
@@ -1836,6 +1978,14 @@ class PrimeZoneSelect(IRobotEntity, SelectEntity):
         if self._segments:
             attrs["segment_type"] = {
                 name: "zone" if _is_zone_segment(seg_id) else "room"
+                for name, seg_id in self._segments.items()
+            }
+            # EACH ONE'S ID (Card I33), as the schedule actions take it
+            # (`<map>/<room>`, `<map>/zid_<zone>`): a room sent by id names
+            # its floor, and one of another floor is refused instead of
+            # read as the room of the same number on the schedule's.
+            attrs["segment_id"] = {
+                name: _schedule_room_id(seg_id)
                 for name, seg_id in self._segments.items()
             }
         # EACH ZONE'S ROOM (card I20), as on Classic: the card lists a

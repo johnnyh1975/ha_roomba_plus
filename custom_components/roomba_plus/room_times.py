@@ -174,6 +174,35 @@ def measured_room_seconds(cache: dict[str, float], room: str, mode: str | None) 
     return min(s for _r, _m, s, _w in rows)
 
 
+#: How many runs of its own a room needs before they count over the
+#: cloud's figure (4.9.0). The cloud's figure for a room was off by -33 %
+#: to +90 % across the recordings, and the same room on the same robot
+#: takes about the same time every day: @msva17's room 3 took 21 to 24
+#: minutes against the cloud's 14 (#286).
+TRUSTED_RUNS = 3
+
+
+def trusted_room_seconds(cache: dict[str, float], room: str, mode: str | None) -> float | None:
+    """Our own figure for this room, once it rests on TRUSTED_RUNS runs.
+
+    In this cleaning mode, as one mean over its buckets like
+    measured_room_seconds(). Without a mode (a Prime command that names
+    none), the mode this room has been cleaned in most. None below the
+    threshold: then the cloud's figure is the better one.
+    """
+    rows = _measurements(cache, room)
+    by_mode: dict[str | None, list[tuple[str, str | None, float, float]]] = {}
+    for row in rows:
+        by_mode.setdefault(row[1], []).append(row)
+    if mode is not None:
+        pool = by_mode.get(mode, [])
+    else:
+        pool = max(by_mode.values(), key=lambda r: sum(w for *_x, w in r), default=[])
+    if sum(w for *_x, w in pool) < TRUSTED_RUNS:
+        return None
+    return _weighted(pool)
+
+
 def typical_room_seconds(cache: dict[str, float], mode: str | None) -> float | None:
     """The mean of every room this robot has been measured in, in this
     mode if any -- the figure for a room it has no measurement of yet.

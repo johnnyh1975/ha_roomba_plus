@@ -45,6 +45,7 @@ from .models import ConnectionType
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
 from .reported_state import roomba_reported_state
+from .schedules import SchedulesNotLoaded, schedules_payload
 
 if TYPE_CHECKING:
     from .models import RoombaData
@@ -261,6 +262,7 @@ def _cloud_record_to_unified(
         "initiator":    record.get("initiator", "none"),
         "zones":        [],   # F4a: populated by _inject_zones() below
         "error_code":   error_code,
+        "ended_by":     None,                        # the cloud does not say
         "recharges":    record.get("chrgs"),
         "evacuations":  record.get("evacs"),
         "dirt_events":  record.get("dirt"),
@@ -435,6 +437,7 @@ def _local_record_to_unified(
         "initiator":    record.get("initiator", "none"),
         "zones":        record.get("zones") or _prime_rooms(record, names),
         "error_code":   record.get("error_code"),
+        "ended_by":     record.get("ended_by"),      # low_battery (4.9)
         "recharges":    None,                        # no local accumulator
         # `evacs` from the Classic cloud merge, `evacuations` as the
         # Prime sync writes it (I1).
@@ -455,8 +458,8 @@ def _local_record_to_unified(
 
 def _local_record_has_cloud_merge_signal(record: dict[str, Any]) -> bool:
     """True if this local MissionStore record was ever successfully
-    matched against a cloud record by backfill_from_cloud() or
-    merge_latest_from_cloud() — i.e. at least one cloud-only analytics
+    matched against a cloud record by backfill_from_cloud() (or, before
+    4.9, merge_latest_from_cloud()) — i.e. at least one cloud-only analytics
     field landed on it.
 
     v2.10.2 (RECORDS-UNION) — same heuristic cloud_coordinator.py's CR3
@@ -1260,6 +1263,32 @@ class MaintenanceView(RoombaPlusView):
             "generated_at": dt_util.now().isoformat(),
             "items": [item.as_dict() for item in tracker.items],
         })
+
+
+class SchedulesView(RoombaPlusView):
+    """GET /api/roomba_plus/{entry_id}/schedules (4.9.0, Card I27)
+
+    The robot's cleaning schedules, what its format can store, the hold
+    and, on Prime, the quiet hours (schedules.schedules_payload). Read
+    from what the integration holds; no cloud request. Written with the
+    `create_schedule`, `update_schedule` and `delete_schedule` actions.
+    """
+
+    url = "/api/roomba_plus/{entry_id}/schedules"
+    name = "api:roomba_plus:schedules"
+    requires_auth = True
+
+    async def get(self, request: web.Request, entry_id: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            return self.json_message("Entry not found", status_code=404)
+        if getattr(entry, "runtime_data", None) is None:
+            return self.json_message("Integration initialising", status_code=503)
+        try:
+            return self.json(schedules_payload(hass, entry))
+        except SchedulesNotLoaded:
+            return self.json_message("Schedules not read yet", status_code=503)
 
 
 class DailyDigestView(RoombaPlusView):

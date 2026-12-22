@@ -36,6 +36,7 @@ and it needs no flag to be interpreted correctly at 32 call sites.
 from __future__ import annotations
 
 import contextlib
+from types import SimpleNamespace
 
 
 import logging
@@ -48,11 +49,16 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .command_record import record_command
 from .commands import ZID_PREFIX as ZID_PREFIX  # re-exported, see below
+from . import capabilities
 from .commands import (
+    VACUUM_ONLY_MODE,
     classic_region_start,
+    per_region,
     prime_region_start,
     region_modes,
     region_suction,
+    region_wetness,
+    top_suction,
     with_fresh_version,
 )
 from .const import (
@@ -71,12 +77,12 @@ from .const import (
 )
 from .mission_rules import prime_start_refusal
 from .structural_failures import record_failure, record_success
-from .zone_naming import map_room_label
+from .zone_naming import classic_region_names, map_room_label
 from .models import ConnectionType, MapCapability
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
-from .prime_start_choice import prime_suction_pick_level
+from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
 
 if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
@@ -89,7 +95,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def match_room_names(
-    available: dict[str, str], requested: list[str]
+    available: dict[str, str], requested: list[str],
+    bare_map: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Matches user-typed room names against a robot's actual rooms.
 
@@ -97,7 +104,8 @@ def match_room_names(
     clean_overdue_rooms and auto_clean_dirty_rooms sort their lists by
     urgency, and reordering silently discards that work.
 
-    EXTRACTED FROM services.py::_resolve_rooms (this session), which
+    EXTRACTED FROM the old Classic name resolver (`_resolve_rooms`,
+    removed in 4.9 when mutation testing found nothing called it), which
     could not simply be reused: 51 of its 141 lines deal with pmap ids
     and cross-map conflicts, and it returns (region_id, pmap_id) tuples
     that mean nothing to a Prime robot.
@@ -138,6 +146,27 @@ def match_room_names(
         else:
             by_id[bare_id] = qualified
 
+    # AN ID AS GET /schedules LISTS IT (4.9.0, review U1): `map/12`,
+    # `map/zid_3`. Prime lists its rooms by that very id; a Classic robot
+    # lists the rooms of its active map without the map, so there the
+    # part after the map is looked up -- only among ids that carry no
+    # map, never across floors. `bare_map` names the map those are on
+    # (review W5): with it, `A/12` is the active map's 12 even where
+    # another map has a 12 too, and `B/12` is never the active map's.
+    qualified_ids = set(available.values())
+    bare_ids = {rid for rid in qualified_ids if "/" not in rid}
+
+    def _by_qualified(wanted: str) -> str | None:
+        if wanted in qualified_ids:
+            return wanted
+        if "/" not in wanted:
+            return None
+        on_map, local = wanted.rsplit("/", 1)
+        if bare_map is not None:
+            return local if on_map == bare_map and local in bare_ids else None
+        found = by_id.get(local) if local not in ambiguous_ids else None
+        return found if found is not None and "/" not in found else None
+
     matched: list[str] = []
     unmatched: list[str] = []
     for raw in requested:
@@ -145,6 +174,7 @@ def match_room_names(
         rid: str | None = (
             by_name.get(wanted.casefold())
             or by_slug.get(room_slug(wanted))
+            or _by_qualified(wanted)
             or (by_id.get(wanted) if wanted not in ambiguous_ids else None)
         )
         if rid is None:
@@ -315,6 +345,11 @@ def _is_zone_entry(entry: Any) -> bool:
 
 class RoomCleaningBackend(ABC):
     """What a service needs in order to clean named rooms."""
+
+    #: The map whose rooms `available_rooms` lists without their map,
+    #: once it has run (review W5). None: every id names its map, or the
+    #: map is not known.
+    bare_map: str | None = None
 
     @abstractmethod
     async def available_rooms(self) -> dict[str, str]:
@@ -742,7 +777,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             raise ServiceValidationError(
                 "The robot is currently updating its map. Wait for the update to "
                 "complete, then try again.",
-                translation_domain="roomba_plus",
+                translation_domain=DOMAIN,
                 translation_key="map_updating",
             )
 
@@ -843,7 +878,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         the code: both halves are individually correct.
 
         DUPLICATE NAMES: the room from the map the robot is currently
-        on wins. Borrowed from services.py::_resolve_rooms, which has
+        on wins. Borrowed from the old Classic name resolver, which
         handled this for Classic robots for a long time -- a first draft
         here used "whichever came back first", i.e. server order, which
         decides by coin flip what Classic decides by relevance.
@@ -1574,11 +1609,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # history; @gunzxz's Plus 405 Combo (cap.scrub 3, per room)
         # asked for it.
         smart_scrub: list[bool | None] | None = None,
-        # ACCEPTED AND IGNORED, on purpose: a Classic-shaped mop setting
-        # (the Classic app capture puts it in the region's own params).
-        # Prime carries pad wetness as `{"padPlate": N}`, so the honest
-        # behaviour is to take the argument and do nothing rather than
-        # invent a Prime shape from a Classic payload.
+        # SENT THE PRIME WAY (4.9, Card I32): one key, `padPlate` or
+        # `reusable` by `cap.ppWetLvl`, 1 up to the robot's levels, and
+        # only for a region that may mop (APK_WISCHNAESSE_RECHERCHE).
+        # Taken and dropped until then, as the Prime shape was unknown.
         pad_wetness: list[int | None] | None = None,
     ) -> None:
 
@@ -1655,6 +1689,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 p2map_id, room_ids, ordered=ordered,
                 two_pass=two_pass, suction_level=suction_level,
                 operating_mode=operating_mode, smart_scrub=smart_scrub,
+                pad_wetness=pad_wetness,
             )
             return
 
@@ -1745,7 +1780,51 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             p2map_id, room_ids, ordered=ordered,
             two_pass=two_pass, suction_level=suction_level,
             operating_mode=operating_mode, smart_scrub=smart_scrub,
+            pad_wetness=pad_wetness,
         )
+
+    def _checked_pad_wetness(
+        self, modes: list[int | None], pad_wetness: list[int | None] | None
+    ) -> str | None:
+        """The `padWetness` key for this start, or None without a wetness.
+
+        REFUSED RATHER THAN DROPPED (Card I32): a robot without a wetness
+        choice, a level it does not have, or a room that only vacuums
+        would take the start and ignore the wetness, and the card would
+        show a choice that did nothing.
+        """
+        given = [(i, w) for i, w in enumerate(pad_wetness or []) if w is not None]
+        if not given:
+            return None
+        entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
+        levels = capabilities.pad_wetness_levels(entry)
+        if levels is None:
+            # NOT YET SAID is not NONE (independent review 8.12., finding
+            # 3): the key depends on the count, so it waits for it.
+            raise ServiceValidationError(
+                "The robot has not reported its pad wetness levels yet",
+                translation_domain=DOMAIN, translation_key="pad_wetness_not_known",
+            )
+        if not levels:
+            raise ServiceValidationError(
+                "This robot offers no pad wetness choice",
+                translation_domain=DOMAIN, translation_key="pad_wetness_not_offered",
+            )
+        for _index, level in given:
+            if not 1 <= level <= levels:
+                raise ServiceValidationError(
+                    f"Pad wetness {level} is outside 1 to {levels}",
+                    translation_domain=DOMAIN, translation_key="pad_wetness_out_of_range",
+                    translation_placeholders={"level": str(level), "max": str(levels)},
+                )
+        # A ROOM THAT ONLY VACUUMS goes without, as in the app; a run in
+        # which every such room only vacuums is refused.
+        if all(per_region(modes, index) == VACUUM_ONLY_MODE for index, _level in given):
+            raise ServiceValidationError(
+                "Pad wetness needs a cleaning mode that mops",
+                translation_domain=DOMAIN, translation_key="pad_wetness_vacuum_only",
+            )
+        return capabilities.pad_wetness_key(entry)
 
     async def _send_region_command(
         self,
@@ -1757,6 +1836,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         suction_level: list[int | None] | None,
         operating_mode: list[int | None] | None = None,
         smart_scrub: list[bool | None] | None = None,
+        pad_wetness: list[int | None] | None = None,
     ) -> None:
         """Builds and sends the region command for one map.
 
@@ -1784,19 +1864,42 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # THE SUCTION LEVEL GOES WITH THE START (4.8-13, #279), as the
         # app sends it: the caller's per room, else one picked in Home
         # Assistant. Without a pick each room keeps its own.
-        suction_level = region_suction(
-            len(room_ids), suction_level, modes, prime_suction_pick_level(self._config_entry),
+        pick = prime_suction_pick_level(self._config_entry)
+        # The caller's level for every room (Card I33: `suction_level` on
+        # `clean_room`/`clean_zone`) is the start's top-level one too, as
+        # the select's pick is. One given for some rooms only is theirs.
+        given = list(suction_level or [])
+        top_pick = (
+            given[0]
+            if len(given) == len(room_ids) and given[0] is not None
+            and all(level == given[0] for level in given)
+            else pick
         )
+        suction_level = region_suction(len(room_ids), suction_level, modes, pick)
+        wetness_key = self._checked_pad_wetness(modes, pad_wetness)
+        # THE PAD WETNESS THE SAME WAY (4.9.0b3): the caller's per room,
+        # else the select's pick for the rooms that mop. Only the
+        # caller's is refused when it cannot be sent; a pick that cannot
+        # is not one (prime_wetness_pick_level).
+        entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
+        pad_wetness = region_wetness(
+            len(room_ids), pad_wetness if wetness_key is not None else None,
+            modes, prime_wetness_pick_level(entry),
+        )
+        if pad_wetness is not None and wetness_key is None:
+            wetness_key = capabilities.pad_wetness_key(entry)
         command = prime_region_start(
             room_ids,
             blid=self._data.blid,
             p2map_id=p2map_id,
             ordered=ordered,
-            selected_mode=None,
             operating_mode=modes,
             two_pass=two_pass,
             suction_level=suction_level,
             smart_scrub=smart_scrub,
+            top_suction_level=top_suction(modes, top_pick),
+            pad_wetness=pad_wetness,
+            wetness_key=wetness_key,
         )
         # OUR SIDE OF THE WIRE, recorded. The robot's `lastCommand`
         # only shows what it RECEIVED, which is the thing in doubt when
@@ -2084,15 +2187,49 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         self._pmap_by_region = {}
         self._type_by_region = {}
         rooms: dict[str, str] = {}
+        active = getattr(self._data.cloud_coordinator, "active_pmap_id", None)
+        self.bare_map = str(active) if active else None
 
         zone_data: dict[str, Any] = self._config_entry.options.get(CONF_SMART_ZONE_DATA, {})
-        entries: list[tuple[str, str, str]] = [
-            (str(rid), meta["name"], str(meta.get("pmap_id") or ""))
+        entries: list[tuple[str, str, str]] = []
+        coordinator = self._data.cloud_coordinator
+        # THE NAME THE ROOM SELECT SHOWS COMES FIRST (#292). The active
+        # map's rooms and zones by the select's own rule -- alias, the
+        # account's name, the name given here, "Zone N" -- so every name
+        # the select offers reaches the select's region. Stored zone data
+        # came first before: its "Living Room" (region 1) took the name
+        # from the account's "Living Room" (region 6), region 6 was then
+        # dropped altogether, and its alias "TV" with it (@travisboss,
+        # i8+). The other names follow, as before, where still free; an
+        # alias comes after the names that are not one, so it does not
+        # take another room's name (I8).
+        if coordinator is not None and coordinator.data is not None:
+            aliased = set(map(str, self._config_entry.options.get(CONF_SMART_ZONE_ALIASES) or {}))
+            shown = classic_region_names(
+                coordinator.regions or [], coordinator.zones or [],
+                self._config_entry.options,
+            )
+            for rid, name, kind in sorted(shown, key=lambda item: item[0] in aliased):
+                entries.append((
+                    f"{ZID_PREFIX}{rid}" if kind == "zid" else rid, name,
+                    str(coordinator.active_pmap_id or ""),
+                ))
+        # A NAME GIVEN ON ANOTHER MAP CARRIES THAT MAP. Since #292 the
+        # active map's rooms come first, so the bare id is that map's: a
+        # stored "Bar" for region 5 of the upstairs map would have cleaned
+        # region 5 downstairs (review, S4). Qualified, it takes its map
+        # from itself, like the rooms of the other maps below.
+        entries += [
+            (
+                f"{meta['pmap_id']}/{rid}"
+                if active and meta.get("pmap_id") and str(meta["pmap_id"]) != str(active)
+                else str(rid),
+                meta["name"], str(meta.get("pmap_id") or ""),
+            )
             for rid, meta in zone_data.items()
             if meta.get("name")
         ]
 
-        coordinator = self._data.cloud_coordinator
         if coordinator is not None and coordinator.data is not None:
             for source, region_type in (
                 (coordinator.regions or [], "rid"),
@@ -3029,9 +3166,13 @@ def resolve_user_pmapv_id(
     a map edit, and step 1 would then win on every attempt. When the
     robot's last command for this map ended in error 224, its version is
     passed over for the next source that differs -- so one failed clean
-    is enough for the next one to try something else. Only when every
-    source gives the failed version is it sent again: nothing better is
-    known.
+    is enough for the next one to try something else.
+
+    AND NO VERSION WHEN THE FAILED ONE IS ALL THERE IS (#294). This sent
+    it again, "nothing better is known". Something is: no version. The
+    Smart Map zone button has sent none since 1.4.4.8 and works, and on
+    @travheintz's j8+ it started the very room that `clean_room` could
+    not, with a version from October, on every attempt.
     """
     if not pmap_id:
         return None
@@ -3045,9 +3186,14 @@ def resolve_user_pmapv_id(
     found = [(source, value) for source, value in candidates if value]
     if not found:
         return None
-    source, value = next(
-        ((s, v) for s, v in found if v != failed), found[0]
-    )
+    untried = [(s, v) for s, v in found if v != failed]
+    if not untried:
+        _LOGGER.debug(
+            "Map %s: only version %s is known, and it failed with error "
+            "224; sending none", pmap_id, failed,
+        )
+        return None
+    source, value = untried[0]
     _LOGGER.debug(
         "Map %s: version %s from %s%s", pmap_id, value, source,
         f" (passed over {failed}, which failed with error 224)"
@@ -3424,143 +3570,3 @@ def smart_rooms_to_name(runtime_data: Any, options: Any) -> list[str]:
             unnamed.append(rid)
     return sorted(unnamed, key=lambda x: x.zfill(4))
 
-
-def _resolve_rooms(
-    zone_data: dict[str, dict[str, Any]],
-    room_names: list[str],
-    state: dict[str, Any],
-    cloud_pmap_id: str | None = None,
-) -> list[tuple[str, str]]:
-    """Resolve room names to (region_id, pmap_id) tuples.
-
-    Args:
-        zone_data:      smart_zone_data from config_entry.options —
-                        {region_id: {"name": str, "pmap_id": str}}
-        room_names:     user-supplied room names from the service call.
-        state:          live robot state — used to resolve pmap_id when the stored
-                        value is empty (MQTT fallback).
-        cloud_pmap_id:  authoritative pmap_id from the cloud coordinator.
-                        When present this is preferred over the MQTT cascade.
-
-    Returns:
-        Ordered list of (region_id, pmap_id) matching each room name.
-
-    Raises:
-        ServiceValidationError: unknown name, unresolvable pmap_id, or
-            rooms spanning more than one pmap_id.
-    """
-    index: dict[str, tuple[str, str]] = {}
-    for rid, meta in zone_data.items():
-        if not meta.get("name"):
-            continue
-        key = meta["name"].casefold()
-        pmap_id = meta.get("pmap_id", "")
-        if key in index:
-            existing_rid, existing_pmap = index[key]
-            if cloud_pmap_id and pmap_id == cloud_pmap_id:
-                _LOGGER.warning(
-                    "clean_room: duplicate room name '%s' across maps "
-                    "(region %s from map %.8s overwrites region %s from map %.8s). "
-                    "Delete the old Smart Map in the iRobot app to prevent this.",
-                    meta["name"], rid, pmap_id, existing_rid, existing_pmap,
-                )
-                index[key] = (rid, pmap_id)
-            else:
-                _LOGGER.warning(
-                    "clean_room: duplicate room name '%s' — keeping region %s "
-                    "(region %s ignored, not from active map %.8s). "
-                    "Delete the old Smart Map in the iRobot app.",
-                    meta["name"], existing_rid, rid,
-                    cloud_pmap_id[:8] if cloud_pmap_id else "unknown",
-                )
-        else:
-            index[key] = (rid, pmap_id)
-
-    resolved: list[tuple[str, str]] = []
-    unknown: list[str] = []
-
-    # v2.7.3 (ROOM-SLUG): XVMC sends room_id (ASCII slug) as [[selection]].
-    # Build a secondary slug index so "kuche" resolves to "Küche".
-
-    # Uses the shared room_slug from const.py. A THIRD copy of this rule
-    # lived here as a nested function, invisible to a module-level scan --
-    # and it used a different unicode test (`category(c) != "Mn"` rather
-    # than `combining(c)`), which agree for accents but not for every mark.
-
-    slug_index: dict[str, tuple[str, str]] = {
-        room_slug(meta["name"]): val
-        for val in [index[k] for k in index]
-        for meta in zone_data.values()
-        if meta.get("name") and index.get(meta["name"].casefold()) == val
-    }
-    # Simpler rebuild: slug → (rid, pmap_id) from the name index
-    slug_index = {
-        room_slug(display_name): match_val
-        for display_name, match_val in (
-            (meta["name"], index.get(meta["name"].casefold()))
-            for meta in zone_data.values()
-            if meta.get("name") and index.get(meta["name"].casefold())
-        )
-        if match_val is not None
-    }
-
-    for name in room_names:
-        match = index.get(name.casefold()) or slug_index.get(room_slug(name))
-        if match is None:
-            unknown.append(name)
-        else:
-            resolved.append(match)
-
-    if unknown:
-        raise ServiceValidationError(
-            f"Unknown room(s): {', '.join(unknown)}. "
-            f"Known rooms: {', '.join(meta['name'] for meta in zone_data.values() if meta.get('name'))}",
-            translation_domain=DOMAIN,
-            translation_key="rooms_not_found",
-            translation_placeholders={"names": ", ".join(unknown)},
-        )
-
-    # Resolve empty pmap_ids — priority:
-    #   0. cloud_pmap_id  — authoritative, immune to stale MQTT
-    #   1. lastCommand.pmap_id
-    #   2. cleanSchedule2[].cmd.pmap_id
-    #   3. pmaps[0] key   — last resort
-    last = state.get("lastCommand", {})
-    pmaps: list[dict[str, Any]] = state.get("pmaps", [])
-    fallback_pmap_id: str = (
-        cloud_pmap_id
-        or last.get("pmap_id")
-        or next(
-            (
-                cmd.get("cmd", {}).get("pmap_id")
-                for cmd in state.get("cleanSchedule2", [])
-                if cmd.get("cmd", {}).get("pmap_id")
-            ),
-            None,
-        )
-        or (next(iter(pmaps[0]), None) if pmaps else None)
-        or ""
-    )
-    resolved = [
-        (rid, pmap_id if pmap_id else fallback_pmap_id)
-        for rid, pmap_id in resolved
-    ]
-
-    pmap_ids = {pmap_id for _, pmap_id in resolved}
-    if "" in pmap_ids:
-        raise ServiceValidationError(
-            "Could not resolve map ID (pmap_id) for one or more rooms. "
-            "Ensure the robot has reported its map state via MQTT.",
-            translation_domain=DOMAIN,
-            translation_key="pmap_not_resolved",
-        )
-    if len(pmap_ids) > 1:
-        raise ServiceValidationError(
-            "All rooms must be on the same floor (same pmap). "
-            f"Got rooms from maps: {', '.join(pmap_ids)}",
-            translation_domain=DOMAIN,
-            translation_key="rooms_different_floors",
-            translation_placeholders={"pmap_ids": ", ".join(pmap_ids)},
-        )
-
-    return resolved

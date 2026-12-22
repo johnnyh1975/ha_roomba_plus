@@ -71,17 +71,28 @@ def region_suction(
     """The suction level of each of `count` regions, or None for none.
 
     The caller's level per region wins; a region without one gets
-    `chosen`, the select's, unless it only mops: the app leaves the
-    level out there (buildByValues, APK_SAUGSTUFE_RECHERCHE F4).
+    `chosen`, the select's. A region that only mops gets none: the app
+    leaves the level out there (buildByValues, APK_SAUGSTUFE_RECHERCHE
+    F4), also when the caller gave one for the whole run (review of
+    4.9.0b5, C3), as the pad wetness is left out of a room that does not
+    mop.
     """
-    levels = [per_region(given, index) for index in range(count)]
-    if chosen is not None:
-        levels = [
-            level if level is not None
-            else (None if per_region(modes, index) == _MOP_ONLY else chosen)
-            for index, level in enumerate(levels)
-        ]
+    levels = [
+        None if per_region(modes, index) == _MOP_ONLY
+        else (level if (level := per_region(given, index)) is not None else chosen)
+        for index in range(count)
+    ]
     return levels if any(level is not None for level in levels) else None
+
+
+def top_suction(modes: Sequence[int | None], chosen: int | None) -> int | None:
+    """The suction level at the top of a start's `params` (4.9.0, F12):
+    the one picked in Home Assistant, as the app puts its global level
+    there beside each region's. None without a pick, and when every
+    region only mops (buildByValues, APK_SAUGSTUFE_RECHERCHE F4)."""
+    if chosen is None or (modes and all(mode == _MOP_ONLY for mode in modes)):
+        return None
+    return chosen
 
 
 def region_modes(
@@ -192,6 +203,58 @@ def with_fresh_version(params: dict[str, Any], fresh: str | None) -> bool:
 # ── Prime ────────────────────────────────────────────────────────────────
 
 
+#: The Prime mode that only vacuums. The app sends `padWetness` with
+#: every other mode -- both, mop only, vacuum then mop -- and never with
+#: this one (APK_WISCHNAESSE_RECHERCHE F4).
+VACUUM_ONLY_MODE = 2
+
+
+def prime_pad_wetness(key: str | None, level: int | None) -> Any:
+    """`padWetness` with the one key a Prime start carries, or None."""
+    if key is None or level is None:
+        return None
+    from roombapy_prime.models.mission_control import PadWetnessParam  # noqa: PLC0415
+
+    return (
+        PadWetnessParam(pad_plate=level) if key == "padPlate"
+        else PadWetnessParam(reusable=level)
+    )
+
+
+def region_wetness(
+    count: int,
+    given: Sequence[int | None] | None,
+    modes: Sequence[int | None],
+    chosen: int | None,
+) -> list[int | None] | None:
+    """The pad wetness of each of `count` regions, or None for none
+    (4.9.0b3). The caller's per region wins; a region without one gets
+    `chosen`, the select's pick, unless it only vacuums: the app sends
+    none there (buildByValues, APK_WISCHNAESSE_RECHERCHE)."""
+    levels = [per_region(given, index) for index in range(count)]
+    if chosen is not None:
+        levels = [
+            level if level is not None
+            else (None if per_region(modes, index) == VACUUM_ONLY_MODE else chosen)
+            for index, level in enumerate(levels)
+        ]
+    return levels if any(level is not None for level in levels) else None
+
+
+def top_pad_wetness(
+    modes: Sequence[int | None], levels: Sequence[int | None] | None
+) -> int | None:
+    """The wetness at the top of a start's `params`, as the app puts its
+    global one there beside each region's: the one level every region
+    that may mop shares, else None. A mopping region without a level
+    shares none: the top one would reach it (independent review 8.12.)."""
+    wet = {
+        per_region(levels, index) for index, mode in enumerate(modes)
+        if mode != VACUUM_ONLY_MODE
+    }
+    return wet.pop() if len(wet) == 1 else None
+
+
 def prime_region_params(
     index: int,
     *,
@@ -199,6 +262,8 @@ def prime_region_params(
     two_pass: Sequence[bool | None] | None,
     suction_level: Sequence[int | None] | None,
     smart_scrub: Sequence[bool | None] | None,
+    pad_wetness: Sequence[int | None] | None = None,
+    wetness_key: str | None = None,
 ) -> Any:
     """A region's `CommandParams`, or None when nothing is set.
 
@@ -219,6 +284,10 @@ def prime_region_params(
     suction = per_region(suction_level, index)
     if suction is not None:
         fields["suction_level"] = suction
+    # NOT FOR A REGION THAT ONLY VACUUMS (Card I32): the app leaves it out.
+    wetness = per_region(pad_wetness, index) if mode != VACUUM_ONLY_MODE else None
+    if (param := prime_pad_wetness(wetness_key, wetness)) is not None:
+        fields["pad_wetness"] = param
     return CommandParams(**fields) if fields else None
 
 
@@ -228,13 +297,21 @@ def prime_region_start(
     blid: str,
     p2map_id: str,
     ordered: bool,
-    selected_mode: int | None,
     operating_mode: Sequence[int | None] | None = None,
     two_pass: Sequence[bool | None] | None = None,
     suction_level: Sequence[int | None] | None = None,
     smart_scrub: Sequence[bool | None] | None = None,
+    top_suction_level: int | None = None,
+    pad_wetness: Sequence[int | None] | None = None,
+    wetness_key: str | None = None,
 ) -> Any:
     """The Prime region `start` as a `RoutineCommand`.
+
+    `top_suction_level` goes into the command's own `params` (top_suction).
+    `operating_mode` is each region's mode as the caller resolved it, the
+    select's pick included: unlike classic_region_start(), this builder
+    takes no pick of its own (the only caller resolves it first, so one
+    here was never used; mutmut, commands).
 
     `initiator` is `rmtApp`: without it the robot acknowledges the
     command and ignores it. The dataclass field `map_id` goes out as
@@ -242,13 +319,14 @@ def prime_region_start(
     RID once, and a zone was then cleaned as the room of that number.
     """
     from roombapy_prime.models.mission_control import (  # noqa: PLC0415
+        CommandParams,
         MissionCommandType,
         Region,
         RegionType,
         RoutineCommand,
     )
 
-    modes = region_modes(len(region_ids), operating_mode, selected_mode)
+    modes = region_modes(len(region_ids), operating_mode, None)
     regions = []
     for index, raw in enumerate(region_ids):
         region_id, is_zone = split_region_id(raw)
@@ -258,13 +336,21 @@ def prime_region_start(
             params=prime_region_params(
                 index, mode=modes[index], two_pass=two_pass,
                 suction_level=suction_level, smart_scrub=smart_scrub,
+                pad_wetness=pad_wetness, wetness_key=wetness_key,
             ),
         ))
+    top: dict[str, Any] = {}
+    if top_suction_level is not None:
+        top["suction_level"] = top_suction_level
+    top_wetness = prime_pad_wetness(wetness_key, top_pad_wetness(modes, pad_wetness))
+    if top_wetness is not None:
+        top["pad_wetness"] = top_wetness
     return RoutineCommand(
         command_type=MissionCommandType.START,
         asset_id=blid,
         initiator="rmtApp",
         map_id=p2map_id,
         ordered=1 if ordered else 0,
+        params=CommandParams(**top) if top else None,
         regions=regions,
     )

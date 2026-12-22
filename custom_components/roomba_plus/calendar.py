@@ -59,6 +59,7 @@ from .const import (
     DOMAIN,
 )
 from .structural_failures import record_failure, record_success
+from .classic_schedule_actions import write_schedule
 from .classic_schedule_write import (
     MODERN_KEY,
     ScheduleFormatError,
@@ -66,18 +67,20 @@ from .classic_schedule_write import (
     legacy_without_day,
     reject_unsupported,
     schedule2_with_entry,
+    schedule_lock,
     schedule2_without_day,
     schedule_key,
 )
 from .entity import IRobotEntity
 from .todo import MaintenanceWording
 from .models import ConnectionType, RoombaConfigEntry
+from .schedule_ownership import this_robots
+from .schedules import classic_room_name
 from .schedule_parser import (
     DEFAULT_EVENT_DURATION,
     parse_schedule_occurrences_with_regions,
     parse_prime_schedule_occurrences,
 )
-from .zone_naming import resolve_zone_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -355,10 +358,16 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         nothing in between to validate it, so the shape has to be right
         before it is sent rather than corrected afterwards.
         """
-        roomba = self._config_entry.runtime_data.roomba
-        if roomba is None:
-            raise ServiceValidationError("Not connected to the robot.", translation_domain=DOMAIN, translation_key="robot_not_connected")
-        await roomba.set_preference(key, schedule)
+        # AND WAITS FOR THE ROBOT TO REPORT IT (4.9.0, review K2), under
+        # the schedule lock: a write that follows reads the stored schedule,
+        # not the one before this write.
+        if not await write_schedule(self._config_entry, key, schedule):
+            # Sent, not reported back in time (review V9): the calendar
+            # shows what the robot reports, so say why it may lag.
+            _LOGGER.info(
+                "roomba_plus: the robot has not reported the schedule the "
+                "calendar sent yet; the calendar shows it once it does"
+            )
 
     def _with_entry(
         self, key: str, current: Any, *, weekday: int, hour: int, minute: int
@@ -399,26 +408,26 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         this is the only thing "create" can mean here. Refusing instead
         would leave no way to change a day's time at all.
         """
-
-        key, current = self._schedule_state()
-        if key is None:
-            raise ServiceValidationError(
-                "This robot does not report a schedule, so there is nothing "
-                "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
-            )
-        try:
-            reject_unsupported(
-                frequency=_frequency_word(kwargs.get("rrule")),
-                rooms=None,
-                name=kwargs.get("summary"),
-            )
-            weekday, hour, minute = self._weekday_of(kwargs)
-            schedule = self._with_entry(
-                key, current, weekday=weekday, hour=hour, minute=minute
-            )
-        except ScheduleFormatError as err:
-            raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-        await self._async_write(schedule, key)
+        async with schedule_lock(self._config_entry.entry_id):
+            key, current = self._schedule_state()
+            if key is None:
+                raise ServiceValidationError(
+                    "This robot does not report a schedule, so there is nothing "
+                    "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
+                )
+            try:
+                reject_unsupported(
+                    frequency=_frequency_word(kwargs.get("rrule")),
+                    rooms=None,
+                    name=kwargs.get("summary"),
+                )
+                weekday, hour, minute = self._weekday_of(kwargs)
+                schedule = self._with_entry(
+                    key, current, weekday=weekday, hour=hour, minute=minute
+                )
+            except ScheduleFormatError as err:
+                raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
+            await self._async_write(schedule, key)
 
     async def async_update_event(
         self,
@@ -434,57 +443,57 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         different day switches the original off rather than leaving two
         cleanings where the user asked for one.
         """
+        async with schedule_lock(self._config_entry.entry_id):
+            if recurrence_range == "THISEVENT":
+                raise ServiceValidationError(
+                    "A robot schedule has no single occurrence to change -- every "
+                    "run comes from the same weekly entry.", translation_domain=DOMAIN, translation_key="schedule_occurrence_not_editable"
+                )
+            key, current = self._schedule_state()
+            if key is None:
+                raise ServiceValidationError(
+                    "This robot does not report a schedule, so there is nothing "
+                    "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
+                )
+            try:
+                reject_unsupported(
+                    frequency=_frequency_word(event.get("rrule")),
+                    rooms=None,
+                    name=event.get("summary"),
+                )
+                weekday, hour, minute = self._weekday_of(event)
 
-        if recurrence_range == "THISEVENT":
-            raise ServiceValidationError(
-                "A robot schedule has no single occurrence to change -- every "
-                "run comes from the same weekly entry.", translation_domain=DOMAIN, translation_key="schedule_occurrence_not_editable"
-            )
-        key, current = self._schedule_state()
-        if key is None:
-            raise ServiceValidationError(
-                "This robot does not report a schedule, so there is nothing "
-                "to write to.", translation_domain=DOMAIN, translation_key="no_robot_schedule"
-            )
-        try:
-            reject_unsupported(
-                frequency=_frequency_word(event.get("rrule")),
-                rooms=None,
-                name=event.get("summary"),
-            )
-            weekday, hour, minute = self._weekday_of(event)
+                # BYDAY OVERRIDES dtstart, THE SAME WAY IT DOES FOR PRIME.
+                #
+                # Events now carry `FREQ=WEEKLY;BYDAY=xx`, so Home Assistant
+                # offers a "repeat on" control. Changing it sends a new
+                # BYDAY while `dtstart` stays where it was -- and this path
+                # read only `dtstart`, so a day changed through that control
+                # would have been silently ignored on Classic while working
+                # on Prime.
+                #
+                # Only when BYDAY names exactly one day. The Classic format
+                # holds one entry per weekday, so a multi-day rule is a
+                # real thing to support, but not one anybody has asked for
+                # or that this call site can express -- `legacy_with_entry`
+                # sets a single day. Several days fall through to `dtstart`
+                # rather than picking one of them arbitrarily.
+                explicit = _weekdays_from_rrule(event.get("rrule"))
+                if explicit and len(explicit) == 1:
+                    # `_weekdays_from_rrule` returns Python weekdays
+                    # (Mon=0..Sun=6); the robot counts from Sunday. Same
+                    # conversion `_weekday_of` applies to `dtstart`.
+                    weekday = (explicit[0] + 1) % 7
 
-            # BYDAY OVERRIDES dtstart, THE SAME WAY IT DOES FOR PRIME.
-            #
-            # Events now carry `FREQ=WEEKLY;BYDAY=xx`, so Home Assistant
-            # offers a "repeat on" control. Changing it sends a new
-            # BYDAY while `dtstart` stays where it was -- and this path
-            # read only `dtstart`, so a day changed through that control
-            # would have been silently ignored on Classic while working
-            # on Prime.
-            #
-            # Only when BYDAY names exactly one day. The Classic format
-            # holds one entry per weekday, so a multi-day rule is a
-            # real thing to support, but not one anybody has asked for
-            # or that this call site can express -- `legacy_with_entry`
-            # sets a single day. Several days fall through to `dtstart`
-            # rather than picking one of them arbitrarily.
-            explicit = _weekdays_from_rrule(event.get("rrule"))
-            if explicit and len(explicit) == 1:
-                # `_weekdays_from_rrule` returns Python weekdays
-                # (Mon=0..Sun=6); the robot counts from Sunday. Same
-                # conversion `_weekday_of` applies to `dtstart`.
-                weekday = (explicit[0] + 1) % 7
-
-            previous = _weekday_from_uid(uid)
-            if previous is not None and previous != weekday:
-                current = self._without_day(key, current, previous)
-            schedule = self._with_entry(
-                key, current, weekday=weekday, hour=hour, minute=minute
-            )
-        except ScheduleFormatError as err:
-            raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-        await self._async_write(schedule, key)
+                previous = _weekday_from_uid(uid)
+                if previous is not None and previous != weekday:
+                    current = self._without_day(key, current, previous)
+                schedule = self._with_entry(
+                    key, current, weekday=weekday, hour=hour, minute=minute
+                )
+            except ScheduleFormatError as err:
+                raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
+            await self._async_write(schedule, key)
 
     async def async_delete_event(
         self,
@@ -493,37 +502,29 @@ class RoombaScheduleCalendar(IRobotEntity, CalendarEntity):
         recurrence_range: str | None = None,
     ) -> None:
         """Switches a weekday off, keeping its time for later."""
-
-        key, current = self._schedule_state()
-        weekday = _weekday_from_uid(uid)
-        if key is None or weekday is None:
-            raise ServiceValidationError(
-                "That schedule entry cannot be identified on the robot.", translation_domain=DOMAIN, translation_key="schedule_entry_unknown"
-            )
-        try:
-            schedule = self._without_day(key, current, weekday)
-        except ScheduleFormatError as err:
-            raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
-        await self._async_write(schedule, key)
+        async with schedule_lock(self._config_entry.entry_id):
+            key, current = self._schedule_state()
+            weekday = _weekday_from_uid(uid)
+            if key is None or weekday is None:
+                raise ServiceValidationError(
+                    "That schedule entry cannot be identified on the robot.", translation_domain=DOMAIN, translation_key="schedule_entry_unknown"
+                )
+            try:
+                schedule = self._without_day(key, current, weekday)
+            except ScheduleFormatError as err:
+                raise ServiceValidationError(str(err), translation_domain=DOMAIN, translation_key="schedule_change_rejected", translation_placeholders={"reason": str(err)}) from err
+            await self._async_write(schedule, key)
 
     def _zone_labels(self, region_ids: list[str]) -> list[str]:
-        """Resolves region_ids into display names via the SAME
-        priority chain SmartZoneSelect uses (resolve_zone_name(),
-        select.py) -- no cloud_name here (this entity has no cloud
-        coordinator access of its own), so falls to local_name/
-        labels/auto-generated "Zone {id}", same as that entity's own
-        non-cloud fallback path."""
-        options = self._config_entry.options if self._config_entry is not None else {}
-        from .const import CONF_SMART_ZONE_ALIASES
-        aliases: dict[str, Any] = options.get(CONF_SMART_ZONE_ALIASES, {})
-        zone_data: dict[str, Any] = options.get("smart_zone_data", {})
-        labels: dict[str, Any] = options.get("smart_zone_labels", {})
-        return [
-            resolve_zone_name(
-                rid, aliases, None, zone_data.get(rid, {}).get("name"), labels,
-            )
-            for rid in region_ids
-        ]
+        """The rooms of a schedule entry, named as GET /schedules names
+        them: alias, then the account's name, then the local one.
+
+        The account's name was missing (#296, @springernetha): this
+        passed None for it, so a robot whose rooms were named only in
+        the iRobot account showed "Zone 3" instead of "Kitchen".
+        """
+        name = classic_room_name(self._config_entry)
+        return [name(rid) or f"Zone {rid}" for rid in region_ids]
 
     @property
     def event(self) -> CalendarEvent | None:
@@ -921,11 +922,16 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         )
         if coordinator is None or not coordinator.data:
             return []
-        schedules = [
-            schedule
-            for _container_id, container in coordinator.data
-            for schedule in container
-        ]
+        # Without another robot's schedules (decided 8.12.): they are
+        # that robot's cleans, not this one's.
+        schedules = this_robots(
+            [
+                schedule
+                for _container_id, container in coordinator.data
+                for schedule in container
+            ],
+            getattr(self._config_entry.runtime_data, "blid", None),
+        )
         return parse_prime_schedule_occurrences(schedules, start, end)
 
     def _zone_labels(self, region_ids: list[str]) -> list[str]:

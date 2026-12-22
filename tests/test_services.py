@@ -92,6 +92,7 @@ class TestServicesRegistration:
             (DOMAIN, "clean_zone"),
             (DOMAIN, "set_quiet_hours"),
             (DOMAIN, "smart_start"),
+            (DOMAIN, "cancel_waiting_start"),
             (DOMAIN, "clean_sequence"),
             (DOMAIN, "reset_filter"),
             (DOMAIN, "reset_brush"),
@@ -155,7 +156,7 @@ class TestServicesRegistration:
         async_register_services(hass)
         # Handler not replaced on second call
         assert registered[(DOMAIN, "clean_room")] is first_handler
-        assert len(registered) == 38
+        assert len(registered) == 39
 
     # THE REMOVAL TESTS ARE GONE WITH THE REMOVAL (4.2.11, quality scale:
     # action-setup). Services used to disappear when the last entry
@@ -173,7 +174,7 @@ class TestServicesRegistration:
         hass, registered = self._make_hass()
         assert asyncio.run(async_setup(hass, {})) is True
         assert (DOMAIN, "clean_room") in registered
-        assert len(registered) == 38
+        assert len(registered) == 39
 
 
 class TestConfCleanDelayMin:
@@ -709,10 +710,10 @@ class TestCleanRoomPerRoomPasses:
         """room_passes=[] passes the 'exactly one of' checks but yields no rooms.
 
         Bug-hunt regression: an empty array is not None, so it slips past both
-        'provide either' guards; room_names becomes [] and _resolve_rooms
-        returns [] without raising (it only raises on *unknown* names). The
-        explicit guard must raise no_rooms_resolved instead of IndexError at
-        resolved[0][1].
+        'provide either' guards and room_names becomes [], which name
+        matching returns as [] without raising (it only raises on *unknown*
+        names). The explicit guard must raise no_rooms_resolved instead of
+        an IndexError on the empty list.
         """
         from custom_components.roomba_plus.services import async_handle_clean_room
 
@@ -801,19 +802,6 @@ class TestCleanRoomPerRoomPasses:
         assert sent_params["regions"][0]["params"]["twoPass"] is False
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_clean_room_action.py (TEST-REORG, v2.9.1) — tests for
-# the roomba_plus.clean_room action helpers (_resolve_pmapv_id,
-# _resolve_rooms incl. v1.4.4 empty-pmap_id/cross-floor handling, and the
-# command-params shape). Note: the original docstring said these helpers
-# live in __init__.py — they have since moved to services.py, which is
-# exactly why this file now lives here instead of test_init_wiring.py.
-# ═══════════════════════════════════════════════════════════════════════
-
-# ── Local reference implementations ──────────────────────────────────────────
-# These mirror the production helpers so we can test logic in isolation.
-# The TestResolveRoomsProduction class tests the real implementation directly.
-
 class TestCleanRoomSmartGateMessage:
     """The non-SMART rejection must name the Braava jet m6 and point at the
     real condition (a finalized Smart Map), not just an i7/s9/j model list.
@@ -863,408 +851,6 @@ class TestCleanRoomSmartGateMessage:
 # ── Local reference implementations ──────────────────────────────────────────
 # These mirror the production helpers so we can test logic in isolation.
 # The TestResolveRoomsProduction class tests the real implementation directly.
-
-class ServiceValidationError(Exception):
-    def __init__(self, message="", translation_domain=None,
-                 translation_key=None, translation_placeholders=None):
-        super().__init__(message)
-        self.translation_key = translation_key
-        self.translation_placeholders = translation_placeholders or {}
-
-
-def _resolve_pmapv_id_ref(state: dict, pmap_id: str):
-    for pmap in state.get("pmaps", []):
-        if pmap_id in pmap:
-            return pmap[pmap_id]
-    return None
-
-
-def _resolve_rooms_ref(zone_data: dict, room_names: list, state: dict = None):
-    """Reference implementation matching __init__.py as of v1.4.4."""
-    state = state or {}
-    index = {
-        meta["name"].casefold(): (rid, meta.get("pmap_id", ""))
-        for rid, meta in zone_data.items()
-        if meta.get("name")
-    }
-    resolved = []
-    unknown = []
-    for name in room_names:
-        match = index.get(name.casefold())
-        if match is None:
-            unknown.append(name)
-        else:
-            resolved.append(match)
-    if unknown:
-        raise ServiceValidationError(
-            f"Unknown room(s): {', '.join(unknown)}",
-            translation_key="rooms_not_found",
-            translation_placeholders={"names": ", ".join(unknown)},
-        )
-    live_pmap_id = next(
-        (next(iter(p)) for p in state.get("pmaps", []) if p), ""
-    )
-    resolved = [
-        (rid, pmap_id if pmap_id else live_pmap_id)
-        for rid, pmap_id in resolved
-    ]
-    pmap_ids = {p for _, p in resolved}
-    if "" in pmap_ids:
-        raise ServiceValidationError(
-            "Could not resolve pmap_id",
-            translation_key="pmap_not_resolved",
-        )
-    if len(pmap_ids) > 1:
-        raise ServiceValidationError(
-            "Rooms span multiple floors",
-            translation_key="rooms_different_floors",
-            translation_placeholders={"pmap_ids": ", ".join(pmap_ids)},
-        )
-    return resolved
-
-
-# ── Shared fixtures ───────────────────────────────────────────────────────────
-
-ZONE_DATA_SINGLE_FLOOR = {
-    "3": {"name": "Kitchen",  "pmap_id": "map_ground_floor"},
-    "5": {"name": "Hallway",  "pmap_id": "map_ground_floor"},
-    "7": {"name": "Office",   "pmap_id": "map_ground_floor"},
-}
-
-ZONE_DATA_MULTI_FLOOR = {
-    "3": {"name": "Kitchen",  "pmap_id": "map_ground_floor"},
-    "9": {"name": "Bedroom",  "pmap_id": "map_first_floor"},
-}
-
-STATE_WITH_PMAP = {"pmaps": [{"map_ground_floor": "220101T120000"}]}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 1. _resolve_pmapv_id
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestResolvePmapvId:
-    """Tests for the live pmap freshness resolver."""
-
-    def test_found_single_pmap(self):
-        state = {"pmaps": [{"abc123": "220101T120000"}]}
-        assert _resolve_pmapv_id_ref(state, "abc123") == "220101T120000"
-
-    def test_found_among_multiple_pmaps(self):
-        state = {"pmaps": [{"floor1": "ts1"}, {"floor2": "ts2"}]}
-        assert _resolve_pmapv_id_ref(state, "floor2") == "ts2"
-
-    def test_not_found_returns_none(self):
-        state = {"pmaps": [{"abc123": "ts1"}]}
-        assert _resolve_pmapv_id_ref(state, "does_not_exist") is None
-
-    def test_empty_pmaps_returns_none(self):
-        assert _resolve_pmapv_id_ref({"pmaps": []}, "abc123") is None
-
-    def test_missing_pmaps_key_returns_none(self):
-        assert _resolve_pmapv_id_ref({}, "abc123") is None
-
-    def test_always_reads_latest_value(self):
-        """Simulates a map retrain: pmapv_id changes, resolver reflects it."""
-        state_v1 = {"pmaps": [{"abc123": "220101T120000"}]}
-        state_v2 = {"pmaps": [{"abc123": "230601T090000"}]}
-        assert _resolve_pmapv_id_ref(state_v1, "abc123") == "220101T120000"
-        assert _resolve_pmapv_id_ref(state_v2, "abc123") == "230601T090000"
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 2. _resolve_rooms — reference implementation (pre-v1.4.4 behaviour)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestResolveRooms:
-    """Core resolver tests — zones with stored pmap_id (normal path)."""
-
-    def test_single_room(self):
-        result = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["Kitchen"], STATE_WITH_PMAP)
-        assert result == [("3", "map_ground_floor")]
-
-    def test_multi_room_same_floor(self):
-        result = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["Kitchen", "Hallway"], STATE_WITH_PMAP)
-        assert result == [("3", "map_ground_floor"), ("5", "map_ground_floor")]
-
-    def test_order_preserved(self):
-        result = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["Office", "Kitchen"], STATE_WITH_PMAP)
-        assert result == [("7", "map_ground_floor"), ("3", "map_ground_floor")]
-
-    def test_case_insensitive(self):
-        result = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["kitchen"], STATE_WITH_PMAP)
-        assert result == [("3", "map_ground_floor")]
-
-    def test_mixed_case(self):
-        result = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["KITCHEN", "halLWAY"], STATE_WITH_PMAP)
-        assert result == [("3", "map_ground_floor"), ("5", "map_ground_floor")]
-
-    def test_unknown_room_raises(self):
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["Bathroom"], STATE_WITH_PMAP)
-        assert exc_info.value.translation_key == "rooms_not_found"
-        assert "Bathroom" in exc_info.value.translation_placeholders["names"]
-
-    def test_partial_unknown_raises(self):
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["Kitchen", "Nonexistent"], STATE_WITH_PMAP)
-        assert "Nonexistent" in exc_info.value.translation_placeholders["names"]
-
-    def test_multiple_unknowns_all_reported(self):
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["X", "Y"], STATE_WITH_PMAP)
-        names = exc_info.value.translation_placeholders["names"]
-        assert "X" in names and "Y" in names
-
-    def test_cross_floor_raises(self):
-        state = {"pmaps": [{"map_ground_floor": "ts1"}, {"map_first_floor": "ts2"}]}
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(ZONE_DATA_MULTI_FLOOR, ["Kitchen", "Bedroom"], state)
-        assert exc_info.value.translation_key == "rooms_different_floors"
-        placeholders = exc_info.value.translation_placeholders["pmap_ids"]
-        assert "map_ground_floor" in placeholders
-        assert "map_first_floor" in placeholders
-
-    def test_empty_zone_data_raises(self):
-        with pytest.raises(ServiceValidationError):
-            _resolve_rooms_ref({}, ["Kitchen"], STATE_WITH_PMAP)
-
-    def test_empty_room_list_returns_empty(self):
-        result = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, [], STATE_WITH_PMAP)
-        assert result == []
-
-    def test_regions_payload_shape(self):
-        """Verify the regions list shape expected by the MQTT command."""
-        resolved = _resolve_rooms_ref(ZONE_DATA_SINGLE_FLOOR, ["Kitchen", "Hallway"], STATE_WITH_PMAP)
-        regions = [{"region_id": rid, "type": "rid"} for rid, _ in resolved]
-        assert regions == [
-            {"region_id": "3", "type": "rid"},
-            {"region_id": "5", "type": "rid"},
-        ]
-
-    def test_zone_missing_name_excluded(self):
-        """Entries without a name are excluded from the index."""
-        data = {
-            "3": {"name": "Kitchen", "pmap_id": "map_a"},
-            "4": {"pmap_id": "map_a"},   # no name — excluded
-        }
-        state = {"pmaps": [{"map_a": "ts1"}]}
-        result = _resolve_rooms_ref(data, ["Kitchen"], state)
-        assert result == [("3", "map_a")]
-
-    def test_zone_with_name_but_no_pmap_resolved_from_state(self):
-        """Entry with name but no pmap_id: resolved from state.pmaps (v1.4.4)."""
-        data = {"5": {"name": "Office"}}   # no pmap_id key at all
-        state = {"pmaps": [{"map_a": "ts1"}]}
-        result = _resolve_rooms_ref(data, ["Office"], state)
-        assert result == [("5", "map_a")]
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 3. _resolve_rooms — empty pmap_id fallback (v1.4.4 Alt 1 manual entry)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestResolveRoomsEmptyPmapId:
-    """Tests for zones entered via manual entry with empty pmap_id."""
-
-    def _zone(self, pmap_id: str = "") -> dict:
-        return {"21": {"name": "Corridor", "pmap_id": pmap_id}}
-
-    def _state(self, pmap_id: str = "abc123") -> dict:
-        return {"pmaps": [{pmap_id: "v42"}]}
-
-    def test_empty_pmap_resolved_from_live_state(self):
-        """Zone with pmap_id='' gets pmap from state.pmaps at call time."""
-        result = _resolve_rooms_ref(self._zone(""), ["Corridor"], self._state("abc123"))
-        assert result == [("21", "abc123")]
-
-    def test_stored_pmap_preferred_over_live(self):
-        """Zone with stored pmap_id uses it — live state is not consulted."""
-        result = _resolve_rooms_ref(self._zone("stored_pmap"), ["Corridor"], self._state("live_pmap"))
-        assert result == [("21", "stored_pmap")]
-
-    def test_empty_pmap_and_empty_state_raises(self):
-        """Empty pmap_id + no state.pmaps → cannot resolve → raises."""
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(self._zone(""), ["Corridor"], {})
-        assert exc_info.value.translation_key == "pmap_not_resolved"
-
-    def test_empty_pmap_and_empty_pmap_list_raises(self):
-        """Empty pmap_id + empty pmaps list → raises."""
-        with pytest.raises(ServiceValidationError):
-            _resolve_rooms_ref(self._zone(""), ["Corridor"], {"pmaps": []})
-
-    def test_case_insensitive_with_empty_pmap(self):
-        """Case-insensitivity works even when pmap_id must be resolved."""
-        result = _resolve_rooms_ref(self._zone(""), ["CORRIDOR"], self._state())
-        assert result[0][0] == "21"
-
-    def test_unknown_room_raises_even_with_empty_pmap(self):
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(self._zone(""), ["Bedroom"], self._state())
-        assert exc_info.value.translation_key == "rooms_not_found"
-
-    def test_multiple_rooms_all_empty_pmap_resolved_consistently(self):
-        """Multiple zones with empty pmap all resolve to the same live pmap."""
-        data = {
-            "21": {"name": "Corridor", "pmap_id": ""},
-            "22": {"name": "Kitchen",  "pmap_id": ""},
-        }
-        state = {"pmaps": [{"abc123": "v42"}]}
-        result = _resolve_rooms_ref(data, ["Corridor", "Kitchen"], state)
-        assert result == [("21", "abc123"), ("22", "abc123")]
-
-    def test_mixed_empty_and_stored_resolves_to_same_pmap(self):
-        """Zone with empty pmap alongside zone with stored pmap.
-        Empty one resolves to live value — both end up on same pmap → no cross-floor error."""
-        data = {
-            "21": {"name": "Corridor", "pmap_id": ""},        # manual entry
-            "22": {"name": "Kitchen",  "pmap_id": "abc123"},  # from MQTT
-        }
-        state = {"pmaps": [{"abc123": "v42"}]}
-        result = _resolve_rooms_ref(data, ["Corridor", "Kitchen"], state)
-        assert result[0] == ("21", "abc123")
-        assert result[1] == ("22", "abc123")
-
-    def test_mixed_empty_and_different_stored_raises_cross_floor(self):
-        """Empty pmap resolves to live pmap. If stored pmap differs → cross-floor error."""
-        data = {
-            "21": {"name": "Corridor", "pmap_id": ""},              # resolves to abc123
-            "22": {"name": "Bedroom",  "pmap_id": "other_floor"},   # different pmap
-        }
-        state = {"pmaps": [{"abc123": "v42"}]}
-        with pytest.raises(ServiceValidationError) as exc_info:
-            _resolve_rooms_ref(data, ["Corridor", "Bedroom"], state)
-        assert exc_info.value.translation_key == "rooms_different_floors"
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 4. _resolve_rooms — production implementation (imports from __init__)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestResolveRoomsProduction:
-    """Runs a subset of tests against the real _resolve_rooms in __init__.py.
-
-    This ensures the reference implementation in this test file stays in sync
-    with the production code. If these tests fail but the reference tests pass,
-    the production code has diverged from the spec.
-    """
-
-    def test_stored_pmap_used(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"3": {"name": "Kitchen", "pmap_id": "map_a"}}
-        state = {"pmaps": [{"map_a": "ts1"}]}
-        result = _resolve_rooms(data, ["Kitchen"], state)
-        assert result == [("3", "map_a")]
-
-    def test_empty_pmap_resolved_from_state(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"21": {"name": "Corridor", "pmap_id": ""}}
-        state = {"pmaps": [{"abc123": "v42"}]}
-        result = _resolve_rooms(data, ["Corridor"], state)
-        assert result == [("21", "abc123")]
-
-    def test_empty_pmap_no_state_raises(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        from homeassistant.exceptions import ServiceValidationError
-        data = {"21": {"name": "Corridor", "pmap_id": ""}}
-        with pytest.raises(ServiceValidationError):
-            _resolve_rooms(data, ["Corridor"], {})
-
-    def test_unknown_room_raises(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        from homeassistant.exceptions import ServiceValidationError
-        data = {"3": {"name": "Kitchen", "pmap_id": "map_a"}}
-        state = {"pmaps": [{"map_a": "ts1"}]}
-        with pytest.raises(ServiceValidationError):
-            _resolve_rooms(data, ["Bathroom"], state)
-
-    def test_mixed_pmap_resolves(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {
-            "21": {"name": "Corridor", "pmap_id": ""},
-            "22": {"name": "Kitchen",  "pmap_id": "abc123"},
-        }
-        state = {"pmaps": [{"abc123": "v42"}]}
-        result = _resolve_rooms(data, ["Corridor", "Kitchen"], state)
-        assert result[0] == ("21", "abc123")
-        assert result[1] == ("22", "abc123")
-
-    def test_cross_floor_raises(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        from homeassistant.exceptions import ServiceValidationError
-        data = {
-            "3": {"name": "Kitchen", "pmap_id": "floor1"},
-            "9": {"name": "Bedroom", "pmap_id": "floor2"},
-        }
-        state = {"pmaps": [{"floor1": "ts1"}, {"floor2": "ts2"}]}
-        with pytest.raises(ServiceValidationError):
-            _resolve_rooms(data, ["Kitchen", "Bedroom"], state)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 5. Command params shape
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestCommandParams:
-    """Verify the params dict passed to send_command is correctly formed."""
-
-    def _build_params(self, resolved, pmap_id, user_pmapv_id, ordered=True):
-        return {
-            "ordered": 1 if ordered else 0,
-            "pmap_id": pmap_id,
-            "user_pmapv_id": user_pmapv_id,
-            "regions": [
-                {"region_id": rid, "type": "rid"}
-                for rid, _ in resolved
-            ],
-        }
-
-    def test_single_room_params(self):
-        resolved = [("3", "map_a")]
-        params = self._build_params(resolved, "map_a", "ts_fresh")
-        assert params["pmap_id"] == "map_a"
-        assert params["user_pmapv_id"] == "ts_fresh"
-        assert params["ordered"] == 1
-        assert params["regions"] == [{"region_id": "3", "type": "rid"}]
-
-    def test_multi_room_params(self):
-        resolved = [("3", "map_a"), ("5", "map_a")]
-        params = self._build_params(resolved, "map_a", "ts_fresh")
-        assert len(params["regions"]) == 2
-        assert params["regions"][0] == {"region_id": "3", "type": "rid"}
-        assert params["regions"][1] == {"region_id": "5", "type": "rid"}
-
-    def test_ordered_false_sends_zero(self):
-        resolved = [("3", "map_a"), ("5", "map_a")]
-        params = self._build_params(resolved, "map_a", "ts", ordered=False)
-        assert params["ordered"] == 0
-
-    def test_ordered_true_sends_one(self):
-        resolved = [("3", "map_a")]
-        params = self._build_params(resolved, "map_a", "ts", ordered=True)
-        assert params["ordered"] == 1
-
-    def test_pmap_id_from_first_resolved_tuple(self):
-        """pmap_id in params comes from the resolved tuple, not a separate lookup."""
-        resolved = [("3", "map_ground"), ("5", "map_ground")]
-        pmap_id = resolved[0][1]
-        params = self._build_params(resolved, pmap_id, "ts")
-        assert params["pmap_id"] == "map_ground"
-
-    def test_regions_type_is_rid(self):
-        """The iRobot API requires type='rid' for region targeting."""
-        resolved = [("21", "map_a")]
-        params = self._build_params(resolved, "map_a", "ts")
-        assert params["regions"][0]["type"] == "rid"
-
-    def test_user_pmapv_id_not_cached(self):
-        """Simulate a map retrain: user_pmapv_id refreshed from live state."""
-        state_v1 = {"pmaps": [{"map_a": "ts_old"}]}
-        state_v2 = {"pmaps": [{"map_a": "ts_new"}]}
-        assert _resolve_pmapv_id_ref(state_v1, "map_a") == "ts_old"
-        assert _resolve_pmapv_id_ref(state_v2, "map_a") == "ts_new"
-
 
 def _mission_record(
     id="m_1", duration_min=60, area_sqft=200.0, recharge_min=0, dirt=10,
@@ -2410,6 +1996,27 @@ class TestCleanZoneService:
         assert kwargs["two_pass"] == [False, False]
 
     @pytest.mark.asyncio
+    async def test_a_suction_level_reaches_every_zone(self, monkeypatch):
+        """Card I33: as the room start, one level for every zone."""
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+        from custom_components.roomba_plus.services import async_handle_clean_zone
+
+        monkeypatch.setattr(services, "suction_levels",
+                            lambda _entry: {1: "low", 2: "light", 3: "normal"})
+        hass, _plain = self._setup()
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend.clean_rooms = AsyncMock()
+        with patch(
+            "custom_components.roomba_plus.services.async_get_room_cleaning_backend",
+            return_value=backend,
+        ), patch("custom_components.roomba_plus.services.er.async_get"):
+            await async_handle_clean_zone(self._call(
+                hass, zone_id=["100", "101"], suction_level="normal",
+            ))
+        assert backend.clean_rooms.await_args.kwargs["suction_level"] == [3, 3]
+
+    @pytest.mark.asyncio
     async def test_a_name_resolves_to_its_id(self):
         """Names come from the bundle's cleanZones layer -- where
         @chairstacker's turned out to live after five rounds."""
@@ -3312,7 +2919,7 @@ class TestRoomsAndZonesTakeTheSameOptions:
         source = inspect.getsource(services)
         for constant in (
             "ATTR_CLEANING_MODE", "ATTR_TWO_PASS",
-            "ATTR_SMART_SCRUB", "ATTR_RUN_PAD_WETNESS",
+            "ATTR_SMART_SCRUB", "ATTR_RUN_PAD_WETNESS", "ATTR_RUN_SUCTION_LEVEL",
         ):
             assert source.count(f"vol.Optional({constant})") >= 2, constant
 
@@ -4636,3 +4243,489 @@ def test_every_action_on_a_robot_takes_it_as_its_target():
         target = (action or {}).get("target")
         if target is not None:
             assert target["entity"]["integration"] == "roomba_plus", name
+
+
+class TestASuctionLevelForOneRun:
+    """Card I33: `suction_level` on `clean_room` and `clean_zone`, sent
+    with the start; the select's pick is not touched, so a refused start
+    leaves nothing behind for the next one."""
+
+    @staticmethod
+    def _prime_backend(monkeypatch):
+        from unittest.mock import AsyncMock
+
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        monkeypatch.setattr(services, "suction_levels",
+                            lambda _entry: {1: "low", 2: "light"})
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend._config_entry = MagicMock()
+        backend._data = MagicMock()
+        backend.available_rooms = AsyncMock(return_value={"Kitchen": "11", "Hall": "13"})
+        backend.clean_rooms = AsyncMock()
+        return backend
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("given", "level"), [("light", 2), ("1", 1)])
+    async def test_a_room_start_carries_it(self, monkeypatch, given, level) -> None:
+        from custom_components.roomba_plus import services
+
+        backend = self._prime_backend(monkeypatch)
+        call = MagicMock()
+        call.hass = MagicMock()
+        call.data = {"suction_level": given}
+        with patch.object(services, "watch_for_swallowed_command"), \
+             patch.object(services, "_mission_snapshot", return_value=None):
+            await services._async_clean_rooms_via_backend(
+                backend, "vacuum.roomba", ["Kitchen", "Hall"], True, [None, None], call,
+            )
+        assert backend.clean_rooms.await_args.kwargs["suction_level"] == [level, level]
+
+    @pytest.mark.parametrize("given", ["deep", "7", "strong"])
+    def test_a_level_the_robot_has_not_is_refused(self, monkeypatch, given) -> None:
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services
+
+        backend = self._prime_backend(monkeypatch)
+        with pytest.raises(ServiceValidationError) as err:
+            services._run_suction_level(backend, backend._config_entry, given)
+        assert err.value.translation_key == "not_a_suction_level"
+
+    def test_a_classic_robot_refuses_it(self) -> None:
+        """No suction per run on Classic; asked for, it says so."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services
+        from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
+
+        with pytest.raises(ServiceValidationError) as err:
+            services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), "normal")
+        # In its own words (review of 4.9.0b5, C5).
+        assert err.value.translation_key == "suction_level_prime_only"
+        assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None
+
+
+class TestAStartWaitsForTheBattery:
+    """C11: `min_battery` on clean_room and smart_start. The waiting
+    itself is BatteryWait's (test_battery_wait); here, what reaches it."""
+
+    @pytest.fixture(autouse=True)
+    def _no_command_watch(self, monkeypatch):
+        """The start runs after `_run`; the watch after it is tested
+        elsewhere and would leave a coroutine behind on a MagicMock."""
+        from custom_components.roomba_plus import services as svc_mod
+
+        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", MagicMock())
+
+    @staticmethod
+    def _records():
+        def mission(room, minutes, used):
+            return {
+                "scope": "rooms", "zones": [room], "duration_min": minutes,
+                "battery_used_pct": used, "battery_recharged": False,
+                "recharge_min": None, "skipped_rooms": [], "result": "completed",
+            }
+        # @msva17's J9+: Room 3 used 37 %.
+        return [mission("Room 1", 37, 25), mission("Room 3", 48, 37)]
+
+    @staticmethod
+    def _backend():
+        backend = MagicMock()
+        backend.available_rooms = AsyncMock(return_value={"Room 1": "1", "Room 3": "3"})
+        backend.zones_by_name = AsyncMock(return_value={})
+        backend.bare_map = None
+        backend.clean_rooms = AsyncMock()
+        return backend
+
+    async def _run(
+        self, handler, data, *, records=(), backend=None, cloud=None, prime=False, setup=None,
+    ):
+        from custom_components.roomba_plus import services as svc_mod
+        from custom_components.roomba_plus.models import ConnectionType
+
+        entry = _make_config_entry(entry_id="entry1")
+        entry.runtime_data.connection_type = (
+            ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH
+        )
+        entry.runtime_data.blocking_manager = None
+        entry.runtime_data.battery_wait = None
+        entry.runtime_data.mission_store.records = list(records)
+        entry.runtime_data.roomba.send_command = AsyncMock()
+        entry.runtime_data.cloud_coordinator = cloud
+        entry.options = {}
+        if setup is not None:
+            setup(entry)
+        hass = hass_mock()
+        hass.config_entries.async_get_entry.return_value = entry
+        hass.services.async_call = AsyncMock()
+        call = MagicMock()
+        call.hass = hass
+        call.data = {"entity_id": ["vacuum.test"], "ordered": True, **data}
+        wait = MagicMock()
+        wait.async_start_when_charged = AsyncMock(return_value=False)
+        ent = MagicMock(); ent.config_entry_id = "entry1"
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m, \
+                patch.object(svc_mod, "BatteryWait", return_value=wait), \
+                patch.object(svc_mod, "async_get_room_cleaning_backend",
+                             return_value=backend or self._backend()):
+            er_m.return_value.async_get.return_value = ent
+            await getattr(svc_mod, handler)(call)
+        return wait, entry, hass
+
+    @pytest.mark.parametrize(("given", "taken"), [
+        (50, 50), ("60", 60), ("auto", "auto"), ("AUTO", "auto"), (100, 100),
+    ])
+    def test_a_percentage_or_auto(self, given, taken):
+        from custom_components.roomba_plus.services import _MIN_BATTERY
+
+        assert _MIN_BATTERY(given) == taken
+
+    @pytest.mark.parametrize("given", [0, 101, "half", ""])
+    def test_anything_else_is_refused(self, given):
+        import voluptuous as vol
+
+        from custom_components.roomba_plus.services import _MIN_BATTERY
+
+        with pytest.raises(vol.Invalid):
+            _MIN_BATTERY(given)
+
+    @pytest.mark.asyncio
+    async def test_smart_start_hands_its_start_to_the_wait(self):
+        wait, entry, _ = await self._run(
+            "async_handle_smart_start", {"min_battery": 60, "max_wait": 120, "after_max_wait": "cancel"},
+        )
+        needed, max_wait, after, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, max_wait, after, rooms) == (60, 120, "cancel", None)
+        assert entry.runtime_data.battery_wait is wait
+        entry.runtime_data.roomba.send_command.assert_not_awaited()
+        await start()
+        entry.runtime_data.roomba.send_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_without_min_battery_nothing_waits(self):
+        wait, entry, _ = await self._run("async_handle_smart_start", {})
+        wait.async_start_when_charged.assert_not_awaited()
+        entry.runtime_data.roomba.send_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_auto_is_worked_out_for_the_rooms_as_the_robot_names_them(self):
+        """`room 3` is the robot's Room 3, which used 37 %: 15 + 37 × 1.15
+        is 57.55, so 58 %."""
+        wait, _, hass = await self._run(
+            "async_handle_smart_start", {"min_battery": "auto", "rooms": ["room 3"]},
+            records=self._records(),
+        )
+        needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (58, ["Room 3"])
+        await start()
+        assert hass.services.async_call.await_args.args[2]["room_name"] == ["room 3"]
+
+    @pytest.mark.asyncio
+    async def test_auto_reads_a_classic_room_by_the_accounts_name(self):
+        """Missions record the account's name of a region; the room asked
+        for by a name given in Roomba+ found another room's missions, or
+        none (review, B2)."""
+        from types import SimpleNamespace
+
+        backend = self._backend()
+        backend.available_rooms = AsyncMock(return_value={"Küche": "3", "Room 3": "3"})
+        cloud = SimpleNamespace(
+            region_names_by_type={"P1": {"rid": {"3": "Room 3"}}}, active_pmap_id="P1",
+        )
+        wait, _, _ = await self._run(
+            "async_handle_smart_start", {"min_battery": "auto", "rooms": ["kuche"]},
+            records=self._records(), backend=backend, cloud=cloud,
+        )
+        needed, _, _, rooms, _ = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (58, ["Küche"])
+
+    @pytest.mark.asyncio
+    async def test_auto_reads_a_prime_room_by_its_region(self):
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend.available_rooms = AsyncMock(return_value={"Flur": "7"})
+        backend.zones_by_name = AsyncMock(return_value={})
+        backend.bare_map = None
+        records = [{
+            "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
+            "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+        wait, _, _ = await self._run(
+            "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Flur"]},
+            records=records, backend=backend,
+        )
+        # 15 + 20 × 1.15 = 38
+        assert wait.async_start_when_charged.await_args.args[0] == 38
+
+    @pytest.mark.asyncio
+    async def test_clean_zone_waits_too(self):
+        """Card I34: the card starts zones through clean_zone. A Classic
+        zone's missions record it by the account's name."""
+        from types import SimpleNamespace
+
+        backend = self._backend()
+        cloud = SimpleNamespace(
+            region_names_by_type={"P1": {"zid": {"7": "Window"}}}, active_pmap_id="P1",
+        )
+        records = [{
+            "scope": "rooms", "zones": ["Window"], "duration_min": 20,
+            "battery_used_pct": 37, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+        wait, _, _ = await self._run(
+            "async_handle_clean_zone", {"zone_id": ["7"], "min_battery": "auto"},
+            records=records, backend=backend, cloud=cloud,
+        )
+        needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (58, ["7"])
+        backend.clean_rooms.assert_not_awaited()
+        await start()
+        assert backend.clean_rooms.await_args.args[0] == ["zid_7"]
+
+    @pytest.mark.asyncio
+    async def test_a_prime_zone_by_name_is_found_by_its_region(self):
+        """Prime zones by name: shown by the name asked for, found in the
+        records by their id (review of I34, C3)."""
+        from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
+
+        backend = MagicMock(spec=PrimeRoomCleaning)
+        backend.clean_rooms = AsyncMock()
+        records = [{
+            "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 20,
+            "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+
+        def _names(entry):
+            entry.runtime_data.prime_room_names = {"7": "Window"}
+
+        wait, _, _ = await self._run(
+            "async_handle_clean_zone", {"zone_name": ["Window"], "min_battery": "auto"},
+            records=records, backend=backend, prime=True, setup=_names,
+        )
+        needed, _, _, rooms, _ = wait.async_start_when_charged.await_args.args
+        # 15 + 20 × 1.15 = 38
+        assert (needed, rooms) == (38, ["Window"])
+
+    @pytest.mark.asyncio
+    async def test_clean_zone_takes_the_snapshot_when_the_start_goes(self, monkeypatch):
+        """A snapshot taken when a waiting start was asked would be hours
+        old by the time it goes (review of I34, S1)."""
+        from custom_components.roomba_plus import services as svc_mod
+
+        snapshots: list[str] = []
+        monkeypatch.setattr(svc_mod, "_mission_snapshot", lambda _e: snapshots.append("x") or "snap")
+        watch = MagicMock()
+        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", watch)
+        wait, _, _ = await self._run(
+            "async_handle_clean_zone", {"zone_id": ["7"], "min_battery": 50},
+        )
+        start = wait.async_start_when_charged.await_args.args[4]
+        assert snapshots == []
+        await start()
+        assert snapshots == ["x"]
+        assert watch.call_args.args[3] == "snap"
+
+    @pytest.mark.asyncio
+    async def test_clean_room_checks_its_suction_level_before_it_waits(self):
+        """What the start would refuse hours later is refused now (review,
+        S3): a Classic robot takes no suction level per run."""
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run(
+                "async_handle_clean_room",
+                {"room_name": ["Room 3"], "min_battery": 50, "suction_level": "deep"},
+            )
+        assert err.value.translation_key == "suction_level_prime_only"
+
+    @pytest.mark.asyncio
+    async def test_auto_without_missions_is_refused_at_once(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run(
+                "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Room 3"]},
+            )
+        assert err.value.translation_key == "min_battery_unknown"
+
+    @pytest.mark.asyncio
+    async def test_clean_room_checks_its_names_before_it_waits(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        with pytest.raises(ServiceValidationError) as err:
+            await self._run(
+                "async_handle_clean_room", {"room_name": ["Attic"], "min_battery": 50},
+            )
+        assert err.value.translation_key == "unknown_rooms"
+
+    @pytest.mark.asyncio
+    async def test_clean_room_hands_its_start_to_the_wait(self):
+        backend = self._backend()
+        wait, _, _ = await self._run(
+            "async_handle_clean_room", {"room_name": ["Room 3"], "min_battery": "auto"},
+            records=self._records(), backend=backend,
+        )
+        needed, _, _, rooms, start = wait.async_start_when_charged.await_args.args
+        assert (needed, rooms) == (58, ["Room 3"])
+        backend.clean_rooms.assert_not_awaited()
+        await start()
+        backend.clean_rooms.assert_awaited_once()
+
+
+class TestCancelAWaitingStart:
+    """Card I34: `cancel_waiting_start` drops a start waiting for the
+    battery, else one the blocking sensors hold back."""
+
+    async def _cancel(self, wait, blocking):
+        from custom_components.roomba_plus import services as svc_mod
+
+        entry = _make_config_entry(entry_id="entry1")
+        entry.runtime_data.battery_wait = wait
+        entry.runtime_data.blocking_manager = blocking
+        hass = hass_mock()
+        hass.config_entries.async_get_entry.return_value = entry
+        call = MagicMock()
+        call.hass = hass
+        call.data = {"entity_id": ["vacuum.test"]}
+        ent = MagicMock(); ent.config_entry_id = "entry1"
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m:
+            er_m.return_value.async_get.return_value = ent
+            await svc_mod.async_handle_cancel_waiting_start(call)
+
+    @pytest.mark.asyncio
+    async def test_the_battery_wait_first(self):
+        wait = MagicMock(); wait.cancel_by_request.return_value = True
+        blocking = MagicMock()
+        await self._cancel(wait, blocking)
+        wait.cancel_by_request.assert_called_once()
+        blocking.cancel_by_request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_then_the_blocking_sensors(self):
+        wait = MagicMock(); wait.cancel_by_request.return_value = False
+        blocking = MagicMock()
+        await self._cancel(wait, blocking)
+        blocking.cancel_by_request.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_robot_without_either_is_no_error(self):
+        await self._cancel(None, None)
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_entity_is_refused(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus import services as svc_mod
+
+        call = MagicMock()
+        call.hass = hass_mock()
+        call.data = {"entity_id": ["vacuum.gone"]}
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m:
+            er_m.return_value.async_get.return_value = None
+            with pytest.raises(ServiceValidationError) as err:
+                await svc_mod.async_handle_cancel_waiting_start(call)
+        assert err.value.translation_key == "entity_not_found"
+
+
+class TestAZoneStartOfSeveralRobotsWaitsForEach:
+    @pytest.mark.asyncio
+    async def test_each_robot_starts_its_own_zones(self, monkeypatch):
+        """clean_zone on two robots, both waiting: the first robot's start
+        reached the second robot's backend, and the first never started
+        (review of I34, B1)."""
+        from custom_components.roomba_plus import services as svc_mod
+        from custom_components.roomba_plus.models import ConnectionType
+
+        monkeypatch.setattr(svc_mod, "watch_for_swallowed_command", MagicMock())
+        entries, backends, waits = {}, {}, {}
+        for name in ("a", "b"):
+            entry = _make_config_entry(entry_id=f"entry_{name}")
+            entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+            entry.runtime_data.battery_wait = None
+            entry.runtime_data.cloud_coordinator = None
+            entry.options = {}
+            entries[f"entry_{name}"] = entry
+            backend = MagicMock()
+            backend.clean_rooms = AsyncMock()
+            backends[f"entry_{name}"] = backend
+            wait = MagicMock()
+            wait.async_start_when_charged = AsyncMock(return_value=False)
+            waits[f"entry_{name}"] = wait
+        hass = hass_mock()
+        hass.config_entries.async_get_entry.side_effect = lambda eid: entries[eid]
+        call = MagicMock()
+        call.hass = hass
+        call.data = {"entity_id": ["vacuum.a", "vacuum.b"], "zone_id": ["7"], "min_battery": 50}
+
+        def _reg(entity_id):
+            return SimpleNamespace(config_entry_id=f"entry_{entity_id[-1]}")
+
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m, \
+                patch.object(svc_mod, "BatteryWait", side_effect=lambda _h, e: waits[e.entry_id]), \
+                patch.object(svc_mod, "async_get_room_cleaning_backend",
+                             side_effect=lambda e, _h=None: backends[e.entry_id]):
+            er_m.return_value.async_get.side_effect = _reg
+            await svc_mod.async_handle_clean_zone(call)
+
+        start_a = waits["entry_a"].async_start_when_charged.await_args.args[4]
+        await start_a()
+        backends["entry_a"].clean_rooms.assert_awaited_once()
+        backends["entry_b"].clean_rooms.assert_not_awaited()
+
+
+class TestNoNamedRoomsSaysWhatToCheck:
+    """#294: users see strings.json's text, which still told them to start
+    a room clean in the app and name the rooms in the options -- the
+    instruction the code's own text had dropped after @utkjmitch, whose
+    rooms were named and only unreadable."""
+
+    @pytest.mark.asyncio
+    async def test_the_robot_is_named_in_the_message(self):
+        backend = MagicMock()
+        backend._config_entry = entry_mock()
+        backend.available_rooms = AsyncMock(return_value={})
+        with pytest.raises(HAServiceValidationError) as raised:
+            await svc._matched_rooms(backend, "vacuum.test", ["Kitchen"])
+        assert raised.value.translation_key == "no_rooms_configured"
+        assert raised.value.translation_placeholders == {"entity_id": "vacuum.test"}
+
+    def test_every_language_points_to_the_app_and_diagnostics(self):
+        root = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
+        files = [root / "strings.json", *sorted((root / "translations").glob("*.json"))]
+        for path in files:
+            text = json.loads(path.read_text(encoding="utf-8"))[
+                "exceptions"]["no_rooms_configured"]["message"]
+            assert "{entity_id}" in text, path.name
+            assert "(1)" not in text, path.name
+            assert "Roomba+" in text, path.name
+
+
+class TestAZoneTakesNothingSetForARoom:
+    """`clean_zone` by name on Classic: room 4's alias is the room's, so
+    it names no zone 4 (@FJSoninC: a room and a zone can share a number)."""
+
+    @staticmethod
+    def _entry(**options):
+        from types import SimpleNamespace
+
+        coordinator = SimpleNamespace(
+            data={}, regions=[{"id": "4", "name": "Kuchnia"}], zones=[{"id": "4", "name": "Rug"}])
+        return SimpleNamespace(
+            runtime_data=SimpleNamespace(cloud_coordinator=coordinator), options=options)
+
+    def test_the_zone_goes_by_its_own_name(self):
+        from custom_components.roomba_plus.services import _classic_zone_ids
+
+        assert _classic_zone_ids(self._entry(smart_zone_aliases={"4": "Küche"}), ["Rug"]) == ["4"]
+
+    def test_the_room_s_alias_is_no_zone_name(self):
+        from homeassistant.exceptions import ServiceValidationError
+        from custom_components.roomba_plus.services import _classic_zone_ids
+
+        with pytest.raises(ServiceValidationError):
+            _classic_zone_ids(self._entry(smart_zone_aliases={"4": "Küche"}), ["Küche"])

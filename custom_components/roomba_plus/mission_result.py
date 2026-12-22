@@ -93,6 +93,10 @@ def mission_outcome(record: dict[str, Any] | None) -> dict[str, Any] | None:
         "missed_rooms": missed,
         "requested_rooms": requested,
         "error_code": record.get("error_code"),
+        # Why it ended before it was done, without an error: a cancel by
+        # the robot's battery is not one by the user (review of 4.9.0b5,
+        # C2). `low_battery` or None.
+        "ended_by": record.get("ended_by"),
     }
 
 

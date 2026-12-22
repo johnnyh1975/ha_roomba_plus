@@ -5,15 +5,24 @@ the level as a percentage (`batPct`) on both generations; neither reports
 an energy figure per mission. So the use of a mission is the drop in
 percent, and per m² that drop over the area the mission reports.
 
-A MISSION THAT RECHARGED HAS NO FIGURE. Its end level says nothing about
-what it used: a robot that went home at 15 %, charged to 80 % and
-finished at 60 % used far more than 20 points. `battery_used_pct` is
-None there, with `battery_recharged: true`, rather than a number that
-looks measured. Classic knows a recharge from the mission's recharge
-minutes; Prime from the level rising during the mission.
+A MISSION THAT RECHARGED: ITS LEGS (4.9.0rc4). Its end level alone says
+nothing about what it used: a robot that went home at 15 %, charged to
+80 % and finished at 60 % used far more than 20 points. So the use is
+added up leg by leg: the start to the level it docked at, and the level
+it went back out at to the end. Classic only, and only where the battery
+clock carries the level forward through the charge (battery_estimate.py):
+it reports every 12 minutes, and the level it docked and left at falls
+between reports. Without that, and on Prime (which knows a recharge from
+the level rising), `battery_used_pct` is None with `battery_recharged:
+true`, rather than a number that looks measured. Without the legs,
+`min_battery: auto` never learned a room that needs a recharge: the one
+room it most needs (@msva17, #286).
 
-NOT ACROSS A RESTART. The start level is kept in memory: a mission that
-began before Home Assistant restarted has no start level and no figure.
+ACROSS A RESTART ON CLASSIC. The start level is kept with the running
+mission (mission_flow.MissionFlow.keep, 4.9-1), so a Classic mission
+Home Assistant restarted in keeps it. On Prime, and for a mission that
+began while Home Assistant was not running, there is no start level and
+no figure.
 
 Fields on the stored mission: `battery_start_pct`, `battery_end_pct`,
 `battery_used_pct`, `battery_recharged`, `battery_used_pct_per_m2`.
@@ -41,8 +50,35 @@ def note_start(data: Any, level: Any, number: Any = None) -> None:
     start = _level(level)
     data.mission_battery = (
         None if start is None
-        else {"number": number, "start": start, "last": start, "recharged": False}
+        else {"number": number, "start": start, "last": start, "recharged": False,
+              "used_before": 0, "leg_start": start, "dock": None, "legs": 0,
+              "legs_known": True}
     )
+
+
+def note_dock(data: Any, level: Any) -> None:
+    """Classic docked to recharge in the mission at this level."""
+    state = getattr(data, "mission_battery", None)
+    if isinstance(state, dict):
+        state["dock"] = _level(level)
+
+
+def note_resume(data: Any, level: Any) -> None:
+    """Classic went back out after a recharge at this level; None where
+    it is not known (the module text)."""
+    state = getattr(data, "mission_battery", None)
+    if not isinstance(state, dict):
+        return
+    out = _level(level)
+    dock = state.get("dock")
+    leg_start = state.get("leg_start")
+    state["legs"] = int(state.get("legs") or 0) + 1
+    if out is None or dock is None or leg_start is None or dock > leg_start:
+        state["legs_known"] = False
+    else:
+        state["used_before"] = int(state.get("used_before") or 0) + leg_start - dock
+    state["leg_start"] = out
+    state["dock"] = None
 
 
 def note_level(data: Any, level: Any) -> None:
@@ -71,6 +107,12 @@ def finish(data: Any, level: Any, *, recharged: bool = False) -> dict[str, Any]:
         if start is not None and end is not None and not charged and start >= end
         else None
     )
+    if (
+        charged and isinstance(state, dict) and state.get("legs")
+        and state.get("legs_known") and end is not None
+        and isinstance(state.get("leg_start"), int) and state["leg_start"] >= end
+    ):
+        used = int(state.get("used_before") or 0) + state["leg_start"] - end
     return {
         "battery_start_pct": start,
         "battery_end_pct": end,

@@ -11,9 +11,9 @@
     "shared": 0,
     "last_pmapv_ts": 1767616114,
     "sku": "i355640",
-    "robot_id": "9A37307A20804F0CABE9B6011B82DDBE",
+    "robot_id": "0123456789ABCDEF0123456789ABCDEF",
     "robot_ids": [
-      "9A37307A20804F0CABE9B6011B82DDBE"
+      "0123456789ABCDEF0123456789ABCDEF"
     ],
     "active_pmapv_details": {
       "active_pmapv": {

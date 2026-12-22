@@ -245,6 +245,59 @@ def compute(
     )
 
 
+#: Where a Prime robot keeps its `cap` block: the thing shadow, under
+#: PrimeStatusCoordinator.CLASSIC_SHADOW_KEY.
+_PRIME_THING_SHADOW = "classic"
+
+
+def smart_scrub(entry: Any) -> bool | None:
+    """Whether the robot can scrub (4.9.0, Card I23), from `cap.scrub`.
+
+    0 is no, 1 and up yes (ScrubSupport: software only, whole job, per
+    room); None while the robot has not said, as on every Classic robot
+    seen so far. The card offers Smart Scrub on `False` no more.
+    """
+    data = getattr(entry, "runtime_data", None)
+    if getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
+        shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None) or {}
+        cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
+    else:
+        cap = roomba_reported_state(getattr(data, "roomba", None)).get("cap")
+    level = cap.get("scrub") if isinstance(cap, dict) else None
+    return None if not isinstance(level, int) else level >= 1
+
+
+def _prime_pp_wet_lvl(entry: Any) -> int | None:
+    data = getattr(entry, "runtime_data", None)
+    if getattr(data, "connection_type", None) is not ConnectionType.CLOUD_ONLY:
+        return None
+    shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None) or {}
+    cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
+    level = cap.get("ppWetLvl") if isinstance(cap, dict) else None
+    return level if isinstance(level, int) and not isinstance(level, bool) else None
+
+
+def pad_wetness_levels(entry: Any) -> int | None:
+    """How many pad wetness levels a Prime run can take (Card I32).
+
+    `cap.ppWetLvl` is a count (APK_WISCHNAESSE_RECHERCHE F3): up to 1
+    no choice, 2 two levels, 3 and up three. None on Classic and while
+    a Prime robot has not said.
+    """
+    level = _prime_pp_wet_lvl(entry)
+    if level is None:
+        return None
+    return 0 if level <= 1 else min(level, 3)
+
+
+def pad_wetness_key(entry: Any) -> str:
+    """The one `padWetness` key a Prime start carries (Card I32):
+    `padPlate` where `cap.ppWetLvl` is 3, else `reusable`, as the app's
+    `resolvePadWetnessKey` decides (APK_WISCHNAESSE_RECHERCHE F1). Never
+    `disposable`, and not by `detectedPad`."""
+    return "padPlate" if _prime_pp_wet_lvl(entry) == 3 else "reusable"
+
+
 def local_map_tier(caps: RobotCapabilities, *, map_enabled: bool) -> MapCapability:
     """The tier the Classic map pipeline runs at: `RoombaData.map_capability`.
 
@@ -456,9 +509,11 @@ def make_classic_listener(
 
 #: How long a robot whose Clean Base answered after setup must report no
 #: mission before the entry is reloaded: longer than the mission end
-#: (two end signals, seconds apart) and the two cloud catch-ups after it
-#: (callbacks.CLOUD_CATCHUP_FIRST_DELAY_SEC + _SECOND_DELAY_SEC, 690 s),
-#: which a reload would cancel. The wait starts on the dock: the
+#: (two end signals, seconds apart) and the first two cloud catch-ups after
+#: it (callbacks.CLOUD_CATCHUP_FIRST_DELAY_SEC + _SECOND_DELAY_SEC, 690 s),
+#: which a reload would cancel. The later asks of C12 (up to 2700 s) are
+#: cancelled by this one reload when the report is that late: once per
+#: installation, and the report then comes with the next mission. The wait starts on the dock: the
 #: catch-up starts at the mission's end phase, at the latest when the
 #: robot docks, so it is never later than the wait, even for a robot
 #: that drops its cycle on the way home.

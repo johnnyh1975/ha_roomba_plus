@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from time import monotonic
 
-import dataclasses
 import datetime
 import logging
 from typing import TYPE_CHECKING, Any
@@ -45,9 +44,15 @@ from .mission_rules import (
 )
 from .area_resolver import async_room_area_fields
 from . import mission_battery
+from .mission_estimate import overhead_sec
+from .battery_estimate import BatteryClock, estimated_level
+from .battery_wait import robot_rate
 from . import travel_rooms
 from .mission_started import fire_mission_started
-from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
+from .mission_flow import MissionEnded, MissionFlow, MissionStarted
+from .mission_flow import MissionState as _MissionState
+from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_MISSION_REPORTED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
+from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .room_times import (
     add_run,
@@ -91,14 +96,24 @@ _ACTIVE_CLEANING_PHASES: frozenset[str] = CLEANING_PHASES
 #: Kept as a name (tests import it): const.ANY_MISSION_END_PHASES.
 _MISSION_END_PHASES: frozenset[str] = ANY_MISSION_END_PHASES
 
-# v2.9.1 CLOUD-CATCHUP — see make_mission_complete_callback(). Two fixed
+# v2.9.1 CLOUD-CATCHUP — see make_mission_complete_callback(). Fixed
 # checkpoints rather than an open-ended backoff series: the first covers
 # the common case (cloud ingestion lag of a few seconds to a few minutes)
 # without spending an API call at the moment mission-end fires, which is
-# always too early; the second is a single fallback for slower cases. If
-# neither catches up, the existing 24h idle poll remains the backstop.
+# always too early; the second and, since C12, three later ones are asked
+# only while the report is missing. If none catches up, the 24h idle poll
+# remains the backstop.
 CLOUD_CATCHUP_FIRST_DELAY_SEC = 90
 CLOUD_CATCHUP_SECOND_DELAY_SEC = 600
+# C12 (4.9.0): AND THEN LATER, WHILE THE REPORT IS MISSING. After the two
+# checkpoints above the catch-up gave up, and the next one to ask was the
+# catch-up of the NEXT mission: a report the cloud took longer than ten
+# minutes to file reached the room sensors, `last_cleaned_rooms` and
+# `room_coverage` one mission late. Cleaning room by room, that is most
+# missions (@msva17: "Dining Room updated when Living Room finished"; a
+# 45-minute run still unreported after 8 minutes). Seconds after the
+# mission's end; each is asked only while the report is still missing.
+CLOUD_CATCHUP_LATER_SEC: tuple[int, ...] = (1200, 1800, 2700)
 # How close a local record's end time must be to the start of a checkpoint
 # sequence for that record to BE the mission that just ended. Same window
 # as MissionStore.backfill_from_cloud()'s matching tolerance, deliberately:
@@ -248,6 +263,89 @@ def _rooms_seen_by_position(entry: Any, zones: list[str]) -> list[str] | None:
         return None
     return [room for room in tracker.visited if room in zones]
 
+
+def _the_last_room(entry: Any, ms: _MissionState) -> tuple[str, int, float] | None:
+    """The room the mission ended in, its index and the time in it (4.9-1, S3).
+
+    The one room tracking had the robot in, by the rule the record uses
+    for its last room (`_observed_rooms`): the robot ran there, and it
+    was not skipped. Where the record waits for the cloud's rooms instead
+    (`_rooms_are_guesses`), this follows room tracking, as the events for
+    the rooms before it did.
+    """
+    mts = getattr(entry.runtime_data, "mission_timer_store", None)
+    planned = getattr(mts, "planned_rooms", None)
+    if mts is None or not isinstance(planned, list) or not planned or not ms.ran_in_room:
+        return None
+    idx = getattr(mts, "current_room_idx", 0)
+    idx = max(0, min(idx if isinstance(idx, int) else 0, len(planned) - 1))
+    room = planned[idx]
+    skipped = getattr(mts, "skipped_rooms", None)
+    if isinstance(skipped, list) and room in skipped:
+        return None
+    seconds = getattr(mts, "time_in_current_room_sec", None)
+    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
+        seconds = 0.0
+    return room, idx, float(seconds)
+
+
+def _learn_the_last_room(entry: Any, ms: _MissionState, mission: dict[str, Any] | None = None) -> None:
+    """The last room's time is learned too, as a room's is when the robot
+    moves on, and by the same rule: not with a cloud account, whose room
+    events teach it after the mission (4.2.15). Without this, the room a
+    run usually ends in never got a measured time (review of S3).
+
+    Called before the record is written, so its `room_learning` shows
+    this room too (review, C1). The mode is the last one the mission
+    reported: the end message says 0 (review, C5).
+    """
+    if getattr(entry.runtime_data, "cloud_coordinator", None) is not None:
+        return
+    last = _the_last_room(entry, ms)
+    if last is None:
+        return
+    room, _idx, seconds = last
+    try:
+        _reported = entry.runtime_data.roomba_reported_state()
+    except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
+        _reported = {}
+    if not isinstance(_reported, dict):
+        _reported = {}
+    _remember_measured_room_time(
+        entry, room, seconds,
+        mode=(
+            cleaning_mode(ms.operating_mode or (mission or {}).get("operatingMode"))
+            or current_cleaning_mode(_reported)
+            or robot_default_mode(_reported)
+        ),
+        mission_start_ts=ms.mission_start_ts,
+    )
+
+
+def _complete_the_last_room(hass: HomeAssistant, entry: Any, ms: _MissionState) -> None:
+    """`room_completed` for the room the mission ended in (4.9-1, S3).
+
+    Every other room gets it when the robot moves on; the last one has
+    no next room, so it never got one. Called at the end only when the
+    robot finished the mission itself, without an error or abandoning
+    it after getting stuck: an event cannot be taken back, so a room
+    the robot left unfinished must not be reported done.
+    """
+    last = _the_last_room(entry, ms)
+    if last is None:
+        return
+    room, idx, seconds = last
+    hass.bus.async_fire(
+        EVENT_ROOM_COMPLETED,
+        {
+            "entry_id": entry.entry_id,
+            "name": entry.title,
+            "room_name": room,
+            "room_idx": idx,
+            "duration_sec": round(seconds) if seconds > 0 else None,
+            **async_room_area_fields(hass, entry, room),
+        },
+    )
 
 def _skipped_rooms(entry: Any) -> tuple[list[str], list[str]]:
     """(names, region ids) of the rooms skipped by command this mission
@@ -599,7 +697,22 @@ def _merged_top_level(
 
 
 def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
-    """`batPct` of this message, else the robot's last known one (B12)."""
+    """The battery now, for a mission's start and end level (B12).
+
+    CARRIED FORWARD FROM THE LAST REPORT (4.9.0, battery_estimate.py):
+    Classic reports the level about every 12 minutes, and a mission that
+    started or ended between two reports took one up to 12 minutes old.
+    @msva17's room 0 started on a reported 42 % that had been 33 % for
+    minutes (#286). Else `batPct` of this message, else the robot's last
+    known one.
+    """
+    data = entry.runtime_data
+    store = getattr(data, "mission_store", None)
+    estimate = estimated_level(
+        data, _time_mod.time(), robot_rate(getattr(store, "records", None) or []),
+    )
+    if estimate is not None:
+        return estimate
     value = reported.get("batPct")
     if value is not None:
         return value
@@ -608,6 +721,23 @@ def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     if not isinstance(master, dict):
         return None
     return ((master.get("state") or {}).get("reported") or {}).get("batPct")
+
+
+def _resume_level(entry: RoombaConfigEntry) -> int | None:
+    """The level a Classic robot leaves a recharge at, or None.
+
+    Only from the battery clock with a charging rate: the last report
+    during a charge is up to 12 minutes old, and that much charge
+    uncounted would make the second leg of a mission look cheap
+    (mission_battery.py)."""
+    data = entry.runtime_data
+    clock = getattr(data, "battery_clock", None)
+    if not isinstance(clock, BatteryClock) or not clock.regular or not clock.charge_per_min:
+        return None
+    store = getattr(data, "mission_store", None)
+    return estimated_level(
+        data, _time_mod.time(), robot_rate(getattr(store, "records", None) or []),
+    )
 
 
 # ── Zone-name capture ─────────────────────────────────────────────────────────
@@ -820,8 +950,17 @@ async def async_record_mission(
     stuck_at: float = 0.0,
     skipped: tuple[list[str], list[str]] = ([], []),
     travel_room_changes: int | None = None,
+    ended_at_ts: float | None = None,
+    ended_by: str | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
+
+    `ended_by`: why a mission ended before it was done, when the robot
+    says so without an error -- `low_battery`. Stored only then.
+
+    `ended_at_ts`: a mission that ended while Home Assistant was away (C8)
+    ends at the last time it was seen running, has no end battery level
+    (the robot has charged since), and fires no `mission_completed`.
 
     Args:
         hass:            HomeAssistant instance (for storage and dt_util).
@@ -856,7 +995,10 @@ async def async_record_mission(
     if data.mission_store is None:
         return
 
-    now = dt_util.utcnow()
+    now = (
+        datetime.datetime.fromtimestamp(ended_at_ts, datetime.timezone.utc)
+        if ended_at_ts else dt_util.utcnow()
+    )
 
     if start_ts:
         started_at = datetime.datetime.fromtimestamp(
@@ -895,6 +1037,9 @@ async def async_record_mission(
 
     elapsed_sec = (now - started_at).total_seconds()
     duration_min = max(0, round(elapsed_sec / 60))
+    # A recharge is part of the mission, never longer than it (review of
+    # 4.9.0b5, S3).
+    recharge_min = min(recharge_min, duration_min) if start_ts else recharge_min
 
     # Merge bbrun + runtimeStats — mirrors entity.py run_stats.
     # On i-series (lewis firmware) hr lives in runtimeStats, not bbrun.
@@ -1019,7 +1164,8 @@ async def async_record_mission(
     # B12 (4.6.0): the battery the mission used; none for one that
     # recharged on the way (mission_battery.py).
     mission_battery.apply(record, mission_battery.finish(
-        data, _battery_level(entry, reported), recharged=recharge_min > 0,
+        data, None if ended_at_ts else _battery_level(entry, reported),
+        recharged=recharge_min > 0,
     ))
     # B9 (4.6.0): the room times room tracking learned in this mission
     # without a cloud account, which takes each one (room_times).
@@ -1027,6 +1173,12 @@ async def async_record_mission(
     # cloud's timeline (travel_rooms); only where the robot sends it.
     if travel_room_changes is not None:
         record["travel_room_changes"] = int(travel_room_changes)
+    if ended_by:
+        record["ended_by"] = ended_by
+    if ended_at_ts:
+        # Its end was not seen: the cloud's copy, if there is one, gives
+        # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
+        record["end_unknown"] = True
     _learned = getattr(getattr(data, "mission_timer_store", None), "learned_rooms", None)
     if isinstance(_learned, list) and _learned:
         record["room_learning"] = [dict(row) for row in _learned]
@@ -1034,7 +1186,9 @@ async def async_record_mission(
     # estimates against what missions took (estimate_quality.py).
     _estimate = getattr(getattr(data, "mission_timer_store", None), "total_estimated_sec", None)
     if isinstance(_estimate, (int, float)) and not isinstance(_estimate, bool) and _estimate > 0:
-        record["estimated_duration_min"] = round(float(_estimate) / 60, 1)
+        # With the fixed time per mission (4.9.0): what the mission is
+        # estimated to take, not only its rooms.
+        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60, 1)
 
     # GUESSES WAIT FOR THE CLOUD (4.2.15). A robot that reports no room
     # change (no travel signal, no position) leaves room tracking to the
@@ -1083,14 +1237,24 @@ async def async_record_mission(
         )
         return
 
-    if not data.mission_store.update_terminal_fields(record["id"], record):
-        if not await data.mission_store.async_append(record):
-            # NOT STORED: the same mission is already there -- a re-
-            # delivered end, or one mission recorded under a second id.
-            # Whatever it added was folded in; nothing past this point
-            # (completion event, baselines, statistics) may run twice.
-            await data.mission_store.async_save(hass, entry.entry_id)
-            return
+    if data.mission_store.update_terminal_fields(record["id"], record):
+        # A REPLAY OF AN END ALREADY RECORDED (same start, within two
+        # minutes): what it adds is merged, and that is all. It went on
+        # as a new mission and fired roomba_plus_mission_completed a
+        # second time, so an automation on "finished cleaning" ran twice.
+        # Saved, and the entities read the merged record.
+        await data.mission_store.async_save(hass, entry.entry_id)
+        _blid = (getattr(entry, "data", None) or {}).get(CONF_BLID)
+        if _blid:
+            async_dispatcher_send(hass, mission_store_changed_signal(_blid))
+        return
+    if not await data.mission_store.async_append(record):
+        # NOT STORED: the same mission is already there -- a re-
+        # delivered end, or one mission recorded under a second id.
+        # Whatever it added was folded in; nothing past this point
+        # (completion event, baselines, statistics) may run twice.
+        await data.mission_store.async_save(hass, entry.entry_id)
+        return
     await data.mission_store.async_save(hass, entry.entry_id)
     # AND SHOW IT NOW (4.2.15). Entities re-render on robot messages,
     # and a robot that has just docked sends few: the vacuum's
@@ -1191,25 +1355,31 @@ async def async_record_mission(
     # present (null when not anomalous) so automation templates never
     # have to guard against missing keys depending on the mission.
     explanation = data.mission_store.explain_mission(record["id"]) or {}
-    hass.bus.async_fire(
-        EVENT_MISSION_COMPLETED,
-        {
-            "entry_id": entry.entry_id,
-            "name": entry.title,
-            "rooms_cleaned": len(zones),
-            "area_sqft": record["area_sqft"],
-            "stuck_count": nstuck_delta,
-            "result": result,
-            "is_anomalous": bool(explanation.get("is_anomalous", False)),
-            "anomaly_reason": explanation.get("anomaly_reason"),
-            "recommended_action": explanation.get("recommended_action"),
-            "robot_lifted": bool(explanation.get("robot_lifted", False)),
-            # One schema on both generations (4.2.19): the Prime sync
-            # sends these two as well, and a card reads one shape.
-            "mission_id": record["id"],
-            "missions_added": 1,
-        },
-    )
+    # Not for a mission that ended while Home Assistant was away (C8):
+    # an automation must not act hours later on a mission long over.
+    if not ended_at_ts:
+        hass.bus.async_fire(
+            EVENT_MISSION_COMPLETED,
+            {
+                "entry_id": entry.entry_id,
+                "name": entry.title,
+                "rooms_cleaned": len(zones),
+                "area_sqft": record["area_sqft"],
+                "stuck_count": nstuck_delta,
+                "result": result,
+                # Why it ended before it was done, without an error
+                # (`low_battery`), else None.
+                "ended_by": record.get("ended_by"),
+                "is_anomalous": bool(explanation.get("is_anomalous", False)),
+                "anomaly_reason": explanation.get("anomaly_reason"),
+                "recommended_action": explanation.get("recommended_action"),
+                "robot_lifted": bool(explanation.get("robot_lifted", False)),
+                # One schema on both generations (4.2.19): the Prime sync
+                # sends these two as well, and a card reads one shape.
+                "mission_id": record["id"],
+                "missions_added": 1,
+            },
+        )
 
 
     # F6g — reset consecutive skip counter on any successful completion
@@ -1284,6 +1454,16 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
         entry.runtime_data.last_mqtt_message_ts = _time_mod.time()
         reported = json_data.get("state", {}).get("reported", {})
         mission = reported.get("cleanMissionStatus")
+        # 4.9.0: every report of the level and every phase, so the level
+        # can be carried forward between reports (battery_estimate.py).
+        clock = getattr(entry.runtime_data, "battery_clock", None)
+        if clock is not None and isinstance(reported, dict):
+            clock.note(
+                _time_mod.time(), level=reported.get("batPct"),
+                phase=mission.get("phase") if isinstance(mission, dict) else None,
+            )
+            if "batPct" in reported:
+                _keep_battery_clock(entry, clock)
         if not isinstance(mission, dict):
             return
         phase = mission.get("phase", "")
@@ -1292,6 +1472,29 @@ def make_mqtt_stamp_callback(entry: RoombaConfigEntry) -> Any:
         last_seen_phase = phase
 
     return _on_any_message
+
+
+def _keep_battery_clock(entry: RoombaConfigEntry, clock: Any) -> None:
+    """Keep what the battery clock learned of the robot, when it changed
+    (4.9.0rc4, battery_estimate.py)."""
+    data = entry.runtime_data
+    store = getattr(data, "robot_profile_store", None)
+    hass = getattr(data, "hass_ref", None)
+    if store is None or hass is None:
+        return
+    learned = clock.learned()
+    if learned == store.battery_clock:
+        return
+    store.battery_clock = learned
+
+    async def _save() -> None:
+        try:
+            await store.async_save(hass, entry.entry_id)
+        except Exception:  # noqa: BLE001
+            # A failed save loses only what one report taught.
+            _LOGGER.debug("Roomba+: battery clock not saved", exc_info=True)
+
+    entry.async_create_task(hass, _save())
 
 
 def _seed_maintenance_baselines(
@@ -1357,115 +1560,6 @@ def _seed_maintenance_baselines(
 
 
 
-@dataclasses.dataclass
-class _MissionState:
-    """Everything `_on_mission_message` remembers between messages.
-
-    Extracted from eighteen `nonlocal` variables of
-    `make_mission_callback`. Nothing about the values changed; they
-    were only made visible. The comments are the ones that sat beside
-    each variable in the factory.
-    """
-
-    last_phase: str = ""
-    #: The `time` of the start command the room plan was built from
-    #: (4.4.0): a newer one during the mission replaces the plan.
-    #: `plan_built` turns True once this session has built or adopted it.
-    plan_command_time: Any = None
-    plan_built: bool = False
-    was_travelling: bool = False
-    #: Whether the robot reported travelling at any point in this mission
-    #: (4.2.15). A robot that never does -- a Braava -- gives room
-    #: tracking no room change to see, so the rooms it records are
-    #: guesses (_rooms_are_guesses).
-    saw_travelling: bool = False
-    #: Whether a working mode has been seen since the current room
-    #: was entered; see the note in the advance block.
-    cleaned_in_room: bool = False
-    #: Whether the user sent the robot home in this mission (`hmUsrDock`,
-    #: #257). Its end is then no inter-room blip, whatever the plan says.
-    sent_home: bool = False
-    #: Whether the robot is heading for the dock in this mission (sent
-    #: home or recharging), until it runs again (#257). A dock reached
-    #: that way is no room change, whichever route would read it as one.
-    heading_home: bool = False
-    #: How often the travel route moved the room in this mission, or
-    #: would have where it is switched off (#257, travel_rooms).
-    travel_room_changes: int = 0
-    #: Whether the robot has RUN since the current room was entered --
-    #: travelling excluded where the robot reports it, counted where it
-    #: does not (Braava). Decides whether the last room reached goes
-    #: into the mission record (_observed_rooms, 4.2.13). Separate from
-    #: `cleaned_in_room`, which needs the travel bit and would drop the
-    #: last room on every robot that does not send it.
-    ran_in_room: bool = False
-    travel_started_at: float | None = None
-    current_mission_zones: list[str] = dataclasses.field(default_factory=list)
-    #: `rooms` or `whole_home`, captured with the zones (4.3.4).
-    current_mission_scope: str | None = None
-    mission_start_ts: int = 0
-    nstuck_at_start: int = 0
-    # v3.2.0 ANOMALY-EXPLAIN — npicks (bbrun.nPicks) at mission start,
-    # mirrors nstuck_at_start exactly. Unlike nStuck, nPicks has no
-    # existing proxy visible on the record (nstuck_delta only feeds into
-    # `result` classification, never stored directly), so npicks_delta
-    # needs its own record field.
-    #
-    # WHAT IT COUNTS IS NOT SETTLED, and this said "robot picked up off
-    # the floor" as though it were. @AlakazipLabs went back through
-    # every increment in his archive -- ten of them -- and retracted his
-    # own earlier claim that it witnesses a lift:
-    #
-    #   * eight have no wheel-drop reading at all, and six of those
-    #     eight fall inside a dock-leave or dock-contact window
-    #   * it did NOT increment when he placed the robot on its dock by
-    #     hand
-    #
-    # So it counts something around dock contact, and a lift may or may
-    # not be part of it. The delta is still worth recording -- it
-    # correlates with missions that went wrong -- but nothing should
-    # present it to a user as "the robot was picked up". n=1 robot.
-    npicks_at_start: int = 0
-    # v2.8.1 (END-DEBOUNCE) — consecutive-message counter for the genuine-end
-    # debounce below. Resets to 0 whenever a message does not look like a
-    # genuine end (cycle still active, or phase back in an active phase).
-    end_signal_streak: int = 0
-    # v2.8.3 — monotonic timestamp of when the current end_signal_streak
-    # first started (i.e. when streak went from 0 → 1 on an ambiguous phase).
-    # Used together with END_SIGNAL_MIN_HOLD_SECONDS to reject rapid-burst
-    # transitions: lewis firmware 22.52.10 sends exactly two consecutive
-    # end-looking messages within ~21 ms during an inter-room transition —
-    # the count-only gate (END_SIGNAL_DEBOUNCE_COUNT=2) fires on the burst.
-    # The time gate ensures the signal must have been present for at least
-    # 2 s, which a burst cannot satisfy but a genuinely-docked robot can.
-    end_signal_first_ts: float = 0.0
-    # F4e — accumulate recharge minutes across mid-mission recharge phases.
-    # recharge_min_accumulator = total from COMPLETED legs only.
-    # current_leg_rechrgM = live (overwritten, not added) value for the
-    # IN-PROGRESS leg — rechrgM is already cumulative for that one leg, so
-    # repeated hmMidMsn messages within the same leg must SET this, not add
-    # to it, or every message would double-count the same leg's minutes.
-    recharge_min_accumulator: int = 0
-    current_leg_rechrgM: int = 0
-    last_recharge_phase_ts: float = 0.0
-    # v2.9.0 — tracks the last value mirrored into MissionTimerStore.recharge_min,
-    # so we only write/save when it actually changes (not on every message).
-    _last_mirrored_recharge_min: int = 0
-    # F6h — stuck recovery tracking
-    had_stuck_event: bool = False
-    #: Any error seen during the mission, not the one in its last
-    #: message. A code that fires and clears -- error 42 on the way to
-    #: dock, filed as `completed` -- leaves no trace in the end state.
-    mission_error_code: int = 0
-    stuck_cleared_ts: float = 0.0
-    # Wall-clock time the stuck was detected, to compare with the cloud
-    # record's own timestamps. stuck_cleared_ts is monotonic and cannot be.
-    stuck_at: float = 0.0
-    # v2.6.3 A+D — True once robot enters an active cleaning phase in this mission.
-    # Replaces the last_phase-in-_CLEANING_PHASES guard so that:
-    #   A) stuck → stop/charge correctly triggers mission end (not bypassed)
-    #   D) stuck → run does NOT re-fire mission start (no false reset)
-    had_cleaning_phase: bool = False
 
 
 
@@ -1588,6 +1682,13 @@ def _handle_mission_start(
             entry.runtime_data, _battery_level(entry, reported), mission.get("nMssn"),
         )
         ms.recharge_min_accumulator = 0
+        ms.charge_stretch_started = 0.0
+        ms.charge_stretch_recharging = False
+        ms.recharge_counted_by_robot = False
+        ms.finished_by_robot = False
+        ms.robot_start_ts = 0
+        ms.operating_mode = 0
+        ms.home_for_battery = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
@@ -1595,6 +1696,7 @@ def _handle_mission_start(
         ms.mission_error_code = 0
         ms.stuck_cleared_ts = 0.0
         ms.stuck_at = 0.0
+        ms.stuck_phase_at = 0.0
         _LOGGER.debug(
             "MissionStore: mission started ts=%s nstuck_baseline=%d",
             ms.mission_start_ts, ms.nstuck_at_start,
@@ -1677,6 +1779,7 @@ def _handle_mission_start(
 
         # B2 (4.6.0): the start as an event, after the demand override so
         # a demand clean says so.
+        ms.start_initiator = mission.get("initiator") or None
         fire_mission_started(
             hass, entry,
             initiator=mission.get("initiator"),
@@ -1684,7 +1787,118 @@ def _handle_mission_start(
             rooms=list(ms.current_mission_zones),
             mission_number=mission.get("nMssn"),
         )
+        _announce(entry, MissionStarted(
+            start_ts=ms.mission_start_ts,
+            initiator=mission.get("initiator"),
+            scope=ms.current_mission_scope,
+            rooms=tuple(ms.current_mission_zones),
+            mission_number=mission.get("nMssn"),
+            phase=phase,
+        ))
     return mission
+
+
+def _announce(entry: "RoombaConfigEntry", event: Any) -> None:
+    """Hand a decision to the entry's MissionFlow (mission_flow.py)."""
+    flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
+    if isinstance(flow, MissionFlow):
+        flow.announce(event)
+
+
+#: A mission that ended while Home Assistant was away for longer than
+#: this is recorded without `mission_completed` (C8): a restart, even one
+#: in the end's 2-90 s hold, is well within it.
+AWAY_FOR_EVENTS_SEC = 600
+
+
+def _resume_kept_mission(
+    ms: _MissionState,
+    entry: "RoombaConfigEntry",
+    *,
+    phase: str,
+    mission: dict[str, Any],
+    candidate_cycle: Any,
+    candidate_mission_start_ts: int,
+) -> None:
+    """Carry on a mission Home Assistant restarted in the middle of (4.9-1).
+
+    Before, the first `run` after the restart opened it again as a new
+    mission: `mission_started` fired a second time, the battery at its
+    start was the level after the restart, and a recharge before or
+    across the restart was lost (review of S3, reproduced on @azeiop's
+    i7 recording). MissionFlow keeps what matters (`keep`); when the
+    robot reports the same mission still running -- same `mssnStrtTm`,
+    a cleaning cycle -- it is put back, the mission is open again, and
+    the map hears of it as before. No `mission_started`: the automation
+    on it ran when the mission began.
+
+    A kept mission the robot reports over (cycle `none`, or one outside a
+    mission such as emptying the bin) ended while Home Assistant was away,
+    and is closed by the end gate like any other (C8): see
+    `AWAY_FOR_EVENTS_SEC`. One already recorded is dropped.
+    """
+    if ms.had_cleaning_phase:
+        return
+    flow = getattr(getattr(entry, "runtime_data", None), "mission_flow", None)
+    if not isinstance(flow, MissionFlow):
+        return
+    over = candidate_cycle in (None, "", "none") or candidate_cycle in _NON_MISSION_CYCLES
+    kept = flow.resumable(candidate_mission_start_ts, mission.get("nMssn"), over=over)
+    if kept is None:
+        return
+    if _mission_already_terminal(entry, kept.get("mission_start_ts") or candidate_mission_start_ts):
+        flow.forget()
+        return
+    entry.runtime_data.mission_battery = flow.restore(kept)
+    ms.had_cleaning_phase = True
+    if over:
+        # OVER WHILE HOME ASSISTANT WAS AWAY (C8): closed by the end gate
+        # like any other. After a short absence -- a restart, also one in
+        # the end's hold -- as if it had not been away. After a longer
+        # one, at the time Home Assistant last saw it running, and without
+        # `mission_completed`: an automation must not act hours later on
+        # a mission long over (as E4 for Prime).
+        #
+        # HOW LONG AWAY is measured at the restart (`loaded_at`), not at
+        # the robot's first mission message after it: a robot on its dock
+        # can stay silent for hours (review of 4.9.0b5, S1).
+        saved_at = kept.get("saved_at")
+        back_at = getattr(flow, "loaded_at", 0.0) or _time_mod.time()
+        if isinstance(saved_at, (int, float)) and back_at - saved_at > AWAY_FOR_EVENTS_SEC:
+            ms.ended_while_away_at = float(saved_at)
+            # What it did after it was last seen is not known: a recharge
+            # it was in ends there, and a drive home for the battery does
+            # not say how the mission ended -- it may have charged and
+            # finished (review of 4.9.0b5, S2, S3).
+            if ms.charge_stretch_started > 0.0:
+                if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+                    ms.recharge_min_accumulator += max(0, round(
+                        (float(saved_at) - ms.charge_stretch_started) / 60
+                    ))
+                ms.charge_stretch_started = 0.0
+                ms.charge_stretch_recharging = False
+            ms.home_for_battery = False
+        robot_logger(_LOGGER, entry).info(
+            "Mission state: the mission that started at %s ended while Home "
+            "Assistant was not running; recording it%s",
+            ms.mission_start_ts,
+            " (ended at the last time it was seen running, without mission_completed)"
+            if ms.ended_while_away_at else "",
+        )
+    else:
+        robot_logger(_LOGGER, entry).info(
+            "Mission state: carrying on the mission that started at %s "
+            "(Home Assistant restarted during it, now in phase %s)",
+            candidate_mission_start_ts, phase,
+        )
+    _announce(entry, MissionStarted(
+        start_ts=ms.mission_start_ts,
+        initiator=ms.start_initiator,
+        scope=ms.current_mission_scope,
+        rooms=tuple(ms.current_mission_zones),
+        mission_number=mission.get("nMssn"),
+        phase=phase,
+    ))
 
 
 
@@ -1737,6 +1951,14 @@ def _update_room_progress(
             if not _is_new_mission and not ms.plan_built:
                 ms.plan_command_time = _held_time
                 ms.plan_built = True
+            if _replanned:
+                # AND WHAT THE RECORD SAYS WAS ASKED FOR (4.9.0, #286).
+                # The start took its rooms from the command it found; a
+                # command sent for this mission and reported after the
+                # start left @msva17's j7+ recording "Office" as asked
+                # for and "Charlie Bedroom" as cleaned instead.
+                ms.current_mission_zones = _capture_zone_names(entry, {})
+                ms.current_mission_scope = _capture_scope(entry, {})
             if _is_new_mission or _replanned:
                 _position_room = getattr(entry.runtime_data, "position_room", None)
                 if isinstance(_position_room, PositionRoomTracker):
@@ -2117,7 +2339,15 @@ def _confirm_mission_end(
             # completed after the stuck, plus a real dock finish,
             # answer the question directly -- elapsed time was only
             # ever a proxy for both.
-            _resumed = _mission_recovered_after_stuck(entry, mission, ms.stuck_at)
+            # DROVE HOME ITSELF after its last stuck (`hmPostMsn`, which a
+            # stuck clears): it carried on -- the same evidence as the
+            # cloud's drive to the dock, and there at once. A Braava m6
+            # freed by hand cleaned on for 20 minutes and docked, and was
+            # recorded abandoned (@msva17, #286).
+            _resumed = (
+                True if ms.finished_by_robot
+                else _mission_recovered_after_stuck(entry, mission, ms.stuck_at)
+            )
             if _resumed is not None:
                 result_override = (
                     "stuck_and_resumed" if _resumed
@@ -2143,12 +2373,59 @@ def _confirm_mission_end(
             else:
                 result_override = "stuck_and_abandoned"
 
+        # ENDED BY A LOW BATTERY: the robot drove home to recharge and
+        # closed the mission there instead of cleaning on (a Combo
+        # Essential, @gloopy-purple-liquid, #286). Not completed: it was
+        # not done. `cancelled`, as a robot's own stop for a full bin is,
+        # with the reason beside it. An error, a battery abort mid-drive
+        # (46) or a stuck keeps its own result.
+        _ended_by: str | None = None
+        if (
+            result_override is None
+            and ms.home_for_battery
+            and not _battery_abort
+            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+        ):
+            result_override = "cancelled"
+            _ended_by = "low_battery"
+
         _observed = _observed_rooms(entry, last_room_worked=ms.ran_in_room)
         if _observed is None:
             _observed = _rooms_seen_by_position(entry, ms.current_mission_zones)
-        entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None)
+        # The last room is reported after the record is scheduled: an
+        # event must never cost the mission its record (review of S3, C5).
+        _last_room_finished = (
+            ms.finished_by_robot
+            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+            and result_override not in ("error", "stuck_and_abandoned")
         )
+        if _last_room_finished:
+            try:
+                _learn_the_last_room(entry, ms, mission)
+            except Exception:  # noqa: BLE001
+                robot_logger(_LOGGER, entry).warning(
+                    "Room tracking: the last room's time could not be learned",
+                    exc_info=True,
+                )
+        if ms.start_initiator:
+            # WHO STARTED IT, FROM THE START (4.9-1): a 600-series reports
+            # `initiator: ""` once the mission is over (@tankdeer, #286),
+            # and a demand clean is named only at the start.
+            mission = {**mission, "initiator": ms.start_initiator}
+        _announce(entry, MissionEnded(
+            start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
+        ))
+        entry.async_create_task(
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
+        )
+        if _last_room_finished and not ms.ended_while_away_at:
+            try:
+                _complete_the_last_room(hass, entry, ms)
+            except Exception:  # noqa: BLE001
+                robot_logger(_LOGGER, entry).warning(
+                    "Room tracking: the last room's completion could not be "
+                    "reported", exc_info=True,
+                )
         # MP1 (v2.6.0): clear mission timer at end
         _mts = getattr(entry.runtime_data, "mission_timer_store", None)
         if _mts is not None:
@@ -2156,6 +2433,11 @@ def _confirm_mission_end(
 
         ms.current_mission_zones = []
         ms.current_mission_scope = None
+        ms.start_initiator = None
+        ms.ended_while_away_at = 0.0
+        _flow_ended = getattr(entry.runtime_data, "mission_flow", None)
+        if isinstance(_flow_ended, MissionFlow):
+            _flow_ended.forget()
         ms.mission_start_ts = 0
         ms.ran_in_room = False
         ms.sent_home = False
@@ -2170,11 +2452,19 @@ def _confirm_mission_end(
                                # against a stale cross-mission value if
                                # that re-capture were ever skipped)
         ms.recharge_min_accumulator = 0
+        ms.charge_stretch_started = 0.0
+        ms.charge_stretch_recharging = False
+        ms.recharge_counted_by_robot = False
+        ms.finished_by_robot = False
+        ms.robot_start_ts = 0
+        ms.operating_mode = 0
+        ms.home_for_battery = False
         ms.current_leg_rechrgM = 0
         ms.last_recharge_phase_ts = 0.0
         ms._last_mirrored_recharge_min = 0
         ms.had_stuck_event = False
         ms.stuck_cleared_ts = 0.0
+        ms.stuck_phase_at = 0.0
 
 
 def _position_rooms_active(entry: "RoombaConfigEntry") -> bool:
@@ -2639,7 +2929,16 @@ def make_mission_callback(
     # _on_mission_message, which is how twins formed: a block could not
     # be read without knowing which of the eighteen it touched. See
     # _MissionState for each field and why it exists.
-    ms = _MissionState()
+    # The entry's MissionFlow, made at setup so that its listeners (the
+    # cloud catch-up, the map) can subscribe before the first message.
+    flow = getattr(entry.runtime_data, "mission_flow", None)
+    if not isinstance(flow, MissionFlow):
+        # Setup makes it first; without it, nothing subscribed before
+        # this point hears the mission.
+        _LOGGER.debug("Mission callback: no MissionFlow at setup, making one")
+        flow = MissionFlow()
+        entry.runtime_data.mission_flow = flow
+    ms = flow.state
 
     # THE COMMAND THE ROBOT ALREADY REPORTED (4.3.6). The robot sends its
     # whole state as soon as it connects, before this callback is
@@ -2696,19 +2995,12 @@ def make_mission_callback(
         # at setup is untouched and cloud hydration still wins.
         _seed_maintenance_baselines(entry, reported)
 
-        # v3.2.1 — MQTT-watchdog stamping MOVED to make_mqtt_stamp_callback,
-        # registered in __init__.py BEFORE async_forward_entry_setups.  It
-        # used to live right here (v2.8.3), but entities register their
-        # on_message callbacks during platform setup — i.e. before this
-        # callback — and roombapy invokes callbacks in registration order,
-        # so RoombaMqttStale.is_on evaluated the very message that ended a
-        # silence with the timestamp still un-stamped: phase already "run",
-        # last_mqtt_message_ts still minutes old → a false "Problem" blip
-        # (field-confirmed at a Zwischenladung resume, 8 s until the next
-        # message corrected it).  The synthetic-recheck exemption (v2.9.0)
-        # carries over structurally: _async_recheck_stuck_end_state calls
-        # THIS function directly, never the registered callback chain, so
-        # the stamp callback is inherently never invoked synthetically.
+        # The MQTT watchdog is stamped by make_mqtt_stamp_callback, which
+        # roombapy calls before this callback (registration order): a
+        # stamp here once came after the entities read the message, so a
+        # silence ended with a false "Problem" blip (v3.2.1). The 30 s
+        # recheck calls THIS function directly, never the registered
+        # chain, so it never stamps.
 
         # v2.8.3 — FW-SENSOR: track softwareVer changes for binary_sensor.*_firmware_updated.
         # Only fires once per actual firmware upgrade (not on every message).
@@ -2772,6 +3064,12 @@ def make_mission_callback(
         # a message that merely arrived thin. The bug being fixed here is
         # a robot that TOLD us it was evacuating.
         _candidate_cycle = mission.get("cycle")
+        _resume_kept_mission(
+            ms, entry,
+            phase=phase, mission=mission,
+            candidate_cycle=_candidate_cycle,
+            candidate_mission_start_ts=_candidate_mission_start_ts,
+        )
         mission = _handle_mission_start(
             ms, hass, entry,
             phase=phase, reported=reported, mission=mission,
@@ -2796,6 +3094,10 @@ def make_mission_callback(
             ms.heading_home = False
 
         # F4e — accumulate recharge time on every hmMidMsn entry
+        if phase == "hmMidMsn" and ms.last_phase != "hmMidMsn":
+            # A new recharge: whether the robot gives its own minutes for
+            # it is its own question (review of S3, C2).
+            ms.recharge_counted_by_robot = False
         if phase == "hmMidMsn":
             rechrgM = reported.get("cleanMissionStatus", {}).get("rechrgM")
             if rechrgM is not None:
@@ -2819,7 +3121,84 @@ def make_mission_callback(
                 ms.last_recharge_phase_ts = 0.0
             elif ms.current_leg_rechrgM > 0:
                 ms.recharge_min_accumulator += ms.current_leg_rechrgM
+                ms.recharge_counted_by_robot = True
             ms.current_leg_rechrgM = 0
+
+        # THE RECHARGE IN `charge` (4.9-1, S3). These robots drive home in
+        # `hmMidMsn`, then charge in `charge` with the cycle still open,
+        # reporting `rechrgTm` while they do. A stop in `charge` without
+        # it is a bin emptied or a full bin waiting, not a recharge (a
+        # recorded i7 waited 7 minutes with a full bin). Timed from the
+        # first message in `charge` to the first one after it; not when
+        # the robot already gave its own figure for this recharge.
+        _cycle_open = mission.get("cycle") in ("clean", "quick")
+        if _cycle_open and ms.had_cleaning_phase:
+            # As the robot reports it now, for a restart (review, S2, C5).
+            _reported_start = mission.get("mssnStrtTm")
+            if isinstance(_reported_start, int) and _reported_start > 0:
+                ms.robot_start_ts = _reported_start
+            # ONLY A MODE THAT CLEANS. A J9+ reports 2 (vacuum) while it
+            # vacuums and 1 (travel) between rooms and on the way home,
+            # so every mission ended on 1 -- no cleaning mode at all, and
+            # the room time fell back to the robot's default mode (@msva17,
+            # #286). Travel says where it goes, not what it cleans in.
+            _reported_mode = mission.get("operatingMode")
+            if isinstance(_reported_mode, int) and cleaning_mode(_reported_mode):
+                ms.operating_mode = _reported_mode
+        if phase == "charge" and _cycle_open and ms.had_cleaning_phase:
+            if ms.charge_stretch_started == 0.0:
+                ms.charge_stretch_started = _time_mod.time()
+                # The level it docked at, for the use leg by leg (4.9.0rc4).
+                mission_battery.note_dock(entry.runtime_data, _battery_level(entry, reported))
+            if mission.get("rechrgTm"):
+                ms.charge_stretch_recharging = True
+        elif ms.charge_stretch_started > 0.0:
+            if ms.charge_stretch_recharging:
+                mission_battery.note_resume(entry.runtime_data, _resume_level(entry))
+            if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+                ms.recharge_min_accumulator += round(
+                    (_time_mod.time() - ms.charge_stretch_started) / 60
+                )
+            ms.charge_stretch_started = 0.0
+            ms.charge_stretch_recharging = False
+
+        # WHO ENDED IT (review of S3, S1): `hmPostMsn` is the robot's own
+        # "done, going home". Every Classic recording that finished on its
+        # own drives home in it last; a stop, a send-home (`hmUsrDock`),
+        # a stuck robot or a recharge (`hmMidMsn`) does not, and cleaning
+        # again after a brief `hmPostMsn` between rooms takes it back.
+        # HOME FOR THE BATTERY: set by the drive home to recharge, taken
+        # back by cleaning again or any other way of ending.
+        # A FULL BIN sends it home in `hmMidMsn` too (an i7 and a j9
+        # recorded it, `bin.full` set): not the battery. On the dock
+        # `notReady: 16` says the bin, too (review of 4.9.0b5, S2).
+        # The bin's `full` can come a moment after `hmMidMsn` (a J9+,
+        # @msva17): read at each message of the drive home.
+        if phase == "hmMidMsn" and ms.had_cleaning_phase:
+            ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")
+        elif phase == "charge" and _cycle_open and mission.get("rechrgTm"):
+            # Recharging on its way: the battery, a full bin or not (a
+            # j9 emptied its bin and recharged in one trip; fixes review
+            # of 4.9.0b5, S2).
+            ms.home_for_battery = ms.had_cleaning_phase
+        elif phase == "charge" and _cycle_open and mission.get("notReady") == 16:
+            ms.home_for_battery = False
+        elif phase in ("run", "stuck", "hmUsrDock", "hmPostMsn") or (
+            phase == "stop" and _cycle_open
+        ):
+            ms.home_for_battery = False
+        if phase == "run" and _cycle_open:
+            # Cleaning again: a mission taken for over after a long
+            # absence was not (review of 4.9.0b5, C1).
+            ms.ended_while_away_at = 0.0
+        if phase == "hmPostMsn" and ms.had_cleaning_phase:
+            ms.finished_by_robot = True
+        elif phase in ("run", "stuck", "hmUsrDock", "hmMidMsn") or (
+            # A stop with the cycle still open is the user's; one that
+            # closes it is how a robot without a dock ends (review, C5).
+            phase == "stop" and _cycle_open
+        ):
+            ms.finished_by_robot = False
 
         # v2.9.0 — mirror the F4e accumulator into MissionTimerStore so it's
         # readable live (mission_progress sensor) and survives HA restarts,
@@ -2829,6 +3208,13 @@ def make_mission_callback(
         # currently in hmMidMsn) — only mirrors when it actually changed
         # this message, to avoid a redundant storage write on every message.
         _live_recharge_min = ms.recharge_min_accumulator + ms.current_leg_rechrgM
+        if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:
+            # THE RECHARGE AS IT RUNS (review of S3, C1): otherwise the
+            # figure stood still for the whole recharge and jumped by it
+            # when the robot set off again. Same rounding as at the end.
+            _live_recharge_min += round(
+                (_time_mod.time() - ms.charge_stretch_started) / 60
+            )
         if _live_recharge_min != ms._last_mirrored_recharge_min:
             _mts_for_recharge = getattr(entry.runtime_data, "mission_timer_store", None)
             if _mts_for_recharge is not None and _mts_for_recharge.mission_id is not None:
@@ -2845,13 +3231,18 @@ def make_mission_callback(
         if isinstance(_err, int) and _err > 0:
             ms.mission_error_code = _err
 
+        if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
+            ms.stuck_phase_at = _time_mod.time()
         if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
             bbrun_now = reported["bbrun"]
             current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)
             if current_nstuck > ms.nstuck_at_start:
                 ms.had_stuck_event = True
                 ms.stuck_cleared_ts = _time_mod.monotonic()
-                ms.stuck_at = _time_mod.time()
+                # WHEN IT GOT STUCK, not when it said so: a Braava m6
+                # counts it only at the end, after it had been freed and
+                # had cleaned on (@msva17, #286).
+                ms.stuck_at = ms.stuck_phase_at or _time_mod.time()
                 _LOGGER.debug("MissionStore: stuck event detected during mission")
 
         # F6h — if robot returned to cleaning after a stuck event, mark resumed
@@ -2860,6 +3251,13 @@ def make_mission_callback(
             if ms.stuck_cleared_ts > 0 and (_time_mod.monotonic() - ms.stuck_cleared_ts) < 1800:
                 # Still within 30-min window — mark as resumed
                 ms.stuck_cleared_ts = _time_mod.monotonic()  # reset timer for next end
+
+        # KEPT FOR A RESTART (4.9-1): saved when it changed, once this
+        # message's error and stuck are in (review, C3).
+        if ms.had_cleaning_phase:
+            _flow_to_keep = getattr(entry.runtime_data, "mission_flow", None)
+            if isinstance(_flow_to_keep, MissionFlow):
+                _flow_to_keep.keep(getattr(entry.runtime_data, "mission_battery", None))
 
         # v2.6.3 A — use had_cleaning_phase instead of last_phase guard so that
         # stuck → stop/charge (stuck_and_abandoned) is correctly detected.
@@ -3218,6 +3616,30 @@ def make_mission_callback(
     _on_mission_message.recheck_stuck_end_state = (  # type: ignore[attr-defined]
         _async_recheck_stuck_end_state
     )
+
+    @callback
+    def _async_resume_from_cached_state() -> None:
+        """Read the robot's state from the connect once more, for a
+        mission kept before the restart (review of 4.9.0b5, S1).
+
+        The robot sends its whole state when it connects, before this
+        callback is registered; on its dock it may then stay silent for
+        hours. Without this, a mission that ended while Home Assistant
+        restarted was closed only at the robot's next mission message,
+        its absence counted up to it -- or, for a robot that sent none,
+        not at all. Called once the platforms are set up, so the map
+        hears of it."""
+        flow = getattr(entry.runtime_data, "mission_flow", None)
+        if ms.had_cleaning_phase or not isinstance(flow, MissionFlow) or flow.kept is None:
+            return
+        cached_state = entry.runtime_data.roomba_reported_state()
+        if "cleanMissionStatus" not in cached_state:
+            return
+        _on_mission_message({"state": {"reported": cached_state}}, _synthetic=True)
+
+    _on_mission_message.resume_from_cached_state = (  # type: ignore[attr-defined]
+        _async_resume_from_cached_state
+    )
     # Read-only view of the state for tests, attached the same way. The
     # end gate below depends on an invariant set elsewhere in this
     # callback (a running ambiguous streak always has a start time); a
@@ -3231,14 +3653,14 @@ def make_mission_complete_callback(
     cloud_coordinator: IrobotCloudCoordinator,
     entry: RoombaConfigEntry,
 ) -> Any:
-    """Return an MQTT callback that triggers a cloud refresh at mission end.
+    """Subscribe the cloud catch-up to the entry's MissionFlow.
+
+    Returns the listener (tests call it with a MissionEnded). Until 4.9-1
+    this was an MQTT callback that read the end from the phases itself.
 
     F4b — fires async_request_refresh() when a mission-end phase transition
     is detected, eliminating the up-to-24h staleness in cloud sensors after
     a mission completes.  Parallel pattern to make_map_retrain_callback().
-
-    v2.6.3 A — uses had_cleaning_phase flag instead of last_phase guard so
-    stuck → stop/charge (stuck_and_abandoned missions) also trigger a refresh.
 
     v2.9.1 CLOUD-CATCHUP — F4b originally fired async_request_refresh()
     immediately on the mission-end phase transition, exactly when iRobot's
@@ -3248,17 +3670,17 @@ def make_mission_complete_callback(
     report (latest_cleaned_rooms() depends entirely on timeline.finEvents
     having been merged into the newest local record).
 
-    Now a two-checkpoint approach instead of one immediate attempt or an
+    Now fixed checkpoints instead of one immediate attempt or an
     open-ended backoff series: delay the first attempt to
-    _CLOUD_CATCHUP_FIRST_DELAY_SEC after mission end (covers the common
+    CLOUD_CATCHUP_FIRST_DELAY_SEC after mission end (covers the common
     case without spending an API call at a moment already known to be too
-    early), and if the newest local record still has no `timeline` after
-    that, exactly one more attempt at _CLOUD_CATCHUP_SECOND_DELAY_SEC. If
-    that also doesn't catch up, give up — logged, not silent — and fall
-    back to the existing 24h idle rhythm.
+    early), and while the newest local record still has no `timeline`,
+    one more at CLOUD_CATCHUP_SECOND_DELAY_SEC and, since C12, at the
+    times of CLOUD_CATCHUP_LATER_SEC (20, 30, 45 min after the end). If
+    none catches up, give up — logged, not silent — and fall back to the
+    existing 24h idle rhythm. When the report is in,
+    `roomba_plus_mission_reported` says so (C12).
     """
-    last_phase: str = ""
-    had_cleaning_phase: bool = False
     _cancel_checkpoint: Any = None
     # v2.10.1 CLOUD-CATCHUP fix — see _latest_has_timeline()'s docstring.
     _baseline_latest_record: dict[str, Any] | None = None
@@ -3268,6 +3690,23 @@ def make_mission_complete_callback(
     # apart from "the baseline record is an older mission" — see
     # _baseline_is_this_mission().
     _baseline_captured_ts: float = 0.0
+    # C12, REVIEW B1: the sequence a running attempt belongs to. A mission
+    # that ends while an attempt awaits its refresh starts a new sequence;
+    # the old attempt must then leave it alone (it rescheduled with its own
+    # spacing and cancelled the new mission's 90 s ask). Unloading ends all.
+    _sequence: int = 0
+    _unloaded: bool = False
+    # C12, REVIEW S1: the sequence still asking, and missions whose own
+    # sequence the next mission's end cut short before their report was
+    # in, with the time each ended. Their report usually arrives through
+    # the next mission's asks; it is said for them then.
+    _asking: bool = False
+    _cut_short: list[tuple[dict[str, Any], float]] = []
+
+    def _unload(*_args: Any) -> None:
+        nonlocal _unloaded
+        _unloaded = True
+        _cancel_pending()
 
     def _cancel_pending(*_args: Any) -> None:
         nonlocal _cancel_checkpoint
@@ -3333,10 +3772,10 @@ def make_mission_complete_callback(
         #     read as "our mission is done". Frozen answer is correct.
         #
         # (b) The baseline IS this mission's record, appended before the
-        #     sequence started — the ordinary case, since _schedule() is
-        #     deferred through call_soon_threadsafe and the recording
-        #     callback has already run by then. Here the frozen answer is
-        #     WRONG and can never become right: backfill_from_cloud()
+        #     sequence started. Since 4.9-1 the sequence starts inside
+        #     MissionFlow's end, before the record is written, so (a) is
+        #     the ordinary case; (b) remains for a record already there.
+        #     Here the frozen answer is WRONG and can never become right: backfill_from_cloud()
         #     merges the cloud timeline into that same dict IN PLACE, so
         #     the object never changes identity and the frozen False
         #     outlives the data actually arriving. That produced a
@@ -3398,38 +3837,127 @@ def make_mission_complete_callback(
             ended_dt = ended_dt.replace(tzinfo=datetime.timezone.utc)
         return abs(ended_dt.timestamp() - _baseline_captured_ts) <= _CLOUD_CATCHUP_MISSION_MATCH_SEC
 
+    #: Seconds after the mission's end, checkpoint by checkpoint.
+    _at = (
+        CLOUD_CATCHUP_FIRST_DELAY_SEC,
+        CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
+        *CLOUD_CATCHUP_LATER_SEC,
+    )
+
     async def _attempt(checkpoint: int) -> None:
-        nonlocal _cancel_checkpoint
+        nonlocal _cancel_checkpoint, _asking
         _cancel_checkpoint = None
+        sequence = _sequence
         await cloud_coordinator.async_request_refresh()
-        if _latest_has_timeline():
+        if _unloaded or sequence != _sequence:
+            # Unloaded, or another mission ended during the refresh and
+            # has its own sequence now (review of C12, B1, C1).
             return
-        if checkpoint == 1:
-            _schedule(2, CLOUD_CATCHUP_SECOND_DELAY_SEC)
-        elif _keeps_timeline():
+        _say_cut_short()
+        if _latest_has_timeline():
+            _asking = False
+            _say_reported(_at[checkpoint - 1])
+            return
+        if checkpoint < len(_at):
+            _schedule(checkpoint + 1, _at[checkpoint] - _at[checkpoint - 1])
+            return
+        _asking = False
+        _cut_short.clear()
+        if _keeps_timeline():
             _LOGGER.warning(
                 "Roomba+ cloud: newest mission still missing cloud timeline "
                 "data %ds after mission end (last_cleaned_rooms and similar "
                 "attributes will stay unavailable until the next scheduled "
                 "refresh) — giving up for this mission",
-                CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
+                _at[-1],
             )
         else:
             _LOGGER.info(
                 "Roomba+ cloud: iRobot's record of the newest mission has not "
                 "arrived %ds after mission end; it is read at the next "
                 "scheduled refresh",
-                CLOUD_CATCHUP_FIRST_DELAY_SEC + CLOUD_CATCHUP_SECOND_DELAY_SEC,
+                _at[-1],
             )
+
+    def _say_reported(after_sec: int) -> None:
+        """C12: tell scripts the cloud's report of this mission is in.
+
+        Not for a record that is an older mission's, already reported when
+        this sequence started, nor for a robot without a mission store.
+        """
+        ms = getattr(entry.runtime_data, "mission_store", None)
+        if ms is None:
+            return
+        latest: dict[str, Any] | None = ms.latest()
+        if latest is None:
+            return
+        record: dict[str, Any] = latest
+        if record is _baseline_latest_record and not _baseline_is_this_mission(record):
+            return
+        _fire_reported(record, after_sec)
+
+    def _say_cut_short() -> None:
+        """C12, review S1: a mission whose sequence the next mission's end
+        cut short gets its event once its report is in."""
+        for item in list(_cut_short):
+            record, ended_ts = item
+            if _caught_up(record):
+                _cut_short.remove(item)
+                _fire_reported(record, max(0, int(_time_mod.time() - ended_ts)))
+
+    def _fire_reported(record: dict[str, Any], after_sec: int) -> None:
+        ms = getattr(entry.runtime_data, "mission_store", None)
+        names: dict[str, str] = {}
+        umf: dict[str, str] | None = None
+        if cloud_coordinator is not None:
+            names = region_names_across_maps(cloud_coordinator) or {}
+        # The vacuum's own fallback for a robot without Smart Map names
+        # (review of C12, S2): the aligned UMF map.
+        aligner = getattr(entry.runtime_data, "umf_aligner", None)
+        if not names and aligner is not None and getattr(aligner, "aligned", False):
+            umf = aligner.rid_to_name()
+        rooms = coverage = source = None
+        # The rooms and coverage of the NEWEST record only: the store
+        # answers for that one. A mission said late (cut short) carries
+        # its id and end, not another mission's rooms.
+        if ms is not None and (names or umf) and record is ms.latest():
+            rooms = ms.latest_cleaned_rooms(names, umf)
+            coverage = ms.latest_room_coverage(names, umf)
+            source = ms.latest_rooms_source() if rooms is not None else None
+        hass.bus.async_fire(EVENT_MISSION_REPORTED, {
+            "entry_id": entry.entry_id,
+            "name": entry.title,
+            "mission_id": record.get("id"),
+            "ended_at": record.get("ended_at"),
+            "rooms": rooms,
+            "room_coverage": coverage,
+            "rooms_source": source,
+            "after_sec": after_sec,
+        })
 
     def _schedule(checkpoint: int, delay: int) -> None:
         nonlocal _cancel_checkpoint, _baseline_latest_record, _baseline_had_timeline
-        nonlocal _baseline_captured_ts
+        nonlocal _baseline_captured_ts, _sequence, _asking
         _cancel_pending()
         if checkpoint == 1:
+            # A NEW MISSION ENDED WHILE THE LAST ONE WAS STILL ASKED FOR
+            # (C12, review S1). The newest record now is that mission's;
+            # if its report is not in, it is said when it comes.
+            ms_now = getattr(entry.runtime_data, "mission_store", None)
+            previous = ms_now.latest() if ms_now is not None else None
+            if (
+                _asking and previous is not None
+                and previous is not _baseline_latest_record
+                and not _caught_up(previous)
+                and all(previous is not r for r, _ts in _cut_short)
+            ):
+                _cut_short.append((previous, _baseline_captured_ts))
+                del _cut_short[:-5]
+            _sequence += 1
+            _asking = True
             # Captured only when a NEW checkpoint sequence starts
-            # (checkpoint 1, called once per mission-end event from
-            # _on_roomba_message below) — checkpoint 2's own _schedule()
+            # (checkpoint 1, called once per mission end from
+            # _on_mission_event below) — checkpoint 2's own _schedule()
             # call (from within _attempt(1) above) must NOT recapture, or
             # it would baseline against whatever is latest() at THAT
             # point, which could by then already be the very record this
@@ -3447,48 +3975,30 @@ def make_mission_complete_callback(
 
         _cancel_checkpoint = async_call_later(hass, delay, _action)
 
-    entry.async_on_unload(_cancel_pending)
+    entry.async_on_unload(_unload)
 
-    def _on_roomba_message(json_data: dict[str, Any]) -> None:
-        nonlocal last_phase, had_cleaning_phase
-        reported = json_data.get("state", {}).get("reported", {})
-        if "cleanMissionStatus" not in reported:
+    def _on_mission_event(event: Any) -> None:
+        # THE END AS MISSIONFLOW DECIDES IT (4.9-1, S2). This callback
+        # used to read the phases itself, with a weaker rule: the first
+        # end-looking message, no debounce, no wait for planned rooms, and
+        # no 30 s recheck, so a mission the recheck closed never got its
+        # catch-up. Its own guards (a Clean Base's evacuation after the end
+        # is no new mission, 4.5.2; lewis's charge between rooms is no end,
+        # v2.8.0) are MissionFlow's rules too.
+        if not isinstance(event, MissionEnded):
             return
-        mission = reported["cleanMissionStatus"]
-        phase = mission.get("phase", "")
-        if phase in _ACTIVE_CLEANING_PHASES:
-            # A BIN EMPTIED AFTER THE MISSION IS NOT CLEANING (4.5.2), as
-            # for the map and the mission records: taken as one, the Clean
-            # Base's evacuation after docking started the catch-up again,
-            # and with the evacuation more than 120 s after the end it
-            # waited for a record that never comes and logged "giving up".
-            if phase != "evac" and mission.get("cycle") not in _NON_MISSION_CYCLES:
-                had_cleaning_phase = True
-        else:
-            # v2.8.0 INTER-ROOM-TRANSITION guard (same discriminator as
-            # _on_mission_message): lewis firmware briefly shows a
-            # mission-end-looking phase (charge/hmPostMsn) between rooms
-            # during a multi-room mission. Without this guard, this callback
-            # fired a cloud async_request_refresh() at every room transition
-            # instead of only at genuine mission end — wasted cloud API
-            # calls and rate-limit risk on multi-room lewis-firmware missions.
-            _cycle = mission.get("cycle", "")
-            _is_inter_room_transition = _cycle in ("clean", "quick")
-            if (
-                phase in _MISSION_END_PHASES
-                and had_cleaning_phase
-                and not _is_inter_room_transition
-            ):
-                had_cleaning_phase = False
-                _LOGGER.debug(
-                    "Roomba+ cloud: mission ended (phase %s → %s) — "
-                    "scheduling delayed refresh in %ds",
-                    last_phase, phase, CLOUD_CATCHUP_FIRST_DELAY_SEC,
-                )
-                _schedule(1, CLOUD_CATCHUP_FIRST_DELAY_SEC)
-        last_phase = phase
+        _LOGGER.debug(
+            "Roomba+ cloud: mission ended (phase %s) — scheduling delayed "
+            "refresh in %ds",
+            event.phase, CLOUD_CATCHUP_FIRST_DELAY_SEC,
+        )
+        _schedule(1, CLOUD_CATCHUP_FIRST_DELAY_SEC)
 
-    return _on_roomba_message
+    flow = getattr(entry.runtime_data, "mission_flow", None)
+    if isinstance(flow, MissionFlow):
+        entry.async_on_unload(flow.add_listener(_on_mission_event))
+
+    return _on_mission_event
 
 
 def make_map_retrain_callback(
@@ -3935,7 +4445,7 @@ def _gs_coverage_mission_day(started_at: Any) -> int | None:
     days since 1970-01-01; None when the start is unreadable, and the
     store then takes today."""
     parsed = dt_util.parse_datetime(started_at) if isinstance(started_at, str) else None
-    return int(parsed.timestamp() // 86400) if parsed is not None else None
+    return epoch_day(dt_util.as_local(parsed).date()) if parsed is not None else None
 
 
 def _gs_coverage_umf_points_to_pose(

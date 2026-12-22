@@ -1943,6 +1943,11 @@ class TestVacuumSubscribesToTheStatusCoordinator:
             setattr(entry.runtime_data, name, coord)
         v._config_entry = entry
         v.async_on_remove = MagicMock()
+        # The dispatcher signals (suction pick, waiting start) need the
+        # hass data they register in.
+        from types import SimpleNamespace
+
+        v.hass = SimpleNamespace(data={})
 
         with patch.object(IRobotVacuum.__bases__[0], "async_added_to_hass", AsyncMock()):
             asyncio.run(v.async_added_to_hass())
@@ -1959,6 +1964,37 @@ class TestVacuumSubscribesToTheStatusCoordinator:
         assert "cloud_coordinator" in listeners
         assert "prime_coordinator" in listeners
 
+    def test_the_waiting_start_is_followed(self):
+        """Card I34: `waiting_start` is re-read when a start begins or
+        stops waiting, for the battery or the blocking sensors."""
+        from unittest.mock import AsyncMock, MagicMock, patch
+        from types import SimpleNamespace
+
+        import asyncio
+
+        from homeassistant.helpers.dispatcher import DATA_DISPATCHER
+
+        from custom_components.roomba_plus.battery_wait import SIGNAL_WAITING_START
+        from custom_components.roomba_plus.vacuum import IRobotVacuum
+
+        from custom_components.roomba_plus.models import RoombaData
+
+        # Through the constructor (AGENTS.md rule 3; review of I34, C4).
+        blocking = MagicMock()
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=SimpleNamespace(),
+            connection_type=ConnectionType.CLOUD_ONLY, blocking_manager=blocking,
+        )
+        entry = SimpleNamespace(runtime_data=data, options={}, title="Robot", entry_id="E1")
+        v = IRobotVacuum(None, data.blid, entry)
+        v.async_on_remove = MagicMock()
+        v.hass = SimpleNamespace(data={})
+        with patch.object(IRobotVacuum.__bases__[0], "async_added_to_hass", AsyncMock()):
+            asyncio.run(v.async_added_to_hass())
+
+        assert SIGNAL_WAITING_START.format("E1") in v.hass.data[DATA_DISPATCHER]
+        blocking.register_state_callback.assert_called_once_with(v.async_write_ha_state)
+
     def test_a_missing_coordinator_is_survivable(self):
         """Classic entries have no Prime coordinators at all."""
         from unittest.mock import AsyncMock, MagicMock, patch
@@ -1974,6 +2010,9 @@ class TestVacuumSubscribesToTheStatusCoordinator:
         entry.runtime_data.prime_status_coordinator = None
         v._config_entry = entry
         v.async_on_remove = MagicMock()
+        from types import SimpleNamespace
+
+        v.hass = SimpleNamespace(data={})
 
         with patch.object(IRobotVacuum.__bases__[0], "async_added_to_hass", AsyncMock()):
             asyncio.run(v.async_added_to_hass())
@@ -3134,6 +3173,22 @@ class TestVacuumAttributes:
         attrs = v.extra_state_attributes
         assert attrs[vac.ATTR_POSITION] == f"({10 * POSE_POINT_CM_TO_MM}, {-5 * POSE_POINT_CM_TO_MM}, 90)"
 
+    @pytest.mark.parametrize(("phase", "expected"), [
+        ("charge", "(0.0, 0.0, -70)"),
+        ("evac", "(0.0, 0.0, -70)"),
+        ("run", f"({-15 * POSE_POINT_CM_TO_MM}, {-307 * POSE_POINT_CM_TO_MM}, -70)"),
+    ])
+    def test_on_the_dock_the_robot_is_at_the_dock(self, phase, expected):
+        """#291 (@bebo-creator): back on the dock the odometry had drifted
+        3.1 m; it is the dock, the origin, until the next mission."""
+        v = _make_vacuum_entity({
+            "cleanMissionStatus": {"phase": phase, "cycle": "none" if phase == "charge" else "clean"},
+            "pose": {"point": {"x": -15, "y": -307}, "theta": -70},
+        })
+        v.hass = MagicMock()
+        v._cap_position = True
+        assert v.extra_state_attributes[vac.ATTR_POSITION] == expected
+
     def test_elapsed_minutes_come_from_the_start_time_when_the_robot_reports_zero(self):
         start = int(time.time()) - 25 * 60
         _v, attrs = _attrs({"cleanMissionStatus": {"phase": "run", "mssnM": 0, "mssnStrtTm": start}})
@@ -4229,6 +4284,62 @@ class TestTheFanSpeedPicksTheSuctionLevelOfTheNextStart:
         robot.set_setting.assert_not_awaited()
         assert vacuum.fan_speed == "light"
         assert "suction level 2 (light) picked for the next start, was deep" in caplog.text
+
+    def test_the_vacuum_says_whether_it_can_scrub(self):
+        """Card I23: the card offered Smart Scrub to every robot that mops."""
+        vacuum, _robot = self._vacuum()
+        shadows = vacuum._config_entry.runtime_data.prime_status_coordinator.data
+        shadows["classic"] = {"cap": {"scrub": 0}}
+        assert vacuum.extra_state_attributes["smart_scrub_supported"] is False
+
+    def test_the_vacuum_shows_a_waiting_start(self):
+        """Card I34: `waiting_start` while a start waits, None otherwise --
+        also after a restart, as the start is gone then."""
+        vacuum, _robot = self._vacuum()
+        assert vacuum.extra_state_attributes["waiting_start"] is None
+        shown = {"waiting_for": "battery", "needed_battery": 51}
+        vacuum._config_entry.runtime_data.battery_wait = SimpleNamespace(as_attribute=lambda: shown)
+        assert vacuum.extra_state_attributes["waiting_start"] == shown
+
+    @pytest.mark.parametrize(("pp_wet_lvl", "levels"), [(3, 3), (5, 3), (2, 2), (1, 0), (0, 0)])
+    def test_the_vacuum_says_how_many_wetness_levels_a_run_takes(self, pp_wet_lvl, levels):
+        """Card I32: the card offers pad wetness on Prime by this."""
+        vacuum, _robot = self._vacuum()
+        shadows = vacuum._config_entry.runtime_data.prime_status_coordinator.data
+        shadows["classic"] = {"cap": {"ppWetLvl": pp_wet_lvl}}
+        assert vacuum.extra_state_attributes["pad_wetness_levels"] == levels
+
+    @pytest.mark.asyncio
+    async def test_level_one_is_low(self):
+        """F9 showed level 1 as "1"; since 4.9 it is an option of its own."""
+        vacuum, _robot = self._vacuum({"command": "start", "time": 1, "regions": [
+            {"region_id": "4", "params": {"suctionLevel": 1}}]})
+        assert vacuum.fan_speed == "low"
+        await vacuum.async_set_fan_speed("low")
+        assert vacuum._config_entry.runtime_data.prime_suction_pick[0] == 1
+        with pytest.raises(ServiceValidationError):
+            await vacuum.async_set_fan_speed("7")
+
+    def test_a_level_without_a_name_shows_as_its_number(self):
+        """A robot with more than the four named levels: its fifth shows
+        as 5, not as no fan speed at all (F9)."""
+        vacuum, _robot = self._vacuum({"command": "start", "time": 1, "regions": [
+            {"region_id": "4", "params": {"suctionLevel": 5}}]})
+        assert vacuum.fan_speed == "5"
+
+    @pytest.mark.parametrize(("suction_lvl", "speeds"), [
+        (2, ["low", "light"]), (4, ["low", "light", "normal", "deep"]),
+        (1, []),   # independent review 8.12., finding 2: no choice, no four
+    ])
+    def test_the_robot_s_count_narrows_the_fan_speeds(self, suction_lvl, speeds):
+        """APK_SAUGSTUFE_RECHERCHE F5: 1 up to `cap.suctionLvl`."""
+        from unittest.mock import patch
+
+        vacuum, _robot = self._vacuum()
+        cap = MagicMock(suction_lvl=suction_lvl)
+        with patch("custom_components.roomba_plus.prime_start_choice.get_prime_capability_flags",
+                   return_value=(cap, None)):
+            assert vacuum.fan_speed_list == speeds
 
     @pytest.mark.asyncio
     async def test_a_robot_that_only_vacuums_starts_in_vacuum_to_carry_a_pick(self):

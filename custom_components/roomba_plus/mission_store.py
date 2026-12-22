@@ -28,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from .cloud_coordinator import classify_mission_result
 from .const import (
+    RESULT_EVAC_ONLY,
     ROOM_EVENT_DONE_STATUSES,
     ROOMS_AWAITING_CLOUD,
     ROOMS_AWAITING_CLOUD_MAX_SEC,
@@ -37,6 +38,7 @@ from .const import (
 from .mission_rules import room_event_covered_share, room_event_was_cleaned
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
+from .mission_battery import per_m2
 from .mission_rules import fin_events_in_order, recovered_after_stuck
 
 _LOGGER = logging.getLogger(__name__)
@@ -74,8 +76,8 @@ _MISSION_REPLAY_MATCH_SEC = 120
 #: How long after it ended a cloud mission may be recorded from the cloud
 #: (adopt_missing_from_cloud). Its local record is written when the robot
 #: reports the end, at the latest by the stuck-end recheck a few minutes
-#: later; ten minutes is past that and before the post-mission cloud
-#: catch-up gives up (CLOUD_CATCHUP_*, 690 s).
+#: later; ten minutes is past that and well before the post-mission cloud
+#: catch-up gives up (CLOUD_CATCHUP_*, 2700 s since C12).
 ADOPT_SETTLE_SEC = 600
 
 
@@ -188,6 +190,14 @@ def _without_duplicate_ids(records: list[Any]) -> tuple[list[Any], int]:
 #: How far apart the start and the end of two records may be for them to
 #: be one mission recorded twice.
 SAME_MISSION_TOLERANCE_SEC = 120
+#: How much later than the local record the cloud may close the same
+#: mission. A robot can keep it open after Home Assistant saw it end:
+#: @djdelorie's j7+ docked without charging, was lifted off to wipe its
+#: contacts and set back three minutes later, which counted as a docking
+#: under the same mission number, and the history showed the mission
+#: twice (#286). A cloud mission hours longer than
+#: the local one is still another mission.
+LATE_CLOUD_END_SEC = 30 * 60
 
 
 def _span(record: Any) -> tuple[float, float] | None:
@@ -241,7 +251,8 @@ def _is_cloud_record(record: Any) -> bool:
 
 
 def _local_has_cloud_twin(
-    local_span: tuple[float, float], cloud_start: float, cloud_end: float
+    local_span: tuple[float, float], cloud_start: float, cloud_end: float,
+    *, end_unknown: bool = False,
 ) -> bool:
     """Whether a cloud mission is the one a local record covers.
 
@@ -258,13 +269,22 @@ def _local_has_cloud_twin(
     before the local record is. A local record under a minute is left
     alone, as in _same_mission: the 980 writes zero-minute runs right
     before real ones.
+
+    `end_unknown`: a mission that ended while Home Assistant was away
+    (C8) is recorded up to the last time it was seen running, hours
+    before the cloud's end perhaps -- or after it: a 980 stopped by an
+    error is closed by the cloud at the error and seen running here
+    after it. Only the start pairs it (review of 4.9.0b5, B1; fixes
+    review, S1); `_take_cloud_end` never moves its end back.
     """
     start, end = local_span
+    if end_unknown:
+        return abs(cloud_start - start) <= SAME_MISSION_TOLERANCE_SEC
     if end - start < 60:
         return False
     return (
         abs(cloud_start - start) <= SAME_MISSION_TOLERANCE_SEC
-        and cloud_end <= end + SAME_MISSION_TOLERANCE_SEC
+        and cloud_end <= end + LATE_CLOUD_END_SEC
     )
 
 
@@ -275,7 +295,10 @@ def _cloud_twin(local: Any, cloud: Any) -> bool:
     local_span, cloud_span = _span(local), _span(cloud)
     if local_span is None or cloud_span is None:
         return False
-    return _local_has_cloud_twin(local_span, cloud_span[0], cloud_span[1])
+    return _local_has_cloud_twin(
+        local_span, cloud_span[0], cloud_span[1],
+        end_unknown=bool(local.get("end_unknown")),
+    )
 
 
 #: What a local record keeps as its own when its cloud twin is folded in:
@@ -285,8 +308,26 @@ _TWIN_KEEPS_LOCAL: frozenset[str] = frozenset(
 )
 
 
+def _take_cloud_end(local: dict[str, Any], end_ts: float) -> bool:
+    """A record whose end Home Assistant did not see (C8) takes the
+    cloud's: its end and its duration (review of 4.9.0b5, B1). Returns
+    whether it did."""
+    if not local.get("end_unknown"):
+        return False
+    span = _span(local)
+    if span is None or end_ts < span[1]:
+        return False
+    local["ended_at"] = datetime.fromtimestamp(end_ts, tz=timezone.utc).isoformat()
+    local["duration_min"] = max(0, round((end_ts - span[0]) / 60))
+    local.pop("end_unknown", None)
+    return True
+
+
 def _fill_from_cloud_twin(local: dict[str, Any], cloud: dict[str, Any]) -> None:
     """Fold a cloud-taken record into the local record of the same mission."""
+    cloud_span = _span(cloud)
+    if cloud_span is not None:
+        _take_cloud_end(local, cloud_span[1])
     for key, value in cloud.items():
         if key in _TWIN_KEEPS_LOCAL:
             continue
@@ -545,6 +586,21 @@ class MissionStore:
             return True
         return False
 
+    def drop_evac_only(self, record: dict[str, Any]) -> bool:
+        """Take out the stored mission `record` says only emptied the bin
+        (`evac_only`, id match). Before, such a Prime mission was stored
+        as "completed", and a record is never read again once stored.
+        Returns whether one was taken out.
+        """
+        record_id = record.get("id")
+        if not record_id or record.get("result") != RESULT_EVAC_ONLY:
+            return False
+        kept = [r for r in self._records if r.get("id") != record_id]
+        if len(kept) == len(self._records):
+            return False
+        self._records = kept
+        return True
+
     #: The command fields a Prime record gained in 4.6.0, and in 4.8 what
     #: repeating it needs: which ids were zones, and the map.
     COMMAND_KEYS: tuple[str, ...] = (
@@ -614,6 +670,10 @@ class MissionStore:
                             record_id,
                         )
                         return False
+                    if _cloud_twin(record, existing):
+                        # The cloud's copy under the same id: replaced
+                        # below, not a segment.
+                        break
                     # Same start_ts, different end = subsequent recharge segment.
                     # Give it a unique id so it is stored alongside segment 1.
                     seg_n = sum(
@@ -661,6 +721,13 @@ class MissionStore:
                 record.get("id"), cloud_copy.get("id"),
             )
         self._records.append(record)
+        if record.get("end_unknown") and len(self._records) > 1 and str(
+            self._records[-2].get("ended_at") or ""
+        ) > str(record.get("ended_at") or ""):
+            # IN END ORDER: a mission recorded after a long absence (C8)
+            # can end before one recorded already; latest() is the last
+            # (fixes review of 4.9.0b5, note).
+            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))
         self._region_index_cache = None
         if self._record_ids is not None and record.get("id"):
             self._record_ids.add(record["id"])
@@ -1347,6 +1414,20 @@ class MissionStore:
             return None
         return [str(r) for r in tracked if isinstance(r, str)]
 
+    def _learning_names(
+        self,
+        rec: dict[str, Any],
+        effective_map: dict[str, str],
+        by_pmap: dict[str, dict[str, str]] | None,
+    ) -> dict[str, str]:
+        """The names learn_room_times() and seed_room_runs() give a
+        record's rooms: its own map's where the record names one (none if
+        that map is unknown), else the active map's. One method, so the
+        runs seeded are named as the times were learned."""
+        if self._record_pmap_id(rec) is not None:
+            return self._record_region_map(rec, by_pmap) or {}
+        return effective_map
+
     def learn_room_times(
         self,
         cache: dict[str, float],
@@ -1364,9 +1445,7 @@ class MissionStore:
         Returns (figures learned, missions added); either non-zero means
         the profile store needs saving."""
         def names_for(rec: dict[str, Any]) -> dict[str, str]:
-            if self._record_pmap_id(rec) is not None:
-                return self._record_region_map(rec, by_pmap) or {}
-            return effective_map
+            return self._learning_names(rec, effective_map, by_pmap)
 
         return learn_from_records(
             self._records, cache, learned_keys, names_for, default_mode, runs,
@@ -1383,9 +1462,7 @@ class MissionStore:
         """The runs of already learned missions, from their records
         (room_times.seed_runs), named as learn_room_times() names them."""
         def names_for(rec: dict[str, Any]) -> dict[str, str]:
-            if self._record_pmap_id(rec) is not None:
-                return self._record_region_map(rec, by_pmap) or {}
-            return effective_map
+            return self._learning_names(rec, effective_map, by_pmap)
 
         return seed_runs(self._records, cache, learned_keys, names_for, default_mode)
 
@@ -2355,15 +2432,22 @@ class MissionStore:
         by RobotProfileStore.update_mission_stats() and
         compute_rolling_stats(). The two must be kept in sync at every
         call site that merges cloud fields — see backfill_from_cloud()
-        and merge_latest_from_cloud() for why this is a separate step
+        and adopt_missing_from_cloud() for why this is a separate step
         rather than folded into _merge_cloud_fields()/_CLOUD_MERGE_SCALAR
         (the field NAME differs, "sqft" → "area_sqft", which that
         generic same-name copy loop cannot express).
+
+        AND THE BATTERY PER m² WITH IT (4.9.0, #286). It is worked out
+        from the area when the record is written; a robot that reports no
+        area at the end, as @azrael-229's i7, had `battery_used_pct_per_m2`
+        None on every mission, the area arriving only here.
 
         Returns True if area_sqft was written.
         """
         if local.get("area_sqft") is None and local.get("sqft") is not None:
             local["area_sqft"] = local["sqft"]
+            if "battery_used_pct" in local:
+                local["battery_used_pct_per_m2"] = per_m2(local)
             return True
         return False
 
@@ -2674,8 +2758,11 @@ class MissionStore:
                 if best_cr is None:
                     continue
                 # Same start, the cloud's end at the error: the fields
-                # are merged, the robot's own times are not touched.
+                # are merged, the robot's own times are not touched --
+                # unless Home Assistant never saw the end (C8).
                 twin_only = True
+                if _take_cloud_end(local, float(best_cr.get("timestamp") or 0)):
+                    enriched += 1
 
             cloud_start = best_cr.get("startTime")
             cloud_end   = best_cr.get("timestamp")
@@ -2825,7 +2912,7 @@ class MissionStore:
         # The spans of the records the robot wrote itself, for the cloud
         # missions whose end the local record does not share
         # (_local_has_cloud_twin).
-        local_spans: list[tuple[float, float]] = []
+        local_spans: list[tuple[tuple[float, float], bool]] = []
         for local in self._records:
             parsed = dt_util.parse_datetime(str(local.get("ended_at") or ""))
             if parsed is not None:
@@ -2834,7 +2921,7 @@ class MissionStore:
                 local_ends.append(parsed.timestamp())
             span = _span(local)
             if span is not None and not _is_cloud_record(local):
-                local_spans.append(span)
+                local_spans.append((span, bool(local.get("end_unknown"))))
         floors = [min(local_ends)] if local_ends else []
         if since_ts is not None:
             floors.append(float(since_ts))
@@ -2856,7 +2943,10 @@ class MissionStore:
                 continue
             if any(abs(end - known) <= tolerance_sec for known in local_ends):
                 continue
-            if any(_local_has_cloud_twin(span, start, end) for span in local_spans):
+            if any(
+                _local_has_cloud_twin(span, start, end, end_unknown=unknown)
+                for span, unknown in local_spans
+            ):
                 continue
             result, error_code = _adopted_result(cloud)
             record: dict[str, Any] = {
@@ -2923,7 +3013,9 @@ class MissionStore:
                 end = float(cr["timestamp"])
             except (KeyError, TypeError, ValueError):
                 continue
-            if not _local_has_cloud_twin(span, start, end):
+            if not _local_has_cloud_twin(
+                span, start, end, end_unknown=bool(local.get("end_unknown")),
+            ):
                 continue
             if any(
                 abs(end - o_end) <= tolerance_sec
@@ -2935,57 +3027,6 @@ class MissionStore:
             if delta < best_delta:
                 best, best_delta = cr, delta
         return best
-
-    def merge_latest_from_cloud(
-        self,
-        cloud_records: list[dict[str, Any]],
-        tolerance_sec: int = 120,
-    ) -> bool:
-        """Merge cloud analytics fields into the most recent local record.
-
-        Called after the post-mission cloud refresh (F4b). Targets only
-        the last record — the mission that just ended is newest in both stores.
-        Uses the same ±tolerance_sec end-timestamp matching as backfill_from_cloud.
-
-        Returns True if any field was written to the record.
-        """
-        if not self._records or not cloud_records:
-            return False
-
-        local = self._records[-1]
-        ended_str = local.get("ended_at", "")
-        if not ended_str:
-            return False
-
-        try:
-            ended_dt = datetime.fromisoformat(ended_str)
-        except (ValueError, TypeError):
-            return False
-
-        if ended_dt.tzinfo is None:
-            ended_dt = ended_dt.replace(tzinfo=timezone.utc)
-
-        local_end_ts = int(ended_dt.timestamp())
-
-        best_cr: dict[str, Any] | None = None
-        best_delta = tolerance_sec + 1
-        for cr in cloud_records:
-            ts = cr.get("timestamp")
-            if ts is None:
-                continue
-            delta = abs(int(ts) - local_end_ts)
-            if delta <= tolerance_sec and delta < best_delta:
-                best_delta = delta
-                best_cr = cr
-
-        if best_cr is None:
-            best_cr = self._cloud_twin_of(local, cloud_records, tolerance_sec)
-        if best_cr is None:
-            return False
-
-        merge_wrote = self._merge_cloud_fields(local, best_cr)
-        area_wrote = self._backfill_area_sqft(local)
-        return merge_wrote or area_wrote
 
     async def async_backfill_statistics(
         self,
@@ -3069,22 +3110,28 @@ class MissionStore:
             if _inspect.isawaitable(result):
                 await result
 
+        # THE FIELDS THIS HOME ASSISTANT KNOWS, and no others. Newer
+        # versions require `mean_type` and `unit_class` (from 2025.11:
+        # None = no unit conversion); before 2025.11 the recorder rejects
+        # `unit_class` and logs an error instead of writing anything,
+        # which every installation on 2025.5-2025.10 got and none
+        # reported. So the metadata carries what StatisticMetaData
+        # declares here.
+        _known_fields = set(getattr(StatisticMetaData, "__annotations__", {}))
+
         def _make_meta(name: str, statistic_id: str, unit: str | None) -> Any:
-            # FORWARD-COMPATIBLE ON PURPOSE. `mean_type` and
-            # `unit_class` are required from HA 2026.11 and unknown to
-            # the version pinned here, so mypy reports them as extra
-            # keys against the older TypedDict. Removing them would
-            # break the newer HA; the ignore goes when the pin moves.
-            return StatisticMetaData(  # type: ignore[typeddict-unknown-key]
-                has_mean=False,
-                has_sum=True,
-                mean_type=_mean_type_none,  # 0 = NONE (no mean), required from HA 2026.11
-                name=name,
-                source=source,
-                statistic_id=statistic_id,
-                unit_class=None,            # required from HA 2025.11 — None = no unit conversion
-                unit_of_measurement=unit,
-            )
+            fields: dict[str, Any] = {
+                "has_mean": False,
+                "has_sum": True,
+                "mean_type": _mean_type_none,   # 0 = NONE (no mean)
+                "name": name,
+                "source": source,
+                "statistic_id": statistic_id,
+                "unit_class": None,
+                "unit_of_measurement": unit,
+            }
+            # A TypedDict is a dict: the filtered one is the metadata.
+            return {k: v for k, v in fields.items() if k in _known_fields}
 
         if not self._records:
             return

@@ -58,11 +58,76 @@ class TestRooms:
         ])
         with _estimates({"Kitchen": 600}):
             rooms = mq.rooms_of(MagicMock(), _entry(_data(cloud_coordinator=cloud)))
-        assert rooms == [{
+        assert rooms[0] == {
             "id": "1", "name": "Kitchen", "map_id": "P1", "type": "kitchen",
             "area_id": None, "area_name": None, "estimate_sec": 600,
             "estimate_quality": {"runs": 3, "spread_sec": 10.0, "rating": "medium"},
-        }]
+        }
+        # Unnamed, as the room select lists it (#292).
+        assert (rooms[1]["id"], rooms[1]["name"]) == ("2", "Zone 2")
+
+    def test_a_docked_vacuum_rates_the_times_it_learned(self):
+        """#286 (@msva17, j7+ and j9+): every room showed `runs: 0` and
+        rating "none". Learned times are kept under the robot's mode
+        ("vacuum"); docked, the robot reports `operatingMode` 0, and the
+        rating looked them up under no mode."""
+        cache: dict[str, float] = {}
+        for value in (600.0, 610.0, 590.0):
+            remember(cache, "Kitchen", value, "vacuum")
+        data = _data(cloud_coordinator=SimpleNamespace(regions=[
+            {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
+        ]))
+        data.robot_profile_store.room_estimate_cache = cache
+        data.roomba_reported_state = lambda: {
+            "sku": "j855020",
+            "cleanMissionStatus": {"cycle": "none", "phase": "charge", "operatingMode": 0},
+        }
+        with _estimates({"Kitchen": 600}):
+            rooms = mq.rooms_of(MagicMock(), _entry(data))
+        assert rooms[0]["estimate_quality"]["runs"] == 3
+
+    def test_classic_rooms_by_the_room_selects_names(self):
+        """#292 (@travisboss, i8+): the account names 3, 6 and 7; 1 and 2
+        are named in Roomba+, 6 carries the alias "TV", 8 is hidden. The
+        account's names alone listed "Living Room" as 6 and left out Bar
+        and TV."""
+        cloud = SimpleNamespace(regions=[
+            {"id": rid, "name": name, "pmap_id": "P1"}
+            for rid, name in (("1", ""), ("2", ""), ("3", "Bedroom"), ("6", "Living Room"),
+                              ("7", "Bathroom"), ("8", ""))
+        ])
+        entry = _entry(_data(cloud_coordinator=cloud))
+        entry.options = {
+            "smart_zone_data": {"1": {"name": "Living Room"}, "2": {"name": "Bar"}},
+            "smart_zone_aliases": {"6": "TV"}, "smart_zone_hidden": ["8"],
+        }
+        with _estimates({}):
+            rooms = mq.rooms_of(MagicMock(), entry)
+        assert [(r["id"], r["name"]) for r in rooms] == [
+            ("1", "Living Room"), ("2", "Bar"), ("3", "Bedroom"), ("6", "TV"), ("7", "Bathroom"),
+        ]
+
+    def test_classic_rooms_keep_their_own_estimate_and_area(self, monkeypatch):
+        """Shown by the select's names (#292), looked up by the account's:
+        "Living Room" (region 1, named in Roomba+) took region 6's
+        estimate and area, and "TV" (region 6) had none (review, B1)."""
+        cloud = SimpleNamespace(regions=[
+            {"id": "1", "name": "", "pmap_id": "P1"},
+            {"id": "6", "name": "Living Room", "pmap_id": "P1"},
+        ])
+        entry = _entry(_data(cloud_coordinator=cloud))
+        entry.options = {
+            "smart_zone_data": {"1": {"name": "Living Room"}},
+            "smart_zone_aliases": {"6": "TV"},
+        }
+        monkeypatch.setattr(mq, "async_room_area_fields", lambda _h, _e, room, _rid: {
+            "area_id": {"Living Room": "living_room"}.get(room), "area_name": None,
+        })
+        with _estimates({"Living Room": 2000}):
+            rooms = mq.rooms_of(MagicMock(), entry)
+        assert [(r["id"], r["name"], r["estimate_sec"], r["area_id"]) for r in rooms] == [
+            ("1", "Living Room", None, None), ("6", "TV", 2000, "living_room"),
+        ]
 
     def test_prime_rooms_from_the_names_of_its_maps(self):
         data = _data(prime=True, prime_room_names={"7": "Flur", "8": None},
@@ -182,8 +247,10 @@ class TestPlanClean:
                           end_by=NOW + datetime.timedelta(minutes=20))
         assert [r["room"] for r in plan["rooms"]] == ["Hall", "Kitchen"]
         assert plan["unknown_rooms"] == ["Attic"]
-        assert plan["total_sec"] == 900
-        assert plan["end"] == (NOW + datetime.timedelta(seconds=900)).isoformat(timespec="seconds")
+        # The rooms and the fixed time per mission (4.9.0, three minutes
+        # until the robot's own is learned).
+        assert plan["total_sec"] == 900 + 180
+        assert plan["end"] == (NOW + datetime.timedelta(seconds=1080)).isoformat(timespec="seconds")
         assert plan["fits"] is True
         assert plan["past_error"] == {"missions": 1, "median_error_pct": 10.0}
 
@@ -193,7 +260,13 @@ class TestPlanClean:
         assert plan["rooms_without_estimate"] == ["Hall"]
         assert plan["end"] is None and plan["fits"] is None
 
-    def test_whole_home_is_the_mean_mission(self):
+    def test_whole_home_is_the_homes_rooms_and_the_fixed_time(self):
+        """Not the mean of every mission, which one-room runs pull down
+        (@djdelorie, #286)."""
+        plan = self._plan(None, {"Kitchen": 600, "Hall": 300})
+        assert (plan["scope"], plan["total_sec"]) == ("whole_home", 900 + 180)
+
+    def test_whole_home_without_room_figures_is_the_mean_mission(self):
         plan = self._plan(None, {}, end_by=datetime.datetime(2026, 11, 13, 20, 30))
         assert (plan["scope"], plan["total_sec"]) == ("whole_home", 3600)
         assert plan["fits"] is False
@@ -201,3 +274,54 @@ class TestPlanClean:
     def test_no_known_room_no_total(self):
         plan = self._plan(["Attic"], {})
         assert plan["total_sec"] is None and plan["rooms"] == []
+        assert plan["battery_needed"] is None
+
+    def _battery(self, rooms, estimates, records, names=None):
+        cloud = SimpleNamespace(regions=[
+            {"id": "1", "name": "Kitchen", "pmap_id": "P1"},
+            {"id": "2", "name": "Hall", "pmap_id": "P1"},
+        ])
+        entry = _entry(_data(cloud_coordinator=cloud, records=records))
+        entry.options = {"smart_zone_aliases": names or {}}
+        with _estimates(estimates):
+            return mq.plan_clean(MagicMock(), entry, rooms)["battery_needed"]
+
+    @staticmethod
+    def _mission(room, minutes, used):
+        return {
+            "scope": "rooms", "zones": [room], "duration_min": minutes,
+            "battery_used_pct": used, "battery_recharged": False,
+            "recharge_min": None, "skipped_rooms": [], "result": "completed",
+        }
+
+    def test_it_says_what_min_battery_auto_would_wait_for(self):
+        """Card I34: the dialog names the battery before the start, by
+        the rule of `min_battery: auto` -- Kitchen used 37 %: 15 + 37 ×
+        1.15 = 57.55, so 58 %. A room shown by its alias is found by
+        the name its missions carry."""
+        records = [self._mission("Kitchen", 40, 37)]
+        assert self._battery(["Kitchen"], {}, records) == 58
+        assert self._battery(["Cooking"], {}, records, names={"1": "Cooking"}) == 58
+
+    def test_a_room_never_cleaned_alone_uses_its_estimate(self):
+        # Hall: 30 min at Kitchen's 37 % in 40 min, × 1.15 + 15 = 46.9.
+        records = [self._mission("Kitchen", 40, 37)]
+        assert self._battery(["Hall"], {"Hall": 1800}, records) == 47
+
+    def test_a_prime_room_is_found_by_its_region(self):
+        """Prime records list region ids (review of I34, C3)."""
+        records = [{
+            "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
+            "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
+            "skipped_rooms": [], "result": "completed",
+        }]
+        data = _data(prime=True, prime_room_names={"7": "Flur"}, records=records)
+        with _estimates({}):
+            plan = mq.plan_clean(MagicMock(), _entry(data), ["Flur"])
+        # 15 + 20 × 1.15 = 38
+        assert plan["battery_needed"] == 38
+
+    def test_it_knows_nothing_without_missions_or_with_an_unknown_room(self):
+        records = [self._mission("Kitchen", 40, 37)]
+        assert self._battery(["Hall"], {}, []) is None
+        assert self._battery(["Kitchen", "Attic"], {}, records) is None

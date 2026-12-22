@@ -51,8 +51,13 @@ MIN_AXIS_SHARE = 0.25
 #: Travel needed before the share means anything (mm).
 MIN_TRAVEL_MM = 20_000.0
 #: Steps that count for the heading: shorter ones are jitter, longer ones
-#: gaps in the recording.
-MIN_STEP_MM, MAX_STEP_MM = 40.0, 450.0
+#: gaps in the recording. A 980 that reports its position every 4-6 s
+#: covers up to about 1.5 m between two reports on a straight lane
+#: (@bebo-creator, #290: at 450 mm half its travel, the straight lanes,
+#: was left out and the layout never drawn). A gap, such as the drive
+#: home without position reports (2.8 and 7.7 m on a recorded 980), is
+#: still longer.
+MIN_STEP_MM, MAX_STEP_MM = 40.0, 1500.0
 
 #: Share of a room's cells left out at each end of each axis: a stray
 #: cell must not push a wall out.

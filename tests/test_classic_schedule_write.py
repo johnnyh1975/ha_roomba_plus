@@ -422,3 +422,17 @@ class TestTheCalendarPicksTheRightFormat:
 
         assert modern == []
         assert legacy["cycle"][6] == "none"
+
+
+def test_each_event_loop_has_its_own_schedule_lock() -> None:
+    """Review 4.9.0b1, round 2: a lock kept from one loop raised "bound to
+    a different event loop" in the next."""
+    import asyncio
+
+    from custom_components.roomba_plus.classic_schedule_write import schedule_lock
+
+    async def _lock() -> asyncio.Lock:
+        assert schedule_lock("e1") is schedule_lock("e1")
+        return schedule_lock("e1")
+
+    assert asyncio.run(_lock()) is not asyncio.run(_lock())

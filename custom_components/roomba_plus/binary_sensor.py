@@ -25,7 +25,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .reported_state import roomba_reported_state
@@ -44,11 +44,12 @@ from .const import (
     MQTT_WATCHDOG_SECONDS,
     MQTT_WATCHDOG_START_GRACE_SECONDS,
 )
-from .entity import IRobotEntity, mission_in_progress
+from .entity import IRobotEntity, forget_withheld_entity, mission_in_progress
+from .mission_handoff import ReadyForMission
 from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
 from .sensor_prime import _blocking_faults, get_localized_error_entry
-from .prime_schedule_switch import quiet_hours_windows
+from .prime_schedule_switch import prime_quiet_hours_windows
 
 PARALLEL_UPDATES = 0
 
@@ -101,6 +102,30 @@ def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
     return "tankPresent" in current
 
 
+def _prime_current_state(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
+    """The robot's `ro-currentstate` as the status coordinator last read
+    it, or None while it has none yet."""
+    coordinator = getattr(config_entry.runtime_data, "prime_status_coordinator", None)
+    data = getattr(coordinator, "data", None) or {}
+    current = data.get("ro-currentstate")
+    return current if isinstance(current, dict) else None
+
+
+def _prime_reports_bin_presence(config_entry: RoombaConfigEntry) -> bool | None:
+    """Whether the robot reports if its bin is in, as `bin.present`:
+    None while no state has been read.
+
+    THE SAME RULE AS THE TANK: the field decides, not the model. A robot
+    that leaves it out would carry a *Bin present* sensor that is
+    unknown for good; the Classic sensor is made only for a robot that
+    reports the field, and this one is now too."""
+    current = _prime_current_state(config_entry)
+    if current is None:
+        return None
+    bin_part = current.get("bin")
+    return isinstance(bin_part, dict) and "present" in bin_part
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: RoombaConfigEntry,
@@ -122,7 +147,6 @@ async def async_setup_entry(
             cap, _dock_cap = get_prime_capability_flags(config_entry)
 
             entities: list[BinarySensorEntity] = [
-                PrimeBinPresentSensor(data.blid, config_entry),
                 PrimeRobotConnectivitySensor(data.blid, config_entry),
                 # NEW (this session): ro-currentstate.dock.error-backed,
                 # confirmed type (int), no real error value observed yet.
@@ -157,6 +181,15 @@ async def async_setup_entry(
             # Field presence answers the question the sensor asks.
             if _prime_reports_tank(config_entry):
                 entities.append(PrimeTankPresentSensor(data.blid, config_entry))
+            elif _prime_current_state(config_entry) is not None:
+                forget_withheld_entity(hass, "binary_sensor", data.blid, "mop_tank_present")
+            # Made while no state has been read yet: it reads unknown
+            # until the first refresh rather than going missing.
+            reports_bin = _prime_reports_bin_presence(config_entry)
+            if reports_bin is not False:
+                entities.append(PrimeBinPresentSensor(data.blid, config_entry))
+            else:
+                forget_withheld_entity(hass, "binary_sensor", data.blid, "bin_present")
             # NO CAPABILITY GATE. The four blocking codes are not
             # hardware-specific: 286 (robot off the floor) applies to
             # every robot, and a vacuum-only model can still report the
@@ -228,6 +261,8 @@ async def async_setup_entry(
 
     # v2.2.0 — Mission active sensor (all robots) — card fix C1
     entities.append(RoombaMissionActive(roomba, blid, config_entry))
+    # 4.9: ready for the next mission, past the map work (C10, @msva17).
+    entities.append(RoombaReadyForMission(roomba, blid, config_entry))
 
     # F11 — demand clean blocked sensor (SMART + cloud + demand enabled)
     data = config_entry.runtime_data
@@ -1006,6 +1041,83 @@ class RoombaMissionActive(_FollowsPrimeShadows, BinarySensorEntity):
         return "cleanMissionStatus" in new_state
 
 
+class RoombaReadyForMission(IRobotEntity, BinarySensorEntity):
+    """ON when the robot will take a new mission now (Classic).
+
+    Docked, no mission, `notReady` 0 for a while, and after a mission its
+    map saved and loaded again (mission_handoff). A script that sends one
+    room after another waits for this instead of the dock: a room sent
+    while the map was being saved was accepted and dropped (@msva17's
+    J9+ and Braava jet m6, #286). `waiting_for` says what it waits for.
+    """
+
+    _live_state = True  # unavailable while the robot is unreachable (availability.py)
+
+    entity_description = BinarySensorEntityDescription(
+        key="ready_for_mission",
+        name="Ready for a new mission",
+        translation_key="ready_for_mission",
+    )
+
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
+        super().__init__(roomba, blid, config_entry)
+        self._attr_unique_id = f"{self.robot_unique_id}_ready_for_mission"
+        state = roomba_reported_state(roomba)
+        self._ready = ReadyForMission(
+            capabilities.of_state(state).has_smart_map, _time_mod.monotonic(),
+        )
+        self._ready.message(state, _time_mod.monotonic())
+        self._unsub_timer: Any = None
+
+    @property
+    def is_on(self) -> bool:
+        return self._ready.waiting_for(_time_mod.monotonic()) is None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"waiting_for": self._ready.waiting_for(_time_mod.monotonic())}
+
+    def new_state_filter(self, new_state: dict[str, Any]) -> bool:
+        return "cleanMissionStatus" in new_state or "pmaps" in new_state
+
+    def on_message(self, json_data: dict[str, Any]) -> None:
+        if not self.enabled:
+            return
+        reported = json_data.get("state", {}).get("reported", {})
+        if not self.new_state_filter(reported):
+            return
+        self._ready.message(reported, _time_mod.monotonic())
+        if self.hass is not None:
+            self._async_update()
+
+    @callback
+    def _async_update(self) -> None:
+        """Write the state, and wake up when it may change on its own:
+        the hold over, or the wait for the map given up."""
+        self._cancel_timer()
+        now = _time_mod.monotonic()
+        at = self._ready.next_change(now)
+        if at is not None:
+            self._unsub_timer = async_call_later(self.hass, at - now + 0.1, self._on_timer)
+        self.async_write_ha_state()
+
+    @callback
+    def _on_timer(self, _now: Any) -> None:
+        self._unsub_timer = None
+        self._async_update()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._cancel_timer)
+        self._async_update()
+
+    @callback
+    def _cancel_timer(self) -> None:
+        if self._unsub_timer is not None:
+            self._unsub_timer()
+            self._unsub_timer = None
+
+
 class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
     """ON when a demand clean was evaluated but blocked by presence or scheduling.
 
@@ -1551,7 +1663,7 @@ class PrimeBinPresentSensor(_PrimeStatusSensorBase, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         state = self._current_state
-        if state is None or state.bin is None:
+        if state is None or state.bin is None or state.bin.present is None:
             return None
         return bool(state.bin.present)
 
@@ -1845,22 +1957,6 @@ class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         return attrs
 
 
-def _minutes_to_clock(value: Any) -> str | None:
-    """Minutes since midnight as HH:MM.
-
-    The DND endpoint counts minutes; the schedule container carries hour
-    and minute as separate fields. Two shapes for one clock time, and
-    the sensor compares against a string, so both are normalised before
-    anything looks at them."""
-    try:
-        minutes = int(value)
-    except (TypeError, ValueError):
-        return None
-    if not 0 <= minutes < 1440:
-        return None
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
-
-
 class PrimeQuietHoursSensor(IRobotEntity, BinarySensorEntity):
     """Whether the robot is inside a Do Not Disturb window right now.
 
@@ -1927,47 +2023,8 @@ class PrimeQuietHoursSensor(IRobotEntity, BinarySensorEntity):
 
     @property
     def _windows(self) -> list[dict[str, Any]]:
-        """Windows from the DND endpoint, falling back to the container.
-
-        THE ENDPOINT IS THE SAME PLACE `set_quiet_hours` WRITES, which
-        is the reason to prefer it. Reading the schedule container was
-        the first implementation and it can disagree with a successful
-        write -- a user setting a window and seeing the sensor not move.
-
-        `daily_start` and `daily_end` are minutes since midnight; the
-        container carries hour and minute separately. Both end up as
-        HH:MM here so the caller never has to know which arrived.
-        """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
-        if coordinator is None:
-            return []
-        dnd = getattr(coordinator, "quiet_hours", None)
-        start = getattr(dnd, "daily_start", None)
-        end = getattr(dnd, "daily_end", None)
-        if start is not None and end is not None:
-            clock_start = _minutes_to_clock(start)
-            clock_end = _minutes_to_clock(end)
-            # A VALUE OUTSIDE 0-1439 IS NOT A TIME, and a window with
-            # `None` for one end is worse than no window: `is_on` skips
-            # it either way, but it renders in the attributes as a
-            # quiet-hours period the robot never reported.
-            if clock_start is None or clock_end is None:
-                return []
-            return [{
-                "start": clock_start,
-                "end": clock_end,
-                # The endpoint has no per-window enabled flag: a window
-                # it reports IS the household's window. `None` rather
-                # than True, so the "unknown counts as active" rule
-                # below applies unchanged.
-                "enabled": None,
-                "source": "dnd endpoint",
-            }]
-        if coordinator.data is None:
-            return []
-        return quiet_hours_windows(coordinator.data)
+        """The household's quiet-hours windows (prime_quiet_hours_windows)."""
+        return prime_quiet_hours_windows(self._config_entry)
 
     @property
     def is_on(self) -> bool | None:

@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Instelling – Reinigingsgangen",
+        "name": "Status – Reinigingsgangen",
         "state": {
           "auto": "Automatisch",
           "one_pass": "Eén keer",
@@ -672,7 +672,7 @@
         "name": "Onderhoud – Borstels"
       },
       "carpet_boost_mode": {
-        "name": "Instelling – Tapijt-boost",
+        "name": "Status – Tapijt boost",
         "state": {
           "auto": "Automatisch",
           "performance": "Prestatie",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Zuigkracht",
+        "name": "Status – Zuigkracht",
         "state": {
           "invalid": "Ongeldig",
           "low": "Laag",
@@ -1499,7 +1499,7 @@
         "name": "Onderhoud – Wasbaar dweilpad"
       },
       "prime_cleaning_mode": {
-        "name": "Reinigingsmodus",
+        "name": "Status – Reinigingsmodus",
         "state": {
           "vacuuming": "Stofzuigen",
           "mopping": "Dweilen",
@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In stille uren"
+      },
+      "ready_for_mission": {
+        "name": "Klaar voor een nieuwe missie",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "Wacht op",
+            "state": {
+              "mission": "Het einde van de missie",
+              "dock": "Het dock",
+              "map": "Het opslaan en laden van de kaart",
+              "robot": "De robot",
+              "settle": "Een paar seconden"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -1900,6 +1915,7 @@
       "prime_suction_level": {
         "name": "Zuigkracht",
         "state": {
+          "low": "Laag",
           "light": "Gemiddeld",
           "normal": "Hoog",
           "deep": "Maximaal"
@@ -2101,7 +2117,8 @@
               "not_delivered": "Niet uitgevoerd",
               "state_frozen": "Status bevroren",
               "start_blocked": "Start tegengehouden",
-              "start_timeout": "Wachtende start opgegeven"
+              "start_timeout": "Wachtende start opgegeven",
+              "start_waiting": "Wacht op de accu"
             }
           }
         }
@@ -2304,11 +2321,27 @@
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "Hoe nat de pad is, alleen voor deze ronde. Classic-dweilrobots."
+          "description": "Hoe nat de pad is, alleen voor deze ronde. Dweilende robots; op Prime tot de standen die de robot biedt."
+        },
+        "suction_level": {
+          "name": "Zuigkracht",
+          "description": "Hoe krachtig er gezogen wordt, alleen voor deze ronde. Prime-robots, tot de standen die de robot biedt; de instelling zuigkracht blijft zoals ze is."
         },
         "room_passes": {
           "name": "Ruimtes met eigen instellingen",
           "description": "In plaats van ruimtenaam: de ruimtes op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub en pad_wetness."
+        },
+        "min_battery": {
+          "name": "Minimale accu",
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+        },
+        "max_wait": {
+          "name": "Langste wachttijd",
+          "description": "Hoe lang een start op de accu mag wachten, in minuten."
+        },
+        "after_max_wait": {
+          "name": "Als de wachttijd om is",
+          "description": "Toch starten of de start opgeven."
         }
       }
     },
@@ -2339,6 +2372,18 @@
         "override_blocking": {
           "name": "Blokkerende sensoren negeren",
           "description": "Meteen starten, ook als een blokkerende sensor aan is."
+        },
+        "min_battery": {
+          "name": "Minimale accu",
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+        },
+        "max_wait": {
+          "name": "Langste wachttijd",
+          "description": "Hoe lang een start op de accu mag wachten, in minuten."
+        },
+        "after_max_wait": {
+          "name": "Als de wachttijd om is",
+          "description": "Toch starten of de start opgeven."
         }
       }
     },
@@ -2418,7 +2463,23 @@
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "Hoe nat de pad is, alleen voor deze ronde. Classic-dweilrobots."
+          "description": "Hoe nat de pad is, alleen voor deze ronde. Dweilende robots; op Prime tot de standen die de robot biedt."
+        },
+        "suction_level": {
+          "name": "Zuigkracht",
+          "description": "Hoe krachtig er gezogen wordt, alleen voor deze ronde. Prime-robots, tot de standen die de robot biedt; de instelling zuigkracht blijft zoals ze is."
+        },
+        "min_battery": {
+          "name": "Minimale accu",
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze zones eerder gebruikten. De actie keert meteen terug."
+        },
+        "max_wait": {
+          "name": "Langste wachttijd",
+          "description": "Hoe lang een start op de accu mag wachten, in minuten."
+        },
+        "after_max_wait": {
+          "name": "Als de wachttijd om is",
+          "description": "Toch starten of de start opgeven."
         }
       }
     },
@@ -2612,11 +2673,11 @@
     },
     "create_schedule": {
       "name": "Schema aanmaken",
-      "description": "Maakt een reinigingsschema op een Prime-robot dat zonder Home Assistant loopt. Er moet al minstens één schema in het huishouden zijn.",
+      "description": "Maakt een schoonmaakschema op de robot, dat ook zonder Home Assistant draait. Op Prime moet er al minstens één schema in het huishouden zijn. Een Classic-robot bewaart één wekelijkse schoonmaak per dag, zonder ruimtes of naam.",
       "fields": {
         "name": {
           "name": "Naam",
-          "description": "Een label naar keuze; de iRobot-app kan schema's niet hernoemen."
+          "description": "Een label naar keuze; de iRobot-app kan schema's niet hernoemen. Alleen Prime."
         },
         "days": {
           "name": "Dagen",
@@ -2628,29 +2689,37 @@
         },
         "frequency": {
           "name": "Frequentie",
-          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd."
+          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd. Classic-robot: alleen wekelijks."
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Ruimtenamen zoals op de schemaschakelaars. Leeg: overal."
+          "description": "Ruimtenamen, of ruimte-ID's zoals map1/12. Een lege lijst: het hele huis, vanuit een schema dat het al schoonmaakt. Alleen Prime."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "1 tot 3, per ruimte. Vervangt voor dit schema de instelling van de robot."
+          "description": "1 tot 3, per ruimte. Vervangt voor dit schema de instelling van de robot. Alleen Prime."
         },
         "enabled": {
           "name": "Ingeschakeld",
           "description": "Ingeschakeld aanmaken, of uit om later in te schakelen."
+        },
+        "replace_day": {
+          "name": "Dag vervangen",
+          "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
         }
       }
     },
     "update_schedule": {
       "name": "Schema wijzigen",
-      "description": "Wijzigt een Prime-schema. Alleen de ingevulde velden veranderen; de rest houdt zijn waarden.",
+      "description": "Wijzigt een schema. Het doel is op Prime de schakelaar ervan of de robot samen met de schema-ID. Alleen de ingevulde velden veranderen; de rest houdt zijn waarde.",
       "fields": {
+        "schedule_id": {
+          "name": "Schema-ID",
+          "description": "Welk schema, als de robot het doel is. Op een Classic-robot zoals GET /schedules het noemt: een weekdag zoals mon, of dagen zoals mon-wed-fri."
+        },
         "name": {
           "name": "Naam",
-          "description": "Een nieuw label."
+          "description": "Een nieuw label. Alleen Prime."
         },
         "days": {
           "name": "Dagen",
@@ -2662,25 +2731,35 @@
         },
         "frequency": {
           "name": "Frequentie",
-          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig."
+          "description": "Wekelijks, om de twee weken, maandelijks of eenmalig. Classic-robot: alleen wekelijks."
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Vervangt de ruimtes."
+          "description": "Vervangt de ruimtes: namen, of ruimte-ID's zoals map1/12. Alleen Prime."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
-          "description": "1 tot 3, voor elke ruimte van het schema."
+          "description": "1 tot 3, voor elke ruimte van het schema. Alleen Prime."
         },
         "enabled": {
           "name": "Ingeschakeld",
           "description": "Het schema in- of uitschakelen."
+        },
+        "replace_day": {
+          "name": "Dag vervangen",
+          "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
         }
       }
     },
     "delete_schedule": {
       "name": "Schema verwijderen",
-      "description": "Verwijdert een Prime-schema. De schakelaar verdwijnt bij de volgende verversing; andere schema's blijven."
+      "description": "Verwijdert een schema. Het doel is op Prime de schakelaar ervan of de robot samen met de schema-ID. Andere schema's blijven.",
+      "fields": {
+        "schedule_id": {
+          "name": "Schema-ID",
+          "description": "Welk schema, als de robot het doel is. Op een Classic-robot zoals GET /schedules het noemt: een weekdag zoals mon, of dagen zoals mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Wielen gereinigd",
@@ -2693,12 +2772,13 @@
     "reset_bin_cleaning": {
       "name": "Opvangbak gereinigd",
       "description": "Legt vast dat de opvangbak nu is gereinigd."
+    },
+    "cancel_waiting_start": {
+      "name": "Wachtende start annuleren",
+      "description": "Laat een start vallen die op de accu of de blokkeersensoren wacht en meldt daarvoor start_timeout. Wacht er geen start, dan gebeurt er niets."
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Onbekende kamer(s): {names}. Controleer of de namen overeenkomen met de namen die zijn toegewezen in Roomba+-opties."
-    },
     "rooms_different_floors": {
       "message": "Alle kamers moeten op dezelfde verdieping liggen. Kamers van verschillende kaarten gevonden: {pmap_ids}."
     },
@@ -2706,10 +2786,7 @@
       "message": "Kamerreinigen vereist een robot met een voltooide Smart Map (i7, s9, j-serie of Braava jet m6). Deze robot heeft geen Smart Map — als het een compatibel model is, zorg dan dat de kaart is opgeslagen in de iRobot-app."
     },
     "no_rooms_configured": {
-      "message": "Nog geen kamers geconfigureerd. Om deze actie te gebruiken: (1) Open de iRobot-app, (2) Start een kamergerichte schoonmaak voor elke kamer, (3) Ga terug naar Home Assistant — de kamers verschijnen automatisch in Roomba+-opties waar je namen kunt toewijzen."
-    },
-    "pmap_not_resolved": {
-      "message": "Kan kaart-ID niet oplossen voor een of meer kamers. Zorg ervoor dat de robot zijn kaartstatus via MQTT heeft gerapporteerd."
+      "message": "Er zijn geen kamers met een naam gevonden voor {entity_id}. Hebben de kamers een naam in de iRobot-app, dan laat een diagnosedownload zien wat Roomba+ ziet; rond anders eerst een kaartrit af en geef de kamers een naam in de app."
     },
     "map_updating": {
       "message": "De robot werkt momenteel zijn Smart Map bij. Wacht tot de gereedheidsensor 'Gereed' toont en probeer het opnieuw."
@@ -2849,6 +2926,21 @@
     "schedule_id_gone": {
       "message": "Schema {schedule_id} bestaat niet meer op de robot."
     },
+    "pad_wetness_not_offered": {
+      "message": "Deze robot biedt geen keuze voor de padvochtigheid. Reinig zonder padvochtigheid."
+    },
+    "pad_wetness_not_known": {
+      "message": "De robot heeft zijn niveaus voor de padvochtigheid nog niet gemeld. Probeer het zo opnieuw of reinig zonder padvochtigheid."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Padvochtigheid {level} is hier niet beschikbaar: deze robot neemt 1 tot {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Padvochtigheid vraagt een reinigingsmodus die dweilt. Kies er een of laat de padvochtigheid weg."
+    },
+    "schedule_other_robot": {
+      "message": "Schema {schedule_id} hoort bij een andere robot. Wijzig het via die robot of in de iRobot-app."
+    },
     "schedule_time_required": {
       "message": "Een tijd is vereist, omdat het schema dat als sjabloon dient er geen heeft."
     },
@@ -2899,6 +2991,9 @@
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} is geen Roomba+-stofzuiger."
+    },
+    "suction_level_prime_only": {
+      "message": "Deze robot neemt geen zuigniveau per run aan; alleen Prime-robots doen dat."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} is geen zuigniveau van deze robot."
@@ -3043,6 +3138,39 @@
     },
     "reset_ambiguous": {
       "message": "De robot heeft meerdere onderdelen van deze soort ({items}). Markeer het vervangen onderdeel met maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Op deze dagen maakt al een ander schema schoon: {days}. Gebruik replace_day om ze over te nemen."
+    },
+    "schedule_too_many": {
+      "message": "Deze robot bewaart hoogstens {max} schema's."
+    },
+    "schedule_field_unsupported": {
+      "message": "Het schema van deze robot heeft geen veld voor {field}."
+    },
+    "schedule_id_required": {
+      "message": "Geef het schema op met schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "Het schema van deze robot herhaalt zich alleen wekelijks."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Op deze robot staat een dag aan of ontbreekt hij: laat de dag weg of verwijder het schema."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Een schema maakt de ruimtes van één kaart schoon; deze ruimtes liggen op meerdere."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Dit schema maakt het hele huis schoon en accepteert hier geen ruimtes. Maak eerst in de iRobot-app een schema met ruimtes."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Een schema dat het hele huis schoonmaakt, maak je in de iRobot-app; hier houdt een schema met ruimtes zijn ruimtes."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Deze ruimtes liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met ruimtes van die kaart."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} heeft geen afgeronde missies waaruit blijkt wat deze ruimtes nodig hebben, en geen tijdschatting ervoor; geef min_battery als percentage op."
     }
   },
   "selector": {
@@ -3216,6 +3344,14 @@
         "3": "Hoog"
       }
     },
+    "suction_level": {
+      "options": {
+        "low": "Laag",
+        "light": "Gemiddeld",
+        "normal": "Hoog",
+        "deep": "Maximaal"
+      }
+    },
     "weekday": {
       "options": {
         "mon": "Maandag",
@@ -3233,6 +3369,12 @@
         "bi_weekly": "Om de twee weken",
         "monthly": "Maandelijks",
         "once": "Eenmalig"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Toch starten",
+        "cancel": "Opgeven"
       }
     }
   }

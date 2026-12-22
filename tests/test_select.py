@@ -732,6 +732,26 @@ def _zone_select(regions=None, zones=None, pmap_id="map1", map_name="Ground floo
 
 # ── CloudSmartZoneSelect — option list ────────────────────────────────────────
 
+class TestARoomsSettingsStayWithTheRoom:
+    """Room 4 and zone 4 on one map (@FJSoninC): Zone management's
+    alias and "hidden" are the room's. The zone took the alias, and two
+    options named "Küche" then both selected the room."""
+
+    def _select(self, **options):
+        sel = _zone_select(regions=[{"id": "4", "name": "Kuchnia"}],
+                           zones=[{"id": "4", "name": "Rug"}])
+        sel._config_entry.options = options
+        return sel
+
+    def test_the_room_s_alias_names_the_room_only(self):
+        sel = self._select(smart_zone_aliases={"4": "Küche"})
+        assert sel.options == ["Küche", "Rug"]
+
+    def test_hiding_the_room_leaves_the_zone(self):
+        sel = self._select(smart_zone_hidden=["4"])
+        assert sel.options == ["Rug"]
+
+
 class TestCloudSmartZoneSelectOptions:
     def test_empty_when_no_regions_or_zones(self):
         sel = _zone_select()
@@ -1094,7 +1114,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1134,7 +1153,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1166,7 +1184,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1200,7 +1217,6 @@ class TestSelectSetupEntryRouting:
         roomba.master_state = {"state": {"reported": state}}
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "test_blid"
-        entry.runtime_data.zone_store = None
 
         created = []
         def sync_add(entities, **kw): created.extend(entities)
@@ -1869,3 +1885,79 @@ class TestZonesAndTheirRooms:
     def test_another_maps_outlines_name_no_room(self):
         attrs = self._select({"3": "1"}, aligner_pmap="map2").extra_state_attributes
         assert "zone_room" not in attrs
+
+
+class TestPrimeLevelsFollowTheRobot:
+    """4.9: the suction select offered 2-4 and the pad wetness select 1-4
+    on every Prime robot; the app offers 1 up to `cap.suctionLvl` and 1 up
+    to `ppWetLvl` (at most 3) (APK_SAUGSTUFE_RECHERCHE, APK_WISCHNAESSE_RECHERCHE)."""
+
+    @staticmethod
+    async def _selects(hass, monkeypatch, cap, keep_settings_keys=False):
+        from custom_components.roomba_plus import prime_coordinator, select_prime
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.select import async_setup_entry
+
+        monkeypatch.setattr(prime_coordinator, "get_prime_capability_flags", lambda _e: (cap, None))
+        if not keep_settings_keys:
+            monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: None)
+        monkeypatch.setattr(select_prime, "_robot_sku", lambda _e: None)
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock(),
+                          connection_type=ConnectionType.CLOUD_ONLY)
+        entry = MagicMock(runtime_data=data, options={}, data={})
+        added = []
+        await async_setup_entry(hass, entry, lambda ents, *_a, **_k: added.extend(ents))
+        return {getattr(e.entity_description, "key", None): e for e in added if hasattr(e, "entity_description")}
+
+    @pytest.mark.asyncio
+    async def test_the_suction_select_offers_the_robot_s_levels(self, hass, monkeypatch):
+        selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=2, pp_wet_lvl=2))
+        assert selects["prime_suction_level"].options == ["low", "light"]
+        assert selects["prime_pad_wetness"].options == ["1", "2"]
+
+    @pytest.mark.asyncio
+    async def test_the_wetness_select_is_there_once_the_settings_are(self, hass, monkeypatch):
+        """Independent review 8.12.: its dotted key `padWetness.padPlate`
+        matched none of the settings' top-level keys, so it was never
+        created once they had arrived. A start pick needs no setting."""
+        from custom_components.roomba_plus import select_prime
+        from custom_components.roomba_plus.select_prime import PrimePadWetnessSelect
+
+        monkeypatch.setattr(select_prime, "_settings_keys", lambda _e: {"padWetness", "suctionLevel"})
+        selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=4, pp_wet_lvl=3),
+                                      keep_settings_keys=True)
+        assert isinstance(selects["prime_pad_wetness"], PrimePadWetnessSelect)
+        assert selects["prime_pad_wetness"].options == ["1", "2", "3"]
+
+    @pytest.mark.asyncio
+    async def test_one_level_is_no_choice(self, hass, monkeypatch):
+        selects = await self._selects(hass, monkeypatch, MagicMock(suction_lvl=1, pp_wet_lvl=1))
+        assert "prime_suction_level" not in selects
+        assert "prime_pad_wetness" not in selects
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("levels", "kept"), [(0, False), (1, False), (2, True)])
+    async def test_a_select_withheld_on_one_level_leaves_no_record(
+        self, hass, monkeypatch, levels, kept,
+    ):
+        """4.9 withholds both selects from a robot with one level. Their
+        records from before went as "no longer provided"; now they go."""
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        from custom_components.roomba_plus.const import DOMAIN
+
+        config = MockConfigEntry(domain=DOMAIN, data={"blid": "0123456789ABCDEF"})
+        config.add_to_hass(hass)
+        registry = er.async_get(hass)
+        keys = ("prime_suction_level", "prime_pad_wetness")
+        for key in keys:
+            registry.async_get_or_create(
+                "select", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}", config_entry=config)
+
+        await self._selects(hass, monkeypatch, MagicMock(suction_lvl=levels, pp_wet_lvl=levels))
+
+        for key in keys:
+            found = registry.async_get_entity_id(
+                "select", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}")
+            assert (found is not None) is kept, key

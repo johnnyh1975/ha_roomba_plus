@@ -58,6 +58,7 @@ from homeassistant.util import dt as dt_util
 
 from . import cloud_errors
 from . import mission_battery, mission_recorder
+from .mission_estimate import overhead_sec
 from .area_resolver import async_room_area_fields
 from .command_watch import note_prime_shadows
 from .correlation import capture_snapshot
@@ -1214,7 +1215,10 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             ) or status.get("nMssn")
             fields = mission_battery.finish(data, level)
             if self._mission_estimate_sec:
-                fields["estimated_duration_min"] = round(self._mission_estimate_sec / 60, 1)
+                # With the fixed time per mission (4.9.0), as on Classic.
+                fields["estimated_duration_min"] = round(
+                    (self._mission_estimate_sec + overhead_sec(data)) / 60, 1
+                )
             self._mission_estimate_sec = None
             if fields["battery_start_pct"] is not None or "estimated_duration_min" in fields:
                 mission_battery.keep_prime(data, number, fields)
@@ -1785,6 +1789,35 @@ class PrimePartsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return parts
 
 
+def room_names_by_map(versions: list[Any], blid: str | None) -> dict[str, dict[str, str]]:
+    """{p2map_id: {room_id: name}} for this robot's maps (Card I33).
+
+    As roombapy-prime's build_room_name_map, but per map: the newest
+    version of each map names its rooms, and a number on one map does
+    not take the name of the same number on another.
+    """
+    newest: dict[str, Any] = {}
+    for version in versions:
+        if blid is not None and getattr(version, "robot_id", None) != blid:
+            continue
+        map_id = getattr(version, "p2map_id", None)
+        if not map_id:
+            continue
+        held = newest.get(map_id)
+        if held is None or (getattr(version, "last_p2mapv_ts", 0) or 0) >= (
+            getattr(held, "last_p2mapv_ts", 0) or 0
+        ):
+            newest[map_id] = version
+    return {
+        map_id: {
+            str(room.room_id): room.name
+            for room in getattr(version, "rooms_metadata", None) or []
+            if getattr(room, "name", None)
+        }
+        for map_id, version in newest.items()
+    }
+
+
 class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]]):
     """V4/Prime cleaning schedules, shared by the calendar and the switches.
 
@@ -1869,6 +1902,11 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         #: the switches because a map lookup timed out would be a bad
         #: trade.
         self.room_names: dict[str, str] = {}
+        #: The same per map, {p2map_id: {room_id: name}} (Card I33): room
+        #: numbers repeat across maps, and `room_names` keeps one name per
+        #: number, the newest map's. A schedule's rooms are named from its
+        #: own map's table.
+        self.room_names_by_map: dict[str, dict[str, str]] = {}
 
         #: {0..6: abbreviation}, in iRobot's numbering (0 = Sunday).
         #:
@@ -1928,9 +1966,9 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             )
 
             raw = await self.rest.get_active_map_versions()
-            names = build_room_name_map(
-                parse_active_map_versions(raw), blid=self.blid
-            )
+            versions = parse_active_map_versions(raw)
+            names = build_room_name_map(versions, blid=self.blid)
+            by_map = room_names_by_map(versions, self.blid)
             record_success("prime room name refresh")
         except Exception:  # noqa: BLE001
             record_failure("prime room name refresh")
@@ -1941,6 +1979,8 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
             return
         if names:
             self.room_names = names
+        if by_map:
+            self.room_names_by_map = by_map
 
     async def _async_refresh_favourites(self) -> None:
         """Re-reads the favourite list onto `runtime_data`.

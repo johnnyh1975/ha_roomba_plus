@@ -351,13 +351,13 @@ class TestValueSetsAgreeWithTheVendorReference:
             f"{sorted(tables - set(VENDOR_ENUM_SOURCES))}"
         )
 
-    def test_a_table_without_a_vendor_enum_says_so(self):
-        """None is a valid answer and must be a deliberate one.
-        `SUCTION_LEVELS` comes from two `operating_mode_defaults`
-        captures, not from an enum."""
+    def test_the_suction_levels_are_the_vendor_s_now(self):
+        """`SUCTION_LEVELS` came from two `operating_mode_defaults`
+        captures and had no enum; since APK_SAUGSTUFE_RECHERCHE (8.12.)
+        they are CleanWindSuction's 1-4."""
         from custom_components.roomba_plus.select_prime import VENDOR_ENUM_SOURCES
 
-        assert VENDOR_ENUM_SOURCES["SUCTION_LEVELS"] is None
+        assert VENDOR_ENUM_SOURCES["SUCTION_LEVELS"] == "CleanWindSuction"
 
     def test_a_misspelled_enum_name_raises_rather_than_passing(self):
         """Silently treating a typo as "not in the extract" would
@@ -474,39 +474,23 @@ class TestTheHeatGateIsMarkedAsAnInference:
 
 
 class TestPadWetnessIsTheOneGuessedValueSet:
-    """The key `padWetness.padPlate`, its dot notation and its gate
-    `cap.ppWetLvl` are all confirmed. The RANGE is in no vendor enum, no
-    settings-key type, no locale string and no capability table — it is
-    the only value set in this file without a source.
-
-    Four is the highest anyone has seen (@chairstacker, alongside
-    `ppWetLvl: 3`). @ratpic83's 405 Combo reports `ppWetLvl: 0` — same
-    robot model, different dock, and the first robot that should not get
-    this control at all.
+    """The gate `cap.ppWetLvl`. The range was a guess until
+    APK_WISCHNAESSE_RECHERCHE (8.12.): 1 up to `ppWetLvl`, at most 3
+    (CleanWaterLevel). @chairstacker's robot reported 4 beside
+    `ppWetLvl: 3`, most likely from this select's own write while it was
+    a setting; @ratpic83's 405 Combo reports `ppWetLvl: 0` and gets no
+    control at all.
     """
 
-    def test_a_guessed_ceiling_cannot_hide_a_real_value(self):
-        """If a robot reports level 6, offering four would render the
-        owner's own setting as invalid. The guess is ours; the robot is
-        the authority."""
+    def test_the_robot_s_count_narrows_it(self):
+        """APK_WISCHNAESSE_RECHERCHE: `ppWetLvl` is a count, the app
+        offers 1 up to it and at most 3. The select offered 1-4 on every
+        robot, and a 4 written there is the `padPlate: 4` seen."""
         from custom_components.roomba_plus.select_prime import _wetness_options
 
-        assert set(_wetness_options(6)) == {1, 2, 3, 4, 5, 6}
-
-    def test_it_never_narrows(self):
-        """A robot reporting 2 still gets the full set: nothing says
-        which levels are unavailable, only which one is selected."""
-        from custom_components.roomba_plus.select_prime import _wetness_options
-
-        assert set(_wetness_options(2)) == {1, 2, 3, 4}
-        assert set(_wetness_options(None)) == {1, 2, 3, 4}
-
-    def test_an_absurd_value_does_not_generate_an_absurd_list(self):
-        """A shadow carrying 9999 would otherwise produce a picker with
-        nine thousand entries."""
-        from custom_components.roomba_plus.select_prime import _wetness_options
-
-        assert set(_wetness_options(9999)) == {1, 2, 3, 4}
+        assert set(_wetness_options(2)) == {1, 2}
+        assert set(_wetness_options(None)) == {1, 2, 3}
+        assert _wetness_options(0) == {}
 
     def test_ppwetlvl_zero_withholds_the_control(self):
         """The gate is `cap.ppWetLvl`, and an explicit 0 is the robot
@@ -520,13 +504,12 @@ class TestPadWetnessIsTheOneGuessedValueSet:
 
         assert description.cap_attr == "pp_wet_lvl"
 
-    def test_the_missing_source_is_declared_rather_than_hidden(self):
-        """Two controls once shipped built from recall. This table says
-        `None` deliberately, and the guard requires the entry."""
+    def test_the_source_is_found_now(self):
+        """It said `None`; APK_WISCHNAESSE_RECHERCHE found CleanWaterLevel,
+        and the guard checks the levels against it."""
         from custom_components.roomba_plus.select_prime import VENDOR_ENUM_SOURCES
 
-        assert "PAD_WETNESS_LEVELS" in VENDOR_ENUM_SOURCES
-        assert VENDOR_ENUM_SOURCES["PAD_WETNESS_LEVELS"] is None
+        assert VENDOR_ENUM_SOURCES["PAD_WETNESS_LEVELS"] == "CleanWaterLevel"
 
 
 class TestLabelsMustBeTheVendorsWordsNotOurs:
@@ -1083,8 +1066,9 @@ class TestSuctionOnTheVacuumCard:
         entity._config_entry = entry
         return entity
 
-    def test_the_three_levels_are_offered(self):
-        assert self._vacuum().fan_speed_list == ["light", "normal", "deep"]
+    def test_the_four_levels_are_offered(self):
+        """Level 1 since 4.9: the app's lowest and its Light preset."""
+        assert self._vacuum().fan_speed_list == ["low", "light", "normal", "deep"]
 
     # What the card shows and picks since 4.8-13 is tested in
     # tests/test_vacuum.py, on a vacuum built through its constructor.
@@ -1649,6 +1633,22 @@ class TestZoneLoading:
         assert (z._robot_on_map, z._robot_map_is_live) == ("Ground", True)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("maps", "upstairs", "downstairs"), [
+        ({"m1": "Ground", "m2": "Upstairs"}, "Hall (Upstairs)", "Hall (Ground)"),
+        ({}, "Hall (m2)", "Hall (m1)"),
+    ], ids=["named-floors", "floors-not-named"])
+    async def test_a_name_on_two_floors_carries_its_floor(self, monkeypatch, maps, upstairs, downstairs):
+        """Card I33: two rooms called "Hall" were one entry, keyed by
+        name; the other floor's could not be chosen. A unique name stays
+        as it is."""
+        segments = [*SEGS, SimpleNamespace(name="Hall", id="rid_m1/7")]
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                            lambda *_a: _backend(segments=segments, maps=maps))
+        z = _zone()
+        await z._async_load_segments()
+        assert z._segments == {"Kitchen": "rid_m1/3", upstairs: "rid_m2/5", downstairs: "rid_m1/7"}
+
+    @pytest.mark.asyncio
     async def test_a_failing_map_lookup_keeps_the_rooms(self, monkeypatch):
         monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
                             lambda *_a: _backend(segments=SEGS, map_error=RuntimeError("cloud")))
@@ -1670,6 +1670,46 @@ class TestZoneLoading:
 
 
 class TestZoneChoice:
+
+    @pytest.mark.asyncio
+    async def test_the_choice_stays_when_the_floors_cannot_be_named(self, monkeypatch):
+        """Review of 4.9.0b5, S5: a read whose floor names fail keeps the
+        labels of the last one, and the choice follows its room, not its
+        label -- the button cleaned another room."""
+        segments = [SimpleNamespace(name="Hall", id="rid_m1/7"),
+                    SimpleNamespace(name="Hall", id="rid_m2/5"),
+                    SimpleNamespace(name="Attic", id="rid_m2/9")]
+        backend = _backend(segments=segments, maps={"m1": "Ground", "m2": "Upstairs"})
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
+        z = _zone()
+        await z._async_load_segments()
+        await z.async_select_option("Hall (Upstairs)")
+        backend.map_names = AsyncMock(side_effect=TimeoutError)
+        await z._async_load_segments()
+        assert "Hall (Upstairs)" in z.options
+        assert z.selected_segment_id == "rid_m2/5"
+
+    @pytest.mark.asyncio
+    async def test_the_choice_follows_its_room_when_its_label_changes(self, monkeypatch):
+        """The hall downstairs is gone: the one upstairs is "Hall" now,
+        and still the one chosen."""
+        hall_up = SimpleNamespace(name="Hall", id="rid_m2/5")
+        segments = [SimpleNamespace(name="Hall", id="rid_m1/7"), hall_up,
+                    SimpleNamespace(name="Attic", id="rid_m2/9")]
+        backend = _backend(segments=segments, maps={"m1": "Ground", "m2": "Upstairs"})
+        monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: backend)
+        z = _zone()
+        await z._async_load_segments()
+        await z.async_select_option("Hall (Upstairs)")
+        backend.get_segments = AsyncMock(return_value=[hall_up, segments[2]])
+        await z._async_load_segments()
+        assert (z.current_option, z.selected_segment_id) == ("Hall", "rid_m2/5")
+
+    def test_one_name_twice_on_one_floor_stays_two_rooms(self):
+        """Two rooms of one name on the same map: the floor alone does
+        not tell them apart, their ids do."""
+        labels = sp._unique_labels([("Hall", "rid_m1/7"), ("Hall", "rid_m1/8")], {"m1": "Ground"})
+        assert labels == {"Hall (Ground)": "rid_m1/7", "Hall (Ground) (rid_m1/8)": "rid_m1/8"}
 
     def test_a_stale_choice_falls_back_to_the_first_room(self):
         z = _zone({"Kitchen": "m1/3", "Hall": "m2/5"}, selected="Gone")
@@ -1716,21 +1756,68 @@ class TestZoneChoice:
         }
         assert "segment_map" not in attrs
 
+    def test_attributes_give_each_ones_id(self):
+        """Card I33: as `create_schedule`/`update_schedule` take them, so
+        a room is sent by id with its floor, not by name."""
+        z = _zone({
+            "Kitchen": "rid_m1/3", "Rug": "zid_m1/9", "Old zone": "zid_4",
+            "Litter": "rid_m1/zid_100",
+        })
+        assert z.extra_state_attributes["segment_id"] == {
+            "Kitchen": "m1/3", "Rug": "m1/zid_9", "Old zone": "zid_4", "Litter": "m1/zid_100",
+        }
 
-class TestReportedWetness:
 
-    @pytest.mark.parametrize("shadow,erwartet", [
-        (None, None),
-        ({"rw-settings": "odd"}, None),
-        ({"rw-settings": {"state": {"reported": "odd"}}}, None),
-        ({"rw-settings": {"padWetness": "odd"}}, None),
-        ({"rw-settings": {"state": {"reported": {"padWetness": {"padPlate": 2}}}}}, 2),
-        ({"rw-settings": {"padWetness": {"padPlate": 3}}}, 3),
-    ])
-    def test_only_a_readable_plate_value_counts(self, shadow, erwartet):
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
-            prime_status_coordinator=None if shadow is None else _status(shadow)))
-        assert sp._reported_wetness(entry) == erwartet
+class TestThePadWetnessIsAStartPick:
+    """4.9.0b3, decided 8.12. after the independent review: the select
+    wrote `rw-settings.padWetness.padPlate`, which the app never writes.
+    Now it picks the wetness the next start carries."""
+
+    @staticmethod
+    def _select(last_command=None, values=None):
+        from custom_components.roomba_plus.models import RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF", prime_robot=MagicMock())
+        data.prime_status_coordinator = SimpleNamespace(
+            data={"rw-software": {"lastCommand": last_command}} if last_command else {})
+        entry = SimpleNamespace(runtime_data=data, entry_id="e", title="Robot")
+        description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_pad_wetness")
+        select = sp.PrimePadWetnessSelect("0123456789ABCDEF", entry, description, values)
+        select.async_write_ha_state = MagicMock()
+        return select, data
+
+    @pytest.mark.asyncio
+    async def test_a_choice_is_a_pick_not_a_setting(self):
+        select, data = self._select({"command": "start", "time": 5}, {1: "1", 2: "2"})
+        await select.async_select_option("2")
+        assert data.prime_wetness_pick == (2, 5)
+        assert select.current_option == "2"
+        data.prime_robot.update_settings.assert_not_called()
+        assert not data.prime_robot.mock_calls
+
+    def test_without_a_pick_it_shows_the_last_start_s(self):
+        select, _data = self._select(
+            {"command": "start", "params": {"padWetness": {"padPlate": 4}}}, {1: "1", 2: "2", 3: "3"})
+        assert select.current_option == "4"
+        assert select.options == ["1", "2", "3", "4"]
+        assert self._select()[0].current_option is None
+
+    @pytest.mark.asyncio
+    async def test_a_level_the_robot_does_not_have_is_refused(self):
+        from homeassistant.exceptions import ServiceValidationError
+
+        select, data = self._select(
+            {"command": "start", "params": {"padWetness": {"padPlate": 4}}}, {1: "1", 2: "2", 3: "3"})
+        with pytest.raises(ServiceValidationError) as err:
+            await select.async_select_option("4")
+        assert err.value.translation_key == "pad_wetness_out_of_range"
+        assert data.prime_wetness_pick is None
+
+    def test_the_pick_is_kept_for_a_restart(self):
+        select, data = self._select()
+        assert select.extra_restore_state_data is None
+        data.prime_wetness_pick = (3, 7)
+        assert select.extra_restore_state_data.as_dict() == {"level": 3, "choice_base": 7}
 
 
 class TestSettingSelect:
@@ -2080,6 +2167,57 @@ def test_the_zone_select_names_each_zones_room():
     select._segments = {"Living room": "rid_MAP-1/3", "Rug": "zid_MAP-1/200"}
 
     assert select.extra_state_attributes["zone_room"] == {"Rug": "Living room"}
+
+
+def test_a_zone_takes_the_room_of_its_own_map():
+    """Review 4.8, C10: two floors with a zone of the same name gave both
+    the room of whichever map was noted last."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+
+    data = RoombaData(
+        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        connection_type=ConnectionType.CLOUD_ONLY,
+    )
+    data.prime_zone_rooms = {
+        "MAP-1": {"Rug": "Living room"},
+        "MAP-2": {"Rug": "Bedroom", "Mat": "Study"},
+    }
+    entry = MagicMock(runtime_data=data, options={}, data={})
+    select = PrimeZoneSelect("0123456789ABCDEF", entry)
+    select._segments = {"Rug": "zid_MAP-1/200", "Mat": "rid_MAP-2/zid_7", "Old": "zid_9"}
+    data.prime_zone_rooms["MAP-3"] = {"Old": "Hall"}
+
+    assert select.extra_state_attributes["zone_room"] == {
+        "Rug": "Living room", "Mat": "Study", "Old": "Hall",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_zone_name_two_floors_share_keeps_its_room(monkeypatch):
+    """Review of 4.9.0b5, S4: the label carries the floor, the zone's
+    room is found by its own name on its own map."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.select_prime import PrimeZoneSelect
+
+    data = RoombaData(
+        blid="0123456789ABCDEF", prime_robot=MagicMock(),
+        connection_type=ConnectionType.CLOUD_ONLY,
+    )
+    data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room"}, "MAP-2": {"Rug": "Bedroom"}}
+    entry = MagicMock(runtime_data=data, options={}, data={})
+    segments = [SimpleNamespace(name="Rug", id="zid_MAP-1/200"),
+                SimpleNamespace(name="Rug", id="zid_MAP-2/7")]
+    monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
+                        lambda *_a: _backend(segments=segments,
+                                             maps={"MAP-1": "Ground", "MAP-2": "Upstairs"}))
+    select = PrimeZoneSelect("0123456789ABCDEF", entry)
+    select.hass = MagicMock()
+    await select._async_load_segments()
+
+    assert select.extra_state_attributes["zone_room"] == {
+        "Rug (Ground)": "Living room", "Rug (Upstairs)": "Bedroom",
+    }
 
 
 @pytest.mark.asyncio

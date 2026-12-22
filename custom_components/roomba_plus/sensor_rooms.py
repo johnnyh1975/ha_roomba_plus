@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
+from .mission_estimate import overhead_sec
 from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
@@ -37,7 +38,14 @@ from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
 from .models import RoombaConfigEntry
 from .robot_profile_store import RobotProfileStore
 from .prime_coordinator import prime_current_state, prime_last_command
-from .room_times import STAT_SUFFIXES, current_cleaning_mode, measured_room_seconds, typical_room_seconds
+from .room_times import (
+    STAT_SUFFIXES,
+    current_cleaning_mode,
+    measured_room_seconds,
+    robot_default_mode,
+    trusted_room_seconds,
+    typical_room_seconds,
+)
 from .room_cleaning import CommandRegionNames, region_names_across_maps
 from .room_cleaning import region_maps_for, regions_by_pmap_for
 
@@ -327,11 +335,23 @@ def _prime_room_time_estimates(
             _estimate_for_mission(by_region.get(rid) or [], command_params.get(rid))
             if rid else None
         )
+        # Our own figure first once it rests on three runs, as on
+        # Classic (4.9.0, #286).
+        own = trusted_room_seconds(_profile_cache(config_entry), key, None)
+        if own:
+            out.append(int(own))
+            continue
         if best is None or not best.is_confident or best.seconds is None:
             out.append(None)
             continue
         out.append(int(best.seconds))
     return out
+
+
+def _profile_cache(config_entry: Any) -> dict[str, float]:
+    profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+    cache = getattr(profile, "room_estimate_cache", None)
+    return cache if isinstance(cache, dict) else {}
 
 
 def _prime_command_params(config_entry: Any) -> dict[str, dict[str, Any]]:
@@ -708,6 +728,9 @@ def _compute_room_time_estimates(
     _profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
     _cache = getattr(_profile, "room_estimate_cache", None) or {}
     _mode = current_cleaning_mode(reported)
+    # Docked, a robot reports no mode; its runs are kept under what it is
+    # (a vacuum vacuums), as callbacks.py learns them.
+    _trust_mode = _mode or robot_default_mode(reported)
 
     # Build name→estimates map from coordinator
     region_map: dict[str, dict[str, Any]] = {}
@@ -745,7 +768,13 @@ def _compute_room_time_estimates(
         #
         # THIRD INSTANCE IN THREE RELEASES. Repairing one branch and
         # leaving its siblings is the mistake this keeps being.
-        if _cloud:
+        # OUR OWN FIGURE FIRST once it rests on three runs (4.9.0): the
+        # cloud's is one per room and parameter set, and was a third short
+        # to almost double across the recordings (#286).
+        _own = trusted_room_seconds(_cache, str(room_name), _trust_mode)
+        if _own:
+            result.append(int(_own))
+        elif _cloud:
             result.append(_cloud)
         else:
             # Whole seconds, as the cloud figures are: a measurement is
@@ -767,6 +796,47 @@ def _compute_room_time_estimates(
         if _typical:
             result = [r if r is not None else int(_typical) for r in result]
     return result
+
+
+def whole_home_rooms(config_entry: Any) -> list[str]:
+    """The rooms a run that names none cleans: the active map's rooms
+    (Classic, by name, as the estimates are looked up), or the Prime
+    robot's rooms by region id."""
+    data = config_entry.runtime_data
+    cc = getattr(data, "cloud_coordinator", None)
+    if cc is not None:
+        return [
+            str(region["name"]) for region in (getattr(cc, "regions", None) or [])
+            if isinstance(region, dict) and region.get("name")
+        ]
+    coordinator = getattr(data, "prime_schedule_coordinator", None)
+    names = getattr(coordinator, "room_names", None)
+    return [str(rid) for rid in names] if isinstance(names, dict) else []
+
+
+def whole_home_estimate_sec(config_entry: Any) -> float | None:
+    """What a run that names no rooms takes (4.9.0, #286).
+
+    Its rooms and the fixed time per mission, where every room has a
+    figure; else the mean of this robot's whole-home runs without their
+    recharges; else, as before, the mean of all its missions -- one-room
+    runs and recharges mixed in, which put @djdelorie's whole-home run a
+    third done when it had hardly started.
+    """
+    data = config_entry.runtime_data
+    rooms = whole_home_rooms(config_entry)
+    if rooms:
+        estimates = _compute_room_time_estimates(config_entry, rooms)
+        if estimates and all(e for e in estimates):
+            return float(sum(estimates)) + overhead_sec(data)  # type: ignore[arg-type]
+    profile = getattr(data, "robot_profile_store", None)
+    whole = getattr(profile, "whole_home_mean_sec", None)
+    if isinstance(whole, (int, float)) and not isinstance(whole, bool) and whole > 0:
+        return float(whole)
+    mean = getattr(profile, "mission_duration_mean_sec", None)
+    if isinstance(mean, (int, float)) and not isinstance(mean, bool) and mean > 0:
+        return float(mean)
+    return None
 
 
 # ── MP1 — Mission Progress sensor ─────────────────────────────────────────────
@@ -1026,10 +1096,15 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
         # same fallback rather than leaving estimated_remaining_min (and
         # therefore the whole "Unknown" percentage) stuck for the entire
         # mission whenever per-room estimates aren't available.
-        rps = getattr(data, "robot_profile_store", None)
-        mean_sec = rps.mission_duration_mean_sec if rps is not None else 0
-        if mean_sec > 0:
-            estimated_remaining_min = max(0, round((mean_sec - elapsed) / 60))
+        # A run that names no rooms against the whole home, as
+        # native_value() measures it (4.9.0, #286).
+        if not planned_order:
+            whole_sec = whole_home_estimate_sec(config_entry) or 0.0
+        else:
+            rps = getattr(data, "robot_profile_store", None)
+            whole_sec = rps.mission_duration_mean_sec if rps is not None else 0
+        if whole_sec > 0:
+            estimated_remaining_min = max(0, round((whole_sec - elapsed) / 60))
 
     return {
         # Prefer estimate-based room when the calculation succeeded (all
@@ -1216,6 +1291,14 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # reporting gap, and there the cached value is wrong.
         _terminal = phase in ("charge", "hmPostMsn", "stop", "cancelled")
         _mission_active = mts is not None and mts.mission_id is not None
+        # A RECHARGE IS NOT THE END. `charge` with the cycle still running
+        # is the robot charging in the middle of the mission: it read 100%
+        # there and the card showed "Living Room 100 %" through the rest of
+        # @djdelorie's j7+ mission (#286). The figure is held instead.
+        _cms = getattr(self, "clean_mission_status", None)
+        _cycle = _cms.get("cycle") if isinstance(_cms, dict) else None
+        if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):
+            return self._last_progress
         if _terminal or (
             not _mission_active and phase not in ("run", "hmMidMsn", "evac")
         ):
@@ -1267,14 +1350,23 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # either. But `mssnStrtTm` is there -- a wall-clock timestamp of
         # when this mission began -- and needs no accumulating at all.
         #
-        # THIS IS DELIBERATELY WALL TIME, pauses and recharges included:
-        # "how far through is this mission" is a question about the
-        # clock on the wall. `run_sec` stays what it is, and the room
-        # transition guard keeps using it, because "has this room had
-        # enough cleaning" is a different question.
+        # THIS IS WALL TIME, pauses included: "how far through is this
+        # mission" is a question about the clock on the wall. `run_sec`
+        # stays what it is, and the room transition guard keeps using it,
+        # because "has this room had enough cleaning" is a different
+        # question.
+        #
+        # RECHARGES ARE NOT. The figure it is held against is cleaning
+        # time; @djdelorie's j7+ (#286) came off an 85-minute recharge
+        # with 156 minutes on the clock against 116 to clean, and read
+        # 100% for the rest of the mission.
         _elapsed_wall = _mission_elapsed_wall_sec(
             getattr(self, "clean_mission_status", None)
         )
+        if _elapsed_wall is not None:
+            _recharged = getattr(mts, "recharge_min", 0) or 0
+            if isinstance(_recharged, (int, float)) and not isinstance(_recharged, bool):
+                _elapsed_wall = max(0.0, _elapsed_wall - float(_recharged) * 60)
 
         effective_min = mts.effective_elapsed_min
         elapsed = (
@@ -1315,10 +1407,12 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             # Kept because the alternative is no percentage at all on a
             # robot with no planned room order -- but it is an estimate,
             # and the release notes and the feature docs now say so.
-            rps = getattr(data, "robot_profile_store", None)
-            mean_sec = rps.mission_duration_mean_sec if rps is not None else 0
-            if mean_sec > 0:
-                self._last_progress = min(99, round(elapsed / mean_sec * 100))
+            #
+            # AGAINST THE WHOLE HOME (4.9.0, #286), not the mean of every
+            # mission: whole_home_estimate_sec().
+            whole_sec = whole_home_estimate_sec(self._config_entry)
+            if whole_sec:
+                self._last_progress = min(99, round(elapsed / whole_sec * 100))
                 return self._last_progress
             return None
 
@@ -1405,9 +1499,13 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
                 return self._last_progress
             return None
 
-        total_sec = sum(estimates)  # type: ignore[arg-type]
-        if total_sec == 0:
+        rooms_sec = sum(estimates)  # type: ignore[arg-type]
+        if rooms_sec == 0:
             return None
+        # THE FIXED TIME PER MISSION (4.9.0, mission_estimate): leaving the
+        # dock, the drives and the way home are in no room's figure.
+        # @msva17's two-minute rooms took five and six (#286).
+        total_sec = rooms_sec + overhead_sec(data)
 
         # THE SAME OBSERVED-ROOM RULE AS THE BRANCH ABOVE.
         #
@@ -2001,6 +2099,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 "dirt_events": None,
                 "evacuations": None,
                 "error_code": None,
+                "ended_by": None,
                 "initiator": None,
                 "started_at": None,
                 "ended_at": None,
@@ -2039,6 +2138,9 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "dirt_events": rec.get("dirt_events"),
             "evacuations": rec.get("evacuations"),
             "error_code": rec.get("error_code"),
+            # Why it ended before it was done, without an error
+            # (`low_battery`, 4.9); None otherwise.
+            "ended_by": rec.get("ended_by"),
             "initiator": rec.get("initiator"),
             # `rooms` or `whole_home` (4.3.4); None for older records.
             "scope": rec.get("scope"),
@@ -2414,8 +2516,16 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
         store = getattr(self._entry.runtime_data, "mission_store", None)
         if not areas or store is None:
             return {}
+        # THE RECORDS OF THE OUTLINES' MAP (4.9.0, review 4.8 C10). Room
+        # ids are per map: room 12 of the ground floor and room 12 upstairs
+        # were added up into one time per m². A record without a map (a
+        # whole-home run, or one from before 4.8) still counts.
+        outlines_map = getattr(self._entry.runtime_data, "prime_room_outlines_map", None)
         seconds: dict[str, float] = {}
         for record in store.records:
+            on_map = record.get("requested_map_id")
+            if outlines_map and on_map and str(on_map) != outlines_map:
+                continue
             for rid, value in (record.get("room_durations_sec") or {}).items():
                 if isinstance(value, (int, float)) and value > 0:
                     seconds[str(rid)] = seconds.get(str(rid), 0.0) + value

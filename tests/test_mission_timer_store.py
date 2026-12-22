@@ -133,7 +133,6 @@ def _make_entry(mts: MissionTimerStore) -> MagicMock:
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -157,7 +156,6 @@ def _make_entry_v280_auto_advance_room_live(mts: MissionTimerStore) -> MagicMock
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -541,8 +539,9 @@ class TestAttributesUseElapsedSec:
         ):
             pct = RoombaMissionProgress.native_value.fget(sensor)
 
-        # 360s elapsed / 1200s total = 30%
-        assert pct == 30
+        # 360 s elapsed / (1200 s of rooms + the 180 s fixed time per
+        # mission, 4.9.0) = 26 %
+        assert pct == 26
 
     def test_native_value_auto_mode_all_estimates_none_falls_back_to_mean(self):
         """v2.9.0 — Thonno's original Auto-mode field report: planned_order

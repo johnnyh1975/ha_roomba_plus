@@ -1284,8 +1284,9 @@ class TestProgressUsesTheRobotsOwnStartTime:
     accumulate, nothing to clamp, no dependence on how talkative the
     robot is.
 
-    DELIBERATELY WALL TIME, pauses and recharges included: "how far
-    through is this mission" is a question about the clock on the wall.
+    WALL TIME, pauses included (recharges are not, see
+    TestARechargeIsNotProgress): "how far through is this mission" is a
+    question about the clock on the wall.
     `run_sec` stays what it is, and the room-transition guard keeps
     using it, because "has this room had enough cleaning" is a
     different question.
@@ -1352,7 +1353,7 @@ class TestProgressUsesTheRobotsOwnStartTime:
         source = inspect.getsource(sensor_rooms)
         block = source[source.index("_elapsed_wall = _mission_elapsed_wall_sec"):]
 
-        assert "_elapsed_wall if _elapsed_wall is not None" in block[:400]
+        assert "_elapsed_wall if _elapsed_wall is not None" in block[:1000]
 
 
 class TestAMeasuredRoomTimeIsActuallyUsed:
@@ -1614,18 +1615,36 @@ class TestEveryEstimateLookupReadsOurMeasurements:
 
         assert checked == 3, f"expected 3 lookups, found {checked}"
 
-    def test_a_cloud_figure_still_wins(self) -> None:
-        """The measurement is a fallback, not an override: where iRobot
-        offers an estimate for the room, that is the better number."""
-        import inspect
+    @staticmethod
+    def _classic(runs):
+        """@msva17's room 3 (#286): the cloud says 852 s, the room took
+        about 21 minutes every day."""
+        from custom_components.roomba_plus.room_times import remember
 
-        from custom_components.roomba_plus.sensor_rooms import (
-            _compute_room_time_estimates,
-        )
+        cache: dict[str, float] = {}
+        for _ in range(runs):
+            remember(cache, "Room 3", 1290.0, "vacuum")
+        entry = MagicMock()
+        data = entry.runtime_data
+        data.cloud_coordinator = SimpleNamespace(regions=[
+            {"id": "3", "name": "Room 3", "time_estimates": {"one_pass_sec": 852, "two_pass_sec": 1704}},
+        ])
+        data.roomba_reported_state.return_value = {
+            "sku": "j755020", "noAutoPasses": True, "twoPass": False,
+            "cleanMissionStatus": {"cycle": "none", "phase": "charge"},
+        }
+        data.robot_profile_store = SimpleNamespace(room_estimate_cache=cache)
+        return entry
 
-        source = inspect.getsource(_compute_room_time_estimates)
+    def test_the_cloud_figure_wins_below_three_runs(self) -> None:
+        from custom_components.roomba_plus.sensor_rooms import _compute_room_time_estimates
 
-        assert "if _cloud:" in source
+        assert _compute_room_time_estimates(self._classic(2), ["Room 3"]) == [852]
+
+    def test_three_runs_of_its_own_win_over_the_cloud(self) -> None:
+        from custom_components.roomba_plus.sensor_rooms import _compute_room_time_estimates
+
+        assert _compute_room_time_estimates(self._classic(3), ["Room 3"]) == [1290]
 
 
 # ── formerly tests/test_coverage_sensor_rooms.py ────────────────────────────────
@@ -1757,6 +1776,101 @@ class TestWhyNoRoomEstimates:
         assert text in sr.why_no_room_estimates(_entry(cloud=False, estimates=estimates))
 
 
+class TestARechargeIsNotProgress:
+    """#286 (@djdelorie, j7+): the card read "Living Room 100 %" for the
+    rest of a mission after an 85-minute recharge."""
+
+    @staticmethod
+    def _sensor(phase, *, recharged, minutes_on_clock, last=None):
+        import time
+
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        reported = {"cleanMissionStatus": {
+            "cycle": "clean", "phase": phase,
+            "mssnStrtTm": time.time() - minutes_on_clock * 60,
+        }}
+        roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+        entry = MagicMock()
+        entry.runtime_data.roomba = roomba
+        entry.runtime_data.roomba_reported_state.return_value = reported
+        timer = MissionTimerStore()
+        timer.mission_id = "m1"
+        timer.recharge_min = recharged
+        entry.runtime_data.mission_timer_store = timer
+        entry.runtime_data.robot_profile_store = SimpleNamespace(
+            mission_duration_mean_sec=120 * 60)
+        sensor = sr.RoombaMissionProgress(roomba, "0123456789ABCDEF", entry)
+        sensor._last_mission_id = "m1"
+        sensor._last_progress = last
+        return sensor
+
+    def test_the_time_on_the_dock_is_not_counted(self):
+        # 156 minutes on the clock, 85 of them charging: 71 of 120.
+        assert self._sensor("run", recharged=85, minutes_on_clock=156).native_value == 59
+
+    def test_a_recharge_in_the_middle_holds_the_figure(self):
+        assert self._sensor("charge", recharged=0, minutes_on_clock=75, last=62).native_value == 62
+
+
+class TestTheWholeHome:
+    """#286 (@djdelorie, j7+): a run that names no rooms was measured
+    against the mean of every mission, one-room runs mixed in, and read
+    99 % long before the robot was done."""
+
+    REGIONS = [
+        {"id": "1", "name": "Kitchen", "time_estimates": {"one_pass_sec": 1452}},
+        {"id": "2", "name": "Dining Room", "time_estimates": {"one_pass_sec": 1500}},
+    ]
+
+    @classmethod
+    def _entry(cls, regions=None, *, whole_home=None, minutes_on_clock=0):
+        import time
+
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        reported = {
+            "sku": "j755020", "noAutoPasses": True, "twoPass": False,
+            "lastCommand": {"command": "start", "initiator": "schedule"},
+            "cleanMissionStatus": {"cycle": "clean", "phase": "run",
+                                   "mssnStrtTm": time.time() - minutes_on_clock * 60},
+        }
+        roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+        entry = MagicMock()
+        data = entry.runtime_data
+        data.roomba = roomba
+        data.roomba_reported_state.return_value = reported
+        data.cloud_coordinator = SimpleNamespace(regions=cls.REGIONS if regions is None else regions)
+        timer = MissionTimerStore()
+        timer.mission_id = "m1"
+        data.mission_timer_store = timer
+        data.robot_profile_store = SimpleNamespace(
+            room_estimate_cache={}, mission_overhead_sec=None,
+            whole_home_mean_sec=whole_home, mission_duration_mean_sec=40 * 60)
+        return roomba, entry
+
+    def test_its_rooms_and_the_fixed_time(self):
+        _robot, entry = self._entry()
+        assert sr.whole_home_estimate_sec(entry) == 1452 + 1500 + 180
+
+    def test_then_its_whole_home_runs(self):
+        _robot, entry = self._entry([{"id": "1", "name": "Kitchen"}], whole_home=134 * 60)
+        assert sr.whole_home_estimate_sec(entry) == 134 * 60
+
+    def test_then_every_mission_as_before(self):
+        _robot, entry = self._entry([])
+        assert sr.whole_home_estimate_sec(entry) == 40 * 60
+
+    def test_progress_is_measured_against_it(self):
+        # 40 minutes in: the mean of every mission says 99 %, the home's
+        # two rooms and the fixed time (52.2 minutes) say 77 %.
+        robot, entry = self._entry(minutes_on_clock=40)
+        sensor = sr.RoombaMissionProgress(robot, "0123456789ABCDEF", entry)
+        sensor._last_mission_id = "m1"
+
+        assert sensor.native_value == 77
+
+
 class TestMissionProgress:
 
     def _entry_for(self, phase, **kw):
@@ -1846,6 +1960,13 @@ class TestProgressWithEstimates:
         mts = _mts_full(run_sec=600, current_room_idx=1, time_in_current_room_sec=300,
                         expected_room_sec=600)
         assert _running(mts, [600, 600, 600]).native_value == 50
+
+    def test_the_rooms_estimated_time_is_not_the_end(self):
+        """The fixed time per mission is in no room (4.9.0, #286):
+        @msva17's two-minute rooms took five and six. Thirty minutes into
+        three ten-minute rooms is 91 %, not 99."""
+        mts = _mts_full(run_sec=1800, current_room_idx=0, time_in_current_room_sec=0)
+        assert _running(mts, [600, 600, 600]).native_value == 91
 
     def test_progress_never_goes_backwards(self):
         """A room estimate that grows mid-mission must not pull the bar
@@ -2324,6 +2445,18 @@ class TestThePrimeEstimateIsForTheMissionsSettings:
 
         assert sr._prime_room_time_estimates(entry, ["14"]) == [294]
 
+    def test_three_runs_of_its_own_win_over_the_cloud(self):
+        from custom_components.roomba_plus.room_times import remember
+
+        settings = {"operatingMode": 2, "suctionLevel": 2, "twoPass": False}
+        entry = self._entry([self._region("14", **settings)])
+        cache: dict[str, float] = {}
+        for _ in range(3):
+            remember(cache, "14", 420.0, "vacuum")
+        entry.runtime_data.robot_profile_store = SimpleNamespace(room_estimate_cache=cache)
+
+        assert sr._prime_room_time_estimates(entry, ["14"]) == [420]
+
     def test_without_settings_the_first_estimate_as_before(self):
         entry = self._entry(None)
 
@@ -2394,3 +2527,26 @@ class TestPrimeRoomSensors:
         assert scores["Hall"]["score"] < scores["Kitchen"]["score"]
         assert scores["Hall"]["limiting_factor"] == "narrow_passages"
         assert sensor.native_value == 2
+
+    def test_only_the_outlines_map_counts(self):
+        """Review 4.8, C10: room ids are per map. Room 2 upstairs was added
+        to room 2 of the map the outlines are of."""
+        from custom_components.roomba_plus.sensor_rooms import (
+            PrimeRoomAccessibilityScoresSensor,
+        )
+
+        def record(n, durations, **extra):
+            return {
+                "id": f"p_{n}", "started_at": f"2026-12-0{n}T08:00:00+00:00",
+                "ended_at": f"2026-12-0{n}T09:00:00+00:00", "result": "completed",
+                "room_durations_sec": durations, **extra,
+            }
+
+        here = record(1, {"1": 720, "2": 120}, requested_map_id="MAP-1")
+        whole_home = record(2, {"2": 120})
+        upstairs = record(3, {"2": 6000}, requested_map_id="MAP-2")
+        entry = self._entry(self.OUTLINES, here, whole_home, upstairs)
+        entry.runtime_data.prime_room_outlines_map = "MAP-1"
+        scores = PrimeRoomAccessibilityScoresSensor("B", entry).extra_state_attributes
+        # 60 s/m² in both rooms: the upstairs room 2 is not in it.
+        assert scores["Hall"]["score"] == scores["Kitchen"]["score"]

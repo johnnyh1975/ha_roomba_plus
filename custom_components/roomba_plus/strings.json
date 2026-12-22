@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Setting – Cleaning passes",
+        "name": "Status – Cleaning passes",
         "state": {
           "auto": "Auto",
           "one_pass": "One pass",
@@ -672,7 +672,7 @@
         "name": "Maintenance – Brushes"
       },
       "carpet_boost_mode": {
-        "name": "Setting – Carpet boost",
+        "name": "Status – Carpet boost",
         "state": {
           "auto": "Auto",
           "performance": "Performance",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Suction level",
+        "name": "Status – Suction level",
         "state": {
           "invalid": "Invalid",
           "low": "Low",
@@ -1499,7 +1499,7 @@
         "name": "Maintenance – Washable Mop Pad"
       },
       "prime_cleaning_mode": {
-        "name": "Cleaning mode",
+        "name": "Status – Cleaning mode",
         "state": {
           "vacuuming": "Vacuuming",
           "mopping": "Mopping",
@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In quiet hours"
+      },
+      "ready_for_mission": {
+        "name": "Ready for a new mission",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "Waiting for",
+            "state": {
+              "mission": "The mission to end",
+              "dock": "The dock",
+              "map": "The map to be saved and loaded",
+              "robot": "The robot",
+              "settle": "A few seconds"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -1900,6 +1915,7 @@
       "prime_suction_level": {
         "name": "Suction level",
         "state": {
+          "low": "Low",
           "light": "Medium",
           "normal": "High",
           "deep": "Maximum"
@@ -2101,7 +2117,8 @@
               "not_delivered": "Not carried out",
               "state_frozen": "State frozen",
               "start_blocked": "Start held back",
-              "start_timeout": "Waiting start given up"
+              "start_timeout": "Waiting start given up",
+              "start_waiting": "Waiting for the battery"
             }
           }
         }
@@ -2304,11 +2321,27 @@
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "How wet the pad is, for this run only. Classic mopping robots."
+          "description": "How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers."
+        },
+        "suction_level": {
+          "name": "Suction level",
+          "description": "How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is."
         },
         "room_passes": {
           "name": "Rooms with their own settings",
           "description": "Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness."
+        },
+        "min_battery": {
+          "name": "Minimum battery",
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+        },
+        "max_wait": {
+          "name": "Longest wait",
+          "description": "How long a start may wait for the battery, in minutes."
+        },
+        "after_max_wait": {
+          "name": "When the wait is over",
+          "description": "Start anyway, or give the start up."
         }
       }
     },
@@ -2339,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignore blocking sensors",
           "description": "Start at once, even if a blocking sensor is on."
+        },
+        "min_battery": {
+          "name": "Minimum battery",
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+        },
+        "max_wait": {
+          "name": "Longest wait",
+          "description": "How long a start may wait for the battery, in minutes."
+        },
+        "after_max_wait": {
+          "name": "When the wait is over",
+          "description": "Start anyway, or give the start up."
         }
       }
     },
@@ -2418,7 +2463,23 @@
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "How wet the pad is, for this run only. Classic mopping robots."
+          "description": "How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers."
+        },
+        "suction_level": {
+          "name": "Suction level",
+          "description": "How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is."
+        },
+        "min_battery": {
+          "name": "Minimum battery",
+          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these zones used before. The action returns at once."
+        },
+        "max_wait": {
+          "name": "Longest wait",
+          "description": "How long a start may wait for the battery, in minutes."
+        },
+        "after_max_wait": {
+          "name": "When the wait is over",
+          "description": "Start anyway, or give the start up."
         }
       }
     },
@@ -2612,11 +2673,11 @@
     },
     "create_schedule": {
       "name": "Create schedule",
-      "description": "Creates a cleaning schedule on a Prime robot, so it runs without Home Assistant. Needs at least one schedule in the household already.",
+      "description": "Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without rooms or a name.",
       "fields": {
         "name": {
           "name": "Name",
-          "description": "A label of your choice; the iRobot app cannot rename schedules."
+          "description": "A label of your choice; the iRobot app cannot rename schedules. Prime only."
         },
         "days": {
           "name": "Days",
@@ -2628,29 +2689,37 @@
         },
         "frequency": {
           "name": "Frequency",
-          "description": "Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran."
+          "description": "Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only."
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names as on the schedule switches. Empty: everywhere."
+          "description": "Room names, or room IDs such as map1/12. An empty list: the whole home, from a schedule that already cleans it. Prime only."
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "1 to 3, per room. Overrides the robot's own setting for this schedule."
+          "description": "1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only."
         },
         "enabled": {
           "name": "Enabled",
           "description": "Create it switched on, or off to switch it on later."
+        },
+        "replace_day": {
+          "name": "Replace day",
+          "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
         }
       }
     },
     "update_schedule": {
       "name": "Update schedule",
-      "description": "Changes a Prime schedule. Only the fields you fill in change; the rest keep their values.",
+      "description": "Changes a schedule. Target its switch on Prime, or the robot together with the schedule ID. Only the fields you fill in change; the rest keep their values.",
       "fields": {
+        "schedule_id": {
+          "name": "Schedule ID",
+          "description": "Which schedule, when the robot is the target. On a Classic robot as GET /schedules lists it: a weekday such as mon, or days such as mon-wed-fri."
+        },
         "name": {
           "name": "Name",
-          "description": "A new label."
+          "description": "A new label. Prime only."
         },
         "days": {
           "name": "Days",
@@ -2662,25 +2731,35 @@
         },
         "frequency": {
           "name": "Frequency",
-          "description": "Weekly, every two weeks, monthly or once."
+          "description": "Weekly, every two weeks, monthly or once. A Classic robot: weekly only."
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Replaces the rooms."
+          "description": "Replaces the rooms: names, or room IDs such as map1/12. Prime only."
         },
         "pad_wetness": {
           "name": "Pad wetness",
-          "description": "1 to 3, for every room of the schedule."
+          "description": "1 to 3, for every room of the schedule. Prime only."
         },
         "enabled": {
           "name": "Enabled",
           "description": "Switch the schedule on or off."
+        },
+        "replace_day": {
+          "name": "Replace day",
+          "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
         }
       }
     },
     "delete_schedule": {
       "name": "Delete schedule",
-      "description": "Removes a Prime schedule. Its switch goes at the next refresh; other schedules stay."
+      "description": "Removes a schedule. Target its switch on Prime, or the robot together with the schedule ID. Other schedules stay.",
+      "fields": {
+        "schedule_id": {
+          "name": "Schedule ID",
+          "description": "Which schedule, when the robot is the target. On a Classic robot as GET /schedules lists it: a weekday such as mon, or days such as mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Wheels cleaned",
@@ -2693,12 +2772,13 @@
     "reset_bin_cleaning": {
       "name": "Bin cleaned",
       "description": "Record that the bin was cleaned now."
+    },
+    "cancel_waiting_start": {
+      "name": "Cancel waiting start",
+      "description": "Drops a start that waits for the battery or for the blocking sensors, and reports start_timeout for it. Nothing happens when no start is waiting."
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Unknown room(s): {names}. Check the names match those assigned in Roomba+ options."
-    },
     "rooms_different_floors": {
       "message": "All rooms must be on the same floor. Got rooms from different maps: {pmap_ids}."
     },
@@ -2706,10 +2786,7 @@
       "message": "Room cleaning requires a robot with a finalized Smart Map (i7, s9, j-series, or Braava jet m6). This robot has no Smart Map — if it is a compatible model, make sure its map is saved in the iRobot app."
     },
     "no_rooms_configured": {
-      "message": "No rooms configured yet. To use this action: (1) Open the iRobot app, (2) Start a room-targeted clean for each room, (3) Return to Home Assistant — the rooms will appear automatically in the Roomba+ options where you can assign names."
-    },
-    "pmap_not_resolved": {
-      "message": "Could not resolve map ID for one or more rooms. Ensure the robot has reported its map state via MQTT."
+      "message": "No rooms with names could be found for {entity_id}. If the rooms are named in the iRobot app, a diagnostics download shows what Roomba+ can see; otherwise finish a mapping run and name the rooms in the app first."
     },
     "map_updating": {
       "message": "The robot is currently updating its Smart Map. Wait for the readiness sensor to show 'Ready', then try again."
@@ -2849,6 +2926,21 @@
     "schedule_id_gone": {
       "message": "Schedule {schedule_id} no longer exists on the robot."
     },
+    "pad_wetness_not_offered": {
+      "message": "This robot offers no pad wetness choice. Clean without a pad wetness."
+    },
+    "pad_wetness_not_known": {
+      "message": "The robot has not reported its pad wetness levels yet. Try again in a moment, or clean without a pad wetness."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Pad wetness {level} is not offered here: this robot takes 1 to {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Pad wetness needs a cleaning mode that mops. Choose one, or leave the pad wetness out."
+    },
+    "schedule_other_robot": {
+      "message": "Schedule {schedule_id} belongs to another robot. Change it through that robot or in the iRobot app."
+    },
     "schedule_time_required": {
       "message": "A time is required, because the schedule used as a template has none."
     },
@@ -2899,6 +2991,9 @@
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} is not a Roomba+ vacuum."
+    },
+    "suction_level_prime_only": {
+      "message": "This robot takes no suction level per run; only Prime robots do."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} is not one of this robot's suction levels."
@@ -3043,6 +3138,39 @@
     },
     "reset_ambiguous": {
       "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over."
+    },
+    "schedule_too_many": {
+      "message": "This robot holds at most {max} schedules."
+    },
+    "schedule_field_unsupported": {
+      "message": "This robot's schedule has no field for {field}."
+    },
+    "schedule_id_required": {
+      "message": "Name the schedule with schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "This robot's schedule only repeats weekly."
+    },
+    "schedule_cannot_be_off": {
+      "message": "On this robot a day is either on or not there: leave the day out, or delete the schedule."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "A schedule cleans the rooms of one map; these rooms are on several."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "This schedule cleans the whole home and takes no rooms here. Create a schedule with rooms in the iRobot app first."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "A schedule that cleans the whole home is created in the iRobot app; here, a schedule with rooms keeps rooms."
+    },
+    "schedule_rooms_other_map": {
+      "message": "These rooms are on another map than the schedule. Create a schedule with rooms on that map in the iRobot app first."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} has no finished missions that tell what these rooms need, and no time estimate for them; give min_battery as a percentage."
     }
   },
   "selector": {
@@ -3216,6 +3344,14 @@
         "3": "High"
       }
     },
+    "suction_level": {
+      "options": {
+        "low": "Low",
+        "light": "Medium",
+        "normal": "High",
+        "deep": "Maximum"
+      }
+    },
     "weekday": {
       "options": {
         "mon": "Monday",
@@ -3233,6 +3369,12 @@
         "bi_weekly": "Every two weeks",
         "monthly": "Monthly",
         "once": "Once"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Start anyway",
+        "cancel": "Give up"
       }
     }
   }

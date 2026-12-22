@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 import pytest
@@ -328,9 +329,11 @@ class TestSavingAnEntityOptionTakesEffect:
 class _Robot:
     """Reports connected and its name after `steps` polls."""
 
-    def __init__(self, *, steps=1, name="Robbie", cap=None, pmaps_after=0, error=None):
+    def __init__(self, *, steps=1, name="Robbie", cap=None, pmaps_after=0, error=None,
+                 reported=None):
         self._polls, self._steps, self._name = 0, steps, name
         self._cap, self._pmaps_after, self._error = cap or {}, pmaps_after, error
+        self._reported = reported or {}
         self.connected = False
 
     async def connect(self):
@@ -341,12 +344,25 @@ class _Robot:
     @property
     def master_state(self):
         self._polls += 1
-        reported = {"cap": self._cap}
+        reported = {"cap": self._cap, **self._reported}
         if self._polls >= self._steps:
             reported["name"] = self._name
         if self._polls >= self._steps + self._pmaps_after:
             reported["pmaps"] = [{"p1": "v"}]
         return {"state": {"reported": reported}}
+
+
+def _scaled_seconds(monkeypatch, scale=0.01):
+    """Every wait and timeout of the connection at `scale`: a robot that
+    answers after 22 polls answers after 22 "seconds"."""
+    real_sleep = asyncio.sleep
+
+    async def _sleep(s):
+        await real_sleep(s * scale)
+
+    monkeypatch.setattr(init_mod.asyncio, "sleep", _sleep)
+    for name in ("_CONNECT_TIMEOUT", "_NAME_WAIT"):
+        monkeypatch.setattr(init_mod, name, getattr(init_mod, name) * scale)
 
 
 @pytest.fixture
@@ -482,6 +498,31 @@ class TestConnectOrTimeout:
         result = await init_mod.async_connect_or_timeout(hass, robot)
         assert result[CONF_NAME] == "Robbie"
         assert _fast == [2]
+
+    @pytest.mark.asyncio
+    async def test_a_name_reported_late_is_waited_for(self, hass, monkeypatch):
+        """@jakeb1221's 980 (#295) reports its name 20 to 22 s after the
+        connect starts; 16 s for the whole connection left it unable to
+        set up. Here a second is 10 ms, and the name comes at 22 s."""
+        _scaled_seconds(monkeypatch)
+        result = await init_mod.async_connect_or_timeout(hass, _Robot(steps=22))
+        assert result[CONF_NAME] == "Robbie"
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_reports_but_not_its_name_is_set_up(self, hass, monkeypatch):
+        _scaled_seconds(monkeypatch)
+        robot = _Robot(steps=10_000, reported={"cleanMissionStatus": {"phase": "charge"}})
+        result = await init_mod.async_connect_or_timeout(hass, robot)
+        assert result == {ROOMBA_SESSION: robot, CONF_NAME: init_mod._FALLBACK_NAME}
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_reports_nothing_is_cannot_connect(self, hass, monkeypatch):
+        _scaled_seconds(monkeypatch)
+        disconnect = AsyncMock()
+        monkeypatch.setattr(init_mod, "async_disconnect_or_timeout", disconnect)
+        with pytest.raises(init_mod.CannotConnect):
+            await init_mod.async_connect_or_timeout(hass, _Robot(steps=10_000))
+        disconnect.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_a_refused_connection_is_cannot_connect(self, hass, _fast):
@@ -892,8 +933,11 @@ class TestStorageKeyRegistry:
         `roomba_plus_capabilities_<entry>`, kept since 4.7.0b3 and left
         behind on removal until a review of ARCHITECTURE.md found it.
         23 (4.8.2): what presence scheduling paused,
-        `roomba_plus_presence_<entry>` -- schedule ids and two flags."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 23
+        `roomba_plus_presence_<entry>` -- schedule ids and two flags.
+        24 (4.9): the running mission kept for a restart,
+        `roomba_plus_mission_flow_<entry>` -- its start, battery and
+        recharge so far."""
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 24
 
     def test_every_store_of_an_entry_is_removed_with_it(self):
         """Every per-entry storage key in the code is in the removal
@@ -1620,10 +1664,18 @@ class TestDockContactConfirmedPrecedesMissionEnd:
         from pathlib import Path
         import custom_components.roomba_plus as pkg
 
+        # Since 4.9-1 the end comes from MissionFlow: _end_mission settles
+        # the dock contact (_settle_dock_contact_at_end, which confirms it)
+        # before it hands the mission to _handle_mission_end.
         src = (Path(pkg.__file__).parent / "image.py").read_text()
-        dock_idx = src.find("self._handle_dock_contact_confirmed()")
-        end_idx = src.find("self._handle_mission_end(current_phase)")
-        assert dock_idx != -1, "_handle_dock_contact_confirmed() call missing from image.py"
+        body = src[src.find("    def _end_mission(self, phase: str) -> None:"):]
+        body = body[: body.find("\n    def ", 10)]
+        dock_idx = body.find("self._settle_dock_contact_at_end(phase)")
+        end_idx = body.find("self._handle_mission_end(phase)")
+        settle = src[src.find("    def _settle_dock_contact_at_end(self, phase: str) -> None:"):]
+        settle = settle[: settle.find("\n    def ", 10)]
+        assert "self._handle_dock_contact_confirmed()" in settle
+        assert dock_idx != -1, "_settle_dock_contact_at_end() call missing from _end_mission"
         assert end_idx != -1
         assert dock_idx < end_idx, (
             "_handle_dock_contact_confirmed() must be called BEFORE "
@@ -2433,6 +2485,19 @@ class TestUnloadFlushesAndDisconnects:
         await async_unload_entry(hass, entry)
 
         entry.runtime_data.blocking_manager.cancel_queue.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_start_waiting_for_the_battery_is_cancelled(self, hass: Any) -> None:
+        """C11: a start that survives the unload would fire from a timer
+        against a robot the entry no longer owns (review, C1)."""
+        from custom_components.roomba_plus import async_unload_entry
+
+        entry = self._entry_with_runtime(hass)
+        entry.runtime_data.battery_wait = MagicMock()
+
+        await async_unload_entry(hass, entry)
+
+        entry.runtime_data.battery_wait.cancel.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_a_refused_platform_unload_stops_the_teardown(
@@ -3517,6 +3582,20 @@ class TestRealLifecycleWithTwoRobots:
         assert robot.robot.named.queue.qsize() == 1
 
     @pytest.mark.asyncio
+    async def test_a_prime_unload_cancels_a_start_waiting_for_the_battery(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """C11, the Prime path of the unload (review, C1)."""
+        from tests.replay import PrimeReplay
+
+        robot = PrimeReplay(hass, monkeypatch)
+        await robot.setup(_PRIME_STATE)
+        wait = MagicMock()
+        robot.entry.runtime_data.battery_wait = wait
+        await robot.unload()
+        wait.cancel.assert_called_once()
+
+    @pytest.mark.asyncio
     async def test_classic_and_prime_side_by_side_each_keep_going_alone(
         self, hass, monkeypatch, enable_custom_integrations,
     ):
@@ -3569,3 +3648,38 @@ class TestRealLifecycleWithTwoRobots:
         assert second.entry.runtime_data.prime_status_coordinator.data[
             "ro-currentstate"]["batPct"] == 40
         await second.unload()
+
+
+class TestTheCloudsPartCountersBecomeTheBaseline:
+    """The setup adopts iRobot's part counters as the maintenance
+    baseline, through the real cloud coordinator and login against
+    tests/fake_irobot_cloud.py. Only a test with a fake cloud sees the
+    coordinator's `parts` reach the store: one that replaces the
+    coordinator hands the store whatever it was given."""
+
+    @pytest.mark.asyncio
+    async def test_each_part_is_kept_and_the_brushes_and_filter_start_from_it(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        from tests.fake_irobot_cloud import i3plus_cloud, idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        cloud = i3plus_cloud()
+        cloud.install(aioclient_mock)
+        state = idle_on_the_i3plus_map()
+        assert state["runtimeStats"]["hr"] == 495   # the robot's lifetime hours
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(state, cloud=cloud)
+        store = entry.runtime_data.maintenance_store
+        try:
+            # irobot_parts_i3plus.json: minutes used since each reset.
+            assert {k: v["count_used"] for k, v in store.cloud_parts.items()} == {
+                "139": 1001, "35": 1344, "36": 3450, "37": 17662,
+            }
+            # The reset, in lifetime hours: 495 less the minutes used.
+            assert store.filter_reset_hr == 495 - 1344 // 60
+            assert store.side_brush_reset_hr == 495 - 3450 // 60
+            assert store.brush_reset_hr == 495 - 17662 // 60
+            assert store.filter_baseline_seeded
+        finally:
+            await replay.unload()

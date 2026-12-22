@@ -10,6 +10,20 @@ A 900-series keeps no map of its own. Roomba+ divides the floor it has driven in
 
 **Applies to:** 900-series
 
+```mermaid
+flowchart LR
+    A["Missions that<br/>started on the dock"] --> B["Coverage grid:<br/>where the robot drove"]
+    B --> C["Areas: split at<br/>the narrow places"]
+    C --> D["You name them"]
+    D --> E["Rooms map: straight walls,<br/>doors, furniture"]
+```
+
+The same floor at three of these steps, from the documentation's demo robot:
+
+| Coverage grid | Areas, named | Rooms map |
+|---|---|---|
+| <img src="../images/coverage-map.png" alt="The floor as a grid of cells, coloured by how often the robot cleaned each one" width="240"> | <img src="../images/areas-900.png" alt="The same floor divided into six coloured areas with their names" width="240"> | <img src="../images/rooms-map-900.png" alt="The same six rooms with straight walls, doors and furniture" width="240"> |
+
 Every mission adds the floor the robot drove over to a coverage grid, the same grid the coverage map shows. The areas are found in that grid by its narrow points: a distance transform and a watershed, the core technique iRobot's own room-segmentation patent describes. Doors are where two areas meet.
 
 - **Three missions first.** No areas are made until the grid has learned from three missions since it was last emptied. On incomplete coverage the method is unstable: a threshold the robot has not crossed yet looks like a wall, so it splits a room that is not split, and the split goes once a later mission drives through. One real archive showed 7 rooms after one mission, 6 after four and 5 once coverage settled; two of the seven were never rooms.

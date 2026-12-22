@@ -191,12 +191,12 @@ class TestEveryActionTakesAnyTarget:
 
         from custom_components.roomba_plus.const import DOMAIN
         from custom_components.roomba_plus.prime_schedule_services import (
-            async_register_prime_schedule_services,
+            async_register_schedule_services,
         )
         from custom_components.roomba_plus.services import async_register_services
 
         async_register_services(hass)
-        async_register_prime_schedule_services(hass)
+        async_register_schedule_services(hass)
         device = await self._robot(hass)
         described = yaml.safe_load(pathlib.Path(
             "custom_components/roomba_plus/services.yaml").read_text())
@@ -216,7 +216,7 @@ class TestEveryActionTakesAnyTarget:
                 assert "device_id" not in data, name
                 assert data["entity_id"] in ("vacuum.robot_0", ["vacuum.robot_0"],
                                              "switch.robot_0_schedule"), name
-        assert len(targeted) == 35
+        assert len(targeted) == 36
         assert refused == []
 
     @pytest.mark.asyncio
@@ -292,6 +292,24 @@ class TestEveryActionTakesAnyTarget:
         assert got == [{"entity_id": "switch.robot_0_schedule"}]
 
     @pytest.mark.asyncio
+    async def test_a_schedule_id_makes_the_robot_the_target(self, hass):
+        """4.9.0, Card I28: a Classic schedule has no switch; with its
+        schedule_id a device stands for the robot."""
+        import voluptuous as vol
+        from homeassistant.helpers import config_validation as cv
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass, other_switches=2)
+        got = self._register(hass, "update_schedule", vol.Schema({
+            vol.Required("entity_id"): ONE_ROBOT, vol.Optional("schedule_id"): cv.string}))
+        await hass.services.async_call(DOMAIN, "update_schedule",
+                                       {"device_id": device.id, "schedule_id": "mon"},
+                                       blocking=True)
+        assert got == [{"entity_id": "vacuum.robot_0", "schedule_id": "mon"}]
+
+    @pytest.mark.asyncio
     async def test_a_caller_that_does_not_wait_hears_the_refusal(self, hass):
         import voluptuous as vol
 
@@ -331,6 +349,23 @@ class TestEveryActionTakesAnyTarget:
         assert err.value.translation_key == "target_one_schedule"
         assert err.value.translation_placeholders == {"count": "2"}
         assert got == []
+
+    @pytest.mark.asyncio
+    async def test_a_robot_without_schedule_switches_asks_for_the_id(self, hass):
+        """Review W8: a Classic robot as the target, no schedule_id, was
+        asked to pick one of its 0 schedule switches."""
+        import voluptuous as vol
+        from homeassistant.exceptions import ServiceValidationError
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.service_guard import ONE_ROBOT
+
+        device = await self._robot(hass, schedule=False)
+        self._register(hass, "delete_schedule", vol.Schema({vol.Required("entity_id"): ONE_ROBOT}))
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(DOMAIN, "delete_schedule", {"device_id": device.id},
+                                           blocking=True)
+        assert err.value.translation_key == "schedule_id_required"
 
     def test_data_that_is_no_mapping_is_refused_by_the_actions_schema(self, hass):
         import voluptuous as vol

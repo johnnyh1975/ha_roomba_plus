@@ -234,6 +234,14 @@ class TestLogbookDescribers:
         entry = _describers_by_name()[name](_ev(dict(self.CASES[name][0])))
         assert entry["name"] == "Roomba+"
 
+    def test_a_mission_ended_on_its_battery_says_so(self):
+        """Not "cancelled the mission": the user did not (review of
+        4.9.0b5, C2)."""
+        entry = _describers_by_name()["describe_mission_completed"](
+            _ev({"name": "Robbie", "result": "cancelled", "ended_by": "low_battery"}))
+        assert "low battery" in entry["message"]
+        assert "cancelled" not in entry["message"]
+
     def test_an_unknown_location_is_not_appended(self):
         entry = _describers_by_name()["describe_error_recurrence"](
             _ev({"label": "Cliff", "count": 2, "room": "unknown location"}))

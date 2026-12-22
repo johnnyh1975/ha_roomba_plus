@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Definição – Passagens de limpeza",
+        "name": "Estado – Passagens de limpeza",
         "state": {
           "auto": "Automático",
           "one_pass": "Uma passagem",
@@ -672,7 +672,7 @@
         "name": "Manutenção – Escovas"
       },
       "carpet_boost_mode": {
-        "name": "Definição – Boost de carpete",
+        "name": "Estado – Reforço de tapete",
         "state": {
           "auto": "Automático",
           "performance": "Desempenho",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Nível de sucção",
+        "name": "Estado – Nível de sucção",
         "state": {
           "invalid": "Inválido",
           "low": "Baixo",
@@ -1499,7 +1499,7 @@
         "name": "Manutenção – Mopa lavável"
       },
       "prime_cleaning_mode": {
-        "name": "Modo de limpeza",
+        "name": "Estado – Modo de limpeza",
         "state": {
           "vacuuming": "A aspirar",
           "mopping": "A lavar",
@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "Em horas de silêncio"
+      },
+      "ready_for_mission": {
+        "name": "Pronto para uma nova missão",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "À espera de",
+            "state": {
+              "mission": "O fim da missão",
+              "dock": "A base",
+              "map": "O mapa ser guardado e carregado",
+              "robot": "O robô",
+              "settle": "Alguns segundos"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -1900,6 +1915,7 @@
       "prime_suction_level": {
         "name": "Nível de sucção",
         "state": {
+          "low": "Baixo",
           "light": "Médio",
           "normal": "Alto",
           "deep": "Máximo"
@@ -2101,7 +2117,8 @@
               "not_delivered": "Não executado",
               "state_frozen": "Estado congelado",
               "start_blocked": "Início retido",
-              "start_timeout": "Início em espera abandonado"
+              "start_timeout": "Início em espera abandonado",
+              "start_waiting": "À espera da bateria"
             }
           }
         }
@@ -2304,11 +2321,27 @@
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "Humidade da mopa, só nesta passagem. Robôs de lavagem Classic."
+          "description": "Humidade da mopa, só nesta passagem. Robôs que lavam; no Prime até aos níveis que o robô oferece."
+        },
+        "suction_level": {
+          "name": "Nível de sucção",
+          "description": "Força de sucção, só nesta passagem. Robôs Prime, até aos níveis que o robô oferece; a definição do nível de sucção fica como está."
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
           "description": "Em vez do nome da divisão: as divisões por ordem, cada uma com os seus two_pass, cleaning_mode, smart_scrub e pad_wetness."
+        },
+        "min_battery": {
+          "name": "Bateria mínima",
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Quanto tempo um início pode esperar pela bateria, em minutos."
+        },
+        "after_max_wait": {
+          "name": "Quando a espera acabar",
+          "description": "Iniciar mesmo assim ou desistir do início."
         }
       }
     },
@@ -2339,6 +2372,18 @@
         "override_blocking": {
           "name": "Ignorar os sensores de bloqueio",
           "description": "Começar já, mesmo que um sensor de bloqueio esteja ligado."
+        },
+        "min_battery": {
+          "name": "Bateria mínima",
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Quanto tempo um início pode esperar pela bateria, em minutos."
+        },
+        "after_max_wait": {
+          "name": "Quando a espera acabar",
+          "description": "Iniciar mesmo assim ou desistir do início."
         }
       }
     },
@@ -2418,7 +2463,23 @@
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "Humidade da mopa, só nesta passagem. Robôs de lavagem Classic."
+          "description": "Humidade da mopa, só nesta passagem. Robôs que lavam; no Prime até aos níveis que o robô oferece."
+        },
+        "suction_level": {
+          "name": "Nível de sucção",
+          "description": "Força de sucção, só nesta passagem. Robôs Prime, até aos níveis que o robô oferece; a definição do nível de sucção fica como está."
+        },
+        "min_battery": {
+          "name": "Bateria mínima",
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas zonas gastaram antes. A ação regressa de imediato."
+        },
+        "max_wait": {
+          "name": "Espera máxima",
+          "description": "Quanto tempo um início pode esperar pela bateria, em minutos."
+        },
+        "after_max_wait": {
+          "name": "Quando a espera acabar",
+          "description": "Iniciar mesmo assim ou desistir do início."
         }
       }
     },
@@ -2612,11 +2673,11 @@
     },
     "create_schedule": {
       "name": "Criar agendamento",
-      "description": "Cria um agendamento de limpeza num robô Prime, que funciona sem o Home Assistant. Precisa de pelo menos um agendamento já existente na casa.",
+      "description": "Cria um agendamento de limpeza no robô, que funciona sem o Home Assistant. No Prime, é preciso já existir pelo menos um agendamento na casa. Um robô Classic guarda uma limpeza semanal por dia, sem divisões nem nome.",
       "fields": {
         "name": {
           "name": "Nome",
-          "description": "Uma etiqueta à escolha; a app iRobot não consegue renomear agendamentos."
+          "description": "Uma etiqueta à escolha; a app iRobot não consegue renomear agendamentos. Apenas Prime."
         },
         "days": {
           "name": "Dias",
@@ -2628,29 +2689,37 @@
         },
         "frequency": {
           "name": "Frequência",
-          "description": "Semanal, quinzenal, mensal ou uma vez: um agendamento único é apagado pela nuvem depois de correr."
+          "description": "Semanal, quinzenal, mensal ou uma vez: um agendamento único é apagado pela nuvem depois de correr. Robô Classic: apenas semanal."
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes das divisões como nos interruptores de agendamento. Vazio: em todo o lado."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12. Uma lista vazia: a casa toda, a partir de um agendamento que já a limpa. Apenas Prime."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "De 1 a 3, por divisão. Substitui a definição do robô neste agendamento."
+          "description": "De 1 a 3, por divisão. Substitui a definição do robô neste agendamento. Apenas Prime."
         },
         "enabled": {
           "name": "Ativado",
           "description": "Criá-lo ativado, ou desativado para o ativar mais tarde."
+        },
+        "replace_day": {
+          "name": "Substituir dia",
+          "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
         }
       }
     },
     "update_schedule": {
       "name": "Alterar agendamento",
-      "description": "Altera um agendamento Prime. Só mudam os campos preenchidos; o resto mantém os seus valores.",
+      "description": "Altera um agendamento. O destino é o seu interruptor no Prime, ou o robô juntamente com o ID do agendamento. Só mudam os campos preenchidos; o resto mantém os seus valores.",
       "fields": {
+        "schedule_id": {
+          "name": "ID do agendamento",
+          "description": "Qual agendamento, quando o destino é o robô. Num robô Classic, tal como GET /schedules o indica: um dia como mon, ou dias como mon-wed-fri."
+        },
         "name": {
           "name": "Nome",
-          "description": "Uma nova etiqueta."
+          "description": "Uma nova etiqueta. Apenas Prime."
         },
         "days": {
           "name": "Dias",
@@ -2662,25 +2731,35 @@
         },
         "frequency": {
           "name": "Frequência",
-          "description": "Semanal, quinzenal, mensal ou uma vez."
+          "description": "Semanal, quinzenal, mensal ou uma vez. Robô Classic: apenas semanal."
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Substitui as divisões."
+          "description": "Substitui as divisões: nomes, ou IDs de divisão como map1/12. Apenas Prime."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
-          "description": "De 1 a 3, para cada divisão do agendamento."
+          "description": "De 1 a 3, para cada divisão do agendamento. Apenas Prime."
         },
         "enabled": {
           "name": "Ativado",
           "description": "Ativar ou desativar o agendamento."
+        },
+        "replace_day": {
+          "name": "Substituir dia",
+          "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
         }
       }
     },
     "delete_schedule": {
       "name": "Eliminar agendamento",
-      "description": "Remove um agendamento Prime. O seu interruptor desaparece na próxima atualização; os outros mantêm-se."
+      "description": "Remove um agendamento. O destino é o seu interruptor no Prime, ou o robô juntamente com o ID do agendamento. Os outros agendamentos mantêm-se.",
+      "fields": {
+        "schedule_id": {
+          "name": "ID do agendamento",
+          "description": "Qual agendamento, quando o destino é o robô. Num robô Classic, tal como GET /schedules o indica: um dia como mon, ou dias como mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Rodas limpas",
@@ -2693,12 +2772,13 @@
     "reset_bin_cleaning": {
       "name": "Depósito limpo",
       "description": "Regista que o depósito foi limpo agora."
+    },
+    "cancel_waiting_start": {
+      "name": "Cancelar início em espera",
+      "description": "Descarta um início que espera pela bateria ou pelos sensores de bloqueio e comunica start_timeout. Se nenhum início estiver em espera, nada acontece."
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Divisão(ões) desconhecida(s): {names}. Verifica que os nomes correspondem aos atribuídos nas opções do Roomba+."
-    },
     "rooms_different_floors": {
       "message": "Todas as divisões devem estar no mesmo andar. Foram detetadas divisões de mapas diferentes: {pmap_ids}."
     },
@@ -2706,10 +2786,7 @@
       "message": "A limpeza por divisão requer um robô com um Smart Map finalizado (i7, s9, série j ou Braava jet m6). Este robô não tem Smart Map — se for um modelo compatível, certifique-se de que o mapa está guardado na app iRobot."
     },
     "no_rooms_configured": {
-      "message": "Nenhuma divisão configurada ainda. Para usar esta ação: (1) Abre a app iRobot, (2) Inicia uma limpeza por divisão para cada divisão, (3) Regressa ao Home Assistant — as divisões aparecerão automaticamente nas opções do Roomba+ onde podes atribuir nomes."
-    },
-    "pmap_not_resolved": {
-      "message": "Não foi possível resolver o ID do mapa para uma ou mais divisões. Garante que o robô transmitiu o estado do mapa via MQTT."
+      "message": "Não foram encontradas divisões com nome para {entity_id}. Se as divisões tiverem nome na app iRobot, uma transferência de diagnósticos mostra o que o Roomba+ vê; caso contrário, conclui primeiro um mapeamento e dá nome às divisões na app."
     },
     "map_updating": {
       "message": "O robô está a atualizar o seu Smart Map. Aguarda que o sensor de disponibilidade mostre 'Pronto' e tenta novamente."
@@ -2849,6 +2926,21 @@
     "schedule_id_gone": {
       "message": "O agendamento {schedule_id} já não existe no robô."
     },
+    "pad_wetness_not_offered": {
+      "message": "Este robô não oferece escolha da humidade da mopa. Limpe sem humidade da mopa."
+    },
+    "pad_wetness_not_known": {
+      "message": "O robô ainda não comunicou os seus níveis de humidade da mopa. Tente novamente dentro de momentos ou limpe sem humidade da mopa."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "A humidade {level} não está disponível: este robô aceita de 1 a {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "A humidade da mopa precisa de um modo de limpeza que lave. Escolha um ou retire a humidade."
+    },
+    "schedule_other_robot": {
+      "message": "O agendamento {schedule_id} pertence a outro robô. Altere-o através desse robô ou na app iRobot."
+    },
     "schedule_time_required": {
       "message": "É necessária uma hora, porque o agendamento usado como modelo não tem nenhuma."
     },
@@ -2899,6 +2991,9 @@
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} não é um aspirador Roomba+."
+    },
+    "suction_level_prime_only": {
+      "message": "Este robô não aceita um nível de sucção por execução; apenas os robôs Prime aceitam."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} não é um dos níveis de sucção deste robô."
@@ -3043,6 +3138,39 @@
     },
     "reset_ambiguous": {
       "message": "O robô tem várias peças deste tipo ({items}). Marque a que trocou com maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "Outro agendamento já limpa nestes dias: {days}. Use replace_day para os assumir."
+    },
+    "schedule_too_many": {
+      "message": "Este robô guarda no máximo {max} agendamentos."
+    },
+    "schedule_field_unsupported": {
+      "message": "O agendamento deste robô não tem um campo para {field}."
+    },
+    "schedule_id_required": {
+      "message": "Indique o agendamento com schedule_id."
+    },
+    "schedule_only_weekly": {
+      "message": "O agendamento deste robô só se repete semanalmente."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Neste robô um dia está ativo ou não existe: deixe esse dia de fora ou elimine o agendamento."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Um agendamento limpa as divisões de um só mapa; estas divisões estão em vários."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Este agendamento limpa a casa toda e aqui não aceita divisões. Crie primeiro um agendamento com divisões na app iRobot."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Um agendamento que limpa a casa toda cria-se na app iRobot; aqui, um agendamento com divisões mantém divisões."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Estas divisões estão num mapa diferente do do agendamento. Crie primeiro um agendamento com divisões desse mapa na app iRobot."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} não tem missões concluídas que indiquem o que estas divisões precisam, nem uma estimativa de tempo para elas; indique min_battery como percentagem."
     }
   },
   "selector": {
@@ -3216,6 +3344,14 @@
         "3": "Alto"
       }
     },
+    "suction_level": {
+      "options": {
+        "low": "Baixo",
+        "light": "Médio",
+        "normal": "Alto",
+        "deep": "Máximo"
+      }
+    },
     "weekday": {
       "options": {
         "mon": "Segunda-feira",
@@ -3233,6 +3369,12 @@
         "bi_weekly": "De duas em duas semanas",
         "monthly": "Mensal",
         "once": "Uma vez"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Iniciar mesmo assim",
+        "cancel": "Desistir"
       }
     }
   }

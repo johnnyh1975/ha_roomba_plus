@@ -67,6 +67,7 @@ class TestWhichEntitiesExist:
             if key == "command":
                 assert entity.event_types == [
                     "not_delivered", "state_frozen", "start_blocked", "start_timeout",
+                    "start_waiting",
                 ]
             elif key == "mission_result":
                 assert entity.event_types == [
@@ -178,6 +179,106 @@ class TestTheMaintenanceEvent:
 
 async def _noop_method(self):
     return None
+
+
+class TestTheBlueprintsMatchTheRobot:
+    """The notifications and Roomba-then-Braava blueprints keep an event to
+    the chosen robot by its config entry. They read the device's
+    `config_entries`, which Home Assistant 2026 reports as deprecated and
+    2027.10 removes; from then on no event would match (#298,
+    @azrael-229). `config_entry_id` first, `config_entries` only where it
+    is missing (Home Assistant 2025.5)."""
+
+    async def _automation(self, hass, name, input_):
+        import shutil
+        from pathlib import Path
+
+        from homeassistant.helpers import device_registry as dr
+        from homeassistant.setup import async_setup_component
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+        entry = MockConfigEntry(domain="roomba_plus", title="Robo")
+        entry.add_to_hass(hass)
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={("roomba_plus", "0123456789ABCDEF")},
+            name="Robo",
+        )
+        source = Path(__file__).parent.parent / "blueprints" / "automation" / name
+        target = Path(hass.config.path("blueprints", "automation", "roomba_plus", name))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+        assert await async_setup_component(hass, "automation", {"automation": {
+            "use_blueprint": {"path": f"roomba_plus/{name}", "input": input_(device.id)},
+        }})
+        await hass.async_block_till_done()
+        return entry
+
+    def _fire(self, hass, entry_id):
+        hass.bus.async_fire("roomba_plus_mission_completed", {
+            "entry_id": entry_id, "result": "completed", "rooms_cleaned": 2,
+            "area_sqft": 300, "is_anomalous": False,
+        })
+
+    async def test_the_notification_is_for_its_robot_only(self, hass, caplog):
+        from pytest_homeassistant_custom_component.common import async_mock_service
+
+        sent = async_mock_service(hass, "notify", "phone")
+        entry = await self._automation(
+            hass, "roomba_plus_notifications.yaml",
+            input_=lambda device_id: {
+                "robot_device": device_id,
+                "notify_action": [{"action": "notify.phone", "data": {
+                    "title": "{{ notification_title }}", "message": "x"}}],
+            },
+        )
+        self._fire(hass, "another_entry")
+        self._fire(hass, entry.entry_id)
+        await hass.async_block_till_done()
+        assert [c.data["title"] for c in sent] == ["Robo: mission completed"]
+        assert "config_entries" not in caplog.text
+
+    @pytest.mark.parametrize("rooms, area_sqft, message", [
+        (2, 300, "2 rooms, 28 m² (300 sq ft)."),
+        (1, None, "1 room."),  # a 600 series counts no area
+        (0, 300, "28 m² (300 sq ft)."),
+        (0, None, ""),
+    ])
+    async def test_the_message_says_only_what_the_mission_knows(self, hass, rooms, area_sqft, message):
+        from pytest_homeassistant_custom_component.common import async_mock_service
+
+        sent = async_mock_service(hass, "notify", "phone")
+        entry = await self._automation(
+            hass, "roomba_plus_notifications.yaml",
+            input_=lambda device_id: {
+                "robot_device": device_id,
+                "notify_action": [{"action": "notify.phone", "data": {
+                    "message": "{{ notification_message }}"}}],
+            },
+        )
+        hass.bus.async_fire("roomba_plus_mission_completed", {
+            "entry_id": entry.entry_id, "result": "completed", "rooms_cleaned": rooms,
+            "area_sqft": area_sqft, "is_anomalous": False,
+        })
+        await hass.async_block_till_done()
+        assert [c.data["message"] for c in sent] == [message]
+
+    async def test_the_braava_starts_after_its_roomba_only(self, hass, caplog):
+        from pytest_homeassistant_custom_component.common import async_mock_service
+
+        started = async_mock_service(hass, "vacuum", "start")
+        hass.states.async_set("vacuum.braava", "docked")
+        entry = await self._automation(
+            hass, "roomba_then_braava.yaml",
+            input_=lambda device_id: {
+                "roomba_device": device_id, "braava_entity": "vacuum.braava",
+                "wait_minutes": 0,
+            },
+        )
+        self._fire(hass, "another_entry")
+        self._fire(hass, entry.entry_id)
+        await hass.async_block_till_done()
+        assert [c.data["entity_id"] for c in started] == [["vacuum.braava"]]
+        assert "config_entries" not in caplog.text
 
 
 class TestTheMaintenanceBlueprint:
@@ -439,6 +540,7 @@ class TestTheCommandEntityFollowsBothBusEvents:
         assert listened == {
             "roomba_plus_command_not_delivered", "roomba_plus_state_frozen",
             "roomba_plus_start_blocked", "roomba_plus_start_timeout",
+            "roomba_plus_start_waiting",
         }
         entity.async_write_ha_state = MagicMock()
         entity._on_bus_event(self._event("roomba_plus_unrelated", {"entry_id": "E1"}))

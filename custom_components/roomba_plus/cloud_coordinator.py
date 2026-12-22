@@ -1528,7 +1528,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         when multiple Smart Maps exist in the same iRobot account. A user with
         an old disabled map and a current map that share room names would
         otherwise get silent wrong-map cleans (Case 1) or rooms_different_floors
-        errors (Case 2) from _resolve_rooms.
+        errors (Case 2) when rooms are resolved by name.
         """
         if not self.data:
             return []

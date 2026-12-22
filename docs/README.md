@@ -23,7 +23,7 @@ Everything about Roomba+ beyond the [start page](../README.md), by what you want
 | [Care guides](care/README.md) | How to clean or replace each part, in eight languages |
 | [Maps and dashboards](guides/dashboards-and-maps.md) | The map images, their colours, the device tracker, map cards |
 | [Notifications and blueprints](guides/notifications.md) | Blueprints, device triggers, event entities and events |
-| [Scripts, Assist and the mission record](guides/scripts-and-assist.md) | Response actions, the mission's start and rooms, the REST API |
+| [Scripts, Assist and the mission record](guides/scripts-and-assist.md) | Response actions, room after room, starts that wait for the battery, the REST API |
 | [Automations](AUTOMATIONS.md) | Recipes, the shipped blueprints and a starter dashboard |
 | [xiaomi-vacuum-map-card](xiaomi-vacuum-map-card.md) | The interactive map card with Roomba+ |
 

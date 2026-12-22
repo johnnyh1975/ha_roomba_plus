@@ -14,6 +14,17 @@ Know when a part is due, mark it done, get reminded, and follow a care guide. Th
 
 Every part and care task is one **maintenance entry**, worked out once and shown the same everywhere. `sensor.{name}_maintenance` gives the worst level of the entries that are not snoozed (`ok`, `soon`, `due`, `overdue`) and lists them in `items`:
 
+```mermaid
+flowchart LR
+    O["ok"] -- "80 % of the interval" --> S["soon"]
+    S -- "100 %" --> D["due:<br/>open in the to-do list"]
+    D -- "a week later" --> V["overdue:<br/>repair, if switched on"]
+    D -- "marked done" --> O
+    V -- "marked done" --> O
+```
+
+This is a part to replace. A cleaning task is due on its date and overdue after half an interval more.
+
 | Field | Meaning |
 |---|---|
 | `id` | `replace.filter`, `replace.main_brush`, `clean.wheel`, `replace.part_202` ... |
@@ -48,6 +59,8 @@ On Prime, a part gets its name from iRobot's part name, as in the app: the first
 
 One page for maintenance, on both generations:
 
+<img src="../images/maintenance-overview.png" alt="The Maintenance page under Configure: a table of every part and care task with its status, what is left and where the interval comes from, and below it Settings, Report a part replaced or a task done, Care guides and Forget learned intervals" width="480">
+
 - **The overview**: every entry with its level, what is left and where the interval comes from.
 - **Settings**:
 
@@ -74,6 +87,8 @@ One page for maintenance, on both generations:
 
 `todo.{name}_maintenance` shows the maintenance entries as Home Assistant to-do items, in Home Assistant's language. Configure → Maintenance → Settings → *Show maintenance as a to-do list*.
 
+<img src="../images/maintenance-todo.png" alt="The maintenance to-do list: replacing the filter is open, the tasks that are not due are listed as done" width="640">
+
 - **One item per entry**: every part the robot has (filter, main brushes, side brush, Clean Base bag or dust bag, the mop pad on a Braava, and the washable pad of a Classic Combo such as the j9+ where iRobot's cloud counts it, in missions; on Prime every part the robot reports), and with care reminders on every care task. Marking the Combo's pad done resets iRobot's counter, as the app does.
 - **Open from "due"**, not from "soon": while nothing is due the list has nothing open. An item not due is listed as done, with its due date; a snoozed one stays done until its snooze ends.
 - **The description** says what is left (or how often a care task comes round), the error that brought the item, and links: our care guide, iRobot's guide and the part where the parts catalogue has them, and iRobot's article for the error. The list shows it as formatted text with clickable links, in the browser and the companion app.
@@ -88,6 +103,8 @@ Smart Map robots also get a **Reconfigure rooms** item while a room on the map h
 **Applies to:** all robots
 
 A guide for every care task and part (filter, main brushes, side brush, wheels, cliff sensors, charging contacts, bin, camera window, Clean Base bag, battery, mop pad, roller mop, detergent and the wash dock), written and drawn for Roomba+, in all eight languages. Each says what the part does, how to clean or replace it in three or four steps and what not to do, with a drawing of the robot's underside, bin, Home Base, Clean Base or wash dock and the part highlighted. iRobot's own guide for the model is linked below where the parts catalogue has one.
+
+<img src="../images/care-guide.png" alt="A care guide in Home Assistant: a drawing of the open bin with the filter marked, what the filter does, when it is due, and four steps to replace it" width="420">
 
 **The guide follows the robot.** Where the series differ, the text does too: the filter of a 600, of an 800/900 (yellow tab under a filter door), of the e, i and j series (out to the left of the bin) and of the s series (by its loop behind a door); how each series releases its brushes; the s series' corner brush and rear caster; the charging contacts on a Home Base, a Clean Base or a wash dock, drawn beside the robot. A Prime robot reads the general text on the e/i/j drawings: iRobot describes its parts per model only for the earlier lines. Mop pads, washable or disposable, share one text.
 

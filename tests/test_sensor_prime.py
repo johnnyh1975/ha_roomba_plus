@@ -3096,6 +3096,27 @@ class TestPrimeNextClean:
         assert value.hour in (3, 15) and value.minute == 0
         assert sensor.unique_id == "roomba_plus_0123456789ABCDEF_next_clean"
 
+    def test_another_robot_s_schedule_is_not_this_robot_s_next_clean(self):
+        """Decided 8.12.: robot B's start showed as robot A's next clean."""
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        from custom_components.roomba_plus.sensor_prime import PrimeNextCleanSensor
+
+        def schedule(sid, robot, enabled):
+            return HouseholdSchedule.from_json({"schedule_id": sid, "options": {
+                "name": sid, "enabled": enabled, "deleted": False, "frequency": "WEEKLY",
+                "robot_id": robot,
+                "start": {"day": [0, 1, 2, 3, 4, 5, 6], "hour": 9, "min": 0},
+                "commands": [{"command": "start"}],
+            }})
+
+        entry = MagicMock()
+        entry.runtime_data.blid = "0123456789ABCDEF"
+        entry.runtime_data.prime_schedule_coordinator.data = [("hs1", [
+            schedule("mine", "0123456789ABCDEF", False), schedule("theirs", "ABCDEF1234567890", True),
+        ])]
+        assert PrimeNextCleanSensor("0123456789ABCDEF", entry).native_value is None
+
     def test_no_enabled_schedule_no_value(self):
         from custom_components.roomba_plus.sensor_prime import PrimeNextCleanSensor
 

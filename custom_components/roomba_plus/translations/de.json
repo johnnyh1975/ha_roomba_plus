@@ -651,7 +651,7 @@
         }
       },
       "clean_mode": {
-        "name": "Einstellung – Reinigung",
+        "name": "Status – Reinigungsdurchgänge",
         "state": {
           "auto": "Automatisch",
           "one_pass": "Ein Durchgang",
@@ -672,7 +672,7 @@
         "name": "Wartung – Bürsten"
       },
       "carpet_boost_mode": {
-        "name": "Einstellung – Teppich-Boost",
+        "name": "Status – Teppich-Boost",
         "state": {
           "auto": "Auto",
           "performance": "Leistung",
@@ -1447,7 +1447,7 @@
         }
       },
       "prime_suction_level": {
-        "name": "Saugstufe",
+        "name": "Status – Saugstufe",
         "state": {
           "invalid": "Ungültig",
           "low": "Niedrig",
@@ -1499,7 +1499,7 @@
         "name": "Wartung – Waschbares Wischtuch"
       },
       "prime_cleaning_mode": {
-        "name": "Reinigungsmodus",
+        "name": "Status – Reinigungsmodus",
         "state": {
           "vacuuming": "Saugen",
           "mopping": "Wischen",
@@ -1675,6 +1675,21 @@
       },
       "prime_quiet_hours": {
         "name": "In Ruhezeit"
+      },
+      "ready_for_mission": {
+        "name": "Bereit für eine neue Mission",
+        "state_attributes": {
+          "waiting_for": {
+            "name": "Wartet auf",
+            "state": {
+              "mission": "Das Ende der Mission",
+              "dock": "Die Basis",
+              "map": "Speichern und Laden der Karte",
+              "robot": "Den Roboter",
+              "settle": "Einige Sekunden"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -1900,6 +1915,7 @@
       "prime_suction_level": {
         "name": "Saugstufe",
         "state": {
+          "low": "Niedrig",
           "light": "Mittel",
           "normal": "Hoch",
           "deep": "Maximal"
@@ -2101,7 +2117,8 @@
               "not_delivered": "Nicht ausgeführt",
               "state_frozen": "Zustand eingefroren",
               "start_blocked": "Start aufgehalten",
-              "start_timeout": "Wartender Start aufgegeben"
+              "start_timeout": "Wartender Start aufgegeben",
+              "start_waiting": "Wartet auf den Akku"
             }
           }
         }
@@ -2304,11 +2321,27 @@
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "Wie nass das Pad ist, nur für diesen Lauf. Classic-Wischroboter."
+          "description": "Wie nass das Pad ist, nur für diesen Lauf. Wischende Roboter; auf Prime bis zu den Stufen, die der Roboter anbietet."
+        },
+        "suction_level": {
+          "name": "Saugstufe",
+          "description": "Wie stark gesaugt wird, nur für diesen Lauf. Prime-Roboter, bis zu den Stufen, die der Roboter anbietet; die Einstellung Saugstufe bleibt, wie sie ist."
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
           "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub und pad_wetness."
+        },
+        "min_battery": {
+          "name": "Mindestakku",
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+        },
+        "max_wait": {
+          "name": "Längste Wartezeit",
+          "description": "Wie lange ein Start auf den Akku warten darf, in Minuten."
+        },
+        "after_max_wait": {
+          "name": "Wenn die Wartezeit um ist",
+          "description": "Trotzdem starten oder den Start aufgeben."
         }
       }
     },
@@ -2357,6 +2390,18 @@
         "override_blocking": {
           "name": "Sperrsensoren ignorieren",
           "description": "Sofort starten, auch wenn ein Sperrsensor an ist."
+        },
+        "min_battery": {
+          "name": "Mindestakku",
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+        },
+        "max_wait": {
+          "name": "Längste Wartezeit",
+          "description": "Wie lange ein Start auf den Akku warten darf, in Minuten."
+        },
+        "after_max_wait": {
+          "name": "Wenn die Wartezeit um ist",
+          "description": "Trotzdem starten oder den Start aufgeben."
         }
       }
     },
@@ -2418,7 +2463,23 @@
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "Wie nass das Pad ist, nur für diesen Lauf. Classic-Wischroboter."
+          "description": "Wie nass das Pad ist, nur für diesen Lauf. Wischende Roboter; auf Prime bis zu den Stufen, die der Roboter anbietet."
+        },
+        "suction_level": {
+          "name": "Saugstufe",
+          "description": "Wie stark gesaugt wird, nur für diesen Lauf. Prime-Roboter, bis zu den Stufen, die der Roboter anbietet; die Einstellung Saugstufe bleibt, wie sie ist."
+        },
+        "min_battery": {
+          "name": "Mindestakku",
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Zonen zu ermitteln. Die Aktion kehrt sofort zurück."
+        },
+        "max_wait": {
+          "name": "Längste Wartezeit",
+          "description": "Wie lange ein Start auf den Akku warten darf, in Minuten."
+        },
+        "after_max_wait": {
+          "name": "Wenn die Wartezeit um ist",
+          "description": "Trotzdem starten oder den Start aufgeben."
         }
       }
     },
@@ -2612,11 +2673,11 @@
     },
     "create_schedule": {
       "name": "Zeitplan anlegen",
-      "description": "Legt auf einem Prime-Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Braucht bereits mindestens einen Zeitplan im Haushalt.",
+      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Räume und ohne Namen.",
       "fields": {
         "name": {
           "name": "Name",
-          "description": "Eine Bezeichnung nach Wahl; die iRobot-App kann Zeitpläne nicht umbenennen."
+          "description": "Eine Bezeichnung nach Wahl; die iRobot-App kann Zeitpläne nicht umbenennen. Nur Prime."
         },
         "days": {
           "name": "Tage",
@@ -2628,29 +2689,37 @@
         },
         "frequency": {
           "name": "Häufigkeit",
-          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal: ein einmaliger Zeitplan wird nach dem Lauf von der Cloud gelöscht."
+          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal: ein einmaliger Zeitplan wird nach dem Lauf von der Cloud gelöscht. Classic-Roboter: nur wöchentlich."
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen wie auf den Zeitplan-Schaltern. Leer: überall."
+          "description": "Raumnamen oder Raum-IDs wie map1/12. Eine leere Liste: das ganze Zuhause, aus einem Zeitplan, der es schon reinigt. Nur Prime."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "1 bis 3, je Raum. Ersetzt für diesen Zeitplan die Einstellung des Roboters."
+          "description": "1 bis 3, je Raum. Ersetzt für diesen Zeitplan die Einstellung des Roboters. Nur Prime."
         },
         "enabled": {
           "name": "Aktiv",
           "description": "Eingeschaltet anlegen, oder aus, um ihn später einzuschalten."
+        },
+        "replace_day": {
+          "name": "Tag ersetzen",
+          "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
         }
       }
     },
     "update_schedule": {
       "name": "Zeitplan ändern",
-      "description": "Ändert einen Prime-Zeitplan. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
+      "description": "Ändert einen Zeitplan. Ziel ist auf Prime sein Schalter oder der Roboter zusammen mit der Zeitplan-ID. Nur die ausgefüllten Felder ändern sich; der Rest behält seine Werte.",
       "fields": {
+        "schedule_id": {
+          "name": "Zeitplan-ID",
+          "description": "Welcher Zeitplan, wenn der Roboter das Ziel ist. Auf einem Classic-Roboter so, wie GET /schedules ihn nennt: ein Wochentag wie mon oder Tage wie mon-wed-fri."
+        },
         "name": {
           "name": "Name",
-          "description": "Eine neue Bezeichnung."
+          "description": "Eine neue Bezeichnung. Nur Prime."
         },
         "days": {
           "name": "Tage",
@@ -2662,25 +2731,35 @@
         },
         "frequency": {
           "name": "Häufigkeit",
-          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal."
+          "description": "Wöchentlich, alle zwei Wochen, monatlich oder einmal. Classic-Roboter: nur wöchentlich."
         },
         "rooms": {
           "name": "Räume",
-          "description": "Ersetzt die Räume."
+          "description": "Ersetzt die Räume: Namen oder Raum-IDs wie map1/12. Nur Prime."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
-          "description": "1 bis 3, für jeden Raum des Zeitplans."
+          "description": "1 bis 3, für jeden Raum des Zeitplans. Nur Prime."
         },
         "enabled": {
           "name": "Aktiv",
           "description": "Den Zeitplan ein- oder ausschalten."
+        },
+        "replace_day": {
+          "name": "Tag ersetzen",
+          "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
         }
       }
     },
     "delete_schedule": {
       "name": "Zeitplan löschen",
-      "description": "Entfernt einen Prime-Zeitplan. Sein Schalter verschwindet bei der nächsten Aktualisierung; andere Zeitpläne bleiben."
+      "description": "Entfernt einen Zeitplan. Ziel ist auf Prime sein Schalter oder der Roboter zusammen mit der Zeitplan-ID. Andere Zeitpläne bleiben.",
+      "fields": {
+        "schedule_id": {
+          "name": "Zeitplan-ID",
+          "description": "Welcher Zeitplan, wenn der Roboter das Ziel ist. Auf einem Classic-Roboter so, wie GET /schedules ihn nennt: ein Wochentag wie mon oder Tage wie mon-wed-fri."
+        }
+      }
     },
     "reset_wheel_cleaning": {
       "name": "Räder gereinigt",
@@ -2693,12 +2772,13 @@
     "reset_bin_cleaning": {
       "name": "Behälter gereinigt",
       "description": "Vermerkt, dass der Behälter jetzt gereinigt wurde."
+    },
+    "cancel_waiting_start": {
+      "name": "Wartenden Start abbrechen",
+      "description": "Verwirft einen Start, der auf den Akku oder die Sperrsensoren wartet, und meldet dafür start_timeout. Wartet kein Start, passiert nichts."
     }
   },
   "exceptions": {
-    "rooms_not_found": {
-      "message": "Unbekannte(r) Raum/Räume: {names}. Bitte Schreibweise mit den Roomba+-Optionen vergleichen."
-    },
     "rooms_different_floors": {
       "message": "Alle Räume müssen sich auf demselben Stockwerk befinden. Räume von verschiedenen Karten: {pmap_ids}."
     },
@@ -2706,10 +2786,7 @@
       "message": "Raumreinigung erfordert einen Roboter mit finalisierter Smart Map (i7, s9, j-Serie oder Braava jet m6). Dieser Roboter hat keine Smart Map — falls es ein kompatibles Modell ist, stelle sicher, dass seine Karte in der iRobot-App gespeichert ist."
     },
     "no_rooms_configured": {
-      "message": "Noch keine Räume konfiguriert. Vorgehensweise: (1) iRobot-App öffnen, (2) Für jeden Raum eine raumbasierte Reinigung starten, (3) In Home Assistant öffnen sich die Roomba+-Optionen automatisch, wo die Räume benannt werden können."
-    },
-    "pmap_not_resolved": {
-      "message": "Karten-ID konnte für einen oder mehrere Räume nicht aufgelöst werden. Bitte sicherstellen, dass der Roboter seinen Kartenstatus via MQTT übermittelt hat."
+      "message": "Für {entity_id} wurden keine Räume mit Namen gefunden. Sind die Räume in der iRobot-App benannt, zeigt ein Diagnose-Download, was Roomba+ sieht; sonst zuerst eine Kartierungsfahrt abschließen und die Räume in der App benennen."
     },
     "map_updating": {
       "message": "Der Roboter aktualisiert gerade seine Smart Map. Warte, bis der Bereitschaftssensor 'Bereit' anzeigt, und versuche es erneut."
@@ -2849,6 +2926,21 @@
     "schedule_id_gone": {
       "message": "Zeitplan {schedule_id} existiert auf dem Roboter nicht mehr."
     },
+    "pad_wetness_not_offered": {
+      "message": "Dieser Roboter bietet keine Wahl der Wischnässe. Reinige ohne Wischnässe."
+    },
+    "pad_wetness_not_known": {
+      "message": "Der Roboter hat seine Stufen der Wischnässe noch nicht gemeldet. Versuche es gleich noch einmal oder reinige ohne Wischnässe."
+    },
+    "pad_wetness_out_of_range": {
+      "message": "Wischnässe {level} gibt es hier nicht: Dieser Roboter nimmt 1 bis {max}."
+    },
+    "pad_wetness_vacuum_only": {
+      "message": "Wischnässe braucht einen Reinigungsmodus, der wischt. Wähle einen solchen oder lass die Wischnässe weg."
+    },
+    "schedule_other_robot": {
+      "message": "Zeitplan {schedule_id} gehört einem anderen Roboter. Ändere ihn über diesen Roboter oder in der iRobot-App."
+    },
     "schedule_time_required": {
       "message": "Eine Uhrzeit ist erforderlich, weil der als Vorlage genutzte Zeitplan keine enthält."
     },
@@ -2899,6 +2991,9 @@
     },
     "not_a_roomba_plus_vacuum": {
       "message": "{entity_id} ist kein Roomba+-Staubsauger."
+    },
+    "suction_level_prime_only": {
+      "message": "Dieser Roboter nimmt keine Saugstufe pro Lauf an; das können nur Prime-Roboter."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} ist keine Saugstufe dieses Roboters."
@@ -3043,6 +3138,39 @@
     },
     "reset_ambiguous": {
       "message": "Der Roboter hat mehrere Teile dieser Art ({items}). Markiere das gewechselte mit maintenance_done."
+    },
+    "schedule_day_taken": {
+      "message": "An diesen Tagen reinigt schon ein anderer Zeitplan: {days}. Setze replace_day, um sie zu übernehmen."
+    },
+    "schedule_too_many": {
+      "message": "Dieser Roboter speichert höchstens {max} Zeitpläne."
+    },
+    "schedule_field_unsupported": {
+      "message": "Der Zeitplan dieses Roboters hat kein Feld für {field}."
+    },
+    "schedule_id_required": {
+      "message": "Gib den Zeitplan mit schedule_id an."
+    },
+    "schedule_only_weekly": {
+      "message": "Der Zeitplan dieses Roboters wiederholt sich nur wöchentlich."
+    },
+    "schedule_cannot_be_off": {
+      "message": "Bei diesem Roboter ist ein Tag entweder an oder nicht da: Lass den Tag weg oder lösche den Zeitplan."
+    },
+    "schedule_rooms_two_maps": {
+      "message": "Ein Zeitplan reinigt die Räume einer Karte; diese Räume liegen auf mehreren."
+    },
+    "schedule_rooms_whole_home": {
+      "message": "Dieser Zeitplan reinigt das ganze Zuhause und nimmt hier keine Räume an. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen an."
+    },
+    "schedule_whole_home_unsupported": {
+      "message": "Einen Zeitplan für das ganze Zuhause legst du in der iRobot-App an; hier behält ein Zeitplan mit Räumen seine Räume."
+    },
+    "schedule_rooms_other_map": {
+      "message": "Diese Räume liegen auf einer anderen Karte als der Zeitplan. Lege zuerst in der iRobot-App einen Zeitplan mit Räumen dieser Karte an."
+    },
+    "min_battery_unknown": {
+      "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
     }
   },
   "selector": {
@@ -3216,6 +3344,14 @@
         "3": "Hoch"
       }
     },
+    "suction_level": {
+      "options": {
+        "low": "Niedrig",
+        "light": "Mittel",
+        "normal": "Hoch",
+        "deep": "Maximal"
+      }
+    },
     "weekday": {
       "options": {
         "mon": "Montag",
@@ -3233,6 +3369,12 @@
         "bi_weekly": "Alle zwei Wochen",
         "monthly": "Monatlich",
         "once": "Einmalig"
+      }
+    },
+    "after_max_wait": {
+      "options": {
+        "start": "Trotzdem starten",
+        "cancel": "Aufgeben"
       }
     }
   }

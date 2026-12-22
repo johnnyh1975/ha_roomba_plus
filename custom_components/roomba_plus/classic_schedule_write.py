@@ -26,7 +26,9 @@ then act on it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import weakref
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,6 +41,27 @@ _DAYS = 7
 #: them alike is what made the modern path unwritable.
 LEGACY_KEY = "cleanSchedule"
 MODERN_KEY = "cleanSchedule2"
+
+
+#: One lock per robot entry around every read-change-write of its schedule
+#: (4.9.0, review K2): the calendar and the schedule actions write the
+#: whole schedule, and two writes from one stale read lose one of them.
+#: PER EVENT LOOP: a lock belongs to the loop it first waited in, and a
+#: second loop (a test, a restarted core) got "bound to a different event
+#: loop" from a lock kept since the first.
+_LOCKS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = (
+    weakref.WeakKeyDictionary()
+)
+_NO_LOOP: dict[str, asyncio.Lock] = {}
+
+
+def schedule_lock(entry_id: str) -> asyncio.Lock:
+    """The lock every writer of this robot's schedule holds."""
+    try:
+        locks = _LOCKS.setdefault(asyncio.get_running_loop(), {})
+    except RuntimeError:
+        locks = _NO_LOOP
+    return locks.setdefault(entry_id, asyncio.Lock())
 
 
 class ScheduleFormatError(ValueError):
@@ -152,7 +175,7 @@ def reject_unsupported(
 #: than the surplus entry dropped. "Very likely": read from the string
 #: layout, not proven from the control flow, which is why the guard
 #: below raises instead of trimming.
-_SCHEDULE2_MAX_ENTRIES = 21
+SCHEDULE2_MAX_ENTRIES = 21
 
 #: `type` is not "one-off vs repeating" -- it selects the command
 #: FORMAT. 0 is the `cmd` object form; the parallel `cmdStr` branch
@@ -264,9 +287,9 @@ def schedule2_with_entry(
         kept.append(existing)
 
     result = [*kept, entry]
-    if len(result) > _SCHEDULE2_MAX_ENTRIES:
+    if len(result) > SCHEDULE2_MAX_ENTRIES:
         raise ScheduleFormatError(
-            f"This robot holds at most {_SCHEDULE2_MAX_ENTRIES} schedule "
+            f"This robot holds at most {SCHEDULE2_MAX_ENTRIES} schedule "
             f"entries and already has {len(kept)}. Remove one before adding "
             "another."
         )

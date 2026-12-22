@@ -203,7 +203,10 @@ class TestTheActions:
     ):
         robot = await _robot(hass, monkeypatch)
         await _call(hass, "mission_recording_start", robot.vacuum_entity_id, minutes=5)
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5, seconds=1))
+        # The event loop's own clock: the replay's dt_util tells robot time.
+        from datetime import UTC, datetime
+
+        async_fire_time_changed(hass, datetime.now(UTC) + timedelta(minutes=5, seconds=1))
         await hass.async_block_till_done()
         await robot.at(400.0, {"batPct": 99})
         got = await _call(hass, "mission_recording_get", robot.vacuum_entity_id)
@@ -304,7 +307,15 @@ class TestTheActions:
         await robot.unload()
 
     @pytest.mark.asyncio
-    async def test_more_than_six_hours_is_refused(
+    async def test_twelve_hours_are_taken(self, hass, monkeypatch, enable_custom_integrations):
+        """A day of rooms one after another (#286, @msva17): six hours were
+        the most before 4.9.0."""
+        robot = await _robot(hass, monkeypatch)
+        await _call(hass, "mission_recording_start", robot.vacuum_entity_id, minutes=720)
+        await robot.unload()
+
+    @pytest.mark.asyncio
+    async def test_more_than_twelve_hours_is_refused(
         self, hass, monkeypatch, enable_custom_integrations,
     ):
         import voluptuous as vol

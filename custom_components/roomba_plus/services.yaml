@@ -33,11 +33,42 @@ clean_room:
         select:
           translation_key: pad_wetness
           options: ["1", "2", "3"]
+    suction_level:
+      selector:
+        select:
+          translation_key: suction_level
+          options: [low, light, normal, deep]
     room_passes:
       required: false
       example: '[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]'
       selector:
         object:
+    min_battery:
+      required: false
+      example: "auto"
+      selector:
+        text:
+    max_wait:
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    after_max_wait:
+      required: false
+      default: start
+      selector:
+        select:
+          translation_key: after_max_wait
+          options: [start, cancel]
+
+cancel_waiting_start:
+  target:
+    entity:
+      integration: roomba_plus
+      domain: vacuum
 
 smart_start:
   target:
@@ -55,6 +86,26 @@ smart_start:
       default: false
       selector:
         boolean:
+    min_battery:
+      required: false
+      example: "auto"
+      selector:
+        text:
+    max_wait:
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    after_max_wait:
+      required: false
+      default: start
+      selector:
+        select:
+          translation_key: after_max_wait
+          options: [start, cancel]
 
 clean_sequence:
   target:
@@ -213,7 +264,7 @@ mission_recording_start:
       selector:
         number:
           min: 1
-          max: 360
+          max: 720
           unit_of_measurement: min
 
 mission_recording_stop:
@@ -378,13 +429,21 @@ create_schedule:
       default: true
       selector:
         boolean:
+    replace_day:
+      default: false
+      selector:
+        boolean:
 
 update_schedule:
   target:
     entity:
       integration: roomba_plus
-      domain: switch
+      domain: [switch, vacuum]
   fields:
+    schedule_id:
+      example: mon-wed-fri
+      selector:
+        text:
     name:
       selector:
         text:
@@ -415,12 +474,21 @@ update_schedule:
     enabled:
       selector:
         boolean:
+    replace_day:
+      default: false
+      selector:
+        boolean:
 
 delete_schedule:
   target:
     entity:
       integration: roomba_plus
-      domain: switch
+      domain: [switch, vacuum]
+  fields:
+    schedule_id:
+      example: mon-wed-fri
+      selector:
+        text:
 
 set_quiet_hours:
   target:
@@ -464,6 +532,31 @@ clean_zone:
         select:
           translation_key: pad_wetness
           options: ["1", "2", "3"]
+    suction_level:
+      selector:
+        select:
+          translation_key: suction_level
+          options: [low, light, normal, deep]
+    min_battery:
+      required: false
+      example: "auto"
+      selector:
+        text:
+    max_wait:
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    after_max_wait:
+      required: false
+      default: start
+      selector:
+        select:
+          translation_key: after_max_wait
+          options: [start, cancel]
     two_pass:
       required: false
       selector:

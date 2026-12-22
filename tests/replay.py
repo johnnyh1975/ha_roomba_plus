@@ -33,8 +33,10 @@ estimates come from there, as on a robot with a Smart Map.
 
 from __future__ import annotations
 
+import inspect
 import json
 import sys
+from datetime import UTC, datetime
 import time as _real_time
 from types import SimpleNamespace
 from typing import Any
@@ -43,6 +45,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from roombapy import RoombaClient
 
@@ -51,6 +54,9 @@ from custom_components.roomba_plus import parts_catalog
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.const import DOMAIN
 from custom_components.roomba_plus.reported_state import roomba_reported_state
+
+from tests.fake_classic_robot import FakeClassicRobot
+from tests.fake_irobot_cloud import FakeIRobotCloud
 
 BLID = "0123456789ABCDEF"
 HOST = "192.0.2.10"
@@ -65,13 +71,18 @@ class ReplayClock:
 
     def __init__(self) -> None:
         self.elapsed = 0.0
+        #: Wall-clock second the replay starts at. A recording moves it to
+        #: its own start (setup_from), so the robot's timestamps -- a
+        #: mission's `mssnStrtTm`, a command's `time` -- fall where they
+        #: fell in the field and a duration counts what the robot did.
+        self.epoch = EPOCH
 
     def move_to(self, elapsed: float) -> None:
         assert elapsed >= self.elapsed, "a replay does not go back in time"
         self.elapsed = elapsed
 
     def time(self) -> float:
-        return EPOCH + self.elapsed
+        return self.epoch + self.elapsed
 
     def monotonic(self) -> float:
         return 10_000.0 + self.elapsed
@@ -94,6 +105,15 @@ def _bound_to_clock(value: Any, name: str) -> bool:
 
 
 def _install_clock(monkeypatch: pytest.MonkeyPatch, clock: ReplayClock) -> None:
+    # HOME ASSISTANT'S OWN CLOCK TOO: a stored mission ends at
+    # `dt_util.utcnow()`, and against the robot's start that must be the
+    # replay's time, not the day the test runs.
+    monkeypatch.setattr(dt_util, "utcnow", lambda: datetime.fromtimestamp(clock.time(), UTC))
+    monkeypatch.setattr(
+        dt_util, "now",
+        lambda time_zone=None: datetime.fromtimestamp(
+            clock.time(), time_zone or dt_util.get_default_time_zone()),
+    )
     prefix = f"{integration.__name__}."
     for name, module in list(sys.modules.items()):
         if module is None or not (name == integration.__name__ or name.startswith(prefix)):
@@ -180,6 +200,12 @@ class Replay:
         self.client: RoombaClient | None = None
         self.entry: MockConfigEntry | None = None
         self.vacuum_entity_id = ""
+        self._timer_start: Any = None
+        #: What the robot reports over its last state at the next
+        #: connect (restart_at).
+        self._on_reconnect: dict[str, Any] | None = None
+        #: What it has not reported yet when the setup ends (restart_at).
+        self._unknown_on_reconnect: tuple[str, ...] = ()
 
     @property
     def elapsed(self) -> float:
@@ -193,12 +219,29 @@ class Replay:
         options: dict[str, Any] | None = None,
         title: str = "Robbie",
         cloud_pmaps: list[dict[str, Any]] | None = None,
+        cloud: FakeIRobotCloud | None = None,
+        cloud_password: str | None = None,
+        loads: bool = True,
+        robot: FakeClassicRobot | None = None,
         platforms: tuple[str, ...] = (),
+        before_platforms: dict[str, Any] | None = None,
     ) -> MockConfigEntry:
         """Set the robot up with `reported` as the state it reported first.
 
+        `cloud`: an iRobot account served by tests/fake_irobot_cloud.py,
+        installed by the test on `aioclient_mock`. The cloud coordinator
+        then runs whole, its login and requests included; `cloud_pmaps`
+        replaces only its fetch. `cloud_password`: what the entry holds,
+        when it should differ from what the account accepts. `loads`:
+        whether the setup is expected to succeed. `robot`: a
+        tests/fake_classic_robot.py robot behind the client, so commands
+        reach it through roombapy and it answers; without one the client
+        is not connected and a command fails as on a robot that is away.
+
         `platforms`: entity platforms to set up for real (4.7.0b5), such
-        as `("image",)`; the others stay off as before."""
+        as `("image",)`; the others stay off as before.
+        `before_platforms`: a message the robot sends while the platforms
+        are still being set up, after the mission callback is listening."""
         mp = self._monkeypatch
         _install_clock(mp, self.clock)
         for fetch in ("async_fetch_help", "async_fetch_catalogue"):
@@ -207,6 +250,9 @@ class Replay:
         if cloud_pmaps is not None:
             mp.setattr(integration, "IrobotCloudCoordinator", _cloud_answering(cloud_pmaps))
             data |= {"irobot_username": "user@example.com", "irobot_password": "password"}
+        elif cloud is not None:
+            data |= {"irobot_username": cloud.username,
+                     "irobot_password": cloud_password or cloud.password}
         self.client = RoombaClient(self.host, self.blid, "password")
         self.send(reported)
 
@@ -218,8 +264,17 @@ class Replay:
             if self.client._on_message:
                 # Set up before: this is a reload.
                 known = roomba_reported_state(self.client)
+                if self._on_reconnect is not None:
+                    # What the robot did while Home Assistant was away.
+                    known = {**known, **self._on_reconnect}
+                    self._on_reconnect = None
+                for key in self._unknown_on_reconnect:
+                    known.pop(key, None)
+                self._unknown_on_reconnect = ()
                 self.client = RoombaClient(self.host, self.blid, "password")
                 self.send(known)
+            if robot is not None:
+                robot.attach(self.client)
             ctx.roomba = self.client
             ctx.state = roomba_reported_state(self.client)
             return True
@@ -233,6 +288,8 @@ class Replay:
         forward = self.hass.config_entries.async_forward_entry_setups
 
         async def _forward(config_entry: Any, wanted: Any) -> None:
+            if before_platforms is not None:
+                self.send(before_platforms)
             chosen = [p for p in wanted if str(p) in platforms]
             if chosen:
                 await forward(config_entry, chosen)
@@ -246,7 +303,7 @@ class Replay:
 
         mp.setattr(self.hass.config_entries, "async_unload_platforms", _unload)
         mp.setattr(self.hass, "http", MagicMock())
-        assert await self.hass.config_entries.async_setup(entry.entry_id)
+        assert await self.hass.config_entries.async_setup(entry.entry_id) is loads
         await self.hass.async_block_till_done()
         self.vacuum_entity_id = er.async_get(self.hass).async_get_or_create(
             "vacuum", DOMAIN, self.blid, config_entry=entry,
@@ -276,6 +333,11 @@ class Replay:
         the cloud's own name, so any consistent name will do).
         """
         assert recording.get("format") == 1, recording.get("format")
+        started = recording.get("started_at")
+        if started and self.clock.elapsed == 0.0:
+            # The first robot of a test sets the wall clock; a second one
+            # lives in the time the first began.
+            self.clock.epoch = datetime.fromisoformat(started).timestamp()
         rooms = recording.get("rooms") or []
         pmaps = None
         if rooms:
@@ -285,15 +347,58 @@ class Replay:
             )
         return await self.setup(recording["initial"], cloud_pmaps=pmaps)
 
-    async def play(self, recording: dict[str, Any]) -> None:
-        """A recording from `mission_recording_get`, message by message."""
+    async def play(self, recording: dict[str, Any], *, freezer: Any = None) -> None:
+        """A recording from `mission_recording_get`, message by message.
+
+        With `freezer`, Home Assistant's timers run on the recording's
+        time too (run_timers_until), such as the 30 s recheck of a held
+        mission end; without it they stand still between messages."""
         assert recording.get("format") == 1, recording.get("format")
         for message in recording["messages"]:
-            await self.at(float(message["t"]), message["reported"])
+            t = float(message["t"])
+            if freezer is not None:
+                await self.run_timers_until(t, freezer)
+            await self.at(t, message["reported"])
+
+    async def run_timers_until(self, seconds: float, freezer: Any) -> None:
+        """Move the clock and Home Assistant's timers together to
+        `seconds` after the start, firing what falls due on the way
+        (the same steps as PrimeReplay.run_timers_until)."""
+        from datetime import timedelta  # noqa: PLC0415
+
+        from pytest_homeassistant_custom_component.common import (  # noqa: PLC0415
+            async_fire_time_changed,
+        )
+
+        if self._timer_start is None:
+            self._timer_start = datetime.now(UTC) - timedelta(seconds=self.elapsed)
+        while self.elapsed < seconds:
+            step = min(self.elapsed + TIMER_STEP_SEC, seconds)
+            self.clock.move_to(self._start + step)
+            moment = self._timer_start + timedelta(seconds=step)
+            freezer.move_to(moment)
+            async_fire_time_changed(self.hass, moment)
+            await self.hass.async_block_till_done()
 
     async def unload(self) -> None:
         assert self.entry is not None
         assert await self.hass.config_entries.async_unload(self.entry.entry_id)
+        await self.hass.async_block_till_done()
+
+    async def restart_at(
+        self, seconds: float, freezer: Any, reported: dict[str, Any] | None = None,
+        *, not_yet: tuple[str, ...] = (),
+    ) -> None:
+        """Home Assistant stopped now and back at `seconds`: the robot,
+        connecting again, reports `reported` over what it last reported;
+        `not_yet` names what it has not reported by the end of the setup,
+        as on a cold boot."""
+        assert self.entry is not None
+        await self.unload()
+        await self.run_timers_until(seconds, freezer)
+        self._on_reconnect = reported
+        self._unknown_on_reconnect = not_yet
+        assert await self.hass.config_entries.async_setup(self.entry.entry_id)
         await self.hass.async_block_till_done()
 
 
@@ -330,8 +435,23 @@ class _Stream:
                 self.queue.task_done()
 
 
+#: What FakePrimeRobot answers itself; each must exist on the real robot.
+_OWN_PRIME_NAMES = (
+    "connect", "disconnect", "get_named_shadow", "get_state", "get_household_id",
+    "get_serial_number_data", "get_mission_history", "topic_prefix_changed",
+    "set_topic_prefix_changed_callback", "watch_named_shadows_updates",
+    "watch_mission_timeline", "watch_rejected_commands", "watch_dock_reports",
+    "watch_live_map",
+)
+
+
 class FakePrimeRobot:
-    """A `roombapy_prime.PrimeRobot` without a network."""
+    """A `roombapy_prime.PrimeRobot` without a network.
+
+    It answers only names the real robot has (`_OWN_PRIME_NAMES`, and
+    in `__getattr__` its coroutines, checked against their signatures),
+    as `_ReplayRest` does for `PrimeRestClient` and `_ReplayAccount` for
+    `CloudAccount`."""
 
     def __init__(self, blid: str, sku: str, shadows: dict[str, dict[str, Any]]) -> None:
         from roombapy_prime.models import RobotSerialInfo
@@ -339,8 +459,11 @@ class FakePrimeRobot:
         self.blid = blid
         self.shadows = shadows
         self.history: Any = []
-        #: History reads a recording made, answered in order.
-        self.answers: list[Any] = []
+        #: History reads a recording made, with when it made them: a
+        #: request is answered with the newest read at that moment.
+        self.answers: list[tuple[float, Any]] = []
+        #: The replay's seconds since its start, set by PrimeReplay.
+        self.now: Any = lambda: 0.0
         self.serial = RobotSerialInfo(serial_number="SN-REPLAY", sku=sku)
         self.named = _Stream()
         self.timeline = _Stream()
@@ -350,6 +473,10 @@ class FakePrimeRobot:
         self.watch_rejected_commands = self._idle.watch
         self.watch_dock_reports = self._idle.watch
         self.watch_live_map = self._idle.watch
+        from roombapy_prime import PrimeRobot  # noqa: PLC0415
+
+        missing = [name for name in _OWN_PRIME_NAMES if not hasattr(PrimeRobot, name)]
+        assert not missing, f"roombapy_prime.PrimeRobot has no {missing}"
 
     #: The broker never moves this robot's topics in a replay.
     topic_prefix_changed = False
@@ -375,21 +502,58 @@ class FakePrimeRobot:
     async def get_serial_number_data(self) -> Any:
         return self.serial
 
-    async def get_mission_history(self, *_args: Any, **_kwargs: Any) -> Any:
-        """The next recorded answer, or the last one again."""
-        if self.answers:
-            self.history = self.answers.pop(0)
+    async def get_mission_history(self, *args: Any, **kwargs: Any) -> Any:
+        """What the robot answered at this moment of the recording: its
+        newest read so far, or the history it was set up with. Answered
+        by time, not in order: a replay asks when the integration's own
+        triggers say so, which need not be when the recording asked."""
+        _real_prime_coroutine("get_mission_history").bind(self, *args, **kwargs)
+        now = self.now() + HISTORY_READ_LAG_SEC
+        for t, payload in self.answers:
+            if t <= now:
+                self.history = payload
         return self.history
 
     def __getattr__(self, name: str) -> Any:
-        # Everything else the setup reads (parts, favorites, maps,
-        # schedules, time estimates) has nothing to say in a replay.
-        if name.startswith(("get_", "download_", "send_", "set_", "update_", "create_", "delete_")):
-            return AsyncMock(return_value=None)
-        raise AttributeError(name)
+        """Everything else the setup reads (parts, favorites, maps,
+        schedules, time estimates) has nothing to say in a replay: it is
+        answered None and kept in `calls`. Only a coroutine the real
+        PrimeRobot has, called as the real one takes it: a stand-in that
+        took any name and any argument let a wrong one pass (AGENTS.md,
+        rule 11)."""
+        if name.startswith("_"):
+            raise AttributeError(name)
+        real = _real_prime_coroutine(name)
+        calls = self.__dict__.setdefault("calls", [])
+
+        async def _answer(*args: Any, **kwargs: Any) -> None:
+            real.bind(self, *args, **kwargs)
+            calls.append((name, args, kwargs))
+
+        return _answer
+
+
+def _real_prime_coroutine(name: str, owner: Any = None) -> inspect.Signature:
+    """The signature of the coroutine `name` on `owner` (PrimeRobot by
+    default), or AttributeError when the real class has none by that
+    name."""
+    if owner is None:
+        from roombapy_prime import PrimeRobot as owner  # noqa: PLC0415, N813
+    real = getattr(owner, name, None)
+    if real is None or not inspect.iscoroutinefunction(real):
+        raise AttributeError(f"roombapy_prime {owner.__name__} has no coroutine {name!r}")
+    return inspect.signature(real)
 
 
 _PRIME_ROBOTS = "roomba_plus_replay_prime_robots"
+
+#: The longest step Home Assistant's clock takes in a replay with timers.
+TIMER_STEP_SEC = 15.0
+
+#: A recorded history read is stamped when its answer arrived, a moment
+#: after the request: a request is answered with what arrived up to this
+#: long after it.
+HISTORY_READ_LAG_SEC = 5.0
 
 
 class _ReplayRest:
@@ -401,7 +565,16 @@ class _ReplayRest:
         self._robots = robots
 
     def __getattr__(self, name: str) -> Any:
+        """Only a coroutine the real PrimeRestClient has, called as the
+        real one takes it (AGENTS.md, rule 11)."""
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from roombapy_prime.rest.prime import PrimeRestClient  # noqa: PLC0415
+
+        real = _real_prime_coroutine(name, PrimeRestClient)
+
         async def call(*args: Any, **kwargs: Any) -> Any:
+            real.bind(self, *args, **kwargs)
             robot = self._robots.get(args[0]) if args and isinstance(args[0], str) else None
             if robot is None:
                 return None
@@ -415,7 +588,10 @@ class _ReplayAccount:
 
     def __init__(self, robots: dict[str, FakePrimeRobot]) -> None:
         self.robots = robots
-        self.account = MagicMock()
+        from roombapy_prime.account import CloudAccount  # noqa: PLC0415
+
+        # Only names the real account has (AGENTS.md, rule 11).
+        self.account = MagicMock(spec=CloudAccount)
         self.account.generation.return_value = "prime"
 
         async def _robot(blid: str, **_kwargs: Any) -> FakePrimeRobot:
@@ -426,6 +602,15 @@ class _ReplayAccount:
 
     async def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
         return self.account
+
+
+def _resolved(recording: dict[str, Any], message: dict[str, Any]) -> Any:
+    """A history read's payload. A fixture folds a read that repeats an
+    earlier one into a pointer to it (tests/fixtures/recordings)."""
+    payload = message["payload"]
+    if isinstance(payload, dict) and "same_as_message" in payload:
+        return recording["messages"][payload["same_as_message"]]["payload"]
+    return payload
 
 
 class PrimeReplay:
@@ -443,6 +628,8 @@ class PrimeReplay:
         self.robot: FakePrimeRobot | None = None
         self.entry: MockConfigEntry | None = None
         self.vacuum_entity_id = ""
+        #: Home Assistant's wall clock at the replay's start, once timers run.
+        self._timer_start: Any = None
 
     @property
     def elapsed(self) -> float:
@@ -490,6 +677,22 @@ class PrimeReplay:
         self.entry = entry
         return entry
 
+    async def setup_from(self, recording: dict[str, Any], *, sku: str) -> MockConfigEntry:
+        """Set the robot up as it was when the recording started: its
+        shadows, and the wall clock at the recording's start. A recording
+        names only the first letter of the SKU; the test gives the rest."""
+        assert recording.get("format") == 1 and recording["robot"]["generation"] == "prime"
+        assert sku[0].lower() == str(recording["robot"]["sku_prefix"]).lower(), sku
+        started = recording.get("started_at")
+        if started and self.clock.elapsed == 0.0:
+            self.clock.epoch = datetime.fromisoformat(started).timestamp()
+        # THE HISTORY THE ROBOT HAD AT THE START: its first read. Set up
+        # with none, the first read later in the replay would bring
+        # yesterday's missions as new ones.
+        reads = [m for m in recording["messages"] if m["source"] == "history"]
+        history = _resolved(recording, reads[0]) if reads else None
+        return await self.setup(recording["initial"]["shadows"], sku=sku, history=history)
+
     async def _settle(self) -> None:
         assert self.robot is not None
         await self.hass.async_block_till_done()
@@ -514,23 +717,54 @@ class PrimeReplay:
         self.robot.timeline.queue.put_nowait(SimpleNamespace(payload=payload))
         await self._settle()
 
-    async def play(self, recording: dict[str, Any]) -> None:
+    async def play(self, recording: dict[str, Any], *, freezer: Any = None) -> None:
         """A Prime recording, message by message. Each history read is
-        what the robot answers when the integration next asks."""
+        what the robot answers when the integration next asks.
+
+        With `freezer` (pytest-freezer), Home Assistant's timers run on
+        the recording's time too, in steps of at most TIMER_STEP_SEC: the
+        history poll, the grace timers. Without it they stand still, and
+        the integration reads the history only when a message makes it."""
         assert recording.get("format") == 1 and recording["robot"]["generation"] == "prime"
         assert self.robot is not None
         # A history read is an answer to a request the integration makes
         # itself, so the answers are lined up before the messages that
         # lead to the requests.
+        messages = recording["messages"]
         self.robot.answers = [
-            m["payload"] for m in recording["messages"] if m["source"] == "history"
+            (float(m["t"]), _resolved(recording, m)) for m in messages if m["source"] == "history"
         ]
+        self.robot.now = lambda: self.elapsed
         for message in recording["messages"]:
             t = float(message["t"])
+            if freezer is not None:
+                await self.run_timers_until(t, freezer)
             if message["source"] == "shadow":
                 await self.shadow(t, message["shadow"], message["reported"])
             elif message["source"] == "timeline":
                 await self.timeline(t, message["payload"])
+
+    async def run_timers_until(self, seconds: float, freezer: Any) -> None:
+        """Move the clock and Home Assistant's timers together to
+        `seconds` after the start, firing what falls due on the way."""
+        from datetime import timedelta  # noqa: PLC0415
+
+        from pytest_homeassistant_custom_component.common import (  # noqa: PLC0415
+            async_fire_time_changed,
+        )
+
+        # The frozen wall clock, not dt_util: the replay clock stands in
+        # for dt_util inside the integration (_install_clock), while
+        # Home Assistant's timers run on the frozen one.
+        if self._timer_start is None:
+            self._timer_start = datetime.now(UTC) - timedelta(seconds=self.elapsed)
+        while self.elapsed < seconds:
+            step = min(self.elapsed + TIMER_STEP_SEC, seconds)
+            self.clock.move_to(self._start + step)
+            moment = self._timer_start + timedelta(seconds=step)
+            freezer.move_to(moment)
+            async_fire_time_changed(self.hass, moment)
+            await self._settle()
 
     async def unload(self) -> None:
         assert self.entry is not None

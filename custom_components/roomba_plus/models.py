@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 
+from .battery_estimate import BatteryClock
 from .command_watch import FrozenStateDetector
 from .position_room import PathTurnLearner, PositionRoomTracker
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from roombapy_prime import PrimeRobot
     from roombapy_prime.models import RobotSerialInfo
     from .blocking_manager import BlockingManager
+    from .battery_wait import BatteryWait
     from .cloud_coordinator import IrobotCloudCoordinator
     from .capabilities import RobotCapabilities
     from .const import RobotProfile
@@ -41,6 +43,7 @@ if TYPE_CHECKING:
     from .mission_trajectory_store import MissionTrajectoryStore  # v3.2.1
     from .freeze_snapshot_store import FreezeSnapshotStore        # v3.2.1
     from .robot_profile_store import RobotProfileStore        # v2.6 L4
+    from .mission_flow import MissionFlow
     from .mission_timer_store import MissionTimerStore        # v2.6 MP1
     from .prime_coordinator import (  # V4/Prime
         PrimeCoordinator,
@@ -222,6 +225,8 @@ class RoombaData:
     prime_room_outlines: dict[str, tuple[str, list[tuple[float, float]]]] = field(
         default_factory=dict
     )
+    #: The map those outlines are of (4.9.0, review 4.8 C10).
+    prime_room_outlines_map: str | None = None
 
     #: The last map the robot said it was standing on.
     #:
@@ -258,6 +263,8 @@ class RoombaData:
     #: the robot's last start it was picked after (prime_start_choice).
     #: The select restores it after a restart.
     prime_suction_pick: tuple[int, Any] | None = None
+    #: The same for the pad wetness (4.9.0b3).
+    prime_wetness_pick: tuple[int, Any] | None = None
     prime_coordinator: "PrimeCoordinator | None" = None
     prime_status_coordinator: "PrimeStatusCoordinator | None" = None
     #: Consumable parts (filter, brushes, pads, dirt bag). The only
@@ -374,6 +381,8 @@ class RoombaData:
     mission_map_cache: dict[str, Any] = field(default_factory=dict)
     # Optional blocking manager — None when CONF_BLOCKING_SENSORS not configured
     blocking_manager: BlockingManager | None = None
+    # C11 (4.9.0): the start waiting for the battery, made on first use.
+    battery_wait: BatteryWait | None = None
     # NEW (this session): live-map decode statistics, populated by
     # PrimeMapImage and read by diagnostics. Lives here rather than on
     # the entity so diagnostics can reach it without locating the
@@ -473,6 +482,9 @@ class RoombaData:
     demand_triggered_ts: float | None = None
     # v2.6.0 MP1 — Persistent mission run-timer (SMART + cloud only)
     mission_timer_store: "MissionTimerStore | None" = None
+    #: The mission's state and who hears of its start and end (4.9-1,
+    #: mission_flow.py). Classic; made at setup before the platforms.
+    mission_flow: "MissionFlow | None" = None
     # v2.8.0 ARC1 — CloudMissionArchive (cloud + any map_capability)
     mission_archive: "MissionArchive | None" = None  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
     #: Prime's own archive (4.6.0, A4): mission records beyond the mission
@@ -602,8 +614,13 @@ class RoombaData:
     prime_stream_seen: dict[str, float] = field(default_factory=dict)
 
     #: The battery at the start of the running mission (4.6.0, B12,
-    #: mission_battery.py). In memory only.
+    #: mission_battery.py). On Classic kept for a restart with the rest
+    #: of the running mission (mission_flow.MissionFlow.keep, 4.9-1).
     mission_battery: dict[str, Any] | None = None
+    #: The last reported battery level and what the robot did since, to
+    #: carry it forward between Classic's 12-minute reports (4.9.0,
+    #: battery_estimate.py). Fed by every message.
+    battery_clock: BatteryClock = field(default_factory=BatteryClock)
     #: What Roomba+ saw of finished Prime missions -- the battery figures
     #: and the estimate at the start -- by mission number, until the
     #: history sync stores the mission (mission_battery.keep_prime).

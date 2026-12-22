@@ -15,6 +15,7 @@ import types
 import pytest
 
 from tests.conftest import robot_mock, hass_mock, entry_mock
+from tests.fake_irobot_cloud import I3PLUS_NO_UMF
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.models import RoombaData
 from custom_components.roomba_plus.models import MapCapability
@@ -398,48 +399,6 @@ class TestRoombaDataHasCloud:
         cc.data = _make_data()
         rd = self._roomba_data(cc)
         assert rd.has_cloud is True
-
-
-class TestResolveRoomsWithCloudPmapId:
-    """Verify that cloud_pmap_id takes priority over the MQTT cascade."""
-
-    def test_cloud_pmap_id_used_for_empty_stored_pmap(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"21": {"name": "Corridor", "pmap_id": ""}}
-        state = {}  # no MQTT pmap data at all
-        result = _resolve_rooms(data, ["Corridor"], state, cloud_pmap_id="cloud_map_123")
-        assert result == [("21", "cloud_map_123")]
-
-    def test_cloud_pmap_id_overrides_mqtt_cascade(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"21": {"name": "Corridor", "pmap_id": ""}}
-        state = {"lastCommand": {"pmap_id": "mqtt_map"}, "pmaps": [{"mqtt_map": "v1"}]}
-        result = _resolve_rooms(data, ["Corridor"], state, cloud_pmap_id="cloud_map_123")
-        assert result == [("21", "cloud_map_123")]
-
-    def test_stored_pmap_id_still_used_over_cloud(self):
-        """Stored pmap_id in zone_data takes priority over everything."""
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"21": {"name": "Corridor", "pmap_id": "stored_map"}}
-        state = {}
-        result = _resolve_rooms(data, ["Corridor"], state, cloud_pmap_id="cloud_map_123")
-        assert result == [("21", "stored_map")]
-
-    def test_no_cloud_pmap_falls_back_to_mqtt(self):
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"21": {"name": "Corridor", "pmap_id": ""}}
-        state = {"lastCommand": {"pmap_id": "mqtt_pmap"}}
-        result = _resolve_rooms(data, ["Corridor"], state, cloud_pmap_id=None)
-        assert result == [("21", "mqtt_pmap")]
-
-    def test_empty_cloud_pmap_treated_as_none(self):
-        """cloud_pmap_id='' should not override the MQTT fallback."""
-        from custom_components.roomba_plus.room_cleaning import _resolve_rooms
-        data = {"21": {"name": "Corridor", "pmap_id": ""}}
-        state = {"lastCommand": {"pmap_id": "mqtt_pmap"}}
-        result = _resolve_rooms(data, ["Corridor"], state, cloud_pmap_id="")
-        # empty string is falsy — falls through to MQTT cascade
-        assert result == [("21", "mqtt_pmap")]
 
 
 class TestMissionHistoryNormalization:
@@ -886,59 +845,6 @@ class TestAsyncEvaluate:
         await mgr.async_evaluate(coord, "test_entry")
 
 
-class TestF11WiringInInit:
-    """v2.4.2 — async_evaluate must be scheduled after every cloud refresh.
-
-    Before the fix, DirtThresholdManager was instantiated but async_evaluate
-    was never called, making demand cleaning completely non-functional.
-    """
-
-    @pytest.mark.asyncio
-    async def test_async_evaluate_called_after_cloud_refresh(self):
-        """async_evaluate is scheduled via async_create_task after merge."""
-        from unittest.mock import AsyncMock, MagicMock, call, patch
-
-        hass = hass_mock()
-        # `hass.async_create_task` is left to hass_mock(): it records
-        # calls AND closes the coroutine; a bare MagicMock drops it.
-        config_entry = entry_mock()
-        config_entry.entry_id = "test_entry"
-
-        ms = MagicMock()
-        ms.merge_latest_from_cloud.return_value = False
-
-        dtm = MagicMock()
-        evaluate_coro = AsyncMock()
-        dtm.async_evaluate.return_value = evaluate_coro()
-
-        runtime = MagicMock()
-        runtime.mission_store = ms
-        runtime.dirt_threshold_manager = dtm
-        config_entry.runtime_data = runtime
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.raw_records = []
-
-        # Simulate _on_cloud_refresh_complete inline — matches __init__.py logic
-        if not cloud_coordinator.last_update_success:
-            return
-        if ms is None:
-            return
-        ms.merge_latest_from_cloud(cloud_coordinator.raw_records)
-        _dtm = config_entry.runtime_data.dirt_threshold_manager
-        if _dtm is not None:
-            hass.async_create_task(
-                _dtm.async_evaluate(cloud_coordinator, config_entry.entry_id),
-                name="roomba_plus_demand_clean_eval",
-            )
-
-        dtm.async_evaluate.assert_called_once_with(cloud_coordinator, "test_entry")
-        hass.async_create_task.assert_called_once()
-        _, kwargs = hass.async_create_task.call_args
-        assert kwargs.get("name") == "roomba_plus_demand_clean_eval"
-
-
 class TestPerRefreshBackfillWiring:
     """v2.9.0 — _on_cloud_refresh_complete must call backfill_from_cloud()
     on EVERY cloud refresh, not merge_latest_from_cloud() (single-shot,
@@ -985,11 +891,6 @@ class TestPerRefreshBackfillWiring:
             "whenever its one match attempt failed (Thonno's stale "
             "last_cleaned_rooms report)"
         )
-
-    def test_merge_latest_from_cloud_no_longer_called_in_refresh_handler(self):
-        """The narrower, no-retry function must not have crept back in."""
-        body = self._refresh_handler_body()
-        assert "ms.merge_latest_from_cloud(" not in body
 
     def test_save_gated_on_corrected_or_enriched(self):
         """Must check BOTH corrected and enriched (matching the existing
@@ -3539,3 +3440,75 @@ class TestTheMapsDoorLayersAreKept:
         geo = await c._fetch_active_umf([_pmap()])
         assert geo["doors"] == [{"id": "d1"}]
         assert len(geo["thresholds"]) == 2
+
+
+class TestAgainstTheFakeCloud:
+    """The cloud coordinator whole, login and requests included, against
+    tests/fake_irobot_cloud.py instead of a replaced fetch: a wrong
+    argument, a lost assignment or a renamed attribute fails here, where
+    a mock of the REST client would take it."""
+
+    @staticmethod
+    def _idle():
+        from tests.fake_irobot_cloud import idle_on_the_i3plus_map
+
+        return idle_on_the_i3plus_map()
+
+    @staticmethod
+    def _cloud():
+        from tests.fake_irobot_cloud import i3plus_cloud
+
+        return i3plus_cloud()
+
+    #: The active map's room outlines: no capture, unanswered.
+    _NO_UMF = I3PLUS_NO_UMF
+
+    async def _set_up(self, hass, monkeypatch, aioclient_mock, cloud, *, password=None, loads=True):
+        from tests.replay import Replay
+
+        cloud.install(aioclient_mock)
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(
+            self._idle(), cloud=cloud, cloud_password=password, loads=loads)
+        return replay, entry
+
+    @pytest.mark.asyncio
+    async def test_the_first_refresh_reads_the_robots_cloud(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        cloud = self._cloud()
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, cloud)
+        coordinator = entry.runtime_data.cloud_coordinator
+        try:
+            assert coordinator is not None
+            assert coordinator.last_update_success
+            assert set(cloud.unanswered) == {self._NO_UMF}
+            # Every robot request names this robot: a request for another
+            # id would be answered 404 and listed as unanswered.
+            assert cloud.calls(r"^/v1/0123456789ABCDEF/pmaps$") == 1
+            # The recent window once: the archive's first load takes it from
+            # this refresh instead of asking for the same window again. Then
+            # one page further back (maxReports), as the archive pages.
+            history = [u for u in cloud.urls if "/missionhistory?" in u]
+            assert len([u for u in history if "maxReports=" not in u]) == 1, history
+            assert len([u for u in history if "maxReports=" in u]) == 1, history
+            assert cloud.calls(r"^/v1/robots/0123456789ABCDEF/parts$") == 1
+            assert [p["pmap_id"] for p in coordinator.data["pmaps"]] == ["D8MepS5KRD6DTWlG-g5IEw"]
+            assert [r["nMssn"] for r in coordinator.data["mission_history_raw"]] == [434, 433, 432]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_wrong_password_is_a_rejected_login(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        from homeassistant.config_entries import ConfigEntryState
+
+        cloud = self._cloud()
+        replay, entry = await self._set_up(
+            hass, monkeypatch, aioclient_mock, cloud, password="another", loads=False)
+        assert cloud.rejected_logins == 1
+        assert cloud.calls(r"/pmaps$") == 0
+        assert entry.state is ConfigEntryState.SETUP_ERROR
+        flows = hass.config_entries.flow.async_progress_by_handler("roomba_plus")
+        assert [f["context"]["source"] for f in flows] == ["reauth"]

@@ -312,6 +312,60 @@ class TestACapabilityThatIsNotANumber:
         assert keeps_persistent_maps({"maps": 1}) is False
 
 
+class TestSmartScrub:
+    """4.9.0, Card I23: the card offered Smart Scrub to every robot that
+    mops; `cap.scrub` says which can."""
+
+    @staticmethod
+    def _prime(cap):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.models import ConnectionType
+
+        shadows = {"classic": {"cap": cap}} if cap is not None else {}
+        return SimpleNamespace(runtime_data=SimpleNamespace(
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=SimpleNamespace(data=shadows),
+        ))
+
+    @pytest.mark.parametrize(("cap", "expected"), [
+        ({"scrub": 3}, True), ({"scrub": 1}, True), ({"scrub": 0}, False),
+        ({"oMode": 2}, None), (None, None),
+    ])
+    def test_prime_reads_cap_scrub(self, cap, expected):
+        from custom_components.roomba_plus.capabilities import smart_scrub
+
+        assert smart_scrub(self._prime(cap)) is expected
+
+    @pytest.mark.parametrize(("cap", "levels", "key"), [
+        ({"ppWetLvl": 3}, 3, "padPlate"), ({"ppWetLvl": 4}, 3, "reusable"),
+        ({"ppWetLvl": 2}, 2, "reusable"), ({"ppWetLvl": 1}, 0, "reusable"),
+        ({"ppWetLvl": True}, None, "reusable"), (None, None, "reusable"),
+    ])
+    def test_prime_pad_wetness_from_pp_wet_lvl(self, cap, levels, key):
+        """Card I32: a count, and the key the app's resolvePadWetnessKey
+        picks (APK_WISCHNAESSE_RECHERCHE F1, F3)."""
+        from custom_components.roomba_plus.capabilities import pad_wetness_key, pad_wetness_levels
+
+        assert pad_wetness_levels(self._prime(cap)) == levels
+        assert pad_wetness_key(self._prime(cap)) == key
+
+    def test_classic_says_nothing_until_its_cap_does(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.capabilities import smart_scrub
+        from custom_components.roomba_plus.models import ConnectionType
+
+        def entry(reported):
+            roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
+            return SimpleNamespace(runtime_data=SimpleNamespace(
+                connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba,
+            ))
+
+        assert smart_scrub(entry({"cap": {"pose": 1}})) is None
+        assert smart_scrub(entry({"cap": {"scrub": 2}})) is True
+
+
 def _later(hass, seconds):
     """Fire the timers due `seconds` from now."""
     from datetime import timedelta
@@ -399,6 +453,19 @@ class TestASilentCleanBase:
         assert reload == ["e3"]
         assert entry.runtime_data.capabilities.dock == "clean_base"
         assert await CapabilityStore(hass, "e3").async_clean_base_seen()
+
+    @pytest.mark.asyncio
+    async def test_an_entry_set_up_with_its_clean_base_does_not_reload(self, hass, monkeypatch):
+        """Its entities are there already: a reload would only drop the
+        connection and the running mission state for nothing."""
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        reported = {"dock": dict(self.ANSWERS), "cleanMissionStatus": self.ON_THE_DOCK}
+        listener = caps_mod.make_classic_listener(self._entry(hass, reported), hass)
+        listener({"state": {"reported": {"dock": self.ANSWERS}}})
+        _later(hass, 2 * caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC)
+        await hass.async_block_till_done()
+        assert reload == []
 
     @pytest.mark.asyncio
     async def test_a_mission_restarts_the_wait(self, hass, monkeypatch):

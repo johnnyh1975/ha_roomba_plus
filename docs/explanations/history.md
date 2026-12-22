@@ -16,7 +16,7 @@ Every mission is recorded in a log of up to 365 missions that survives a restart
 
 | Sensor | What it says |
 |---|---|
-| Last mission result | How the last mission ended: `completed`, `cancelled`, `error`, `stuck`, `stuck_and_resumed`, `stuck_and_abandoned`. **The state is a key**: translated for display, compared as written here |
+| Last mission result | How the last mission ended: `completed`, `cancelled`, `error`, `stuck`, `stuck_and_resumed`, `stuck_and_abandoned`. **The state is a key**: translated for display, compared as written here. A Classic robot that drove home to recharge and ended the mission there instead of cleaning on is `cancelled`, with `ended_by: low_battery` on `sensor.<robot>_last_mission` and the stored mission |
 | Last mission duration, Last mission area | Minutes and area of the last finished mission |
 | Last mission summary | The last mission in one entity: duration, area, battery used, recharges, dirt events, who started it, `scope` (`rooms` or `whole_home`), times |
 | Clean streak | Days in a row with at least one completed mission |
@@ -83,7 +83,7 @@ On a Classic robot the dirt count arrives with iRobot's mission history, minutes
 
 On Prime they read the last 30 days of the mission history. Prime reports how long a mission recharged, not how often, so *Event counts* has no `recharges`, and the health score has no battery retention or navigation part.
 
-`sensor.{name}_integration_health` has the same `status_text` and `recommendation`. The single `recent_*` sensors are off by default; the four above hold the same figures.
+`sensor.{name}_integration_health` has the same `status_text` and `recommendation`. With an iRobot account it loses 20 points when a mission the robot ran has had no record from iRobot for 48 hours (`unreported_mission_hours`); `arc1_age_hours`, the age of the newest mission iRobot reported, only informs, since it also grows while the robot rests. The single `recent_*` sensors are off by default; the four above hold the same figures.
 
 **Why the floor is getting dirtier.** `dirt_trend` is rising, stable or falling, from the median of the five newest missions against the ten before. While it rises, `dirt_cause` says why: `brush_wear` (more dirt and *slower*: the sensor fires again on debris the brush does not pick up, and the robot slows down) or `floor_dirty` (more dirt at the same speed: the floor is dirtier). The first cleans after a gap of more than a week are left out: they run on an unusually dirty floor and would read as brush wear.
 

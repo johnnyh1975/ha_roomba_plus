@@ -70,6 +70,13 @@ def _decided(key: str, before: Any) -> Any:
         ]:
             if "params" not in region and (parts[1] == "mode_for_all" or key.endswith("select_mop")):
                 region["params"] = {"operatingMode": 4}
+    # Review of 4.9.0b5, C3: a region that only mops carries no suction
+    # level, the caller's as little as the select's.
+    if path == "P1.region_command":
+        for region in [r for c in after for r in (c.get("regions") or [])]:
+            params = region.get("params") or {}
+            if params.get("operatingMode") == 4:
+                params.pop("suctionLevel", None)
     return after
 
 
@@ -116,6 +123,16 @@ class TestRegionSuction:
     def test_nothing_chosen_and_nothing_given_is_none(self):
         assert commands.region_suction(2, None, [2, 2], chosen=None) is None
         assert commands.region_suction(1, None, [4], chosen=3) is None
+
+    def test_a_room_that_only_mops_gets_no_level_from_the_caller_either(self):
+        """Review of 4.9.0b5, C3: `suction_level` for a whole run."""
+        assert commands.region_suction(2, [3, 3], [4, 2], chosen=None) == [None, 3]
+
+    def test_the_pick_at_the_top_unless_every_room_only_mops(self):
+        """F12: the app puts its global level at the top of params."""
+        assert commands.top_suction([2, 4], 3) == 3
+        assert commands.top_suction([4, 4], 3) is None
+        assert commands.top_suction([2], None) is None
 
 
 class TestClassicRegionStart:
@@ -187,7 +204,7 @@ class TestWithFreshVersion:
 class TestPrimeRegionStart:
     def test_a_prefixed_id_is_a_zone_and_a_bare_one_a_room(self):
         command = commands.prime_region_start(
-            ["zid_7", "3"], blid="B", p2map_id="MAP-A", ordered=True, selected_mode=None,
+            ["zid_7", "3"], blid="B", p2map_id="MAP-A", ordered=True,
         ).to_json()
         assert [(r["region_id"], r["type"]) for r in command["regions"]] == [("7", "zid"), ("3", "rid")]
 
@@ -195,7 +212,7 @@ class TestPrimeRegionStart:
         """Without `initiator` the robot acknowledges and ignores it; the
         dataclass field `map_id` goes out as `p2map_id`."""
         command = commands.prime_region_start(
-            ["3"], blid="B", p2map_id="MAP-A", ordered=False, selected_mode=None,
+            ["3"], blid="B", p2map_id="MAP-A", ordered=False,
         ).to_json()
         assert command["initiator"] == "rmtApp"
         assert command["p2map_id"] == "MAP-A"
@@ -243,3 +260,36 @@ def test_a_payload_built_outside_commands_is_reported(tmp_path):
 def test_every_accepted_place_names_its_reason():
     for where, reason in _parity().BUILD_ACCEPTED.items():
         assert len(reason) > 20, where
+
+
+class TestTheTopWetness:
+    """Card I32: the wetness at the top of a start is the one level every
+    region that may mop shares (APK_WISCHNAESSE_RECHERCHE)."""
+
+    def test_one_shared_level_goes_on_top(self):
+        from custom_components.roomba_plus.commands import top_pad_wetness
+
+        assert top_pad_wetness([32, 2, 4], [2, None, 2]) == 2
+
+    def test_a_mopping_room_without_a_level_shares_none(self):
+        """Independent review 8.12.: [2, None] put 2 at the top, which
+        reached the room left at the robot's own setting."""
+        from custom_components.roomba_plus.commands import top_pad_wetness
+
+        assert top_pad_wetness([32, 32], [2, None]) is None
+        assert top_pad_wetness([32, 32], [2, 3]) is None
+
+
+class TestTheWetnessPerRoom:
+    """4.9.0b3: the select's pick fills the rooms that mop."""
+
+    def test_the_caller_wins_and_a_vacuum_only_room_gets_none(self):
+        from custom_components.roomba_plus.commands import region_wetness
+
+        assert region_wetness(3, [3, None, None], [32, 32, 2], 2) == [3, 2, None]
+
+    def test_nothing_is_none(self):
+        from custom_components.roomba_plus.commands import region_wetness
+
+        assert region_wetness(2, None, [32, 32], None) is None
+        assert region_wetness(1, None, [2], 2) is None

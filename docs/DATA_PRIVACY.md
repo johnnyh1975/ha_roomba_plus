@@ -43,7 +43,8 @@ model number (SKU) and Home Assistant's language and country, no account,
 no robot id and nothing else; it is made without an iRobot account too.
 
 Nothing is sent to the maintainer, to this project, or anywhere else. A
-diagnostics download goes wherever *you* send it — see below.
+diagnostics download goes wherever *you* send it — see below. The same list
+in machine-readable form: [`disclosure.yaml`](../disclosure.yaml).
 
 ## What Roomba+ keeps on your disk
 
@@ -56,6 +57,7 @@ The library writes nothing. Roomba+ does, and this is the list:
 | `roomba_plus_missions` | mission history: times, durations, area, rooms cleaned |
 | `roomba_plus_mission_archive` | the robot's mission history as iRobot's cloud keeps it (Classic with your iRobot login), read from `/missionhistory` |
 | `roomba_plus_mission_timer` | the running mission's elapsed time |
+| `roomba_plus_mission_flow` | the running mission, so a restart of Home Assistant during it carries it on (Classic): its start time, who started it, its rooms and scope, the battery at its start, the recharge so far, the robot's stuck and pick-up counters, any error code, whether it got stuck, its cleaning mode, whether it cleaned in its current room, and whether it was last heading home for its battery; cleared when the mission ends |
 | `roomba_plus_maintenance` | when each part was last reset |
 | `roomba_plus_robot_profile` | model, battery type, capacity |
 | `roomba_plus_zones` | your zone names and aliases |
@@ -87,8 +89,8 @@ current.
 
 **Classic robots with an iRobot account (optional).** Mission history, Smart
 Map rooms, favorites and consumable parts are read from iRobot's cloud once a
-day and right after each mission: about 90 seconds after it ends, and once more
-10 minutes after the end if iRobot's cloud had not caught up by then. A change made only in the
+day and right after each mission: about 90 seconds after Roomba+ records its end, and while
+iRobot's cloud has not caught up, again at about 10, 20, 30 and 45 minutes after the end. A change made only in the
 iRobot app, such as a renamed room, can therefore take up to a day to appear.
 The robot itself stays on the local connection either way.
 

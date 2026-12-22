@@ -57,6 +57,10 @@ def mission_estimate_error(records: Any, window: int = ERROR_WINDOW) -> dict[str
     missions that carry both an estimate and a duration; the error is
     signed per mission (positive: took longer than estimated) and the
     median is of its absolute value. `median_error_pct` None without any.
+
+    WITHOUT THE RECHARGE. The estimate is cleaning time; a mission with
+    45 minutes on the dock in the middle is not 190 % off because of
+    them (@msva17's room 0, #286).
     """
     errors: list[float] = []
     for record in reversed(list(records or [])):
@@ -64,6 +68,13 @@ def mission_estimate_error(records: Any, window: int = ERROR_WINDOW) -> dict[str
             continue
         estimate = record.get("estimated_duration_min")
         took = record.get("duration_min")
+        recharge = record.get("recharge_min")
+        if (
+            isinstance(took, (int, float)) and not isinstance(took, bool)
+            and isinstance(recharge, (int, float)) and not isinstance(recharge, bool)
+            and recharge > 0
+        ):
+            took = took - recharge
         if (
             isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and estimate > 0
             and isinstance(took, (int, float)) and not isinstance(took, bool) and took > 0

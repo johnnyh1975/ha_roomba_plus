@@ -1,0 +1,1466 @@
+{
+ "_source": "@azeiop, #286: i7, app favorite without a map id, upstairs where there is no dock (Roomba+ 4.8.4)",
+ "format": 1,
+ "running": true,
+ "started_at": "2026-12-08T07:39:08.059708+00:00",
+ "stopped_at": null,
+ "robot": {
+  "generation": "classic",
+  "sku_prefix": "i",
+  "firmware": "lewis+22.52.10+2023-10-03-e032ab4903c+Firmware-Build+4820",
+  "map_capability": "smart",
+  "cloud": true,
+  "integration": "4.8.4"
+ },
+ "initial": {
+  "batPct": 100,
+  "batteryType": "F12432832R",
+  "batInfo": {
+   "mDate": "2021-10-13",
+   "mDaySerial": 56494,
+   "mData": "**REDACTED**",
+   "mLife": "**REDACTED**",
+   "cCount": 347,
+   "afCount": 0
+  },
+  "bbchg": {
+   "nChatters": 41,
+   "nKnockoffs": 92,
+   "nLithF": 0,
+   "nChgOk": 581,
+   "aborts": [
+    0,
+    0,
+    0
+   ],
+   "chgErr": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "smberr": 0,
+   "nChgErr": 0
+  },
+  "bbchg3": {
+   "estCap": 1477,
+   "nAvail": 1439,
+   "hOnDock": 35974,
+   "avgMin": 38
+  },
+  "bbmssn": {
+   "aCycleM": 87,
+   "nMssnF": 41,
+   "nMssnC": 105,
+   "nMssnOk": 663,
+   "aMssnM": 156,
+   "nMssn": 809
+  },
+  "bbnav": {
+   "aMtrack": 51,
+   "nGoodLmrks": 0,
+   "aGain": 23,
+   "aExpo": 59
+  },
+  "bbpause": {
+   "pauses": [
+    1,
+    48,
+    17,
+    1,
+    15,
+    24,
+    24,
+    24,
+    15,
+    48
+   ]
+  },
+  "bbrstinfo": {
+   "nNavRst": 186,
+   "nOomRst": 0,
+   "nMapLoadRst": 0,
+   "nMobRst": 196,
+   "nSafRst": 3,
+   "safCauses": [
+    18,
+    18,
+    20,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "bbrun": {
+   "nCBump": 1,
+   "nMBStll": 630,
+   "nPanics": 3048,
+   "nOvertemps": 0,
+   "nPicks": 646,
+   "nOpticalDD": 822,
+   "nPiezoDD": 66,
+   "nWStll": 0,
+   "nScrubs": 915,
+   "nEvacs": 0,
+   "nStuck": 87,
+   "nCliffsF": 44583,
+   "nCliffsR": 0
+  },
+  "bin": {
+   "present": true,
+   "full": false,
+   "type": "std"
+  },
+  "binPause": true,
+  "cap": {
+   "binFullDetect": 2,
+   "addOnHw": 1,
+   "oMode": 2,
+   "dockComm": 1,
+   "wDevLoc": 2,
+   "bleDevLoc": 1,
+   "maps": 3,
+   "pmaps": 10,
+   "mc": 2,
+   "tLine": 2,
+   "area": 1,
+   "eco": 1,
+   "multiPass": 2,
+   "edge": 0,
+   "pp": 0,
+   "team": 1,
+   "pose": 2,
+   "lang": 2,
+   "5ghz": 1,
+   "prov": 3,
+   "sched": 2,
+   "svcConf": 1,
+   "ota": 2,
+   "log": 2,
+   "langOta": 0,
+   "ns": 1,
+   "tileScan": 1
+  },
+  "carpetBoost": false,
+  "cleanMissionStatus": {
+   "cycle": "none",
+   "phase": "stop",
+   "expireM": 0,
+   "rechrgM": 0,
+   "error": 0,
+   "notReady": 0,
+   "condNotReady": [],
+   "mssnM": 0,
+   "expireTm": 0,
+   "rechrgTm": 0,
+   "mssnStrtTm": 1796665067,
+   "operatingMode": 0,
+   "initiator": "localApp",
+   "nMssn": 809,
+   "missionId": "01M00000000000000000000001"
+  },
+  "dock": {
+   "known": false,
+   "pn": null,
+   "state": 300,
+   "fwVer": null,
+   "hwRev": null,
+   "varID": null
+  },
+  "ecoCharge": false,
+  "lastCommand": {
+   "command": "dock",
+   "time": 1796666938,
+   "initiator": "manual",
+   "ordered": null,
+   "pmap_id": null,
+   "user_pmapv_id": null,
+   "regions": null
+  },
+  "mapUploadAllowed": true,
+  "missionTelemetry": {
+   "aux_comms": 1,
+   "bat_stats": 1,
+   "behaviors_report": 1,
+   "camera_settings": 1,
+   "coverage_report": 1,
+   "learned_policy_report": 1,
+   "map_hypotheses": 1,
+   "map_load": 1,
+   "map_save": 1,
+   "pmap_navigability": 1,
+   "roomseg_report": 1,
+   "sensor_stats": 1,
+   "tumor_classifier_report": 1,
+   "visual_stasis_report": 1,
+   "vital_stats": 1,
+   "vslam_report": 1
+  },
+  "mssnNavStats": {
+   "nMssn": 809,
+   "missionId": "01M00000000000000000000001",
+   "gLmk": 0,
+   "lmk": 29,
+   "reLc": 0,
+   "plnErr": "none",
+   "mTrk": 51,
+   "kdp": 4,
+   "sfkdp": 0,
+   "nmc": 2,
+   "nmmc": 1,
+   "nrmc": 3,
+   "mpSt": "idle",
+   "l_drift": 0,
+   "h_drift": 0,
+   "l_squal": 75,
+   "h_squal": 0
+  },
+  "noAutoPasses": true,
+  "openOnly": false,
+  "pmapLearningAllowed": true,
+  "pmaps": [
+   {
+    "map-1": "261206T165246"
+   },
+   {
+    "map-2": "261207T180951"
+   }
+  ],
+  "rankOverlap": 15,
+  "runtimeStats": {
+   "min": 15,
+   "sqft": 1730,
+   "hr": 495
+  },
+  "schedHold": false,
+  "twoPass": false,
+  "vacHigh": false,
+  "wifistat": {
+   "cloud": 14,
+   "wifi": 1,
+   "uap": false
+  }
+ },
+ "rooms": [
+  {
+   "id": "1",
+   "pmap_id": "map-1",
+   "region_type": "dining_room",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "18",
+   "pmap_id": "map-1",
+   "region_type": "bathroom",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "19",
+   "pmap_id": "map-1",
+   "region_type": "custom",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "25",
+   "pmap_id": "map-1",
+   "region_type": "living_room",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "26",
+   "pmap_id": "map-1",
+   "region_type": "hallway",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "2",
+   "pmap_id": "map-1",
+   "region_type": "guest_bedroom",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "7",
+   "pmap_id": "map-1",
+   "region_type": "den",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  },
+  {
+   "id": "15",
+   "pmap_id": "map-1",
+   "region_type": "kitchen",
+   "time_estimates": {
+    "one_pass_sec": null,
+    "two_pass_sec": null
+   }
+  }
+ ],
+ "message_count": 54,
+ "dropped_messages": 0,
+ "messages": [
+  {
+   "t": 412.767,
+   "reported": {
+    "lastCommand": {
+     "command": "start",
+     "time": 1796715960,
+     "initiator": "rmtApp",
+     "ordered": null,
+     "pmap_id": null,
+     "user_pmapv_id": null,
+     "regions": null,
+     "favorite_id": "favorite-1",
+     "params": {
+      "noAutoPasses": true,
+      "twoPass": false
+     }
+    }
+   }
+  },
+  {
+   "t": 412.818,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 0,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 809,
+     "missionId": "01M00000000000000000000001"
+    }
+   }
+  },
+  {
+   "t": 412.851,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 0,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 809,
+     "missionId": "01M00000000000000000000001"
+    }
+   }
+  },
+  {
+   "t": 412.967,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 413.037,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 415.814,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 415.883,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 416.748,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 416.862,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1136.603,
+   "reported": {
+    "batPct": 78
+   }
+  },
+  {
+   "t": 1314.376,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1314.434,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1353.012,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1353.052,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1540.001,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1540.067,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1555.77,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1555.818,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 2,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 1853.842,
+   "reported": {
+    "batPct": 61
+   }
+  },
+  {
+   "t": 2205.192,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2205.242,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "run",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2205.375,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "hmPostMsn",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2205.423,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "hmPostMsn",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 1,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2248.243,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "hmPostMsn",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2248.291,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "clean",
+     "phase": "hmPostMsn",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2254.769,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2254.892,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2254.94,
+   "reported": {
+    "bbmssn": {
+     "aCycleM": 87,
+     "nMssnF": 41,
+     "nMssnC": 105,
+     "nMssnOk": 664,
+     "aMssnM": 156,
+     "nMssn": 810
+    },
+    "bbrun": {
+     "nCBump": 1,
+     "nMBStll": 630,
+     "nPanics": 3052,
+     "nOvertemps": 0,
+     "nPicks": 647,
+     "nOpticalDD": 822,
+     "nPiezoDD": 66,
+     "nWStll": 0,
+     "nScrubs": 915,
+     "nEvacs": 0,
+     "nStuck": 87,
+     "nCliffsF": 44662,
+     "nCliffsR": 0
+    }
+   }
+  },
+  {
+   "t": 2254.967,
+   "reported": {
+    "runtimeStats": {
+     "min": 45,
+     "sqft": 1732,
+     "hr": 495
+    }
+   }
+  },
+  {
+   "t": 2255.013,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 39,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2255.05,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 39,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2271.062,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2271.117,
+   "reported": {
+    "mssnNavStats": {
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002",
+     "gLmk": 85,
+     "lmk": 38,
+     "reLc": 0,
+     "plnErr": "none",
+     "mTrk": 54,
+     "kdp": 0,
+     "sfkdp": 0,
+     "nmc": 2,
+     "nmmc": 1,
+     "nrmc": 2,
+     "mpSt": "idle",
+     "l_drift": 0,
+     "h_drift": 0,
+     "l_squal": 70,
+     "h_squal": 0
+    }
+   }
+  },
+  {
+   "t": 2271.148,
+   "reported": {
+    "pmaps": [
+     {
+      "map-1": "261206T165246"
+     },
+     {
+      "map-2": "261208T081651"
+     }
+    ]
+   }
+  },
+  {
+   "t": 2271.183,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2325.214,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 2,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2325.254,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 2,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2348.816,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2348.877,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2350.015,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 3,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2350.06,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 3,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2350.232,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 2,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2350.279,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 2,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2350.611,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 3,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2350.655,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 3,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2353.354,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2353.415,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "stop",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    },
+    "dock": {
+     "known": true,
+     "pn": null,
+     "state": 300,
+     "fwVer": null,
+     "hwRev": null,
+     "varID": null
+    }
+   }
+  },
+  {
+   "t": 2354.184,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "charge",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2354.235,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "charge",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2354.277,
+   "reported": {
+    "dock": {
+     "known": true,
+     "pn": null,
+     "state": null,
+     "fwVer": null,
+     "hwRev": null,
+     "varID": null
+    }
+   }
+  },
+  {
+   "t": 2354.617,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "charge",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 68,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2354.686,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "charge",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 68,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2367.626,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "charge",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  },
+  {
+   "t": 2367.673,
+   "reported": {
+    "cleanMissionStatus": {
+     "cycle": "none",
+     "phase": "charge",
+     "expireM": 0,
+     "rechrgM": 0,
+     "error": 0,
+     "notReady": 0,
+     "condNotReady": [],
+     "mssnM": 0,
+     "expireTm": 0,
+     "rechrgTm": 0,
+     "mssnStrtTm": 1796715960,
+     "operatingMode": 0,
+     "initiator": "rmtApp",
+     "nMssn": 810,
+     "missionId": "01M00000000000000000000002"
+    }
+   }
+  }
+ ]
+}

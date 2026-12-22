@@ -1265,6 +1265,26 @@ class TestQuietHoursAreNotCleaningSchedules:
 
         assert self._switches(entry) == []
 
+    def test_another_robot_s_schedule_is_its_own_robot_s_switch(self):
+        """Decided 8.12.: robot A's switch turned robot B's schedule off."""
+        from unittest.mock import MagicMock
+
+        from roombapy_prime.models.schedules_dnd import HouseholdSchedule
+
+        from custom_components.roomba_plus.prime_schedule_switch import (
+            build_prime_schedule_switches,
+        )
+
+        entry = MagicMock()
+        entry.runtime_data.blid = "0123456789ABCDEF"
+        schedules = [
+            HouseholdSchedule.from_json({"schedule_id": sid, "options": {**self._CLEAN, **extra}})
+            for sid, extra in (("S1", {"robot_id": "0123456789ABCDEF"}),
+                               ("S2", {"robot_id": "ABCDEF1234567890"}), ("S3", {}))
+        ]
+        switches = build_prime_schedule_switches(entry, [("C1", schedules)])
+        assert sorted(s._schedule_id for s in switches) == ["S1", "S3"]
+
     def test_the_discriminator_is_the_shape_not_a_label(self):
         """The app's own HouseholdScheduleType enum exists but lives in
         native code and has never been read. If a cleaning schedule with
@@ -1404,6 +1424,16 @@ class TestScheduleSwitchEntity:
         s = self._switch(MagicMock(data=[("other", [])]))
         s._apply([("other", [])])
         assert s._attr_is_on is None
+
+
+class TestMinutesToClock:
+    """Moved here with the quiet-hours rule (4.9.0)."""
+
+    @pytest.mark.parametrize("value,clock", [(0, "00:00"), (22 * 60 + 5, "22:05"), ("x", None), (None, None)])
+    def test_minutes_since_midnight(self, value, clock):
+        from custom_components.roomba_plus.prime_schedule_switch import _minutes_to_clock
+
+        assert _minutes_to_clock(value) == clock
 
 
 def test_two_robots_share_their_households_container_lock():

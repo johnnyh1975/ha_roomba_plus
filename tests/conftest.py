@@ -90,6 +90,26 @@ def pytest_configure(config):
 
 import pytest  # noqa: E402  (after pytest_configure, which needs none of it)
 
+# HYPOTHESIS PROFILES, as in aio-syslog-netflow. "ci" is the default:
+# fast enough for every push. "nightly" runs the same properties with a
+# hundred times the examples and no time limit per example
+# (.github/workflows/nightly.yml). A failure prints the example and a
+# blob to reproduce it with @reproduce_failure; it becomes an example
+# test before it is fixed.
+import os as _os  # noqa: E402
+
+from hypothesis import HealthCheck as _HealthCheck, settings as _hyp_settings  # noqa: E402
+
+_hyp_settings.register_profile("ci", max_examples=200, print_blob=True)
+_hyp_settings.register_profile(
+    "nightly",
+    max_examples=20_000,
+    deadline=None,
+    print_blob=True,
+    suppress_health_check=[_HealthCheck.too_slow],
+)
+_hyp_settings.load_profile(_os.environ.get("HYPOTHESIS_PROFILE", "ci"))
+
 
 # ── Test-suite speed (4.3.0b2) ─────────────────────────────────────────────
 #

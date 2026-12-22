@@ -178,11 +178,11 @@ jobs:
         run: |
           uv pip install --system "pytest-homeassistant-custom-component==0.13.245" \
                       "pycares==4.11.0" \
-                      aiohttp pillow
+                      aiohttp pillow "hypothesis==6.173.2"
 
       - name: Install roombapy and roombapy-prime
         run: |
-          uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.0.1"
+          uv pip install --system "roombapy==2.0.2" "roombapy-prime[map]==1.1.1"
 
       - name: Run full test suite (release gate — must pass before packaging)
         run: |

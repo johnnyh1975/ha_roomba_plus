@@ -12,6 +12,8 @@ Get told when a mission ends, the robot is stuck or a part is due: with a shippe
 
 *New in 4.6:* the blueprints come with the integration. Open **Settings → Automations & scenes → Blueprints**, pick one and fill in the robot and your notification action.
 
+![The blueprints page in Home Assistant with the seven Roomba+ blueprints](../images/blueprints.png)
+
 | Blueprint | What it does |
 |---|---|
 | **Roomba+ Curated Notifications** | Up to five notifications you pick: mission complete, maintenance due, robot stuck, map retrain detected, battery capacity critical ([recipe](../AUTOMATIONS.md#notification-blueprint)) |
@@ -21,6 +23,12 @@ Get told when a mission ends, the robot is stuck or a part is due: with a shippe
 | **Roomba+ Demand Clean Alert** | The robot started on its own because the floor was dirtier than usual |
 | **Roomba+ Vacuum then Mop** | Starts a Braava when a Roomba finishes |
 | **Roomba+ Smart Start on Away** | Starts cleaning when everyone leaves, at once or timed to be done before you are back |
+
+<img src="../images/blueprint-form.png" alt="The Curated Notifications blueprint filled in: the robot, a notification action, and a switch for each of the five notifications" width="640">
+
+What *Mission complete* then sends, here as a notification in Home Assistant:
+
+<img src="../images/notification.png" alt="The notification after a clean: Roomba, mission completed, with the number of rooms and the area in square metres and square feet" width="420">
 
 The blueprints are copied to `blueprints/automation/roomba_plus/` when Home Assistant starts. A file that exists is never overwritten, a blueprint copied once is not copied again (so one you delete stays deleted), and one you imported through its link before is not copied beside it. A newer version of a shipped blueprint does not replace your copy; the release notes say when one changed, and importing it from its link again updates it.
 
@@ -62,18 +70,13 @@ actions:
 
 A start that the robot never begins is the failure nobody notices. Roomba+ watches every start it sends; if no mission begins within 20 seconds (Classic) or 60 seconds (Prime), it fires `roomba_plus_command_not_delivered`, sends the command once more if the robot is idle, and `event.<robot>_command` changes state. The recipe: [Tell me when a start did not arrive](../AUTOMATIONS.md#tell-me-when-a-start-did-not-arrive-460).
 
-On Prime, if a renewed login gives the robot a different MQTT topic prefix
-than it was built with (roombapy-prime 0.9.2), the entry reloads to rebuild
-the connection. That happens at most once per robot every 4 hours; a further
-change within that time is logged as a warning and the robot keeps its
-current prefix until the entry is reloaded or Home Assistant restarts. The
-reload does not replay the clean. A start being watched when the signal
-arrives is neither reported as not delivered nor sent again: whether it
+**On Prime**, a renewed login can give the robot a different MQTT topic prefix
+than it was built with. The entry then reloads to rebuild the connection, at
+most once per robot every 4 hours; a further change within that time is logged
+as a warning. The clean is not started again: whether a start being watched
 arrived can no longer be told, so the watch ends with `prefix_changed` in the
-diagnostics (`command_watches`) and a log line. No resend is decided after
-the signal; a command or resend whose sending had already begun is not
-recalled. A mid-session deployment move has not yet been confirmed on a
-robot, and this detection does not establish the cause of an ignored command.
+diagnostics (`command_watches`) and a log line, and nothing is resent. This has
+not yet been seen on a robot in the middle of a session.
 
 ## Obstacle photos to review
 

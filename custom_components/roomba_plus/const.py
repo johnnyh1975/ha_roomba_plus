@@ -216,6 +216,12 @@ CONF_BRUSH_HOURS: Final = "brush_threshold_hours"
 CONF_SIDE_BRUSH_HOURS: Final = "side_brush_threshold_hours"
 CONF_CLEAN_BASE_BAG_HOURS: Final = "clean_base_bag_threshold_hours"
 
+#: Whose a Prime schedule is (Card I30, schedules.schedule_owner): this
+#: robot's, the household's (it names no robot), or another robot's.
+SCHEDULE_OWNER_OWN: Final = "own"
+SCHEDULE_OWNER_HOUSEHOLD: Final = "household"
+SCHEDULE_OWNER_OTHER: Final = "other"
+
 # NEW: opt-OUT toggle for the schedule calendar entity (Platform.CALENDAR).
 # Default True is deliberate -- CALENDAR is the only platform that's always
 # loaded regardless of hardware capability (unlike IMAGE, gated on
@@ -304,9 +310,18 @@ EVENT_COMMAND_NOT_DELIVERED: Final = f"{DOMAIN}_command_not_delivered"
 EVENT_STATE_FROZEN: Final = f"{DOMAIN}_state_frozen"
 #: 4.6.0 -- how a mission ended, as a type (mission_result.py).
 EVENT_MISSION_RESULT: Final = f"{DOMAIN}_mission_result"
+#: The result of a Prime "mission" that only emptied the bin (`evac` from
+#: the app, no running time): kept in the mission archive, never in the
+#: mission store, so it counts as no cleaning anywhere (#286).
+RESULT_EVAC_ONLY: Final = "evac_only"
+#: C12 (4.9.0): the iRobot cloud's report of a mission has arrived: the
+#: rooms it cleaned and their coverage are known from now on.
+EVENT_MISSION_REPORTED: Final = f"{DOMAIN}_mission_reported"
 #: Fired by the blocking manager (moved here in 4.6.0 for the event entity).
 EVENT_START_BLOCKED: Final = f"{DOMAIN}_start_blocked"
 EVENT_START_TIMEOUT: Final = f"{DOMAIN}_start_timeout"
+#: C11 (4.9.0): a start waits until the battery covers its rooms.
+EVENT_START_WAITING: Final = f"{DOMAIN}_start_waiting"
 #: 4.6.0 (B2) -- a mission began, with who started it and where
 #: (mission_started.py).
 EVENT_MISSION_STARTED: Final = f"{DOMAIN}_mission_started"
@@ -947,6 +962,9 @@ ATTR_SMART_SCRUB: Final = "smart_scrub"
 #: Distinct from `ATTR_PAD_WETNESS` below, which is the Braava spray
 #: amount and was never wired to anything.
 ATTR_RUN_PAD_WETNESS: Final = "pad_wetness"
+#: The suction level for this run (Card I33), on `clean_room` and
+#: `clean_zone`: a level's name as the Prime suction select offers it.
+ATTR_RUN_SUCTION_LEVEL: Final = "suction_level"
 # CLEAN-ROOM-PER-ROOM-PASSES (v2.9.0) — optional structured field for
 # individual pass control per room within the same multi-room sequence.
 # Mutually exclusive with ATTR_ROOM_NAME at the service-call level.
@@ -965,6 +983,8 @@ CONF_SMART_ZONE_LABELS: Final = "smart_zone_labels"
 
 # ── v1.7.0 — Services ────────────────────────────────────────────────────────
 SERVICE_SMART_START: Final = "smart_start"
+#: I34 (4.9): drop a start that waits for the battery or the blocking sensors.
+SERVICE_CANCEL_WAITING_START: Final = "cancel_waiting_start"
 #: Writes the household's Do Not Disturb window.
 #:
 #: A SERVICE RATHER THAN AN ENTITY, and that is the honest shape for
@@ -978,6 +998,13 @@ SERVICE_SMART_START: Final = "smart_start"
 SERVICE_SET_QUIET_HOURS: Final = "set_quiet_hours"
 ATTR_ROOMS: Final = "rooms"
 ATTR_OVERRIDE_BLOCKING: Final = "override_blocking"
+#: C11 (4.9.0): start only with this much battery, a percentage or `auto`;
+#: how long to wait for it, and what to do when that time is up.
+ATTR_MIN_BATTERY: Final = "min_battery"
+ATTR_MAX_WAIT: Final = "max_wait"
+ATTR_AFTER_MAX_WAIT: Final = "after_max_wait"
+MIN_BATTERY_AUTO: Final = "auto"
+DEFAULT_MAX_WAIT_MIN: Final = 120
 
 # ── v2.2.0 — new options keys ─────────────────────────────────────────────────
 CONF_FLOOR: Final = "floor_label"          # str — user-assigned floor name for household view
@@ -1763,12 +1790,17 @@ INTEGRATION_HEALTH_SUSTAINED_MINUTES: Final[int] = 30
 # much longer bar meant to catch "the integration's local connection appears
 # entirely dead", not routine idle-time quiet.
 INTEGRATION_HEALTH_MQTT_STALE_HOURS: Final[float] = 24.0
-# ARC1 (MissionArchive) freshness — the newest archived mission is older
-# than this despite cloud being enabled, suggesting the sync pipeline itself
-# may be stuck (distinct from CLOUD-STALE, which only checks whether the
-# coordinator's OWN refresh call is succeeding, not whether new missions are
-# actually making it into the archive).
+# ARC1 (MissionArchive) sync — a mission the robot ran has had no record
+# in the archive for this long, so new missions are not making it from
+# the cloud into the archive (distinct from CLOUD-STALE, which only checks
+# whether the coordinator's OWN refresh call is succeeding). Until 4.9 the
+# age of the newest archived mission was compared instead, which also
+# fired for a robot that simply had not cleaned (#293).
 INTEGRATION_HEALTH_ARC1_STALE_HOURS: Final[float] = 48.0
+# A mission the robot ran counts as reported once the archive holds one
+# that ended no more than this before it: Roomba+ asks the cloud up to
+# 45 min after the end, and the robot's clock and Home Assistant's differ.
+INTEGRATION_HEALTH_REPORT_GRACE_SEC: Final[int] = 3600
 # v2.9.0 EVENT-BUS — band split for health_change event (band-crossing only,
 # not raw delta, to avoid event spam on minor score jitter). Three bands:
 # critical (<50, shares INTEGRATION_HEALTH_LOW_THRESHOLD), degraded

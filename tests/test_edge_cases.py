@@ -53,7 +53,6 @@ def _make_entry(mts: MissionTimerStore) -> MagicMock:
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -98,7 +97,6 @@ def _make_entry_v280_bug_hunt_r5(mts) -> MagicMock:
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -126,7 +124,6 @@ def _make_entry_v280_bug_hunt_r6(mts: MissionTimerStore, last_command_value) -> 
     entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.async_append = AsyncMock()
     entry.runtime_data.mission_store.async_save = AsyncMock()
-    entry.runtime_data.zone_store = None
     entry.runtime_data.map_capability = None
     entry.runtime_data.cloud_coordinator = None
     entry.runtime_data.presence_manager = None
@@ -696,87 +693,6 @@ class TestDeltaUpdateNMssnTypeSafety:
         assert 42 in arc._archived_nmssns
 
 
-class TestMissionCompleteCallbackInterRoomGuard:
-    def _msg(self, phase: str, cycle: str = "clean") -> dict:
-        return {"state": {"reported": {
-            "cleanMissionStatus": {"phase": phase, "cycle": cycle},
-        }}}
-
-    def _run(self, msgs: list[dict]) -> int:
-        """Drive make_mission_complete_callback and return how many times
-        the first checkpoint was SCHEDULED (v2.9.1 CLOUD-CATCHUP — refresh
-        is no longer fired synchronously; counting scheduling calls is the
-        equivalent check for "did a genuine mission end get detected")."""
-        cc = MagicMock()
-        cc.async_request_refresh = AsyncMock(return_value=None)
-        hass = MagicMock()
-        hass.loop = asyncio.new_event_loop()
-        entry = MagicMock()
-        entry.runtime_data.mission_store.latest.return_value = {"timeline": {"finEvents": []}}
-
-        with patch("custom_components.roomba_plus.callbacks.async_call_later") as mock_later:
-            cb = make_mission_complete_callback(hass, cc, entry)
-            for msg in msgs:
-                cb(msg)
-            hass.loop.run_until_complete(asyncio.sleep(0))
-            return mock_later.call_count
-
-    def test_no_refresh_on_inter_room_charge(self):
-        count = self._run([
-            self._msg("run", cycle="clean"),
-            self._msg("charge", cycle="clean"),
-        ])
-        assert count == 0, (
-            "BUG-15: cloud refresh fired on inter-room transition "
-            "(phase=charge, cycle=clean) instead of only at genuine end"
-        )
-
-    def test_no_refresh_on_inter_room_hmpostmsn(self):
-        count = self._run([
-            self._msg("run", cycle="clean"),
-            self._msg("hmPostMsn", cycle="clean"),
-        ])
-        assert count == 0
-
-    def test_no_refresh_on_cycle_quick(self):
-        count = self._run([
-            self._msg("run", cycle="quick"),
-            self._msg("charge", cycle="quick"),
-        ])
-        assert count == 0
-
-    def test_refresh_still_fires_on_genuine_mission_end(self):
-        """cycle=none (true end) must still schedule the cloud refresh checkpoint."""
-        count = self._run([
-            self._msg("run", cycle="clean"),
-            self._msg("charge", cycle="none"),
-        ])
-        assert count == 1, (
-            "Regression: genuine mission end must still schedule a cloud refresh"
-        )
-
-    def test_refresh_fires_on_stop_genuine_end(self):
-        count = self._run([
-            self._msg("run", cycle="clean"),
-            self._msg("stop", cycle="none"),
-        ])
-        assert count == 1
-
-    def test_only_one_refresh_per_multi_room_mission(self):
-        """A full 3-room mission with 2 inter-room transitions must
-        schedule the cloud refresh checkpoint exactly once — at the
-        genuine end."""
-        count = self._run([
-            self._msg("run", cycle="clean"),       # room 1
-            self._msg("charge", cycle="clean"),     # inter-room 1→2
-            self._msg("run", cycle="clean"),         # room 2
-            self._msg("hmPostMsn", cycle="clean"),  # inter-room 2→3
-            self._msg("run", cycle="clean"),         # room 3
-            self._msg("charge", cycle="none"),       # genuine end
-        ])
-        assert count == 1
-
-
 class TestExpectedRoomSecTypeSafety:
     def _mts(self) -> MissionTimerStore:
         mts = MissionTimerStore()
@@ -1227,7 +1143,6 @@ class TestCallbacksLastCommandNoneGuard:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock()
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.presence_manager = None
@@ -1275,7 +1190,6 @@ class TestCallbacksLastCommandNoneGuard:
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock()
         entry.runtime_data.mission_store.async_save = AsyncMock()
-        entry.runtime_data.zone_store = None
         entry.runtime_data.map_capability = None
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.presence_manager = None
@@ -1680,8 +1594,6 @@ class TestCleanRoomNotReadyNoneGuard:
             "cleanMissionStatus": None
         }
         config_entry.runtime_data.has_cloud = False
-        config_entry.runtime_data.vacuum = MagicMock()
-        config_entry.runtime_data.vacuum.send_command = AsyncMock()
         hass.config_entries.async_get_entry.return_value = config_entry
 
         call = MagicMock()

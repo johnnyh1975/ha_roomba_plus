@@ -32,3 +32,7 @@ secrets.yaml
 # Operating system leftovers.
 .DS_Store
 Thumbs.db
+
+# Hypothesis example database and mutmut work tree (docs/mutation-testing.md)
+.hypothesis/
+mutants/

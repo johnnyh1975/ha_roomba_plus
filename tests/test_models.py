@@ -7,6 +7,8 @@ yet referenced anywhere else to piggyback tests onto."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from custom_components.roomba_plus.models import ConnectionType, MapCapability
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -102,6 +104,89 @@ class TestRoombaDataHasNoDeadFields:
             "Either wire them up or remove them -- an unused field in a shared "
             "container reads as intentional to whoever comes next."
         )
+
+
+class TestEveryRuntimeDataNameIsAField:
+    """The other direction: every `runtime_data.<name>` the integration
+    reads, and every one a test sets, is a field (or property) of
+    RoombaData.
+
+    A MagicMock takes any name. image_prime.py once read
+    `runtime_data.prime_live_bundle`, which nothing sets; a test set the
+    same name on its mock, so the fix it carried did nothing and every
+    test passed. Eighteen tests still set `zone_store` (removed with
+    zone_store.py) or `vacuum` (never a field) on theirs until 4.9.0.
+
+    By the syntax tree, so comments and strings do not count."""
+
+    _ROOT = Path(__file__).resolve().parent.parent
+    _MOCK_NAMES = frozenset({"return_value", "side_effect", "spec", "reset_mock"})
+
+    @staticmethod
+    def _known() -> set[str]:
+        import dataclasses
+
+        from custom_components.roomba_plus.models import RoombaData
+
+        return {f.name for f in dataclasses.fields(RoombaData)} | {
+            n for n in dir(RoombaData) if not n.startswith("__")
+        }
+
+    @classmethod
+    def _uses(cls, paths: list[Path], *, stores_only: bool) -> dict[str, list[str]]:
+        import ast
+
+        found: dict[str, list[str]] = {}
+        for path in paths:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.Attribute):
+                    continue
+                owner = node.value
+                named = (isinstance(owner, ast.Attribute) and owner.attr == "runtime_data") or (
+                    isinstance(owner, ast.Name) and owner.id == "runtime_data"
+                )
+                if not named or node.attr in cls._MOCK_NAMES or node.attr.startswith("assert_"):
+                    continue
+                if stores_only and not isinstance(node.ctx, ast.Store):
+                    continue
+                found.setdefault(node.attr, []).append(f"{path.name}:{node.lineno}")
+        return found
+
+    def test_the_integration_reads_only_fields(self):
+        paths = sorted((self._ROOT / "custom_components" / "roomba_plus").glob("*.py"))
+        unknown = {
+            name: where for name, where in self._uses(paths, stores_only=False).items()
+            if name not in self._known()
+        }
+
+        assert not unknown, f"runtime_data names RoombaData does not have: {unknown}"
+
+    def test_the_tests_set_only_fields(self):
+        paths = sorted((self._ROOT / "tests").glob("test_*.py"))
+        unknown = {
+            name: where for name, where in self._uses(paths, stores_only=True).items()
+            if name not in self._known()
+        }
+
+        assert not unknown, (
+            f"tests set runtime_data names RoombaData does not have: {unknown}. "
+            "A mock answers them, the integration never does."
+        )
+
+    def test_it_finds_an_unknown_name(self, tmp_path):
+        """The guard itself: a read and a store of a name that is not a
+        field are both found."""
+        source = tmp_path / "x.py"
+        source.write_text(
+            "def f(entry, runtime_data):\n"
+            "    entry.runtime_data.prime_live_bundle = 1\n"
+            "    return runtime_data.zone_store\n"
+        )
+
+        assert self._uses([source], stores_only=False) == {
+            "prime_live_bundle": ["x.py:2"], "zone_store": ["x.py:3"],
+        }
+        assert self._uses([source], stores_only=True) == {"prime_live_bundle": ["x.py:2"]}
 
 
 class TestBatteryContactStateStaysContained:

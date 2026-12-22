@@ -39,6 +39,12 @@ CHECKED: dict[str, str] = {
     "select_prime.PAD_WASH_TIME_INTERVALS": "ReturnByTime",
     "select_prime.PAD_WASH_RETURN_MODES": "ReturnByMode",
     "select_prime.AUTOEVAC_FREQUENCIES": "ClearFreqType",
+    # APK_SAUGSTUFE_RECHERCHE (corrected) and APK_WISCHNAESSE_RECHERCHE:
+    # the app offers suctionLevel 1 up to cap.suctionLvl and padWetness
+    # 1 up to ppWetLvl. SUCTION_LEVELS is PRIME_SUCTION_LEVELS re-exported.
+    "select_prime.SUCTION_LEVELS": "CleanWindSuction",
+    "select_prime.PRIME_SUCTION_LEVELS": "CleanWindSuction",
+    "select_prime.PAD_WETNESS_LEVELS": "CleanWaterLevel",
 }
 
 #: Capability level tables -> the vendor enum whose values are the
@@ -59,12 +65,6 @@ NO_VENDOR_ENUM: dict[str, str] = {
         "is in the Prime vendor extract this check searches. Values with "
         "an unproven step (99) or conflicting sources (40) are left out "
         "on purpose, with the reason recorded there."
-    ),
-    "select_prime.SUCTION_LEVELS": (
-        "Confirmed from two real captures of operating_mode_defaults, "
-        "where each room stores a suctionLevel beside a profile name. "
-        "The vendor's CleanWindSuction is a Picea enum for a different "
-        "device class and does not apply."
     ),
     "const.PHASE_LABELS": (
         "Display strings keyed on MissionPhase. The keys are checked "
@@ -167,7 +167,17 @@ NO_VENDOR_ENUM: dict[str, str] = {
 #: that the label says the same thing the vendor's name says -- usually
 #: because it matches what the APP shows a user, which is a better
 #: source than a Kotlin identifier.
+_SUCTION_KEYS = (
+    "Option values kept as stable keys for automations until 5.0 "
+    "(UPGRADING 4.9.0); the user sees Low, Medium, High and Maximum, "
+    "which say what silent, medium, turbo and max say."
+)
 DELIBERATE_LABELS: dict[str, str] = {
+    **{
+        f"select_prime.{table}[{level}]": _SUCTION_KEYS
+        for table in ("SUCTION_LEVELS", "PRIME_SUCTION_LEVELS")
+        for level in (1, 2, 3, 4)
+    },
     "select_prime.AUTOEVAC_FREQUENCIES[0]": (
         "`evClean` is one clean; @chairstacker's app renders this as "
         "'After Every Routine' and the label follows the app."
