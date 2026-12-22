@@ -93,20 +93,19 @@ relogin. Why a cloud call failed reaches the user through the error's `reason`, 
 per reason (`cloud_errors.py`).
 
 **roombapy-prime is pinned to an exact version** in `manifest.json`, and `check_ci_pins_match_manifest.py`
-makes every workflow install that one. Roomba+ 4.7.0 and roombapy-prime 1.0.0 are released together;
-the library's 1.0 API keeps every call 4.7 makes, and the forms it deprecates move in 4.8.
+makes every workflow install that one.
 
 **Both halves are async.** roombapy 2.x is async throughout (aiomqtt), so commands are plain
 `await`. What did **not** move into the event loop: map rendering, UMF alignment and the backup
 ZIPs. Those are CPU- and I/O-bound and run in the executor deliberately.
 
-**Two connect fixes roombapy 2.0.2 lacks** (`mqtt_session.py`). Before every local connect the
-integration gives roombapy an aiomqtt whose `Client` carries them:
+**Two connect fixes roombapy 2.0.2 lacks** (`mqtt_session.py`); 2.0.3 has both. Before every
+local connect the integration gives an older roombapy an aiomqtt whose `Client` carries them:
 
 - **A connect attempt that does not complete is closed.** aiomqtt leaves the socket open when its
   enter fails or its caller gives up, and a Classic robot takes one local connection at a time, so
-  each such attempt locked out the next until Home Assistant restarted (#230, #265). Proposed to
-  roombapy as pschmitt/roombapy#631.
+  each such attempt locked out the next until Home Assistant restarted (#230, #265;
+  pschmitt/roombapy#631).
 - **A subscription the robot never acknowledges does not end the session.** Firmware 3.5.x (Roomba
   671, 675, 694) and apparently the Combo Essential never send a SUBACK; they publish their state
   regardless. roombapy 2.x waited for it and dropped the session on every reconnect (#265,
@@ -184,6 +183,27 @@ needs neither.
 **Learned room times keep their runs.** `room_times.py` keeps, beside each room's running mean, the
 run each mission contributed, so one mission can be taken out of the learning and put back exactly
 (`exclude_mission_from_learning`, 4.7.0b6).
+
+---
+
+## One mission flow, and what builds on it
+
+**Applies to the code, Classic only unless said.** A mission's start and end are decided once, in
+`callbacks.py`, and announced by `mission_flow.py`; the mission record, the map and the cloud refresh
+after a mission listen. Before 4.9 each read the robot's phases with its own rule, and a rule
+corrected in one was missed in the next. The open mission is kept across a restart.
+
+| Module | What it answers |
+|---|---|
+| `mission_handoff.py` | Will the robot take the next mission? (*Ready for a new mission*: docked, map saved and loaded again) |
+| `battery_estimate.py` | The battery between two reports of a robot that reports about every 12 minutes |
+| `mission_battery.py` | What a mission used, added up by leg across a recharge |
+| `battery_wait.py` | What `min_battery: auto` waits for, and the start that waits (both generations) |
+| `mission_estimate.py` | The time outside the rooms, and how long the whole home takes (both generations) |
+
+Schedules have one shape for both generations (`schedules.py`). The actions write them through
+`classic_schedule_actions.py` or the Prime coordinator, and `schedule_ownership.py` decides which
+robot of a Prime household a schedule belongs to.
 
 ---
 
@@ -314,8 +334,8 @@ Recorded because a review that stays in one person's head is not a review.
   that depends on it; the ordering constraints are stated together at the top of the method and the
   worst two are enforced by a test. 4.7 moved the Prime maps out (`image_prime.py`, drawing shared
   in `image_common.py`) and made the learning independent of the entity being enabled, without the
-  separate pipeline object the plan had. Splitting the class is planned with a mission state machine
-  in 4.9.
+  separate pipeline object the plan had. Since 4.9 the map no longer decides when a mission ends
+  (`mission_flow.py`, above); the class itself is still to be split.
 
 - **Field behaviour the code can only assume.** Several decisions rest on what robots were seen to
   do, not on a specification: which drives are room changes (`travel_rooms.py`), how a Prime robot

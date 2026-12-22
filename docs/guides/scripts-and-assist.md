@@ -29,13 +29,14 @@ Call them with `response_variable:` in a script.
   the above, the battery fields and `room_learning`.
 - **`plan_clean`**: the rooms in the order given (`room_name`, a name or a
   list), each with its estimate and quality, `total_sec`, `start`, `end`, and
-  with `end_by` whether it `fits`. Without rooms, the robot's mean mission
-  length. Travel and recharges are not in the room estimates; `past_error`
-  (`missions`, `median_error_pct`) says how far recent missions' estimates
-  were off, which is that gap, measured. A room without an estimate leaves
-  `total_sec` empty rather than a total that silently leaves it out.
-  `battery_needed` is the battery `min_battery: auto` would wait for (see
-  below), empty where that rule knows nothing or a room name is unknown.
+  with `end_by` whether it `fits`. `total_sec` is the rooms' estimates plus
+  the robot's time outside the rooms ([how both are learned](../explanations/estimates.md));
+  without rooms, the estimate for the whole home. A recharge on the way is
+  not in it. `past_error` (`missions`, `median_error_pct`) says how far
+  recent missions' estimates were off, recharges left out. A room without an
+  estimate leaves `total_sec` empty rather than a total that silently leaves
+  it out. `battery_needed` is the battery `min_battery: auto` would wait for
+  (see below), empty where that rule knows nothing or a room name is unknown.
 
 ```yaml
 - action: roomba_plus.plan_clean
@@ -323,6 +324,7 @@ Every field of every action, and which return data: [Actions](../reference/actio
 | `roomba_plus.clean_zone` | Smart Map, Prime | Clean saved zones by name or id |
 | `vacuum.clean_area` | Smart Map with the account, Prime; HA 2026.3 | Clean by Home Assistant area ([guide](clean-rooms.md#clean-by-home-assistant-area)) |
 | `roomba_plus.smart_start` | all | Start, held back by the blocking sensors ([guide](start-conditions.md)) |
+| `roomba_plus.cancel_waiting_start` | all | Drop a start that waits for the battery or the blocking sensors ([above](#start-a-room-only-once-the-battery-covers-it)) |
 | `roomba_plus.run_favorite` | with the account | Run a favorite saved in the iRobot app; it carries its own map |
 | `roomba_plus.clean_sequence` | all | Start robot B when robot A finishes |
 | `roomba_plus.clean_overdue_rooms` | Smart Map with the account, Prime | Clean every room that is due, worst first ([guide](schedules.md#rooms-that-are-due)) |

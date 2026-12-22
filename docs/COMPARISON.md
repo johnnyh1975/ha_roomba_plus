@@ -6,7 +6,7 @@
 >
 > | Column | Version | How it was checked |
 > |---|---|---|
-> | **Roomba+** | 4.6.0 | this repository; the entity counts come from the [generated entity list](reference/entities.md) |
+> | **Roomba+** | 4.6.0; entity counts and the battery and schedule rows 4.9.0 | this repository; the entity counts come from the [generated entity list](reference/entities.md) |
 > | **HA Core** `roomba` | Home Assistant 2026.10.3, `roombapy==1.9.1` | the installed component. Home Assistant 2026.11 moves it to `roombapy` 2.0.2; its entities were not re-read for that |
 > | **roomba_rest980** | v1.20.0-beta4 (`ia74/roomba_rest980`) | cloned from GitHub: last commit 5 October 2026 (a licence file), version unchanged |
 >
@@ -96,7 +96,7 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 
 | Feature | Roomba+ | HA Core | roomba_rest980 |
 |---|---|---|---|
-| **Entity count** | **277 entity types ★** across both generations: 172 sensors, 22 binary sensors, 31 buttons, 17 selects, 16 switches, 6 images, 7 events, 3 calendars, to-do, device tracker; created as the robot supports them | **13**: 12 sensors, 1 binary sensor | ~51 sensor descriptions, 4 selects, 2 buttons, 1 camera |
+| **Entity count** | **283 entity types ★** across both generations: 165 sensors, 23 binary sensors, 44 buttons, 17 selects, 16 switches, 6 images, 7 events, 2 calendars, to-do, device tracker, vacuum; created as the robot supports them | **13**: 12 sensors, 1 binary sensor | ~51 sensor descriptions, 4 selects, 2 buttons, 1 camera |
 | Battery | ✅ | ✅ | ✅ + dynamic icon + `batInfo` attributes |
 | Battery cycles | ✅ | ✅ | ✅ |
 | Phase / status | ✅ dedicated sensor + idle/stopped detection ★ | ⚠️ via vacuum state only | ✅ idle/stopped detection |
@@ -152,7 +152,8 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 | Evacuate Clean Base | ✅ ★ | ❌ | ❌ |
 | Maintenance reset | ✅ with persistence ★ | ❌ | ❌ |
 | Favorites / cloud routines | ✅ Button per favorite, **filtered to the robot it belongs to** ★ | ❌ | ✅ Button per favorite |
-| Schedule create / edit / delete | ✅ plus an editable HA calendar ★ | ❌ | ❌ |
+| Schedule create / edit / delete | ✅ by action on both generations, plus an editable HA calendar ★ | ❌ | ❌ |
+| Start that waits until the battery covers the rooms | ✅ a percentage, or learned from the rooms' own use ★ | ❌ | ❌ |
 | **AutoWash dock controls** | ✅ six: wash frequency, area and time intervals, dry duration, wash and dry permissions ★ | ❌ | ❌ |
 | **Do Not Disturb** | ✅ write the window, switch it on now, read whether one covers this moment ★ | ❌ | ❌ |
 | **Start-blocked reasons** | ✅ names the fault *and which half of the robot still works* ★ | ❌ | ❌ |

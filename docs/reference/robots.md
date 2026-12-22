@@ -50,7 +50,8 @@ protocol does not give the data. Where that is so, the reason is in
 | [Robot health](../guides/maintenance.md#robot-health): navigation, dock contacts, health score, reset causes | ✓ | partly: navigation resets, dock counters once reported |
 | [Mission log](../explanations/history.md), [progress](../explanations/estimates.md), phase, error explanation, statistics, REST history | ✓ | ✓ |
 | Mission anomaly detection | ✓ | the count sensor; the repair issue and events are not checked on Prime |
-| Room intelligence, map intelligence, performance sensors | ✓ | — (read Classic cloud history; a Prime variant is planned) |
+| Performance sensors, 30-day analytics, room areas, dirt correlation | ✓ | ✓ |
+| Map learning, zone summary | ✓ | — (read from Classic's cloud map) |
 | [Rhythms, overdue rooms, cadence health](../guides/schedules.md#rooms-that-are-due) | ✓ | ✓ |
 | [Schedule calendar, presence scheduling, demand cleaning](../guides/schedules.md), favorites | ✓ | ✓ |
 | Pad wash and dry, pad wetness, per-room preferences, [quiet hours, the robot's start-blocking codes](../guides/start-conditions.md) | not recorded on Classic | ✓ |
@@ -58,6 +59,9 @@ protocol does not give the data. Where that is so, the reason is in
 | [Events and device triggers](events.md) | ✓ | ✓ (map retrain: Classic) |
 | [Mission started, areas on room events, current room and estimated end](../guides/scripts-and-assist.md) | ✓ | ✓ (who and where from the last command only) |
 | `get_rooms`, `get_missions`, `get_mission`, `plan_clean` | ✓ | ✓ |
+| [Starts that wait for the battery](../guides/scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it) | ✓ | ✓ |
+| [*Ready for a new mission*](../guides/scripts-and-assist.md#when-the-robot-will-take-the-next-mission), [the cloud's report of a mission](../guides/scripts-and-assist.md#when-the-cloud-has-reported-a-mission) | ✓ | — (built on the local connection and Classic's cloud report) |
+| [Schedule actions](../guides/schedules.md#changing-schedules-from-a-script-or-a-dashboard) | ✓ (weekly, one cleaning per day, no rooms) | ✓ |
 | Learning reasons, estimate quality, battery per mission | ✓ | ✓ (battery only for missions seen running) |
 | Area last vacuumed / mopped, pause timeout, shipped blueprints | ✓ | ✓ |
 | [Cloud stream times](status-and-controls.md#cloud-stream-times) | — (one local connection, `mqtt_stale`) | ✓ |

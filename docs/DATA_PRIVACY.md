@@ -43,7 +43,8 @@ model number (SKU) and Home Assistant's language and country, no account,
 no robot id and nothing else; it is made without an iRobot account too.
 
 Nothing is sent to the maintainer, to this project, or anywhere else. A
-diagnostics download goes wherever *you* send it — see below.
+diagnostics download goes wherever *you* send it — see below. The same list
+in machine-readable form: [`disclosure.yaml`](../disclosure.yaml).
 
 ## What Roomba+ keeps on your disk
 

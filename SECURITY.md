@@ -41,4 +41,8 @@ iRobot's; a flaw in Home Assistant itself goes to
   always need it.
 
 Nothing else. Roomba+ fetches no code at runtime; its requirements are
-pinned in `manifest.json`.
+pinned in `manifest.json`. The same in machine-readable form, with what is
+stored and served: [`disclosure.yaml`](disclosure.yaml).
+
+Stable releases are built only from `main`, with signed build provenance:
+`gh attestation verify ha_roomba_plus.zip -R johnnyh1975/ha_roomba_plus`.

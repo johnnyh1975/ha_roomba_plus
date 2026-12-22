@@ -1,7 +1,7 @@
 # Roomba+ for Home Assistant
 
 [![Marketplace](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Default-blue.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/Version-4.9.0rc5-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
+[![Version](https://img.shields.io/badge/Version-4.9.0-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
 [![HA Version](https://img.shields.io/badge/HA-2025.5%2B-blue.svg)](https://www.home-assistant.io/)
 [![Quality Scale](https://img.shields.io/badge/Quality%20Scale-Platinum-blueviolet.svg)](https://www.home-assistant.io/docs/quality_scale/)
 [![Local Push](https://img.shields.io/badge/IoT%20Class-Local%20Push-green.svg)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
@@ -32,7 +32,7 @@ history are made up.</sub>
 - [Installation](#installation)
 - [Setup](#setup)
 - [First steps](#first-steps)
-- [What's new in 4.7](#whats-new-in-47)
+- [What's new in 4.9](#whats-new-in-49)
 - [V4/Prime robots](#v4prime-robots)
 - [Known limitations](#known-limitations)
 - [Data privacy](#data-privacy)
@@ -68,8 +68,9 @@ history are made up.</sub>
   overdue, and link to a care guide.
 - **Missions you can automate on.** Events when a mission starts and how it ended, the rooms
   it missed, the room it is in and when it will finish, and a record of every mission.
-- **Answers for scripts and Assist** *(4.6, beta)*. `plan_clean` says whether a clean started
-  now would be done in time; `get_rooms`, `get_missions` and `get_mission` return the rest.
+- **Made for scripts and Assist.** `plan_clean` says whether a clean started now would be done
+  in time, a start can wait until the battery covers the rooms, and a sensor says when the
+  robot takes the next one.
 - **Local first.** Classic robots work without an iRobot account; the account adds cloud
   room names, favorites and history. Nothing goes anywhere but your Home Assistant and
   iRobot — see [data privacy](docs/DATA_PRIVACY.md).
@@ -181,22 +182,22 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
    maintenance with Done and Later buttons, a start when everyone has left.
 5. **Mark parts done** in `todo.<robot>_maintenance` when you replace or clean them.
 
-## What's new in 4.7
+## What's new in 4.9
 
-<a id="whats-new-in-46"></a><a id="whats-new-in-46-beta"></a>
+<a id="whats-new-in-47"></a><a id="whats-new-in-46"></a><a id="whats-new-in-46-beta"></a>
 
-- **Fixes from the field**: no line or band to places the robot never went, no false route
-  after a tank refill, Prime room cleans with their rooms and remaining time, events that
-  stay quiet over a restart, a tracker that matches the rooms map.
-- **Mission recording**: `roomba_plus.mission_recording_start`, `…_stop` and `…_get` record a
-  mission, without names and relative to the dock, to attach to an issue.
-- **Take one mission out of the learning** with `roomba_plus.exclude_mission_from_learning`.
-- **Obstacle photos to review** (Classic robots with a camera): whether the iRobot app has
-  photos of the last mission to review, as a sensor.
-- **Rooms maps without a background of their own**, for light and dark dashboards.
-- Built on **roombapy-prime 1.1.0**.
+- **Start once the battery covers the rooms**: `min_battery` on `clean_room`, `clean_zone`
+  and `smart_start` waits for a percentage, or with `auto` for what the rooms used before.
+- **Rooms one after another**: *Ready for a new mission* says when a Classic robot will take
+  the next command.
+- **Schedules from a script on every robot**: create, change and delete them on Classic too,
+  and read them all in one shape over the REST API.
+- **Better time estimates**: from the robot's own runs, with the time outside the rooms.
+- **Missions that survive a restart** of Home Assistant and a recharge in the middle.
+- **Suction and pad wetness for one run** on Prime, and a cloud connection that stays up.
+- Built on **roombapy-prime 1.1.1**.
 
-Details: [release notes 4.7.0](release-notes/v4.7.0.md) · [upgrade notes](docs/UPGRADING.md#v470--from-v46x).
+Details: [release notes 4.9.0](release-notes/v4.9.0.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
 
 ## V4/Prime robots
 
@@ -284,7 +285,13 @@ that did not hold up and shaped the plan: **Thonno** (i7+), **veronoicc** (i7+, 
 **utkjmitch**, **jadestar1864** (V4/Prime), and since 4.3 among others **Baby-scarf** (two
 Prime robots on one account), **tankdeer** (600), **rodelero1** (i7), **AdamVig** (j7+),
 **AlbertoMPinto** (Combo j9+), **kyoheimukaida** (Combo j9+), **homux-tech** (Combo 505),
-**pk-1966**, **nareso** (j7+), **ScenicSystemsLLC**, **molnarpeterhu** and **mattdmrc**.
+**pk-1966**, **nareso** (j7+), **ScenicSystemsLLC**, **molnarpeterhu** and **mattdmrc**; and
+for 4.9, with mission recordings and measurements, **msva17** (j7+, j9+, Braava jet m6),
+**djdelorie** (j7+), **azeiop** (i7), **azrael-229** (i7+), **springernetha** (S9+),
+**cwar36** (j9+), **bebo-creator** and **jakeb1221** (980), **gloopy-purple-liquid** (Combo
+Essential), **draculabus69** (Max 875), **rafgirao** (Max 600), **tmendo** (Roomba Mini),
+**chebedewel**, **FJSoninC** (j7+), **liblit** (980), **travheintz** (j8+) and
+**travisboss**.
 Thank you all.
 
 **Code** — **[@jouwdan](https://github.com/jouwdan)** found the second map URL in the Prime
