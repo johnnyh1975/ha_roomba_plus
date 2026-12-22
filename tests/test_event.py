@@ -237,6 +237,31 @@ class TestTheBlueprintsMatchTheRobot:
         assert [c.data["title"] for c in sent] == ["Robo: mission completed"]
         assert "config_entries" not in caplog.text
 
+    @pytest.mark.parametrize("rooms, area_sqft, message", [
+        (2, 300, "2 rooms, 28 m² (300 sq ft)."),
+        (1, None, "1 room."),  # a 600 series counts no area
+        (0, 300, "28 m² (300 sq ft)."),
+        (0, None, ""),
+    ])
+    async def test_the_message_says_only_what_the_mission_knows(self, hass, rooms, area_sqft, message):
+        from pytest_homeassistant_custom_component.common import async_mock_service
+
+        sent = async_mock_service(hass, "notify", "phone")
+        entry = await self._automation(
+            hass, "roomba_plus_notifications.yaml",
+            input_=lambda device_id: {
+                "robot_device": device_id,
+                "notify_action": [{"action": "notify.phone", "data": {
+                    "message": "{{ notification_message }}"}}],
+            },
+        )
+        hass.bus.async_fire("roomba_plus_mission_completed", {
+            "entry_id": entry.entry_id, "result": "completed", "rooms_cleaned": rooms,
+            "area_sqft": area_sqft, "is_anomalous": False,
+        })
+        await hass.async_block_till_done()
+        assert [c.data["message"] for c in sent] == [message]
+
     async def test_the_braava_starts_after_its_roomba_only(self, hass, caplog):
         from pytest_homeassistant_custom_component.common import async_mock_service
 
