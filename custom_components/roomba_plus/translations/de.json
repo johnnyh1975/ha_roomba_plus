@@ -535,7 +535,7 @@
       "maintenance_done_failed": "Konnte nicht als erledigt gemeldet werden: {error}"
     },
     "abort": {
-      "integration_not_loaded": "Die Integration konnte nicht geladen werden. Prüfe die Protokolle und lade neu, bevor du die Einstellungen öffnest.",
+      "integration_not_loaded": "Roomba+ ist gerade nicht geladen. Nach dem Speichern von Einstellungen lädt es einige Sekunden neu; öffne die Einstellungen danach erneut. Bleibt es dabei, prüfe die Protokolle.",
       "demand_cleaning_not_supported": "Bedarfsgesteuerte Reinigung erfordert einen SMART-Roboter mit konfigurierten Cloud-Zugangsdaten.",
       "no_rest980_rooms_found": "Keine Räume in deiner roomba_rest980-Installation gefunden.",
       "rest980_rooms_already_imported": "Alle Räume von roomba_rest980 sind in Roomba+ bereits benannt.",

@@ -535,7 +535,7 @@
       "maintenance_done_failed": "Could not mark it done: {error}"
     },
     "abort": {
-      "integration_not_loaded": "The integration could not be loaded. Check the logs and reload before opening settings.",
+      "integration_not_loaded": "Roomba+ is not loaded right now. After settings are saved it reloads for a few seconds; then open the settings again. If this stays, check the logs.",
       "demand_cleaning_not_supported": "Demand cleaning requires a SMART robot with cloud credentials configured.",
       "no_rest980_rooms_found": "No rooms found in your roomba_rest980 installation.",
       "rest980_rooms_already_imported": "All rooms from roomba_rest980 are already named in Roomba+.",

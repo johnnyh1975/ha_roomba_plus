@@ -535,7 +535,7 @@
       "maintenance_done_failed": "Impossible de signaler comme fait : {error}"
     },
     "abort": {
-      "integration_not_loaded": "L'intégration n'a pas pu être chargée. Consultez les journaux et rechargez avant d'ouvrir les paramètres.",
+      "integration_not_loaded": "Roomba+ n'est pas chargé pour le moment. Après l'enregistrement des paramètres, il se recharge pendant quelques secondes ; rouvrez ensuite les paramètres. Si cela persiste, consultez les journaux.",
       "demand_cleaning_not_supported": "Le nettoyage à la demande nécessite un robot SMART avec des identifiants cloud configurés.",
       "no_rest980_rooms_found": "Aucune pièce trouvée dans votre installation roomba_rest980.",
       "rest980_rooms_already_imported": "Toutes les pièces de roomba_rest980 sont déjà nommées dans Roomba+.",

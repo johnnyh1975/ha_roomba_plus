@@ -535,7 +535,7 @@
       "maintenance_done_failed": "Não foi possível indicar como feito: {error}"
     },
     "abort": {
-      "integration_not_loaded": "A integração não pôde ser carregada. Verifique os registos e recarregue antes de abrir as definições.",
+      "integration_not_loaded": "O Roomba+ não está carregado neste momento. Depois de guardar as definições, recarrega durante alguns segundos; a seguir, abra as definições novamente. Se continuar assim, verifique os registos.",
       "demand_cleaning_not_supported": "A limpeza por demanda requer um robô SMART com credenciais de nuvem configuradas.",
       "no_rest980_rooms_found": "Nenhum cómodo encontrado na sua instalação roomba_rest980.",
       "rest980_rooms_already_imported": "Todos os divisões do roomba_rest980 já estão nomeados no Roomba+.",

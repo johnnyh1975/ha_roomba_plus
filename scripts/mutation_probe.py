@@ -3583,6 +3583,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_callbacks.py",),
     ),
+    Mutation(
+        "AA4", "a step opened while the entry reloads fails (4.9.0)",
+        "config_flow.py",
+        "        if data is None:\n            raise AbortFlow(\"integration_not_loaded\")\n",
+        "",
+        ("tests/test_config_flow.py",),
+    ),
 )
 
 

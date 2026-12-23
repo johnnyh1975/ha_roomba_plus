@@ -535,7 +535,7 @@
       "maintenance_done_failed": "Kon niet als gedaan worden gemeld: {error}"
     },
     "abort": {
-      "integration_not_loaded": "De integratie kon niet worden geladen. Controleer de logboeken en herlaad voordat je de instellingen opent.",
+      "integration_not_loaded": "Roomba+ is op dit moment niet geladen. Na het opslaan van instellingen herlaadt het enkele seconden; open daarna de instellingen opnieuw. Blijft dit zo, controleer dan de logboeken.",
       "demand_cleaning_not_supported": "Vraaggestuurd reinigen vereist een SMART-robot met geconfigureerde cloudgegevens.",
       "no_rest980_rooms_found": "Geen kamers gevonden in je roomba_rest980-installatie.",
       "rest980_rooms_already_imported": "Alle kamers van roomba_rest980 hebben al een naam in Roomba+.",
