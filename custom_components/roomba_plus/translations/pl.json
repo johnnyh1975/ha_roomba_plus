@@ -138,7 +138,7 @@
     },
     "error": {
       "cannot_connect": "Nie udało się połączyć z robotem. Sprawdź adres IP i czy robot jest online. Jeśli inna aplikacja lub usługa, np. rest980, jest połączona lokalnie, rozłącz ją i spróbuj ponownie.",
-      "invalid_auth": "Nieprawidłowe dane logowania. Sprawdź BLID i hasło.",
+      "invalid_auth": "Sprawdź identyfikator robota i hasło lokalne.",
       "unknown": "Nieoczekiwany błąd. Sprawdź logi Home Assistant, aby uzyskać szczegóły.",
       "cloud_connection_failed": "Nie można połączyć się z chmurą iRobot. Sprawdź, czy Home Assistant ma połączenie z internetem; jeśli tak, serwery iRobot mogą być przez jakiś czas niedostępne.",
       "cloud_connection_broken": "Połączenie z chmurą iRobot zostało przerwane, zanim odpowiedź dotarła w całości. Zwykle jest to przejściowe.",

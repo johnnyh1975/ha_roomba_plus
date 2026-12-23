@@ -138,7 +138,7 @@
     },
     "error": {
       "cannot_connect": "Couldn’t connect. Check the robot’s IP address and Wi-Fi connection. If rest980 or another app is using the robot’s local connection, disconnect it and try again.",
-      "invalid_auth": "Invalid credentials. Check your BLID and password.",
+      "invalid_auth": "Check the robot ID and local password.",
       "unknown": "Unexpected error. Check the Home Assistant logs for details.",
       "cloud_connection_failed": "Could not reach iRobot's cloud. Check that Home Assistant is connected to the internet; if it is, iRobot's servers may be unreachable for a while.",
       "cloud_connection_broken": "The connection to iRobot's cloud broke off before the answer was complete. This is usually temporary.",

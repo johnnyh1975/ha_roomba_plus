@@ -420,7 +420,6 @@ class TestNoHomeButtonForAKnownAccount:
         assert result["step_id"] == "link_method"
         login.assert_not_awaited()
 
-
     @pytest.mark.asyncio
     async def test_discovery_login_uses_only_the_discovered_robot(self, hass, login):
         result, button = await self._dhcp_flow(hass)

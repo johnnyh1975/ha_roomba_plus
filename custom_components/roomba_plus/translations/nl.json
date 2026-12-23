@@ -138,7 +138,7 @@
     },
     "error": {
       "cannot_connect": "Kan geen verbinding maken met de robot. Controleer het IP-adres en of de robot online is. Verbreek een eventuele lokale verbinding met een andere app of dienst zoals rest980 en probeer het opnieuw.",
-      "invalid_auth": "Ongeldige inloggegevens. Controleer je BLID en wachtwoord.",
+      "invalid_auth": "Controleer de robot-ID en het lokale wachtwoord.",
       "unknown": "Onverwachte fout. Bekijk de Home Assistant-logboeken voor meer informatie.",
       "cloud_connection_failed": "De iRobot-cloud is niet bereikbaar. Controleer of Home Assistant met internet is verbonden; als dat zo is, zijn de servers van iRobot misschien tijdelijk onbereikbaar.",
       "cloud_connection_broken": "De verbinding met de iRobot-cloud werd verbroken voordat het antwoord volledig was. Dit is meestal tijdelijk.",
