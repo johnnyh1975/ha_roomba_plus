@@ -129,7 +129,7 @@ a row in the table of its round below, with the reason no test can tell.
 
 Rounds are listed newest first.
 
-### The code changed since 4.9.0 (23 December 2026, 4.9.1b1)
+### The code changed since 4.9.0 (23 December 2026, for 4.9.1)
 
 `stuck.py` and `battery_estimate.py` whole, the changed lines of 15 other
 modules (see *Only the changed lines of a large module* above): 768
