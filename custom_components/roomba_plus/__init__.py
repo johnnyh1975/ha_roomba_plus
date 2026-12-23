@@ -54,6 +54,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .callbacks import (
+    async_align,
     backfill_and_reassess,
     entry_created_ts,
     make_map_retrain_callback,
@@ -1116,7 +1117,7 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                 door_mm=door_width_mm(config_entry.options),
             )
             assert _aligner is not None  # noqa: S101 -- inputs checked above
-            _conf = await hass.async_add_executor_job(_aligner.align)
+            _conf = await async_align(hass, _aligner, cloud_coordinator)
             umf_aligner = _aligner
             _LOGGER.info(
                 "Roomba+ UmfAligner: confidence=%.2f aligned=%s for %s",

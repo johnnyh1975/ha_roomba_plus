@@ -5982,6 +5982,53 @@ class TestRealign:
         assert aligner.pmap_id == "map-a"
 
 
+def _home_with_doors(coordinator, *, missions=3):
+    """A map in metres whose outline has three door-wide gaps, and
+    missions that went from room to room."""
+    points = [(0, 0), (4, 0), (4, 3), (4, 3.8), (4, 7), (9, 7), (9, 6.2), (9, 2), (8.2, 2), (0, 2)]
+    coordinator.umf_data = {
+        "points2d": [{"id": f"p{i}", "coordinates": list(xy)} for i, xy in enumerate(points)],
+        "regions": [{"id": "1", "name": "Kitchen",
+                     "geometry": {"ids": [["p0", "p1", "p2", "p9"]]}}],
+        "pmap_id": "map-a", "version_id": "v2",
+    }
+    coordinator.raw_records = [
+        {"startTime": n, "timeline": {"finEvents": [{"type": "traversal"}]}}
+        for n in range(missions)
+    ]
+    return coordinator
+
+
+class TestAlignFromTheHistoryAtHand:
+    """#306 (@AlbertoMPinto, Combo j9+): a robot that sends no position by
+    itself is aligned from the cloud's missions. Setup and a new map
+    version left that to the next cloud refresh, up to a day later."""
+
+    @pytest.mark.asyncio
+    async def test_a_new_map_version_stays_aligned(self, hass):
+        entry, coordinator = _align_env(hass)
+        entry.options = {}
+        await cb._async_realign(hass, entry, _home_with_doors(coordinator))
+        assert entry.runtime_data.umf_aligner.aligned
+
+    @pytest.mark.asyncio
+    async def test_too_few_missions_prove_nothing(self, hass):
+        entry, coordinator = _align_env(hass)
+        entry.options = {}
+        await cb._async_realign(hass, entry, _home_with_doors(coordinator, missions=2))
+        assert not entry.runtime_data.umf_aligner.aligned
+
+    @pytest.mark.asyncio
+    async def test_the_robots_own_doors_decide_where_there_are_any(self, hass):
+        entry, coordinator = _align_env(hass)
+        entry.options = {}
+        entry.runtime_data.geometry_store.door_markers = [MagicMock(mission_count=2, cx=0.0, cy=0.0)]
+        await cb._async_realign(hass, entry, _home_with_doors(coordinator))
+        aligner = entry.runtime_data.umf_aligner
+        assert not aligner.aligned
+        assert aligner._bootstrap_markers == []
+
+
 class TestBootstrapAligner:
 
     @pytest.mark.asyncio

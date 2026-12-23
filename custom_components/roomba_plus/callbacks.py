@@ -4135,6 +4135,29 @@ def _umf_version_changed(
     return bool(aligner.pmap_version_id != current_version)
 
 
+async def async_align(hass: HomeAssistant, aligner: Any, coordinator: Any) -> float:
+    """Align a newly built aligner with everything already at hand.
+
+    The robot's own door crossings decide where there are any. A robot
+    that sends no position by itself has none; for it the cloud's records
+    of missions that went from room to room are the evidence. Those were
+    looked at only after a cloud refresh, so the rooms map went back to
+    "not aligned" with every restart and every new map version, for up to
+    a day, with the records in hand (#306, a Combo j9+).
+    """
+    conf: float = await hass.async_add_executor_job(aligner.align)
+    if aligner.aligned:
+        return conf
+    markers = getattr(aligner, "_geometry_store", None)
+    if any(m.mission_count >= 2 for m in getattr(markers, "door_markers", None) or []):
+        return conf
+    positions = _extract_traversal_umf_positions(coordinator.raw_records, aligner)
+    if not positions:
+        return conf
+    aligner.set_bootstrap_markers(positions)
+    return float(await hass.async_add_executor_job(aligner.align))
+
+
 async def _async_realign(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
@@ -4156,7 +4179,7 @@ async def _async_realign(
     )
     if aligner is None:
         return
-    conf = await hass.async_add_executor_job(aligner.align)
+    conf = await async_align(hass, aligner, coordinator)
     data.umf_aligner = aligner
     _LOGGER.info(
         "Roomba+ UmfAligner: re-aligned confidence=%.2f aligned=%s for %s",
