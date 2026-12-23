@@ -2302,6 +2302,18 @@ class TestStuckBypassMissionCallback:
         ])
         assert len(recorded) == 1, "Stuck-and-resumed must record exactly one mission"
 
+    def test_each_time_it_gets_stuck_is_said(self):
+        """#307: a j9+ was sent on with `resume` and stuck again 75 s
+        later, in the same mission."""
+        hass, entry, _, _ = _make_callback_env()
+        cb = make_mission_callback(hass, entry)
+        said = []
+        with patch("custom_components.roomba_plus.callbacks.fire_stuck") as fire:
+            for phase in ("run", "stuck", "stuck", "run", "stuck", "stuck"):
+                cb(_msg(phase))
+                said.append(fire.call_count)
+        assert said == [0, 1, 1, 1, 2, 2]
+
     def test_no_mission_without_cleaning_phase(self):
         """charge → charge must not record a mission (no cleaning ever started)."""
         recorded = self._run_phases([
