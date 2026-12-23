@@ -3569,6 +3569,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "                and self.level < level\n",
         ("tests/test_battery_estimate.py",),
     ),
+    Mutation(
+        "AA2", "the robot's own map version counts as the user's (4.9.0, #286)",
+        "cloud_coordinator.py",
+        "            pmapv.get(\"last_user_pmapv_id\") if isinstance(pmapv, dict) else None\n",
+        "            pmapv.get(\"pmapv_id\") if isinstance(pmapv, dict) else None\n",
+        ("tests/test_cloud_coordinator.py",),
+    ),
+    Mutation(
+        "AA3", "a map already known is announced again at every refresh (4.9.1, #286)",
+        "callbacks.py",
+        "            known[pmap_id] = version\n",
+        "",
+        ("tests/test_callbacks.py",),
+    ),
 )
 
 

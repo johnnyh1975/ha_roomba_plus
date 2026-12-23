@@ -57,6 +57,7 @@ from .callbacks import (
     async_align,
     backfill_and_reassess,
     entry_created_ts,
+    make_map_changed_callback,
     make_map_retrain_callback,
     make_map_updating_callback,
     make_mission_callback,
@@ -1354,6 +1355,11 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         config_entry.async_on_unload(
             cloud_coordinator.async_add_listener(
                 make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
+            )
+        )
+        config_entry.async_on_unload(
+            cloud_coordinator.async_add_listener(
+                make_map_changed_callback(hass, cloud_coordinator, config_entry)
             )
         )
 

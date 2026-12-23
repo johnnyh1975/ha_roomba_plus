@@ -11,8 +11,8 @@ Triggers available in the HA Automation editor under "Device":
   room_completed         — AUTO-ADVANCE-ROOM confirms a room finished (v2.9.0)
   maintenance_due        — filter/brush/battery maintenance is due (v2.9.0)
   health_score_drop      — integration_health score crosses to a worse band (v2.9.0)
-  map_retrain_started     — Smart Map retrain detected, cloud sync starting (v2.9.0)
-  map_retrain_completed   — Smart Map retrain cloud sync finished (v2.9.0)
+  map_retrain_started     — the user changed the Smart Map (v2.9.0)
+  map_retrain_completed   — the same, right after: Roomba+ has read it (v2.9.0)
   firmware_updated        — robot firmware version changed (v2.9.0)
 
 The first six fire by listening for HA state-change events on the relevant

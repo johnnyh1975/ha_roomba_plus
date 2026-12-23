@@ -3,7 +3,7 @@
 Handles all push-based state updates from the robot:
   - Mission lifecycle detection (start → end phase transitions)
   - MissionStore record building and persistence
-  - Map-retrain detection via user_pmapv_id changes
+  - A new map version from the robot, and a map the user changed
   - L3 runtime error state updates
 
 Extracted from __init__.py (v2.0 refactor).
@@ -73,6 +73,7 @@ if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
 
+from .cloud_coordinator import user_map_versions
 from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
@@ -4016,41 +4017,27 @@ def make_map_retrain_callback(
     cloud_coordinator: IrobotCloudCoordinator,
     entry: RoombaConfigEntry,
 ) -> Any:
-    """Return an MQTT message callback that detects Smart Map retrains.
+    """Return an MQTT message callback that reads the cloud again when the
+    robot has saved a new map version, before the daily poll would.
 
-    Triggers an immediate cloud coordinator refresh when user_pmapv_id
-    changes in the MQTT state — earlier than the 24-hour poll interval.
-
-    v2.9.0 EVENT-BUS: also fires roomba_plus_map_retrain_started immediately
-    on detection, and roomba_plus_map_retrain_completed only after the
-    cloud refresh coroutine actually finishes (not merely "requested") —
-    via a wrapper coroutine so "completed" carries real information instead
-    of firing ~0ms after "started" every time.
+    THE ROBOT SAVES ONE AFTER EVERY MISSION (`reported.pmaps`; every
+    recording of an i, j or m6 shows it). Until 4.9.1 each was announced
+    as a retrain: @azrael-229's six single rooms sent six notifications
+    (#286). Whether the map really changed is told by the cloud, see
+    `make_map_changed_callback`.
     """
     last_pmapv: dict[str, str] = {}  # pmap_id → last seen pmapv_id
 
-    async def _refresh_and_report(pids: list[str]) -> None:
-        for pid in pids:
-            hass.bus.async_fire(
-                EVENT_MAP_RETRAIN_STARTED,
-                {"entry_id": entry.entry_id, "name": entry.title, "pmap_id": pid},
-            )
+    async def _refresh(pids: list[str]) -> None:
         try:
             await cloud_coordinator.async_request_refresh()
-            record_success("map retrain refresh")
+            record_success("map version refresh")
         except Exception:  # noqa: BLE001
-            record_failure("map retrain refresh", "refreshing after a retrain")
+            record_failure("map version refresh", "refreshing after a new map version")
             _LOGGER.debug(
-                "Roomba+ cloud: map retrain refresh failed for pmap(s) %s — "
-                "no map_retrain_completed event fired",
+                "Roomba+ cloud: refresh after a new map version failed for pmap(s) %s",
                 [p[:12] for p in pids],
                 exc_info=True,
-            )
-            return
-        for pid in pids:
-            hass.bus.async_fire(
-                EVENT_MAP_RETRAIN_COMPLETED,
-                {"entry_id": entry.entry_id, "name": entry.title, "pmap_id": pid},
             )
 
     def _on_roomba_message(json_data: dict[str, Any]) -> None:
@@ -4060,19 +4047,53 @@ def make_map_retrain_callback(
         for pmap_entry in pmaps:
             for pid, pmapv in pmap_entry.items():
                 if last_pmapv.get(pid) not in (None, pmapv):
-                    _LOGGER.info(
-                        "Roomba+ cloud: user_pmapv_id changed for pmap %s "
-                        "(%s → %s) — triggering cloud refresh",
-                        pid[:12], last_pmapv[pid][:12], pmapv[:12],
+                    _LOGGER.debug(
+                        "Roomba+ cloud: the robot saved a new version of pmap %s "
+                        "(%s → %s) — refreshing",
+                        pid[:12], last_pmapv[pid][:15], pmapv[:15],
                     )
                     changed_pids.append(pid)
                 last_pmapv[pid] = pmapv
         if changed_pids:
-            entry.async_create_task(
-                hass, _refresh_and_report(changed_pids)
-            )
+            entry.async_create_task(hass, _refresh(changed_pids))
 
     return _on_roomba_message
+
+
+def make_map_changed_callback(
+    hass: HomeAssistant,
+    cloud_coordinator: Any,
+    entry: RoombaConfigEntry,
+) -> Any:
+    """Return a cloud listener that announces a map the USER changed.
+
+    `roomba_plus_map_retrain_started` and `_completed`, one after the
+    other: the change is known only once the cloud has been read, and
+    then Roomba+ has the new rooms. The names are from when the robot's
+    own versions were taken for retrains. The first versions seen are the
+    baseline, so a restart announces nothing.
+    """
+    known = user_map_versions(cloud_coordinator.data)
+
+    @callback
+    def _on_cloud_refresh() -> None:
+        if not cloud_coordinator.last_update_success:
+            return
+        for pmap_id, version in user_map_versions(cloud_coordinator.data).items():
+            before = known.get(pmap_id)
+            known[pmap_id] = version
+            if before in (None, version):
+                continue
+            _LOGGER.info(
+                "Roomba+ cloud: map %s was changed (%s → %s)",
+                pmap_id[:12], before, version,
+            )
+            for event in (EVENT_MAP_RETRAIN_STARTED, EVENT_MAP_RETRAIN_COMPLETED):
+                hass.bus.async_fire(event, {
+                    "entry_id": entry.entry_id, "name": entry.title, "pmap_id": pmap_id,
+                })
+
+    return _on_cloud_refresh
 
 
 def make_map_updating_callback(

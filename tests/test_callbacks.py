@@ -1038,169 +1038,36 @@ class TestAsyncRecordMissionReplayMerge:
         assert descriptor.value_fn(entity) == 4
 
 
-class TestMakeMapRetrainCallback:
+class TestANewMapVersionFromTheRobot:
+    """The robot saves its map after every mission: read the cloud again,
+    announce nothing (#286, @azrael-229)."""
 
-    def _make_coordinator(self):
-        coord = MagicMock()
-        coord.async_request_refresh = AsyncMock()
-        return coord
+    @staticmethod
+    async def _send(hass, *versions, error=None):
+        from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
 
-    def _fire(self, callback, json_data, loop):
-        loop.run_until_complete(asyncio.sleep(0))  # let any pending tasks run
-        callback(json_data)
-        loop.run_until_complete(asyncio.sleep(0))
-
-    def test_triggers_refresh_on_pmapv_change(self):
-        from custom_components.roomba_plus.callbacks import make_map_retrain_callback
-        from custom_components.roomba_plus.const import (
-            EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED,
-        )
-
-        loop = asyncio.new_event_loop()
-        coord = self._make_coordinator()
-        coord.async_request_refresh = AsyncMock(return_value=None)
-
-        class _FakeHass:
-            pass
-        hass = _FakeHass()
-        hass.loop = loop
-        hass.bus = MagicMock()
-
-        class _FakeEntry:
-            entry_id = "test_entry"
-            title = "Test Robot"
-
-            # Production schedules through the config entry now, not
-            # asyncio.run_coroutine_threadsafe; the callback still runs on
-            # the loop, so put the coroutine there the same way.
-            @staticmethod
-            def async_create_task(_hass, coro, **_kwargs):
-                return asyncio.ensure_future(coro, loop=loop)
-        entry = _FakeEntry()
-
-        cb = make_map_retrain_callback(hass, coord, entry)
-
-        # First call — sets baseline
-        cb({"state": {"reported": {"pmaps": [{"abc": "v1"}]}}})
-        # Second call — pmapv changed
-        cb({"state": {"reported": {"pmaps": [{"abc": "v2"}]}}})
-
-        loop.run_until_complete(asyncio.sleep(0.05))
-        coord.async_request_refresh.assert_called_once()
-        # v2.9.0 EVENT-BUS — started fires immediately, completed only
-        # after the (successful) refresh awaits.
-        hass.bus.async_fire.assert_any_call(
-            EVENT_MAP_RETRAIN_STARTED,
-            {"entry_id": "test_entry", "name": "Test Robot", "pmap_id": "abc"},
-        )
-        hass.bus.async_fire.assert_any_call(
-            EVENT_MAP_RETRAIN_COMPLETED,
-            {"entry_id": "test_entry", "name": "Test Robot", "pmap_id": "abc"},
-        )
-        loop.close()
-
-    def test_no_completed_event_when_refresh_fails(self):
-        from custom_components.roomba_plus.callbacks import make_map_retrain_callback
-        from custom_components.roomba_plus.const import (
-            EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED,
-        )
-
-        loop = asyncio.new_event_loop()
-        coord = self._make_coordinator()
-        coord.async_request_refresh = AsyncMock(side_effect=RuntimeError("boom"))
-
-        class _FakeHass:
-            pass
-        hass = _FakeHass()
-        hass.loop = loop
-        hass.bus = MagicMock()
-
-        class _FakeEntry:
-            entry_id = "test_entry"
-            title = "Test Robot"
-
-            # Production schedules through the config entry now, not
-            # asyncio.run_coroutine_threadsafe; the callback still runs on
-            # the loop, so put the coroutine there the same way.
-            @staticmethod
-            def async_create_task(_hass, coro, **_kwargs):
-                return asyncio.ensure_future(coro, loop=loop)
-        entry = _FakeEntry()
-
-        cb = make_map_retrain_callback(hass, coord, entry)
-        cb({"state": {"reported": {"pmaps": [{"abc": "v1"}]}}})
-        cb({"state": {"reported": {"pmaps": [{"abc": "v2"}]}}})
-
-        loop.run_until_complete(asyncio.sleep(0.05))
-        fired_events = [c.args[0] for c in hass.bus.async_fire.call_args_list]
-        assert EVENT_MAP_RETRAIN_STARTED in fired_events
-        assert EVENT_MAP_RETRAIN_COMPLETED not in fired_events
-        loop.close()
-
-    def test_no_refresh_when_pmapv_unchanged(self):
         from custom_components.roomba_plus.callbacks import make_map_retrain_callback
 
-        loop = asyncio.new_event_loop()
-        coord = self._make_coordinator()
-        coord.async_request_refresh = AsyncMock(return_value=None)
+        coordinator = MagicMock(async_request_refresh=AsyncMock(side_effect=error))
+        events = [async_capture_events(hass, f"roomba_plus_map_retrain_{e}") for e in ("started", "completed")]
+        send = make_map_retrain_callback(hass, coordinator, MockConfigEntry(domain="roomba_plus"))
+        for version in versions:
+            send({"state": {"reported": {"pmaps": [{"abc": version}]} if version else {}}})
+        await hass.async_block_till_done()
+        assert events == [[], []]
+        return coordinator.async_request_refresh.await_count
 
-        class _FakeHass:
-            pass
-        hass = _FakeHass()
-        hass.loop = loop
-        hass.bus = MagicMock()
+    @pytest.mark.asyncio
+    async def test_it_reads_the_cloud_and_announces_nothing(self, hass):
+        assert await self._send(hass, "v1", "v2") == 1
 
-        class _FakeEntry:
-            entry_id = "test_entry"
-            title = "Test Robot"
+    @pytest.mark.asyncio
+    async def test_nothing_new_reads_nothing(self, hass):
+        assert await self._send(hass, "v1", None, "v1") == 0
 
-            # Production schedules through the config entry now, not
-            # asyncio.run_coroutine_threadsafe; the callback still runs on
-            # the loop, so put the coroutine there the same way.
-            @staticmethod
-            def async_create_task(_hass, coro, **_kwargs):
-                return asyncio.ensure_future(coro, loop=loop)
-        entry = _FakeEntry()
-
-        cb = make_map_retrain_callback(hass, coord, entry)
-        cb({"state": {"reported": {"pmaps": [{"abc": "v1"}]}}})
-        cb({"state": {"reported": {"pmaps": [{"abc": "v1"}]}}})  # same
-
-        loop.run_until_complete(asyncio.sleep(0.05))
-        coord.async_request_refresh.assert_not_called()
-        loop.close()
-
-    def test_no_refresh_when_no_pmaps(self):
-        from custom_components.roomba_plus.callbacks import make_map_retrain_callback
-
-        loop = asyncio.new_event_loop()
-        coord = self._make_coordinator()
-        coord.async_request_refresh = AsyncMock(return_value=None)
-
-        class _FakeHass:
-            pass
-        hass = _FakeHass()
-        hass.loop = loop
-        hass.bus = MagicMock()
-
-        class _FakeEntry:
-            entry_id = "test_entry"
-            title = "Test Robot"
-
-            # Production schedules through the config entry now, not
-            # asyncio.run_coroutine_threadsafe; the callback still runs on
-            # the loop, so put the coroutine there the same way.
-            @staticmethod
-            def async_create_task(_hass, coro, **_kwargs):
-                return asyncio.ensure_future(coro, loop=loop)
-        entry = _FakeEntry()
-
-        cb = make_map_retrain_callback(hass, coord, entry)
-        cb({"state": {"reported": {}}})   # no pmaps key
-
-        loop.run_until_complete(asyncio.sleep(0.05))
-        coord.async_request_refresh.assert_not_called()
-        loop.close()
+    @pytest.mark.asyncio
+    async def test_a_cloud_that_does_not_answer_is_no_error(self, hass):
+        assert await self._send(hass, "v1", "v2", error=RuntimeError("down")) == 1
 
 
 class TestMissionCompleteCallback:
@@ -9234,3 +9101,45 @@ class TestTheMissionsEstimate:
             hass, monkeypatch, freezer, rooms=(None, None), until=1600.0,
             later_rooms=(600.0, 420.0))
         assert estimate == 1020.0
+
+
+@pytest.mark.asyncio
+async def test_a_map_changed_in_the_app_is_announced_once(
+    hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+):
+    """#286 (@azrael-229): the retrain events came after every mission.
+    They follow the version the USER made, in the cloud's own list."""
+    from pytest_homeassistant_custom_component.common import async_capture_events
+
+    from tests.fake_irobot_cloud import (
+        I3PLUS_BLID, I3PLUS_MAP, i3plus_cloud, idle_on_the_i3plus_map,
+    )
+    from tests.replay import Replay
+
+    cloud = i3plus_cloud()
+    cloud.install(aioclient_mock)
+    replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+    await replay.setup(idle_on_the_i3plus_map(), cloud=cloud)
+    started = async_capture_events(hass, "roomba_plus_map_retrain_started")
+    completed = async_capture_events(hass, "roomba_plus_map_retrain_completed")
+    refresh = replay.entry.runtime_data.cloud_coordinator.async_refresh
+    [pmap] = [p for p in cloud.pmaps[I3PLUS_BLID] if p["pmap_id"] == I3PLUS_MAP]
+    try:
+        # A mission: the robot's own version moves on, and the cloud makes
+        # it the active one.
+        pmap["robot_pmapv_id"] = pmap["active_pmapv_id"] = "260106T090000"
+        pmap["active_pmapv_details"]["active_pmapv"].update(
+            {"pmapv_id": "260106T090000", "creator": "robot"})
+        await refresh()
+        await hass.async_block_till_done()
+        assert (started, completed) == ([], [])
+
+        # Two rooms merged in the app.
+        pmap["user_pmapv_id"] = "260106T100000"
+        await refresh()
+        await refresh()
+        await hass.async_block_till_done()
+        assert [e.data["pmap_id"] for e in started] == [I3PLUS_MAP]
+        assert [e.data["pmap_id"] for e in completed] == [I3PLUS_MAP]
+    finally:
+        await replay.unload()
