@@ -1882,6 +1882,21 @@
           "two_passes": "Due passaggi"
         }
       },
+      "obstacle_detection": {
+        "name": "Impostazione – Rilevamento ostacoli",
+        "state": {
+          "automatic": "Automatico",
+          "off": "Disattivato"
+        }
+      },
+      "status_light": {
+        "name": "Impostazione – Spia di stato",
+        "state": {
+          "dock_and_charge": "Stato di aggancio e ricarica",
+          "dock_only": "Stato di aggancio",
+          "none": "Nessuna spia di stato"
+        }
+      },
       "smart_zone_select": {
         "name": "Seleziona zona Smart Map"
       },

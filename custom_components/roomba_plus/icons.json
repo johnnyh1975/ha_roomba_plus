@@ -602,6 +602,12 @@
       "cleaning_passes": {
         "default": "mdi:replay"
       },
+      "obstacle_detection": {
+        "default": "mdi:eye-outline"
+      },
+      "status_light": {
+        "default": "mdi:led-on"
+      },
       "smart_zone_select": {
         "default": "mdi:map-marker-outline"
       },

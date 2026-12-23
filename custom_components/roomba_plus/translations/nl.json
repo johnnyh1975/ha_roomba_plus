@@ -1882,6 +1882,21 @@
           "two_passes": "Twee keer"
         }
       },
+      "obstacle_detection": {
+        "name": "Instelling – Obstakeldetectie",
+        "state": {
+          "automatic": "Automatisch",
+          "off": "Uit"
+        }
+      },
+      "status_light": {
+        "name": "Instelling – Statuslampje",
+        "state": {
+          "dock_and_charge": "Dock- en laadstatus",
+          "dock_only": "Dockstatus",
+          "none": "Geen statuslampje"
+        }
+      },
       "smart_zone_select": {
         "name": "Smart Map-zone selecteren"
       },

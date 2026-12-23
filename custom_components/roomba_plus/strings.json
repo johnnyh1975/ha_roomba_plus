@@ -1882,6 +1882,21 @@
           "two_passes": "Two passes"
         }
       },
+      "obstacle_detection": {
+        "name": "Setting – Obstacle detection",
+        "state": {
+          "automatic": "Automatic",
+          "off": "Off"
+        }
+      },
+      "status_light": {
+        "name": "Setting – Status light",
+        "state": {
+          "dock_and_charge": "Docking & charging status",
+          "dock_only": "Docking status",
+          "none": "No status light"
+        }
+      },
       "smart_zone_select": {
         "name": "Select Smart Map zone"
       },
