@@ -74,6 +74,7 @@ if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
 
 from .structural_failures import record_failure, record_success
+from .stuck import fire_stuck
 from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
 from .robot_log import robot_logger
 
@@ -3233,6 +3234,15 @@ def make_mission_callback(
 
         if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
             ms.stuck_phase_at = _time_mod.time()
+        # SAID ONCE PER TIME IT GETS STUCK, as on Prime (#307): not again
+        # while it stays stuck, and not for a robot already stuck when
+        # Home Assistant started.
+        if (
+            phase == "stuck"
+            and ms.had_cleaning_phase
+            and ms.last_phase not in ("", "stuck")
+        ):
+            fire_stuck(hass, entry, entry.runtime_data.roomba_reported_state(), phase=phase)
         if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
             bbrun_now = reported["bbrun"]
             current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)

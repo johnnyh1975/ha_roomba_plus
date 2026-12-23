@@ -262,6 +262,30 @@ class TestTheBlueprintsMatchTheRobot:
         await hass.async_block_till_done()
         assert [c.data["message"] for c in sent] == [message]
 
+    @pytest.mark.parametrize("data, message", [
+        ({"last_room": "Hall", "error": 24}, "Stuck in Hall (error 24)."),
+        ({"last_room": None, "minutes_stuck": 6}, "Stuck, silent for 6 min."),
+        ({}, "Stuck."),
+    ])
+    async def test_the_stuck_message_says_only_what_is_known(self, hass, data, message):
+        """A robot that reports being stuck has not been silent: the
+        message said "Stuck for None min in an unknown room"."""
+        from pytest_homeassistant_custom_component.common import async_mock_service
+
+        sent = async_mock_service(hass, "notify", "phone")
+        entry = await self._automation(
+            hass, "roomba_plus_notifications.yaml",
+            input_=lambda device_id: {
+                "robot_device": device_id,
+                "enable_stuck": True,
+                "notify_action": [{"action": "notify.phone", "data": {
+                    "message": "{{ notification_message }}"}}],
+            },
+        )
+        hass.bus.async_fire("roomba_plus_stuck", {"entry_id": entry.entry_id, **data})
+        await hass.async_block_till_done()
+        assert [c.data["message"] for c in sent] == [message]
+
     async def test_the_braava_starts_after_its_roomba_only(self, hass, caplog):
         from pytest_homeassistant_custom_component.common import async_mock_service
 

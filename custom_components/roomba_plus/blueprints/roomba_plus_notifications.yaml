@@ -205,7 +205,10 @@ actions:
         {% elif trigger.id == "maintenance_due" %}
           Due: {{ trigger.to_state.attributes.due | join(", ") }}.
         {% elif trigger.id == "stuck" %}
-          Stuck for {{ trigger.event.data.minutes_stuck }} min in {{ trigger.event.data.last_room or "an unknown room" }}.
+          {%- set data = trigger.event.data %}
+          {{- "Stuck in " ~ data.last_room if data.last_room else "Stuck" }}
+          {{- " (error " ~ data.error ~ ")" if data.error }}
+          {{- ", silent for " ~ data.minutes_stuck ~ " min" if data.minutes_stuck }}.
         {% elif trigger.id == "map_retrain" %}
           Room names may be temporarily inconsistent until this finishes.
         {% elif trigger.id == "battery_critical" %}

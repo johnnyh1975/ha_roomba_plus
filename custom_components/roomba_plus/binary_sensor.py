@@ -29,17 +29,14 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.util import dt as dt_util
 
 from .reported_state import roomba_reported_state
-from .geometry_utils import pose_point_to_map_mm
 from . import capabilities
 from .const import (
     RUNNING_PHASES,
     lifetime_hours,
-    POSE_POINT_CM_TO_MM,
     CONSUMABLE_ROLES,
     CONF_BLOCKING_SENSORS,
     MAP_UPDATING_NOT_READY,
     DOMAIN,
-    EVENT_STUCK,
     MAINTENANCE_ACTION_SLUGS,
     MQTT_WATCHDOG_SECONDS,
     MQTT_WATCHDOG_START_GRACE_SECONDS,
@@ -50,6 +47,7 @@ from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
 from .sensor_prime import _blocking_faults, get_localized_error_entry
 from .prime_schedule_switch import prime_quiet_hours_windows
+from .stuck import fire_stuck
 
 PARALLEL_UPDATES = 0
 
@@ -1353,42 +1351,10 @@ class RoombaMqttStale(IRobotEntity, BinarySensorEntity):
             # build a notification without template work, and so
             # logbook.py can record a searchable "Roomba got stuck"
             # entry (mirrors EVENT_MISSION_COMPLETED's existing dual use).
-            reported = roomba_reported_state(self.vacuum)
-            stuck_count = (reported.get("bbrun") or {}).get("nStuck")
-            mts = getattr(data, "mission_timer_store", None)
-            last_room = mts.current_room if mts is not None else None
-            pose = reported.get("pose")
-            last_known_position = None
-            if isinstance(pose, dict):
-                point = pose.get("point")
-                if isinstance(point, dict) and "x" in point and "y" in point:
-                    # `x`/`y` stay the firmware's raw values (centimetres,
-                    # firmware axis order) for whoever built on them; the
-                    # millimetre pairs are what every other position in
-                    # Roomba+ carries -- the tracker's `x_mm`/`y_mm` and,
-                    # in the maps' frame, `map_x_mm`/`map_y_mm` (4.2.20).
-                    try:
-                        map_x, map_y = pose_point_to_map_mm(point)
-                        last_known_position = {
-                            "x": point["x"],
-                            "y": point["y"],
-                            "x_mm": round(float(point["x"]) * POSE_POINT_CM_TO_MM),
-                            "y_mm": round(float(point["y"]) * POSE_POINT_CM_TO_MM),
-                            "map_x_mm": round(map_x),
-                            "map_y_mm": round(map_y),
-                        }
-                    except (TypeError, ValueError):
-                        last_known_position = {"x": point["x"], "y": point["y"]}
-
-            self.hass.bus.async_fire(EVENT_STUCK, {
-                "entry_id": self._entry.entry_id,
-                "name": self._entry.title,
-                "last_room": last_room,
-                "phase": last_phase,
-                "stuck_count": stuck_count,
-                "minutes_stuck": silence_min,
-                "last_known_position": last_known_position,
-            })
+            fire_stuck(
+                self.hass, self._entry, roomba_reported_state(self.vacuum),
+                phase=last_phase, minutes=silence_min,
+            )
         elif not now_stale and self._was_stale:
             # Transition ON → OFF: MQTT traffic resumed.
             ir.async_delete_issue(

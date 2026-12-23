@@ -1247,10 +1247,10 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         """Fire `roomba_plus_stuck` when the robot reports `phase: stuck` (4.6.0).
 
         A Prime robot says so: `stuck` is one of its phases (seen live on
-        a Y351020). Classic infers it from the robot going quiet during a
-        mission, because a stuck Classic robot often does; the event and
-        its fields are the same, with nothing filled in that Prime does
-        not report -- no stuck counter, no position, no silence.
+        a Y351020). So does a Classic robot, which may also just go quiet
+        (stuck.py); the event and its fields are the same, with nothing
+        filled in that Prime does not report -- no stuck counter, no
+        position, no silence.
 
         Once per transition into `stuck`, and not for the first update
         after setup: a robot already stuck then was stuck before Home
@@ -1269,6 +1269,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             "name": self.entry.title,
             "last_room": getattr(timer, "current_room", None),
             "phase": phase,
+            "error": status.get("error") or None,
             "stuck_count": None,
             "minutes_stuck": None,
             "last_known_position": None,

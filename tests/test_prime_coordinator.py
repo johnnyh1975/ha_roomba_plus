@@ -1858,7 +1858,7 @@ class TestStuckEventOnPrime:
         assert len(fired) == 2
         assert fired[0] == {
             "entry_id": "E1", "name": "Upstairs", "last_room": "Hall",
-            "phase": "stuck", "stuck_count": None, "minutes_stuck": None,
+            "phase": "stuck", "error": None, "stuck_count": None, "minutes_stuck": None,
             "last_known_position": None,
         }
 
