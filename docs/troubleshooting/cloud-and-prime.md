@@ -21,7 +21,7 @@ The message says which of these it is, in your language:
 
 All robots on one iRobot account share one cloud login, so a failed login is tried once for all of them, not once per robot.
 
-**After changing the iRobot password**, every robot of the account asks for the new one. Enter it for any one of them: the others that had the same old password take the new one and restart by themselves.
+**After changing the Password**, every robot of the account asks for the new one. Enter it for any one of them: the others that had the same old password take the new one and restart by themselves.
 
 ## The iRobot account lists no robots
 
@@ -55,18 +55,18 @@ the account already has its entry here.
 **Applies to:** 900-series with an iRobot account
 
 **Cause:** The cloud history was not fetched.  
-**Fix:** Open Configure → *iRobot cloud credentials*, save it again, then restart Home Assistant.
+**Fix:** Open Configure → *iRobot account*, save it again, then restart Home Assistant.
 
-Go to Settings → Roomba+ → Configure → iRobot cloud credentials, re-save your credentials, then restart HA.
+Go to Settings → Roomba+ → Configure → iRobot account, re-save your credentials, then restart HA.
 
 ## No favorite buttons
 
 **Applies to:** Prime robots
 
 **Cause:** Prime favorite buttons are off by default, or none reached the integration.  
-**Fix:** Configure → Behavior → *Create a button for each saved favorite*; the diagnostics' `favourites` block says which reason applies.
+**Fix:** Configure → Behavior → *Favorite buttons*; the diagnostics' `favourites` block says which reason applies.
 
-Favorites from the iRobot app appear as one button each on Prime robots when *Create a button for each saved favorite* is on (Configure → Behavior). If they are missing,
+Favorites from the iRobot app appear as one button each on Prime robots when *Favorite buttons* is on (Configure → Behavior). If they are missing,
 **download diagnostics** — the `favourites` block reports how many reached the integration and
 whether the buttons are switched on, which tells apart the two reasons they could be absent.
 

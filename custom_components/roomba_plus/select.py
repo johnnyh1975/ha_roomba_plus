@@ -464,7 +464,7 @@ async def _select_carpet_boost(entity: SimpleRoombaSelect, option: str) -> None:
 _CLEANING_PASSES_DESC = RoombaPlusSelectDescription(
     key="cleaning_passes",
     translation_key="cleaning_passes",
-    name="Setting – Cleaning passes",
+    name="Cleaning passes",
     unique_id_suffix="cleaning_passes",
     options=[OPT_AUTO, OPT_ONE, OPT_TWO],
     current_option_fn=lambda state: (

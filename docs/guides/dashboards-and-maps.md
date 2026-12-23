@@ -32,7 +32,7 @@ calibration_source:
 
 ## The cleaning map
 
-**Applies to:** robots with position sensing (900, i, s, j, Braava m) · Prime (`image.{name}_prime_cleaning_map`) · Configure → Map → *Enable live map*
+**Applies to:** robots with position sensing (900, i, s, j, Braava m) · Prime (`image.{name}_prime_cleaning_map`) · Configure → Map → *Live map*
 
 <img src="../images/live-map.png" alt="The live map during a clean: room outlines with names, the robot's path in blue over the floor it has covered, and the robot's position" width="360">
 
@@ -51,7 +51,7 @@ show_state: false
 
 **Robots that do not report their position.** Some Smart Map robots never send their position over the local connection (an i3 on `daredevil` firmware, for one). Roomba+ goes by what the robot reports, not by a model list:
 
-- **It asks the robot where it is** while it cleans, about once a second, and draws the path live; the iRobot app asks the same way. Configure → *Map* → *Ask the robot for its position* (on by default, offered only to such robots). The robot's tracker carries the same position (`x_mm`/`y_mm`, `map_x_mm`/`map_y_mm`, `position_source: request`). Details: [the path of a robot that is asked for its position](../explanations/maps.md#the-path-of-a-robot-that-is-asked-for-its-position).
+- **It asks the robot where it is** while it cleans, about once a second, and draws the path live; the iRobot app asks the same way. Configure → *Map* → *Track live position* (on by default, offered only to such robots). The robot's tracker carries the same position (`x_mm`/`y_mm`, `map_x_mm`/`map_y_mm`, `position_source: request`). Details: [the path of a robot that is asked for its position](../explanations/maps.md#the-path-of-a-robot-that-is-asked-for-its-position).
 - **Without that, or when the robot does not answer**, and with the iRobot account added, the map shows **the last mission's coverage as iRobot's cloud recorded it**, the data the app draws its after-clean map from. It is fetched per mission, checked against that mission's number, and kept until a newer mission arrives. Keep-out and clean-zone outlines are not drawn on it: they are placed in a different frame from the cloud's picture.
 
 ## The rooms map
@@ -67,7 +67,7 @@ show_state: false
 <sub>The Smart Map and Prime pictures show an invented home, drawn by Roomba+ itself.</sub>
 
 - **Walls and doors.** Where two rooms touch is an opening (a door, or an open passage when clearly wider than the *Door width* option); every other edge is a wall as thick as *Wall thickness*. Prime maps that come with iRobot's own floor plan keep its walls and get the doors marked.
-- **Zones are outlines**, not filled shapes: a zone sits inside a room, and filling it would hide the room ([picture](#what-the-colours-on-the-map-mean)). Configure → Map → *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
+- **Zones are outlines**, not filled shapes: a zone sits inside a room, and filling it would hide the room ([picture](#what-the-colours-on-the-map-mean)). Configure → Map → *Clean zones*, *Keep-out zones*, *No-mop zones*.
 - **Cleaning modes on Prime.** When the robot sends its operating modes with the map, the rooms map and the live map show vacuuming (green), mopping (blue) and both at once (teal); travel without cleaning is grey and does not count as covered. During a run the live positions are shown; after it, the robot's own classified path replaces them if it arrived after the run's first position.
 - **Which map, with more than one Smart Map.** The rooms map shows the map the robot's last command went to. Without such a command (a start that names no map, or after *Smart Map localization failed*) it shows the map edited most recently, the one the room list uses. This changes only what is shown: room and zone commands go to the map of their room, and the account's own "active map" is not touched. The diagnostics say which map is shown and why (`floor_plan_pmap_id`, `floor_plan_map_source`).
 - **The rooms map and the cleaning path share one frame**: both publish the same `calibration_points`, so one can lie over the other in a map card, and a mission that covered part of the house shows as that part.
@@ -89,7 +89,7 @@ Once the positions are lined up with the floor plan, both also carry:
 
 **Applies to:** Smart Map robots with the iRobot account · Prime · created disabled
 
-`image.{name}_floor_plan_{map}`: one per map stored in the account, named after the map as the iRobot app names it ("Floor plan Upstairs"). Enable the ones you want under the device's entities. Each shows its map's rooms with their names, walls and doors in the map's own frame, without the robot, the path or obstacles, so it stays the same wherever the robot is. *Rotate the map picture*, wall thickness and door width apply as on the rooms map.
+`image.{name}_floor_plan_{map}`: one per map stored in the account, named after the map as the iRobot app names it ("Floor plan Upstairs"). Enable the ones you want under the device's entities. Each shows its map's rooms with their names, walls and doors in the map's own frame, without the robot, the path or obstacles, so it stays the same wherever the robot is. *Map rotation*, wall thickness and door width apply as on the rooms map.
 
 - A map's floor plan is read from the iRobot cloud once per map version, and only while its image is enabled and shown. The map the rooms map shows costs no extra call.
 - Room names: the map's own name for the room, then a name typed into the naming notice for this map, then the room's number. Aliases are not used here: they are kept by room number, and room numbers repeat across maps.

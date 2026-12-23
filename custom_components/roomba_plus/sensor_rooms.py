@@ -1176,7 +1176,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
 
     entity_description = SensorEntityDescription(
         key="mission_progress",
-        name="Mission – Progress",
+        name="Cleaning progress",
         translation_key="mission_progress",
     )
 
@@ -1838,7 +1838,7 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
 
     entity_description = SensorEntityDescription(
         key="rooms_overdue",
-        name="Rooms – Overdue",
+        name="Overdue rooms",
         translation_key="rooms_overdue",
     )
 

@@ -502,7 +502,7 @@ cards:
         name: Progress
     columns: 4
 
-  # Robots added before 4.5.0: Configure → Maintenance → Settings → Show maintenance as a to-do list
+  # Robots added before 4.5.0: Configure → Maintenance → Settings → Maintenance to-do list
   - type: todo-list
     entity: todo.roomba_maintenance
 ```
@@ -684,7 +684,7 @@ built-in dirt-sensor threshold, not your schedule or a manual start.
 https://raw.githubusercontent.com/johnnyh1975/ha_roomba_plus/main/blueprints/automation/demand_clean_alert.yaml
 ```
 
-Pick this robot's `sensor.*_job_initiator` entity ("Status – Started by")
+Pick this robot's `sensor.*_job_initiator` entity ("Started by")
 and your notification action.
 
 ### Vacuum then mop

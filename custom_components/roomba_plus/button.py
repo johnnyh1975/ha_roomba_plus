@@ -87,14 +87,14 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
     RoombaButtonDescription(
         key="evac",
         translation_key="evac",
-        name="Action – Empty bin",
+        name="Empty bin",
         command="evac",
         filter_fn=lambda s: (s.get("cap") or {}).get("dockComm") == 1,
     ),
     RoombaButtonDescription(
         key="locate",
         translation_key="locate",
-        name="Action – Find robot",
+        name="Find robot",
         command="find",
         filter_fn=None,
     ),
@@ -106,7 +106,7 @@ COMMAND_BUTTONS: tuple[RoombaButtonDescription, ...] = (
     RoombaButtonDescription(
         key="map_training",
         translation_key="map_training",
-        name="Action – Start map training",
+        name="Start mapping",
         entity_category=EntityCategory.CONFIG,
         command="train",
         filter_fn=lambda s: bool(s.get("pmaps")),

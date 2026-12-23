@@ -12,8 +12,8 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 |---|---|
 | Configure → Map | [Map](#map) |
 | Configure → Behavior | [Behavior](#behavior) |
-| Configure → iRobot cloud credentials | [iRobot cloud credentials](#irobot-cloud-credentials) |
-| Configure → iRobot cloud credentials (after saving) | [Testing connection](#testing-connection) |
+| Configure → iRobot account | [iRobot account](#irobot-account) |
+| Configure → iRobot account (after saving) | [Testing connection](#testing-connection) |
 | Configure → Blocking sensors | [Blocking sensors](#blocking-sensors) |
 | Configure → Presence-aware scheduling | [Presence-aware scheduling](#presence-aware-scheduling) |
 | Configure → Demand cleaning | [Demand cleaning](#demand-cleaning) |
@@ -33,43 +33,43 @@ What leaving an option off costs you: [What leaving an option off costs you](../
 
 *Configure → Map*
 
-**Applies to:** Classic robots; a Prime robot shows *Draw room names on the map image*, *Draw clean zones*, *Draw keep-out zones*, *Draw no-mop zones*.
+**Applies to:** Classic robots; a Prime robot shows *Room names*, *Clean zones*, *Keep-out zones*, *No-mop zones*.
 
 | Option | What it does |
 |---|---|
-| **Enable live map** | Enable the live cleaning map for robots with position sensing (Roomba 900, i, s, j, Braava m). |
-| **Ask the robot for its position** | Only offered for robots that do not report their position on their own. Asks the robot about once a second while it cleans, to draw the cleaning path live. Off: the map shows the last finished mission from the iRobot cloud instead, if cloud access is set up. |
-| **Align the path with the rooms** | Only with the option above. Turns the cleaning path against the floor plan until it lies on its rooms. Room tracking uses the same turned positions, so a wrong angle also names the wrong room. Not the same as “Rotate the map picture”, which turns the whole picture and never moves the path against the rooms. Automatic starts from the turn of the map the robot saved, including one set in the iRobot app, and changes to the angle that puts the robot’s path in the rooms once a run has shown it clearly; the path already drawn turns with it. If the path still runs through walls or beside its rooms, set an angle: the path already drawn turns as soon as you save. |
-| **Map size (pixels)** | Map canvas size in pixels (400–1200). Default: 600. |
-| **Scale (mm/pixel)** | Millimetres per pixel (5–30). Default 10 = 6 m × 6 m at 600 px. |
-| **Rotate the map picture** | Turns every map picture clockwise as a whole, rooms and path together, for example to match the iRobot app. It never moves the path against the rooms; for that, use “Align the path with the rooms”. The map has no north: its top is the way the robot faced when it left the dock, so it depends on how the dock stands. |
-| **Wall thickness (cm)** | How thick walls are drawn on the maps. On a 900-series robot it also decides which two rooms' edges are one wall. Default 15. |
-| **Door width (cm)** | How wide a door is drawn on the maps; an opening clearly wider is drawn as an open passage. A Smart Map robot also looks for doors of about this width when it lines its path up with its rooms. Default 80. |
-| **Draw room names on the map image** | Writes each room's name onto the map image. |
-| **Draw clean zones** | Outlines the clean zones on the map image. |
-| **Draw keep-out zones** | Outlines the keep-out zones on the map image. |
-| **Draw no-mop zones** | Outlines the no-mop zones on the map image. |
+| **Live map** |  |
+| **Track live position** | Requests the robot’s position every second while cleaning. |
+| **Path alignment** | Adjust if the path crosses walls. |
+| **Map size (px)** |  |
+| **Scale (mm per pixel)** |  |
+| **Map rotation** | Rotates the map and path together. |
+| **Wall thickness (cm)** | On 900 series robots, this also affects room boundaries. |
+| **Door width (cm)** | Wider openings appear as passages. |
+| **Room names** |  |
+| **Clean zones** |  |
+| **Keep-out zones** |  |
+| **No-mop zones** |  |
 
 ## Behavior
 
 *Configure → Behavior*
 
-**Applies to:** Classic robots; a Prime robot shows *Send an ignored command once more*, *Send home after a pause (minutes)*, *Create a button for each saved favorite*, *Show cleaning schedules as a calendar*, *Separate sensor per room and zone*, *Correlate dirt with sensors (optional)*.
+**Applies to:** Classic robots; a Prime robot shows *Retry ignored commands once*, *Return to dock after pause (minutes)*, *Favorite buttons*, *Schedule calendar*, *Sensors for each room and zone*, *Compare dirt levels with*.
 
 | Option | What it does |
 |---|---|
-| **Send an ignored command once more** | If the robot accepts a start, room or zone command and no mission begins, Roomba+ sends it once more. Only when the robot reports no reason for refusing it. |
-| **Send home after a pause (minutes)** | A robot that stands paused this long is sent back to its base. 0 turns this off. |
-| **Create a button for each saved favorite** | One button for each favorite saved in the iRobot app. On a busy account that is a lot of buttons. |
-| **Show cleaning schedules as a calendar** | Shows the robot's cleaning schedules as a calendar. |
-| **Separate sensor per room and zone** | Creates a separate sensor for every room and zone. |
-| **Floor label (e.g. Ground Floor)** | Free text, for example Ground Floor. Groups robots in the fleet view. |
-| **Correlate dirt with sensors (optional)** | Sensors such as humidity or pollen. After 30 missions Roomba+ reports whether the robot collects more dirt when they are high. Calculated locally. |
-| **Fetch the obstacle review** | After each mission, read from the iRobot account whether the robot photographed obstacles and of which kinds. For Classic robots with a camera. The photos themselves and their review stay in the iRobot app. |
+| **Retry ignored commands once** | Retries only when the robot accepts a cleaning command but never starts. |
+| **Return to dock after pause (minutes)** | Set to 0 to keep the robot paused. |
+| **Favorite buttons** |  |
+| **Schedule calendar** |  |
+| **Sensors for each room and zone** |  |
+| **Floor** | Groups robots by floor. |
+| **Compare dirt levels with** | After 30 runs, compare dirt levels with readings such as humidity or pollen. |
+| **Obstacle reports** | Shows obstacle types after cleaning. Photos stay in the iRobot app. |
 
-## iRobot cloud credentials
+## iRobot account
 
-*Configure → iRobot cloud credentials*
+*Configure → iRobot account*
 
 Currently signed in as: {current_user}
 
@@ -79,47 +79,41 @@ Update your iRobot credentials or clear both fields to disable cloud features.
 
 | Option | What it does |
 |---|---|
-| **iRobot email** | The email address of your iRobot app account. Leave both fields empty to turn cloud features off. |
-| **iRobot password** | The password of your iRobot app account. |
+| **Email** |  |
+| **Password** |  |
 
 ## Testing connection
 
-*Configure → iRobot cloud credentials (after saving)*
-
-Verifying your iRobot cloud credentials…
+*Configure → iRobot account (after saving)*
 
 
 ## Blocking sensors
 
 *Configure → Blocking sensors*
 
-Configure sensors that must be inactive before a smart_start can begin.
+Wait until all selected sensors are off before starting a smart clean.
 
 | Option | What it does |
 |---|---|
 | **Blocking sensors** | Binary sensors that block a start when ON (e.g. door open, motion detected). |
-| **Behavior when blocked** | Abort immediately or queue the start until sensors clear. |
-| **Queue timeout (minutes)** | How long to wait for sensors to clear before giving up. |
+| **Behavior when blocked** |  |
+| **Maximum wait (minutes)** |  |
 
 ## Presence-aware scheduling
 
 *Configure → Presence-aware scheduling*
 
-Automatically unfreeze the cleaning schedule when everyone leaves home.
-
 | Option | What it does |
 |---|---|
-| **Enable presence-aware scheduling** | Holds cleaning schedules while someone is home and releases them once everyone has left. |
-| **Tracked persons** | The people whose presence counts. |
-| **Mode** | “Unfreeze when all away” releases schedules automatically; “Fire event (manual control)” leaves the decision to your own automation. |
-| **Delay after leaving (minutes)** | How long everyone must be gone before schedules are released. |
-| **Delay before second robot start** | An extra wait after the away delay before cleaning actually starts. |
+| **Pause schedules while someone is home** | Schedules resume when everyone leaves. |
+| **People** |  |
+| **Mode** | Choose whether to resume schedules or send an event to your automation. |
+| **Time away (minutes)** |  |
+| **Additional delay before cleaning** | Starts after the time away has elapsed. |
 
 ## Demand cleaning
 
 *Configure → Demand cleaning*
-
-Automatically start a clean when the floor is significantly dirtier than usual.
 
 | Option | What it does |
 |---|---|
@@ -130,36 +124,36 @@ Automatically start a clean when the floor is significantly dirtier than usual.
 
 *Configure → Demand cleaning (Prime robots)*
 
-Your robot rates how dirty each room is and says from which value a room needs cleaning. With demand cleaning on, Roomba+ asks after each finished mission and starts the dirtiest room past that value: one room at a time, at most every 6 hours, only with the robot on its dock, and only when presence scheduling and the blocking sensors allow a start.
+After cleaning, the robot can return to the dirtiest room up to once every six hours.
 
 | Option | What it does |
 |---|---|
-| **Enable demand cleaning** | Starts the dirtiest room the robot reports as needing a clean, after a mission ends. |
+| **Enable demand cleaning** |  |
 
 ## Per-room cleaning frequency
 
 *Configure → Cleaning frequency per room*
 
-Set how often each room should be cleaned. 'Learned' keeps the room's own self-calibrated interval from its cleaning history.
+Choose Learned to use each room’s cleaning history.
 
 
 ## Import rooms from roomba_rest980
 
 *Configure → Import rooms from roomba_rest980*
 
-Found {room_count} room(s) in your roomba_rest980 installation that aren't named yet in Roomba+: {room_names}. Import them now? Rooms you've already named here are left untouched.
+Import {room_count} room names? Existing names will stay the same.
+
+
+
+{room_names}
 
 | Option | What it does |
 |---|---|
-| **Import these rooms** | Imports the room names from your roomba_rest980 installation. Rooms you have already named in Roomba+ keep their names. |
+| **Import these rooms** |  |
 
 ## Maintenance
 
 *Configure → Maintenance*
-
-Every part and care task of this robot: its state, what is left and where the interval comes from.
-
-
 
 {overview}
 
@@ -168,28 +162,26 @@ Every part and care task of this robot: its state, what is left and where the in
 
 *Configure → Maintenance → Settings*
 
-How the robot reminds you of maintenance. Repair issues and the calendar are off unless you switch them on.
-
 | Option | What it does |
 |---|---|
-| **Show maintenance as a to-do list** | Shows due maintenance as a to-do list. |
-| **Cleaning reminders** | Reminds you to clean the filter, brushes, wheels, cliff sensors and charging contacts on iRobot's care calendar. Adds a “next cleaning due” sensor and “cleaned” buttons. Replacement reminders work without it. |
-| **Pets in the household** | Reminds you to clean the filter and the main brushes twice a week instead of once, as iRobot recommends for homes with pets. Only with cleaning reminders on. |
-| **Report a part as "soon" from** | Share of its interval at which a part counts as soon. iRobot's app warns at 80 %. |
-| **Guide when an error points to a care task** | List: an item in the maintenance list while the robot reports the error. Repairs: a repair issue instead. Off: neither. The list option needs the maintenance list on. |
-| **Repair issue for a part a week overdue** | One repair issue per part, a week after it became due. Off by default; the maintenance list shows it anyway. |
-| **Maintenance calendar** | A read-only calendar with the due dates. It puts the calendar in the sidebar. |
-| **Hide the maintenance diagnostic entities** | Disables "last replaced", "wear rate" and "days until due" for every part; their figures stay available as attributes of the part sensors. Dashboards and automations using them stop updating. Switch off to show them again. |
-| **Filter interval** | Hours of use between replacements. Empty: automatic (the robot's counter, your own replacements, the series, then iRobot's figure). |
-| **Main brushes interval** | Hours of use between replacements. Empty: automatic (the robot's counter, your own replacements, the series, then iRobot's figure). |
-| **Side brush interval** | Hours of use between replacements. Empty: automatic (the robot's counter, your own replacements, the series, then iRobot's figure). |
-| **Clean Base bag interval** | Hours of use between replacements. Empty: automatic (the robot's counter, your own replacements, the series, then iRobot's figure). |
+| **Maintenance to-do list** |  |
+| **Cleaning reminders** | Adds cleaning tasks for filters, brushes, wheels, sensors and contacts. |
+| **Pets in the household** | Remind me to clean the filter and brushes twice a week. |
+| **Reminder threshold** | Percentage of the replacement interval used. |
+| **Where to show care guides** | The list option requires the maintenance to-do list. |
+| **Create a repair after one week overdue** | Overdue parts still appear in the maintenance list. |
+| **Maintenance calendar** |  |
+| **Disable maintenance diagnostics** | Dashboards and automations using these sensors will stop updating. Part sensors keep the values as attributes. |
+| **Filter interval** | Hours between replacements. Leave blank for automatic estimates. |
+| **Main brushes interval** | Hours between replacements. Leave blank for automatic estimates. |
+| **Side brush interval** | Hours between replacements. Leave blank for automatic estimates. |
+| **Clean Base bag interval** | Hours between replacements. Leave blank for automatic estimates. |
 
 ## Report maintenance done
 
 *Configure → Maintenance → Report a part replaced or a task done*
 
-The same as ticking the item off or the maintenance_done action. On a Prime robot the reset goes to iRobot.
+For cloud-connected Prime models, this also resets the part in iRobot.
 
 | Option | What it does |
 |---|---|
@@ -200,21 +192,19 @@ The same as ticking the item off or the maintenance_done action. On a Prime robo
 
 *Configure → Maintenance → Forget learned intervals*
 
-Forgets the replacement interval learned from your own replacements -- after a reset pressed by mistake or a part swapped early. The current part's count stays; learning starts again with the next two replacements.
+Reset replacement estimates without changing current usage. Estimates return after two replacements.
 
 | Option | What it does |
 |---|---|
-| **Parts** | Nothing ticked: every part. In brackets: where its interval comes from now. |
+| **Parts** | Leave blank to reset all parts. |
 
 ## Care guides
 
 *Configure → Maintenance → Care guides*
 
-How to clean or replace each part of this robot, with a drawing of where it is.
-
 | Option | What it does |
 |---|---|
-| **Guide** | The guides for this robot's parts and care tasks, those due first. |
+| **Guide** |  |
 
 ## Rooms & zones
 
@@ -243,7 +233,7 @@ Select a zone to rename or hide. Submit with no zone selected to save changes.
 
 *Configure → Rooms & zones → Manually enter Smart Map zones*
 
-Enter your room region IDs as a comma-separated list (e.g. 5, 12, 7). Find them in the HA diagnostics download under options → discovered_zone_ids, or start a room-specific clean from the iRobot app while HA is connected and check the diagnostics afterwards.
+Find room IDs in diagnostics under `options.discovered_zone_ids`.
 
 | Option | What it does |
 |---|---|

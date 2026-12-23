@@ -69,7 +69,7 @@ ASCII_KEY_RE = re.compile(r'^[a-z0-9_]+$')
 # German, Dutch and English spelling of the same word -- flagging it as
 # untranslated would push someone towards inventing a worse German word
 # to satisfy the check.
-LANG_NEUTRAL = {"SNR", "Status", "Mission – ID", "{name}", "Filter", "Filtro", "Filtr"}
+LANG_NEUTRAL = {"SNR", "Status", "Mission – ID", "{name}", "{part}", "{schedule}", "Filter", "Filtro", "Filtr"}
 TRANSLATIONS_DIR = (
     Path(__file__).parent.parent
     / "custom_components" / "roomba_plus" / "translations"
@@ -671,8 +671,8 @@ class TestPrivacyDoc:
         with open(os.path.join(base, f"{lang}.json")) as f:
             return json.load(f)
 
-    def test_strings_json_cloud_credentials_contains_mqtt(self):
-        """strings.json cloud_credentials description must mention MQTT."""
+    def test_cloud_sign_in_explains_the_local_option(self):
+        """Users must know how to keep control local."""
         import json, os
         path = os.path.join(
             os.path.dirname(__file__),
@@ -681,18 +681,14 @@ class TestPrivacyDoc:
         with open(path) as f:
             data = json.load(f)
         desc = data["config"]["step"]["cloud_credentials"]["description"]
-        assert "MQTT" in desc, "strings.json privacy statement missing MQTT keyword"
+        assert "local control" in desc and "blank" in desc
 
     def test_all_languages_cloud_credentials_description_updated(self):
         """Every translation must have an updated cloud_credentials description."""
         for lang in self.LANGS:
             data = self._load(lang)
             desc = data["config"]["step"]["cloud_credentials"]["description"]
-            # Must be substantially longer than the old one-liner (>100 chars)
-            assert len(desc) > 100, (
-                f"{lang}: cloud_credentials description too short ({len(desc)} chars) "
-                "— privacy statement may be missing"
-            )
+            assert desc.strip() and "MQTT" not in desc, lang
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1170,16 +1166,15 @@ def test_every_entity_translation_key_exists(lang):
 
 
 @pytest.mark.parametrize("lang", _LANGS)
-def test_every_flow_field_has_a_description(lang):
-    """26 fields had none: five in setup, 21 in the options."""
-    data = json.loads((PKG / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
-    missing = []
+def test_flow_fields_have_labels_and_help_belongs_to_a_field(lang):
+    """Help is optional. Every field must make sense without a tooltip."""
+    data = _load_translations()[lang]
     for area in ("config", "options"):
-        for step, v in data.get(area, {}).get("step", {}).items():
-            for field in v.get("data", {}):
-                if field not in v.get("data_description", {}):
-                    missing.append(f"{area}.{step}.{field}")
-    assert not missing, missing
+        for step, value in data[area]["step"].items():
+            labels = value.get("data", {})
+            assert all(label.strip() for label in labels.values()), (area, step)
+            for field, hint in value.get("data_description", {}).items():
+                assert field in labels and hint.strip(), (area, step, field)
 
 
 def test_no_select_option_label_is_hard_coded():
@@ -1634,3 +1629,20 @@ def test_the_suction_select_names_the_level_as_the_sensor_does():
         by_level = {1: "low", 2: "medium", 3: "high", 4: "turbo"}
         for level, key in SUCTION_LEVELS.items():
             assert select[key] == sensor[by_level[level]], (path.name, key)
+
+
+def test_entity_names_have_no_category_prefixes():
+    """The device page already groups entities by function."""
+    for language, catalog in _load_translations().items():
+        for domain, entities in catalog["entity"].items():
+            for key, entity in entities.items():
+                name = entity.get("name", "")
+                assert not re.search(r" [–—] ", name), (language, domain, key, name)
+
+
+def test_setup_does_not_repeat_sign_in_fields():
+    for language, catalog in _load_translations().items():
+        steps = catalog["config"]["step"]
+        for step in ("prime_account", "reauth_confirm", "cloud_credentials"):
+            assert "data_description" not in steps[step], (language, step)
+            assert all(steps[step]["data"].values())

@@ -1689,8 +1689,7 @@ class TestAWrongLibrarySaysSo:
         assert "Restart Home Assistant" in text
         assert "built-in" in text
         assert "{error}" in text
-        # And the thing he got wrong, said plainly:
-        assert "version makes no difference" in text
+        assert "2026.11" in text
 
     def test_the_abort_text_does_not_stop_at_deleting_the_entry(self) -> None:
         """@gdenas deleted the built-in entry, as the text then said, and
@@ -1708,10 +1707,8 @@ class TestAWrongLibrarySaysSo:
         )
         text = data["config"]["abort"]["wrong_roombapy"]
 
-        assert "not always enough" in text
-        assert "finds your robot on the network" in text
-        assert "{troubleshooting_url}" in text
-        assert "A workaround, if you do not use the built-in integration" in text
+        assert "discovery" in text
+        assert "]({troubleshooting_url})" in text
         guide = pathlib.Path("docs/troubleshooting/installing.md").read_text(encoding="utf-8")
         assert "### A workaround, if you do not use the built-in integration" in guide
 
@@ -4525,7 +4522,8 @@ class TestAnUnknownSkuTakesThePrimePath:
         flow._prime_account_robots = {"BLID1": {"sku": sku, "name": "New"}}
         with patch.object(flow, "_async_current_ids", return_value=set()):
             shown = await flow.async_step_prime_robot_picker()
-            assert "V4/Prime" in shown["data_schema"].schema[CONF_BLID].container["BLID1"]
+            label = shown["data_schema"].schema[CONF_BLID].container["BLID1"]
+            assert label == (f"New ({sku})" if sku else "New")
             with patch.object(flow, "async_set_unique_id", new=AsyncMock()), \
                  patch.object(flow, "_abort_if_unique_id_configured"):
                 result = await flow.async_step_prime_robot_picker({CONF_BLID: "BLID1"})

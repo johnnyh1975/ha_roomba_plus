@@ -13,27 +13,20 @@
     "step": {
       "user": {
         "title": "Añadir Roomba+",
-        "description": "Selecciona un Roomba detectado o añade uno manualmente.",
         "data": {
-          "host": "Seleccionar robot"
-        },
-        "data_description": {
-          "host": "El robot que se va a configurar. Se recomienda configurarlo con tu cuenta de iRobot: funciona con cualquier robot, encuentra todos los robots de la cuenta y no requiere pulsar ningún botón. Un robot con conexión local sigue necesitando su dirección en tu red: se busca y, si no se encuentra, se pide. También aparecen los robots encontrados en tu red; elige la entrada manual si falta el tuyo."
+          "host": "Método de configuración"
         }
       },
       "manual": {
         "title": "Configuración manual",
-        "description": "Introduce la dirección IP de tu Roomba. Puedes encontrar las credenciales en [{auth_help_url}]({auth_help_url}).",
+        "description": "[Buscar la contraseña del robot]({auth_help_url})",
         "data": {
           "host": "Dirección IP"
-        },
-        "data_description": {
-          "host": "Dirección IP local de tu Roomba"
         }
       },
       "link": {
         "title": "Vincular robot",
-        "description": "Mantén pulsado el botón **HOME** de tu {name} durante unos 2 segundos hasta que emita una serie de tonos y suéltalo. El LED de Wi-Fi parpadeará."
+        "description": "Mantén pulsado HOME en {name} hasta oír los tonos."
       },
       "link_manual": {
         "title": "Introducir contraseña",
@@ -46,15 +39,11 @@
         }
       },
       "cloud_credentials": {
-        "title": "Credenciales cloud de iRobot (opcional)",
-        "description": "Todos los comandos (inicio, parada, selección de habitaciones) se ejecutan localmente a través de MQTT y nunca tocan la nube. Las credenciales de la nube solo se usan para leer nombres de habitaciones, historial de misiones y favoritos — el robot siempre se controla directamente.\n\nIngresa tu correo electrónico y contraseña de la app iRobot para activar estas funciones en la nube, o deja ambos campos vacíos para usar solo MQTT local.",
+        "title": "Cuenta de iRobot",
+        "description": "Inicia sesión para ver nombres de habitaciones, favoritos e historial. Deja ambos campos vacíos para usar solo el control local.",
         "data": {
-          "irobot_username": "Email iRobot",
-          "irobot_password": "Contraseña iRobot"
-        },
-        "data_description": {
-          "irobot_username": "La dirección de email usada para iniciar sesión en la app iRobot.",
-          "irobot_password": "La contraseña de la app iRobot."
+          "irobot_username": "Correo electrónico",
+          "irobot_password": "Contraseña"
         }
       },
       "reconfigure": {
@@ -64,42 +53,29 @@
           "password": "Password"
         },
         "data_description": {
-          "host": "La dirección IP local del Roomba.",
           "password": "La contraseña local del robot. Déjala vacía para tomarla de tu cuenta de iRobot (robots configurados con una cuenta)."
         }
       },
       "reauth_confirm": {
         "title": "Reconectar con la nube de iRobot",
-        "description": "Roomba+ no pudo autenticarse con la nube de iRobot para «{name}» (actual: {current_user}). El control MQTT local sigue funcionando de todos modos — esto solo afecta a las funciones en la nube (nombres de habitaciones, historial de misiones, favoritos). Introduce tu correo y contraseña actuales de la app de iRobot para reconectar.",
+        "description": "Vuelve a iniciar sesión como {current_user} para conectar {name}.",
         "data": {
-          "irobot_username": "Correo de iRobot",
-          "irobot_password": "Contraseña de iRobot"
-        },
-        "data_description": {
-          "irobot_username": "El correo electrónico usado para iniciar sesión en la app de iRobot.",
-          "irobot_password": "Tu contraseña actual de la app de iRobot."
+          "irobot_username": "Correo electrónico",
+          "irobot_password": "Contraseña"
         }
       },
       "prime_account": {
         "title": "Inicia sesión con tu cuenta de iRobot",
-        "description": "Funciona con cualquier robot. Necesario para los modelos Combo/V4, que no tienen configuración local, y también la vía adecuada para cualquier robot cuya contraseña no se haya encontrado automáticamente. Introduce el correo y la contraseña de tu cuenta iRobot; así se detectan también otros robots de la misma cuenta.",
         "data": {
-          "irobot_username": "Email iRobot",
-          "irobot_password": "Contraseña iRobot"
-        },
-        "data_description": {
-          "irobot_username": "La dirección de email usada para iniciar sesión en la app iRobot.",
-          "irobot_password": "La contraseña de la app iRobot."
+          "irobot_username": "Correo electrónico",
+          "irobot_password": "Contraseña"
         }
       },
       "prime_robot_picker": {
         "title": "Elige un robot",
-        "description": "Robots de esta cuenta. Elige uno para configurarlo; los demás aparecerán después en Descubiertos, con un clic cada uno. Ya configurados: {configured}.",
+        "description": "Ya añadidos: {configured}",
         "data": {
           "blid": "Robot"
-        },
-        "data_description": {
-          "blid": "El robot de tu cuenta de iRobot que quieres añadir. Cada robot se convierte en una entrada propia."
         }
       },
       "prime_classic_ip": {
@@ -107,24 +83,17 @@
         "description": "No se pudo encontrar {name} automáticamente en tu red local. Ingresa su dirección IP local — el usuario/contraseña ya confirmados mediante tu cuenta de iRobot se reutilizarán.",
         "data": {
           "host": "Dirección IP"
-        },
-        "data_description": {
-          "host": "La dirección IP local del robot en tu red, por ejemplo la que muestra tu router."
         }
       },
       "known_account": {
         "title": "Cuenta de iRobot",
-        "description": "Otro robot de aquí ya usa una cuenta de iRobot. Úsala también para este y no tendrás que introducirla de nuevo, o elige otra cuenta.",
         "data": {
           "account": "Cuenta"
-        },
-        "data_description": {
-          "account": "Elegir una cuenta conocida también inicia sesión una vez, para ver los robots añadidos desde entonces y comprobar que la contraseña guardada sigue funcionando."
         }
       },
       "integration_discovery_confirm": {
         "title": "¿Añadir {name}?",
-        "description": "{name} ({model}) está en la cuenta de iRobot {account}, que otro robot de aquí ya usa. ¿Añadirlo con la misma cuenta? No hay que introducir nada; un robot Classic se busca en tu red."
+        "description": "¿Usar {account} para {name} ({model})?"
       }
     },
     "error": {
@@ -138,7 +107,7 @@
       "cloud_ssl_certificate_expired": "El certificado del servidor de iRobot ha caducado. Es un problema de iRobot y suele resolverse en pocas horas.",
       "cloud_ssl_unverified": "No se pudo verificar el certificado del servidor de iRobot. Si persiste, comprueba la fecha y la hora del sistema en el que se ejecuta Home Assistant.",
       "cloud_credentials_rejected": "iRobot rechazó el inicio de sesión. Comprueba el correo electrónico y la contraseña de tu cuenta de iRobot.",
-      "cloud_account_locked": "No vuelvas a introducir tu contraseña: tu cuenta de iRobot está bloqueada temporalmente tras demasiados intentos de inicio de sesión. El bloqueo se levanta solo, normalmente en unos minutos, y cada nuevo intento puede alargarlo. Espera unos diez minutos antes de volver a intentarlo.",
+      "cloud_account_locked": "Tu cuenta de iRobot está bloqueada temporalmente. Espera 10 minutos. Cada intento puede prolongar el bloqueo.",
       "cloud_too_many_sessions": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo.",
       "cloud_no_robots": "Tu cuenta de iRobot no tiene robots.",
       "cloud_robot_ambiguous": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno.",
@@ -150,7 +119,7 @@
       "account_password_refused": "El robot no aceptó la contraseña de tu cuenta de iRobot, así que hay que obtenerla del propio robot.",
       "robot_password_needed": "Esta entrada no tiene una cuenta de iRobot de la que tomar la contraseña del robot. Introdúcela o mantén pulsado el botón HOME del robot para obtenerla.",
       "robot_password_not_in_account": "Tu cuenta de iRobot no devolvió una contraseña para este robot. Introdúcela a mano.",
-      "core_roomba_holds_robot": "La integración Roomba incorporada está conectada a este robot, y un robot solo acepta una conexión local a la vez. Desactiva la entrada del robot en la integración Roomba incorporada (⋮ → Desactivar) y vuelve a intentarlo."
+      "core_roomba_holds_robot": "Desactiva el robot en la integración Roomba incluida para liberar la conexión local."
     },
     "abort": {
       "already_configured": "Este robot ya está configurado.",
@@ -169,9 +138,9 @@
       "room_schedule_not_supported": "Las programaciones por habitación requieren un robot que informe de datos de habitaciones.",
       "no_rooms_to_name": "No se encontraron habitaciones para nombrar. Las habitaciones de este robot aparecen cuando ha limpiado habitaciones concretas al menos una vez, o cuando su mapa está disponible en tu cuenta de iRobot.",
       "all_rooms_named": "Cada habitación ya tiene nombre. Cambia uno desde el selector de zonas en la página del dispositivo.",
-      "wrong_roombapy": "Roomba+ necesita `roombapy` 2.x (asíncrono); la copia que ha cargado Home Assistant es anterior:\n\n`{error}`\n\n**Reinicie Home Assistant primero**: así se instala la versión que Roomba+ solicita.\n\nSi el error vuelve tras reiniciar en Home Assistant 2026.10 o anterior, la **integración Roomba incorporada** de Home Assistant cargó primero su biblioteca antigua. Python mantiene una sola copia de cada biblioteca a la vez, así que Roomba+ no puede usar la suya. Eliminar la entrada de la integración incorporada no siempre basta: cuando Home Assistant encuentra su robot en la red, prepara el diálogo de configuración incorporado tras cada reinicio, y eso vuelve a cargar la biblioteca antigua. La guía de solución de problemas explica cómo evitarlo, en «A workaround, if you do not use the built-in integration»: [{troubleshooting_url}]({troubleshooting_url})\n\nDesde Home Assistant 2026.11 la integración incorporada usa la misma versión que Roomba+, así que allí no es la causa. Si el error sigue apareciendo en 2026.11 o posterior, busque una integración personalizada que requiera un `roombapy` anterior.\n\nLa versión de Roomba+ no influye: todas las versiones desde la 4.2.0 necesitan la misma biblioteca.",
+      "wrong_roombapy": "Reinicia Home Assistant. Antes de 2026.11, la detección de Roomba puede cargar una biblioteca antigua. [Comprobar conflictos]({troubleshooting_url})\n\n`{error}`",
       "robot_not_on_account": "Este robot ya no está en la cuenta de iRobot. Si se ha movido a otra cuenta, configúralo con esa.",
-      "core_roomba_holds_robot": "La integración Roomba incorporada está conectada a este robot, y un robot solo acepta una conexión local a la vez. Desactiva la entrada del robot en la integración Roomba incorporada (⋮ → Desactivar) y vuelve a intentarlo."
+      "core_roomba_holds_robot": "Desactiva el robot en la integración Roomba incluida para liberar la conexión local."
     },
     "flow_title": "{name}"
   },
@@ -182,7 +151,7 @@
         "menu_options": {
           "map_settings": "Mapa",
           "behavior_settings": "Comportamiento",
-          "cloud_credentials": "Credenciales cloud de iRobot",
+          "cloud_credentials": "Cuenta de iRobot",
           "blocking_sensors": "Sensores de bloqueo",
           "presence_scheduling": "Programación según presencia",
           "demand_cleaning": "Limpieza por demanda",
@@ -194,11 +163,11 @@
       },
       "zones": {
         "title": "Nombrar habitaciones detectadas",
-        "description": "{map}\n\n{robot}: estas habitaciones de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las habitaciones son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada habitación es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. Las habitaciones con nombre aparecen en la lista «Seleccionar zona» y en el historial de misiones."
+        "description": "{map}\n\n{robot} · Habitaciones sin nombre: {zone_ids}"
       },
       "smart_zones": {
         "title": "Nombrar habitaciones",
-        "description": "{map}\n\n{robot}: estas habitaciones del mapa del robot aún no tienen nombre: {zone_ids}. El mapa de arriba muestra cada una con su número; el campo con el mismo número le da nombre. Las demás habitaciones ya tienen su nombre de su cuenta de iRobot.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. Los nombres se quedan en Home Assistant: no se renombra nada en su cuenta de iRobot."
+        "description": "{map}\n\n{robot} · Habitaciones sin nombre: {zone_ids}"
       },
       "settings": {
         "title": "Configuración de conexión",
@@ -225,21 +194,11 @@
           "obstacle_review": "Obtener la revisión de obstáculos"
         },
         "data_description": {
-          "map_enabled": "Activar el mapa de limpieza en tiempo real para robots con detección de posición (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Solo se ofrece para robots que no informan de su posición por sí mismos. Pregunta al robot aproximadamente una vez por segundo durante la limpieza para dibujar el recorrido en directo. Desactivado: el mapa muestra en su lugar la última misión terminada desde la nube de iRobot, si el acceso a la nube está configurado.",
-          "live_path_turn": "Solo con la opción de arriba. Gira el recorrido de limpieza respecto al plano hasta que quede sobre sus habitaciones. La detección de habitación usa las mismas posiciones giradas, así que un ángulo incorrecto también indica la habitación equivocada. No es lo mismo que «Girar la imagen del mapa», que gira la imagen entera y nunca mueve el recorrido respecto a las habitaciones. Automático parte del giro del mapa que guardó el robot, incluido un giro ajustado en la app de iRobot, y pasa al ángulo que coloca el recorrido del robot sobre las habitaciones en cuanto una limpieza lo ha mostrado con claridad; el recorrido ya dibujado gira con él. Si el recorrido sigue atravesando paredes o queda junto a sus habitaciones, elige un ángulo: el recorrido ya dibujado gira en cuanto guardas.",
-          "map_size_px": "Tamaño del lienzo del mapa en píxeles (400–1200). Predeterminado: 600.",
-          "map_scale_mm_per_px": "Milímetros por píxel (5–30). Predeterminado 10 = 6 m × 6 m a 600 px.",
+          "live_position_requests": "Consulta la posición cada segundo durante la limpieza.",
+          "live_path_turn": "Ajusta si la ruta cruza paredes.",
           "floor_label": "Texto libre, por ejemplo Planta baja. Agrupa los robots en la vista de flota.",
           "correlation_entities": "Sensores como humedad o polen. Tras 30 misiones, Roomba+ indica si el robot recoge más suciedad cuando sus valores son altos. Se calcula en local.",
-          "map_room_labels": "Escribe el nombre de cada habitación en la imagen del mapa.",
-          "prime_favorite_buttons": "Un botón por cada favorito guardado en la app de iRobot. Con muchas rutinas son muchos botones.",
-          "enable_schedule_calendar": "Muestra las programaciones de limpieza del robot como un calendario.",
-          "map_clean_zones": "Marca el contorno de las zonas de limpieza en la imagen del mapa.",
-          "map_keepout_zones": "Marca el contorno de las zonas prohibidas en la imagen del mapa.",
-          "map_nomop_zones": "Marca el contorno de las zonas sin fregado en la imagen del mapa.",
-          "region_sensors": "Crea un sensor independiente para cada habitación y zona.",
-          "map_rotation": "Gira cada imagen del mapa entera en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Nunca mueve el recorrido respecto a las habitaciones; para eso está «Alinear el recorrido con las habitaciones». El mapa no tiene norte: arriba es hacia donde mira el robot al salir de la base, así que depende de cómo esté colocada la base.",
+          "map_rotation": "Gira el mapa y la ruta a la vez.",
           "wall_thickness_cm": "Grosor con el que se dibujan las paredes en los mapas. En un robot de la serie 900 también decide qué bordes de dos estancias son una sola pared. Por defecto 15.",
           "door_width_cm": "Ancho con el que se dibuja una puerta en los mapas; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map busca además puertas de aproximadamente este ancho al alinear su recorrido con sus estancias. Por defecto 80.",
           "resend_swallowed_command": "Si el robot acepta un comando de inicio, de habitación o de zona y no empieza ninguna misión, Roomba+ lo envía una vez más. Solo si el robot no indica ningún motivo para rechazarlo.",
@@ -249,7 +208,7 @@
       },
       "smart_zones_manual": {
         "title": "Introducir zonas Smart Map manualmente",
-        "description": "Introduce los IDs de región como lista separada por comas (p. ej. 5, 12, 7). Los encontrarás en la descarga de diagnóstico de HA en opciones → discovered_zone_ids, o inicia una limpieza por habitación desde la app iRobot mientras HA está conectado y revisa el diagnóstico después.",
+        "description": "Busca los ID en el diagnóstico, en `options.discovered_zone_ids`.",
         "data": {
           "region_ids": "IDs de región (separados por coma)",
           "zone_names": "Asignación de nombres de zona"
@@ -260,15 +219,11 @@
         }
       },
       "cloud_credentials": {
-        "title": "Credenciales cloud de iRobot",
+        "title": "Cuenta de iRobot",
         "description": "Actualmente conectado como: {current_user}\n\nActualiza tus credenciales de iRobot o borra ambos campos para desactivar las funciones cloud.",
         "data": {
-          "irobot_username": "Email iRobot",
-          "irobot_password": "Contraseña iRobot"
-        },
-        "data_description": {
-          "irobot_username": "El correo de tu cuenta de la app de iRobot. Deja ambos campos vacíos para desactivar las funciones en la nube.",
-          "irobot_password": "La contraseña de tu cuenta de la app de iRobot."
+          "irobot_username": "Correo electrónico",
+          "irobot_password": "Contraseña"
         }
       },
       "blocking_sensors": {
@@ -280,9 +235,7 @@
         },
         "description": "Configura los sensores que deben estar inactivos antes de que pueda iniciarse un smart_start.",
         "data_description": {
-          "blocking_sensors": "Sensores binarios que bloquean el inicio cuando están activos (p. ej. puerta abierta, movimiento detectado).",
-          "blocking_behavior": "Cancelar de inmediato o poner el inicio en cola hasta que los sensores se liberen.",
-          "blocking_timeout_min": "Cuánto esperar a que los sensores se liberen antes de desistir."
+          "blocking_sensors": "Sensores binarios que bloquean el inicio cuando están activos (p. ej. puerta abierta, movimiento detectado)."
         }
       },
       "map_management": {
@@ -301,7 +254,6 @@
           "display_name": "Display name",
           "hidden": "Ocultar esta zona"
         },
-        "description": "Define un nombre visible y la visibilidad de esta zona.",
         "data_description": {
           "display_name": "Nombre personalizado en los selectores. Déjalo en blanco para usar el nombre por defecto.",
           "hidden": "Las zonas ocultas desaparecen de los selectores y no generan avisos de nombrado."
@@ -309,7 +261,6 @@
       },
       "presence_scheduling": {
         "title": "Programación según presencia",
-        "description": "Liberar automáticamente el programa cuando todos hayan salido.",
         "data": {
           "presence_scheduling_enabled": "Activar programación según presencia",
           "presence_entities": "Personas rastreadas",
@@ -319,15 +270,12 @@
         },
         "data_description": {
           "presence_scheduling_enabled": "Retiene las programaciones de limpieza mientras hay alguien en casa y las libera cuando todos se han ido.",
-          "presence_entities": "Las personas cuya presencia se tiene en cuenta.",
           "presence_mode": "«Liberar cuando todos se vayan» libera las programaciones automáticamente; «Lanzar evento (control manual)» deja la decisión a tu propia automatización.",
-          "away_delay_min": "Cuánto tiempo deben estar todos fuera antes de liberar las programaciones.",
           "clean_delay_min": "Una espera adicional tras el retardo de ausencia antes de que empiece la limpieza."
         }
       },
       "demand_cleaning": {
         "title": "Limpieza por demanda",
-        "description": "Inicia una limpieza automáticamente cuando el suelo está bastante más sucio de lo habitual.",
         "data": {
           "demand_cleaning_enabled": "Activar la limpieza por demanda",
           "demand_clean_multiplier": "Multiplicador de activación (p. ej. 1,5 = 50 % por encima de la media)"
@@ -339,26 +287,19 @@
       },
       "demand_cleaning_prime": {
         "title": "Limpieza por demanda",
-        "description": "El robot valora por sí mismo lo sucia que está cada habitación e indica a partir de qué valor hay que limpiarla. Con la limpieza por demanda, Roomba+ lo consulta tras cada misión terminada e inicia la habitación más sucia por encima de ese valor: una habitación cada vez, como mucho cada 6 horas, solo con el robot en su base y solo si la programación por presencia y los sensores de bloqueo permiten iniciar.",
+        "description": "Tras la limpieza, el robot puede volver a la habitación más sucia como máximo una vez cada seis horas.",
         "data": {
           "demand_cleaning_enabled": "Activar la limpieza por demanda"
-        },
-        "data_description": {
-          "demand_cleaning_enabled": "Tras terminar una misión, inicia la habitación más sucia que el robot indica que necesita limpieza."
         }
       },
       "test_cloud_connection": {
-        "title": "Probando conexión",
-        "description": "Verificando sus credenciales iRobot cloud…"
+        "title": "Probando conexión"
       },
       "rest980_migrate": {
         "title": "Importar habitaciones desde roomba_rest980",
-        "description": "Se encontraron {room_count} habitación(es) en tu instalación de roomba_rest980 que aún no tienen nombre en Roomba+: {room_names}. ¿Importarlas ahora? Las habitaciones ya nombradas aquí no se modificarán.",
+        "description": "¿Importar {room_count} nombres de habitaciones? Se conservarán los nombres existentes.\n\n{room_names}",
         "data": {
           "confirm_import": "Importar estas habitaciones"
-        },
-        "data_description": {
-          "confirm_import": "Importa los nombres de habitaciones de tu instalación de roomba_rest980. Las habitaciones que ya nombraste en Roomba+ conservan su nombre."
         }
       },
       "room_schedule": {
@@ -367,7 +308,7 @@
       },
       "maintenance": {
         "title": "Mantenimiento",
-        "description": "Todas las piezas y tareas de cuidado de este robot: su estado, lo que queda y de dónde sale el intervalo.\n\n{overview}",
+        "description": "{overview}",
         "menu_options": {
           "maintenance_settings": "Ajustes",
           "maintenance_report": "Indicar una pieza sustituida o una tarea hecha",
@@ -377,7 +318,6 @@
       },
       "maintenance_settings": {
         "title": "Ajustes de mantenimiento",
-        "description": "Cómo te recuerda el robot el mantenimiento. Los avisos de reparación y el calendario están desactivados hasta que los actives.",
         "data": {
           "enable_maintenance_list": "Mostrar el mantenimiento como lista de tareas",
           "care_reminders": "Recordatorios de limpieza",
@@ -393,18 +333,16 @@
           "clean_base_bag_threshold_hours": "Intervalo de la bolsa de la Clean Base"
         },
         "data_description": {
-          "enable_maintenance_list": "Muestra el mantenimiento pendiente como lista de tareas.",
           "care_reminders": "Recuerda limpiar el filtro, los cepillos, las ruedas, los sensores de desnivel y los contactos de carga según el calendario de cuidado de iRobot. Añade un sensor «próxima limpieza» y botones «limpiado». Los recordatorios de sustitución funcionan sin esto.",
           "pets_in_household": "Recuerda limpiar el filtro y los cepillos principales dos veces por semana en lugar de una, como recomienda iRobot para hogares con mascotas. Solo con los recordatorios de limpieza activados.",
           "maintenance_soon_at": "Parte de su intervalo a partir de la cual una pieza cuenta como pronto. La app de iRobot avisa al 80 %.",
           "care_guide_on_error": "Lista: una entrada en la lista de mantenimiento mientras el robot indique el error. Reparaciones: un aviso de reparación en su lugar. Desactivado: ninguno. La opción lista necesita la lista de mantenimiento activada.",
           "maintenance_overdue_repairs": "Un aviso por pieza, una semana después de vencer. Desactivado por defecto; la lista de mantenimiento ya lo muestra.",
-          "maintenance_calendar": "Un calendario de solo lectura con los vencimientos. Pone el calendario en la barra lateral.",
           "hide_maintenance_diagnostics": "Desactiva «última sustitución», «ritmo de desgaste» y «días hasta el vencimiento» de cada pieza; sus valores siguen como atributos de los sensores de pieza. Los paneles y automatizaciones que las usen dejarán de actualizarse. Desactívalo para volver a mostrarlas.",
-          "filter_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot).",
-          "brush_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot).",
-          "side_brush_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot).",
-          "clean_base_bag_threshold_hours": "Horas de uso entre sustituciones. Vacío: automático (contador del robot, tus sustituciones, la serie y luego el valor de iRobot)."
+          "filter_threshold_hours": "Horas entre cambios. Deja en blanco para calcular automáticamente.",
+          "brush_threshold_hours": "Horas entre cambios. Deja en blanco para calcular automáticamente.",
+          "side_brush_threshold_hours": "Horas entre cambios. Deja en blanco para calcular automáticamente.",
+          "clean_base_bag_threshold_hours": "Horas entre cambios. Deja en blanco para calcular automáticamente."
         }
       },
       "maintenance_report": {
@@ -431,17 +369,13 @@
       },
       "maintenance_guide": {
         "title": "Guías de cuidado",
-        "description": "Cómo limpiar o sustituir cada pieza de este robot, con un dibujo de dónde está.",
         "data": {
           "guide": "Guía"
-        },
-        "data_description": {
-          "guide": "Las guías de las piezas y tareas de cuidado de este robot, primero las pendientes."
         }
       },
       "maintenance_guide_show": {
         "title": "{title}",
-        "description": "{guide}\n\n{page_link} – el enlace es válido 30 días.{irobot}",
+        "description": "{guide}\n\n{page_link} (30 días){irobot}",
         "data": {
           "done": "Marcar como hecho ahora"
         },
@@ -466,18 +400,11 @@
           "map_nomop_zones": "Dibujar zonas sin fregado"
         },
         "data_description": {
-          "map_enabled": "Activar el mapa de limpieza en tiempo real para robots con detección de posición (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Solo se ofrece para robots que no informan de su posición por sí mismos. Pregunta al robot aproximadamente una vez por segundo durante la limpieza para dibujar el recorrido en directo. Desactivado: el mapa muestra en su lugar la última misión terminada desde la nube de iRobot, si el acceso a la nube está configurado.",
-          "live_path_turn": "Solo con la opción de arriba. Gira el recorrido de limpieza respecto al plano hasta que quede sobre sus habitaciones. La detección de habitación usa las mismas posiciones giradas, así que un ángulo incorrecto también indica la habitación equivocada. No es lo mismo que «Girar la imagen del mapa», que gira la imagen entera y nunca mueve el recorrido respecto a las habitaciones. Automático parte del giro del mapa que guardó el robot, incluido un giro ajustado en la app de iRobot, y pasa al ángulo que coloca el recorrido del robot sobre las habitaciones en cuanto una limpieza lo ha mostrado con claridad; el recorrido ya dibujado gira con él. Si el recorrido sigue atravesando paredes o queda junto a sus habitaciones, elige un ángulo: el recorrido ya dibujado gira en cuanto guardas.",
-          "map_size_px": "Tamaño del lienzo del mapa en píxeles (400–1200). Predeterminado: 600.",
-          "map_scale_mm_per_px": "Milímetros por píxel (5–30). Predeterminado 10 = 6 m × 6 m a 600 px.",
-          "map_rotation": "Gira cada imagen del mapa entera en el sentido de las agujas del reloj, habitaciones y recorrido juntos, por ejemplo para que coincida con la app de iRobot. Nunca mueve el recorrido respecto a las habitaciones; para eso está «Alinear el recorrido con las habitaciones». El mapa no tiene norte: arriba es hacia donde mira el robot al salir de la base, así que depende de cómo esté colocada la base.",
+          "live_position_requests": "Consulta la posición cada segundo durante la limpieza.",
+          "live_path_turn": "Ajusta si la ruta cruza paredes.",
+          "map_rotation": "Gira el mapa y la ruta a la vez.",
           "wall_thickness_cm": "Grosor con el que se dibujan las paredes en los mapas. En un robot de la serie 900 también decide qué bordes de dos estancias son una sola pared. Por defecto 15.",
-          "door_width_cm": "Ancho con el que se dibuja una puerta en los mapas; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map busca además puertas de aproximadamente este ancho al alinear su recorrido con sus estancias. Por defecto 80.",
-          "map_room_labels": "Escribe el nombre de cada habitación en la imagen del mapa.",
-          "map_clean_zones": "Marca el contorno de las zonas de limpieza en la imagen del mapa.",
-          "map_keepout_zones": "Marca el contorno de las zonas prohibidas en la imagen del mapa.",
-          "map_nomop_zones": "Marca el contorno de las zonas sin fregado en la imagen del mapa."
+          "door_width_cm": "Ancho con el que se dibuja una puerta en los mapas; una abertura claramente más ancha se dibuja como paso abierto. Un robot con Smart Map busca además puertas de aproximadamente este ancho al alinear su recorrido con sus estancias. Por defecto 80."
         }
       },
       "behavior_settings": {
@@ -495,9 +422,6 @@
         "data_description": {
           "resend_swallowed_command": "Si el robot acepta un comando de inicio, de habitación o de zona y no empieza ninguna misión, Roomba+ lo envía una vez más. Solo si el robot no indica ningún motivo para rechazarlo.",
           "pause_timeout_minutes": "Un robot que lleve este tiempo en pausa vuelve a su base. 0 lo desactiva.",
-          "prime_favorite_buttons": "Un botón por cada favorito guardado en la app de iRobot. Con muchas rutinas son muchos botones.",
-          "enable_schedule_calendar": "Muestra las programaciones de limpieza del robot como un calendario.",
-          "region_sensors": "Crea un sensor independiente para cada habitación y zona.",
           "floor_label": "Texto libre, por ejemplo Planta baja. Agrupa los robots en la vista de flota.",
           "correlation_entities": "Sensores como humedad o polen. Tras 30 misiones, Roomba+ indica si el robot recoge más suciedad cuando sus valores son altos. Se calcula en local.",
           "obstacle_review": "Después de cada misión, leer en la cuenta de iRobot si el robot fotografió obstáculos y de qué tipos. Para robots Classic con cámara. Las fotos y su revisión siguen en la app de iRobot."
@@ -522,7 +446,7 @@
       "cloud_ssl_certificate_expired": "El certificado del servidor de iRobot ha caducado. Es un problema de iRobot y suele resolverse en pocas horas.",
       "cloud_ssl_unverified": "No se pudo verificar el certificado del servidor de iRobot. Si persiste, comprueba la fecha y la hora del sistema en el que se ejecuta Home Assistant.",
       "cloud_credentials_rejected": "iRobot rechazó el inicio de sesión. Comprueba el correo electrónico y la contraseña de tu cuenta de iRobot.",
-      "cloud_account_locked": "No vuelvas a introducir tu contraseña: tu cuenta de iRobot está bloqueada temporalmente tras demasiados intentos de inicio de sesión. El bloqueo se levanta solo, normalmente en unos minutos, y cada nuevo intento puede alargarlo. Espera unos diez minutos antes de volver a intentarlo.",
+      "cloud_account_locked": "Tu cuenta de iRobot está bloqueada temporalmente. Espera 10 minutos. Cada intento puede prolongar el bloqueo.",
       "cloud_too_many_sessions": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo.",
       "cloud_no_robots": "Tu cuenta de iRobot no tiene robots.",
       "cloud_robot_ambiguous": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno.",
@@ -551,31 +475,31 @@
   "entity": {
     "sensor": {
       "battery_cycles": {
-        "name": "Mantenimiento – Ciclos de batería"
+        "name": "Ciclos de batería"
       },
       "total_cleaning_time": {
-        "name": "Misiones – Tiempo total"
+        "name": "Tiempo total (Misiones)"
       },
       "average_mission_time": {
-        "name": "Misiones – Duración media"
+        "name": "Duración media (Misiones)"
       },
       "total_missions": {
-        "name": "Misiones – Total"
+        "name": "Total (Misiones)"
       },
       "successful_missions": {
-        "name": "Misiones – Exitosas"
+        "name": "Exitosas (Misiones)"
       },
       "canceled_missions": {
-        "name": "Misiones – Canceladas"
+        "name": "Canceladas (Misiones)"
       },
       "failed_missions": {
-        "name": "Misiones – Fallidas"
+        "name": "Fallidas (Misiones)"
       },
       "total_cleaned_area": {
         "name": "Área limpiada total"
       },
       "last_mission": {
-        "name": "Misiones – Última",
+        "name": "Última (Misiones)",
         "state": {
           "completed": "Completada",
           "cancelled": "Cancelada",
@@ -616,10 +540,10 @@
         }
       },
       "error": {
-        "name": "Estado – Error"
+        "name": "Error"
       },
       "job_initiator": {
-        "name": "Estado – Iniciado por",
+        "name": "Iniciado por",
         "state": {
           "schedule": "Programación de iRobot",
           "remote_app": "App de iRobot",
@@ -651,7 +575,7 @@
         }
       },
       "clean_mode": {
-        "name": "Estado – Pasadas de limpieza",
+        "name": "Pasadas de limpieza",
         "state": {
           "auto": "Automático",
           "one_pass": "Una pasada",
@@ -663,16 +587,16 @@
         "name": "Detecciones de suciedad"
       },
       "rssi": {
-        "name": "Wi-Fi – Señal"
+        "name": "Señal (Wi-Fi)"
       },
       "filter_remaining_hours": {
-        "name": "Mantenimiento – Filtro"
+        "name": "Filtro"
       },
       "brush_remaining_hours": {
-        "name": "Mantenimiento – Cepillos"
+        "name": "Cepillos"
       },
       "carpet_boost_mode": {
-        "name": "Estado – Impulso de alfombra",
+        "name": "Impulso de alfombra",
         "state": {
           "auto": "Automático",
           "performance": "Rendimiento",
@@ -692,7 +616,7 @@
           "sealing_problem": "Problema de sellado",
           "bag_full": "Bolsa llena",
           "ir_comms_problem": "Problema de comunicación IR",
-          "bin_full_sensors_not_cleared": "Depósito lleno — sensores sin limpiar",
+          "bin_full_sensors_not_cleared": "Depósito lleno. Sensores sin limpiar",
           "stopping": "Deteniéndose",
           "motor_problem": "Problema del motor",
           "bag_almost_full": "Bolsa casi llena",
@@ -700,13 +624,13 @@
         }
       },
       "dock_tank_level": {
-        "name": "Base – Nivel del depósito"
+        "name": "Nivel del depósito (Base)"
       },
       "tank_level": {
         "name": "Nivel del depósito"
       },
       "mop_pad": {
-        "name": "Fregado – Mopa",
+        "name": "Mopa (Fregado)",
         "state": {
           "reusable_dry": "Seca (reutilizable)",
           "reusable_wet": "Húmeda (reutilizable)",
@@ -719,7 +643,7 @@
         }
       },
       "mop_behavior": {
-        "name": "Fregado – Intensidad (legacy)",
+        "name": "Intensidad (legacy) (Fregado)",
         "state": {
           "no_mop": "Sin fregado",
           "extended": "Extendido",
@@ -729,10 +653,10 @@
         }
       },
       "mop_tank_level": {
-        "name": "Fregado – Nivel del depósito"
+        "name": "Nivel del depósito (Fregado)"
       },
       "readiness": {
-        "name": "Estado – Disponibilidad",
+        "name": "Disponibilidad",
         "state": {
           "ready": "Listo",
           "none": "Ninguno",
@@ -812,76 +736,76 @@
         }
       },
       "next_clean": {
-        "name": "Estado – Próxima limpieza"
+        "name": "Próxima limpieza"
       },
       "nav_quality": {
-        "name": "Navegación – Calidad"
+        "name": "Calidad"
       },
       "snr": {
-        "name": "Wi-Fi – SNR"
+        "name": "SNR (Wi-Fi)"
       },
       "signal_noise": {
-        "name": "Wi-Fi – Ruido de señal"
+        "name": "Ruido de señal (Wi-Fi)"
       },
       "ip_address": {
         "name": "Dirección IP"
       },
       "mission_start_time": {
-        "name": "Misión – Inicio"
+        "name": "Inicio (Misión)"
       },
       "mission_elapsed_time": {
-        "name": "Misión – Tiempo transcurrido"
+        "name": "Tiempo transcurrido (Misión)"
       },
       "mission_recharge_time": {
-        "name": "Misión – Tiempo de recarga"
+        "name": "Tiempo de recarga (Misión)"
       },
       "mission_expire_time": {
-        "name": "Misión – Vencimiento"
+        "name": "Vencimiento (Misión)"
       },
       "raw_state": {
         "name": "Estado sin procesar (depuración)"
       },
       "lifetime_missions": {
-        "name": "Misiones – Desde el inicio"
+        "name": "Desde el inicio (Misiones)"
       },
       "filter_last_replaced": {
-        "name": "Mantenimiento – Filtro reemplazado"
+        "name": "Filtro reemplazado"
       },
       "brush_last_replaced": {
-        "name": "Mantenimiento – Cepillos reemplazados"
+        "name": "Cepillos reemplazados"
       },
       "pad_last_replaced": {
-        "name": "Mantenimiento – Pad reemplazado"
+        "name": "Pad reemplazado"
       },
       "battery_last_replaced": {
-        "name": "Mantenimiento – Batería reemplazada"
+        "name": "Batería reemplazada"
       },
       "clean_streak": {
-        "name": "Misiones – Racha de limpiezas"
+        "name": "Racha de limpiezas (Misiones)"
       },
       "missions_last_30d": {
-        "name": "Misiones – Últimos 30 días"
+        "name": "Últimos 30 días (Misiones)"
       },
       "completion_rate_30d": {
-        "name": "Misiones – Tasa de finalización"
+        "name": "Tasa de finalización (Misiones)"
       },
       "area_cleaned_today": {
-        "name": "Misiones – Área limpiada hoy"
+        "name": "Área limpiada hoy (Misiones)"
       },
       "room_areas": {
-        "name": "Habitaciones – Áreas"
+        "name": "Áreas"
       },
       "relocalisation_rate": {
-        "name": "Navegación – Tasa de relocalización"
+        "name": "Tasa de relocalización"
       },
       "room_cleaning_history": {
-        "name": "Habitaciones – Historial de limpieza"
+        "name": "Historial de limpieza"
       },
       "last_mission_summary": {
-        "name": "Misiones – Último resumen"
+        "name": "Último resumen (Misiones)"
       },
       "last_mission_result": {
-        "name": "Misiones – Último resultado",
+        "name": "Último resultado (Misiones)",
         "state": {
           "completed": "Completada",
           "cancelled": "Cancelada",
@@ -892,88 +816,88 @@
         }
       },
       "last_mission_duration": {
-        "name": "Misiones – Última duración"
+        "name": "Última duración (Misiones)"
       },
       "last_error_code": {
-        "name": "Error – Último código"
+        "name": "Último código"
       },
       "last_error_at": {
-        "name": "Error – Última hora"
+        "name": "Última hora"
       },
       "last_error_zone": {
-        "name": "Error – Última zona"
+        "name": "Última zona"
       },
       "stuck_count_30d": {
-        "name": "Error – Atascos (30 días)"
+        "name": "Atascos (30 días)"
       },
       "problem_zone": {
-        "name": "Error – Zona problemática"
+        "name": "Zona problemática"
       },
       "consecutive_mission_anomalies": {
-        "name": "Misiones – Anomalías consecutivas"
+        "name": "Anomalías consecutivas (Misiones)"
       },
       "presence_clean_opportunities_7d": {
-        "name": "Presencia – Oportunidades de limpieza (7 días)"
+        "name": "Oportunidades de limpieza (7 días)"
       },
       "presence_clean_utilisation_7d": {
-        "name": "Presencia – Utilización de limpieza (7 días)"
+        "name": "Utilización de limpieza (7 días)"
       },
       "next_likely_clean_window": {
-        "name": "Presencia – Próxima ventana de limpieza"
+        "name": "Próxima ventana de limpieza"
       },
       "filter_wear_rate": {
-        "name": "Mantenimiento – Tasa desgaste filtro"
+        "name": "Tasa desgaste filtro"
       },
       "brush_wear_rate": {
-        "name": "Mantenimiento – Tasa desgaste cepillos"
+        "name": "Tasa desgaste cepillos"
       },
       "pad_wear_rate": {
-        "name": "Mantenimiento – Tasa desgaste pad"
+        "name": "Tasa desgaste pad"
       },
       "filter_days_until_due": {
-        "name": "Mantenimiento – Filtro días restantes"
+        "name": "Filtro días restantes"
       },
       "brush_days_until_due": {
-        "name": "Mantenimiento – Cepillos días restantes"
+        "name": "Cepillos días restantes"
       },
       "pad_days_until_due": {
-        "name": "Mantenimiento – Pad días restantes"
+        "name": "Pad días restantes"
       },
       "side_brush_wear_rate": {
-        "name": "Mantenimiento – Tasa desgaste cepillo lateral"
+        "name": "Tasa desgaste cepillo lateral"
       },
       "clean_base_bag_wear_rate": {
-        "name": "Mantenimiento – Tasa desgaste bolsa de la Clean Base"
+        "name": "Tasa desgaste bolsa de la Clean Base"
       },
       "side_brush_days_until_due": {
-        "name": "Mantenimiento – Cepillo lateral días restantes"
+        "name": "Cepillo lateral días restantes"
       },
       "clean_base_bag_days_until_due": {
-        "name": "Mantenimiento – Bolsa de la Clean Base días restantes"
+        "name": "Bolsa de la Clean Base días restantes"
       },
       "battery_capacity_mah": {
         "name": "Capacidad batería"
       },
       "nav_panics": {
-        "name": "Navegación – Eventos de pánico"
+        "name": "Eventos de pánico"
       },
       "cliff_events_front": {
-        "name": "Eventos borde – Frontal"
+        "name": "Frontal (Eventos borde)"
       },
       "cliff_events_rear": {
-        "name": "Eventos borde – Trasero"
+        "name": "Trasero (Eventos borde)"
       },
       "mission_recharge_minutes": {
-        "name": "Misión – Tiempo de carga restante"
+        "name": "Tiempo de carga restante (Misión)"
       },
       "mission_expire_minutes": {
-        "name": "Misión – Tiempo hasta expirar"
+        "name": "Tiempo hasta expirar (Misión)"
       },
       "mission_id": {
-        "name": "Misión – ID"
+        "name": "ID (Misión)"
       },
       "mop_clean_mode": {
-        "name": "Fregado – Modo de limpieza",
+        "name": "Modo de limpieza (Fregado)",
         "state": {
           "dry": "Seco",
           "wet": "Húmedo",
@@ -981,7 +905,7 @@
         }
       },
       "mop_tank_status": {
-        "name": "Fregado – Estado del depósito",
+        "name": "Estado del depósito (Fregado)",
         "state": {
           "ready": "Listo",
           "fill_tank": "Llenar depósito",
@@ -991,7 +915,7 @@
         }
       },
       "mop_ars_behavior": {
-        "name": "Fregado – Comportamiento ARS",
+        "name": "Comportamiento ARS (Fregado)",
         "state": {
           "no_mop": "Sin fregar",
           "extended": "Extendido",
@@ -1008,31 +932,31 @@
         }
       },
       "battery_capacity_retention": {
-        "name": "Mantenimiento – Retención de capacidad"
+        "name": "Retención de capacidad"
       },
       "estimated_battery_eol": {
-        "name": "Mantenimiento – Estimación de vida útil de la batería"
+        "name": "Estimación de vida útil de la batería"
       },
       "consecutive_clean_skips": {
-        "name": "Rendimiento – Limpiezas omitidas consecutivas"
+        "name": "Limpiezas omitidas consecutivas"
       },
       "recent_area_30d": {
-        "name": "Misiones – Área limpiada (30 días)"
+        "name": "Área limpiada (30 días) (Misiones)"
       },
       "recent_time_30d": {
-        "name": "Misiones – Tiempo de limpieza (30 días)"
+        "name": "Tiempo de limpieza (30 días) (Misiones)"
       },
       "optimal_clean_window": {
-        "name": "Presencia – Ventana de limpieza óptima"
+        "name": "Ventana de limpieza óptima (Presencia)"
       },
       "recent_edge_coverage_ratio": {
-        "name": "Rendimiento – Cobertura de bordes (30 d)"
+        "name": "Cobertura de bordes (30 d) (Rendimiento)"
       },
       "total_energy_consumed": {
         "name": "Energía total consumida"
       },
       "mission_progress": {
-        "name": "Misión – Progreso"
+        "name": "Progreso (Misión)"
       },
       "map_learning": {
         "name": "Aprendizaje del mapa"
@@ -1041,13 +965,13 @@
         "name": "Resumen de zonas"
       },
       "wheel_last_cleaned": {
-        "name": "Mantenimiento – Rueda limpiada por última vez"
+        "name": "Rueda limpiada por última vez"
       },
       "contact_last_cleaned": {
-        "name": "Mantenimiento – Contactos limpiados por última vez"
+        "name": "Contactos limpiados por última vez"
       },
       "bin_last_cleaned": {
-        "name": "Mantenimiento – Depósito limpiado por última vez"
+        "name": "Depósito limpiado por última vez"
       },
       "cleaning_performance": {
         "name": "Rendimiento de limpieza"
@@ -1056,7 +980,7 @@
         "name": "Análisis de limpieza (30 d)"
       },
       "wifi_health": {
-        "name": "Wi-Fi – Calidad"
+        "name": "Calidad (Wi-Fi)"
       },
       "event_counts_30d": {
         "name": "Recuento de eventos (30 d)"
@@ -1065,7 +989,7 @@
         "name": "Puntuación de salud del robot"
       },
       "lifetime_completion_rate": {
-        "name": "Misiones – Tasa de finalización (total)"
+        "name": "Tasa de finalización (total) (Misiones)"
       },
       "battery_cycle_count_bms": {
         "name": "Ciclos batería (BMS)"
@@ -1074,19 +998,19 @@
         "name": "Edad batería"
       },
       "wifi_last_channel": {
-        "name": "Wi-Fi – Último canal"
+        "name": "Último canal (Wi-Fi)"
       },
       "wifi_channel_stability": {
-        "name": "Wi-Fi – Estabilidad del canal"
+        "name": "Estabilidad del canal (Wi-Fi)"
       },
       "missions_per_charge": {
-        "name": "Misiones – Por carga"
+        "name": "Por carga (Misiones)"
       },
       "nav_landmark_quality": {
-        "name": "Navegación – Calidad de referencias"
+        "name": "Calidad de referencias"
       },
       "nav_good_landmarks": {
-        "name": "Navegación – Buenas referencias"
+        "name": "Buenas referencias"
       },
       "optical_dirt_detections": {
         "name": "Detecciones ópticas de suciedad"
@@ -1095,16 +1019,16 @@
         "name": "Detecciones piezo de suciedad"
       },
       "nav_orientations": {
-        "name": "Navegación – Orientaciones"
+        "name": "Orientaciones"
       },
       "dock_contact_chatters": {
-        "name": "Base – Rebotes de contacto"
+        "name": "Rebotes de contacto (Base)"
       },
       "dock_knockoffs": {
-        "name": "Base – Desconexiones"
+        "name": "Desconexiones (Base)"
       },
       "dock_charge_aborts": {
-        "name": "Base – Interrupciones de carga"
+        "name": "Interrupciones de carga (Base)"
       },
       "firmware_version": {
         "name": "Versión de firmware"
@@ -1113,10 +1037,10 @@
         "name": "Salud de la integración"
       },
       "dock_firmware_version": {
-        "name": "Base – Versión de firmware"
+        "name": "Versión de firmware (Base)"
       },
       "last_mission_team_id": {
-        "name": "Misiones – Último ID de equipo"
+        "name": "Último ID de equipo (Misiones)"
       },
       "health_score_trend": {
         "name": "Tendencia de puntuación de salud",
@@ -1128,16 +1052,16 @@
         }
       },
       "room_accessibility_scores": {
-        "name": "Habitaciones – Puntuaciones de accesibilidad"
+        "name": "Puntuaciones de accesibilidad"
       },
       "rooms_overdue": {
-        "name": "Habitaciones – Atrasadas"
+        "name": "Atrasadas"
       },
       "dirt_weather_correlation": {
         "name": "Correlación de suciedad"
       },
       "prime_mission_event": {
-        "name": "Misión – Evento"
+        "name": "Evento (Misión)"
       },
       "prime_connection_health": {
         "name": "Estado de la conexión",
@@ -1165,7 +1089,7 @@
         "name": "Versión de firmware"
       },
       "prime_dock_status": {
-        "name": "Base – Estado",
+        "name": "Estado (Base)",
         "state": {
           "dock_no_common_error": "Base sin error común",
           "pad_wash_unheated_water": "Lavado de mopa con agua sin calentar",
@@ -1253,7 +1177,7 @@
           "pad_dry_hardware_issue_error": "Error de secado de mopa: problema de hardware",
           "pad_dry_no_pad_attached_error": "Error de secado de mopa: no hay mopa colocada",
           "pad_dry_communication_failure_error": "Error de secado de mopa: fallo de comunicación",
-          "pad_wash_blocked_check_tanks": "Lavado de mopa bloqueado — revisar depósitos",
+          "pad_wash_blocked_check_tanks": "Lavado de mopa bloqueado. Revisar depósitos",
           "not_reported": "No informado por esta base",
           "unrecognized": "No reconocido"
         }
@@ -1347,7 +1271,7 @@
           "pad_dry_hardware_issue_error": "Error de secado de mopa: problema de hardware",
           "pad_dry_no_pad_attached_error": "Error de secado de mopa: no hay mopa colocada",
           "pad_dry_communication_failure_error": "Error de secado de mopa: fallo de comunicación",
-          "pad_wash_blocked_check_tanks": "Lavado de mopa bloqueado — revisar depósitos",
+          "pad_wash_blocked_check_tanks": "Lavado de mopa bloqueado. Revisar depósitos",
           "not_reported": "No informado por esta base",
           "unrecognized": "No reconocido"
         }
@@ -1441,13 +1365,13 @@
           "pad_dry_hardware_issue_error": "Error de secado de mopa: problema de hardware",
           "pad_dry_no_pad_attached_error": "Error de secado de mopa: no hay mopa colocada",
           "pad_dry_communication_failure_error": "Error de secado de mopa: fallo de comunicación",
-          "pad_wash_blocked_check_tanks": "Lavado de mopa bloqueado — revisar depósitos",
+          "pad_wash_blocked_check_tanks": "Lavado de mopa bloqueado. Revisar depósitos",
           "not_reported": "No informado por esta base",
           "unrecognized": "No reconocido"
         }
       },
       "prime_suction_level": {
-        "name": "Estado – Nivel de succión",
+        "name": "Nivel de succión",
         "state": {
           "invalid": "Inválido",
           "low": "Baja",
@@ -1466,40 +1390,40 @@
         "name": "Tiempo de actividad del sistema"
       },
       "prime_navigation_resets": {
-        "name": "Navegación – Reinicios"
+        "name": "Reinicios"
       },
       "prime_serial_number": {
         "name": "Número de serie"
       },
       "prime_consumable_part": {
-        "name": "Mantenimiento – {part}"
+        "name": "{part}"
       },
       "prime_part_edge_brush": {
-        "name": "Mantenimiento – Cepillo lateral"
+        "name": "Cepillo lateral"
       },
       "prime_part_multi_surface_brush": {
-        "name": "Mantenimiento – Cepillos multisuperficie"
+        "name": "Cepillos multisuperficie"
       },
       "prime_part_filter": {
-        "name": "Mantenimiento – Filtro de alta eficiencia"
+        "name": "Filtro de alta eficiencia"
       },
       "prime_part_dirt_bag": {
-        "name": "Mantenimiento – Bolsa para polvo"
+        "name": "Bolsa para polvo"
       },
       "prime_part_mop_pads": {
-        "name": "Mantenimiento – Mopas DualClean"
+        "name": "Mopas DualClean"
       },
       "prime_part_cliff_sensors": {
-        "name": "Mantenimiento – Sensores de desnivel"
+        "name": "Sensores de desnivel"
       },
       "prime_part_pad_wash_cleaning": {
-        "name": "Mantenimiento – Sistema de lavado de la base"
+        "name": "Sistema de lavado de la base"
       },
       "prime_part_pad_wash_replacement": {
-        "name": "Mantenimiento – Mopa lavable"
+        "name": "Mopa lavable"
       },
       "prime_cleaning_mode": {
-        "name": "Estado – Modo de limpieza",
+        "name": "Modo de limpieza",
         "state": {
           "vacuuming": "Aspirando",
           "mopping": "Fregando",
@@ -1507,25 +1431,25 @@
         }
       },
       "region_last_cleaned": {
-        "name": "Última limpieza – {region}"
+        "name": "Última limpieza ({region})"
       },
       "part_edge_brush": {
-        "name": "Mantenimiento – Cepillo lateral"
+        "name": "Cepillo lateral"
       },
       "part_dirt_bag": {
-        "name": "Mantenimiento – Bolsa para polvo"
+        "name": "Bolsa para polvo"
       },
       "reset_diagnostics_summary": {
         "name": "Contadores de reseteo de diagnóstico"
       },
       "last_mission_area": {
-        "name": "Misiones – Última superficie"
+        "name": "Última superficie (Misiones)"
       },
       "prime_dock_tank_level": {
-        "name": "Base – Depósito de agua limpia"
+        "name": "Depósito de agua limpia (Base)"
       },
       "next_care": {
-        "name": "Mantenimiento – Próxima limpieza pendiente"
+        "name": "Próxima limpieza pendiente"
       },
       "maintenance_status": {
         "name": "Estado de mantenimiento",
@@ -1540,7 +1464,7 @@
         "name": "Habitación actual"
       },
       "estimated_end_time": {
-        "name": "Misión – Fin estimado"
+        "name": "Fin estimado (Misión)"
       },
       "area_last_vacuumed": {
         "name": "{area}: última aspiración"
@@ -1561,13 +1485,13 @@
         "name": "Último mensaje de rechazo"
       },
       "prime_part_battery": {
-        "name": "Mantenimiento – Batería"
+        "name": "Batería"
       },
       "prime_part_dock_washing_system": {
-        "name": "Mantenimiento – Sistema de lavado (base)"
+        "name": "Sistema de lavado (base)"
       },
       "prime_part_mop_washing_system": {
-        "name": "Mantenimiento – Sistema de lavado (mopa)"
+        "name": "Sistema de lavado (mopa)"
       },
       "obstacle_review": {
         "name": "Revisión de obstáculos",
@@ -1597,7 +1521,7 @@
         "name": "Depósito de agua del robot"
       },
       "prime_dock_error": {
-        "name": "Base – Error"
+        "name": "Error (Base)"
       },
       "mop_lid_closed": {
         "name": "Tapa de fregona abierta"
@@ -1606,7 +1530,7 @@
         "name": "Guardando Smart Map"
       },
       "maintenance_due": {
-        "name": "Mantenimiento – Requerido",
+        "name": "Requerido (Mantenimiento)",
         "state": {
           "on": "Requerido",
           "off": "OK"
@@ -1694,19 +1618,19 @@
     },
     "button": {
       "evac": {
-        "name": "Acción – Vaciar depósito"
+        "name": "Vaciar depósito"
       },
       "locate": {
-        "name": "Acción – Localizar robot"
+        "name": "Localizar robot"
       },
       "reset_filter": {
-        "name": "Mantenimiento – Confirmar sustitución de filtro"
+        "name": "Confirmar sustitución de filtro"
       },
       "reset_brush": {
-        "name": "Mantenimiento – Confirmar sustitución de cepillos"
+        "name": "Confirmar sustitución de cepillos"
       },
       "reset_battery": {
-        "name": "Mantenimiento – Confirmar sustitución de batería"
+        "name": "Confirmar sustitución de batería"
       },
       "repeat_mission": {
         "name": "Repetir última misión"
@@ -1730,16 +1654,16 @@
         "name": "Apagar (experimental)"
       },
       "map_training": {
-        "name": "Acción – Iniciar mapeo"
+        "name": "Iniciar mapeo"
       },
       "prime_favorite": {
-        "name": "Favorito – {favorite}"
+        "name": "{favorite}"
       },
       "prime_locate": {
-        "name": "Acción – Localizar robot"
+        "name": "Localizar robot"
       },
       "prime_empty_bin": {
-        "name": "Acción – Vaciar depósito"
+        "name": "Vaciar depósito"
       },
       "prime_wash_pad": {
         "name": "Lavar la mopa"
@@ -1751,10 +1675,10 @@
         "name": "Iniciar el secado"
       },
       "reset_side_brush": {
-        "name": "Mantenimiento – Confirmar sustitución de cepillo lateral"
+        "name": "Confirmar sustitución de cepillo lateral"
       },
       "reset_clean_base_bag": {
-        "name": "Mantenimiento – Confirmar sustitución de bolsa de la Clean Base"
+        "name": "Confirmar sustitución de bolsa de la Clean Base"
       },
       "prime_clean_zone": {
         "name": "Limpiar la habitación seleccionada"
@@ -1787,81 +1711,81 @@
         "name": "Registrar la base aquí"
       },
       "part_done_edge_brush": {
-        "name": "Mantenimiento – Cepillo lateral: hecho"
+        "name": "Cepillo lateral: hecho"
       },
       "part_done_multi_surface_brush": {
-        "name": "Mantenimiento – Cepillos multisuperficie: hecho"
+        "name": "Cepillos multisuperficie: hecho"
       },
       "part_done_filter": {
-        "name": "Mantenimiento – Filtro de alta eficiencia: hecho"
+        "name": "Filtro de alta eficiencia: hecho"
       },
       "part_done_dirt_bag": {
-        "name": "Mantenimiento – Bolsa para polvo: hecho"
+        "name": "Bolsa para polvo: hecho"
       },
       "part_done_mop_pads": {
-        "name": "Mantenimiento – Mopas DualClean: hecho"
+        "name": "Mopas DualClean: hecho"
       },
       "part_done_cliff_sensors": {
-        "name": "Mantenimiento – Sensores de desnivel: hecho"
+        "name": "Sensores de desnivel: hecho"
       },
       "part_done_pad_wash_cleaning": {
-        "name": "Mantenimiento – Sistema de lavado de la base: hecho"
+        "name": "Sistema de lavado de la base: hecho"
       },
       "part_done_pad_wash_replacement": {
-        "name": "Mantenimiento – Mopa lavable: hecho"
+        "name": "Mopa lavable: hecho"
       },
       "part_done_battery": {
-        "name": "Mantenimiento – Batería: hecho"
+        "name": "Batería: hecho"
       },
       "part_done_dock_washing_system": {
-        "name": "Mantenimiento – Sistema de lavado (base): hecho"
+        "name": "Sistema de lavado (base): hecho"
       },
       "part_done_mop_washing_system": {
-        "name": "Mantenimiento – Sistema de lavado (mopa): hecho"
+        "name": "Sistema de lavado (mopa): hecho"
       },
       "part_done": {
-        "name": "Mantenimiento – {part}: hecho"
+        "name": "{part}: hecho"
       }
     },
     "switch": {
       "edge_clean": {
-        "name": "Ajuste – Limpieza de bordes"
+        "name": "Limpieza de bordes"
       },
       "always_finish": {
-        "name": "Ajuste – Siempre terminar"
+        "name": "Siempre terminar"
       },
       "schedule_hold": {
-        "name": "Ajuste – Suspender programación"
+        "name": "Suspender programación"
       },
       "child_lock": {
-        "name": "Ajuste – Bloqueo infantil"
+        "name": "Bloqueo infantil"
       },
       "eco_charge": {
-        "name": "Ajuste – Carga ecológica"
+        "name": "Carga ecológica"
       },
       "gentle_mode": {
-        "name": "Ajuste – Modo suave"
+        "name": "Modo suave"
       },
       "prime_carpet_boost": {
-        "name": "Ajuste – Refuerzo para alfombras"
+        "name": "Refuerzo para alfombras"
       },
       "prime_schedule": {
-        "name": "Programación – {schedule}"
+        "name": "{schedule}"
       },
       "prime_child_lock": {
-        "name": "Ajuste – Bloqueo infantil"
+        "name": "Bloqueo infantil"
       },
       "prime_eco_charge": {
-        "name": "Ajuste – Carga ecológica"
+        "name": "Carga ecológica"
       },
       "prime_pad_dry_allowed": {
         "name": "Secado de la mopa"
       },
       "prime_two_pass": {
-        "name": "Ajuste – Dos pasadas"
+        "name": "Dos pasadas"
       },
       "prime_vac_high": {
-        "name": "Ajuste – Succión extra"
+        "name": "Succión extra"
       },
       "prime_quiet_hours_active": {
         "name": "No molestar"
@@ -1875,7 +1799,7 @@
     },
     "select": {
       "cleaning_passes": {
-        "name": "Ajuste – Pasadas de limpieza",
+        "name": "Pasadas de limpieza",
         "state": {
           "auto": "Automático",
           "one_pass": "Una pasada",
@@ -2167,7 +2091,7 @@
         "step": {
           "init": {
             "title": "Nombrar zonas Smart Map",
-            "description": "{robot}: {zone_count} zona(s) sin nombre: {zone_ids}. Escriba un nombre en el campo de cada zona que quiera nombrar; el número delante del campo es el ID de la zona. Los campos vacíos se omiten.\n\nLos nombres son suyos y permanecen en Home Assistant: no se renombra nada en la app de iRobot ni se envía nada al robot.\n\n¿No sabe cuál es cuál? Inicie una sola habitación o zona desde la app de iRobot: el robot informa entonces su ID, y la descarga de diagnóstico lo muestra en `smart_map` → `last_command_summary` → `region_ids`. O añada su cuenta de iRobot a este robot (Configurar → credenciales de la nube de iRobot): Roomba+ toma entonces todos los nombres de la cuenta y este aviso desaparece.",
+            "description": "{robot} ({zone_count}): {zone_ids}\n\nNombra las zonas que reconozcas. Los nombres se guardan en Home Assistant.\n\nID en el diagnóstico: `smart_map → last_command_summary → region_ids`.",
             "data": {
               "zones": "Asignación de zonas"
             },
@@ -2188,7 +2112,7 @@
     },
     "battery_contact_suspect": {
       "title": "{name}: Posible problema de contacto de batería o base",
-      "description": "Se detectó un posible problema de contacto o comunicación (causa: {cause}). Picos recientes por ciclo de carga: {recent_peaks}. Un salto repentino implausible o una tendencia a la baja en el máximo alcanzado suele indicar un contacto flojo o corroído, no la batería en sí — limpia los contactos antes de sospechar de la batería. Errores SMBus (comunicación con la batería): {smberr}."
+      "description": "Se detectó un posible problema de contacto o comunicación (causa: {cause}). Picos recientes por ciclo de carga: {recent_peaks}. Un salto repentino implausible o una tendencia a la baja en el máximo alcanzado suele indicar un contacto flojo o corroído, no la batería en sí. Limpia los contactos antes de sospechar de la batería. Errores SMBus (comunicación con la batería): {smberr}."
     },
     "observed_zones_detected": {
       "title": "{name}: Obstáculos detectados por el robot en el mapa en la nube",
@@ -2208,34 +2132,34 @@
     },
     "mqtt_watchdog_cloud_connected": {
       "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: conectado — esto apunta a un problema local/de Home Assistant, no a un fallo de Wi-Fi en el propio robot. Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "description": "Sin actualizaciones durante {minutes} minutos. Último estado: {last_phase}. iRobot sigue conectado. Comprueba la conexión local."
     },
     "mqtt_watchdog_cloud_disconnected": {
       "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: desconectado — esto sugiere un fallo de Wi-Fi en el propio robot. Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "description": "Sin actualizaciones durante {minutes} minutos. Último estado: {last_phase}. iRobot también indica que está desconectado. Comprueba la alimentación y el wifi."
     },
     "mqtt_watchdog_cloud_unknown": {
       "title": "{name}: Conexión MQTT del robot perdida durante la misión",
-      "description": "Roomba+ no ha recibido mensajes MQTT del robot durante {minutes} minutos mientras había una misión de limpieza activa. Última fase conocida antes del silencio: {last_phase}. Conectividad en la nube del robot: desconocido (este campo no está disponible en este firmware). Si el robot parece estar fisicamente atascado o en pausa, esto puede no ser un problema de red real -- compruebe primero el robot en persona."
+      "description": "Sin actualizaciones durante {minutes} minutos. Último estado: {last_phase}. Comprueba la alimentación y el wifi del robot."
     },
     "layout_change_detected": {
       "title": "{name}: Posible cambio de disposición detectado",
-      "description": "Un punto cerca de ({x_mm}, {y_mm}) se limpió de forma fiable durante mucho tiempo y ahora se ha omitido en varias misiones consecutivas — un indicio de que un mueble nuevo u otro obstáculo podría estar bloqueándolo. Revisa la zona, o descarta el aviso si era algo esperado."
+      "description": "Un punto cerca de ({x_mm}, {y_mm}) se limpió de forma fiable durante mucho tiempo y ahora se ha omitido en varias misiones consecutivas. Un indicio de que un mueble nuevo u otro obstáculo podría estar bloqueándolo. Revisa la zona, o descarta el aviso si era algo esperado."
     },
     "favorite_multi_commanddefs": {
       "title": "El favorito tiene varios pasos de comando",
-      "description": "El favorito “{name}” tiene {count} pasos de comando, pero solo el primero se envía al robot — el resto se ignora. Se trata de una configuración poco habitual cuyo funcionamiento correcto no está confirmado."
+      "description": "El favorito “{name}” tiene {count} pasos de comando, pero solo el primero se envía al robot. El resto se ignora. Se trata de una configuración poco habitual cuyo funcionamiento correcto no está confirmado."
     },
     "core_roomba_conflict": {
       "title": "Dos integraciones Roomba instaladas",
-      "description": "La integración **Roomba** incorporada en Home Assistant está configurada junto a Roomba+. Ambas usan la misma biblioteca `roombapy`, y Home Assistant instala solo una versión, así que una de las dos no podrá cargarse, normalmente con un `ImportError` en el registro.\n\nNinguna de las dos puede resolverlo. Elimine la que no necesite."
+      "description": "Roomba y Roomba+ necesitan versiones distintas de roombapy. Actualiza Home Assistant a 2026.11 o posterior o elimina la integración que no uses."
     },
     "core_roomba_same_robot": {
       "title": "Un robot configurado en dos integraciones",
-      "description": "**{robots}** está configurado tanto en Roomba+ como en la integración **Roomba** incorporada de Home Assistant.\n\nDesde Home Assistant 2026.11 ambas usan la misma biblioteca `roombapy` y ambas se cargan, así que las dos se conectan al robot. Un robot acepta una sola conexión local a la vez, y las dos se la quitan mutuamente: cualquiera de ellas puede perder el robot o mostrarlo como no disponible.\n\nElimine el robot de una de las dos. Eliminarlo de la integración incorporada no cambia nada en Roomba+.\n\nHasta 2026.10 la integración incorporada no podía cargarse junto a Roomba+, por eso quizá no había notado antes su entrada."
+      "description": "Solo una integración puede conectarse a **{robots}** a la vez. Desactiva el robot en Roomba o Roomba+."
     },
     "maintenance_part_overdue": {
-      "title": "{name}: atrasado – {part}",
+      "title": "{name}: atrasado. {part}",
       "fix_flow": {
         "step": {
           "init": {
@@ -2783,7 +2707,7 @@
       "message": "Todas las habitaciones deben estar en la misma planta. Se detectaron habitaciones de mapas diferentes: {pmap_ids}."
     },
     "not_smart_map": {
-      "message": "La limpieza por habitación requiere un robot con un Smart Map finalizado (i7, s9, serie j o Braava jet m6). Este robot no tiene Smart Map — si es un modelo compatible, asegúrate de que su mapa esté guardado en la app de iRobot."
+      "message": "La limpieza por habitación requiere un robot con un Smart Map finalizado (i7, s9, serie j o Braava jet m6). Este robot no tiene Smart Map. Si es un modelo compatible, asegúrate de que su mapa esté guardado en la app de iRobot."
     },
     "no_rooms_configured": {
       "message": "No se encontraron habitaciones con nombre para {entity_id}. Si las habitaciones tienen nombre en la app iRobot, una descarga de diagnóstico muestra lo que ve Roomba+; si no, termina primero una pasada de mapeo y pon nombre a las habitaciones en la app."
@@ -2810,7 +2734,7 @@
       "message": "Indica room_name o room_passes."
     },
     "no_rooms_resolved": {
-      "message": "No hay habitaciones para limpiar — indica al menos un nombre de habitación."
+      "message": "No hay habitaciones para limpiar. Indica al menos un nombre de habitación."
     },
     "backup_entity_not_found": {
       "message": "La entidad «{entity_id}» no se pudo asociar a ningún robot Roomba+. Compruebe el ID y vuelva a intentarlo."
@@ -2828,7 +2752,7 @@
       "message": "Las horas de silencio necesitan inicio y fin, o ninguno."
     },
     "quiet_hours_ambiguous": {
-      "message": "Indica una ventana diaria (inicio y fin) o un momento único — el robot acepta exactamente uno de los dos."
+      "message": "Indica una ventana diaria (inicio y fin) o un momento único. El robot acepta exactamente uno de los dos."
     },
     "quiet_hours_not_prime": {
       "message": "{entity} no es un robot V4/Prime con hogar."
@@ -2840,7 +2764,7 @@
       "message": "Seleccionar habitaciones requiere credenciales de la nube de iRobot en este robot. Añádelas en las opciones de la integración, o limpia toda la casa."
     },
     "calendar_room_not_found": {
-      "message": "Ninguna habitación coincide con \"{text}\". Indica una habitación en el título, la descripción o la ubicación — habitaciones conocidas: {known}. Déjalos los tres sin nombres para limpiar toda la casa."
+      "message": "Ninguna habitación coincide con \"{text}\". Indica una habitación en el título, la descripción o la ubicación. Habitaciones conocidas: {known}. Déjalos los tres sin nombres para limpiar toda la casa."
     },
     "zone_name_and_zone_id_conflict": {
       "message": "Indica zone_name o zone_id, no ambos."
@@ -3041,7 +2965,7 @@
       "message": "iRobot rechazó el inicio de sesión. Comprueba el correo electrónico y la contraseña de tu cuenta de iRobot."
     },
     "cloud_account_locked": {
-      "message": "No vuelvas a introducir tu contraseña: tu cuenta de iRobot está bloqueada temporalmente tras demasiados intentos de inicio de sesión. El bloqueo se levanta solo, normalmente en unos minutos, y cada nuevo intento puede alargarlo. Espera unos diez minutos antes de volver a intentarlo."
+      "message": "Tu cuenta de iRobot está bloqueada temporalmente. Espera 10 minutos. Cada intento puede prolongar el bloqueo."
     },
     "cloud_too_many_sessions": {
       "message": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo."
@@ -3053,13 +2977,13 @@
       "message": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno."
     },
     "cloud_request_refused": {
-      "message": "La nube de iRobot rechazó la solicitud."
+      "message": "La nube de iRobot rechazó la solicitud de inicio de sesión."
     },
     "cloud_rate_limited": {
       "message": "La nube de iRobot ha recibido demasiadas solicitudes. Inténtalo más tarde."
     },
     "cloud_server_error": {
-      "message": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal."
+      "message": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal; inténtalo más tarde."
     },
     "cloud_response_malformed": {
       "message": "La nube de iRobot envió una respuesta que no se pudo leer. Si persiste, infórmalo adjuntando una descarga de diagnóstico."
@@ -3318,14 +3242,14 @@
     "maintenance_overdue_choice": {
       "options": {
         "replaced": "Sustituida",
-        "cleaned": "Solo limpiada – recuérdamelo en una semana",
-        "snooze": "Todavía no – recuérdamelo en una semana",
+        "cleaned": "Solo limpiada. Recuérdamelo en una semana",
+        "snooze": "Todavía no. Recuérdamelo en una semana",
         "never": "No volver a preguntar por esta pieza"
       }
     },
     "maintenance_error_care_choice": {
       "options": {
-        "cleaned": "Hecho – limpiado",
+        "cleaned": "Hecho. Limpiado",
         "close": "Cerrar hasta el próximo error"
       }
     },

@@ -49,7 +49,7 @@ Beside `items`, `soon`, `due` and `overdue` list the ids at each level, and `car
 
 **`maintenance_done` or a `reset_*` action?** They do the same. `roomba_plus.reset_filter`, `reset_brush` and the other `reset_*` actions are `maintenance_done` for one fixed entry (`replace.filter`, `replace.main_brush`, `replace.battery`, `replace.pad`, `clean.wheel`, `clean.contact`, `clean.bin`), on Prime too, where the reset goes to iRobot; they stay for automations that use them. An entry the list does not show (the bin, or the wheels and contacts with care reminders off) is reset as before 4.8. A Prime robot with two parts of one kind lists them by number, not as `replace.filter` or `replace.main_brush`: `reset_filter` and `reset_brush` then refuse and name them; mark the one you changed with its button or `maintenance_done`. `maintenance_done` takes any entry by `item` and can report a part as only cleaned. For anything new, use `maintenance_done`.
 
-**Buttons.** A Classic robot has a reset button per part and care task. A Prime robot has a *done* button beside each part sensor ("Maintenance – High-Efficiency Filter: done"), which marks that part's entry done the same way.
+**Buttons.** A Classic robot has a reset button per part and care task. A Prime robot has a *done* button beside each part sensor ("High-efficiency filter serviced"), which marks that part's entry done the same way.
 
 On Prime, a part gets its name from iRobot's part name, as in the app: the first of mop washing system, dock washing system, main brush, side brush, detergent, filter, pad, bag, roller, sensor found in it. Care tasks on Prime use the 2025 lines' intervals: side brush, cliff sensors and charging contacts every two weeks.
 
@@ -66,26 +66,26 @@ One page for maintenance, on both generations:
 
 | Setting | Values | Default |
 |---|---|---|
-| Show maintenance as a to-do list | on / off | on for a robot added from 4.5.0; a robot set up before keeps its setting |
+| Maintenance to-do list | on / off | on for a robot added from 4.5.0; a robot set up before keeps its setting |
 | Cleaning reminders, Pets in the household | on / off | off |
-| Report a part as "soon" from | 80 % / 60 % / never | 80 % (iRobot's Prime app warns there) |
-| Guide when an error points to a care task | maintenance list / repairs / off | maintenance list; the list choice needs the list on |
-| Repair issue for a part a week overdue | on / off | off |
+| Reminder threshold | 80 % / 60 % / never | 80 % (iRobot's Prime app warns there) |
+| Where to show care guides | maintenance list / repairs / off | maintenance list; the list choice needs the list on |
+| Create a repair after one week overdue | on / off | off |
 | Maintenance calendar | on / off | off |
-| Hide the maintenance diagnostic entities | on / off | off |
+| Disable maintenance diagnostics | on / off | off |
 | Filter, main brushes, side brush, Clean Base bag interval | hours, empty = automatic | empty; Classic only: a Prime robot's counters are its intervals |
 
 - **Report a part replaced or a task done**: pick the entry, optionally "only cleaned"; the same as ticking it off or `maintenance_done`.
 - **Care guides**: the robot's guides, the most urgent first; the chosen one with its drawing, and "mark as done now" where it has an entry.
 - **Forget learned intervals** (Classic): the interval learned from your own replacements, for one part or all, after a reset pressed by mistake or a part swapped early. The current part's count stays; learning starts again with the next two replacements. Also `roomba_plus.maintenance_forget_learned`.
 
-**A new installation is lean.** "Last replaced", "wear rate" and "days until due" per part, and the battery, wheel, contact and bin buttons, are created disabled: their figures are attributes of the part sensors and entries of the status sensor. A 980 starts with nine maintenance entities: the status, three remaining-hours sensors, the due sensor, the list, the event, and the filter and brush buttons. An installation from before 4.5.0 keeps what it has; *Hide the maintenance diagnostic entities* takes it to the same set and back. Dashboards and automations using those entities stop updating while they are hidden.
+**A new installation is lean.** "Last replaced", "wear rate" and "days until due" per part, and the battery, wheel, contact and bin buttons, are created disabled: their figures are attributes of the part sensors and entries of the status sensor. A 980 starts with nine maintenance entities: the status, three remaining-hours sensors, the due sensor, the list, the event, and the filter and brush buttons. An installation from before 4.5.0 keeps what it has; *Disable maintenance diagnostics* takes it to the same set and back. Dashboards and automations using those entities stop updating while they are hidden.
 
 ## The to-do list
 
 **Applies to:** all robots
 
-`todo.{name}_maintenance` shows the maintenance entries as Home Assistant to-do items, in Home Assistant's language. Configure → Maintenance → Settings → *Show maintenance as a to-do list*.
+`todo.{name}_maintenance` shows the maintenance entries as Home Assistant to-do items, in Home Assistant's language. Configure → Maintenance → Settings → *Maintenance to-do list*.
 
 <img src="../images/maintenance-todo.png" alt="The maintenance to-do list: replacing the filter is open, the tasks that are not due are listed as done" width="640">
 
@@ -155,8 +155,8 @@ Each task counts from its last "cleaned" button press or from the moment the opt
 
 Both under Configure → Maintenance → Settings, off by default; the list says the same:
 
-- **Repair issue for a part a week overdue**: one issue per part, with its guide and its interval (and where it comes from). *Replaced* resets the counter (on Prime at iRobot); *Only cleaned* and *Not yet* ask again in a week; *Never for this part* stops it until the option is switched off and on.
-- **Guide when an error points to a care task** set to *Repairs*: one issue while the robot reports the error, refusal or full bin, saying which, instead of the list item. *Cleaned* records the cleaning where the task has an entry; *Close* keeps it away until the next error. It goes by itself when the error does.
+- **Create a repair after one week overdue**: one issue per part, with its guide and its interval (and where it comes from). *Replaced* resets the counter (on Prime at iRobot); *Only cleaned* and *Not yet* ask again in a week; *Never for this part* stops it until the option is switched off and on.
+- **Where to show care guides** set to *Repairs*: one issue while the robot reports the error, refusal or full bin, saying which, instead of the list item. *Cleaned* records the cleaning where the task has an entry; *Close* keeps it away until the next error. It goes by itself when the error does.
 
 ### Maintenance calendar (opt-in)
 

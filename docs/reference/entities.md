@@ -18,170 +18,170 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 
 | Entity id | Name | Robots | Starts | Category |
 |---|---|---|---|---|
-| `sensor.<robot>_area_cleaned_today` | Missions – Area cleaned today | Both |  |  |
+| `sensor.<robot>_area_cleaned_today` | Area cleaned today | Both |  |  |
 | `sensor.<robot>_area_last_mopped_<area id>` | {area} last mopped | Both | Off | Diagnostic |
 | `sensor.<robot>_area_last_vacuumed_<area id>` | {area} last vacuumed | Both | Off | Diagnostic |
-| `sensor.<robot>_average_mission_time` | Missions – Avg. duration | Both |  | Diagnostic |
+| `sensor.<robot>_average_mission_time` | Average cleaning time | Both |  | Diagnostic |
 | `sensor.<robot>_battery` | Battery | Both |  |  |
 | `sensor.<robot>_battery_age_days` | Battery age | Classic | Off | Diagnostic |
 | `sensor.<robot>_battery_capacity_mah` | Battery capacity | Classic | Off | Diagnostic |
-| `sensor.<robot>_battery_capacity_retention` | Maintenance – Battery capacity retention | Classic |  | Diagnostic |
-| `sensor.<robot>_battery_cycle_count_bms` | Battery BMS cycle count | Classic | Off | Diagnostic |
-| `sensor.<robot>_battery_cycles` | Maintenance – Battery cycles | Classic |  | Diagnostic |
-| `sensor.<robot>_battery_last_replaced` | Maintenance – Battery last replaced | Both | Off | Diagnostic |
-| `sensor.<robot>_bin_last_cleaned` | Maintenance – Bin last cleaned | Classic | Off | Diagnostic |
-| `sensor.<robot>_brush_days_until_due` | Maintenance – Brush days until due | Classic | Off |  |
-| `sensor.<robot>_brush_last_replaced` | Maintenance – Brushes last replaced | Both | Off | Diagnostic |
-| `sensor.<robot>_brush_remaining_hours` | Maintenance – Brushes | Classic |  |  |
-| `sensor.<robot>_brush_wear_rate` | Maintenance – Brush wear rate | Classic | Off | Diagnostic |
-| `sensor.<robot>_canceled_missions` | Missions – Canceled | Both |  | Diagnostic |
-| `sensor.<robot>_carpet_boost_mode` | Status – Carpet boost | Classic | Off | Diagnostic |
-| `sensor.<robot>_clean_base_bag_days_until_due` | Maintenance – Clean Base bag days until due | Classic | Off |  |
-| `sensor.<robot>_clean_base_bag_wear_rate` | Maintenance – Clean Base bag wear rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_battery_capacity_retention` | Battery capacity retained | Classic |  | Diagnostic |
+| `sensor.<robot>_battery_cycle_count_bms` | Battery cycles reported by BMS | Classic | Off | Diagnostic |
+| `sensor.<robot>_battery_cycles` | Battery cycles | Classic |  | Diagnostic |
+| `sensor.<robot>_battery_last_replaced` | Battery last replaced | Both | Off | Diagnostic |
+| `sensor.<robot>_bin_last_cleaned` | Bin last cleaned | Classic | Off | Diagnostic |
+| `sensor.<robot>_brush_days_until_due` | Days until brush replacement | Classic | Off |  |
+| `sensor.<robot>_brush_last_replaced` | Brushes last replaced | Both | Off | Diagnostic |
+| `sensor.<robot>_brush_remaining_hours` | Brush life | Classic |  |  |
+| `sensor.<robot>_brush_wear_rate` | Brush wear rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_canceled_missions` | Canceled missions | Both |  | Diagnostic |
+| `sensor.<robot>_carpet_boost_mode` | Carpet boost | Classic | Off | Diagnostic |
+| `sensor.<robot>_clean_base_bag_days_until_due` | Days until bag replacement | Classic | Off |  |
+| `sensor.<robot>_clean_base_bag_wear_rate` | Clean Base bag wear rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_clean_base_status` | Clean Base status | Classic |  | Diagnostic |
-| `sensor.<robot>_clean_mode` | Status – Cleaning passes | Classic | Off | Diagnostic |
-| `sensor.<robot>_clean_streak` | Missions – Clean streak | Both |  | Diagnostic |
-| `sensor.<robot>_cleaning_analytics_30d` | Cleaning analytics (30 days) | Both |  | Diagnostic |
-| `sensor.<robot>_cleaning_mode` | Status – Cleaning mode | Prime |  | Diagnostic |
+| `sensor.<robot>_clean_mode` | Cleaning passes | Classic | Off | Diagnostic |
+| `sensor.<robot>_clean_streak` | Cleaning streak | Both |  | Diagnostic |
+| `sensor.<robot>_cleaning_analytics_30d` | Cleaning trends (30 days) | Both |  | Diagnostic |
+| `sensor.<robot>_cleaning_mode` | Cleaning mode | Prime |  | Diagnostic |
 | `sensor.<robot>_cleaning_performance` | Cleaning performance | Both |  | Diagnostic |
-| `sensor.<robot>_cliff_events_front` | Cliff events – Front | Classic | Off | Diagnostic |
-| `sensor.<robot>_cliff_events_rear` | Cliff events – Rear | Classic | Off | Diagnostic |
-| `sensor.<robot>_completion_rate_30d` | Missions – Completion rate | Both |  | Diagnostic |
-| `sensor.<robot>_consecutive_clean_skips` | Performance – Consecutive clean skips | Classic | Off | Diagnostic |
-| `sensor.<robot>_consecutive_mission_anomalies` | Missions – Consecutive anomalies | Both | Off | Diagnostic |
-| `sensor.<robot>_contact_last_cleaned` | Maintenance – Contacts last cleaned | Classic | Off | Diagnostic |
+| `sensor.<robot>_cliff_events_front` | Front cliff detections | Classic | Off | Diagnostic |
+| `sensor.<robot>_cliff_events_rear` | Rear cliff detections | Classic | Off | Diagnostic |
+| `sensor.<robot>_completion_rate_30d` | Completion rate (30 days) | Both |  | Diagnostic |
+| `sensor.<robot>_consecutive_clean_skips` | Consecutive skipped cleanings | Classic | Off | Diagnostic |
+| `sensor.<robot>_consecutive_mission_anomalies` | Consecutive unusual missions | Both | Off | Diagnostic |
+| `sensor.<robot>_contact_last_cleaned` | Contacts last cleaned | Classic | Off | Diagnostic |
 | `sensor.<robot>_current_room` | Current room | Both |  |  |
 | `sensor.<robot>_dirt_weather_correlation` | Dirt correlation | Both |  | Diagnostic |
-| `sensor.<robot>_dock_charge_aborts` | Dock – Charge aborts | Classic | Off | Diagnostic |
-| `sensor.<robot>_dock_contact_chatters` | Dock – Contact chatters | Both | Off | Diagnostic |
-| `sensor.<robot>_dock_firmware_version` | Dock – Firmware version | Both | Off | Diagnostic |
-| `sensor.<robot>_dock_knockoffs` | Dock – Knockoffs | Both | Off | Diagnostic |
-| `sensor.<robot>_dock_tank_level` | Dock – Tank level | Classic |  | Diagnostic |
-| `sensor.<robot>_dock_tank_level` | Dock – Clean water tank | Prime |  | Diagnostic |
-| `sensor.<robot>_error` | Status – Error | Both |  |  |
-| `sensor.<robot>_estimated_battery_eol` | Maintenance – Battery life estimate | Classic |  | Diagnostic |
-| `sensor.<robot>_estimated_end_time` | Mission – Estimated end | Both |  |  |
-| `sensor.<robot>_event_counts_30d` | Event counts (30 days) | Both |  | Diagnostic |
-| `sensor.<robot>_failed_missions` | Missions – Failed | Both |  | Diagnostic |
-| `sensor.<robot>_filter_days_until_due` | Maintenance – Filter days until due | Classic | Off |  |
-| `sensor.<robot>_filter_last_replaced` | Maintenance – Filter last replaced | Both | Off | Diagnostic |
-| `sensor.<robot>_filter_remaining_hours` | Maintenance – Filter | Classic |  |  |
-| `sensor.<robot>_filter_wear_rate` | Maintenance – Filter wear rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_dock_charge_aborts` | Interrupted charges | Classic | Off | Diagnostic |
+| `sensor.<robot>_dock_contact_chatters` | Charging contact interruptions | Both | Off | Diagnostic |
+| `sensor.<robot>_dock_firmware_version` | Dock firmware version | Both | Off | Diagnostic |
+| `sensor.<robot>_dock_knockoffs` | Unplanned undockings | Both | Off | Diagnostic |
+| `sensor.<robot>_dock_tank_level` | Dock tank level | Classic |  | Diagnostic |
+| `sensor.<robot>_dock_tank_level` | Dock clean water level | Prime |  | Diagnostic |
+| `sensor.<robot>_error` | Error | Both |  |  |
+| `sensor.<robot>_estimated_battery_eol` | Estimated battery life | Classic |  | Diagnostic |
+| `sensor.<robot>_estimated_end_time` | Estimated finish | Both |  |  |
+| `sensor.<robot>_event_counts_30d` | Events in 30 days | Both |  | Diagnostic |
+| `sensor.<robot>_failed_missions` | Failed missions | Both |  | Diagnostic |
+| `sensor.<robot>_filter_days_until_due` | Days until filter replacement | Classic | Off |  |
+| `sensor.<robot>_filter_last_replaced` | Filter last replaced | Both | Off | Diagnostic |
+| `sensor.<robot>_filter_remaining_hours` | Filter life | Classic |  |  |
+| `sensor.<robot>_filter_wear_rate` | Filter wear rate | Classic | Off | Diagnostic |
 | `sensor.<robot>_firmware_version` | Firmware version | Classic |  | Diagnostic |
 | `sensor.<robot>_firmware_version` | Firmware version | Prime |  | Diagnostic |
-| `sensor.<robot>_health_score_trend` | Health score trend | Both |  | Diagnostic |
+| `sensor.<robot>_health_score_trend` | Health trend | Both |  | Diagnostic |
 | `sensor.<robot>_integration_health` | Integration health | Classic |  | Diagnostic |
 | `sensor.<robot>_ip_address` | IP address | Classic | Off | Diagnostic |
-| `sensor.<robot>_job_initiator` | Status – Started by | Both |  | Diagnostic |
-| `sensor.<robot>_last_cleaned_<room id>` | Last cleaned – {region} | Both |  |  |
-| `sensor.<robot>_last_error_at` | Error – Last time | Both |  | Diagnostic |
-| `sensor.<robot>_last_error_code` | Error – Last code | Both |  | Diagnostic |
-| `sensor.<robot>_last_error_zone` | Error – Last zone | Both |  | Diagnostic |
-| `sensor.<robot>_last_mission` | Missions – Last | Both |  | Diagnostic |
-| `sensor.<robot>_last_mission_area` | Missions – Last area | Both |  | Diagnostic |
-| `sensor.<robot>_last_mission_duration` | Missions – Last duration | Both |  | Diagnostic |
-| `sensor.<robot>_last_mission_result` | Missions – Last result | Both |  |  |
-| `sensor.<robot>_last_mission_summary` | Missions – Last summary | Both |  |  |
-| `sensor.<robot>_last_mission_team_id` | Missions – Last team ID | Classic | Off | Diagnostic |
-| `sensor.<robot>_lifetime_completion_rate` | Missions – Lifetime completion rate | Both |  | Diagnostic |
-| `sensor.<robot>_lifetime_missions` | Missions – Lifetime | Classic |  | Diagnostic |
+| `sensor.<robot>_job_initiator` | Started by | Both |  | Diagnostic |
+| `sensor.<robot>_last_cleaned_<room id>` | {region} last cleaned | Both |  |  |
+| `sensor.<robot>_last_error_at` | Last error time | Both |  | Diagnostic |
+| `sensor.<robot>_last_error_code` | Last error code | Both |  | Diagnostic |
+| `sensor.<robot>_last_error_zone` | Last error location | Both |  | Diagnostic |
+| `sensor.<robot>_last_mission` | Last mission | Both |  | Diagnostic |
+| `sensor.<robot>_last_mission_area` | Last area cleaned | Both |  | Diagnostic |
+| `sensor.<robot>_last_mission_duration` | Last cleaning duration | Both |  | Diagnostic |
+| `sensor.<robot>_last_mission_result` | Last mission result | Both |  |  |
+| `sensor.<robot>_last_mission_summary` | Last mission summary | Both |  |  |
+| `sensor.<robot>_last_mission_team_id` | Last team ID | Classic | Off | Diagnostic |
+| `sensor.<robot>_lifetime_completion_rate` | Lifetime completion rate | Both |  | Diagnostic |
+| `sensor.<robot>_lifetime_missions` | Lifetime missions | Classic |  | Diagnostic |
 | `sensor.<robot>_maintenance` | Maintenance status | Both |  |  |
 | `sensor.<robot>_map_learning` | Map learning | Classic |  | Diagnostic |
-| `sensor.<robot>_mission_elapsed_time` | Mission – Elapsed time | Both |  | Diagnostic |
-| `sensor.<robot>_mission_expire_minutes` | Mission – Time until expiry | Both | Off | Diagnostic |
-| `sensor.<robot>_mission_expire_time` | Mission – Expire time | Both |  | Diagnostic |
-| `sensor.<robot>_mission_id` | Mission – ID | Both | Off | Diagnostic |
-| `sensor.<robot>_mission_progress` | Mission – Progress | Both |  |  |
-| `sensor.<robot>_mission_recharge_minutes` | Mission – Recharge time remaining | Both | Off | Diagnostic |
-| `sensor.<robot>_mission_recharge_time` | Mission – Recharge time | Both | Off | Diagnostic |
-| `sensor.<robot>_mission_start_time` | Mission – Start | Both |  | Diagnostic |
-| `sensor.<robot>_missions_last_30d` | Missions – Last 30 days | Both |  | Diagnostic |
-| `sensor.<robot>_missions_per_charge` | Missions – Per charge | Both | Off | Diagnostic |
-| `sensor.<robot>_mop_ars_behavior` | Mop – ARS behavior | Classic |  | Diagnostic |
-| `sensor.<robot>_mop_behavior` | Mop – Clean passes (legacy) | Classic | Off | Diagnostic |
-| `sensor.<robot>_mop_clean_mode` | Mop – Clean mode | Classic |  | Diagnostic |
-| `sensor.<robot>_mop_pad` | Mop – Pad | Classic |  | Diagnostic |
-| `sensor.<robot>_mop_tank_level` | Mop – Tank level | Classic |  | Diagnostic |
-| `sensor.<robot>_mop_tank_status` | Mop – Tank status | Classic |  | Diagnostic |
-| `sensor.<robot>_nav_good_landmarks` | Navigation – Good landmarks | Classic | Off | Diagnostic |
-| `sensor.<robot>_nav_landmark_quality` | Navigation – Landmark quality | Classic | Off | Diagnostic |
-| `sensor.<robot>_nav_orientations` | Navigation – Orientations | Classic | Off | Diagnostic |
-| `sensor.<robot>_nav_panics` | Navigation – Panic events | Classic | Off | Diagnostic |
-| `sensor.<robot>_nav_quality` | Navigation – Quality | Classic | Off | Diagnostic |
-| `sensor.<robot>_next_care` | Maintenance – Next cleaning due | Classic |  |  |
-| `sensor.<robot>_next_clean` | Status – Next clean | Both |  |  |
-| `sensor.<robot>_next_likely_clean_window` | Presence – Next clean window | Both |  | Diagnostic |
+| `sensor.<robot>_mission_elapsed_time` | Elapsed cleaning time | Both |  | Diagnostic |
+| `sensor.<robot>_mission_expire_minutes` | Time until mission deadline | Both | Off | Diagnostic |
+| `sensor.<robot>_mission_expire_time` | Mission deadline | Both |  | Diagnostic |
+| `sensor.<robot>_mission_id` | Mission ID | Both | Off | Diagnostic |
+| `sensor.<robot>_mission_progress` | Cleaning progress | Both |  |  |
+| `sensor.<robot>_mission_recharge_minutes` | Recharge time remaining | Both | Off | Diagnostic |
+| `sensor.<robot>_mission_recharge_time` | Recharge time | Both | Off | Diagnostic |
+| `sensor.<robot>_mission_start_time` | Mission start | Both |  | Diagnostic |
+| `sensor.<robot>_missions_last_30d` | Missions in 30 days | Both |  | Diagnostic |
+| `sensor.<robot>_missions_per_charge` | Missions per charge | Both | Off | Diagnostic |
+| `sensor.<robot>_mop_ars_behavior` | Mop ARS behavior | Classic |  | Diagnostic |
+| `sensor.<robot>_mop_behavior` | Mop passes (legacy) | Classic | Off | Diagnostic |
+| `sensor.<robot>_mop_clean_mode` | Mopping mode | Classic |  | Diagnostic |
+| `sensor.<robot>_mop_pad` | Mop pad | Classic |  | Diagnostic |
+| `sensor.<robot>_mop_tank_level` | Mop tank level | Classic |  | Diagnostic |
+| `sensor.<robot>_mop_tank_status` | Mop tank status | Classic |  | Diagnostic |
+| `sensor.<robot>_nav_good_landmarks` | Usable landmarks | Classic | Off | Diagnostic |
+| `sensor.<robot>_nav_landmark_quality` | Landmark quality | Classic | Off | Diagnostic |
+| `sensor.<robot>_nav_orientations` | Navigation orientations | Classic | Off | Diagnostic |
+| `sensor.<robot>_nav_panics` | Navigation failures | Classic | Off | Diagnostic |
+| `sensor.<robot>_nav_quality` | Navigation quality | Classic | Off | Diagnostic |
+| `sensor.<robot>_next_care` | Next maintenance | Classic |  |  |
+| `sensor.<robot>_next_clean` | Next cleaning | Both |  |  |
+| `sensor.<robot>_next_likely_clean_window` | Next cleaning window | Both |  | Diagnostic |
 | `sensor.<robot>_obstacle_review` | Obstacle review | Classic |  |  |
 | `sensor.<robot>_optical_dirt_detections` | Optical dirt detections | Classic | Off | Diagnostic |
-| `sensor.<robot>_optimal_clean_window` | Optimal clean window | Both |  | Diagnostic |
-| `sensor.<robot>_pad_days_until_due` | Maintenance – Pad days until due | Classic | Off | Diagnostic |
-| `sensor.<robot>_pad_last_replaced` | Maintenance – Pad last replaced | Both | Off | Diagnostic |
-| `sensor.<robot>_pad_wear_rate` | Maintenance – Pad wear rate | Classic | Off | Diagnostic |
-| `sensor.<robot>_part_dirt_bag` | Maintenance – Dust Bag | Classic |  |  |
-| `sensor.<robot>_part_edge_brush` | Maintenance – Edge sweeping brush | Classic |  |  |
+| `sensor.<robot>_optimal_clean_window` | Best cleaning window | Both |  | Diagnostic |
+| `sensor.<robot>_pad_days_until_due` | Days until pad replacement | Classic | Off | Diagnostic |
+| `sensor.<robot>_pad_last_replaced` | Pad last replaced | Both | Off | Diagnostic |
+| `sensor.<robot>_pad_wear_rate` | Pad wear rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_part_dirt_bag` | Dust bag | Classic |  |  |
+| `sensor.<robot>_part_edge_brush` | Edge brush | Classic |  |  |
 | `sensor.<robot>_phase` | Status | Both |  |  |
 | `sensor.<robot>_piezo_dirt_detections` | Piezo dirt detections | Classic | Off | Diagnostic |
-| `sensor.<robot>_presence_clean_opportunities_7d` | Presence – Clean opportunities (7 days) | Both |  | Diagnostic |
-| `sensor.<robot>_presence_clean_utilisation_7d` | Presence – Clean utilization (7 days) | Both |  | Diagnostic |
-| `sensor.<robot>_prime_charge_cycles_error` | Charge cycles (failed) | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_charge_cycles_ok` | Charge cycles (successful) | Prime | Off | Diagnostic |
+| `sensor.<robot>_presence_clean_opportunities_7d` | Cleaning opportunities (7 days) | Both |  | Diagnostic |
+| `sensor.<robot>_presence_clean_utilisation_7d` | Cleaning opportunities used (7 days) | Both |  | Diagnostic |
+| `sensor.<robot>_prime_charge_cycles_error` | Failed charges | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_charge_cycles_ok` | Successful charges | Prime | Off | Diagnostic |
 | `sensor.<robot>_prime_connection_health` | Connection health | Prime |  | Diagnostic |
 | `sensor.<robot>_prime_detected_pad` | Detected pad | Prime |  | Diagnostic |
-| `sensor.<robot>_prime_dock_status` | Dock – Status | Prime |  | Diagnostic |
-| `sensor.<robot>_prime_mission_event` | Mission – Event | Prime |  | Diagnostic |
-| `sensor.<robot>_prime_navigation_resets` | Navigation – Resets | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_pad_dry_status` | Pad dry status | Prime |  | Diagnostic |
-| `sensor.<robot>_prime_pad_wash_status` | Pad wash status | Prime |  | Diagnostic |
-| `sensor.<robot>_prime_part_147` or `sensor.<robot>_prime_part_bag` | Maintenance – Dust Bag | Prime |  |  |
-| `sensor.<robot>_prime_part_148` or `sensor.<robot>_prime_part_149` or `sensor.<robot>_prime_part_pad` | Maintenance – DualClean Mop Pads | Prime |  |  |
-| `sensor.<robot>_prime_part_202` | Maintenance – Dock Washing System | Prime |  |  |
-| `sensor.<robot>_prime_part_212` | Maintenance – Washable Mop Pad | Prime |  |  |
-| `sensor.<robot>_prime_part_213` or `sensor.<robot>_prime_part_sensor` | Maintenance – Cliff sensors | Prime |  |  |
-| `sensor.<robot>_prime_part_67` or `sensor.<robot>_prime_part_side_brush` | Maintenance – Edge sweeping brush | Prime |  |  |
-| `sensor.<robot>_prime_part_68` or `sensor.<robot>_prime_part_72` or `sensor.<robot>_prime_part_filter` | Maintenance – High-Efficiency Filter | Prime |  |  |
-| `sensor.<robot>_prime_part_69` or `sensor.<robot>_prime_part_71` or `sensor.<robot>_prime_part_main_brush` | Maintenance – Main Brush(es) | Prime |  |  |
-| `sensor.<robot>_prime_part_<part id>` | Maintenance – {part} | Prime |  |  |
-| `sensor.<robot>_prime_part_battery` | Maintenance – Battery | Prime |  |  |
-| `sensor.<robot>_prime_part_dock_washing_system` | Maintenance – Washing system (dock) | Prime |  |  |
-| `sensor.<robot>_prime_part_mop_washing_system` | Maintenance – Washing system (mop) | Prime |  |  |
+| `sensor.<robot>_prime_dock_status` | Dock status | Prime |  | Diagnostic |
+| `sensor.<robot>_prime_mission_event` | Mission event | Prime |  | Diagnostic |
+| `sensor.<robot>_prime_navigation_resets` | Navigation resets | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_pad_dry_status` | Pad drying | Prime |  | Diagnostic |
+| `sensor.<robot>_prime_pad_wash_status` | Pad washing | Prime |  | Diagnostic |
+| `sensor.<robot>_prime_part_147` or `sensor.<robot>_prime_part_bag` | Dust bag | Prime |  |  |
+| `sensor.<robot>_prime_part_148` or `sensor.<robot>_prime_part_149` or `sensor.<robot>_prime_part_pad` | DualClean mop pads | Prime |  |  |
+| `sensor.<robot>_prime_part_202` | Pad washer cleaning | Prime |  |  |
+| `sensor.<robot>_prime_part_212` | Washable mop pad | Prime |  |  |
+| `sensor.<robot>_prime_part_213` or `sensor.<robot>_prime_part_sensor` | Cliff sensors | Prime |  |  |
+| `sensor.<robot>_prime_part_67` or `sensor.<robot>_prime_part_side_brush` | Edge brush | Prime |  |  |
+| `sensor.<robot>_prime_part_68` or `sensor.<robot>_prime_part_72` or `sensor.<robot>_prime_part_filter` | High-efficiency filter | Prime |  |  |
+| `sensor.<robot>_prime_part_69` or `sensor.<robot>_prime_part_71` or `sensor.<robot>_prime_part_main_brush` | Main brushes | Prime |  |  |
+| `sensor.<robot>_prime_part_<part id>` | {part} | Prime |  |  |
+| `sensor.<robot>_prime_part_battery` | Battery | Prime |  |  |
+| `sensor.<robot>_prime_part_dock_washing_system` | Dock washing system | Prime |  |  |
+| `sensor.<robot>_prime_part_mop_washing_system` | Mop washing system | Prime |  |  |
 | `sensor.<robot>_prime_runtime_hours` | Lifetime runtime | Prime |  | Diagnostic |
 | `sensor.<robot>_prime_serial_number` | Serial number | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_stream_live_map` | Last live map message | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_stream_rejections` | Last refusal message | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_stream_shadows` | Last state message | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_stream_timeline` | Last timeline message | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_suction_level` | Status – Suction level | Prime | Off | Diagnostic |
-| `sensor.<robot>_prime_system_uptime` | System uptime | Prime | Off | Diagnostic |
-| `sensor.<robot>_problem_zone` | Error – Problem zone | Classic |  | Diagnostic |
-| `sensor.<robot>_raw_state` | Raw state (debug) | Both | Off | Diagnostic |
-| `sensor.<robot>_readiness` | Status – Readiness | Both |  | Diagnostic |
-| `sensor.<robot>_recent_area_30d` | Missions – Area cleaned (30 days) | Classic | Off | Diagnostic |
-| `sensor.<robot>_recent_edge_coverage_ratio` | Recent edge coverage ratio | Classic | Off | Diagnostic |
-| `sensor.<robot>_recent_time_30d` | Missions – Cleaning time (30 days) | Classic | Off | Diagnostic |
-| `sensor.<robot>_relocalisation_rate` | Navigation – Relocalization rate | Classic | Off | Diagnostic |
-| `sensor.<robot>_reset_diagnostics` | Diagnostics reset counters | Classic | Off | Diagnostic |
-| `sensor.<robot>_robot_health_score` | Robot health score | Both |  |  |
-| `sensor.<robot>_room_accessibility_scores` | Rooms – Accessibility scores | Classic |  | Diagnostic |
-| `sensor.<robot>_room_areas` | Rooms – Floor areas | Classic |  | Diagnostic |
-| `sensor.<robot>_room_cleaning_history` | Rooms – Cleaning history | Both |  | Diagnostic |
-| `sensor.<robot>_rooms_overdue` | Rooms – Overdue | Both |  |  |
-| `sensor.<robot>_rssi` | Wi-Fi – Signal | Classic | Off | Diagnostic |
-| `sensor.<robot>_scrubs_count` | Dirt detect events | Classic | Off | Diagnostic |
-| `sensor.<robot>_side_brush_days_until_due` | Maintenance – Side brush days until due | Classic | Off |  |
-| `sensor.<robot>_side_brush_wear_rate` | Maintenance – Side brush wear rate | Classic | Off | Diagnostic |
-| `sensor.<robot>_signal_noise` | Wi-Fi – Signal noise | Classic | Off | Diagnostic |
-| `sensor.<robot>_snr` | Wi-Fi – SNR | Classic | Off | Diagnostic |
-| `sensor.<robot>_stuck_count_30d` | Error – Stuck events (30 days) | Both |  | Diagnostic |
-| `sensor.<robot>_successful_missions` | Missions – Successful | Both |  | Diagnostic |
+| `sensor.<robot>_prime_stream_live_map` | Last live map update | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_stream_rejections` | Last rejected command | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_stream_shadows` | Last status update | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_stream_timeline` | Last timeline update | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_suction_level` | Suction level | Prime | Off | Diagnostic |
+| `sensor.<robot>_prime_system_uptime` | Uptime | Prime | Off | Diagnostic |
+| `sensor.<robot>_problem_zone` | Problem area | Classic |  | Diagnostic |
+| `sensor.<robot>_raw_state` | Raw state | Both | Off | Diagnostic |
+| `sensor.<robot>_readiness` | Readiness | Both |  | Diagnostic |
+| `sensor.<robot>_recent_area_30d` | Area cleaned (30 days) | Classic | Off | Diagnostic |
+| `sensor.<robot>_recent_edge_coverage_ratio` | Recent edge coverage | Classic | Off | Diagnostic |
+| `sensor.<robot>_recent_time_30d` | Cleaning time (30 days) | Classic | Off | Diagnostic |
+| `sensor.<robot>_relocalisation_rate` | Relocalization rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_reset_diagnostics` | Diagnostic reset counters | Classic | Off | Diagnostic |
+| `sensor.<robot>_robot_health_score` | Robot health | Both |  |  |
+| `sensor.<robot>_room_accessibility_scores` | Room accessibility | Classic |  | Diagnostic |
+| `sensor.<robot>_room_areas` | Room sizes | Classic |  | Diagnostic |
+| `sensor.<robot>_room_cleaning_history` | Room history | Both |  | Diagnostic |
+| `sensor.<robot>_rooms_overdue` | Overdue rooms | Both |  |  |
+| `sensor.<robot>_rssi` | Wi-Fi signal | Classic | Off | Diagnostic |
+| `sensor.<robot>_scrubs_count` | Dirt detections | Classic | Off | Diagnostic |
+| `sensor.<robot>_side_brush_days_until_due` | Days until side brush replacement | Classic | Off |  |
+| `sensor.<robot>_side_brush_wear_rate` | Side brush wear rate | Classic | Off | Diagnostic |
+| `sensor.<robot>_signal_noise` | Wi-Fi noise | Classic | Off | Diagnostic |
+| `sensor.<robot>_snr` | Wi-Fi signal-to-noise ratio | Classic | Off | Diagnostic |
+| `sensor.<robot>_stuck_count_30d` | Times stuck in 30 days | Both |  | Diagnostic |
+| `sensor.<robot>_successful_missions` | Completed missions | Both |  | Diagnostic |
 | `sensor.<robot>_tank_level` | Tank level | Classic | Off | Diagnostic |
-| `sensor.<robot>_total_cleaned_area` | Lifetime cleaned area | Classic |  | Diagnostic |
-| `sensor.<robot>_total_cleaning_time` | Missions – Total time | Classic |  | Diagnostic |
-| `sensor.<robot>_total_energy_consumed` | Total energy consumed | Classic |  | Diagnostic |
-| `sensor.<robot>_total_missions` | Missions – Total | Both |  | Diagnostic |
-| `sensor.<robot>_wheel_last_cleaned` | Maintenance – Wheel last cleaned | Classic | Off | Diagnostic |
-| `sensor.<robot>_wifi_channel_stability` | Wi-Fi – Channel stability | Classic | Off | Diagnostic |
-| `sensor.<robot>_wifi_health` | Wi-Fi – Health | Classic |  | Diagnostic |
-| `sensor.<robot>_wifi_last_channel` | Wi-Fi – Last channel | Classic | Off | Diagnostic |
+| `sensor.<robot>_total_cleaned_area` | Total area cleaned | Classic |  | Diagnostic |
+| `sensor.<robot>_total_cleaning_time` | Total cleaning time | Classic |  | Diagnostic |
+| `sensor.<robot>_total_energy_consumed` | Total energy used | Classic |  | Diagnostic |
+| `sensor.<robot>_total_missions` | Total missions | Both |  | Diagnostic |
+| `sensor.<robot>_wheel_last_cleaned` | Wheels last cleaned | Classic | Off | Diagnostic |
+| `sensor.<robot>_wifi_channel_stability` | Wi-Fi channel stability | Classic | Off | Diagnostic |
+| `sensor.<robot>_wifi_health` | Wi-Fi health | Classic |  | Diagnostic |
+| `sensor.<robot>_wifi_last_channel` | Last Wi-Fi channel | Classic | Off | Diagnostic |
 | `sensor.<robot>_zone_summary` | Zone summary | Classic |  | Diagnostic |
 
 ## Binary sensors
@@ -204,8 +204,8 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `binary_sensor.<robot>_mop_ready` | Mop problem | Classic |  | Diagnostic |
 | `binary_sensor.<robot>_mop_tank_present` | Robot water tank | Both |  | Diagnostic |
 | `binary_sensor.<robot>_mop_tank_present_direct` | Tank present | Classic | Off | Diagnostic |
-| `binary_sensor.<robot>_mqtt_stale` | MQTT stale | Classic |  | Diagnostic |
-| `binary_sensor.<robot>_prime_dock_error` | Dock – Error | Prime |  | Diagnostic |
+| `binary_sensor.<robot>_mqtt_stale` | Connection stalled | Classic |  | Diagnostic |
+| `binary_sensor.<robot>_prime_dock_error` | Dock error | Prime |  | Diagnostic |
 | `binary_sensor.<robot>_prime_quiet_hours` | In quiet hours | Prime |  |  |
 | `binary_sensor.<robot>_prime_start_blocked` | Fault blocks start | Prime |  |  |
 | `binary_sensor.<robot>_ready_for_mission` | Ready for a new mission | Classic |  |  |
@@ -217,44 +217,44 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | Entity id | Name | Robots | Starts | Category |
 |---|---|---|---|---|
 | `button.<robot>_clean_smart_zone` | Clean zone (Smart Map) | Classic |  |  |
-| `button.<robot>_evac` | Action – Empty bin | Classic |  |  |
+| `button.<robot>_evac` | Empty bin | Classic |  |  |
 | `button.<robot>_fav_<favourite id>` | (the favourite's name) | Classic |  |  |
-| `button.<robot>_favorite_<favourite id>` | Favorite – {favorite} | Prime |  |  |
-| `button.<robot>_locate` | Action – Find robot | Classic |  |  |
-| `button.<robot>_locate` | Action – Find robot | Prime |  |  |
-| `button.<robot>_map_training` | Action – Start map training | Classic |  | Configuration |
-| `button.<robot>_part_done_147` or `button.<robot>_part_done_bag` | Maintenance – Dust Bag: done | Prime |  | Configuration |
-| `button.<robot>_part_done_148` or `button.<robot>_part_done_149` or `button.<robot>_part_done_pad` | Maintenance – DualClean Mop Pads: done | Prime |  | Configuration |
-| `button.<robot>_part_done_202` | Maintenance – Dock Washing System: done | Prime |  | Configuration |
-| `button.<robot>_part_done_212` | Maintenance – Washable Mop Pad: done | Prime |  | Configuration |
-| `button.<robot>_part_done_213` or `button.<robot>_part_done_sensor` | Maintenance – Cliff sensors: done | Prime |  | Configuration |
-| `button.<robot>_part_done_67` or `button.<robot>_part_done_side_brush` | Maintenance – Edge sweeping brush: done | Prime |  | Configuration |
-| `button.<robot>_part_done_68` or `button.<robot>_part_done_72` or `button.<robot>_part_done_filter` | Maintenance – High-Efficiency Filter: done | Prime |  | Configuration |
-| `button.<robot>_part_done_69` or `button.<robot>_part_done_71` or `button.<robot>_part_done_main_brush` | Maintenance – Main Brush(es): done | Prime |  | Configuration |
-| `button.<robot>_part_done_<part id>` | Maintenance – {part}: done | Prime |  | Configuration |
-| `button.<robot>_part_done_battery` | Maintenance – Battery: done | Prime |  | Configuration |
-| `button.<robot>_part_done_dock_washing_system` | Maintenance – Washing system (dock): done | Prime |  | Configuration |
-| `button.<robot>_part_done_mop_washing_system` | Maintenance – Washing system (mop): done | Prime |  | Configuration |
+| `button.<robot>_favorite_<favourite id>` | Run {favorite} | Prime |  |  |
+| `button.<robot>_locate` | Find robot | Classic |  |  |
+| `button.<robot>_locate` | Find robot | Prime |  |  |
+| `button.<robot>_map_training` | Start mapping | Classic |  | Configuration |
+| `button.<robot>_part_done_147` or `button.<robot>_part_done_bag` | Dust bag serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_148` or `button.<robot>_part_done_149` or `button.<robot>_part_done_pad` | DualClean mop pads serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_202` | Pad washer cleaned | Prime |  | Configuration |
+| `button.<robot>_part_done_212` | Washable mop pad serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_213` or `button.<robot>_part_done_sensor` | Cliff sensors serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_67` or `button.<robot>_part_done_side_brush` | Edge sweeping brush serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_68` or `button.<robot>_part_done_72` or `button.<robot>_part_done_filter` | High-efficiency filter serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_69` or `button.<robot>_part_done_71` or `button.<robot>_part_done_main_brush` | Main brushes serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_<part id>` | {part} serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_battery` | Battery serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_dock_washing_system` | Washing system (dock) serviced | Prime |  | Configuration |
+| `button.<robot>_part_done_mop_washing_system` | Washing system (mop) serviced | Prime |  | Configuration |
 | `button.<robot>_power_off` | Power off (experimental) | Classic | Off | Configuration |
 | `button.<robot>_prime_clean_zone` | Clean selected room | Prime |  |  |
-| `button.<robot>_prime_empty_bin` | Action – Empty bin | Prime |  |  |
+| `button.<robot>_prime_empty_bin` | Empty bin | Prime |  |  |
 | `button.<robot>_prime_start_pad_dry` | Start pad drying | Prime |  |  |
 | `button.<robot>_prime_stop_pad_dry` | Stop pad drying | Prime |  |  |
 | `button.<robot>_prime_wash_pad` | Wash pad | Prime |  |  |
 | `button.<robot>_quick` | Quick clean (experimental) | Classic | Off | Configuration |
 | `button.<robot>_record_dock` | Record dock here | Classic |  | Configuration |
 | `button.<robot>_repeat_mission` | Repeat last mission | Both |  |  |
-| `button.<robot>_reset_battery` | Maintenance – Confirm battery replacement | Classic | Off | Configuration |
+| `button.<robot>_reset_battery` | Mark battery as replaced | Classic | Off | Configuration |
 | `button.<robot>_reset_bin_cleaning` | Bin cleaned | Classic | Off | Configuration |
-| `button.<robot>_reset_brush` | Maintenance – Confirm brush replacement | Classic |  | Configuration |
+| `button.<robot>_reset_brush` | Mark brush as replaced | Classic |  | Configuration |
 | `button.<robot>_reset_brushes_cleaning` | Main brushes cleaned | Classic |  | Configuration |
-| `button.<robot>_reset_clean_base_bag` | Maintenance – Confirm Clean Base bag replacement | Classic |  | Configuration |
+| `button.<robot>_reset_clean_base_bag` | Mark Clean Base bag as replaced | Classic |  | Configuration |
 | `button.<robot>_reset_cliff_sensors_cleaning` | Cliff sensors cleaned | Classic |  | Configuration |
 | `button.<robot>_reset_contact_cleaning` | Charging contacts cleaned | Classic | Off | Configuration |
-| `button.<robot>_reset_filter` | Maintenance – Confirm filter replacement | Classic |  | Configuration |
+| `button.<robot>_reset_filter` | Mark filter as replaced | Classic |  | Configuration |
 | `button.<robot>_reset_filter_cleaning` | Filter cleaned | Classic |  | Configuration |
 | `button.<robot>_reset_pad` | Mop pad replaced | Classic |  | Configuration |
-| `button.<robot>_reset_side_brush` | Maintenance – Confirm side brush replacement | Classic |  | Configuration |
+| `button.<robot>_reset_side_brush` | Mark side brush as replaced | Classic |  | Configuration |
 | `button.<robot>_reset_side_brush_cleaning` | Side brush cleaned | Classic |  | Configuration |
 | `button.<robot>_reset_wheel_cleaning` | Wheels cleaned | Classic | Off | Configuration |
 | `button.<robot>_skip_room` | Skip current room | Classic |  |  |
@@ -266,8 +266,8 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | Entity id | Name | Robots | Starts | Category |
 |---|---|---|---|---|
 | `select.<robot>_carpet_boost_select` | Carpet boost | Classic |  | Configuration |
-| `select.<robot>_cleaning_passes` | Setting – Cleaning passes | Classic |  | Configuration |
-| `select.<robot>_cloud_zone_<map id>` | Select zone (cloud) | Classic |  |  |
+| `select.<robot>_cleaning_passes` | Cleaning passes | Classic |  | Configuration |
+| `select.<robot>_cloud_zone_<map id>` | Cloud zone | Classic |  |  |
 | `select.<robot>_disposable_pad_wetness` | Disposable pad wetness | Classic |  | Configuration |
 | `select.<robot>_prime_autoevac_frequency` | Auto-empty frequency | Prime |  | Configuration |
 | `select.<robot>_prime_cleaning_mode` | Cleaning mode | Both |  | Configuration |
@@ -279,30 +279,30 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `select.<robot>_prime_pad_wash_time_interval` | Mop wash time interval | Prime |  | Configuration |
 | `select.<robot>_prime_pad_wetness` | Pad wetness | Prime |  | Configuration |
 | `select.<robot>_prime_suction_level` | Suction level | Prime |  | Configuration |
-| `select.<robot>_prime_zone_select` | Select room or zone | Prime |  |  |
+| `select.<robot>_prime_zone_select` | Room or zone | Prime |  |  |
 | `select.<robot>_reusable_pad_wetness` | Reusable pad wetness | Classic |  | Configuration |
-| `select.<robot>_smart_zone_select` | Select Smart Map zone | Classic |  |  |
+| `select.<robot>_smart_zone_select` | Smart Map zone | Classic |  |  |
 
 ## Switches
 
 | Entity id | Name | Robots | Starts | Category |
 |---|---|---|---|---|
-| `switch.<robot>_always_finish` | Setting – Always finish | Classic |  | Configuration |
-| `switch.<robot>_child_lock` | Setting – Child lock | Classic |  | Configuration |
-| `switch.<robot>_child_lock` | Setting – Child lock | Prime |  | Configuration |
-| `switch.<robot>_eco_charge` | Setting – Eco charge | Classic |  | Configuration |
-| `switch.<robot>_eco_charge` | Setting – Eco charge | Prime |  | Configuration |
-| `switch.<robot>_edge_clean` | Setting – Edge cleaning | Classic |  | Configuration |
-| `switch.<robot>_gentle_mode` | Setting – Gentle mode | Classic |  | Configuration |
-| `switch.<robot>_prime_carpet_boost` | Setting – Carpet boost | Prime |  | Configuration |
+| `switch.<robot>_always_finish` | Finish cleaning with a full bin | Classic |  | Configuration |
+| `switch.<robot>_child_lock` | Child lock | Classic |  | Configuration |
+| `switch.<robot>_child_lock` | Child lock | Prime |  | Configuration |
+| `switch.<robot>_eco_charge` | Eco charging | Classic |  | Configuration |
+| `switch.<robot>_eco_charge` | Eco charging | Prime |  | Configuration |
+| `switch.<robot>_edge_clean` | Edge cleaning | Classic |  | Configuration |
+| `switch.<robot>_gentle_mode` | Gentle mode | Classic |  | Configuration |
+| `switch.<robot>_prime_carpet_boost` | Carpet boost | Prime |  | Configuration |
 | `switch.<robot>_prime_pad_dry` | Dry pad now | Prime |  |  |
 | `switch.<robot>_prime_pad_dry_allowed` | Pad drying | Prime |  | Configuration |
 | `switch.<robot>_prime_pad_wash_allowed` | Pad washing allowed | Prime |  | Configuration |
 | `switch.<robot>_prime_quiet_hours_active` | Do not disturb | Prime |  | Configuration |
-| `switch.<robot>_prime_two_pass` | Setting – Two-pass cleaning | Prime |  | Configuration |
-| `switch.<robot>_prime_vac_high` | Setting – Extra suction power | Prime |  | Configuration |
-| `switch.<robot>_schedule_<schedule id>` | Schedule – {schedule} | Prime |  |  |
-| `switch.<robot>_schedule_hold` | Setting – Schedule hold | Classic |  | Configuration |
+| `switch.<robot>_prime_two_pass` | Two-pass cleaning | Prime |  | Configuration |
+| `switch.<robot>_prime_vac_high` | Extra suction power | Prime |  | Configuration |
+| `switch.<robot>_schedule_<schedule id>` | {schedule} | Prime |  |  |
+| `switch.<robot>_schedule_hold` | Pause schedules | Classic |  | Configuration |
 
 ## Images (maps)
 

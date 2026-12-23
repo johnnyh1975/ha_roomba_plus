@@ -6,7 +6,7 @@
 
 [lovelace-xiaomi-vacuum-map-card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card) (XVMC) by PiotrMachowski shows the robot's map on a dashboard. With Roomba+ you tap one or more rooms on it and the robot cleans them.
 
-> **You need:** the iRobot account added to Roomba+ (Configure → iRobot cloud credentials), and the card installed from the Marketplace (HACS before Home Assistant 2026.11). The room outlines appear once the robot's positions have been lined up with the floor plan, usually after two to four missions that pass through doors.
+> **You need:** the iRobot account added to Roomba+ (Configure → iRobot account), and the card installed from the Marketplace (HACS before Home Assistant 2026.11). The room outlines appear once the robot's positions have been lined up with the floor plan, usually after two to four missions that pass through doors.
 
 ---
 
@@ -112,7 +112,7 @@ On a Prime robot, renaming a room in the iRobot app does not break a saved card:
 **The card shows no rooms**
 - The card's `vacuum_platform` must be `johnnyh1975/ha_roomba_plus`, and you must have selected **Generate Room Configs**. With `roomba_plus` or another name the card does not know, it offers the Xiaomi modes instead.
 - Check that the map has calibration: `{{ state_attr('image.roomba_rooms_map', 'calibration_points') }}` should not be empty. If it is, see [Is the map lined up yet?](#is-the-map-lined-up-yet).
-- Check that the iRobot account is added (Configure → iRobot cloud credentials).
+- Check that the iRobot account is added (Configure → iRobot account).
 - On Classic robots, the **Map learning** sensor shows how far the map has come; more missions through doors raise it.
 
 **The outlines sit in the wrong place or are turned**

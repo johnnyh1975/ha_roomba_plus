@@ -131,8 +131,8 @@ Configure → Rooms & zones → **Name rooms and zones**
 The form shows the robot's map, with each unnamed room or area drawn with its number, and one empty field per number. Type a name into the fields you want and leave the rest empty. Nothing outside Home Assistant is needed: the iRobot app shows no room numbers, so the map in the form is where they are.
 
 - **Smart Map robots with the iRobot account added:** every room and zone takes its name from the account, so there is usually nothing to name. The form lists only rooms **on the map** that have no name anywhere, and shows the room map with their numbers. Region numbers known only from old schedules or earlier cleans are on no map and are not asked about.
-- **Smart Map robots without the account:** Roomba+ knows the rooms only by number and has no map to show, so the step explains this instead of asking. Add the account (Configure → iRobot cloud credentials) and the names and the room map appear on their own. If you know a room's number already, Configure → Rooms & zones → *Manually enter Smart Map zones* still takes it.
-- **Robots without a Smart Map (900 series):** the robot keeps no map; the areas are ones Roomba+ finds in its cleaning runs ([how](../explanations/how-rooms-are-found.md)). The form shows each area as a colored patch with its number, or its name once it has one, and the dock as a green dot. The picture is drawn from the dock, so it may be turned against your floor plan. It comes from the *Cleaning path* map entity, which must be on (Configure → Map → *Enable live map*). Named areas appear on the map, as the current room and in the mission history; a 900-series cannot be sent to an area, so there is no area select.
+- **Smart Map robots without the account:** Roomba+ knows the rooms only by number and has no map to show, so the step explains this instead of asking. Add the account (Configure → iRobot account) and the names and the room map appear on their own. If you know a room's number already, Configure → Rooms & zones → *Manually enter Smart Map zones* still takes it.
+- **Robots without a Smart Map (900 series):** the robot keeps no map; the areas are ones Roomba+ finds in its cleaning runs ([how](../explanations/how-rooms-are-found.md)). The form shows each area as a colored patch with its number, or its name once it has one, and the dock as a green dot. The picture is drawn from the dock, so it may be turned against your floor plan. It comes from the *Cleaning path* map entity, which must be on (Configure → Map → *Live map*). Named areas appear on the map, as the current room and in the mission history; a 900-series cannot be sent to an area, so there is no area select.
 
 When there is no map to show (the map image entity is disabled, or the robot has not cleaned yet) the step says so rather than asking for names nobody can match to a room.
 
@@ -159,11 +159,11 @@ Configure → Rooms & zones → **Zone management**
 
 - Room and zone names come from the Smart Map; there is nothing to name by hand.
 - One select entity per floor; several Smart Maps are supported.
-- Each routine saved in the iRobot app (a *favorite*) appears as a button; on a Prime robot when *Create a button for each saved favorite* is on.
+- Each routine saved in the iRobot app (a *favorite*) appears as a button; on a Prime robot when *Favorite buttons* is on.
 - `clean_room` uses the account's names; a new map version is picked up at once.
 - Prime robots offer their zones beside their rooms in the area-mapping dialog, so a zone can be mapped to an area the same way a room can.
 
-**Listing rooms and zones in a template.** The *Rooms – Overdue* sensor carries a `rooms` attribute, rooms and zones together, keyed by the names `clean_room` and `clean_zone` expect, and `overdue_rooms`, a plain list sorted worst first:
+**Listing rooms and zones in a template.** The *Overdue rooms* sensor carries a `rooms` attribute, rooms and zones together, keyed by the names `clean_room` and `clean_zone` expect, and `overdue_rooms`, a plain list sorted worst first:
 
 ```jinja
 {% for name in state_attr('sensor.YOUR_ROBOT_rooms_overdue', 'overdue_rooms') %}

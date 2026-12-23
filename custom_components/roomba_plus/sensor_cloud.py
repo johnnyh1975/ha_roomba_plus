@@ -117,7 +117,7 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
     CloudHistorySensorDescription(
         key="lifetime_missions",
         translation_key="lifetime_missions",
-        name="Missions – Lifetime",
+        name="Lifetime missions",
         native_unit_of_measurement="missions",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -739,7 +739,7 @@ class RoombaWifiHealthSensor(_ConsolidatedCloudSensor):
 
     entity_description = SensorEntityDescription(
         key="wifi_health",
-        name="Wi-Fi – Health",
+        name="Wi-Fi health",
         translation_key="wifi_health",
     )
     _attr_native_unit_of_measurement = PERCENTAGE
@@ -1064,7 +1064,7 @@ class RoombaWifiLastChannelSensor(_ArchiveSensor):
 
     entity_description = SensorEntityDescription(
         key="wifi_last_channel",
-        name="Wi-Fi – Last channel",
+        name="Last Wi-Fi channel",
         translation_key="wifi_last_channel",
         entity_registry_enabled_default=False,
     )
@@ -1099,7 +1099,7 @@ class RoombaWifiChannelStabilitySensor(_ArchiveSensor):
 
     entity_description = SensorEntityDescription(
         key="wifi_channel_stability",
-        name="Wi-Fi – Channel stability",
+        name="Wi-Fi channel stability",
         translation_key="wifi_channel_stability",
         entity_registry_enabled_default=False,
     )
@@ -1146,7 +1146,7 @@ class RoombaMissionsPerChargeSensor(_ArchiveSensor):
 
     entity_description = SensorEntityDescription(
         key="missions_per_charge",
-        name="Missions – Per charge",
+        name="Missions per charge",
         translation_key="missions_per_charge",
         entity_registry_enabled_default=False,
     )

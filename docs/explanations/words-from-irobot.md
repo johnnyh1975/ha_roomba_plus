@@ -38,11 +38,11 @@ guide, and for 278 and 1019, which have no article, from what the app's text say
 69x's error 2 keeps the app's text, which says what to do.
 
 **iRobot's article for the error** is one tap away: `help_url`, from iRobot's help catalogue for the
-model, on the error sensors (*Status – Error* while it shows the error, *Error – Last code*), on
+model, on the error sensors (*Error* while it shows the error, *Last error code*), on
 the vacuum, on the readiness sensor for a refusal to start, in the maintenance list and event for
 an entry an error brought, and as *Learn more* on a repair issue an error brings.
 
-Part names follow the same rule: **"Maintenance – High-Efficiency Filter"** keeps this integration's
+Part names follow the same rule: **"High-efficiency filter"** keeps this integration's
 grouping and takes iRobot's word for the part. So do the maintenance units: `evacs` reads "Dust
 Collection Left" in the app, so it does here too, rather than the obvious translation of the field
 name.

@@ -78,7 +78,7 @@ running the last time Home Assistant started, and the steps below keep them.
 Each robot is its own integration entry, with its own device, entities and
 storage.
 
-Set up the first robot with **Set up with my iRobot account**. The account's
+Set up the first robot with **Sign in with iRobot**. The account's
 other robots then appear under **Discovered** in Settings → Devices & services,
 and each is added with one click; nothing needs to be entered again. Robots of
 one account share one cloud login, and the Prime robots of one account share

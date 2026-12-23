@@ -22,11 +22,11 @@ Settings → Devices & services → **Add integration** → **Roomba+**, then on
 
 | Choice | For | What you do |
 |---|---|---|
-| **Set up with my iRobot account** (recommended) | every robot; the only way for Prime | Enter the app's email and password. Every robot on the account is found; the first is set up, the others appear under **Discovered**, one click each |
+| **Sign in with iRobot** (recommended) | every robot; the only way for Prime | Enter the app's email and password. Every robot on the account is found; the first is set up, the others appear under **Discovered**, one click each |
 | A robot found on your network | Classic, without an account | Hold the robot's **HOME** button for about two seconds when asked, until it plays tones |
-| **Add manually** | Classic robots Home Assistant did not find | Enter the robot's IP address from your router, then HOME as above |
+| **Enter IP address** | Classic robots Home Assistant did not find | Enter the robot's IP address from your router, then HOME as above |
 
-You can add the iRobot account to a Classic robot later: Roomba+ → **Configure** → *iRobot cloud credentials*.
+You can add the iRobot account to a Classic robot later: Roomba+ → **Configure** → *iRobot account*.
 
 
 Nothing under Configure is required; the defaults are what a robot does out of the box. [What each option does](reference/options.md).
@@ -48,7 +48,7 @@ Every entity and its id: [Entities](reference/entities.md). The ids are English 
 Press **Start** on the vacuum, or call `vacuum.start`. While it runs:
 
 - the **map** (`image.<robot>_map` on Classic robots with position sensing, `image.<robot>_prime_cleaning_map` on Prime) draws the path;
-- *Mission – Progress* and *Current room* follow the robot ([how](explanations/estimates.md));
+- *Cleaning progress* and *Current room* follow the robot ([how](explanations/estimates.md));
 - when it docks, the mission lands in the history and `event.<robot>_mission_completed` fires.
 
 <img src="images/live-map.png" alt="The live map during a clean: room outlines with names, the robot's path in blue over the floor it has covered, and the robot's position" width="320">

@@ -87,9 +87,9 @@ changes.
 **Applies to:** Classic robots
 
 **Cause:** The robot did not hand out its password on the local network.  
-**Fix:** Choose **Set up with my iRobot account**: the password comes from the account, for any model.
+**Fix:** Choose **Sign in with iRobot**: the password comes from the account, for any model.
 
-Choose **"Set up with my iRobot account"**. It is required for
+Choose **"Sign in with iRobot"**. It is required for
 Prime robots, which have no local setup, and it is also the right
 choice for any robot whose password could not be retrieved
 automatically, whatever its model.

@@ -159,9 +159,9 @@ Settings → Devices & services → **Add integration** → **Roomba+**.
 
 | Choice | When to use it | What you enter |
 |---|---|---|
-| **Set up with my iRobot account** (recommended) | Any robot; required for Prime | Your iRobot app email and password. Every robot on the account is found; the first is set up, the others appear under **Discovered** and need one click each. |
+| **Sign in with iRobot** (recommended) | Any robot; required for Prime | Your iRobot app email and password. Every robot on the account is found; the first is set up, the others appear under **Discovered** and need one click each. |
 | A robot found on your network | Classic robots, without an account | Nothing: hold the robot's **HOME** button for about two seconds when asked, until it plays tones. |
-| **Add manually** | Classic robots Home Assistant did not find | The robot's local IP address, as your router shows it, then HOME as above. You are asked for the robot's password only if reading it fails. |
+| **Enter IP address** | Classic robots Home Assistant did not find | The robot's local IP address, as your router shows it, then HOME as above. You are asked for the robot's password only if reading it fails. |
 
 You can add or change the iRobot account later: Roomba+ → **Configure** → *iRobot cloud
 credentials*. A new IP address or password: ⋮ → **Reconfigure**.

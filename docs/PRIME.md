@@ -146,7 +146,7 @@ several are declared by the Prime app and not yet seen from a robot.
   room's cleaning time per m² with the robot's other rooms; Classic adds coverage and
   stuck spots from its position grid.
 - **Dirt correlation** with outside sensors (Configure → Behavior), from the mission
-  records' dirt detects, **Status – Next clean** from the weekly schedules, and
+  records' dirt detects, **Next cleaning** from the weekly schedules, and
   **Repeat last mission**: the rooms and zones of the newest mission that named them,
   on its map and in its cleaning mode, or a plain start after a whole-home mission.
 - **The last error** is the newest stored mission that ended in error: a Prime mission

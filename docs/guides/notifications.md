@@ -80,7 +80,7 @@ not yet been seen on a robot in the middle of a session.
 
 ## Obstacle photos to review
 
-**Applies to:** Classic robots with a camera (j5 to j9, Combo j9+, c7/c9, X0) and an iRobot account in Roomba+ · Configure → *Behavior* → *Fetch the obstacle review* (off by default)
+**Applies to:** Classic robots with a camera (j5 to j9, Combo j9+, c7/c9, X0) and an iRobot account in Roomba+ · Configure → *Behavior* → *Obstacle reports* (off by default)
 
 A robot with a camera photographs what it avoided during a mission (shoes, cables, socks) and the iRobot app offers those photos for review for seven days. With the option on, Roomba+ asks the iRobot account for the review of each mission, 2, 15 and 60 minutes after it ends, and stops asking once the photos are there.
 

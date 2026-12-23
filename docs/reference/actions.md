@@ -11,41 +11,41 @@ Which robots each action works on, and examples: [Scripts and Assist](../guides/
 | Action | What it does | Returns data |
 |---|---|---|
 | [`roomba_plus.advance_room`](#roomba_plusadvance_room) | Move the mission's room progress on by one room when it sticks on a room the robot has finished. |  |
-| [`roomba_plus.auto_clean_dirty_rooms`](#roomba_plusauto_clean_dirty_rooms) | Cleans the rooms that are dirtier than usual, on a route from the dock: on Classic the rooms above the household's average, on Prime the rooms the robot rates dirty. |  |
+| [`roomba_plus.auto_clean_dirty_rooms`](#roomba_plusauto_clean_dirty_rooms) | Clean rooms with high dirt levels. |  |
 | [`roomba_plus.cancel_waiting_start`](#roomba_pluscancel_waiting_start) | Drops a start that waits for the battery or for the blocking sensors, and reports start_timeout for it. |  |
-| [`roomba_plus.clean_overdue_rooms`](#roomba_plusclean_overdue_rooms) | Cleans every room that is due by its set or learned rhythm, worst first, on a route from the dock. |  |
+| [`roomba_plus.clean_overdue_rooms`](#roomba_plusclean_overdue_rooms) | Clean overdue rooms, starting with the most overdue. |  |
 | [`roomba_plus.clean_room`](#roomba_plusclean_room) | Start a targeted clean of one or more named rooms on smart-map robots. |  |
 | [`roomba_plus.clean_sequence`](#roomba_plusclean_sequence) | Start robot B when robot A completes its current mission. |  |
 | [`roomba_plus.clean_zone`](#roomba_plusclean_zone) | Send the robot to one or more clean zones on demand, by name (as the zone select shows it) or by numeric id. |  |
 | [`roomba_plus.create_backup`](#roomba_pluscreate_backup) | Export every persisted store for this robot into a single ZIP file. | Always |
-| [`roomba_plus.create_schedule`](#roomba_pluscreate_schedule) | Creates a cleaning schedule on the robot, so it runs without Home Assistant. | Optional |
+| [`roomba_plus.create_schedule`](#roomba_pluscreate_schedule) | Save a schedule on the robot. | Optional |
 | [`roomba_plus.debug_capture_get`](#roomba_plusdebug_capture_get) | Returns the lines of the debug capture, redacted, ready to paste into an issue. | Always |
-| [`roomba_plus.debug_capture_start`](#roomba_plusdebug_capture_start) | Keeps the debug log of Roomba+ in memory, with addresses, network names, robot ids, positions and secrets removed. |  |
+| [`roomba_plus.debug_capture_start`](#roomba_plusdebug_capture_start) | Collect a temporary debug log in memory. |  |
 | [`roomba_plus.debug_capture_stop`](#roomba_plusdebug_capture_stop) | Stops the debug capture and puts the log levels back; returns the lines kept so far when asked for a response. | Optional |
 | [`roomba_plus.delete_schedule`](#roomba_plusdelete_schedule) | Removes a schedule. | Optional |
-| [`roomba_plus.exclude_mission_from_learning`](#roomba_plusexclude_mission_from_learning) | Takes one mission's room times out of what the robot has learned, for example a run where a door was closed, or puts them back. | Optional |
-| [`roomba_plus.explain_mission`](#roomba_plusexplain_mission) | Returns why a mission was flagged unusual: an obstacle, too much recharging, a lot of dirt or incomplete coverage, with whether the robot was lifted and its error. | Always |
-| [`roomba_plus.get_mission`](#roomba_plusget_mission) | Returns one stored mission in full, with the battery it used and, per room, whether its time went into the learned estimates and why not. | Always |
-| [`roomba_plus.get_missions`](#roomba_plusget_missions) | Returns the newest stored missions, newest first: when, how they ended, who started them, which rooms were asked for, cleaned, skipped or not reached, and the battery they used. | Always |
+| [`roomba_plus.exclude_mission_from_learning`](#roomba_plusexclude_mission_from_learning) | Include or exclude a run from room time estimates. | Optional |
+| [`roomba_plus.explain_mission`](#roomba_plusexplain_mission) | Show why a run was flagged as unusual. | Always |
+| [`roomba_plus.get_mission`](#roomba_plusget_mission) | Show battery use, room results and timing estimates for the selected or latest run. | Always |
+| [`roomba_plus.get_missions`](#roomba_plusget_missions) | List recent cleaning runs, newest first. | Always |
 | [`roomba_plus.get_rooms`](#roomba_plusget_rooms) | Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is. | Always |
 | [`roomba_plus.maintenance_done`](#roomba_plusmaintenance_done) | Marks a maintenance entry as done: a part replaced or a care task carried out. |  |
 | [`roomba_plus.maintenance_forget_learned`](#roomba_plusmaintenance_forget_learned) | Forgets the replacement interval learned from your own replacements, for one part or every part of a Classic robot. |  |
 | [`roomba_plus.maintenance_snooze`](#roomba_plusmaintenance_snooze) | No reminder for a maintenance entry for a number of days. |  |
 | [`roomba_plus.mission_recording_get`](#roomba_plusmission_recording_get) | Returns the mission recording so far, ready to attach to an issue. | Always |
-| [`roomba_plus.mission_recording_start`](#roomba_plusmission_recording_start) | Records what the robot reports during a mission, so the mission can be replayed as a test. |  |
+| [`roomba_plus.mission_recording_start`](#roomba_plusmission_recording_start) | Record a run in memory for testing. |  |
 | [`roomba_plus.mission_recording_stop`](#roomba_plusmission_recording_stop) | Stops the mission recording; returns what was recorded when asked for a response. | Optional |
-| [`roomba_plus.plan_clean`](#roomba_plusplan_clean) | Returns what a clean started now would take, without starting it: the rooms in order with their estimates, the total and the end. | Always |
+| [`roomba_plus.plan_clean`](#roomba_plusplan_clean) | Estimate cleaning time without starting the robot. | Always |
 | [`roomba_plus.reset_battery`](#roomba_plusreset_battery) | Record the current time as the battery replacement date. |  |
 | [`roomba_plus.reset_bin_cleaning`](#roomba_plusreset_bin_cleaning) | Record that the bin was cleaned now. |  |
 | [`roomba_plus.reset_brush`](#roomba_plusreset_brush) | Record the current time as the brush replacement date. |  |
 | [`roomba_plus.reset_contact_cleaning`](#roomba_plusreset_contact_cleaning) | Record that the charging contacts were cleaned now. |  |
 | [`roomba_plus.reset_filter`](#roomba_plusreset_filter) | Record the current time as the filter replacement date. |  |
 | [`roomba_plus.reset_pad`](#roomba_plusreset_pad) | Record the current time as the pad replacement date (Braava only). |  |
-| [`roomba_plus.reset_robot_profile`](#roomba_plusreset_robot_profile) | Forget what Roomba+ has learned about the robot (dirt levels, coverage and navigation baselines, mission statistics) so it learns afresh, for example after a move. |  |
+| [`roomba_plus.reset_robot_profile`](#roomba_plusreset_robot_profile) | Reset learned statistics. |  |
 | [`roomba_plus.reset_wheel_cleaning`](#roomba_plusreset_wheel_cleaning) | Record that the wheels were cleaned now. |  |
 | [`roomba_plus.restore_backup`](#roomba_plusrestore_backup) | Restore every store in a backup ZIP. | Always |
 | [`roomba_plus.retry_missed_rooms`](#roomba_plusretry_missed_rooms) | Cleans the rooms a mission skipped or did not reach, in the order the mission asked for them. |  |
-| [`roomba_plus.run_favorite`](#roomba_plusrun_favorite) | Runs a favorite saved in the iRobot app, by its ID; needs the iRobot account. |  |
+| [`roomba_plus.run_favorite`](#roomba_plusrun_favorite) | Run a saved iRobot favorite. |  |
 | [`roomba_plus.set_quiet_hours`](#roomba_plusset_quiet_hours) | Write the household's Do Not Disturb window. |  |
 | [`roomba_plus.smart_start`](#roomba_plussmart_start) | Start a clean with blocking-sensor checks. |  |
 | [`roomba_plus.update_schedule`](#roomba_plusupdate_schedule) | Changes a schedule. | Optional |
@@ -60,7 +60,7 @@ No fields.
 
 ## `roomba_plus.auto_clean_dirty_rooms`
 
-**Clean dirty rooms.** Cleans the rooms that are dirtier than usual, on a route from the dock: on Classic the rooms above the household's average, on Prime the rooms the robot rates dirty. On Classic a whole-home clean starts when no room qualifies.
+**Clean dirty rooms.** Clean rooms with high dirt levels. Classic robots clean the whole home if no rooms qualify.
 
 Target: a Roomba+ vacuum.
 
@@ -78,7 +78,7 @@ No fields.
 
 ## `roomba_plus.clean_overdue_rooms`
 
-**Clean overdue rooms.** Cleans every room that is due by its set or learned rhythm, worst first, on a route from the dock. Does nothing when no room is due, so it is safe to call daily.
+**Clean overdue rooms.** Clean overdue rooms, starting with the most overdue. Skip if none are due.
 
 Target: a Roomba+ vacuum.
 
@@ -94,7 +94,7 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `room_name` |  | **Room name.** One room name, a list of them, or several separated by commas: the names the room select shows, from your iRobot account or given under Configure. Upper and lower case do not matter. | `Kitchen` |
+| `room_name` |  | **Room name.** Enter a room name, a list of names or comma-separated names. | `Kitchen` |
 | `ordered` |  | **Ordered sequence.** Clean rooms in the order supplied rather than letting the robot choose. |  |
 | `cleaning_mode` |  | **Cleaning mode.** Vacuum, mop or both, for this run only. Empty: what the Cleaning mode select shows. |  |
 | `two_pass` |  | **Two passes.** Two passes over each room, for this run only. Empty: the robot's own setting. |  |
@@ -102,7 +102,7 @@ Target: a Roomba+ vacuum.
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
 | `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
 | `room_passes` |  | **Rooms with their own settings.** Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
-| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `min_battery` |  | **Minimum battery.** Enter a percentage or use auto for an estimate. A docked robot waits for enough charge. | `auto` |
 | `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
 | `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 
@@ -149,7 +149,7 @@ No fields.
 
 ## `roomba_plus.create_schedule`
 
-**Create schedule.** Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without rooms or a name.
+**Create schedule.** Save a schedule on the robot. Prime requires an existing schedule. Classic supports one run per day without room selection.
 
 Returns data when you ask for it with `response_variable`.
 
@@ -176,7 +176,7 @@ No fields.
 
 ## `roomba_plus.debug_capture_start`
 
-**Start debug capture.** Keeps the debug log of Roomba+ in memory, with addresses, network names, robot ids, positions and secrets removed. No restart needed; stops by itself after the given time.
+**Start debug capture.** Collect a temporary debug log in memory. Addresses, IDs, locations and credentials are removed.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
@@ -204,7 +204,7 @@ Target: a Roomba+ switch or vacuum.
 
 ## `roomba_plus.exclude_mission_from_learning`
 
-**Exclude mission from learning.** Takes one mission's room times out of what the robot has learned, for example a run where a door was closed, or puts them back. The mission stays in the history. Returns each room with its learned time before and after.
+**Exclude mission from learning.** Include or exclude a run from room time estimates. Cleaning history stays intact.
 
 Returns data when you ask for it with `response_variable`.
 
@@ -217,7 +217,7 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.explain_mission`
 
-**Explain mission.** Returns why a mission was flagged unusual: an obstacle, too much recharging, a lot of dirt or incomplete coverage, with whether the robot was lifted and its error. The latest mission unless a mission ID is given.
+**Explain mission.** Show why a run was flagged as unusual. Defaults to the latest run.
 
 Returns data, always: call it with `response_variable`.
 
@@ -229,7 +229,7 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.get_mission`
 
-**Get mission.** Returns one stored mission in full, with the battery it used and, per room, whether its time went into the learned estimates and why not. The latest mission unless a mission ID is given.
+**Get mission.** Show battery use, room results and timing estimates for the selected or latest run.
 
 Returns data, always: call it with `response_variable`.
 
@@ -241,7 +241,7 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.get_missions`
 
-**Get missions.** Returns the newest stored missions, newest first: when, how they ended, who started them, which rooms were asked for, cleaned, skipped or not reached, and the battery they used.
+**Get missions.** List recent cleaning runs, newest first.
 
 Returns data, always: call it with `response_variable`.
 
@@ -306,7 +306,7 @@ No fields.
 
 ## `roomba_plus.mission_recording_start`
 
-**Start mission recording.** Records what the robot reports during a mission, so the mission can be replayed as a test. Kept in memory only; robot ids, addresses and map ids are replaced, positions relative to the dock are kept. Stops by itself after the given time.
+**Start mission recording.** Record a run in memory for testing. IDs and addresses are replaced. Positions relative to the dock are kept.
 
 Target: a Roomba+ vacuum.
 
@@ -326,7 +326,7 @@ No fields.
 
 ## `roomba_plus.plan_clean`
 
-**Plan a clean.** Returns what a clean started now would take, without starting it: the rooms in order with their estimates, the total and the end. Without rooms, the robot's mean mission length. Travel and recharges are not in the estimates.
+**Plan a clean.** Estimate cleaning time without starting the robot. Travel and charging time are excluded.
 
 Returns data, always: call it with `response_variable`.
 
@@ -387,7 +387,7 @@ No fields.
 
 ## `roomba_plus.reset_robot_profile`
 
-**Reset robot profile.** Forget what Roomba+ has learned about the robot (dirt levels, coverage and navigation baselines, mission statistics) so it learns afresh, for example after a move. Mission history and maintenance counters are kept.
+**Reset robot profile.** Reset learned statistics. Cleaning history and maintenance counters are kept.
 
 Target: a Roomba+ vacuum.
 
@@ -425,7 +425,7 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.run_favorite`
 
-**Run favorite.** Runs a favorite saved in the iRobot app, by its ID; needs the iRobot account. The IDs are in the vacuum's favorites attribute. A favorite carries its own map, so it reaches a room on another floor.
+**Run favorite.** Run a saved iRobot favorite. Find its ID in the vacuum’s favorites attribute.
 
 Target: a Roomba+ vacuum.
 
@@ -455,7 +455,7 @@ Target: a Roomba+ vacuum.
 |---|---|---|---|
 | `rooms` |  | **Rooms.** Rooms to clean, by name, on robots that clean by room. Empty: the whole home. |  |
 | `override_blocking` |  | **Ignore blocking sensors.** Start at once, even if a blocking sensor is on. |  |
-| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `min_battery` |  | **Minimum battery.** Enter a percentage or use auto for an estimate. A docked robot waits for enough charge. | `auto` |
 | `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
 | `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 

@@ -946,16 +946,13 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         # with two i7s read that and ran a third-party script to extract
         # his password by hand.
         hosts: dict[str | None, str] = {
-            _CLOUD_ACCOUNT_SENTINEL: (
-                "Set up with my iRobot account (recommended -- works for any "
-                "robot, finds all robots on the account, no button to press)"
-            ),
+            _CLOUD_ACCOUNT_SENTINEL: "Sign in with iRobot (recommended)",
             **{
                 device.ip: f"{device.robot_name} ({device.ip})"
                 for device in devices
                 if device.blid not in already_configured and not _goes_to_prime(device.sku)
             },
-            None: "Add manually (I know my robot's local IP)",
+            None: "Enter IP address",
         }
 
         return self.async_show_form(
@@ -1106,11 +1103,8 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_prime_classic_ip()
 
         choices = {
-            blid: (
-                f"{info.get('name') or blid} — "
-                f"{'V4/Prime' if _goes_to_prime(info.get('sku')) else 'Classic'} "
-                f"({info.get('sku') or '?'})"
-            )
+            blid: (info.get("name") or blid)
+            + (f" ({info['sku']})" if info.get("sku") else "")
             for blid, info in candidates.items()
         }
         configured = [
