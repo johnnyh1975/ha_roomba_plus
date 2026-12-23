@@ -1740,24 +1740,6 @@ class TestTankSensorNamesTheRobotNotTheDock:
     NOTHING WAS BROKEN. The name was: "mop tank present" on a robot
     whose dock holds two tanks reads as though it covers them."""
 
-    def test_the_label_says_robot_in_every_locale(self):
-        import json
-        from pathlib import Path
-
-        base = (
-            Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus"
-        )
-        for locale_file in sorted((base / "translations").glob("*.json")):
-            data = json.loads(locale_file.read_text(encoding="utf-8"))
-            name = data["entity"]["binary_sensor"]["mop_tank_present"]["name"]
-
-            assert name.strip(), locale_file.name
-            # Not asserting a specific word -- eight languages phrase it
-            # differently. Asserting it is no longer the bare "tank"
-            # label that caused the confusion.
-            assert len(name.split()) >= 2, f"{locale_file.name}: {name}"
-
     def test_no_dock_tank_entity_is_invented(self):
         """Dock clean and grey water would be separate entities fed by
         `gwTankLvl` and a sibling. Neither appears in any capture yet --

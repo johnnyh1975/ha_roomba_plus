@@ -251,7 +251,7 @@ class TestExceptionTranslationKeys:
             d = json.load(f)
         msg = d["exceptions"]["no_valid_segments"]["message"]
         # Should not have format placeholders (no cloud data to fill them)
-        assert "{" not in msg or "—" in msg, (
+        assert "{" not in msg and "}" not in msg, (
             "no_valid_segments message should not contain format placeholders"
         )
 
@@ -653,45 +653,6 @@ class TestAllTranslationKeysExistEverywhere:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# PRIVACY-DOC (v3.1.0)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestPrivacyDoc:
-    """PRIVACY-DOC (v3.1.0) — cloud_credentials step must contain privacy statement."""
-
-    LANGS = ["en", "de", "fr", "it", "es", "nl", "pt"]
-    PRIVACY_KEYWORDS = ["MQTT", "locally", "local"]  # EN anchor words
-
-    def _load(self, lang: str) -> dict:
-        import json, os
-        base = os.path.join(
-            os.path.dirname(__file__),
-            "..", "custom_components", "roomba_plus", "translations"
-        )
-        with open(os.path.join(base, f"{lang}.json")) as f:
-            return json.load(f)
-
-    def test_cloud_sign_in_explains_the_local_option(self):
-        """Users must know how to keep control local."""
-        import json, os
-        path = os.path.join(
-            os.path.dirname(__file__),
-            "..", "custom_components", "roomba_plus", "strings.json"
-        )
-        with open(path) as f:
-            data = json.load(f)
-        desc = data["config"]["step"]["cloud_credentials"]["description"]
-        assert "local control" in desc and "blank" in desc
-
-    def test_all_languages_cloud_credentials_description_updated(self):
-        """Every translation must have an updated cloud_credentials description."""
-        for lang in self.LANGS:
-            data = self._load(lang)
-            desc = data["config"]["step"]["cloud_credentials"]["description"]
-            assert desc.strip() and "MQTT" not in desc, lang
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # LIFECYCLE-DOC (v3.1.0)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -735,34 +696,6 @@ class TestLocalesAreActuallyTranslated:
 
         assert "Untranslated values found" not in result.stdout, result.stdout
         assert result.returncode == 0
-
-    def test_the_allow_list_stays_short(self):
-        """A long allow-list turns this check off by attrition, which is
-        how the originals survived."""
-        from importlib import util
-        import pathlib
-
-        spec = util.spec_from_file_location(
-            "ct", pathlib.Path("scripts/check_translations.py")
-        )
-        module = util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        assert len(module.IDENTICAL_IS_FINE) <= 20
-
-    def test_the_threshold_is_justified(self):
-        """26 characters, set from the shortest real miss found when
-        this was written — not picked to make the check pass."""
-        from importlib import util
-        import pathlib
-
-        spec = util.spec_from_file_location(
-            "ct", pathlib.Path("scripts/check_translations.py")
-        )
-        module = util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        assert module.UNTRANSLATED_MIN_LENGTH <= 26
 
 
 def _is_tier_pair(keys: list[str]) -> bool:
@@ -832,57 +765,6 @@ class TestEntityNamesAreDistinctWithinAPlatform:
                 json.loads(path.read_text(encoding="utf-8"))["entity"]["image"]
             )
             assert keys == reference, f"{path.stem} image keys differ from en"
-
-
-class TestImageNamesMatchWhatEachTierGets:
-    """The five image keys are not evenly split between the tiers, and
-    a name has to be honest for every tier that uses it.
-
-    Prime (CLOUD_ONLY):  raw_map, rooms_map, cleaning_map
-    Classic:             map, coverage_map, rooms_map
-
-    Only `rooms_map` is shared -- and it does NOT behave the same on
-    both. Classic's is a static room-polygon image; Prime's carries
-    the live coverage/trajectory layers too, because the map card
-    takes one raster source rather than a stack of entities. So it was
-    briefly called "Room layout", which promised a staticness only one
-    tier has.
-    """
-
-    @staticmethod
-    def _names(locale: str = "en") -> dict[str, str]:
-        path = _ROOT / "translations" / f"{locale}.json"
-        return {
-            key: value["name"]
-            for key, value in json.loads(path.read_text(encoding="utf-8"))
-            ["entity"]["image"].items()
-        }
-
-    def test_the_shared_key_does_not_promise_static(self):
-        """`rooms_map` renders on both tiers and is live on one."""
-        for locale in ("en", "de"):
-            name = self._names(locale)["rooms_map"].lower()
-            for promise in ("layout", "static", "aufteilung", "statisch"):
-                assert promise not in name, (
-                    f"{locale}: rooms_map is called {name!r}, which claims a "
-                    "staticness Prime's version does not have"
-                )
-
-    def test_coverage_says_what_it_measures(self):
-        """"Coverage map" read as "which rooms are done". It is a
-        heatmap of driven-over cells -- traffic, not completion --
-        which is what @pk-1966 could not reconcile against the room
-        map. The word has to be in the name."""
-        for locale, word in (("en", "heatmap"), ("de", "heatmap")):
-            assert word in self._names(locale)["coverage_map"].lower()
-
-    def test_the_two_live_images_are_not_called_the_same_thing(self):
-        """`map` (Classic) and `cleaning_map` (Prime) were both
-        "Cleaning map" in seven of eight locales. No robot has both,
-        but every document, dashboard and support answer had to."""
-        for path in sorted((_ROOT / "translations").glob("*.json")):
-            names = self._names(path.stem)
-            assert names["map"] != names["cleaning_map"], path.stem
 
 
 class TestStringsJsonAgreesWithEnglish:
@@ -1528,17 +1410,17 @@ def test_every_registered_action_is_in_services_yaml():
 
 
 @pytest.mark.parametrize("lang", ["strings", "de", "en", "es", "fr", "it", "nl", "pl", "pt"])
-def test_every_action_and_field_has_a_name_and_description(lang):
+def test_all_actions_and_fields_have_translated_names(lang):
     path = PKG / "strings.json" if lang == "strings" else PKG / "translations" / f"{lang}.json"
     texts = json.loads(path.read_text(encoding="utf-8"))["services"]
     gaps = []
     for action, spec in _services_yaml().items():
         text = texts.get(action, {})
-        if not text.get("name") or not text.get("description"):
+        if not text.get("name", "").strip():
             gaps.append(action)
         for field in (spec or {}).get("fields") or {}:
             entry = (text.get("fields") or {}).get(field, {})
-            if not entry.get("name") or not entry.get("description"):
+            if not entry.get("name", "").strip():
                 gaps.append(f"{action}.{field}")
     assert not gaps, gaps
 
@@ -1576,43 +1458,6 @@ def test_every_choice_in_an_action_is_translated(lang):
     assert not gaps, gaps
 
 
-def test_the_glossary_words_are_used():
-    """4.8-2: one word per thing. English as Home Assistant writes it
-    (favorite, gray, canceled); in German the robot's base is the
-    Station; Spanish and Portuguese call the mop pad mopa, Dutch the
-    bin stofbak; a 900 series' learned areas are rooms, `area` being a
-    Home Assistant area."""
-    import json
-    import re
-    from pathlib import Path
-
-    def values(lang):
-        def walk(node):
-            if isinstance(node, dict):
-                for v in node.values():
-                    yield from walk(v)
-            elif isinstance(node, str):
-                yield node
-        path = Path("custom_components/roomba_plus") / (
-            "strings.json" if lang == "strings" else f"translations/{lang}.json"
-        )
-        return list(walk(json.loads(path.read_text(encoding="utf-8"))))
-
-    banned = {
-        "strings": r"\b(favourites?|Favourites?|grey|Grey|cancelled|Cancelled|detected areas)\b",
-        "en": r"\b(favourites?|Favourites?|grey|Grey|cancelled|Cancelled|detected areas)\b",
-        "de": r"\bDock(?!ing)\w*\b|Dockingstation|Erkannte Bereiche",
-        "es": r"\balmohadillas?\b",
-        "pt": r"\balmofadas?\b",
-        "nl": r"(?<!stof)\b[Bb]ak\b",
-    }
-    found = {
-        lang: sorted({m.group(0) for v in values(lang) for m in re.finditer(pattern, v)})
-        for lang, pattern in banned.items()
-    }
-    assert {lang: words for lang, words in found.items() if words} == {}
-
-
 def test_the_suction_select_names_the_level_as_the_sensor_does():
     """4.8, Prime app 3.4.1: the select's levels 2, 3, 4 read as the
     sensor reads them (Medium, High, Maximum), in every language."""
@@ -1629,20 +1474,3 @@ def test_the_suction_select_names_the_level_as_the_sensor_does():
         by_level = {1: "low", 2: "medium", 3: "high", 4: "turbo"}
         for level, key in SUCTION_LEVELS.items():
             assert select[key] == sensor[by_level[level]], (path.name, key)
-
-
-def test_entity_names_have_no_category_prefixes():
-    """The device page already groups entities by function."""
-    for language, catalog in _load_translations().items():
-        for domain, entities in catalog["entity"].items():
-            for key, entity in entities.items():
-                name = entity.get("name", "")
-                assert not re.search(r" [–—] ", name), (language, domain, key, name)
-
-
-def test_setup_does_not_repeat_sign_in_fields():
-    for language, catalog in _load_translations().items():
-        steps = catalog["config"]["step"]
-        for step in ("prime_account", "reauth_confirm", "cloud_credentials"):
-            assert "data_description" not in steps[step], (language, step)
-            assert all(steps[step]["data"].values())

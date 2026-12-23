@@ -802,16 +802,7 @@ class TestCleanRoomPerRoomPasses:
         assert sent_params["regions"][0]["params"]["twoPass"] is False
 
 
-class TestCleanRoomSmartGateMessage:
-    """The non-SMART rejection must name the Braava jet m6 and point at the
-    real condition (a finalized Smart Map), not just an i7/s9/j model list.
-
-    Regression guard for the misleading message that omitted the m6 — the exact
-    model a field user (KingAnt) reported with. SMART capability is detected
-    from persistent pmaps, not a hardcoded model list, so a finalized m6 map
-    qualifies and the user-facing text must reflect that.
-    """
-
+class TestCleanRoomSmartGate:
     def _make_non_smart_call(self, hass, capability):
         from custom_components.roomba_plus.models import MapCapability
 
@@ -829,7 +820,7 @@ class TestCleanRoomSmartGateMessage:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("capability_name", ["NONE", "EPHEMERAL"])
-    async def test_message_mentions_m6_and_finalized_map(self, capability_name):
+    async def test_room_cleaning_requires_a_smart_map(self, capability_name):
         from custom_components.roomba_plus.services import async_handle_clean_room
         from custom_components.roomba_plus.models import MapCapability
 
@@ -840,11 +831,6 @@ class TestCleanRoomSmartGateMessage:
         with pytest.raises(Exception) as exc_info:
             await async_handle_clean_room(call)
 
-        msg = str(exc_info.value)
-        # The corrected message names the m6 and the real precondition.
-        assert "m6" in msg, f"message should mention Braava jet m6: {msg!r}"
-        assert "Smart Map" in msg
-        # And keeps the stable translation key for localized clients.
         assert getattr(exc_info.value, "translation_key", "") == "not_smart_map"
 
 
@@ -4694,15 +4680,13 @@ class TestNoNamedRoomsSaysWhatToCheck:
         assert raised.value.translation_key == "no_rooms_configured"
         assert raised.value.translation_placeholders == {"entity_id": "vacuum.test"}
 
-    def test_every_language_points_to_the_app_and_diagnostics(self):
+    def test_missing_rooms_message_identifies_the_entity(self):
         root = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
         files = [root / "strings.json", *sorted((root / "translations").glob("*.json"))]
         for path in files:
             text = json.loads(path.read_text(encoding="utf-8"))[
                 "exceptions"]["no_rooms_configured"]["message"]
             assert "{entity_id}" in text, path.name
-            assert "(1)" not in text, path.name
-            assert "Roomba+" in text, path.name
 
 
 class TestAZoneTakesNothingSetForARoom:

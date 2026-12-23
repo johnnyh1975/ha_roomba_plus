@@ -718,11 +718,7 @@ ENGLISH_WORDING: dict[str, str] = {
     "link_help": "iRobot's article on the error",
     "link_buy": "Buy the part",
     "reconfigure_rooms": "Name the rooms",
-    "reconfigure_rooms_description": (
-        "Some rooms have no name yet. Open Configure → Rooms & zones → Name rooms and zones: it "
-        "shows the robot's map with their numbers, or says what is missing. "
-        "This item clears itself once every room has a name."
-    ),
+    "reconfigure_rooms_description": "Name the remaining rooms under Configure → Rooms & zones.",
     "overview_item": "Part or task",
     "overview_level": "Status",
     "overview_left": "Left",

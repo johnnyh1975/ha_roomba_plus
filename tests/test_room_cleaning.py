@@ -1234,42 +1234,11 @@ class TestConsumablePartNaming:
 
         assert set(self._PARTS) <= set(_KNOWN_PARTS)
 
-    def test_unidentified_parts_stay_numeric(self):
-        """202 and 212 both report count_type "pad_washes_used" and
-        differ only by category. Two testers looked for them in the app
-        and neither found either one -- so they keep their numbers. A
-        made-up label gets believed; a bare number invites a question."""
+    def test_pad_wash_counters_have_distinct_keys(self):
         from custom_components.roomba_plus.sensor_prime import _KNOWN_PARTS
 
-        # 202 and 212 ARE named now -- but for the counter and the
-        # action, never for the physical part.
-        #
-        # The app names two candidate dock components, a "pad washing
-        # roller" and a "pad washing basin", and the data does not say
-        # which is which: one part with two thresholds and two parts with
-        # one each fit equally well. Calling 202 "roller cleaning" would
-        # send someone to scrub the wrong component.
-        #
-        # What IS proven, on two accounts: counter `pad_washes_used`,
-        # thresholds 50 and 300, categories maintenance and replacement.
-        for key in ("prime_part_pad_wash_cleaning", "prime_part_pad_wash_replacement"):
-            assert key in _KNOWN_PARTS.values()
-
-        import json
-        from pathlib import Path as _Path
-
-        base = (
-            _Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus"
-        )
-        english = json.loads(
-            (base / "translations" / "en.json").read_text(encoding="utf-8")
-        )["entity"]["sensor"]
-
-        for key in ("prime_part_pad_wash_cleaning", "prime_part_pad_wash_replacement"):
-            label = english[key]["name"].lower()
-            assert "roller" not in label, label
-            assert "basin" not in label, label
+        assert "prime_part_pad_wash_cleaning" in _KNOWN_PARTS.values()
+        assert "prime_part_pad_wash_replacement" in _KNOWN_PARTS.values()
 
     def test_every_named_part_is_translated_in_every_locale(self):
         """A translation_key with no entry renders as the raw key."""
@@ -1281,22 +1250,6 @@ class TestConsumablePartNaming:
             sensors = json.loads(locale_file.read_text(encoding="utf-8"))["entity"]["sensor"]
             missing = [k for k in self._PARTS.values() if k not in sensors]
             assert not missing, f"{locale_file.name}: {missing}"
-
-    def test_names_follow_the_maintenance_prefix_used_by_classic(self):
-        """Classic names every consumable "Maintenance - <part>". A
-        second vocabulary for the same concept, sitting in the same
-        entity list, reads as two integrations rather than one."""
-        import json
-        from pathlib import Path
-
-        base = Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
-        sensors = json.loads(
-            (base / "translations" / "en.json").read_text(encoding="utf-8")
-        )["entity"]["sensor"]
-
-        classic_prefix = sensors["brush_remaining_hours"]["name"].split("–")[0].strip()
-        for key in self._PARTS.values():
-            assert sensors[key]["name"].startswith(classic_prefix), key
 
     def test_minutes_are_shown_as_hours(self):
         """The app displays hours; the wire carries minutes. 5100

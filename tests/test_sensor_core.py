@@ -1036,7 +1036,9 @@ class TestSensorAttributes:
         automations; a card heading needs it in the UI's language."""
         monkeypatch.setattr(sc, "help_url_for", lambda *_a, **_k: None)
         attrs = _full_sensor("last_error_code", value=2).extra_state_attributes
-        assert attrs["label"] == "Gummibürsten müssen gereinigt werden"
+        from custom_components.roomba_plus.const import get_localized_error_entry
+
+        assert attrs["label"] == get_localized_error_entry(2, "de", prime=False)["label"]
         assert attrs["action"]
 
     def test_a_prime_robots_code_is_read_in_the_prime_table(self, monkeypatch):

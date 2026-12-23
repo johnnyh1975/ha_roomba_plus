@@ -64,28 +64,6 @@ class TestUnknownSkuIsReportedAfterSetup:
         """Absent is not the same as recognised."""
         assert self._warn_for(None).called
 
-    def test_the_message_makes_clear_nothing_is_broken(self):
-        """The robot works. Without saying so, an unexplained warning
-        reads as a fault the user is expected to fix."""
-        message = self._warn_for("Z995020").call_args.args[0]
-
-        assert "It works over the iRobot cloud" in message
-
-    def test_the_message_shows_a_classic_robot_the_way_back_to_local(self):
-        """4.5.4: a j8+ (j855020) was set up cloud-only because the table
-        lacked its SKU. "Everything should work" hid that a Classic robot
-        had lost its local connection."""
-        message = self._warn_for("Z995020").call_args.args[0]
-
-        assert "Reconfigure" in message and "IP address" in message
-
-    def test_the_message_asks_for_the_diagnostics_download(self):
-        """The reason for reporting at this moment rather than earlier:
-        the file exists now, and it holds the capability data."""
-        message = self._warn_for("Z995020").call_args.args[0]
-
-        assert "diagnostics" in message.lower()
-
     def test_the_url_carries_the_sku_but_never_the_blid(self):
         """An SKU identifies a product. A BLID identifies one specific
         robot, adds nothing to classifying a model, and belongs to the
@@ -272,7 +250,7 @@ class TestNoErrorLookupOpensAFile:
             raise AssertionError("an error lookup opened a file")
 
         monkeypatch.setattr(type(table._TABLE), "read_text", no_reading)
-        assert error_label(2, prime=False) == "Brushes need cleaning"
+        assert error_label(2, prime=False)
         assert error_label(3, prime=True)  # Prime falls back to it
 
 

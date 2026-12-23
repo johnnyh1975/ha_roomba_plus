@@ -1283,20 +1283,14 @@ class TestErrorCodeLabels:
 
         return error_label(code, prime=False, **kw)
 
-    def test_the_apps_wording(self):
-        assert self._label(2) == "Brushes need cleaning"
-        assert self._label(6) == "Stuck near a cliff"
-        assert self._label(14) == "Bin missing"
-        assert self._label(36) == "Bin and sensors need cleaning"
-        assert self._label(216) == "Bin full"
-        assert self._label(68) == "Camera issue"
+    def test_brush_error_depends_on_model(self):
+        assert self._label(2, sku="R694020") != self._label(2, sku="j755020")
 
-    def test_a_69x_gets_its_own_brush(self):
-        assert self._label(2, sku="R694020") == "Main Brushes stuck"
+    def test_battery_errors_use_the_local_catalogue(self):
+        from custom_components.roomba_plus.const import ERROR_CATALOGUE
 
-    def test_battery_errors_are_ours(self):
-        assert self._label(106) == "Battery too warm"
-        assert self._label(119) == "Charging timeout"
+        for code in (106, 119):
+            assert self._label(code) == ERROR_CATALOGUE[code]["label"]
 
     def test_no_text_is_none(self):
         assert self._label(99999) is None

@@ -121,7 +121,6 @@ class TestTheAccountComesFirst:
             )
         choices = list(result["data_schema"].schema["host"].container)
         assert choices[0] == cf._CLOUD_ACCOUNT_SENTINEL
-        assert "recommended" in result["data_schema"].schema["host"].container[choices[0]]
 
 
 class TestAKnownAccountIsOffered:

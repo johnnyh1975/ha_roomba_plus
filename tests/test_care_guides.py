@@ -77,14 +77,16 @@ class TestTheTexts:
     def test_the_robots_text_is_laid_over_the_general_one(self):
         guides = _guides()
         s9 = cg.robot_context("s955020", False)
-        assert guides.title("clean_side_brush", "en", s9) == "Clean the corner brush"
-        assert guides.title("clean_side_brush", "en") == "Clean the side brush"
+        en = _texts()["en"]
+        brush = en["clean_side_brush"]
+        assert guides.title("clean_side_brush", "en", s9) == brush["variants"]["s"]["title"]
+        assert guides.title("clean_side_brush", "en") == brush["title"]
         steps = guides.guide("clean_filter", "en", cg.robot_context("R980020", False))["steps"]
-        assert "yellow tab" in steps[2]
+        assert steps == en["clean_filter"]["variants"]["900"]["steps"]
         base = guides.guide("clean_filter", "en")
         assert "variants" not in base and base["steps"] != steps
         dock = guides.guide("clean_contact", "en", cg.robot_context("R980020", False, "clean_base"))
-        assert "Clean Base" in dock["steps"][2]
+        assert dock["steps"] == en["clean_contact"]["variants"]["clean_base"]["steps"]
         # Caution of the general text where the variant has none.
         assert dock["caution"] == base_caution(guides)
 
@@ -95,10 +97,6 @@ class TestTheTexts:
                 continue
             same = [g for g in cg.GUIDES if texts[lang][g]["why"] == texts["en"][g]["why"]]
             assert not same, (lang, same)
-
-    def test_the_notice_names_where_to_get_a_new_link(self):
-        for lang, doc in _texts().items():
-            assert "Roomba+" in doc["_page"]["expired_text"], lang
 
 
 class TestTheDrawings:
@@ -291,9 +289,9 @@ class TestThePage:
             "https://example.com/g?a=1&b=2",
         )
         assert page.startswith('<!doctype html><html lang="de">')
-        assert "<h1>Seitenbürste reinigen</h1>" in page
+        assert _guides().title("clean_side_brush", "de") in page
         assert "<svg" in page and "#part-side_brush .hal{display:inline}" in page
-        assert page.count("<li>") == 4
+        assert page.count("<li>") == len(_texts()["de"]["clean_side_brush"]["steps"])
         assert 'href="https://example.com/g?a=1&amp;b=2"' in page
         assert "<script" not in page
 
@@ -310,8 +308,8 @@ class TestThePage:
 
     def test_the_form_markdown(self):
         text = _guides().markdown("clean_wheel", "en", "![x](/p)")
-        assert text.startswith("![x](/p)\n\n**What it does**")
-        assert "\n1. " in text and "\n3. " in text
+        assert "![x](/p)" in text
+        assert all(step in text for step in _texts()["en"]["clean_wheel"]["steps"])
 
 
 def _request(hass, query):
@@ -352,11 +350,11 @@ class TestTheViews:
         assert view.requires_auth is False
         ok = await view.get(_request(hass, _query(path)), "E1", "clean_filter")
         assert ok.status == 200 and ok.content_type == "text/html"
-        assert "Nettoyer le filtre" in ok.text
+        assert guides.title("clean_filter", "fr") in ok.text
         assert ok.headers["Referrer-Policy"] == "no-referrer"
         assert "default-src 'none'" in ok.headers["Content-Security-Policy"]
         bad = await view.get(_request(hass, {**_query(path), "sig": "x"}), "E1", "clean_filter")
-        assert bad.status == 404 and "Nettoyer le filtre" not in bad.text
+        assert bad.status == 404 and guides.title("clean_filter", "fr") not in bad.text
         assert guides.text("fr")["_page"]["unknown_title"] in bad.text
 
     async def test_the_page_says_when_like_the_dialog(self, hass):
@@ -447,7 +445,7 @@ class TestTheViews:
 
 def test_the_title_for_a_notification():
     hass = SimpleNamespace(data={cg._DATA_KEY: _guides()}, config=SimpleNamespace(language="de"))
-    assert cg.guide_title(hass, "clean_filter") == "Filter reinigen"
+    assert cg.guide_title(hass, "clean_filter") == _guides().title("clean_filter", "de")
     assert cg.guide_title(hass, None) is None
     assert cg.guide_title(SimpleNamespace(data={}), "clean_filter") is None
 
