@@ -2753,7 +2753,10 @@ def _custom(enable_custom_integrations):
 
 async def _at_link_step(hass, name: str | None = "Robbie"):
     with _discovery([_device(name=name)]):
-        return await _dhcp_flow(hass, f"irobot-{BLID.lower()}")
+        result = await _dhcp_flow(hass, f"irobot-{BLID.lower()}")
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"link_method": "button"}
+        )
 
 
 @pytest.mark.usefixtures('_custom')
@@ -2770,7 +2773,7 @@ class TestDiscovery:
         with _discovery([_device()]):
             result = await _dhcp_flow(hass, f"irobot-{BLID.lower()}")
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
 
     @pytest.mark.asyncio
     async def test_zeroconf_discovery_takes_the_same_path(self, hass):
@@ -2784,7 +2787,7 @@ class TestDiscovery:
             result = await hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=info
             )
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
 
     @pytest.mark.asyncio
     async def test_a_known_host_is_not_offered_again(self, hass):

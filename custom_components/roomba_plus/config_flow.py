@@ -44,8 +44,10 @@ from homeassistant.helpers.selector import (
 )
 
 from homeassistant.config_entries import (
+    SOURCE_DHCP,
     SOURCE_IGNORE,
     SOURCE_INTEGRATION_DISCOVERY,
+    SOURCE_ZEROCONF,
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
@@ -991,14 +993,46 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_link()
 
     async def _async_start_link(self) -> ConfigFlowResult:
-        """Start push-button linking from a discovered robot."""
+        """Offer setup methods on a network discovery card."""
         assert self.host
         device = self.discovered_robots[self.host]
         self.blid = device.blid
         self.name = device.robot_name
         await self.async_set_unique_id(self.blid, raise_on_progress=False)
         self._abort_if_unique_id_configured()
+        if self.source in (SOURCE_DHCP, SOURCE_ZEROCONF):
+            if self._known_accounts():
+                linked = await self._async_link_via_known_account()
+                if linked is not None:
+                    return linked
+            return await self.async_step_link_method()
         return await self.async_step_link()
+
+    async def async_step_link_method(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose how to obtain this Classic robot's local password."""
+        if user_input is not None:
+            method = user_input["link_method"]
+            if method == "account":
+                return await self.async_step_prime_account()
+            if method == "password":
+                return await self.async_step_link_manual()
+            return await self.async_step_link()
+
+        return self.async_show_form(
+            step_id="link_method",
+            data_schema=vol.Schema({
+                vol.Required("link_method"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["account", "password", "button"],
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="link_method",
+                    )
+                ),
+            }),
+            description_placeholders={CONF_NAME: self.name or self.blid},
+        )
 
     # ── V4/Prime cloud-account onboarding ────────────────────────────────────
     #
@@ -1337,7 +1371,7 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         the whole list: picking another robot there would add that one
         under this robot's card, and the robot the card was for would
         not be announced again."""
-        if self.source == SOURCE_INTEGRATION_DISCOVERY:
+        if self.source in (SOURCE_INTEGRATION_DISCOVERY, SOURCE_DHCP, SOURCE_ZEROCONF):
             return await self._async_add_discovered()
         return await self.async_step_prime_robot_picker()
 
@@ -1395,7 +1429,7 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         answers (_async_verify_account_password).
 
         A robot added to the account after the entries logged in is not
-        in their logins; it gets the HOME button, as before, or the
+        in their logins; it can use local pairing or the
         account path, which logs in fresh."""
         self._tried_account_link = True
         for username, password in self._known_accounts().values():
@@ -1505,6 +1539,8 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             host = user_input[CONF_HOST]
+        elif self.host and self.blid == blid and self.source in (SOURCE_DHCP, SOURCE_ZEROCONF):
+            host = self.host
         else:
             devices = await _async_discover_roombas(self.hass, None)
             matched = next((d for d in devices if d.blid == blid), None)
@@ -1594,7 +1630,7 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_link_manual(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Allow manually entering the password when push-button link fails."""
+        """Enter the local password directly or after a failed button attempt."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
