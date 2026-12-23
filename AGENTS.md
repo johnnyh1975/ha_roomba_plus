@@ -101,6 +101,9 @@ and tests either way.
 - **Work for the next version happens on `dev-<version>`** (for example
   `dev-4.9`), which takes direct pushes.
 - **Pre-releases** (`a`, `b`, `rc`) are released from the `dev-*` branch.
+- **A published release cannot be changed**, neither its files nor its tag
+  (immutable releases). `release.yml` makes a draft, uploads both ZIPs and
+  only then publishes; a mistake means the next version number.
 - **A stable release is released from `main` only.** Merge the `dev-*`
   branch into `main` with a pull request first, then run the release
   workflow from `main`. `release.yml` refuses a stable tag whose commit
