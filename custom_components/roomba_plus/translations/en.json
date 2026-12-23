@@ -2706,6 +2706,10 @@
         "replace_day": {
           "name": "Replace day",
           "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
+        },
+        "allow_same_day": {
+          "name": "Allow same day",
+          "description": "On a Classic robot with the cleanSchedule2 format, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         }
       }
     },
@@ -2748,6 +2752,10 @@
         "replace_day": {
           "name": "Replace day",
           "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
+        },
+        "allow_same_day": {
+          "name": "Allow same day",
+          "description": "On a Classic robot with the cleanSchedule2 format, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         }
       }
     },
@@ -3140,7 +3148,10 @@
       "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over."
+      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over, or allow_same_day to add a clean beside them."
+    },
+    "schedule_too_close": {
+      "message": "Another clean is within {hours} h on these days: {days}. Same-day cleans must be at least that far apart."
     },
     "schedule_too_many": {
       "message": "This robot holds at most {max} schedules."

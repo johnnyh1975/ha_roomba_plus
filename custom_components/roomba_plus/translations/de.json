@@ -2706,6 +2706,10 @@
         "replace_day": {
           "name": "Tag ersetzen",
           "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
+        },
+        "allow_same_day": {
+          "name": "Gleicher Tag erlaubt",
+          "description": "Auf einem Classic-Roboter mit dem Format cleanSchedule2 eine Reinigung an einem Tag hinzufügen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
         }
       }
     },
@@ -2748,6 +2752,10 @@
         "replace_day": {
           "name": "Tag ersetzen",
           "description": "Auf einem Classic-Roboter einen Tag übernehmen, an dem schon ein anderer Zeitplan reinigt. Ohne das wird ein solcher Tag abgelehnt."
+        },
+        "allow_same_day": {
+          "name": "Gleicher Tag erlaubt",
+          "description": "Auf einem Classic-Roboter mit dem Format cleanSchedule2 den Zeitplan einen Tag hinzugewinnen lassen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
         }
       }
     },
@@ -3141,6 +3149,9 @@
     },
     "schedule_day_taken": {
       "message": "An diesen Tagen reinigt schon ein anderer Zeitplan: {days}. Setze replace_day, um sie zu übernehmen."
+    },
+    "schedule_too_close": {
+      "message": "An diesen Tagen reinigt schon eine Reinigung innerhalb von {hours} h: {days}. Reinigungen am selben Tag müssen mindestens so weit auseinanderliegen."
     },
     "schedule_too_many": {
       "message": "Dieser Roboter speichert höchstens {max} Zeitpläne."

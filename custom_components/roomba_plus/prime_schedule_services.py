@@ -99,6 +99,7 @@ _CREATE_SCHEMA = vol.Schema({
     vol.Optional("pad_wetness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     vol.Optional("enabled", default=True): cv.boolean,
     vol.Optional("replace_day", default=False): cv.boolean,
+    vol.Optional("allow_same_day", default=False): cv.boolean,
 })
 
 _UPDATE_SCHEMA = vol.Schema({
@@ -112,6 +113,7 @@ _UPDATE_SCHEMA = vol.Schema({
     vol.Optional("pad_wetness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     vol.Optional("enabled"): cv.boolean,
     vol.Optional("replace_day", default=False): cv.boolean,
+    vol.Optional("allow_same_day", default=False): cv.boolean,
 })
 
 _DELETE_SCHEMA = vol.Schema({

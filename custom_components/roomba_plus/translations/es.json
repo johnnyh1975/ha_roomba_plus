@@ -2706,6 +2706,10 @@
         "replace_day": {
           "name": "Reemplazar día",
           "description": "En un robot Classic, ocupar un día en el que ya limpia otra programación. Sin esto, ese día se rechaza."
+        },
+        "allow_same_day": {
+          "name": "Permitir el mismo día",
+          "description": "En un robot Classic con el formato cleanSchedule2, añade una limpieza en un día que otra programación ya limpia, en lugar de rechazarlo, siempre que ambas estén separadas al menos tres horas. Se ignora en el formato antiguo, que admite una limpieza al día."
         }
       }
     },
@@ -2748,6 +2752,10 @@
         "replace_day": {
           "name": "Reemplazar día",
           "description": "En un robot Classic, ocupar un día en el que ya limpia otra programación. Sin esto, ese día se rechaza."
+        },
+        "allow_same_day": {
+          "name": "Permitir el mismo día",
+          "description": "En un robot Classic con el formato cleanSchedule2, deja que la programación gane un día que otra ya limpia, en lugar de rechazarlo, siempre que ambas estén separadas al menos tres horas. Se ignora en el formato antiguo, que admite una limpieza al día."
         }
       }
     },
@@ -3141,6 +3149,9 @@
     },
     "schedule_day_taken": {
       "message": "Otra programación ya limpia estos días: {days}. Usa replace_day para ocuparlos."
+    },
+    "schedule_too_close": {
+      "message": "Otra limpieza está a menos de {hours} h en estos días: {days}. Las limpiezas del mismo día deben estar al menos así de separadas."
     },
     "schedule_too_many": {
       "message": "Este robot guarda como máximo {max} programaciones."

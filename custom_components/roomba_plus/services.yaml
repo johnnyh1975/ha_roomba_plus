@@ -433,6 +433,10 @@ create_schedule:
       default: false
       selector:
         boolean:
+    allow_same_day:
+      default: false
+      selector:
+        boolean:
 
 update_schedule:
   target:
@@ -475,6 +479,10 @@ update_schedule:
       selector:
         boolean:
     replace_day:
+      default: false
+      selector:
+        boolean:
+    allow_same_day:
       default: false
       selector:
         boolean:
