@@ -3479,8 +3479,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "Y16", "charging without a measured rate is credited (rc3)",
         "battery_estimate.py",
-        "            elif mode == \"charge\" and self.charge_per_min:\n                level += self.charge_per_min * minutes",
-        "            elif mode == \"charge\":\n                level += (self.charge_per_min or 1.0) * minutes",
+        "            elif mode == \"charge\" and self.charge_per_min:\n                level = max(level, min(STEADY_LEVEL, level + self.charge_per_min * minutes))",
+        "            elif mode == \"charge\":\n                level = max(level, min(STEADY_LEVEL, level + (self.charge_per_min or 1.0) * minutes))",
         ("tests/test_battery_estimate.py",),
     ),
     # ── 4.9.0rc4 ──
@@ -3560,6 +3560,14 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        # @msva17 found neither in his.\n        "battery_clock": _battery_clock_summary(data),\n',
         '        # @msva17 found neither in his.\n',
         ("tests/test_diagnostics.py",),
+    ),
+    # ── 4.9.1 ──
+    Mutation(
+        "AA1", "the slow end of a full charge teaches the charging rate (4.9.0, #286)",
+        "battery_estimate.py",
+        "                and self.level < level <= STEADY_LEVEL\n",
+        "                and self.level < level\n",
+        ("tests/test_battery_estimate.py",),
     ),
 )
 

@@ -323,9 +323,11 @@ changed or not. The start, and the battery used by each mission, carry the
 last value forward in between:
 
 - **Down** by the robot's use per minute for the time it cleaned or drove.
-- **Up** by the rate of its last two reports on the dock for the time it
-  charged. Without a measured rate nothing is added, so the start never
-  comes earlier than the reports allow.
+- **Up** by the rate it charges at, for the time it charged: the median of
+  its last five intervals on the dock. Robots charge evenly up to about 90 %
+  and slowly above it, so only intervals up to 90 % count, and above 90 %
+  the reports decide. Without a measured rate nothing is added, so the start
+  never comes earlier than the reports allow.
 
 This begins once a robot has reported on that clock twice, and is kept
 across restarts and nights on the dock until the robot reports twice in a
