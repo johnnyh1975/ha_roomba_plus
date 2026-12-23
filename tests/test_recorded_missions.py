@@ -738,6 +738,17 @@ class TestStuckIsSaid:
         assert event.data["minutes_stuck"] is None
 
     @pytest.mark.asyncio
+    async def test_a_restart_while_it_is_stuck_does_not_say_it_again(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from pytest_homeassistant_custom_component.common import async_capture_events
+
+        events = async_capture_events(hass, "roomba_plus_stuck")
+        await _play(hass, monkeypatch, "classic_braava_m6_rooms_one_by_one.json",
+                    freezer=freezer, reload_at=15470)
+        assert len(events) == 1
+
+    @pytest.mark.asyncio
     async def test_a_mission_without_trouble_says_nothing(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):

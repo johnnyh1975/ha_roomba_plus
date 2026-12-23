@@ -1958,7 +1958,9 @@ class TestMissionPathView:
         archive.add([{"id": "p_old", "nMssn": 7, "ended_at": "2025-01-01T00:00:00+00:00",
                       "room_visits": [{"rid": "3", "ts": 1}]}])
         data.prime_mission_archive = archive
-        data.prime_room_names = {"3": "Kitchen"}
+        # The room was merged into another since (#300).
+        data.prime_room_names = {"4": "Hallway"}
+        data.prime_former_room_names = {"3": "Kitchen"}
         resp = await MissionPathView().get(self._make_request(hass), "abc123", "7")
         assert resp.status == 200
         assert [p["room"] for p in json.loads(resp.body)["path"]] == ["Kitchen"]
@@ -2838,6 +2840,21 @@ class TestUnifiedHistory:
         data = _make_runtime_data(mission_store=store, has_cloud=False)
         status, body = await _get(_hass_with(data), format="records")
         assert status == 200 and len(body) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_prime_mission_names_a_room_the_map_has_lost(self):
+        """#300: merged into another since, and named as it was then."""
+        from homeassistant.util import dt as dt_util
+
+        now = dt_util.utcnow()
+        rec = {**_local_rec("p_1"), "ended_at": now.isoformat(),
+               "started_at": (now - dt.timedelta(days=1)).isoformat(),
+               "timeline": {"finEvents": [{"type": "room", "room": {
+                   "rid": "19", "status": 0, "area": 100, "passArea": 90, "totalArea": 100}}]}}
+        data = _make_runtime_data(mission_store=_make_mission_store([rec]), has_cloud=False)
+        data.prime_room_names, data.prime_former_room_names = {"10": "Kitchen"}, {"19": "Raum1"}
+        _status, [mission] = await _get(_hass_with(data), format="records")
+        assert list(mission["room_coverage"]) == ["Raum1"]
 
     @pytest.mark.asyncio
     async def test_nothing_at_all_is_an_empty_list(self):

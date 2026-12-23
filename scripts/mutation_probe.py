@@ -3590,6 +3590,55 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_config_flow.py",),
     ),
+    Mutation(
+        "AA5", "a second merge on Prime forgets the name of the first lost room (4.9.0, #300)",
+        "prime_room_map.py",
+        "        former = dict(_former_before)\n",
+        "        former = {}\n",
+        ("tests/test_prime_room_map.py",),
+    ),
+    Mutation(
+        "AA6", "a room merged away in the app stays in the lists (4.9.0, #300)",
+        "prime_room_map.py",
+        "            if _name := existing.pop(_region_id, None):\n",
+        "            if _name := existing.get(_region_id):\n",
+        ("tests/test_prime_room_map.py",),
+    ),
+    Mutation(
+        "AA7", "a rebuilt rooms map waits for the next cloud refresh to be aligned (4.9.0, #306)",
+        "callbacks.py",
+        "    aligner.set_bootstrap_markers(positions)\n    return float(await",
+        "    return conf\n    return float(await",
+        ("tests/test_callbacks.py", "tests/test_init.py"),
+    ),
+    Mutation(
+        "AA8", "an i7+'s filter and brushes have no role in the cloud (4.9.0, #308)",
+        "const.py",
+        '    ("6", "7", "8"),      # i7, i8\n',
+        "",
+        ("tests/test_cloud_maintenance_sync.py",),
+    ),
+    Mutation(
+        "AA9", "a Classic robot that says it is stuck fires nothing (4.9.0, #307)",
+        "callbacks.py",
+        "            and ms.last_phase not in (\"\", \"stuck\")\n",
+        "            and False\n",
+        ("tests/test_recorded_missions.py",),
+    ),
+    Mutation(
+        "AA10", "the stuck event on Prime loses the error code (4.9.1, #307)",
+        "prime_coordinator.py",
+        '"error": status.get("error") or None,',
+        '"error": None,',
+        ("tests/test_prime_coordinator.py",),
+    ),
+    Mutation(
+        "AA11", "a restart while a Classic robot is stuck says it again (4.9.1, #307)",
+        "callbacks.py",
+        "            and ms.last_phase not in (\"\", \"stuck\")\n",
+        "            and ms.last_phase != \"stuck\"\n",
+        ("tests/test_recorded_missions.py",),
+    ),
 )
 
 

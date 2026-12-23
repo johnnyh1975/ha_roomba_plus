@@ -86,6 +86,13 @@ The tests that use a module are the ones that import or set it up:
 `mission_flow.py`, so without the selection each of its mutants ran
 thousands of tests.
 
+**Only the changed lines of a large module.** mutmut copies the whole
+function for every mutant; with `callbacks.py`, `diagnostics.py` or
+`config_flow.py` in the round that made 300 MB of Python, and collecting
+the tests alone took five minutes. Work in a copy of the repository and
+append `# pragma: no mutate` to every line that did not change since the
+last release. That mutates what is new and nothing else.
+
 Settings are under `[tool.mutmut]` in `pyproject.toml`. Two things are
 particular to this repository:
 
@@ -121,6 +128,39 @@ a row in the table of its round below, with the reason no test can tell.
 ## Results
 
 Rounds are listed newest first.
+
+### The code changed since 4.9.0 (23 December 2026, 4.9.1b1)
+
+`stuck.py` and `battery_estimate.py` whole, the changed lines of 15 other
+modules (see *Only the changed lines of a large module* above): 768
+mutants. Five more modules changed only in imports, texts or one call
+and were left out. 611 were killed by the first run, 39 more by the tests added
+then, each for a fault a user would meet:
+
+- the stuck event on Prime without the robot's error code (AA10), and on
+  Classic fired again by a restart while the robot is stuck (AA11);
+- a second merge of rooms that forgets the name of the first lost one;
+- the regions of a map asked for with another map's id or version;
+- the names written to disk at every map read, or not after a rename;
+- every room after the first lost one missing from the overdue list;
+- a past Prime mission naming a merged room by its number, in the mission
+  list and in the path;
+- a map changed between the start and the first refresh not announced;
+- the kept charging rates not read back after a restart, a level that
+  stood still counted as a rate of 0, a phase that arrives with a resent
+  level, and reports seconds apart.
+
+118 survive:
+
+| Survivors | Why no test |
+|---|---|
+| Log lines, `record_success`/`record_failure` texts, `exc_info` (54) | What is logged, not what happens. |
+| `getattr` without its default, or with another one | Every runtime data has the field. |
+| Limits in `battery_estimate.py` at their exact value, start values, `idle` spelled otherwise | As in the round of 17 December. |
+| `region_names.former` in the Prime diagnostics | Debug only. |
+| The care guides' context in the settings, the state read for the rest980 import | Not changed in substance: the lines only read the runtime data in another way. |
+| `prime_former_room_names` already filled when the stored names are read | Never: they are read once, at setup. |
+| Two traversal missions for a bootstrap in the setup's log line | A limit of our own. |
 
 ### mission_estimate.py, battery_estimate.py, estimate_quality.py (17 December 2026, 4.9.0rc3)
 

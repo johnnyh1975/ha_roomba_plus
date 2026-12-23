@@ -9125,6 +9125,14 @@ async def test_a_map_changed_in_the_app_is_announced_once(
     refresh = replay.entry.runtime_data.cloud_coordinator.async_refresh
     [pmap] = [p for p in cloud.pmaps[I3PLUS_BLID] if p["pmap_id"] == I3PLUS_MAP]
     try:
+        # Two rooms merged in the app, before the first refresh after setup.
+        pmap["user_pmapv_id"] = "260106T080000"
+        await refresh()
+        await refresh()
+        await hass.async_block_till_done()
+        assert [e.data["pmap_id"] for e in started] == [I3PLUS_MAP]
+        assert [e.data["pmap_id"] for e in completed] == [I3PLUS_MAP]
+
         # A mission: the robot's own version moves on, and the cloud makes
         # it the active one.
         pmap["robot_pmapv_id"] = pmap["active_pmapv_id"] = "260106T090000"
@@ -9132,14 +9140,6 @@ async def test_a_map_changed_in_the_app_is_announced_once(
             {"pmapv_id": "260106T090000", "creator": "robot"})
         await refresh()
         await hass.async_block_till_done()
-        assert (started, completed) == ([], [])
-
-        # Two rooms merged in the app.
-        pmap["user_pmapv_id"] = "260106T100000"
-        await refresh()
-        await refresh()
-        await hass.async_block_till_done()
-        assert [e.data["pmap_id"] for e in started] == [I3PLUS_MAP]
-        assert [e.data["pmap_id"] for e in completed] == [I3PLUS_MAP]
+        assert (len(started), len(completed)) == (1, 1)
     finally:
         await replay.unload()

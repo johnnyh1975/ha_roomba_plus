@@ -1825,13 +1825,13 @@ class TestStuckEventOnPrime:
     """4.6.0, parity P2: `roomba_plus_stuck` on Prime, from `phase: stuck`."""
 
     @staticmethod
-    def _update(phase):
+    def _update(phase, error=0):
         return ShadowResponse(
             topic="$aws/things/BLID123/shadow/name/ro-currentstate/update/accepted",
-            payload={"state": {"reported": {"cleanMissionStatus": {"phase": phase}}}},
+            payload={"state": {"reported": {"cleanMissionStatus": {"phase": phase, "error": error}}}},
         )
 
-    async def _run(self, phases):
+    async def _run(self, phases, error=0):
         from custom_components.roomba_plus.const import EVENT_STUCK
 
         coordinator, config_entry, prime_robot = _make_status_coordinator()
@@ -1841,7 +1841,7 @@ class TestStuckEventOnPrime:
 
         async def fake_watch():
             for phase in phases:
-                yield self._update(phase)
+                yield self._update(phase, error)
             raise asyncio.CancelledError
 
         prime_robot.watch_named_shadows_updates = fake_watch
@@ -1861,6 +1861,11 @@ class TestStuckEventOnPrime:
             "phase": "stuck", "error": None, "stuck_count": None, "minutes_stuck": None,
             "last_known_position": None,
         }
+
+    @pytest.mark.asyncio
+    async def test_it_carries_the_robots_error_code(self):
+        [fired] = await self._run(["run", "stuck"], error=1010)
+        assert fired["error"] == 1010
 
     @pytest.mark.asyncio
     async def test_not_for_a_robot_already_stuck_at_setup(self):

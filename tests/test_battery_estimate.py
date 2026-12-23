@@ -76,7 +76,8 @@ class TestCarriedForward:
         """One point in ten seconds would read as six points a minute."""
         clock = be.BatteryClock()
         last = _regular(clock, 42)
-        clock.note(last + 10, level=43)
+        for i in (1, 2, 3):
+            clock.note(last + i * 10, level=42 + i)
         assert clock.charge_per_min == pytest.approx(1 / 12)
 
 
@@ -120,6 +121,13 @@ class TestOnlyOnAClock:
         assert clock.regular
         assert clock.at == last
 
+    def test_a_resend_that_brings_a_new_phase_starts_its_stretch(self):
+        """After a reconnect the phase may have changed with the same level."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 60, phase="run")
+        clock.note(last + 60, level=60, phase="stop")
+        assert clock.segments == [(last, "drain"), (last + 60, "idle")]
+
     def test_what_it_learned_is_kept(self):
         clock = be.BatteryClock()
         _regular(clock, 60)
@@ -131,6 +139,12 @@ class TestOnlyOnAClock:
         again = be.BatteryClock()
         again.restore(kept)
         assert again.regular and again.charge_per_min == kept["charge_per_min"]
+        assert again.learned() == kept  # the list, not only its median
+
+    def test_a_clock_without_a_charge_yet_is_kept_too(self):
+        clock = be.BatteryClock()
+        _regular(clock, 60, phase="run")
+        assert clock.learned() == {"on_clock": True, "charge_per_min": None, "charge_rates": []}
 
     @pytest.mark.parametrize("kept", [None, [], {"on_clock": "yes"}, {"charge_per_min": -1},
                                       {"charge_per_min": True}])
@@ -171,6 +185,12 @@ class TestTheChargingRate:
     def test_one_odd_interval_does_not_move_it(self):
         """A battery reads a few points low after a long run."""
         clock, _last = self._charge([15, 28, 41, 44, 57, 70])
+        assert clock.charge_per_min == pytest.approx(1.05, abs=0.01)
+
+    def test_a_level_that_stood_still_teaches_nothing(self):
+        """A robot resting on the dock for a while: zeros among the rates
+        would pull the median down."""
+        clock, _last = self._charge([15, 28, 28, 28, 28, 41])
         assert clock.charge_per_min == pytest.approx(1.05, abs=0.01)
 
     def test_a_new_battery_takes_over_within_five_reports(self):

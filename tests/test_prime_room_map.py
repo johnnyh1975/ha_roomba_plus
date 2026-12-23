@@ -2828,6 +2828,7 @@ class TestARoomTheMapHasLost:
                 return {"map_url": "https://x"}
 
             async def get_map_version(self, map_id, map_version):
+                assert (map_id, map_version) == ("MAP-1", "V2")
                 if regions is None:
                     raise OSError("cloud away")
                 return {"geojson_details": {"regions": [
@@ -2890,6 +2891,26 @@ class TestARoomTheMapHasLost:
         await async_restore_prime_room_names(hass, after)
         assert after.runtime_data.prime_room_names == self.NOW
         assert after.runtime_data.prime_former_room_names == {"19": "Raum1"}
+
+    async def test_a_second_merge_keeps_the_first_lost_name(self, hass):
+        """Past missions name both rooms."""
+        entry = self._entry(hass, {"10": "Kitchen"}, names=self.NOW, former={"19": "Raum1"},
+                            map_ids={"10": "MAP-1", "18": "MAP-1"})
+        await self._build(entry, {"10": "Kitchen"})
+        assert entry.runtime_data.prime_former_room_names == {"18": "Hall", "19": "Raum1"}
+
+    async def test_saved_when_a_name_changed_and_only_then(self, hass, monkeypatch):
+        """Every map read passes here; the disk is written for a change."""
+        from custom_components.roomba_plus import prime_room_map
+
+        saved = AsyncMock()
+        monkeypatch.setattr(prime_room_map, "_async_save_prime_room_names", saved)
+        entry = self._entry(hass, self.NOW, names=self.NOW, former={"19": "Raum1"},
+                            map_ids={"10": "MAP-1", "18": "MAP-1"})
+        await self._build(entry, self.NOW)
+        saved.assert_not_awaited()
+        await self._build(entry, {"10": "Kitchen", "18": "Hallway"})
+        saved.assert_awaited_once()
 
     async def test_the_last_command_does_not_bring_it_back(self, hass):
         command = {"command": "start", "regions": [{"region_id": "19", "region_name": "Raum1"}]}

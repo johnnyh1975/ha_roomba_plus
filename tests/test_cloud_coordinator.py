@@ -3531,7 +3531,7 @@ class TestUserMapVersions:
         only_robot = _pmap("robot-only")
         del only_robot["active_pmapv_details"]["active_pmapv"]["last_user_pmapv_id"]
         assert user_map_versions({"pmaps": [
-            _pmap("root", user_pmapv_id="260106T100000"), _pmap("nested"), only_robot, None,
+            None, only_robot, _pmap("root", user_pmapv_id="260106T100000"), _pmap("nested"),
         ]}) == {"root": "260106T100000", "nested": "251229T165154"}
 
     @pytest.mark.parametrize("data", [None, {}, {"pmaps": None}])
