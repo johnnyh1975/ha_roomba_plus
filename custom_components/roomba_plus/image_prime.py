@@ -1999,16 +1999,35 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 fill=(0, 0, 0), outline=(255, 255, 255), width=3 * supersample,
             )
             radians = math.radians(heading)
+            lidar_offset = 3 * supersample
+            lidar_radius = 3 * supersample
+            lidar_x = px + math.cos(radians) * lidar_offset
+            lidar_y = py - math.sin(radians) * lidar_offset
+            draw.ellipse(
+                (lidar_x - lidar_radius, lidar_y - lidar_radius, lidar_x + lidar_radius, lidar_y + lidar_radius),
+                fill=(50, 50, 50), outline=(255, 255, 255), width=0
+            )
             triangle_offset = math.radians(30)
-            heading_length = 20 * supersample
+            chevron_tip_length = 20 * supersample
+            chevron_base_length = 17 * supersample
+            tip_x = px + math.cos(radians) * chevron_tip_length
+            tip_y = py - math.sin(radians) * chevron_tip_length
             draw.line(
-                (px + math.cos(radians - triangle_offset), py + math.sin(radians - triangle_offset), px + math.cos(radians) * heading_length,
-                 py - math.sin(radians) * heading_length),
+                (
+                    px + math.cos(radians - triangle_offset) * chevron_base_length,
+                    py - math.sin(radians - triangle_offset) * chevron_base_length,
+                    tip_x,
+                    tip_y,
+                ),
                 fill=(255, 255, 255), width=4 * supersample,
             )
             draw.line(
-                (px + math.cos(radians + triangle_offset), py + math.sin(radians + triangle_offset), px + math.cos(radians) * heading_length,
-                 py - math.sin(radians) * heading_length),
+                (
+                    px + math.cos(radians + triangle_offset) * chevron_base_length,
+                    py - math.sin(radians + triangle_offset) * chevron_base_length,
+                    tip_x,
+                    tip_y,
+                ),
                 fill=(255, 255, 255), width=4 * supersample,
             )
 
