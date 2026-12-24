@@ -107,8 +107,11 @@ a percentage, not energy, so the use is the drop in points.
   minutes old: a schedule start issues no command, so an older one would
   describe some other start. What a restart of Home Assistant does to it:
   [below](#when-home-assistant-restarts-during-a-mission).
-- **`roomba_plus_room_completed`** fires when the robot moves on from a
-  room. On Classic, the room a mission ends in gets one when the mission
+- **`roomba_plus_room_completed`** fires when a room is done. On Prime
+  that is when the robot reports the room as done and has left it: once
+  for a room cleaned in two passes, and not for a room that was skipped
+  or in which the robot was stopped. On Classic it fires when the robot
+  moves on from a room, and the room a mission ends in gets one when the mission
   ends, if the robot cleaned there, the room was not skipped, and the
   robot finished the mission itself: not when it was stopped or sent
   home, ended with an error, or got stuck and gave up. It carries
@@ -148,6 +151,7 @@ Every field of each: [Events](../reference/events.md#event-bus).
 |---|---|
 | Home Assistant restarted while the robot cleaned | The mission carries on with its start, battery and recharge so far. No second `mission_started` |
 | The mission began while Home Assistant was not running | `mission_started` fires when Home Assistant first sees the robot cleaning. Prime reports only a start it sees |
+| Prime: a room was done while Home Assistant was not running | No `room_completed` for it. The room the robot is in gets one as usual |
 | It ended while Home Assistant was away for up to ten minutes | It is recorded once Home Assistant has started, with `mission_completed` |
 | It ended while Home Assistant was away longer | It is recorded as ended at the last time Home Assistant saved it (every five minutes at most), without an end battery level and without `mission_completed`. With an iRobot account, the cloud's end usually replaces that time |
 

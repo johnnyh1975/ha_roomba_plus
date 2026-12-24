@@ -45,6 +45,7 @@ The diagnostics show the rooms seen by position (`rooms.tracking.visited_rooms`,
 **From the cloud's room events.** On Smart Map robots with the account and on Prime, the robot's own timeline says when it moves to the next room, and that moves the display too. On Prime:
 
 - Only a room, a drive to a room or the dock, and the mission's end move it; a drive through another room on the way, relocalising or a pad wash do not.
+- `room_completed` does not follow the display: it fires when the robot reports the room as done and has left it.
 - A room clean started in the iRobot app gets its plan when it starts, from the rooms of the command that started it, as on Classic.
 - A run with no rooms in its command, such as a whole-home clean or one started on the robot, has no plan. The rooms the timeline names become the list, in the order the robot enters them, without a forecast of the rooms still to come and so without a remaining time.
 

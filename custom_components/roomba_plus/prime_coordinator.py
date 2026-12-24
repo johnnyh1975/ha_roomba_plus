@@ -77,6 +77,7 @@ from roombapy_prime.mqtt_client import SubscriptionRejectedError
 from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
 from .prime_favorites import async_favorites_attribute
+from .prime_finished_rooms import FinishedRoom, FinishedRooms
 from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,14 +111,14 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         #: and rewrote the reads in all of them. A test caught it
         #: immediately. Three classes, three declarations.
         self.entry: ConfigEntry = config_entry
-        #: The region the last timeline report said was current.
-        #: A room completes when the next one starts, so this is
-        #: what the room-completed event announces.
+        #: The region the robot is in or on its way to, by the timeline.
         self._last_room_id: str | None = None
-        #: When the robot started on that region, as Unix time -- the
-        #: event's own `ts` where the report has it, else when this
-        #: coordinator first saw the region (4.2.21, `duration_sec`).
-        self._last_room_since: float | None = None
+        #: The start of the entry that said so, and its mission (4.9.1):
+        #: an entry that began earlier is news about the past.
+        self._last_place_ts: float | None = None
+        self._last_place_mission: str | None = None
+        #: What the robot lists as finished (prime_finished_rooms.py).
+        self._finished_rooms = FinishedRooms(_time.time())
         super().__init__(
             hass,
             _LOGGER,
@@ -346,7 +347,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                         self.hass, self.entry.entry_id, "timeline", delta.payload,
                     )
                     report = MissionTimelineReport.from_json(delta.payload)
-                    self._fire_room_completed_if_changed(report)
+                    self._note_timeline(report)
                     self.async_set_updated_data(report)
                     self._request_parts_refresh_on_mission_end(report)
                     backoff = 5.0  # a live update means things are healthy again
@@ -374,32 +375,23 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                 self.async_set_update_error(exc)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
-    def _fire_room_completed_if_changed(self, report: Any) -> None:
-        """Fire roomba_plus_room_completed when the robot leaves a room.
 
-        CLASSIC HAS HAD THIS EVENT ALL ALONG; Prime never got it,
-        because it is fired from callbacks.py and that is a Classic-only
-        path -- the same shape as the `last_mqtt_message_ts` gap
-        @DaRealGuGu found. Prime users had the per-room state but no
-        trigger to hang an automation on.
+    def _note_timeline(self, report: Any) -> None:
+        """One timeline report: where the robot is, and what it finished."""
+        self._follow_robot(report)
+        for room in self._finished_rooms.update(report, self._last_room_id):
+            self._fire_room_completed(room)
 
-        A ROOM IS DONE WHEN THE NEXT ONE STARTS. The timeline reports
-        which room is current, not which just finished, so the previous
-        id is what completes. Firing here rather than from a sensor
-        property, because properties are read at unpredictable times and
-        an event must fire exactly once per transition.
+    def _follow_robot(self, report: Any) -> None:
+        """Move the room display to where the timeline says the robot is.
 
-        Deliberately silent when the id has not changed: the timeline
-        repeats the current room on every update, and re-firing would
-        make the event useless as a trigger.
+        WHERE THE ROBOT IS, NOT WHAT IT FINISHED. The two were one until
+        4.9.1: `room_completed` fired for the room before whenever this
+        one changed, so also for a room skipped or stopped in, and not at
+        all when Home Assistant restarted in the middle of it (@tmendo).
         """
-        current_id: str | None = None
-        #: The timeline's own time for this report's event, and whether
-        #: that event is the room itself rather than the drive to it.
-        event_ts: float | None = None
-        is_room_event = False
-        events = getattr(report, "event", None) or []
-        if events and not _event_places_robot(events[0]):
+        newest = next(iter(getattr(report, "event", None) or []), None)
+        if newest is not None and not _event_places_robot(newest):
             # A DRIVE THROUGH ANOTHER REGION IS NOT A ROOM CHANGE (#280,
             # @LasseBSJ). On the way to its first room his robot crossed
             # regions 10 and 11, and the timeline's newest entry became
@@ -410,73 +402,45 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             # room, a drive, the end) moves the room; any other leaves
             # it as it was.
             return
-        if events:
-            ts = getattr(events[0], "start_time", None)
-            if isinstance(ts, (int, float)) and not isinstance(ts, bool):
-                event_ts = float(ts)
-            is_room_event = getattr(events[0], "room", None) is not None
-            room = getattr(events[0], "room", None) or getattr(
-                events[0], "travel", None
-            )
-            region_id = getattr(room, "region_id", None) if room else None
-            current_id = str(region_id) if region_id is not None else None
-
-        previous = self._last_room_id
-        # getattr: tests build this coordinator without __init__.
-        previous_since = getattr(self, "_last_room_since", None)
-        self._last_room_id = current_id
-        # THE ROOM'S OWN START, from the timeline only (4.2.21). A drive
-        # to the room names it first; the room event that follows carries
-        # the start. Never Home Assistant's clock: the robot's and ours
-        # need not agree, and a guess is worse than no figure.
-        if current_id != previous:
-            self._last_room_since = event_ts if is_room_event else None
-        elif previous_since is None and is_room_event and event_ts is not None:
-            self._last_room_since = event_ts
+        ts = getattr(newest, "start_time", None)
+        started = (
+            float(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
+        )
+        mission_id = getattr(report, "mission_id", None)
+        if (
+            started is not None and self._last_place_ts is not None
+            and started < self._last_place_ts
+            and mission_id == self._last_place_mission
+        ):
+            # NEWS ABOUT THE ROOM BEFORE. A Roomba Mini drives to the next
+            # room, sends the entry of the last one once more, and closes
+            # it then. Read as being back in that room, the display moved
+            # on a second time, one room ahead of the robot.
+            return
+        if started is not None:
+            self._last_place_ts, self._last_place_mission = started, mission_id
+        room = getattr(newest, "room", None)
+        region_id = getattr(room or getattr(newest, "travel", None), "region_id", None)
+        current_id = str(region_id) if region_id is not None else None
+        previous, self._last_room_id = self._last_room_id, current_id
         # A MISSION HOME ASSISTANT DID NOT START (4.6.0, C78): no plan,
         # so the rooms the timeline names become one, in the order the
         # robot enters them -- current room, rooms visited, time per room.
-        if is_room_event and current_id is not None:
+        if room is not None and current_id is not None:
             self._note_room_without_plan(current_id)
-        # Nothing to announce on the first report of a mission, or when
-        # the robot is between rooms with nothing finished behind it.
         if previous is None or previous == current_id:
             return
-
-        # HOW LONG THE ROBOT SPENT THERE (4.2.21): from the room event's
-        # start to the start of whatever came next, both from the
-        # timeline. None when either is missing.
-        duration_sec = (
-            round(event_ts - previous_since)
-            if previous_since is not None
-            and event_ts is not None
-            and 0 < event_ts - previous_since <= 4 * 3600
-            else None
-        )
-
-        # AND MOVE THE ROOM DISPLAY, which nothing here used to do.
-        #
         # Prime reports where it is going more precisely than Classic
-        # does -- a region id in the timeline, against Classic's bare
-        # "am I driving" bit -- and all of it was being spent on firing
-        # an automation event. `advance_room()` had exactly one caller,
-        # in the Classic MQTT callback, so the Prime display could only
-        # move via the phase route, which needs a per-room time
-        # estimate. A robot in auto pass mode never gets one: it decides
-        # its passes at runtime, so there is nothing to estimate ahead
-        # of time, and the fallback is a whole-house average divided by
-        # the mission's room count.
-        #
-        # THE SAME PRINCIPLE AS THE CLASSIC FIX: an observation may be
-        # acted on without a forecast agreeing. Here the observation is
-        # better than Classic's, because it names the room rather than
-        # just reporting motion.
-        #
-        # ONLY WHEN IT MATCHES THE NEXT PLANNED ROOM. Two sources must
-        # not push the index past each other; a timeline report for
-        # anything else is left alone rather than guessed at.
+        # does: a region id, against Classic's bare "am I driving" bit.
+        # An observation may move the display without a forecast agreeing
+        # -- a robot in auto pass mode never gets one -- but ONLY WHEN IT
+        # MATCHES THE PLANNED ROOM, so two sources cannot push the index
+        # past each other.
         self._advance_display_if_next(previous)
 
+    def _fire_room_completed(self, room: FinishedRoom) -> None:
+        """`roomba_plus_room_completed` for a room the robot finished."""
+        name = self._room_name(room.region_id)
         self.hass.bus.async_fire(
             EVENT_ROOM_COMPLETED,
             {
@@ -485,14 +449,12 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                 # Both, because an automation keyed on the name breaks
                 # when somebody renames a room in the iRobot app, and
                 # one keyed on the id is unreadable in a trace.
-                "room_id": previous,
-                "room_name": self._room_name(previous),
-                "mission_id": getattr(report, "mission_id", None),
-                "duration_sec": duration_sec,
+                "room_id": room.region_id,
+                "room_name": name,
+                "mission_id": room.mission_id,
+                "duration_sec": room.duration_sec,
                 # B4 (4.6.0): the Home Assistant area of the room.
-                **async_room_area_fields(
-                    self.hass, self.entry, self._room_name(previous), previous,
-                ),
+                **async_room_area_fields(self.hass, self.entry, name, room.region_id),
             },
         )
 
@@ -637,6 +599,9 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
 
 #: Timeline entries that end a mission: the robot is in no room after.
 _MISSION_END_EVENT_TYPES: Final = frozenset({"fin"})
+#: `reason` of a drive to the dock to wash the pads in the middle of a
+#: mission (@tar-gezed's Combo 416).
+_DOCK_PAD_WASH: Final = 11
 
 
 def _event_places_robot(event: Any) -> bool:
@@ -645,11 +610,15 @@ def _event_places_robot(event: Any) -> bool:
     A room, a drive (to a room or to the dock) or the mission's end do.
     A drive through a region on the way (`traversal`), relocalising,
     the start, a pad wash or an error do not: the robot is where the
-    last entry that did say so put it.
+    last entry that did say so put it. Nor does the drive to the dock for
+    a pad wash (4.9.1): the robot comes back to the room it left.
     """
+    travel = getattr(event, "travel", None)
+    if travel is not None and travel.reason == _DOCK_PAD_WASH:
+        return False
     return (
         getattr(event, "room", None) is not None
-        or getattr(event, "travel", None) is not None
+        or travel is not None
         or getattr(event, "event_type", None) in _MISSION_END_EVENT_TYPES
     )
 

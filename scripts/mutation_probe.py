@@ -284,7 +284,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "D1", "a drive through a region moves the Prime room on (#280)",
         "prime_coordinator.py",
-        "        if events and not _event_places_robot(events[0]):\n",
+        "        if newest is not None and not _event_places_robot(newest):\n",
         "        if False:\n",
         ("tests/test_prime_coordinator.py",),
     ),
@@ -3652,6 +3652,48 @@ MUTATIONS: tuple[Mutation, ...] = (
         'getattr(coordinator, "driving_home_only", False) is True',
         "False",
         ("tests/test_recorded_missions.py",),
+    ),
+    Mutation(
+        "AA14", "a stopped or skipped room on Prime counts as finished (4.9.0)",
+        "prime_finished_rooms.py",
+        '                status == _ROOM_DONE\n                and closed_at',
+        '                status is not None\n                and closed_at',
+        ("tests/test_prime_finished_rooms.py",),
+    ),
+    Mutation(
+        "AA15", "a room is announced while the robot is still in it, so twice for two passes (4.9.1)",
+        "prime_finished_rooms.py",
+        '[r for r in self._done if r != robot_in]',
+        'list(self._done)',
+        ("tests/test_prime_finished_rooms.py",),
+    ),
+    Mutation(
+        "AA16", "after a restart the rooms finished before it are announced again (4.9.1)",
+        "prime_finished_rooms.py",
+        ' and closed_at >= self._since',
+        '',
+        ("tests/test_recorded_missions.py",),
+    ),
+    Mutation(
+        "AA17", "news about the room before moves the Prime display one room ahead (4.9.0)",
+        "prime_coordinator.py",
+        '            and started < self._last_place_ts\n',
+        '            and False\n',
+        ("tests/test_prime_coordinator.py",),
+    ),
+    Mutation(
+        "AA18", "a pad wash in the middle of a room moves the Prime display on (4.9.0)",
+        "prime_coordinator.py",
+        '    if travel is not None and travel.reason == _DOCK_PAD_WASH:\n        return False\n',
+        '',
+        ("tests/test_prime_coordinator.py",),
+    ),
+    Mutation(
+        "AA19", "room_preferences leaves out a setting that is off (4.9.1)",
+        "prime_room_map.py",
+        '            value = getattr(settings, attr)\n            if value is not None:\n',
+        '            value = getattr(settings, attr)\n            if value:\n',
+        ("tests/test_prime_room_map.py",),
     ),
 )
 

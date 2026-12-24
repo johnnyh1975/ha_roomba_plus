@@ -58,6 +58,12 @@ What you may notice:
   renamed, split or merged), not after each mission.
   `roomba_plus_map_retrain_started` and `_completed` fire one right after
   the other.
+- **`roomba_plus_room_completed` comes less often on a Prime robot**, and so
+  do the *Room completed* event entity and the device trigger: only for a
+  room the robot reports as done, once it has left it. Until 4.9.0 it came
+  for every room the robot left, also one that was skipped or in which it
+  was stopped, twice for most rooms on a Roomba Mini, and not at all for the
+  room the robot was in when Home Assistant restarted.
 - **A filter or brush may be due at once** on an i7, i8, s9, e5, 600, 800,
   900 or Combo Essential with an iRobot account. These series follow
   iRobot's counter now, as the i3, i5 and j-series did before. If you

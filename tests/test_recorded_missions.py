@@ -32,17 +32,6 @@ from tests.replay import PrimeReplay, Replay, shared_clock
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
 
-#: Known gaps, found by playing the recordings (8.12.).
-ROOM_FROM_THE_LIVE_EVENT = (
-    "4.9-2: Prime fires `room_completed` when the newest live timeline "
-    "event names another place, not when the robot reports the room "
-    "finished. The robot lists every finished visit in `finEvents`, with "
-    "`status` 0 for a room done and 1 for a pass done with more to follow "
-    "(MISSIONSTORE_FIELD_REGISTRY): a drive to the dock for a pad wash "
-    "counts as leaving the room, an update of an earlier room event as "
-    "entering it again, and a room the live events never named is missed."
-)
-
 
 class _Played:
     """What Home Assistant saw while a recording played."""
@@ -900,7 +889,6 @@ class TestAPrimeCombo:
         assert (record["result"], record["initiator"]) == ("completed", "rmtApp")
         assert record["evacuations"] == 1
 
-    @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
     @pytest.mark.asyncio
     async def test_the_room_is_completed_once(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
@@ -948,7 +936,6 @@ class TestAPrimeWithRooms:
         assert [n for _t, n in played.started] == [225]
         assert played.completed == []
 
-    @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
     @pytest.mark.asyncio
     async def test_each_room_is_completed_once(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
@@ -1030,11 +1017,79 @@ class TestARoombaMini:
         (evac,) = [r for r in played.archive if r.get("nMssn") == 160]
         assert (evac["result"], evac["area_sqft"]) == ("evac_only", 0)
 
-    @pytest.mark.xfail(strict=True, reason=ROOM_FROM_THE_LIVE_EVENT)
     @pytest.mark.asyncio
     async def test_each_room_is_completed_once(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
         played = await _play_prime(hass, monkeypatch, freezer, self.NAME, self.SKU)
-        assert sorted(played.rooms, key=int) == [
-            "0", "1", "2", "3", "4", "6", "7", "8", "9", "10", "12"]
+        assert played.rooms == [
+            "1", "0", "6", "9", "3", "4", "7", "10", "2", "8", "12"]
+
+    @pytest.mark.asyncio
+    async def test_a_room_he_stopped_in_is_not_completed(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 169: paused after 45 s in room 4 and stopped, which the
+        robot reports as status 5, then sent home."""
+        played = await _play_prime(
+            hass, monkeypatch, freezer, "prime_mini_ha_room_stopped_sent_home.json", self.SKU)
+        assert [n for _t, n in played.started] == [169]
+        assert played.rooms == []
+
+    @pytest.mark.asyncio
+    async def test_a_room_done_after_a_restart_is_completed(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 170, from the restart of Home Assistant in room 4 on.
+        The first timeline message is the drive home eight minutes later."""
+        played = await _play_prime(
+            hass, monkeypatch, freezer, "prime_mini_ha_room_restart_2_after.json", self.SKU)
+        assert played.started == []
+        assert played.rooms == ["4"]
+
+    @pytest.mark.asyncio
+    async def test_up_to_that_restart_nothing_is_completed(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """The same mission before the restart: the robot is in room 4."""
+        played = await _play_prime(
+            hass, monkeypatch, freezer, "prime_mini_ha_room_restart_1_before.json", self.SKU)
+        assert played.rooms == []
+
+    @pytest.mark.asyncio
+    async def test_a_skipped_room_is_not_and_two_passes_are_one(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 171: room 4 skipped after 47 s (status 7), then room 10
+        in two passes, each an event of its own with status 0."""
+        played = await _play_prime(
+            hass, monkeypatch, freezer,
+            "prime_mini_ha_room_skipped_then_two_passes.json", self.SKU)
+        assert played.rooms == ["10"]
+
+    @pytest.mark.asyncio
+    async def test_a_restart_in_a_room_keeps_its_event(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@tmendo, 24 December 2026: Home Assistant restarted while the
+        robot cleaned a room, and the room never got its event. Here it
+        restarts in room 3; the rooms done before are not repeated."""
+        recording = json.loads((RECORDINGS / self.NAME).read_text(encoding="utf-8"))
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup_from(recording, sku=self.SKU)
+        rooms: list[str] = []
+        hass.bus.async_listen(
+            "roomba_plus_room_completed", lambda e: rooms.append(e.data["room_id"]))
+        # Without the history reads: they play no part in the rooms.
+        messages = [m for m in recording["messages"] if m["source"] != "history"]
+        try:
+            await replay.play({**recording, "messages": [m for m in messages if m["t"] < 4500]},
+                              freezer=freezer)
+            assert rooms == ["1", "0", "6", "9"]
+            rooms.clear()
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await replay.play({**recording, "messages": [m for m in messages if m["t"] >= 4500]},
+                              freezer=freezer)
+            assert rooms == ["3", "4", "7", "10", "2", "8", "12"]
+        finally:
+            await replay.unload()

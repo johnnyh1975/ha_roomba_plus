@@ -1,0 +1,5416 @@
+{
+ "_source": "@tmendo, #286: Roomba Mini (sku prefix f, firmware ss-mini+2.9.4+I1.0.28) on a plain dock, Roomba+ 4.9.0; one room (id 4) from Home Assistant (clean_room, suction low), up to the restart of Home Assistant 3 minutes in; mission 170, part 1 of 2; each history read cut to its 3 newest missions; mission ids replaced",
+ "format": 1,
+ "running": false,
+ "started_at": "2026-12-24T09:22:02.142932+00:00",
+ "stopped_at": null,
+ "robot": {
+  "generation": "prime",
+  "sku_prefix": "f",
+  "firmware": null,
+  "map_capability": "none",
+  "cloud": true,
+  "integration": "4.9.0"
+ },
+ "initial": {
+  "shadows": {
+   "ro-currentstate": {
+    "batPct": 100,
+    "cleanMissionStatus": {
+     "condNotReady": [
+      290
+     ],
+     "cycle": "none",
+     "error": 0,
+     "initiator": "localApp",
+     "missionId": "01M00000000000000000000103",
+     "mssnStrtTm": 1798103353,
+     "nMssn": 169,
+     "notReady": 0,
+     "operatingMode": 2,
+     "phase": "charge",
+     "sqft": 10
+    },
+    "dock": {
+     "cap": {
+      "evac": 1
+     },
+     "fwVer": "",
+     "known": true,
+     "state": 301
+    },
+    "runtimeStats": {
+     "hr": 0,
+     "min": 0
+    },
+    "detectedPad": "noPad"
+   },
+   "ro-stats": {
+    "bbchg": {
+     "nChgErr": 0,
+     "nChgOk": 153
+    },
+    "bbchg3": {
+     "hOnDock": 0,
+     "nAvail": 335
+    },
+    "bbmssn": {
+     "nMssn": 179,
+     "nMssnC": 42,
+     "nMssnF": 7,
+     "nMssnOk": 0
+    },
+    "bbpause": {
+     "pauses": [
+      46,
+      46,
+      6,
+      5,
+      5,
+      2,
+      2,
+      46,
+      46,
+      46
+     ]
+    },
+    "bbrstinfo": {
+     "nNavRst": 39
+    }
+   }
+  }
+ },
+ "rooms": [],
+ "message_count": 16,
+ "dropped_messages": 0,
+ "messages": [
+  {
+   "t": 1.595,
+   "source": "shadow",
+   "shadow": "ro-stats",
+   "reported": {
+    "bbmssn": {
+     "nMssn": 180,
+     "nMssnC": 42,
+     "nMssnF": 7,
+     "nMssnOk": 0
+    }
+   }
+  },
+  {
+   "t": 1.622,
+   "source": "timeline",
+   "payload": {
+    "cmd": {
+     "command": "start",
+     "initiator": "localApp",
+     "ordered": 1,
+     "p2map_id": "map-1",
+     "params": {
+      "suctionLevel": 1
+     },
+     "regions": [
+      {
+       "params": {
+        "operatingMode": 2,
+        "suctionLevel": 1
+       },
+       "region_id": "4",
+       "type": "rid"
+      }
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "select_all": false,
+     "time": 1798104122
+    },
+    "event": [
+     {
+      "ts": 1798104123,
+      "type": "oClean"
+     }
+    ],
+    "finEvents": [
+     {
+      "ts": 1798104123,
+      "type": "start"
+     }
+    ],
+    "mission_id": "01M00000000000000000000104",
+    "nMssn": 170,
+    "ver": "2.13"
+   }
+  },
+  {
+   "t": 1.63,
+   "source": "timeline",
+   "payload": {
+    "cmd": {
+     "command": "start",
+     "initiator": "localApp",
+     "ordered": 1,
+     "p2map_id": "map-1",
+     "params": {
+      "suctionLevel": 1
+     },
+     "regions": [
+      {
+       "params": {
+        "operatingMode": 2,
+        "suctionLevel": 1
+       },
+       "region_id": "4",
+       "type": "rid"
+      }
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "select_all": false,
+     "time": 1798104122
+    },
+    "event": [
+     {
+      "ts": 1798104123,
+      "type": "start"
+     }
+    ],
+    "finEvents": [],
+    "mission_id": "01M00000000000000000000104",
+    "nMssn": 170,
+    "ver": "2.13"
+   }
+  },
+  {
+   "t": 1.697,
+   "source": "history",
+   "payload": [
+    {
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "done": "cncl",
+     "missionId": "01M00000000000000000000103",
+     "eDock": 0,
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "dockedAtStart": true,
+     "runM": 1,
+     "evacs": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "chrgs": 0,
+     "flags": 0,
+     "pauseId": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "timestamp": 1798103475,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "doneM": 0,
+     "nMssn": 169,
+     "saves": 0,
+     "durationM": 1,
+     "initiator": "localApp",
+     "sqft": 10,
+     "startTime": 1798103352,
+     "wifiChannel": 0,
+     "chrgM": 0,
+     "pauseM": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "eDock": 0,
+     "sqft": 226,
+     "startTime": 1798022094,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "dockedAtStart": true,
+     "evacs": 0,
+     "chrgs": 0,
+     "flags": 0,
+     "pauseM": 10,
+     "initiator": "rmtApp",
+     "nMssn": 168,
+     "pauseId": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "done": "ok",
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "doneM": 0,
+     "saves": 0,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "durationM": 41,
+     "wifiChannel": 0,
+     "missionId": "01M00000000000000000000100",
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "timestamp": 1798024563,
+     "runM": 31,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "chrgM": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "done": "cncl",
+     "runM": 25,
+     "eDock": 0,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "nMssn": 167,
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "dockedAtStart": true,
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "chrgs": 1,
+     "evacs": 0,
+     "flags": 0,
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "durationM": 190,
+     "missionId": "01M00000000000000000000101",
+     "initiator": "rmtApp",
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "pauseId": 0,
+     "sqft": 236,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "timestamp": 1797973004,
+     "chrgM": 161,
+     "doneM": 0,
+     "saves": 0,
+     "startTime": 1797961584,
+     "wifiChannel": 0,
+     "pauseM": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 1.721,
+   "source": "shadow",
+   "shadow": "ro-currentstate",
+   "reported": {
+    "cleanMissionStatus": {
+     "condNotReady": [
+      290
+     ],
+     "cycle": "clean",
+     "error": 0,
+     "initiator": "localApp",
+     "missionId": "01M00000000000000000000104",
+     "mssnStrtTm": 1798104123,
+     "nMssn": 170,
+     "notReady": 0,
+     "operatingMode": 2,
+     "phase": "run",
+     "sqft": 0
+    }
+   }
+  },
+  {
+   "t": 2.367,
+   "source": "history",
+   "payload": [
+    {
+     "timestamp": 1798103475,
+     "nMssn": 169,
+     "dockedAtStart": true,
+     "startTime": 1798103352,
+     "pauseId": 0,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "chrgM": 0,
+     "pauseM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "durationM": 1,
+     "wifiChannel": 0,
+     "saves": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "sqft": 10,
+     "runM": 1,
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "missionId": "01M00000000000000000000103",
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "flags": 0,
+     "done": "cncl",
+     "chrgs": 0,
+     "initiator": "localApp",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "timestamp": 1798024563,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "dockedAtStart": true,
+     "durationM": 41,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "runM": 31,
+     "pauseId": 0,
+     "initiator": "rmtApp",
+     "chrgM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "wifiChannel": 0,
+     "saves": 0,
+     "doneM": 0,
+     "startTime": 1798022094,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "done": "ok",
+     "sqft": 226,
+     "missionId": "01M00000000000000000000100",
+     "nMssn": 168,
+     "pauseM": 10,
+     "flags": 0,
+     "chrgs": 0,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "evacs": 0,
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "sqft": 236,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "timestamp": 1797973004,
+     "dockedAtStart": true,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "pauseId": 0,
+     "chrgM": 161,
+     "initiator": "rmtApp",
+     "pauseM": 0,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "wifiChannel": 0,
+     "saves": 0,
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "chrgs": 1,
+     "nMssn": 167,
+     "eDock": 0,
+     "runM": 25,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "startTime": 1797961584,
+     "missionId": "01M00000000000000000000101",
+     "durationM": 190,
+     "flags": 0,
+     "done": "cncl",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 3.073,
+   "source": "history",
+   "payload": [
+    {
+     "timestamp": 1798103475,
+     "nMssn": 169,
+     "dockedAtStart": true,
+     "startTime": 1798103352,
+     "pauseId": 0,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "chrgM": 0,
+     "pauseM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "durationM": 1,
+     "wifiChannel": 0,
+     "saves": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "sqft": 10,
+     "runM": 1,
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "missionId": "01M00000000000000000000103",
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "flags": 0,
+     "done": "cncl",
+     "chrgs": 0,
+     "initiator": "localApp",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "timestamp": 1798024563,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "dockedAtStart": true,
+     "durationM": 41,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "runM": 31,
+     "pauseId": 0,
+     "initiator": "rmtApp",
+     "chrgM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "wifiChannel": 0,
+     "saves": 0,
+     "doneM": 0,
+     "startTime": 1798022094,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "done": "ok",
+     "sqft": 226,
+     "missionId": "01M00000000000000000000100",
+     "nMssn": 168,
+     "pauseM": 10,
+     "flags": 0,
+     "chrgs": 0,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "evacs": 0,
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "sqft": 236,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "timestamp": 1797973004,
+     "dockedAtStart": true,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "pauseId": 0,
+     "chrgM": 161,
+     "initiator": "rmtApp",
+     "pauseM": 0,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "wifiChannel": 0,
+     "saves": 0,
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "chrgs": 1,
+     "nMssn": 167,
+     "eDock": 0,
+     "runM": 25,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "startTime": 1797961584,
+     "missionId": "01M00000000000000000000101",
+     "durationM": 190,
+     "flags": 0,
+     "done": "cncl",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 8.29,
+   "source": "timeline",
+   "payload": {
+    "cmd": {
+     "command": "start",
+     "initiator": "localApp",
+     "ordered": 1,
+     "p2map_id": "map-1",
+     "params": {
+      "suctionLevel": 1
+     },
+     "regions": [
+      {
+       "params": {
+        "operatingMode": 2,
+        "suctionLevel": 1
+       },
+       "region_id": "4",
+       "type": "rid"
+      }
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "select_all": false,
+     "time": 1798104122
+    },
+    "event": [
+     {
+      "travel": {
+       "dest": "room",
+       "p2mapId": "map-1",
+       "p2mapvId": "261224T092210.260",
+       "rid": "4"
+      },
+      "ts": 1798104130,
+      "type": "travel"
+     },
+     {
+      "ts": 1798104123,
+      "type": "oClean"
+     }
+    ],
+    "finEvents": [
+     {
+      "ts": 1798104123,
+      "type": "start"
+     }
+    ],
+    "mission_id": "01M00000000000000000000104",
+    "nMssn": 170,
+    "ver": "2.13"
+   }
+  },
+  {
+   "t": 13.685,
+   "source": "history",
+   "payload": [
+    {
+     "timestamp": 1798103475,
+     "nMssn": 169,
+     "dockedAtStart": true,
+     "startTime": 1798103352,
+     "pauseId": 0,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "chrgM": 0,
+     "pauseM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "durationM": 1,
+     "wifiChannel": 0,
+     "saves": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "sqft": 10,
+     "runM": 1,
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "missionId": "01M00000000000000000000103",
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "flags": 0,
+     "done": "cncl",
+     "chrgs": 0,
+     "initiator": "localApp",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "timestamp": 1798024563,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "dockedAtStart": true,
+     "durationM": 41,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "runM": 31,
+     "pauseId": 0,
+     "initiator": "rmtApp",
+     "chrgM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "wifiChannel": 0,
+     "saves": 0,
+     "doneM": 0,
+     "startTime": 1798022094,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "done": "ok",
+     "sqft": 226,
+     "missionId": "01M00000000000000000000100",
+     "nMssn": 168,
+     "pauseM": 10,
+     "flags": 0,
+     "chrgs": 0,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "evacs": 0,
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "sqft": 236,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "timestamp": 1797973004,
+     "dockedAtStart": true,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "pauseId": 0,
+     "chrgM": 161,
+     "initiator": "rmtApp",
+     "pauseM": 0,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "wifiChannel": 0,
+     "saves": 0,
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "chrgs": 1,
+     "nMssn": 167,
+     "eDock": 0,
+     "runM": 25,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "startTime": 1797961584,
+     "missionId": "01M00000000000000000000101",
+     "durationM": 190,
+     "flags": 0,
+     "done": "cncl",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 26.721,
+   "source": "timeline",
+   "payload": {
+    "cmd": {
+     "command": "start",
+     "initiator": "localApp",
+     "ordered": 1,
+     "p2map_id": "map-1",
+     "params": {
+      "suctionLevel": 1
+     },
+     "regions": [
+      {
+       "params": {
+        "operatingMode": 2,
+        "suctionLevel": 1
+       },
+       "region_id": "4",
+       "type": "rid"
+      }
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "select_all": false,
+     "time": 1798104122
+    },
+    "event": [
+     {
+      "ts": 1798104123,
+      "type": "oClean"
+     }
+    ],
+    "finEvents": [
+     {
+      "ets": 1798104148,
+      "travel": {
+       "dest": "room",
+       "p2mapId": "map-1",
+       "p2mapvId": "261224T092210.260",
+       "rid": "4",
+       "status": 0
+      },
+      "ts": 1798104130,
+      "type": "travel"
+     },
+     {
+      "ts": 1798104123,
+      "type": "start"
+     }
+    ],
+    "mission_id": "01M00000000000000000000104",
+    "nMssn": 170,
+    "ver": "2.13"
+   }
+  },
+  {
+   "t": 26.878,
+   "source": "timeline",
+   "payload": {
+    "cmd": {
+     "command": "start",
+     "initiator": "localApp",
+     "ordered": 1,
+     "p2map_id": "map-1",
+     "params": {
+      "suctionLevel": 1
+     },
+     "regions": [
+      {
+       "params": {
+        "operatingMode": 2,
+        "suctionLevel": 1
+       },
+       "region_id": "4",
+       "type": "rid"
+      }
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "select_all": false,
+     "time": 1798104122
+    },
+    "event": [
+     {
+      "room": {
+       "area": 10,
+       "p2mapId": "map-1",
+       "p2mapvId": "261224T092228.657",
+       "passCount": 1,
+       "rid": "4"
+      },
+      "ts": 1798104148,
+      "type": "room"
+     },
+     {
+      "ts": 1798104123,
+      "type": "oClean"
+     }
+    ],
+    "finEvents": [
+     {
+      "ets": 1798104148,
+      "travel": {
+       "dest": "room",
+       "p2mapId": "map-1",
+       "p2mapvId": "261224T092210.260",
+       "rid": "4",
+       "status": 0
+      },
+      "ts": 1798104130,
+      "type": "travel"
+     },
+     {
+      "ts": 1798104123,
+      "type": "start"
+     }
+    ],
+    "mission_id": "01M00000000000000000000104",
+    "nMssn": 170,
+    "ver": "2.13"
+   }
+  },
+  {
+   "t": 27.567,
+   "source": "history",
+   "payload": [
+    {
+     "sqft": 10,
+     "pauseId": 0,
+     "runM": 1,
+     "initiator": "localApp",
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "saves": 0,
+     "doneM": 0,
+     "dockedAtStart": true,
+     "timestamp": 1798103475,
+     "chrgM": 0,
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "pauseM": 0,
+     "wifiChannel": 0,
+     "eDock": 0,
+     "done": "cncl",
+     "missionId": "01M00000000000000000000103",
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "nMssn": 169,
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "flags": 0,
+     "chrgs": 0,
+     "evacs": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "startTime": 1798103352,
+     "durationM": 1,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "pauseId": 0,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "sqft": 226,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "saves": 0,
+     "doneM": 0,
+     "dockedAtStart": true,
+     "chrgM": 0,
+     "done": "ok",
+     "timestamp": 1798024563,
+     "runM": 31,
+     "wifiChannel": 0,
+     "eDock": 0,
+     "pauseM": 10,
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "startTime": 1798022094,
+     "missionId": "01M00000000000000000000100",
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "flags": 0,
+     "chrgs": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "evacs": 0,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "initiator": "rmtApp",
+     "nMssn": 168,
+     "durationM": 41,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "missionId": "01M00000000000000000000101",
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "runM": 25,
+     "pauseId": 0,
+     "chrgs": 1,
+     "nMssn": 167,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "saves": 0,
+     "doneM": 0,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "dockedAtStart": true,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "pauseM": 0,
+     "timestamp": 1797973004,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "wifiChannel": 0,
+     "durationM": 190,
+     "eDock": 0,
+     "done": "cncl",
+     "chrgM": 161,
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "sqft": 236,
+     "flags": 0,
+     "startTime": 1797961584,
+     "evacs": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "initiator": "rmtApp",
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 38.439,
+   "source": "history",
+   "payload": [
+    {
+     "timestamp": 1798103475,
+     "nMssn": 169,
+     "dockedAtStart": true,
+     "startTime": 1798103352,
+     "pauseId": 0,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "chrgM": 0,
+     "pauseM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "durationM": 1,
+     "wifiChannel": 0,
+     "saves": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "sqft": 10,
+     "runM": 1,
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "missionId": "01M00000000000000000000103",
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "flags": 0,
+     "done": "cncl",
+     "chrgs": 0,
+     "initiator": "localApp",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "timestamp": 1798024563,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "dockedAtStart": true,
+     "durationM": 41,
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "runM": 31,
+     "pauseId": 0,
+     "initiator": "rmtApp",
+     "chrgM": 0,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "wifiChannel": 0,
+     "saves": 0,
+     "doneM": 0,
+     "startTime": 1798022094,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "eDock": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "done": "ok",
+     "sqft": 226,
+     "missionId": "01M00000000000000000000100",
+     "nMssn": 168,
+     "pauseM": 10,
+     "flags": 0,
+     "chrgs": 0,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "evacs": 0,
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "sqft": 236,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "timestamp": 1797973004,
+     "dockedAtStart": true,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "pauseId": 0,
+     "chrgM": 161,
+     "initiator": "rmtApp",
+     "pauseM": 0,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "wifiChannel": 0,
+     "saves": 0,
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "doneM": 0,
+     "chrgs": 1,
+     "nMssn": 167,
+     "eDock": 0,
+     "runM": 25,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "startTime": 1797961584,
+     "missionId": "01M00000000000000000000101",
+     "durationM": 190,
+     "flags": 0,
+     "done": "cncl",
+     "evacs": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 102.603,
+   "source": "timeline",
+   "payload": {
+    "cmd": {
+     "command": "start",
+     "initiator": "localApp",
+     "ordered": 1,
+     "p2map_id": "map-1",
+     "params": {
+      "suctionLevel": 1
+     },
+     "regions": [
+      {
+       "params": {
+        "operatingMode": 2,
+        "suctionLevel": 1
+       },
+       "region_id": "4",
+       "type": "rid"
+      }
+     ],
+     "robot_id": "**REDACTED_BLID**",
+     "select_all": false,
+     "time": 1798104122
+    },
+    "event": [
+     {
+      "room": {
+       "area": 10,
+       "p2mapId": "map-1",
+       "p2mapvId": "261224T092228.657",
+       "passCount": 1,
+       "rid": "4"
+      },
+      "ts": 1798104148,
+      "type": "room"
+     },
+     {
+      "ts": 1798104123,
+      "type": "oClean"
+     }
+    ],
+    "finEvents": [
+     {
+      "ets": 1798104148,
+      "travel": {
+       "dest": "room",
+       "p2mapId": "map-1",
+       "p2mapvId": "261224T092210.260",
+       "rid": "4",
+       "status": 0
+      },
+      "ts": 1798104130,
+      "type": "travel"
+     },
+     {
+      "ts": 1798104123,
+      "type": "start"
+     }
+    ],
+    "mission_id": "01M00000000000000000000104",
+    "nMssn": 170,
+    "timelineRequestId": 198809396,
+    "ver": "2.13"
+   }
+  },
+  {
+   "t": 103.612,
+   "source": "history",
+   "payload": [
+    {
+     "cmd": {
+      "command": "start",
+      "initiator": "localApp",
+      "ordered": 1,
+      "p2map_id": "map-1",
+      "params": {
+       "suctionLevel": 1
+      },
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 1
+        },
+        "region_id": "4",
+        "type": "rid"
+       }
+      ],
+      "robot_id": "**REDACTED_BLID**",
+      "select_all": false,
+      "time": 1798103339
+     },
+     "wlBars": [
+      100,
+      0,
+      0,
+      0,
+      0
+     ],
+     "done": "cncl",
+     "missionId": "01M00000000000000000000103",
+     "eDock": 0,
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "dockedAtStart": true,
+     "runM": 1,
+     "evacs": 0,
+     "oModeStats": {
+      "vac": {
+       "nMin": 1,
+       "sqft": 226
+      }
+     },
+     "chrgs": 0,
+     "flags": 0,
+     "pauseId": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "timestamp": 1798103475,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "localApp",
+       "ordered": 1,
+       "p2map_id": "map-1",
+       "params": {
+        "suctionLevel": 1
+       },
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 1
+         },
+         "region_id": "4",
+         "type": "rid"
+        }
+       ],
+       "robot_id": "**REDACTED_BLID**",
+       "select_all": false,
+       "time": 1798103339
+      },
+      "event": [
+       {
+        "ts": 1798103438,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798103353,
+        "type": "oClean"
+       },
+       {
+        "ts": 1798103429,
+        "type": "pause"
+       },
+       {
+        "ets": 1798103438,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090944.285",
+         "passCount": 1,
+         "rid": "4",
+         "status": 5,
+         "totalArea": 10
+        },
+        "ts": 1798103384,
+        "type": "room"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "localApp",
+         "time": 1798103429
+        },
+        "ts": 1798103429,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798103384,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090925.526",
+         "rid": "4",
+         "status": 0
+        },
+        "ts": 1798103365,
+        "type": "travel"
+       },
+       {
+        "ets": 1798103364,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261224T090924.380",
+         "p2mapId": "map-1",
+         "p2mapvId": "261224T090918.341",
+         "rid": "2"
+        },
+        "ts": 1798103358,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798103364,
+        "ts": 1798103358,
+        "type": "disc"
+       },
+       {
+        "ts": 1798103353,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000103",
+      "nMssn": 169,
+      "ver": "2.13"
+     },
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261224T090911.167"
+      }
+     ],
+     "doneM": 0,
+     "nMssn": 169,
+     "saves": 0,
+     "durationM": 1,
+     "initiator": "localApp",
+     "sqft": 10,
+     "startTime": 1798103352,
+     "wifiChannel": 0,
+     "chrgM": 0,
+     "pauseM": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    },
+    {
+     "eDock": 0,
+     "sqft": 226,
+     "startTime": 1798022094,
+     "wlBars": [
+      35,
+      3,
+      60,
+      3,
+      0
+     ],
+     "dockedAtStart": true,
+     "evacs": 0,
+     "chrgs": 0,
+     "flags": 0,
+     "pauseM": 10,
+     "initiator": "rmtApp",
+     "nMssn": 168,
+     "pauseId": 0,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "oModeStats": {
+      "vac": {
+       "nMin": 41,
+       "sqft": 226
+      }
+     },
+     "done": "ok",
+     "startEndWlBars": [
+      4,
+      2
+     ],
+     "doneM": 0,
+     "saves": 0,
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "1",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       }
+      ],
+      "time": 1798022080,
+      "user_p2mapv_id": "261222T174625.295"
+     },
+     "durationM": 41,
+     "wifiChannel": 0,
+     "missionId": "01M00000000000000000000100",
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261223T111600.388"
+      }
+     ],
+     "timestamp": 1798024563,
+     "runM": 31,
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "1",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        }
+       ],
+       "time": 1798022080,
+       "user_p2mapv_id": "261222T174625.295"
+      },
+      "event": [
+       {
+        "ts": 1798024561,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1798022095,
+        "type": "oClean"
+       },
+       {
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104959.307",
+         "passCount": 1,
+         "rid": "2"
+        },
+        "ts": 1798022999,
+        "type": "room"
+       },
+       {
+        "ts": 1798023960,
+        "type": "pause"
+       },
+       {
+        "cmd": {
+         "command": "pause",
+         "initiator": "rmtApp",
+         "time": 1798023959
+        },
+        "ts": 1798023960,
+        "type": "cmd"
+       },
+       {
+        "ets": 1798022999,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.994",
+         "passCount": 1,
+         "rid": "1",
+         "status": 0,
+         "totalArea": 118
+        },
+        "ts": 1798022107,
+        "type": "room"
+       },
+       {
+        "ets": 1798022999,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T104911.336",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1798022951,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022107,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103507.978",
+         "rid": "1",
+         "status": 0
+        },
+        "ts": 1798022107,
+        "type": "travel"
+       },
+       {
+        "ets": 1798022106,
+        "reloc": {
+         "confRid": "2",
+         "confp2mapId": "**REDACTED_BLID**-3",
+         "confp2mapvId": "261223T103506.859",
+         "p2mapId": "map-1",
+         "p2mapvId": "261223T103500.442",
+         "rid": "2"
+        },
+        "ts": 1798022100,
+        "type": "reloc"
+       },
+       {
+        "ets": 1798022106,
+        "ts": 1798022100,
+        "type": "disc"
+       },
+       {
+        "ts": 1798022095,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000100",
+      "nMssn": 168,
+      "ver": "2.13"
+     },
+     "chrgM": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "ok"
+    },
+    {
+     "done": "cncl",
+     "runM": 25,
+     "eDock": 0,
+     "cmd": {
+      "command": "start",
+      "initiator": "rmtApp",
+      "p2map_id": "map-1",
+      "regions": [
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "3",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "6",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "2",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "8",
+        "type": "rid"
+       },
+       {
+        "params": {
+         "operatingMode": 2,
+         "suctionLevel": 4,
+         "twoPass": false
+        },
+        "region_id": "10",
+        "type": "rid"
+       }
+      ],
+      "time": 1797961584,
+      "user_p2mapv_id": "261222T144404.803"
+     },
+     "nMssn": 167,
+     "startEndWlBars": [
+      4,
+      4
+     ],
+     "dockedAtStart": true,
+     "oModeStats": {
+      "vac": {
+       "nMin": 190,
+       "sqft": 236
+      }
+     },
+     "chrgs": 1,
+     "evacs": 0,
+     "flags": 0,
+     "wlBars": [
+      94,
+      6,
+      2,
+      0,
+      0
+     ],
+     "timeline": {
+      "cmd": {
+       "command": "start",
+       "initiator": "rmtApp",
+       "p2map_id": "map-1",
+       "regions": [
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "3",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "6",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "2",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "8",
+         "type": "rid"
+        },
+        {
+         "params": {
+          "operatingMode": 2,
+          "suctionLevel": 4,
+          "twoPass": false
+         },
+         "region_id": "10",
+         "type": "rid"
+        }
+       ],
+       "time": 1797961584,
+       "user_p2mapv_id": "261222T144404.803"
+      },
+      "event": [
+       {
+        "ts": 1797973002,
+        "type": "fin"
+       }
+      ],
+      "finEvents": [
+       {
+        "ts": 1797973002,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972978,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797972941,
+        "type": "travel"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797961585,
+        "type": "oClean"
+       },
+       {
+        "ets": 1797972939,
+        "ts": 1797972938,
+        "type": "pause"
+       },
+       {
+        "ets": 1797972901,
+        "ts": 1797963188,
+        "type": "charge"
+       },
+       {
+        "ets": 1797964087,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180820.902",
+         "passCount": 1,
+         "rid": "2",
+         "status": 5,
+         "totalArea": 236
+        },
+        "ts": 1797962900,
+        "type": "room"
+       },
+       {
+        "error": {
+         "value": 46
+        },
+        "ets": 1797963409,
+        "ts": 1797963188,
+        "type": "error"
+       },
+       {
+        "ets": 1797963164,
+        "travel": {
+         "dest": "dock",
+         "reason": 2,
+         "status": 0
+        },
+        "ts": 1797963100,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962900,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175627.925",
+         "passCount": 1,
+         "rid": "6",
+         "status": 0,
+         "totalArea": 193
+        },
+        "ts": 1797962187,
+        "type": "room"
+       },
+       {
+        "ets": 1797962900,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T180712.082",
+         "rid": "2",
+         "status": 0
+        },
+        "ts": 1797962832,
+        "type": "travel"
+       },
+       {
+        "ets": 1797962187,
+        "room": {
+         "area": 10,
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174702.244",
+         "passCount": 1,
+         "rid": "3",
+         "status": 0,
+         "totalArea": 96
+        },
+        "ts": 1797961622,
+        "type": "room"
+       },
+       {
+        "ets": 1797962187,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T175603.311",
+         "rid": "6",
+         "status": 0
+        },
+        "ts": 1797962163,
+        "type": "travel"
+       },
+       {
+        "ets": 1797961622,
+        "travel": {
+         "dest": "room",
+         "p2mapId": "map-1",
+         "p2mapvId": "261222T174632.187",
+         "rid": "3",
+         "status": 0
+        },
+        "ts": 1797961592,
+        "type": "travel"
+       },
+       {
+        "ts": 1797961585,
+        "type": "start"
+       }
+      ],
+      "mission_id": "01M00000000000000000000101",
+      "nMssn": 167,
+      "ver": "2.13"
+     },
+     "durationM": 190,
+     "missionId": "01M00000000000000000000101",
+     "initiator": "rmtApp",
+     "p2maps_robot": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "pauseId": 0,
+     "sqft": 236,
+     "softwareVer": "ss-mini+2.9.4+I1.0.28",
+     "p2maps": [
+      {
+       "p2map_id": "map-1",
+       "p2mapv_id": "261222T205539.173"
+      }
+     ],
+     "timestamp": 1797973004,
+     "chrgM": 161,
+     "doneM": 0,
+     "saves": 0,
+     "startTime": 1797961584,
+     "wifiChannel": 0,
+     "pauseM": 0,
+     "robot_id": "**REDACTED_BLID**",
+     "done_raw": "usrEnd"
+    }
+   ]
+  },
+  {
+   "t": 161.8,
+   "source": "shadow",
+   "shadow": "ro-currentstate",
+   "reported": {
+    "cleanMissionStatus": {
+     "condNotReady": [
+      290
+     ],
+     "cycle": "clean",
+     "error": 0,
+     "initiator": "localApp",
+     "missionId": "01M00000000000000000000104",
+     "mssnStrtTm": 1798104123,
+     "nMssn": 170,
+     "notReady": 0,
+     "operatingMode": 2,
+     "phase": "run",
+     "sqft": 32
+    }
+   }
+  }
+ ]
+}
