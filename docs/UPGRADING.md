@@ -37,7 +37,8 @@ Release notes, with everything that changed in each version:
 ---
 ## v4.9.1 — from v4.9.0
 
-Fixes only. Your entity ids and options stay as they are.
+Fixes, and a clearer setup for new robots. Your entity ids and options
+stay as they are.
 
 What to do:
 
