@@ -13,27 +13,23 @@
     "step": {
       "user": {
         "title": "Add Roomba+",
-        "description": "Select a discovered Roomba or add one manually.",
         "data": {
-          "host": "Select robot"
+          "host": "Setup method"
         },
         "data_description": {
-          "host": "The robot to set up. Setting up with your iRobot account is recommended: it works for every robot, finds all robots on the account and needs no button press. A robot that connects locally still needs its address on your network: it is searched for, and asked for if it cannot be found. Robots found on your network are listed too; choose manual entry if yours is missing."
+          "host": "An iRobot account finds all your robots without pressing HOME. Local robots need an IP address; we’ll ask if it isn’t found. Choose manual setup if yours is missing."
         }
       },
       "manual": {
         "title": "Manual setup",
-        "description": "Enter the IP address of your Roomba. You can find credentials at [{auth_help_url}]({auth_help_url}).",
+        "description": "[Find my robot’s password]({auth_help_url})",
         "data": {
           "host": "IP address"
-        },
-        "data_description": {
-          "host": "Local IP address of your Roomba"
         }
       },
       "link": {
         "title": "Link robot",
-        "description": "Press and hold the **HOME** button on your {name} until it plays a series of tones (about 2 seconds), then release. The Wi-Fi LED will flash."
+        "description": "Hold HOME on {name} for about 2 seconds until you hear the tones, then release it. The Wi-Fi LED flashes."
       },
       "link_manual": {
         "title": "Enter password",
@@ -46,60 +42,44 @@
         }
       },
       "cloud_credentials": {
-        "title": "iRobot cloud credentials (optional)",
-        "description": "All commands (start, stop, room selection) run locally over MQTT and never touch the cloud. Cloud credentials are only used to read room names, mission history, and favorites — the robot is always controlled directly.\n\nEnter your iRobot app email and password to enable these cloud features, or leave both fields empty to use local MQTT only.",
+        "title": "iRobot account",
+        "description": "Commands stay local over MQTT. Sign in to read room names, favorites and cleaning history, or leave both fields blank.",
         "data": {
-          "irobot_username": "iRobot email",
-          "irobot_password": "iRobot password"
-        },
-        "data_description": {
-          "irobot_username": "The email address used to log into the iRobot app.",
-          "irobot_password": "Your iRobot app password."
+          "irobot_username": "Email",
+          "irobot_password": "Password"
         }
       },
       "reconfigure": {
         "description": "Update the connection settings for {name}.",
         "data": {
           "host": "IP address",
-          "password": "Password"
+          "password": "Local password"
         },
         "data_description": {
-          "host": "The local IP address of the Roomba.",
-          "password": "The robot's local password. Leave empty to take it from your iRobot account (robots set up with an account)."
+          "password": "Leave blank to use the password from your linked iRobot account."
         }
       },
       "reauth_confirm": {
-        "title": "Reconnect to iRobot cloud",
-        "description": "Roomba+ could not authenticate with the iRobot cloud for \"{name}\" (currently: {current_user}). Local MQTT control keeps working regardless — this only affects cloud features (room names, mission history, favorites). Enter your current iRobot app email and password to reconnect.",
+        "title": "Sign in again",
+        "description": "Sign in again as {current_user} to reconnect {name}. Local MQTT control still works.",
         "data": {
-          "irobot_username": "iRobot email",
-          "irobot_password": "iRobot password"
-        },
-        "data_description": {
-          "irobot_username": "The email address used to log into the iRobot app.",
-          "irobot_password": "Your current iRobot app password."
+          "irobot_username": "Email",
+          "irobot_password": "Password"
         }
       },
       "prime_account": {
-        "title": "Sign in with your iRobot account",
-        "description": "Works for any robot. Required for Combo/V4-generation models, which have no local setup — and the way to go for any robot whose password could not be found automatically. Enter your iRobot app email and password; this also discovers other robots on the same account.",
+        "title": "Sign in to iRobot",
+        "description": "Works for all robots and is required for Combo/V4 models. Also finds other robots on your account.",
         "data": {
-          "irobot_username": "iRobot email",
-          "irobot_password": "iRobot password"
-        },
-        "data_description": {
-          "irobot_username": "The email address used to log into the iRobot app.",
-          "irobot_password": "Your iRobot app password."
+          "irobot_username": "Email",
+          "irobot_password": "Password"
         }
       },
       "prime_robot_picker": {
         "title": "Choose a robot",
-        "description": "Robots on this account. Pick one to set up; the others will then appear under Discovered, one click each. Already set up: {configured}.",
+        "description": "Choose one robot. Others appear under Discovered. Already added: {configured}.",
         "data": {
           "blid": "Robot"
-        },
-        "data_description": {
-          "blid": "The robot from your iRobot account to add. Each robot becomes its own entry."
         }
       },
       "prime_classic_ip": {
@@ -114,17 +94,14 @@
       },
       "known_account": {
         "title": "iRobot account",
-        "description": "Another robot here already uses an iRobot account. Use it for this one too, so you do not have to enter it again, or choose another account.",
+        "description": "Reuse an account or choose another. Signing in finds new robots and checks the saved password.",
         "data": {
           "account": "Account"
-        },
-        "data_description": {
-          "account": "Choosing a known account still logs in once, to list robots added since and to check that the stored password still works."
         }
       },
       "integration_discovery_confirm": {
         "title": "Add {name}?",
-        "description": "{name} ({model}) is on the iRobot account {account}, which another robot here already uses. Add it with the same account? Nothing needs to be entered; a Classic robot is looked up on your network."
+        "description": "Use {account} for {name} ({model})? We’ll find local robots on your network."
       }
     },
     "error": {

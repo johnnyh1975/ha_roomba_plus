@@ -13,27 +13,23 @@
     "step": {
       "user": {
         "title": "Roomba+ hinzufügen",
-        "description": "Einen entdeckten Roomba auswählen oder manuell hinzufügen.",
         "data": {
-          "host": "Roboter auswählen"
+          "host": "Einrichtungsmethode"
         },
         "data_description": {
-          "host": "Der einzurichtende Roboter. Empfohlen ist die Einrichtung mit Ihrem iRobot-Konto: Sie funktioniert für jeden Roboter, findet alle Roboter des Kontos und braucht keinen Tastendruck. Ein Roboter mit lokaler Verbindung braucht trotzdem seine Adresse im Netzwerk: Sie wird gesucht und abgefragt, wenn sie nicht gefunden wird. Im Netzwerk gefundene Roboter stehen ebenfalls in der Liste; wählen Sie die manuelle Eingabe, falls Ihrer fehlt."
+          "host": "Ein iRobot-Konto findet alle deine Roboter ohne Tastendruck. Lokale Roboter benötigen eine IP-Adresse; wir fragen danach, falls sie nicht gefunden wird. Wähle die manuelle Einrichtung, wenn dein Roboter fehlt."
         }
       },
       "manual": {
         "title": "Manuelle Einrichtung",
-        "description": "IP-Adresse des Roomba eingeben. Zugangsdaten findest du unter [{auth_help_url}]({auth_help_url}).",
+        "description": "[Roboterpasswort finden]({auth_help_url})",
         "data": {
           "host": "IP-Adresse"
-        },
-        "data_description": {
-          "host": "Lokale IP-Adresse des Roomba"
         }
       },
       "link": {
         "title": "Roboter verbinden",
-        "description": "Die **HOME**-Taste am {name} ca. 2 Sekunden gedrückt halten, bis eine Tonfolge ertönt, dann loslassen. Die WLAN-LED blinkt danach."
+        "description": "Halte HOME an {name} etwa 2 Sekunden gedrückt, bis die Signaltöne erklingen. Lass die Taste los; die WLAN-LED blinkt."
       },
       "link_manual": {
         "title": "Passwort eingeben",
@@ -46,60 +42,44 @@
         }
       },
       "cloud_credentials": {
-        "title": "iRobot Cloud-Zugangsdaten (optional)",
-        "description": "Alle Befehle (Start, Stop, Raumauswahl) laufen lokal über MQTT und berühren nie die Cloud. Cloud-Zugangsdaten werden nur zum Lesen von Raumnamen, Missionsverlauf und Favoriten verwendet — der Roboter wird immer direkt gesteuert.\n\nGib deine iRobot-App-E-Mail und dein Passwort ein, um diese Cloud-Funktionen zu aktivieren, oder lass beide Felder leer, um nur lokales MQTT zu verwenden.",
+        "title": "iRobot-Konto",
+        "description": "Befehle laufen lokal über MQTT. Melde dich für Raumnamen, Favoriten und den Verlauf an oder lass beide Felder leer.",
         "data": {
-          "irobot_username": "iRobot E-Mail",
-          "irobot_password": "iRobot Passwort"
-        },
-        "data_description": {
-          "irobot_password": "Dein iRobot App-Passwort.",
-          "irobot_username": "Die E-Mail-Adresse zur Anmeldung in der iRobot App."
+          "irobot_username": "E-Mail",
+          "irobot_password": "Passwort"
         }
       },
       "reconfigure": {
         "description": "Verbindungseinstellungen für {name} aktualisieren.",
         "data": {
           "host": "IP-Adresse",
-          "password": "Passwort"
+          "password": "Lokales Passwort"
         },
         "data_description": {
-          "host": "Die lokale IP-Adresse des Roomba.",
-          "password": "Das lokale Passwort des Roboters. Leer lassen, um es aus deinem iRobot-Konto zu übernehmen (Roboter, die mit Konto eingerichtet sind)."
+          "password": "Lass das Feld leer, um das Passwort aus deinem verknüpften iRobot-Konto zu übernehmen."
         }
       },
       "reauth_confirm": {
-        "title": "Erneut mit der iRobot-Cloud verbinden",
-        "description": "Roomba+ konnte sich für „{name}“ nicht bei der iRobot-Cloud anmelden (aktuell: {current_user}). Die lokale MQTT-Steuerung funktioniert davon unabhängig weiter — betroffen sind nur Cloud-Funktionen (Raumnamen, Missionshistorie, Favoriten). E-Mail und Passwort der iRobot-App erneut eingeben, um die Verbindung wiederherzustellen.",
+        "title": "Erneut anmelden",
+        "description": "Melde dich erneut als {current_user} an, um {name} zu verbinden. Die lokale MQTT-Steuerung funktioniert weiter.",
         "data": {
-          "irobot_username": "iRobot-E-Mail",
-          "irobot_password": "iRobot-Passwort"
-        },
-        "data_description": {
-          "irobot_username": "Die E-Mail-Adresse für die Anmeldung in der iRobot-App.",
-          "irobot_password": "Dein aktuelles iRobot-App-Passwort."
+          "irobot_username": "E-Mail",
+          "irobot_password": "Passwort"
         }
       },
       "prime_account": {
-        "title": "Mit deinem iRobot-Konto anmelden",
-        "description": "Funktioniert für jeden Roboter. Für Combo-/V4-Modelle ohne lokale Einrichtung erforderlich — und der richtige Weg für jeden Roboter, dessen Passwort nicht automatisch gefunden wurde. Gib E-Mail und Passwort deines iRobot-Kontos ein; damit werden auch weitere Roboter desselben Kontos gefunden.",
+        "title": "Bei iRobot anmelden",
+        "description": "Funktioniert für alle Roboter und ist für Combo/V4-Modelle erforderlich. Findet auch weitere Roboter in deinem Konto.",
         "data": {
-          "irobot_username": "iRobot E-Mail",
-          "irobot_password": "iRobot Passwort"
-        },
-        "data_description": {
-          "irobot_username": "Die E-Mail-Adresse zur Anmeldung in der iRobot App.",
-          "irobot_password": "Dein iRobot App-Passwort."
+          "irobot_username": "E-Mail",
+          "irobot_password": "Passwort"
         }
       },
       "prime_robot_picker": {
         "title": "Roboter auswählen",
-        "description": "Roboter in diesem Konto. Wählen Sie einen zum Einrichten; die anderen erscheinen danach unter „Entdeckt“, mit je einem Klick. Bereits eingerichtet: {configured}.",
+        "description": "Wähle einen Roboter. Die anderen erscheinen unter „Entdeckt“. Bereits hinzugefügt: {configured}.",
         "data": {
           "blid": "Roboter"
-        },
-        "data_description": {
-          "blid": "Der Roboter aus deinem iRobot-Konto, der hinzugefügt werden soll. Jeder Roboter wird ein eigener Eintrag."
         }
       },
       "prime_classic_ip": {
@@ -114,17 +94,14 @@
       },
       "known_account": {
         "title": "iRobot-Konto",
-        "description": "Ein anderer Roboter hier nutzt bereits ein iRobot-Konto. Verwenden Sie es auch für diesen, dann müssen Sie es nicht erneut eingeben, oder wählen Sie ein anderes Konto.",
+        "description": "Verwende ein Konto erneut oder wähle ein anderes. Die Anmeldung findet neue Roboter und prüft das gespeicherte Passwort.",
         "data": {
           "account": "Konto"
-        },
-        "data_description": {
-          "account": "Auch ein bekanntes Konto meldet sich einmal an, um seither hinzugefügte Roboter zu sehen und zu prüfen, ob das gespeicherte Passwort noch gilt."
         }
       },
       "integration_discovery_confirm": {
         "title": "{name} hinzufügen?",
-        "description": "{name} ({model}) gehört zum iRobot-Konto {account}, das ein anderer Roboter hier bereits nutzt. Mit demselben Konto hinzufügen? Sie müssen nichts eingeben; einen Classic-Roboter sucht die Einrichtung in Ihrem Netzwerk."
+        "description": "{account} für {name} ({model}) verwenden? Lokale Roboter werden im Netzwerk gesucht."
       }
     },
     "error": {

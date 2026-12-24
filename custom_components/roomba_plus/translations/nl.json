@@ -13,27 +13,23 @@
     "step": {
       "user": {
         "title": "Roomba+ toevoegen",
-        "description": "Selecteer een gevonden Roomba of voeg er handmatig een toe.",
         "data": {
-          "host": "Robot selecteren"
+          "host": "Instelmethode"
         },
         "data_description": {
-          "host": "De robot die je wilt instellen. Instellen met je iRobot-account wordt aanbevolen: het werkt voor elke robot, vindt alle robots op het account en je hoeft geen knop in te drukken. Een robot die lokaal verbindt heeft wel zijn adres in je netwerk nodig: dat wordt gezocht, en gevraagd als het niet wordt gevonden. Robots die in je netwerk zijn gevonden staan er ook bij; kies handmatige invoer als de jouwe ontbreekt."
+          "host": "Een iRobot-account vindt al je robots zonder op HOME te drukken. Lokale robots hebben een IP-adres nodig; we vragen erom als het niet gevonden wordt. Kies handmatige configuratie als je robot ontbreekt."
         }
       },
       "manual": {
         "title": "Handmatige configuratie",
-        "description": "Voer het IP-adres van je Roomba in. Inloggegevens vind je op [{auth_help_url}]({auth_help_url}).",
+        "description": "[Robotwachtwoord vinden]({auth_help_url})",
         "data": {
           "host": "IP-adres"
-        },
-        "data_description": {
-          "host": "Lokaal IP-adres van je Roomba"
         }
       },
       "link": {
         "title": "Robot koppelen",
-        "description": "Houd de **HOME**-knop op je {name} ongeveer 2 seconden ingedrukt totdat deze een reeks tonen laat horen en laat vervolgens los. Het Wi-Fi-lampje knippert."
+        "description": "Houd HOME op {name} ongeveer 2 seconden ingedrukt tot je de tonen hoort en laat los. De Wi-Fi-led knippert."
       },
       "link_manual": {
         "title": "Wachtwoord invoeren",
@@ -46,60 +42,44 @@
         }
       },
       "cloud_credentials": {
-        "title": "iRobot cloud-inloggegevens (optioneel)",
-        "description": "Alle opdrachten (starten, stoppen, kamerselectie) worden lokaal uitgevoerd via MQTT en raken de cloud nooit. Cloudgegevens worden alleen gebruikt om kamernamen, missiegeschiedenis en favorieten te lezen — de robot wordt altijd direct aangestuurd.\n\nVoer je iRobot-app-e-mailadres en wachtwoord in om deze cloudfuncties in te schakelen, of laat beide velden leeg om alleen lokaal MQTT te gebruiken.",
+        "title": "iRobot-account",
+        "description": "Opdrachten blijven lokaal via MQTT. Meld je aan voor kamernamen, favorieten en geschiedenis of laat beide velden leeg.",
         "data": {
-          "irobot_username": "iRobot e-mail",
-          "irobot_password": "iRobot wachtwoord"
-        },
-        "data_description": {
-          "irobot_username": "Het e-mailadres waarmee je inlogt op de iRobot-app.",
-          "irobot_password": "Je wachtwoord van de iRobot-app."
+          "irobot_username": "E-mailadres",
+          "irobot_password": "Wachtwoord"
         }
       },
       "reconfigure": {
         "description": "Werk de verbindingsinstellingen bij voor {name}.",
         "data": {
           "host": "IP address",
-          "password": "Password"
+          "password": "Lokaal wachtwoord"
         },
         "data_description": {
-          "host": "Het lokale IP-adres van de Roomba.",
-          "password": "Het lokale wachtwoord van de robot. Laat leeg om het uit je iRobot-account over te nemen (robots die met een account zijn ingesteld)."
+          "password": "Laat leeg om het wachtwoord van je gekoppelde iRobot-account te gebruiken."
         }
       },
       "reauth_confirm": {
-        "title": "Opnieuw verbinden met iRobot-cloud",
-        "description": "Roomba+ kon niet inloggen bij de iRobot-cloud voor \"{name}\" (huidig: {current_user}). Lokale MQTT-besturing blijft hoe dan ook werken — dit heeft alleen invloed op cloudfuncties (kamernamen, missiegeschiedenis, favorieten). Voer je huidige iRobot-app e-mail en wachtwoord in om opnieuw te verbinden.",
+        "title": "Meld je opnieuw aan",
+        "description": "Meld je opnieuw aan als {current_user} om {name} te verbinden. Lokale bediening via MQTT blijft werken.",
         "data": {
-          "irobot_username": "iRobot e-mail",
-          "irobot_password": "iRobot-wachtwoord"
-        },
-        "data_description": {
-          "irobot_username": "Het e-mailadres waarmee je inlogt in de iRobot-app.",
-          "irobot_password": "Je huidige iRobot-app-wachtwoord."
+          "irobot_username": "E-mailadres",
+          "irobot_password": "Wachtwoord"
         }
       },
       "prime_account": {
-        "title": "Log in met je iRobot-account",
-        "description": "Werkt voor elke robot. Vereist voor Combo/V4-modellen, die geen lokale installatie hebben — en de juiste route voor elke robot waarvan het wachtwoord niet automatisch gevonden kon worden. Voer het e-mailadres en wachtwoord van je iRobot-account in; hiermee worden ook andere robots op hetzelfde account gevonden.",
+        "title": "Meld je aan bij iRobot",
+        "description": "Werkt voor alle robots en is verplicht voor Combo/V4-modellen. Vindt ook andere robots in je account.",
         "data": {
-          "irobot_username": "iRobot e-mail",
-          "irobot_password": "iRobot wachtwoord"
-        },
-        "data_description": {
-          "irobot_username": "Het e-mailadres waarmee je inlogt op de iRobot-app.",
-          "irobot_password": "Je wachtwoord van de iRobot-app."
+          "irobot_username": "E-mailadres",
+          "irobot_password": "Wachtwoord"
         }
       },
       "prime_robot_picker": {
         "title": "Kies een robot",
-        "description": "Robots op dit account. Kies er één om in te stellen; de andere verschijnen daarna onder Ontdekt, met één klik per robot. Al ingesteld: {configured}.",
+        "description": "Kies één robot. De andere verschijnen bij Ontdekt. Al toegevoegd: {configured}.",
         "data": {
           "blid": "Robot"
-        },
-        "data_description": {
-          "blid": "De robot uit je iRobot-account die je wilt toevoegen. Elke robot wordt een eigen item."
         }
       },
       "prime_classic_ip": {
@@ -114,17 +94,14 @@
       },
       "known_account": {
         "title": "iRobot-account",
-        "description": "Een andere robot hier gebruikt al een iRobot-account. Gebruik het ook voor deze, dan hoef je het niet opnieuw in te voeren, of kies een ander account.",
+        "description": "Gebruik een account opnieuw of kies een ander. Aanmelden vindt nieuwe robots en controleert het opgeslagen wachtwoord.",
         "data": {
           "account": "Account"
-        },
-        "data_description": {
-          "account": "Ook een bekend account meldt zich één keer aan, om robots te zien die sindsdien zijn toegevoegd en te controleren of het opgeslagen wachtwoord nog werkt."
         }
       },
       "integration_discovery_confirm": {
         "title": "{name} toevoegen?",
-        "description": "{name} ({model}) staat op het iRobot-account {account}, dat een andere robot hier al gebruikt. Toevoegen met hetzelfde account? Je hoeft niets in te voeren; een Classic-robot wordt in je netwerk gezocht."
+        "description": "{account} gebruiken voor {name} ({model})? We zoeken lokale robots op je netwerk."
       }
     },
     "error": {

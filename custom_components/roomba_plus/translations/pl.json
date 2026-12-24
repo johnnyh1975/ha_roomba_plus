@@ -13,27 +13,23 @@
     "step": {
       "user": {
         "title": "Dodaj Roomba+",
-        "description": "Wybierz wykrytego robota Roomba lub dodaj go ręcznie.",
         "data": {
-          "host": "Wybierz robota"
+          "host": "Metoda konfiguracji"
         },
         "data_description": {
-          "host": "Robot do skonfigurowania. Zalecana jest konfiguracja z kontem iRobot: działa dla każdego robota, znajduje wszystkie roboty na koncie i nie wymaga naciskania przycisku. Robot łączący się lokalnie nadal potrzebuje swojego adresu w sieci: jest on wyszukiwany, a jeśli nie zostanie znaleziony – pytamy o niego. Roboty znalezione w sieci też są na liście; wybierz ręczne wprowadzanie, jeśli brakuje Twojego."
+          "host": "Konto iRobot znajduje wszystkie roboty bez naciskania HOME. Roboty lokalne potrzebują adresu IP; zapytamy o niego, jeśli nie zostanie znaleziony. Wybierz konfigurację ręczną, jeśli brakuje robota."
         }
       },
       "manual": {
         "title": "Konfiguracja ręczna",
-        "description": "Wprowadź adres IP swojego robota Roomba. Dane logowania znajdziesz pod [{auth_help_url}]({auth_help_url}).",
+        "description": "[Znajdź hasło robota]({auth_help_url})",
         "data": {
           "host": "Adres IP"
-        },
-        "data_description": {
-          "host": "Lokalny adres IP robota Roomba"
         }
       },
       "link": {
         "title": "Połącz robota",
-        "description": "Naciśnij i przytrzymaj przycisk **HOME** na urządzeniu {name} przez około 2 sekundy, aż usłyszysz serię tonów, a następnie zwolnij. Dioda LED Wi-Fi zacznie migać."
+        "description": "Przytrzymaj HOME na robocie {name} przez około 2 sekundy do usłyszenia sygnałów, a następnie puść. Dioda Wi-Fi miga."
       },
       "link_manual": {
         "title": "Wprowadź hasło",
@@ -46,60 +42,44 @@
         }
       },
       "cloud_credentials": {
-        "title": "Dane logowania do chmury iRobot (opcjonalne)",
-        "description": "Wszystkie polecenia (start, stop, wybór pomieszczenia) działają lokalnie przez MQTT i nigdy nie korzystają z chmury. Dane logowania do chmury są używane wyłącznie do odczytu nazw pomieszczeń, historii misji i ulubionych — robot jest zawsze sterowany bezpośrednio.\n\nWprowadź adres e-mail i hasło aplikacji iRobot, aby włączyć te funkcje chmurowe, lub pozostaw oba pola puste, aby korzystać tylko z lokalnego MQTT.",
+        "title": "Konto iRobot",
+        "description": "Polecenia pozostają lokalne przez MQTT. Zaloguj się, aby odczytać nazwy pomieszczeń, ulubione i historię lub pozostaw oba pola puste.",
         "data": {
-          "irobot_username": "Adres e-mail iRobot",
-          "irobot_password": "Hasło iRobot"
-        },
-        "data_description": {
-          "irobot_username": "Adres e-mail używany do logowania w aplikacji iRobot.",
-          "irobot_password": "Hasło do aplikacji iRobot."
+          "irobot_username": "Adres e-mail",
+          "irobot_password": "Hasło"
         }
       },
       "reconfigure": {
         "description": "Zaktualizuj ustawienia połączenia dla {name}.",
         "data": {
           "host": "Adres IP",
-          "password": "Hasło"
+          "password": "Hasło lokalne"
         },
         "data_description": {
-          "host": "Lokalny adres IP robota Roomba.",
-          "password": "Lokalne hasło robota. Zostaw puste, aby pobrać je z konta iRobot (roboty skonfigurowane z kontem)."
+          "password": "Zostaw puste, aby użyć hasła z połączonego konta iRobot."
         }
       },
       "reauth_confirm": {
-        "title": "Połącz ponownie z chmurą iRobot",
-        "description": "Roomba+ nie mógł uwierzytelnić się w chmurze iRobot dla „{name}” (obecnie: {current_user}). Lokalne sterowanie MQTT działa dalej niezależnie od tego — dotyczy to tylko funkcji chmurowych (nazwy pomieszczeń, historia misji, ulubione). Podaj aktualny e-mail i hasło do aplikacji iRobot, aby połączyć się ponownie.",
+        "title": "Zaloguj się ponownie",
+        "description": "Zaloguj się ponownie jako {current_user}, aby połączyć {name}. Sterowanie lokalne przez MQTT nadal działa.",
         "data": {
-          "irobot_username": "E-mail iRobot",
-          "irobot_password": "Hasło iRobot"
-        },
-        "data_description": {
-          "irobot_username": "Adres e-mail używany do logowania w aplikacji iRobot.",
-          "irobot_password": "Twoje aktualne hasło do aplikacji iRobot."
+          "irobot_username": "Adres e-mail",
+          "irobot_password": "Hasło"
         }
       },
       "prime_account": {
-        "title": "Zaloguj się przy użyciu konta iRobot",
-        "description": "Działa z każdym robotem. Wymagane dla modeli Combo/V4, które nie mają konfiguracji lokalnej — i właściwa droga dla każdego robota, którego hasła nie udało się znaleźć automatycznie. Podaj e-mail i hasło konta iRobot; zostaną też wykryte inne roboty na tym koncie.",
+        "title": "Zaloguj się do iRobot",
+        "description": "Działa ze wszystkimi robotami i jest wymagane w modelach Combo/V4. Znajduje również inne roboty na koncie.",
         "data": {
-          "irobot_username": "Adres e-mail iRobot",
-          "irobot_password": "Hasło iRobot"
-        },
-        "data_description": {
-          "irobot_username": "Adres e-mail używany do logowania w aplikacji iRobot.",
-          "irobot_password": "Hasło do aplikacji iRobot."
+          "irobot_username": "Adres e-mail",
+          "irobot_password": "Hasło"
         }
       },
       "prime_robot_picker": {
         "title": "Wybierz robota",
-        "description": "Roboty na tym koncie. Wybierz jednego do skonfigurowania; pozostałe pojawią się potem w sekcji Wykryte, po jednym kliknięciu każdy. Już skonfigurowane: {configured}.",
+        "description": "Wybierz jednego robota. Pozostałe pojawią się jako wykryte. Już dodano: {configured}.",
         "data": {
           "blid": "Robot"
-        },
-        "data_description": {
-          "blid": "Robot z Twojego konta iRobot, który chcesz dodać. Każdy robot staje się osobnym wpisem."
         }
       },
       "prime_classic_ip": {
@@ -114,17 +94,14 @@
       },
       "known_account": {
         "title": "Konto iRobot",
-        "description": "Inny robot tutaj używa już konta iRobot. Użyj go także dla tego, aby nie wpisywać go ponownie, albo wybierz inne konto.",
+        "description": "Użyj istniejącego konta lub wybierz inne. Logowanie znajduje nowe roboty i sprawdza zapisane hasło.",
         "data": {
           "account": "Konto"
-        },
-        "data_description": {
-          "account": "Nawet znane konto loguje się raz, aby zobaczyć roboty dodane od tego czasu i sprawdzić, czy zapisane hasło nadal działa."
         }
       },
       "integration_discovery_confirm": {
         "title": "Dodać {name}?",
-        "description": "{name} ({model}) jest na koncie iRobot {account}, którego używa już inny robot tutaj. Dodać go z tym samym kontem? Nie trzeba nic wpisywać; robot Classic zostanie wyszukany w Twojej sieci."
+        "description": "Użyć konta {account} dla {name} ({model})? Wyszukamy roboty lokalne w Twojej sieci."
       }
     },
     "error": {
