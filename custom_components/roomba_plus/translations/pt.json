@@ -13,22 +13,21 @@
     "step": {
       "user": {
         "title": "Adicionar Roomba+",
-        "description": "Seleciona um Roomba detetado ou adiciona um manualmente.",
         "data": {
-          "host": "Selecionar robô"
+          "host": "Método de configuração"
         },
         "data_description": {
-          "host": "O robô a configurar. Recomenda-se configurar com a tua conta iRobot: funciona com qualquer robô, encontra todos os robôs da conta e não é preciso carregar em nenhum botão. Um robô com ligação local continua a precisar do seu endereço na rede: é procurado e, se não for encontrado, pedido. Os robôs encontrados na tua rede também aparecem; escolhe a introdução manual se o teu faltar."
+          "host": "Uma conta iRobot encontra todos os seus robôs sem premir HOME. Os robôs locais precisam de um endereço IP; pediremos esse endereço se não for encontrado. Escolha a configuração manual se o seu robô não aparecer."
         }
       },
       "manual": {
         "title": "Configuração manual",
-        "description": "Introduz o endereço IP do teu Roomba. Podes encontrar as credenciais em [{auth_help_url}]({auth_help_url}).",
+        "description": "[Encontrar a palavra-passe do robô]({auth_help_url})",
         "data": {
           "host": "Endereço IP"
         },
         "data_description": {
-          "host": "Endereço IP local do teu Roomba"
+          "host": "O endereço apresentado no router."
         }
       },
       "link_method": {
@@ -42,7 +41,7 @@
       },
       "link": {
         "title": "Ligar robô",
-        "description": "Mantém premido o botão **HOME** do teu {name} durante cerca de 2 segundos até emitir uma série de tons e solta. O LED de Wi-Fi irá piscar."
+        "description": "Mantenha HOME premido em {name} durante cerca de 2 segundos até ouvir os sinais sonoros e solte. O LED de Wi-Fi pisca."
       },
       "link_manual": {
         "title": "Introduzir palavra-passe",
@@ -55,60 +54,60 @@
         }
       },
       "cloud_credentials": {
-        "title": "Credenciais cloud iRobot (opcional)",
-        "description": "Todos os comandos (iniciar, parar, seleção de divisões) são executados localmente via MQTT e nunca passam pela nuvem. As credenciais da nuvem são usadas apenas para ler nomes de divisões, histórico de missões e favoritos — o robô é sempre controlado diretamente.\n\nIntroduza o e-mail e a palavra-passe da app iRobot para ativar estas funções na nuvem, ou deixe ambos os campos vazios para usar apenas MQTT local.",
+        "title": "Conta iRobot",
+        "description": "Os comandos continuam locais via MQTT. Inicie sessão para ler nomes das divisões, favoritos e histórico ou deixe ambos os campos em branco.",
         "data": {
-          "irobot_username": "Email iRobot",
-          "irobot_password": "Palavra-passe iRobot"
+          "irobot_username": "E-mail",
+          "irobot_password": "Palavra-passe"
         },
         "data_description": {
-          "irobot_username": "O endereço de email usado para iniciar sessão na app iRobot.",
-          "irobot_password": "A palavra-passe da app iRobot."
+          "irobot_username": "O endereço de e-mail que usa na aplicação iRobot.",
+          "irobot_password": "A palavra-passe da aplicação, não a palavra-passe local do robô."
         }
       },
       "reconfigure": {
         "description": "Atualize as definições de ligação de {name}.",
         "data": {
           "host": "Endereço IP",
-          "password": "Palavra-passe"
+          "password": "Palavra-passe local"
         },
         "data_description": {
-          "host": "O endereço IP local do Roomba.",
-          "password": "A palavra-passe local do robô. Deixe vazio para a obter da sua conta iRobot (robôs configurados com uma conta)."
+          "host": "O endereço apresentado no router.",
+          "password": "Deixe vazio para usar a palavra-passe da sua conta iRobot associada."
         }
       },
       "reauth_confirm": {
-        "title": "Reconectar à nuvem iRobot",
-        "description": "O Roomba+ não conseguiu autenticar-se na nuvem iRobot para \"{name}\" (atual: {current_user}). O controlo MQTT local continua a funcionar de qualquer forma — isto afeta apenas as funcionalidades de nuvem (nomes de divisões, histórico de missões, favoritos). Introduza o email e a palavra-passe atuais da app iRobot para reconectar.",
+        "title": "Inicie sessão novamente",
+        "description": "Volte a iniciar sessão como {current_user} para ligar {name}. O controlo local via MQTT continua a funcionar.",
         "data": {
-          "irobot_username": "Email iRobot",
-          "irobot_password": "Palavra-passe iRobot"
+          "irobot_username": "E-mail",
+          "irobot_password": "Palavra-passe"
         },
         "data_description": {
-          "irobot_username": "O endereço de email usado para iniciar sessão na app iRobot.",
-          "irobot_password": "A sua palavra-passe atual da app iRobot."
+          "irobot_username": "O endereço de e-mail que usa na aplicação iRobot.",
+          "irobot_password": "A palavra-passe da aplicação, não a palavra-passe local do robô."
         }
       },
       "prime_account": {
-        "title": "Inicia sessão com a tua conta iRobot",
-        "description": "Funciona com qualquer robô. Necessário para os modelos Combo/V4, que não têm configuração local — e o caminho certo para qualquer robô cuja palavra-passe não tenha sido encontrada automaticamente. Introduza o e-mail e a palavra-passe da sua conta iRobot; serão também detetados outros robôs da mesma conta.",
+        "title": "Inicie sessão na iRobot",
+        "description": "Funciona com todos os robôs e é obrigatório para os modelos Combo/V4. Também encontra outros robôs na sua conta.",
         "data": {
-          "irobot_username": "Email iRobot",
-          "irobot_password": "Palavra-passe iRobot"
+          "irobot_username": "E-mail",
+          "irobot_password": "Palavra-passe"
         },
         "data_description": {
-          "irobot_username": "O endereço de email usado para iniciar sessão na app iRobot.",
-          "irobot_password": "A palavra-passe da app iRobot."
+          "irobot_username": "O endereço de e-mail que usa na aplicação iRobot.",
+          "irobot_password": "A palavra-passe da aplicação, não a palavra-passe local do robô."
         }
       },
       "prime_robot_picker": {
         "title": "Escolhe um robô",
-        "description": "Robôs desta conta. Escolhe um para configurar; os outros aparecem depois em Descobertos, com um clique cada. Já configurados: {configured}.",
+        "description": "Escolha um robô. Os outros aparecem entre os dispositivos detetados. Já adicionados: {configured}.",
         "data": {
           "blid": "Robô"
         },
         "data_description": {
-          "blid": "O robô da sua conta iRobot a adicionar. Cada robô torna-se uma entrada própria."
+          "blid": "Cada robô tem a sua própria entrada de integração."
         }
       },
       "prime_classic_ip": {
@@ -123,17 +122,17 @@
       },
       "known_account": {
         "title": "Conta iRobot",
-        "description": "Outro robô aqui já usa uma conta iRobot. Usa-a também para este e não precisas de a introduzir de novo, ou escolhe outra conta.",
+        "description": "Reutilize uma conta ou escolha outra. O início de sessão encontra novos robôs e verifica a palavra-passe guardada.",
         "data": {
           "account": "Conta"
         },
         "data_description": {
-          "account": "Mesmo uma conta conhecida inicia sessão uma vez, para ver os robôs adicionados entretanto e verificar se a palavra-passe guardada ainda funciona."
+          "account": "Reutilize uma conta guardada sem voltar a introduzir as credenciais."
         }
       },
       "integration_discovery_confirm": {
         "title": "Adicionar {name}?",
-        "description": "{name} ({model}) está na conta iRobot {account}, que outro robô aqui já usa. Adicioná-lo com a mesma conta? Não é preciso introduzir nada; um robô Classic é procurado na tua rede."
+        "description": "Usar {account} para {name} ({model})? Procuraremos os robôs locais na sua rede."
       }
     },
     "error": {
