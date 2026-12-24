@@ -1444,3 +1444,91 @@ def test_two_robots_share_their_households_container_lock():
     assert _container_lock("entry_a", "C1") is _container_lock("entry_b", "C1")
     assert _container_lock("entry_a", "C1") is not _container_lock("entry_a", "C2")
 
+
+class TestAChangeReachesHomeAssistant:
+    """@tmendo's Roomba Mini, 4.9.0: a schedule switched off in Home
+    Assistant stayed in the next clean and in GET /schedules, and a
+    schedule moved from Mon 12:30 to 13:00 kept "Mon 12:30" as the name
+    of its switch. On a real entity platform: the name comes from there.
+    """
+
+    async def _setup(self, hass, monkeypatch):
+        from pytest_homeassistant_custom_component.common import (
+            MockConfigEntry,
+            MockEntityPlatform,
+            MockPlatform,
+        )
+
+        from custom_components.roomba_plus.const import DOMAIN
+        from custom_components.roomba_plus.entity import IRobotEntity
+        from custom_components.roomba_plus.prime_coordinator import PrimeScheduleCoordinator
+        from custom_components.roomba_plus.prime_schedule_switch import (
+            PrimeScheduleSwitch,
+            async_read_schedule_containers,
+        )
+
+        rest = MagicMock()
+        rest.get_schedules = AsyncMock(return_value=_response([
+            ("c1", [_schedule_json("s1"), _schedule_json("s2")]),
+            ("c2", [_schedule_json("s3")]),
+        ]))
+        rest.update_schedules = AsyncMock()
+        entry = MockConfigEntry(domain=DOMAIN, title="Mini", data={"blid": "B"})
+        entry.add_to_hass(hass)
+        coordinator = PrimeScheduleCoordinator(hass, rest, "B", entry)
+        coordinator.weekday_names = {1: "Mon"}
+        entry.runtime_data = SimpleNamespace(
+            blid="B", prime_household_id="HH", prime_rest=rest,
+            prime_schedule_coordinator=coordinator,
+        )
+        coordinator.async_set_updated_data(await async_read_schedule_containers(entry))
+        monkeypatch.setattr(IRobotEntity, "_async_update_device_name", AsyncMock())
+        switch = PrimeScheduleSwitch(entry, "c1", "s1", "Mon 09:00")
+
+        async def async_setup_entry(_hass, _entry, async_add_entities):
+            async_add_entities([switch])
+
+        platform = MockEntityPlatform(
+            hass, domain="switch", platform_name=DOMAIN,
+            platform=MockPlatform(async_setup_entry=async_setup_entry),
+        )
+        assert await platform.async_setup_entry(entry)
+        await hass.async_block_till_done()
+        return switch, coordinator, rest, entry
+
+    @pytest.mark.asyncio
+    async def test_switching_off_reaches_the_coordinator(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        switch, coordinator, rest, _entry_ = await self._setup(hass, monkeypatch)
+        reads = rest.get_schedules.await_count
+
+        await switch.async_turn_off()
+
+        assert {
+            (cid, s.schedule_id): s.options.enabled
+            for cid, items in coordinator.data for s in items
+        } == {("c1", "s1"): False, ("c1", "s2"): True, ("c2", "s3"): True}
+        assert rest.get_schedules.await_count == reads + 1, "the read before the write only"
+        await coordinator.async_shutdown()
+
+    @pytest.mark.asyncio
+    async def test_the_shown_name_follows_a_new_time(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.prime_schedule_switch import (
+            async_read_schedule_containers,
+        )
+
+        switch, coordinator, rest, entry = await self._setup(hass, monkeypatch)
+        assert "Mon 09:00" in hass.states.get(switch.entity_id).attributes["friendly_name"]
+
+        moved = _schedule_json("s1")
+        moved["options"]["start"] = {"day": [1], "hour": 13, "min": 0}
+        rest.get_schedules.return_value = _response([("c1", [moved])])
+        coordinator.async_set_updated_data(await async_read_schedule_containers(entry))
+        await hass.async_block_till_done()
+
+        name = hass.states.get(switch.entity_id).attributes["friendly_name"]
+        assert "Mon 13:00" in name and "09:00" not in name
+        await coordinator.async_shutdown()
