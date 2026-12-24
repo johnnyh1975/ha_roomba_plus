@@ -2,7 +2,7 @@ blueprint:
   name: Roomba+ Curated Notifications
   description: >
     A curated core set of five Roomba+ notifications: mission complete,
-    maintenance due, robot stuck, map retrain detected, and battery capacity
+    maintenance due, robot stuck, map changed, and battery capacity
     critical. Pick which of the five you want and wire in your own
     notification action (a mobile app notify, persistent_notification, TTS —
     whatever you already use) — this blueprint handles picking the right
@@ -28,7 +28,7 @@ blueprint:
       name: Robot
       description: >
         The Roomba+ device this blueprint watches. Used to correctly match
-        this robot's own mission-complete, stuck, and map-retrain events in a
+        this robot's own mission-complete, stuck, and map-changed events in a
         multi-robot household — matched internally on the robot's Home
         Assistant config entry, not on its name, so renaming the device or
         the robot later won't break this.
@@ -63,16 +63,17 @@ blueprint:
 
     enable_stuck:
       name: Robot stuck
-      description: Notify when the robot has stopped reporting for longer than expected mid-mission.
+      description: Notify when the robot reports being stuck, or has gone silent mid-mission.
       default: true
       selector:
         boolean:
 
     enable_map_retrain:
-      name: Map retrain detected
+      name: Map changed
       description: >
-        Notify when the robot starts retraining its Smart Map. Room names
-        may be temporarily inconsistent until the retrain finishes.
+        Notify when the Smart Map was changed in the iRobot app: rooms may
+        have been renamed, split or merged. Not after every mission, when
+        the robot only saves its map.
       default: true
       selector:
         boolean:
@@ -190,7 +191,7 @@ actions:
         {% elif trigger.id == "stuck" %}
           {{ robot }}: stuck
         {% elif trigger.id == "map_retrain" %}
-          {{ robot }}: map retrain detected
+          {{ robot }}: map changed
         {% elif trigger.id == "battery_critical" %}
           {{ robot }}: battery capacity critical
         {% endif %}
@@ -205,9 +206,12 @@ actions:
         {% elif trigger.id == "maintenance_due" %}
           Due: {{ trigger.to_state.attributes.due | join(", ") }}.
         {% elif trigger.id == "stuck" %}
-          Stuck for {{ trigger.event.data.minutes_stuck }} min in {{ trigger.event.data.last_room or "an unknown room" }}.
+          {%- set data = trigger.event.data %}
+          {{- "Stuck in " ~ data.last_room if data.last_room else "Stuck" }}
+          {{- " (error " ~ data.error ~ ")" if data.error }}
+          {{- ", silent for " ~ data.minutes_stuck ~ " min" if data.minutes_stuck }}.
         {% elif trigger.id == "map_retrain" %}
-          Room names may be temporarily inconsistent until this finishes.
+          Rooms may have been renamed, split or merged. Check the automations that name them.
         {% elif trigger.id == "battery_critical" %}
           Estimated {{ states(battery_eol_entity) }} day(s) remaining until this robot's own learned end-of-life threshold.
         {% endif %}

@@ -27,7 +27,7 @@ from .battery_wait import Room, needed_battery
 from .estimate_quality import mission_estimate_error, room_quality
 from .mission_estimate import overhead_sec
 from .mission_result import mission_outcome, named_rooms
-from .models import ConnectionType
+from .models import ConnectionType, prime_names_for_history
 from .prime_coordinator import prime_reported_state
 from .room_times import current_cleaning_mode, robot_default_mode, room_learning
 from .zone_naming import classic_region_names
@@ -134,9 +134,7 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
 
 def _names_for(data: Any) -> dict[str, str]:
     """{region id: name} across maps, for a record's room ids."""
-    names: dict[str, str] = {
-        str(k): str(v) for k, v in (getattr(data, "prime_room_names", None) or {}).items() if v
-    }
+    names = prime_names_for_history(data)
     cloud = getattr(data, "cloud_coordinator", None)
     for by_map in (getattr(cloud, "regions_by_pmap", None) or {}).values():
         if isinstance(by_map, dict):

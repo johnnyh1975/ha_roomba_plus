@@ -10,28 +10,61 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
-| 4.8.x | [4.9.0](#v490--from-v48x) |
-| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0 |
-| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0 and 4.9.0 |
-| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
-| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0 and 4.9.0 |
+| 4.9.0 | [4.9.1](#v491--from-v490) |
+| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1 |
+| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0 and 4.9.1 |
+| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
 | 4.3.x or older | The notes of your line under [Older versions](#older-versions), then everything above them |
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
+
+---
+## v4.9.1 — from v4.9.0
+
+Fixes only. Your entity ids and options stay as they are.
+
+What to do:
+
+- **Re-import the *Curated Notifications* blueprint** if you use it, for
+  the new texts of *Robot stuck* and *Map changed*: Settings →
+  Automations & scenes → Blueprints → *Re-import blueprint*.
+
+What you may notice:
+
+- **`roomba_plus_stuck` comes more often on a Classic robot**, and so do
+  the *Stuck* event entity, the device trigger and the notification: now
+  also when the robot reports being stuck, where until 4.9.0 only a robot
+  that went silent fired it. An automation that reads `minutes_stuck`
+  must allow for `null`: a robot that reported being stuck was not silent.
+- **The map retrain events come less often**, on Classic with an iRobot
+  account: only when the map was changed in the iRobot app (rooms
+  renamed, split or merged), not after each mission.
+  `roomba_plus_map_retrain_started` and `_completed` fire one right after
+  the other.
+- **A filter or brush may be due at once** on an i7, i8, s9, e5, 600, 800,
+  900 or Combo Essential with an iRobot account. These series follow
+  iRobot's counter now, as the i3, i5 and j-series did before. If you
+  replaced the part and never reset it, reset it in Home Assistant or in
+  the iRobot app. A reset made in Home Assistant that is newer than
+  iRobot's stays valid.
+- **In Portuguese the device tracker says *A limpar*** instead of
+  *Limpando*. An automation that compares this state needs the new text.
 
 ---
 ## v4.9.0 — from v4.8.x

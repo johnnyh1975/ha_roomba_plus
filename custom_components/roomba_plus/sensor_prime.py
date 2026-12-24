@@ -78,7 +78,7 @@ from .const import (
 )
 from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
-from .models import RoombaConfigEntry
+from .models import RoombaConfigEntry, prime_names_for_history
 from .prime_coordinator import prime_last_command
 from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
@@ -217,7 +217,7 @@ class PrimeMissionEventSensor(IRobotEntity, SensorEntity):
             # attribute that cannot be built is not worth adding one for
             # -- the sensor's own state is unaffected.
             return {}
-        names = getattr(data, "prime_room_names", None) or {}
+        names = prime_names_for_history(data)
         return {
             names.get(rid, rid): info.get("mission_number")
             for rid, info in found.items()

@@ -3512,3 +3512,30 @@ class TestAgainstTheFakeCloud:
         assert entry.state is ConfigEntryState.SETUP_ERROR
         flows = hass.config_entries.flow.async_progress_by_handler("roomba_plus")
         assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+
+class TestUserMapVersions:
+    """The version the USER made last (#286): the retrain events follow it."""
+
+    def test_the_record_s_own_else_the_one_the_active_version_names(self):
+        """Never the active version itself: after a mission it is the
+        robot's (`creator: robot`), and each would read as a changed map."""
+        from custom_components.roomba_plus.cloud_coordinator import user_map_versions
+
+        def _pmap(pmap_id, **root):
+            return {"pmap_id": pmap_id, **root, "active_pmapv_details": {"active_pmapv": {
+                "pmap_id": pmap_id, "pmapv_id": "260106T090000", "creator": "robot",
+                "last_user_pmapv_id": "251229T165154",
+            }}}
+
+        only_robot = _pmap("robot-only")
+        del only_robot["active_pmapv_details"]["active_pmapv"]["last_user_pmapv_id"]
+        assert user_map_versions({"pmaps": [
+            None, only_robot, _pmap("root", user_pmapv_id="260106T100000"), _pmap("nested"),
+        ]}) == {"root": "260106T100000", "nested": "251229T165154"}
+
+    @pytest.mark.parametrize("data", [None, {}, {"pmaps": None}])
+    def test_no_cloud_data_is_no_version(self, data):
+        from custom_components.roomba_plus.cloud_coordinator import user_map_versions
+
+        assert user_map_versions(data) == {}

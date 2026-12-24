@@ -120,7 +120,7 @@ from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
 from .mission_result import named_rooms, rooms_to_retry
 from .room_times import mission_keys, set_excluded
-from .models import ConnectionType, RoombaConfigEntry, RoombaData
+from .models import ConnectionType, RoombaConfigEntry, RoombaData, prime_rooms_gone
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
@@ -1667,6 +1667,7 @@ async def async_handle_clean_overdue_rooms(call: ServiceCall) -> None:
         merged = ms.rooms_overdue_merged(
             config, dt_util.now().isoformat(),
             region_map=region_map, umf_regions=umf_regions,
+            gone=prime_rooms_gone(data),
         )
         overdue = sorted(
             (n for n, i in merged.items() if i["status"] == "overdue"),
@@ -1932,16 +1933,31 @@ _RESET_PART_TO_CLOUD_ROLE: dict[str, str] = {
 }
 
 
+def _unknown_replacement_parts(store: Any) -> list[str]:
+    """Ids the cloud counts down in minutes until a replacement, as it does
+    the filter and brushes, and that no role is known for."""
+    return sorted(
+        str(part_id)
+        for part_id, record in (store.cloud_parts or {}).items()
+        if not record.get("role")
+        and record.get("count_type") == "minutes"
+        and record.get("counter_category") == "replacement"
+    )
+
+
 async def _async_push_part_reset_to_cloud(
     config_entry: Any, data: "RoombaData", part: str
 ) -> None:
     """Record a replacement in iRobot's cloud as well as locally.
 
-    Deliberately best-effort and silent on failure: the local reset has
-    already been saved by the caller, and a cloud outage must not turn a
-    successful user action into a service error. Failures are logged at
-    debug because "this account has no cloud parts" is the ordinary case,
-    not a fault.
+    Best effort: the local reset has already been saved by the caller,
+    and a cloud outage must not turn a successful user action into a
+    service error. An account without cloud parts, or one whose cloud
+    does not count this part, is the ordinary case and says nothing.
+
+    A RESET THE APP WILL NOT SHOW IS SAID IN THE LOG (#308). It was a
+    debug line at most, so Home Assistant and the iRobot app disagreed
+    for weeks before anyone noticed.
 
     `counter` is percent-used, so 0 is "this part is new" — the same
     write the official app performs when you confirm a replacement.
@@ -1954,26 +1970,33 @@ async def _async_push_part_reset_to_cloud(
     if cc is None or store is None:
         return
     record = store.cloud_part_by_role(role)
-    if record is None:
-        return
-    part_id = record.get("part_id")
+    part_id = record.get("part_id") if record is not None else None
     if not part_id:
+        if unknown := _unknown_replacement_parts(store):
+            _LOGGER.warning(
+                "The %s reset is saved in Home Assistant but not sent to iRobot: "
+                "its cloud counts parts Roomba+ does not know (ids %s). Reset the "
+                "part in the iRobot app too, and please report the ids",
+                part, ", ".join(unknown),
+            )
         return
     try:
         result = await cc.api.set_robot_part_counter(data.blid, str(part_id), 0)
     except Exception:  # noqa: BLE001
-        _LOGGER.debug(
-            "reset_%s: could not push reset to iRobot cloud for part %s",
-            part, part_id, exc_info=True,
+        _LOGGER.warning(
+            "The %s reset is saved in Home Assistant but did not reach iRobot "
+            "(part %s). Reset the part in the iRobot app too",
+            part, part_id,
         )
+        _LOGGER.debug("reset_%s: the cloud call failed", part, exc_info=True)
         return
     # num_parts is what the API actually applied; 0 means the call was
     # accepted but matched nothing, which is a failure wearing a 200.
     if not result.get("num_parts"):
-        _LOGGER.debug(
-            "reset_%s: iRobot cloud accepted the call but applied no part "
-            "(part_id=%s, response=%s)",
-            part, part_id, result,
+        _LOGGER.warning(
+            "The %s reset is saved in Home Assistant, but iRobot applied it to "
+            "no part (part %s). Reset the part in the iRobot app too",
+            part, part_id,
         )
         return
     _LOGGER.info(

@@ -103,6 +103,12 @@ async def async_restore_prime_room_names(hass: Any, config_entry: Any) -> None:
             **{str(k): str(v) for k, v in map_ids.items() if k and v},
             **(getattr(runtime, "prime_room_map_ids", None) or {}),
         }
+    former = stored.get("former")
+    if isinstance(former, dict):
+        runtime.prime_former_room_names = {
+            **{str(k): str(v) for k, v in former.items() if k and v},
+            **(getattr(runtime, "prime_former_room_names", None) or {}),
+        }
 
 
 async def _async_save_prime_room_names(hass: Any, config_entry: Any) -> None:
@@ -111,9 +117,36 @@ async def _async_save_prime_room_names(hass: Any, config_entry: Any) -> None:
         await _room_names_store(hass, config_entry.entry_id).async_save({
             "names": dict(getattr(runtime, "prime_room_names", None) or {}),
             "map_ids": dict(getattr(runtime, "prime_room_map_ids", None) or {}),
+            "former": dict(getattr(runtime, "prime_former_room_names", None) or {}),
         })
     except Exception:  # noqa: BLE001
         _LOGGER.debug("roomba_plus: could not save the room names", exc_info=True)
+
+
+def regions_gone_from_map(
+    map_ids: dict[str, str], p2map_id: str, current: set[str]
+) -> set[str]:
+    """The kept regions of this map that it no longer has (#300).
+
+    Only regions recorded as THIS map's: one without a map (named by a
+    command alone) or of another map is not judged by it. No current
+    region at all is an answer that says nothing, not an empty map.
+    """
+    if not current:
+        return set()
+    return {rid for rid, mid in map_ids.items() if mid == p2map_id and rid not in current}
+
+
+async def _async_current_regions(rest: Any, p2map_id: str, p2mapv_id: str) -> set[str]:
+    """Every region id of the map version, rooms and zones, named or not;
+    empty where its document cannot be read."""
+    try:
+        return {str(rid) for rid in await rest.get_map_region_ids(p2map_id, p2mapv_id) or []}
+    except Exception:  # noqa: BLE001 -- then nothing is dropped
+        _LOGGER.debug(
+            "roomba_plus: could not read the regions of map %s", p2map_id, exc_info=True
+        )
+        return set()
 
 
 def _ring_mm(geometry: Any) -> list[tuple[float, float]]:
@@ -644,6 +677,26 @@ async def async_build_prime_floor_plan(
     runtime = getattr(config_entry, "runtime_data", None)
     if runtime is not None and names_for_others:
         existing = dict(getattr(runtime, "prime_room_names", None) or {})
+        _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
+        _former_before = dict(getattr(runtime, "prime_former_room_names", None) or {})
+
+        # WHAT THE MAP HAS LOST GOES (#300). Names were only ever added,
+        # so a room merged away in the app stayed in every list, as a
+        # zone, across restarts. The version document lists rooms and
+        # zones; the bundle's own are added because not every account's
+        # document has been seen.
+        listed = await _async_current_regions(rest, p2map_id, p2mapv_id)
+        gone = regions_gone_from_map(
+            _map_ids_before, p2map_id, listed and listed | set(names_for_others),
+        )
+        before = dict(existing)
+        former = dict(_former_before)
+        for _region_id in gone:
+            if _name := existing.pop(_region_id, None):
+                former[_region_id] = _name
+        # A region that is back is not a former one.
+        former = {k: v for k, v in former.items() if k not in names_for_others}
+        runtime.prime_former_room_names = former
 
         # COMMAND NAMES FILL WHAT THE MAP LEAVES BLANK.
         #
@@ -660,7 +713,6 @@ async def async_build_prime_floor_plan(
                 **prime_region_names_from_command(runtime),
                 **existing,
             }
-        before = dict(existing)
         existing.update(names_for_others)
         runtime.prime_room_names = existing
 
@@ -677,8 +729,7 @@ async def async_build_prime_floor_plan(
         # `_named_regions_across_maps()`, reads region names per map
         # from the cloud and is the more direct evidence. This fills the
         # gaps it leaves.
-        _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
-        _map_ids = dict(_map_ids_before)
+        _map_ids = {k: v for k, v in _map_ids_before.items() if k not in gone}
         for _region_id in names_for_others:
             _map_ids.setdefault(str(_region_id), p2map_id)
         runtime.prime_room_map_ids = _map_ids
@@ -709,7 +760,9 @@ async def async_build_prime_floor_plan(
         # AND KEEP THEM for the next start-up (4.2.22), only when
         # something changed: this runs on every map refresh.
         _hass = getattr(runtime, "hass_ref", None)
-        if _hass is not None and (existing != before or _map_ids != _map_ids_before):
+        if _hass is not None and (
+            existing != before or _map_ids != _map_ids_before or former != _former_before
+        ):
             await _async_save_prime_room_names(_hass, config_entry)
 
     plan = PrimeFloorPlan(

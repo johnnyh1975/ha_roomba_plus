@@ -53,6 +53,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import discovery_flow
 from homeassistant.helpers.typing import DiscoveryInfoType
 from homeassistant.const import CONF_DELAY, CONF_HOST, CONF_NAME, CONF_PASSWORD
@@ -179,7 +180,7 @@ from .care_guides import (
 )
 from .maintenance_model import LEVELS
 from .obstacle_review import offers_obstacle_review
-from .models import ConnectionType, MapCapability, RoombaConfigEntry
+from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .naming_map import naming_map_markdown
 from .room_cleaning import smart_rooms_to_name
 from .room_seg_store import RoomSegStore, area_number
@@ -1887,6 +1888,21 @@ def _wall_and_door_fields(options: Mapping[str, Any]) -> dict[Any, Any]:
 class RoombaPlusOptionsFlow(OptionsFlow):
     """Handle Roomba+ options (connection settings)."""
 
+    @property
+    def _loaded_data(self) -> RoombaData:
+        """The entry's runtime data; without it the dialog closes and says
+        that Roomba+ is not loaded.
+
+        IT GOES AWAY WHILE THE DIALOG IS OPEN. Saved options reload the
+        entry, and for those seconds there is none. Only the menu asked
+        for that, so the next step opened from it failed with "Unknown
+        error" (an AttributeError in the log).
+        """
+        data: RoombaData | None = getattr(self.config_entry, "runtime_data", None)
+        if data is None:
+            raise AbortFlow("integration_not_loaded")
+        return data
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -1896,11 +1912,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         CF4: zones and smart_zones are unified under a single "rooms" entry.
         """
 
-        # Guard: runtime_data only exists after a successful async_setup_entry.
-        if not hasattr(self.config_entry, "runtime_data") or self.config_entry.runtime_data is None:
-            return self.async_abort(reason="integration_not_loaded")
-        state = roomba_reported_state(self.config_entry.runtime_data.roomba)
-        data = self.config_entry.runtime_data
+        state = roomba_reported_state(self._loaded_data.roomba)
+        data = self._loaded_data
 
         # ── ⚙  Connection ──────────────────────────────────────────────────
         # MAP AND BEHAVIOR, not "Connection settings" (4.8-1): that form
@@ -1956,7 +1969,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """The entries under Configure → Rooms & zones (4.8-1): naming,
         zone management and, on a Classic Smart Map robot, room numbers
         by hand. Three entries of the main menu before."""
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         entries: list[str] = []
         if data.map_capability in (MapCapability.EPHEMERAL, MapCapability.SMART):
             # CF4: single "rooms" entry routes internally to zones/smart_zones
@@ -1978,7 +1991,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """CF4 — Route to zones or smart_zones based on map_capability."""
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         if data.map_capability == MapCapability.SMART:
             return await self.async_step_smart_zones(user_input)
         return await self.async_step_zones(user_input)
@@ -1996,7 +2009,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         # THE ROBOT'S MAP FIRST: the import files every room under it, so
         # it may only take that map's rooms.
         try:
-            state = roomba_reported_state(self.config_entry.runtime_data.roomba)
+            state = roomba_reported_state(self._loaded_data.roomba)
         except Exception:  # noqa: BLE001 - no state yet: import unfiltered
             state = {}
         current_pmap_id = (
@@ -2090,7 +2103,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         options = self.config_entry.options
 
-        if self.config_entry.runtime_data.connection_type == ConnectionType.CLOUD_ONLY:
+        if self._loaded_data.connection_type == ConnectionType.CLOUD_ONLY:
             if user_input is not None:
                 updated = dict(options)
                 updated.update(user_input)
@@ -2345,7 +2358,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         # a camera, as the app offers it, and with an iRobot account to
         # ask. An option already on stays visible so it can be turned off.
         if options.get(CONF_OBSTACLE_REVIEW) or (
-            getattr(self.config_entry.runtime_data, "has_cloud", False)
+            getattr(self._loaded_data, "has_cloud", False)
             and self._robot_has_camera()
         ):
             schema[
@@ -2359,7 +2372,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         # one wall; how wide a door is, its gap. Right after the map
         # rotation, with the other map settings.
         # A Smart Map robot's rooms map draws them too (4.5.0).
-        if getattr(self.config_entry.runtime_data, "map_capability", None) in (
+        if getattr(self._loaded_data, "map_capability", None) in (
             MapCapability.EPHEMERAL, MapCapability.SMART,
         ):
             layout_fields = _wall_and_door_fields(options)
@@ -2373,7 +2386,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
     def _robot_has_camera(self) -> bool:
         """True when the robot's SKU is one the app reviews images for."""
-        roomba = getattr(self.config_entry.runtime_data, "roomba", None)
+        roomba = getattr(self._loaded_data, "roomba", None)
         state = roomba_reported_state(roomba) if roomba is not None else {}
         return offers_obstacle_review(state.get("sku") if isinstance(state, dict) else None)
 
@@ -2384,7 +2397,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         nothing at all and gets the option -- which then does nothing
         until a mission shows whether a pose arrives.
         """
-        roomba = getattr(self.config_entry.runtime_data, "roomba", None)
+        roomba = getattr(self._loaded_data, "roomba", None)
         state = roomba_reported_state(roomba) if roomba is not None else {}
         return not reports_local_pose(state if isinstance(state, dict) else {})
 
@@ -2399,7 +2412,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         The overview is a table in the menu's description: each entry with
         its level, what is left and where the interval comes from."""
-        tracker = getattr(self.config_entry.runtime_data, "maintenance", None)
+        tracker = getattr(self._loaded_data, "maintenance", None)
         # IN HOME ASSISTANT'S LANGUAGE, as the list says it: the overview
         # showed `replace.filter`, `ok`, `45 hours`, `profile`.
         words = MaintenanceWording()
@@ -2430,7 +2443,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         menu = ["maintenance_settings", "maintenance_report"]
         if get_care_guides(self.hass) is not None:
             menu.append("maintenance_guide")
-        if self.config_entry.runtime_data.connection_type != ConnectionType.CLOUD_ONLY:
+        if self._loaded_data.connection_type != ConnectionType.CLOUD_ONLY:
             menu.append("maintenance_forget")
         return self.async_show_menu(
             step_id="maintenance",
@@ -2450,7 +2463,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         from homeassistant.helpers import selector  # noqa: PLC0415
 
         options = self.config_entry.options
-        classic = self.config_entry.runtime_data.connection_type != ConnectionType.CLOUD_ONLY
+        classic = self._loaded_data.connection_type != ConnectionType.CLOUD_ONLY
         errors: dict[str, str] = {}
         if user_input is not None:
             if (
@@ -2530,7 +2543,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         button on a dashboard -- the same act as maintenance_done."""
         from homeassistant.helpers import selector  # noqa: PLC0415
 
-        tracker = getattr(self.config_entry.runtime_data, "maintenance", None)
+        tracker = getattr(self._loaded_data, "maintenance", None)
         items = [i for i in (tracker.items if tracker is not None else [])]
         errors: dict[str, str] = {}
         placeholders = {"error": ""}
@@ -2567,13 +2580,13 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """The care guides for this robot: its entries' first, the most
         urgent first, then the cleaning it has whether or not care
         reminders are on."""
-        tracker = getattr(self.config_entry.runtime_data, "maintenance", None)
+        tracker = getattr(self._loaded_data, "maintenance", None)
         entries = sorted(
             tracker.items if tracker is not None else [],
             key=lambda i: -LEVELS.index(i.level) if i.level in LEVELS else 0,
         )
         found = [i.guide_id for i in entries if i.guide_id]
-        braava = context_for(self.config_entry.runtime_data).series == "braava"
+        braava = context_for(self._loaded_data).series == "braava"
         tasks = ("cliff_sensors", "contact") if braava else (
             "filter", "brushes", "side_brush", "wheel", "cliff_sensors", "contact", "bin",
         )
@@ -2593,7 +2606,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             self._care_guide = user_input["guide"]
             return await self.async_step_maintenance_guide_show()
         lang = language_for(self.hass.config.language)
-        ctx = context_for(self.config_entry.runtime_data)
+        ctx = context_for(self._loaded_data)
         return self.async_show_form(
             step_id="maintenance_guide",
             data_schema=vol.Schema({
@@ -2616,7 +2629,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         guide = getattr(self, "_care_guide", None)
         if guides is None or guide not in GUIDES:
             return self.async_abort(reason="care_guides_unavailable")
-        tracker = getattr(self.config_entry.runtime_data, "maintenance", None)
+        tracker = getattr(self._loaded_data, "maintenance", None)
         items = tracker.items if tracker is not None else []
         entry = guide_entry(items, guide)
         errors: dict[str, str] = {}
@@ -2632,7 +2645,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 return self.async_create_entry(title="", data=dict(self.config_entry.options))
         lang = language_for(self.hass.config.language)
         entry_id = self.config_entry.entry_id
-        ctx = context_for(self.config_entry.runtime_data)
+        ctx = context_for(self._loaded_data)
         when = when_text(entry, await async_wording(self.hass))
         page_words = guides.text(lang).get("_page") or {}
         path = guides.page_path(entry_id, guide, lang) or ""
@@ -2669,7 +2682,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         same as maintenance_forget_learned. Nothing ticked: every part."""
         from homeassistant.helpers import selector  # noqa: PLC0415
 
-        tracker = getattr(self.config_entry.runtime_data, "maintenance", None)
+        tracker = getattr(self._loaded_data, "maintenance", None)
         if user_input is not None and tracker is not None:
             await tracker.async_forget_learned(user_input.get("item") or ())
             return self.async_create_entry(title="", data=dict(self.config_entry.options))
@@ -2857,7 +2870,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         if not hasattr(self, "_pending_zone_edits"):
             self._pending_zone_edits: dict[str, dict[str, Any]] = {}
 
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         options = self.config_entry.options
 
         if user_input is not None:
@@ -2924,7 +2937,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         Returns to the index step on submit.
         """
         zone_id = getattr(self, "_editing_zone_id", "")
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         options = self.config_entry.options
         current_edit = self._pending_zone_edits.get(zone_id, {})
 
@@ -3058,7 +3071,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
     def _save_zone_edits_atomic(self) -> ConfigFlowResult:
         """Apply all pending zone edits atomically in a single options write."""
 
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         options = dict(self.config_entry.options)
 
         if data.map_capability == MapCapability.EPHEMERAL and data.room_seg_store:
@@ -3090,7 +3103,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 display_name = edit.get("display_name", "").strip()
                 # Resolve cloud name for alias-clear-on-match logic
                 cloud_name: str | None = None
-                if data.has_cloud:
+                if data.has_cloud and data.cloud_coordinator is not None:
                     for r in data.cloud_coordinator.regions:
                         if str(r.get("id")) == region_id:
                             cloud_name = r.get("name")
@@ -3129,7 +3142,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         heuristic proved unreliable — see ROOM_SEGMENTATION_NOTES.md).
         """
 
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         if data.map_capability != MapCapability.EPHEMERAL or not data.room_seg_store:
             return self.async_create_entry(title="", data=self.config_entry.options)
 
@@ -3210,7 +3223,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         rooms only by number; the step says so instead of asking. The
         manual entry step remains for whoever knows the numbers.
         """
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         state = roomba_reported_state(data.roomba)
         if not capabilities.of_state(state).has_smart_map:
             return self.async_create_entry(title="", data=self.config_entry.options)
@@ -3288,7 +3301,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         does not need to find it manually.
         """
 
-        state = roomba_reported_state(self.config_entry.runtime_data.roomba)
+        state = roomba_reported_state(self._loaded_data.roomba)
         if not capabilities.of_state(state).has_smart_map:
             return self.async_create_entry(title="", data=self.config_entry.options)
 
@@ -3503,7 +3516,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         from COVERAGE-FREQ. Rooms that vanished from the cloud map are
         silently filtered on save (no orphan config).
         """
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         if (
             not hasattr(data, "map_capability")
             or data.map_capability.value != "smart"
@@ -3558,7 +3571,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         Gate: SMART + cloud only.
         Options stored: demand_cleaning_enabled (bool), demand_clean_multiplier (float).
         """
-        data = self.config_entry.runtime_data
+        data = self._loaded_data
         if getattr(data, "prime_robot", None) is not None:
             return await self.async_step_demand_cleaning_prime(user_input)
         if (

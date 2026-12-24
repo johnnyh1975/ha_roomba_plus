@@ -714,6 +714,51 @@ class TestACleanBase:
         assert manual["initiator"] == "manual"
 
 
+class TestStuckIsSaid:
+    """Discussion #307: on Classic only a robot gone silent fired the
+    stuck event, not one that reports being stuck."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name, error", [
+        # @charchess's j7+, stuck on the way home, off and on for 100 s.
+        ("classic_j7_stuck_then_manual_evac.json", 1010),
+        # @msva17's Braava m6, freed after 46 s.
+        ("classic_braava_m6_rooms_one_by_one.json", 9),
+    ])
+    async def test_once_when_the_robot_says_so(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, name, error,
+    ):
+        from pytest_homeassistant_custom_component.common import async_capture_events
+
+        events = async_capture_events(hass, "roomba_plus_stuck")
+        await _play(hass, monkeypatch, name, freezer=freezer)
+        [event] = events
+        assert event.data["phase"] == "stuck"
+        assert event.data["error"] == error
+        assert event.data["minutes_stuck"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_restart_while_it_is_stuck_does_not_say_it_again(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from pytest_homeassistant_custom_component.common import async_capture_events
+
+        events = async_capture_events(hass, "roomba_plus_stuck")
+        await _play(hass, monkeypatch, "classic_braava_m6_rooms_one_by_one.json",
+                    freezer=freezer, reload_at=15470)
+        assert len(events) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_mission_without_trouble_says_nothing(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from pytest_homeassistant_custom_component.common import async_capture_events
+
+        events = async_capture_events(hass, "roomba_plus_stuck")
+        await _play(hass, monkeypatch, "classic_j7_clean_base_rooms_evac_b7.json", freezer=freezer)
+        assert events == []
+
+
 class TestASilentCleanBase:
     """@chebedewel's J7+: two rooms from Home Assistant. The Clean Base
     reported every value empty at setup and answered at the bin run.
@@ -937,6 +982,41 @@ class TestARoombaMini:
         assert mission == record["id"] and 7398 < at <= 7398 + 30
         assert (record["result"], record["initiator"], record["area_sqft"],
                 record["duration_min"]) == ("completed", "localApp", 775, 96)
+
+    @pytest.mark.asyncio
+    async def test_sent_home_after_the_mission_is_no_mission(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@tmendo on 4.9.0, 24 December 2026: three minutes after the end
+        he sent the robot home. The drive reports what the one at the end
+        of the recorded mission did, with that mission's number and id."""
+        from custom_components.roomba_plus.entity import mission_in_progress
+        from custom_components.roomba_plus.prime_coordinator import prime_reported_state
+
+        recording = json.loads((RECORDINGS / self.NAME).read_text(encoding="utf-8"))
+        reports = [m["reported"] for m in recording["messages"]
+                   if m.get("shadow") == "ro-currentstate" and "cleanMissionStatus" in m["reported"]]
+        drive = next(r for r in reports if r["cleanMissionStatus"]["cycle"] == "dock")
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup_from(recording, sku=self.SKU)
+        coordinator = entry.runtime_data.prime_status_coordinator
+        started, active = [], []
+        hass.bus.async_listen("roomba_plus_mission_started", started.append)
+        coordinator.async_add_listener(lambda: active.append((
+            coordinator.data["ro-currentstate"]["cleanMissionStatus"]["cycle"],
+            mission_in_progress(prime_reported_state(entry.runtime_data)["cleanMissionStatus"]),
+        )))
+        try:
+            await replay.play(recording, freezer=freezer)
+            assert ("dock", True) in active   # the drive at the end is part of the mission
+            active.clear()
+            end = replay.elapsed
+            await replay.shadow(end + 180, "ro-currentstate", drive)
+            await replay.shadow(end + 300, "ro-currentstate", reports[-1])
+            assert active == [("dock", False), ("none", False)]
+            assert len(started) == 1
+        finally:
+            await replay.unload()
 
     @pytest.mark.asyncio
     async def test_a_bin_emptied_from_the_app_is_no_cleaning(

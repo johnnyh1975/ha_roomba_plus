@@ -1216,6 +1216,7 @@ def _battery_clock_summary(data: Any) -> dict[str, Any] | None:
         "regular": clock.regular,
         "report_intervals_sec": [round(i) for i in clock.intervals],
         "charge_per_min": round(clock.charge_per_min, 2) if clock.charge_per_min else None,
+        "charge_rates": [round(rate, 2) for rate in clock.charge_rates],
         "reported_pct": clock.level,
         "report_age_sec": round(now - clock.at) if clock.at is not None else None,
         "since_report": [mode for _t, mode in clock.segments],
@@ -2248,6 +2249,8 @@ async def _build_diagnostics(
             "region_names": {
                 "merged": dict(getattr(data, "prime_room_names", None) or {}),
                 "from_last_command": _safe_region_names_from_command(data),
+                # Regions their map has lost (#300), kept for the history.
+                "former": dict(getattr(data, "prime_former_room_names", None) or {}),
             },
 
             # PER-ROOM PREFERENCES, WHICH NOTHING HAS EVER CONFIRMED.

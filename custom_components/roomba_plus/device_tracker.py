@@ -130,7 +130,7 @@ _ACTIVE_FALLBACK_LABEL: dict[str, str] = {
     "it": "Pulizia",
     "nl": "Schoonmaken",
     "pl": "Sprzątanie",
-    "pt": "Limpando",
+    "pt": "A limpar",
 }
 
 

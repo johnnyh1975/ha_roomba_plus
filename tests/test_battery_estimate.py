@@ -70,13 +70,14 @@ class TestCarriedForward:
         assert clock.estimate(last + 600, 1.2) == 0.0
         clock = be.BatteryClock()
         last = _regular(clock, 99)            # charging
-        assert clock.estimate(last + 25 * 60, 1.0) == 100.0
+        assert clock.estimate(last + 25 * 60, 1.0) == 99.0
 
     def test_a_report_seconds_after_another_teaches_no_charging_rate(self):
         """One point in ten seconds would read as six points a minute."""
         clock = be.BatteryClock()
         last = _regular(clock, 42)
-        clock.note(last + 10, level=43)
+        for i in (1, 2, 3):
+            clock.note(last + i * 10, level=42 + i)
         assert clock.charge_per_min == pytest.approx(1 / 12)
 
 
@@ -120,14 +121,30 @@ class TestOnlyOnAClock:
         assert clock.regular
         assert clock.at == last
 
+    def test_a_resend_that_brings_a_new_phase_starts_its_stretch(self):
+        """After a reconnect the phase may have changed with the same level."""
+        clock = be.BatteryClock()
+        last = _regular(clock, 60, phase="run")
+        clock.note(last + 60, level=60, phase="stop")
+        assert clock.segments == [(last, "drain"), (last + 60, "idle")]
+
     def test_what_it_learned_is_kept(self):
         clock = be.BatteryClock()
         _regular(clock, 60)
         kept = clock.learned()
-        assert kept == {"on_clock": True, "charge_per_min": pytest.approx(1 / 12, abs=0.01)}
+        assert kept == {
+            "on_clock": True, "charge_per_min": pytest.approx(1 / 12, abs=0.01),
+            "charge_rates": [0.08, 0.08],
+        }
         again = be.BatteryClock()
         again.restore(kept)
         assert again.regular and again.charge_per_min == kept["charge_per_min"]
+        assert again.learned() == kept  # the list, not only its median
+
+    def test_a_clock_without_a_charge_yet_is_kept_too(self):
+        clock = be.BatteryClock()
+        _regular(clock, 60, phase="run")
+        assert clock.learned() == {"on_clock": True, "charge_per_min": None, "charge_rates": []}
 
     @pytest.mark.parametrize("kept", [None, [], {"on_clock": "yes"}, {"charge_per_min": -1},
                                       {"charge_per_min": True}])
@@ -136,10 +153,56 @@ class TestOnlyOnAClock:
         clock.restore(kept)
         assert not clock.regular and clock.charge_per_min is None
 
+    def test_the_one_rate_of_a_4_9_0_store_is_the_first_of_the_list(self):
+        clock = be.BatteryClock()
+        clock.restore({"on_clock": True, "charge_per_min": 0.82})
+        assert clock.charge_per_min == 0.82
+
     def test_not_past_half_an_hour(self):
         clock = be.BatteryClock()
         last = _regular(clock, 42, phase="run")
         assert clock.estimate(last + 31 * 60, 1.2) == 42.0
+
+
+class TestTheChargingRate:
+    """4.9.1 (@msva17, #286): the end of each full charge left a low rate
+    behind, and the next waiting start waited longer than it had to."""
+
+    @staticmethod
+    def _charge(levels):
+        clock = be.BatteryClock()
+        for i, level in enumerate(levels):
+            clock.note(i * 740.0, level=level, phase="charge")
+        return clock, (len(levels) - 1) * 740.0
+
+    def test_the_slow_end_of_a_charge_teaches_nothing(self):
+        clock, _last = self._charge([15, 28, 41, 54])
+        rate = clock.charge_per_min
+        assert rate == pytest.approx(1.05, abs=0.01)
+        clock, _last = self._charge([15, 28, 41, 54, 67, 80, 92, 97, 99, 100])
+        assert clock.charge_per_min == pytest.approx(rate)
+
+    def test_one_odd_interval_does_not_move_it(self):
+        """A battery reads a few points low after a long run."""
+        clock, _last = self._charge([15, 28, 41, 44, 57, 70])
+        assert clock.charge_per_min == pytest.approx(1.05, abs=0.01)
+
+    def test_a_level_that_stood_still_teaches_nothing(self):
+        """A robot resting on the dock for a while: zeros among the rates
+        would pull the median down."""
+        clock, _last = self._charge([15, 28, 28, 28, 28, 41])
+        assert clock.charge_per_min == pytest.approx(1.05, abs=0.01)
+
+    def test_a_new_battery_takes_over_within_five_reports(self):
+        clock, _last = self._charge([10, 16, 22, 28, 34, 40, 53, 66, 79])
+        assert clock.charge_per_min == pytest.approx(1.05, abs=0.01)
+
+    def test_above_the_steady_part_the_reports_decide(self):
+        clock, last = self._charge([41, 54, 67, 80])
+        assert clock.estimate(last + 600, 1.0) == pytest.approx(90.0)
+        assert clock.estimate(last + 1500, 1.0) == 90.0
+        clock.note(last + 740, level=93)
+        assert clock.estimate(last + 1400, 1.0) == 93.0
 
 
 def test_the_level_of_a_robot_without_a_clock_is_unknown():
@@ -171,3 +234,25 @@ def test_never_outside_the_battery_and_only_down_without_charging(steps, later, 
     assert 0.0 <= value <= 100.0
     if all(mode != "charge" for _t, mode in clock.segments):
         assert value <= clock.level
+
+
+@given(start=st.integers(min_value=0, max_value=60),
+       steps=st.lists(st.tuples(st.floats(min_value=600, max_value=900),
+                                st.integers(min_value=1, max_value=20)), min_size=1, max_size=20))
+def test_the_rate_lies_between_the_steady_intervals(start, steps):
+    clock = be.BatteryClock()
+    now, level = 0.0, start
+    clock.note(now, level=level, phase="charge")
+    steady = []
+    for gap, points in steps:
+        after = min(100, level + points)
+        now += gap
+        if level < after <= be.STEADY_LEVEL:
+            steady.append((after - level) / (gap / 60))
+        clock.note(now, level=after)
+        level = after
+    if not steady:
+        assert clock.charge_per_min is None
+        return
+    newest = steady[-be.RATES_KEPT:]
+    assert min(newest) - 1e-9 <= clock.charge_per_min <= max(newest) + 1e-9

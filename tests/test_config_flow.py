@@ -3000,14 +3000,26 @@ def _smart(flow, *, has_cloud=True, regions=None, state=None):
 class TestOptionsMenu:
 
     @pytest.mark.asyncio
-    async def test_an_unloaded_entry_cannot_open_the_options(self):
-        """Opening options for an entry that failed to set up must say why,
-        not crash on missing runtime data."""
+    @pytest.mark.parametrize("step", sorted(
+        name for name in vars(cf.RoombaPlusOptionsFlow)
+        # Signs in to iRobot with the stored login; reads nothing else.
+        if name.startswith("async_step_") and name != "async_step_test_cloud_connection"
+    ))
+    async def test_no_step_fails_while_the_entry_reloads(self, step):
+        """Saved options reload the entry, and for those seconds it has no
+        runtime data. Only the menu asked; the step opened from it failed
+        with "Unknown error" (4.9.1, seen while the docs' pictures were
+        taken). Each step says why it closes, or does not need the data."""
+        from homeassistant.data_entry_flow import AbortFlow
+
         flow = _make_options_flow()
-        flow._config_entry.runtime_data = None
-        result = await flow.async_step_init()
-        assert result["type"] == "abort"
-        assert result["reason"] == "integration_not_loaded"
+        del flow._config_entry.runtime_data
+        try:
+            result = await getattr(flow, step)()
+        except AbortFlow as closed:
+            assert closed.reason == "integration_not_loaded"
+        else:
+            assert result["type"] in ("form", "menu", "abort")
 
     @pytest.mark.asyncio
     async def test_presence_scheduling_is_offered_when_the_robot_supports_hold(self):

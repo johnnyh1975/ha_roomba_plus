@@ -39,6 +39,7 @@ from .const import (
     ROOMS_AWAITING_CLOUD,
     ROOMS_REQUESTED,
 )
+from .models import prime_names_for_history
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -147,15 +148,13 @@ def named_rooms(data: Any, record: dict[str, Any] | None, rooms: list[str]) -> l
     """Room names for the rooms of `record`, as Classic records carry them.
 
     A Prime record keeps region ids (4.6.0); they are named from the
-    maps (`prime_room_names`), and an id without a name stays an id.
+    maps (`prime_names_for_history`), and an id without a name stays an id.
     Classic records are returned as they are.
     """
     if not isinstance(record, dict) or record.get("zones") or not record.get("requested_region_ids"):
         return list(rooms)
-    names = getattr(data, "prime_room_names", None)
-    if not isinstance(names, dict):
-        return list(rooms)
-    return [str(names.get(r) or names.get(str(r)) or r) for r in rooms]
+    names = prime_names_for_history(data)
+    return [names.get(str(r)) or str(r) for r in rooms]
 
 
 def rooms_to_retry(record: dict[str, Any] | None) -> list[str]:

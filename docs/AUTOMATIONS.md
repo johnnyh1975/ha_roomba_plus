@@ -529,11 +529,11 @@ an automation from it there; the import links below are for an installation befo
 
 ## Notification blueprint
 
-**Applies to:** all robots; map retrain on Classic Smart Map robots
+**Applies to:** all robots; *Map changed* on Classic Smart Map robots with the account
 
 A ready-made automation blueprint covering a curated core set of
 five notifications: mission complete, maintenance due, robot stuck, map
-retrain detected, and battery capacity critical. Import it directly:
+changed, and battery capacity critical. Import it directly:
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnnyh1975%2Fha_roomba_plus%2Fmain%2Fblueprints%2Fautomation%2Froomba_plus_notifications.yaml)
 

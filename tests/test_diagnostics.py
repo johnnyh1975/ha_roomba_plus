@@ -3245,4 +3245,5 @@ class TestTheBatteryClock:
         assert summary["report_intervals_sec"] == [730, 730]
         assert summary["reported_pct"] == 42.0
         assert summary["since_report"] == ["charge"]
+        assert summary["charge_rates"] == [0.08, 0.08]
         assert diag._battery_clock_summary(SimpleNamespace()) is None

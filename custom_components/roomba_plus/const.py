@@ -628,15 +628,32 @@ IROBOT_PART_ROLE_SIDE_BRUSH: Final = "side_brush"
 IROBOT_PART_ROLE_MAIN_BRUSH: Final = "main_brush"
 IROBOT_PART_ROLE_CLEAN_BASE_BAG: Final = "clean_base_bag"
 
+#: THE CLASSIC NUMBERS, FROM IROBOT'S OWN PARTS CATALOGUE (#308, read
+#: 23.12.2026 for 40 models): it names each id per model, the same three
+#: parts in the same order for every series. An i7+ counts 6/7/8, which
+#: were missing here, so its filter and brushes had no role: no hours from
+#: iRobot on the maintenance sensors, and a reset never left Home
+#: Assistant (@cburrell16, the ids confirmed against the app's screen).
+_CLASSIC_PART_SERIES: Final[tuple[tuple[str, str, str], ...]] = (
+    # filter, side brush, main brushes
+    ("1", "2", "3"),      # 600
+    ("6", "7", "8"),      # i7, i8
+    ("11", "12", "13"),   # s9
+    ("20", "21", "22"),   # e5
+    ("25", "26", "27"),   # 800
+    ("30", "31", "32"),   # 900
+    ("35", "36", "37"),   # i1, i3, i4, i5
+    ("46", "47", "48"),   # j series, Combo c7, c9
+    ("56", "57", "58"),   # Combo Essential
+    ("68", "67", "69"),   # Combo Essential with a dock
+)
+
 IROBOT_PART_ROLES: Final[dict[str, str]] = {
-    "35":  IROBOT_PART_ROLE_FILTER,
-    "36":  IROBOT_PART_ROLE_SIDE_BRUSH,
-    "37":  IROBOT_PART_ROLE_MAIN_BRUSH,
+    **{ids[0]: IROBOT_PART_ROLE_FILTER for ids in _CLASSIC_PART_SERIES},
+    **{ids[1]: IROBOT_PART_ROLE_SIDE_BRUSH for ids in _CLASSIC_PART_SERIES},
+    **{ids[2]: IROBOT_PART_ROLE_MAIN_BRUSH for ids in _CLASSIC_PART_SERIES},
     "139": IROBOT_PART_ROLE_CLEAN_BASE_BAG,
-    # j-series (j9+, @msva17): see above.
-    "46":  IROBOT_PART_ROLE_FILTER,
-    "47":  IROBOT_PART_ROLE_SIDE_BRUSH,
-    "48":  IROBOT_PART_ROLE_MAIN_BRUSH,
+    "147": IROBOT_PART_ROLE_CLEAN_BASE_BAG,  # Combo Essential with a dock
 }
 
 #: Everything the four maintenance consumables differ in, in one place.

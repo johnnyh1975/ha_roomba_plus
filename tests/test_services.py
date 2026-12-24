@@ -1063,6 +1063,8 @@ class TestExplainMission:
 from custom_components.roomba_plus.models import MapCapability
 import datetime as dt
 from types import SimpleNamespace
+
+from freezegun import freeze_time
 from homeassistant.exceptions import ServiceValidationError as ServiceValidationError_m
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -1175,6 +1177,30 @@ class TestCleanOverdueRooms:
         payload = args[0][2]
         # Worst-first: Kitchen (factor 12) before Hall (factor 2.5)
         assert payload["room_name"] == ["Kitchen", "Hall"]
+
+    @pytest.mark.asyncio
+    @freeze_time("2026-07-04 10:00:00")
+    async def test_a_room_the_map_has_lost_is_not_started(self):
+        """#300: it is never cleaned again, so it stayed overdue, and the
+        start with it was refused."""
+        from custom_components.roomba_plus.services import async_handle_clean_overdue_rooms
+
+        entry = self._entry(MapCapability.NONE, records=[
+            {"id": f"p_{i}", "ended_at": f"2026-06-{day}T10:00:00+00:00",
+             "timeline": {"finEvents": [{"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}}
+            for i, day in enumerate((10, 12, 14, 16))
+        ])
+        data = entry.runtime_data
+        data.has_cloud, data.cloud_coordinator = False, None
+        data.connection_type = ConnectionType.CLOUD_ONLY
+        data.prime_room_names = {"10": "Kitchen"}
+        data.prime_former_room_names = {"19": "Raum1"}
+        hass = hass_mock()
+        hass.services.async_call = AsyncMock()
+        with patch("custom_components.roomba_plus.services.er.async_get") as er_m:
+            er_m.return_value.async_get.return_value = SimpleNamespace(config_entry_id="ce1")
+            await async_handle_clean_overdue_rooms(self._call(hass, entry))
+        assert hass.services.async_call.call_args.args[2]["room_name"] == ["Kitchen"]
 
     @pytest.mark.asyncio
     async def test_max_rooms_caps_worst_first(self):
