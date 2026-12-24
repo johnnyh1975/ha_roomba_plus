@@ -25,6 +25,9 @@
         "description": "[Find my robot’s password]({auth_help_url})",
         "data": {
           "host": "IP address"
+        },
+        "data_description": {
+          "host": "The address shown in your router."
         }
       },
       "link": {
@@ -47,6 +50,10 @@
         "data": {
           "irobot_username": "Email",
           "irobot_password": "Password"
+        },
+        "data_description": {
+          "irobot_username": "The one you use in the iRobot app.",
+          "irobot_password": "Your app password, not the robot’s local password."
         }
       },
       "reconfigure": {
@@ -56,6 +63,7 @@
           "password": "Local password"
         },
         "data_description": {
+          "host": "The address shown in your router.",
           "password": "Leave blank to use the password from your linked iRobot account."
         }
       },
@@ -65,6 +73,10 @@
         "data": {
           "irobot_username": "Email",
           "irobot_password": "Password"
+        },
+        "data_description": {
+          "irobot_username": "The one you use in the iRobot app.",
+          "irobot_password": "Your app password, not the robot’s local password."
         }
       },
       "prime_account": {
@@ -73,6 +85,10 @@
         "data": {
           "irobot_username": "Email",
           "irobot_password": "Password"
+        },
+        "data_description": {
+          "irobot_username": "The one you use in the iRobot app.",
+          "irobot_password": "Your app password, not the robot’s local password."
         }
       },
       "prime_robot_picker": {
@@ -80,6 +96,9 @@
         "description": "Choose one robot. Others appear under Discovered. Already added: {configured}.",
         "data": {
           "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "Each robot gets its own integration entry."
         }
       },
       "prime_classic_ip": {
@@ -97,6 +116,9 @@
         "description": "Reuse an account or choose another. Signing in finds new robots and checks the saved password.",
         "data": {
           "account": "Account"
+        },
+        "data_description": {
+          "account": "Reuse a saved account without entering credentials again."
         }
       },
       "integration_discovery_confirm": {

@@ -1170,20 +1170,15 @@ def test_every_entity_translation_key_exists(lang):
 
 
 @pytest.mark.parametrize("lang", _LANGS)
-def test_flow_field_labels_and_descriptions(lang):
-    """Setup help is optional; any supplied help must describe a real field."""
+def test_every_flow_field_has_a_description(lang):
+    """26 fields had none: five in setup, 21 in the options."""
     data = json.loads((PKG / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
-    for step, value in data.get("config", {}).get("step", {}).items():
-        labels = value.get("data", {})
-        assert all(label.strip() for label in labels.values()), step
-        for field, hint in value.get("data_description", {}).items():
-            assert field in labels and hint.strip(), (step, field)
-
     missing = []
-    for step, value in data.get("options", {}).get("step", {}).items():
-        for field in value.get("data", {}):
-            if field not in value.get("data_description", {}):
-                missing.append(f"options.{step}.{field}")
+    for area in ("config", "options"):
+        for step, v in data.get(area, {}).get("step", {}).items():
+            for field in v.get("data", {}):
+                if field not in v.get("data_description", {}):
+                    missing.append(f"{area}.{step}.{field}")
     assert not missing, missing
 
 

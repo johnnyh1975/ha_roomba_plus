@@ -25,6 +25,9 @@
         "description": "[Encontrar a palavra-passe do robô]({auth_help_url})",
         "data": {
           "host": "Endereço IP"
+        },
+        "data_description": {
+          "host": "O endereço apresentado no router."
         }
       },
       "link": {
@@ -47,6 +50,10 @@
         "data": {
           "irobot_username": "E-mail",
           "irobot_password": "Palavra-passe"
+        },
+        "data_description": {
+          "irobot_username": "O endereço de e-mail que usa na aplicação iRobot.",
+          "irobot_password": "A palavra-passe da aplicação, não a palavra-passe local do robô."
         }
       },
       "reconfigure": {
@@ -56,6 +63,7 @@
           "password": "Palavra-passe local"
         },
         "data_description": {
+          "host": "O endereço apresentado no router.",
           "password": "Deixe vazio para usar a palavra-passe da sua conta iRobot associada."
         }
       },
@@ -65,6 +73,10 @@
         "data": {
           "irobot_username": "E-mail",
           "irobot_password": "Palavra-passe"
+        },
+        "data_description": {
+          "irobot_username": "O endereço de e-mail que usa na aplicação iRobot.",
+          "irobot_password": "A palavra-passe da aplicação, não a palavra-passe local do robô."
         }
       },
       "prime_account": {
@@ -73,6 +85,10 @@
         "data": {
           "irobot_username": "E-mail",
           "irobot_password": "Palavra-passe"
+        },
+        "data_description": {
+          "irobot_username": "O endereço de e-mail que usa na aplicação iRobot.",
+          "irobot_password": "A palavra-passe da aplicação, não a palavra-passe local do robô."
         }
       },
       "prime_robot_picker": {
@@ -80,6 +96,9 @@
         "description": "Escolha um robô. Os outros aparecem entre os dispositivos detetados. Já adicionados: {configured}.",
         "data": {
           "blid": "Robô"
+        },
+        "data_description": {
+          "blid": "Cada robô tem a sua própria entrada de integração."
         }
       },
       "prime_classic_ip": {
@@ -97,6 +116,9 @@
         "description": "Reutilize uma conta ou escolha outra. O início de sessão encontra novos robôs e verifica a palavra-passe guardada.",
         "data": {
           "account": "Conta"
+        },
+        "data_description": {
+          "account": "Reutilize uma conta guardada sem voltar a introduzir as credenciais."
         }
       },
       "integration_discovery_confirm": {

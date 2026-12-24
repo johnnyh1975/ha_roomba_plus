@@ -25,6 +25,9 @@
         "description": "[Trova la password del robot]({auth_help_url})",
         "data": {
           "host": "Indirizzo IP"
+        },
+        "data_description": {
+          "host": "L’indirizzo mostrato nel router."
         }
       },
       "link": {
@@ -47,6 +50,10 @@
         "data": {
           "irobot_username": "Email",
           "irobot_password": "Password"
+        },
+        "data_description": {
+          "irobot_username": "L’indirizzo email che usi nell’app iRobot.",
+          "irobot_password": "La password dell’app, non quella locale del robot."
         }
       },
       "reconfigure": {
@@ -56,6 +63,7 @@
           "password": "Password locale"
         },
         "data_description": {
+          "host": "L’indirizzo mostrato nel router.",
           "password": "Lascia vuoto per usare la password del tuo account iRobot collegato."
         }
       },
@@ -65,6 +73,10 @@
         "data": {
           "irobot_username": "Email",
           "irobot_password": "Password"
+        },
+        "data_description": {
+          "irobot_username": "L’indirizzo email che usi nell’app iRobot.",
+          "irobot_password": "La password dell’app, non quella locale del robot."
         }
       },
       "prime_account": {
@@ -73,6 +85,10 @@
         "data": {
           "irobot_username": "Email",
           "irobot_password": "Password"
+        },
+        "data_description": {
+          "irobot_username": "L’indirizzo email che usi nell’app iRobot.",
+          "irobot_password": "La password dell’app, non quella locale del robot."
         }
       },
       "prime_robot_picker": {
@@ -80,6 +96,9 @@
         "description": "Scegli un robot. Gli altri appariranno tra i dispositivi rilevati. Già aggiunti: {configured}.",
         "data": {
           "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "Ogni robot ha una propria voce di integrazione."
         }
       },
       "prime_classic_ip": {
@@ -97,6 +116,9 @@
         "description": "Riutilizza un account o scegline un altro. L’accesso trova nuovi robot e verifica la password salvata.",
         "data": {
           "account": "Account"
+        },
+        "data_description": {
+          "account": "Riutilizza un account salvato senza reinserire le credenziali."
         }
       },
       "integration_discovery_confirm": {

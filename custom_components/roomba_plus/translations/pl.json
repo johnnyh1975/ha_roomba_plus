@@ -25,6 +25,9 @@
         "description": "[Znajdź hasło robota]({auth_help_url})",
         "data": {
           "host": "Adres IP"
+        },
+        "data_description": {
+          "host": "Adres widoczny w routerze."
         }
       },
       "link": {
@@ -47,6 +50,10 @@
         "data": {
           "irobot_username": "Adres e-mail",
           "irobot_password": "Hasło"
+        },
+        "data_description": {
+          "irobot_username": "Adres e-mail używany w aplikacji iRobot.",
+          "irobot_password": "Hasło do aplikacji, nie lokalne hasło robota."
         }
       },
       "reconfigure": {
@@ -56,6 +63,7 @@
           "password": "Hasło lokalne"
         },
         "data_description": {
+          "host": "Adres widoczny w routerze.",
           "password": "Zostaw puste, aby użyć hasła z połączonego konta iRobot."
         }
       },
@@ -65,6 +73,10 @@
         "data": {
           "irobot_username": "Adres e-mail",
           "irobot_password": "Hasło"
+        },
+        "data_description": {
+          "irobot_username": "Adres e-mail używany w aplikacji iRobot.",
+          "irobot_password": "Hasło do aplikacji, nie lokalne hasło robota."
         }
       },
       "prime_account": {
@@ -73,6 +85,10 @@
         "data": {
           "irobot_username": "Adres e-mail",
           "irobot_password": "Hasło"
+        },
+        "data_description": {
+          "irobot_username": "Adres e-mail używany w aplikacji iRobot.",
+          "irobot_password": "Hasło do aplikacji, nie lokalne hasło robota."
         }
       },
       "prime_robot_picker": {
@@ -80,6 +96,9 @@
         "description": "Wybierz jednego robota. Pozostałe pojawią się jako wykryte. Już dodano: {configured}.",
         "data": {
           "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "Każdy robot otrzymuje własny wpis integracji."
         }
       },
       "prime_classic_ip": {
@@ -97,6 +116,9 @@
         "description": "Użyj istniejącego konta lub wybierz inne. Logowanie znajduje nowe roboty i sprawdza zapisane hasło.",
         "data": {
           "account": "Konto"
+        },
+        "data_description": {
+          "account": "Użyj zapisanego konta bez ponownego wprowadzania danych logowania."
         }
       },
       "integration_discovery_confirm": {

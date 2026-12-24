@@ -25,6 +25,9 @@
         "description": "[Trouver le mot de passe du robot]({auth_help_url})",
         "data": {
           "host": "Adresse IP"
+        },
+        "data_description": {
+          "host": "L’adresse affichée dans votre routeur."
         }
       },
       "link": {
@@ -47,6 +50,10 @@
         "data": {
           "irobot_username": "Adresse e-mail",
           "irobot_password": "Mot de passe"
+        },
+        "data_description": {
+          "irobot_username": "L’adresse utilisée dans l’application iRobot.",
+          "irobot_password": "Le mot de passe de l’application, pas le mot de passe local du robot."
         }
       },
       "reconfigure": {
@@ -56,6 +63,7 @@
           "password": "Mot de passe local"
         },
         "data_description": {
+          "host": "L’adresse affichée dans votre routeur.",
           "password": "Laissez vide pour utiliser le mot de passe de votre compte iRobot associé."
         }
       },
@@ -65,6 +73,10 @@
         "data": {
           "irobot_username": "Adresse e-mail",
           "irobot_password": "Mot de passe"
+        },
+        "data_description": {
+          "irobot_username": "L’adresse utilisée dans l’application iRobot.",
+          "irobot_password": "Le mot de passe de l’application, pas le mot de passe local du robot."
         }
       },
       "prime_account": {
@@ -73,6 +85,10 @@
         "data": {
           "irobot_username": "Adresse e-mail",
           "irobot_password": "Mot de passe"
+        },
+        "data_description": {
+          "irobot_username": "L’adresse utilisée dans l’application iRobot.",
+          "irobot_password": "Le mot de passe de l’application, pas le mot de passe local du robot."
         }
       },
       "prime_robot_picker": {
@@ -80,6 +96,9 @@
         "description": "Choisissez un robot. Les autres apparaîtront parmi les appareils découverts. Déjà ajoutés : {configured}.",
         "data": {
           "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "Chaque robot a sa propre entrée d’intégration."
         }
       },
       "prime_classic_ip": {
@@ -97,6 +116,9 @@
         "description": "Réutilisez un compte ou choisissez-en un autre. La connexion recherche de nouveaux robots et vérifie le mot de passe enregistré.",
         "data": {
           "account": "Compte"
+        },
+        "data_description": {
+          "account": "Réutilisez un compte enregistré sans ressaisir vos identifiants."
         }
       },
       "integration_discovery_confirm": {

@@ -25,6 +25,9 @@
         "description": "[Robotwachtwoord vinden]({auth_help_url})",
         "data": {
           "host": "IP-adres"
+        },
+        "data_description": {
+          "host": "Het adres dat je router toont."
         }
       },
       "link": {
@@ -47,6 +50,10 @@
         "data": {
           "irobot_username": "E-mailadres",
           "irobot_password": "Wachtwoord"
+        },
+        "data_description": {
+          "irobot_username": "Het e-mailadres dat je in de iRobot-app gebruikt.",
+          "irobot_password": "Je app-wachtwoord, niet het lokale wachtwoord van de robot."
         }
       },
       "reconfigure": {
@@ -56,6 +63,7 @@
           "password": "Lokaal wachtwoord"
         },
         "data_description": {
+          "host": "Het adres dat je router toont.",
           "password": "Laat leeg om het wachtwoord van je gekoppelde iRobot-account te gebruiken."
         }
       },
@@ -65,6 +73,10 @@
         "data": {
           "irobot_username": "E-mailadres",
           "irobot_password": "Wachtwoord"
+        },
+        "data_description": {
+          "irobot_username": "Het e-mailadres dat je in de iRobot-app gebruikt.",
+          "irobot_password": "Je app-wachtwoord, niet het lokale wachtwoord van de robot."
         }
       },
       "prime_account": {
@@ -73,6 +85,10 @@
         "data": {
           "irobot_username": "E-mailadres",
           "irobot_password": "Wachtwoord"
+        },
+        "data_description": {
+          "irobot_username": "Het e-mailadres dat je in de iRobot-app gebruikt.",
+          "irobot_password": "Je app-wachtwoord, niet het lokale wachtwoord van de robot."
         }
       },
       "prime_robot_picker": {
@@ -80,6 +96,9 @@
         "description": "Kies één robot. De andere verschijnen bij Ontdekt. Al toegevoegd: {configured}.",
         "data": {
           "blid": "Robot"
+        },
+        "data_description": {
+          "blid": "Elke robot krijgt een eigen integratie-item."
         }
       },
       "prime_classic_ip": {
@@ -97,6 +116,9 @@
         "description": "Gebruik een account opnieuw of kies een ander. Aanmelden vindt nieuwe robots en controleert het opgeslagen wachtwoord.",
         "data": {
           "account": "Account"
+        },
+        "data_description": {
+          "account": "Gebruik een opgeslagen account zonder opnieuw inloggegevens in te voeren."
         }
       },
       "integration_discovery_confirm": {
