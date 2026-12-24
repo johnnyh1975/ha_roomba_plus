@@ -2,8 +2,45 @@
 from __future__ import annotations
 
 import pytest
+from hypothesis import given, strategies as st
 
-from custom_components.roomba_plus.room_layout import CELL_MM, cells_outlines
+from custom_components.roomba_plus.room_layout import (
+    CELL_MM,
+    MIN_PIECE_MM,
+    PolygonOpening,
+    PolygonWall,
+    PolygonWalls,
+    cells_outlines,
+    join_polygon_walls,
+)
+
+
+@given(gap=st.integers(min_value=1, max_value=2 * int(MIN_PIECE_MM)), passage=st.booleans())
+def test_inferred_wall_join_bridges_short_gaps_but_preserves_openings(gap, passage):
+    corner = (1000, 0)
+    next_end = (1000, gap)
+    walls = (
+        PolygonWall((0, 0), corner),
+        PolygonWall((1000, gap + 1000), next_end),
+    )
+    found = PolygonWalls(walls, (), 150, 800)
+    if gap < MIN_PIECE_MM:
+        assert join_polygon_walls(found) == [[(0, 0), (1000, gap / 2), (1000, gap + 1000)]]
+    else:
+        assert join_polygon_walls(found) == [[wall.a, wall.b] for wall in walls]
+
+    opening = PolygonOpening(corner, next_end, "a", "b", passage)
+    assert join_polygon_walls(PolygonWalls(walls, (opening,), 150, 800)) == [
+        [wall.a, wall.b] for wall in walls
+    ]
+
+
+def test_inferred_wall_join_leaves_junctions_intact():
+    junction = (0, 0)
+    walls = tuple(PolygonWall(junction, end) for end in [(1000, 0), (0, 1000), (-1000, 0)])
+    assert join_polygon_walls(PolygonWalls(walls, (), 150, 800)) == [
+        [wall.a, wall.b] for wall in walls
+    ]
 
 
 def test_an_l_keeps_its_corners_only():

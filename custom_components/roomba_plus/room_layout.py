@@ -34,8 +34,10 @@ Pure and Home Assistant-free: areas and doors come in as plain values.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import chain
 import math
 import statistics
 
@@ -803,3 +805,64 @@ def polygon_walls(
             if y - x >= MIN_PIECE_MM:
                 walls.append(PolygonWall(e.at(x), e.at(y)))
     return PolygonWalls(tuple(walls), tuple(openings), wall_mm, door_mm)
+
+
+def join_polygon_walls(found: PolygonWalls) -> list[list[Point]]:
+    """Join inferred wall pieces for drawing without crossing known openings."""
+    ends = [point for wall in found.walls for point in (wall.a, wall.b)]
+    cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for index, (x, y) in enumerate(ends):
+        cells[math.floor(x / MIN_PIECE_MM), math.floor(y / MIN_PIECE_MM)].append(index)
+
+    def nearby(point: Point) -> Iterator[tuple[float, int]]:
+        col = math.floor(point[0] / MIN_PIECE_MM)
+        row = math.floor(point[1] / MIN_PIECE_MM)
+        for x in range(col - 1, col + 2):
+            for y in range(row - 1, row + 2):
+                for index in cells.get((x, y), ()):
+                    distance = math.dist(point, ends[index])
+                    if distance < MIN_PIECE_MM:
+                        yield distance, index
+
+    # The wall builder drops pieces shorter than MIN_PIECE_MM. Bridge those
+    # gaps only where both ends agree on a neighbour, away from openings.
+    protected = {
+        index
+        for opening in found.openings
+        for point in (opening.a, opening.b)
+        for _, index in nearby(point)
+    }
+    nearest: dict[int, int] = {}
+    for index, point in enumerate(ends):
+        candidates = sorted(
+            (distance, other)
+            for distance, other in nearby(point)
+            if other // 2 != index // 2
+            and (distance == 0 or (index not in protected and other not in protected))
+        )
+        if candidates and (len(candidates) == 1 or candidates[0][0] < candidates[1][0]):
+            nearest[index] = candidates[0][1]
+    links = {index: other for index, other in nearest.items() if nearest.get(other) == index}
+    for index, other in links.items():
+        if index < other:
+            a, b = ends[index], ends[other]
+            ends[index] = ends[other] = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+
+    paths: list[list[Point]] = []
+    used: set[int] = set()
+    # Walk from free ends first. Any walls left over form closed loops.
+    free_ends = (index for index in range(len(ends)) if index not in links)
+    for start in chain(free_ends, range(0, len(ends), 2)):
+        if start // 2 in used:
+            continue
+        path = [ends[start]]
+        index = start
+        while index // 2 not in used:
+            used.add(index // 2)
+            tail = index ^ 1
+            path.append(ends[tail])
+            if tail not in links:
+                break
+            index = links[tail]
+        paths.append(path)
+    return paths

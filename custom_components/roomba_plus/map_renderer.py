@@ -143,7 +143,7 @@ def view_to_mm(
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """Load the bundled DejaVu Sans font at the given pixel size.
 
-    Falls back to PIL's bitmap default if the font file is somehow missing
+    Falls back to PIL's default font if the font file is somehow missing
     (e.g. a packaging error) so rendering never hard-crashes over a label font.
     """
     try:
@@ -151,9 +151,9 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     except OSError:
         _LOGGER.warning(
             "MAP-FONT: could not load bundled font at %s — falling back to "
-            "PIL default bitmap font", _FONT_PATH,
+            "PIL default font", _FONT_PATH,
         )
-        return ImageFont.load_default()
+        return ImageFont.load_default(size=size)
 
 
 # Pre-loaded at module import so each render call doesn't re-read the font
@@ -1792,20 +1792,22 @@ class MapRenderer:
             int(cy - y_mm / self._cfg.scale),
         )
 
-    def _mm_to_px_fit(self, x_mm: float, y_mm: float) -> tuple[int, int]:
+    def _mm_to_px_fit(
+        self, x_mm: float, y_mm: float, *, supersample: int = 1
+    ) -> tuple[int, int]:
         """Convert mm to FIT-ADJUSTED canvas pixels.
 
         Only valid inside render() after _compute_fit() has been called for the
         current frame.  Used by geometry overlay layers (zones, walls, doors,
         obstacles, door markers) so they stay spatially aligned with the
-        auto-zoomed cleaning path.
+        auto-zoomed cleaning path. Supersampling scales before rounding.
         """
         x_mm, y_mm = mm_to_view(
             x_mm, y_mm, self._cfg.mirror_x, self._cfg.quarter_turns
         )
         return (
-            int(self._fit_cx + x_mm / self._fit_scale),
-            int(self._fit_cy - y_mm / self._fit_scale),
+            int((self._fit_cx + x_mm / self._fit_scale) * supersample),
+            int((self._fit_cy - y_mm / self._fit_scale) * supersample),
         )
 
     def _mm_radius_px(self, mm: float, min_px: int = 2) -> int:

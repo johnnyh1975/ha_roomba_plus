@@ -844,6 +844,61 @@ class TestPrimeLiveMap:
 
 class TestPrimeRoomsRender:
 
+    def test_cleaning_map_rounds_corners_of_inferred_walls(self, hass):
+        entity = img.PrimeRoomsImage(
+            "0123456789ABCDEF", _real_entry(hass), hass, include_live=True,
+        )
+        entity._polygons = {"3": _square(0, 0)}
+        entity._floor_plan = PrimeFloorPlan(
+            room_names={}, room_polygons=entity._polygons, floor_plan=[],
+            borders=[], carpet=[], furniture=[], dock=None, zone_layers={},
+            zone_polygons={}, p2map_id="m1",
+        )
+
+        rendered = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
+        to_px = entity._renderer._mm_to_px_fit
+        assert rendered.getpixel(to_px(87.5, 87.5)) == pytest.approx(
+            image_common.ROOMS_MAP_WALL, abs=8,
+        )
+        assert rendered.getpixel(to_px(0, 0)) != image_common.ROOMS_MAP_WALL
+
+    @pytest.mark.parametrize("closed", [False, True])
+    def test_cleaning_map_draws_rounded_antialiased_walls(self, hass, closed):
+        entity = img.PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass, include_live=True)
+        wall = [(0, 0), (2000, 0), (2000, 2000)]
+        if closed:
+            wall.extend([(0, 2000), wall[0]])
+        entity._floor_plan = PrimeFloorPlan(
+            room_names={}, room_polygons={}, floor_plan=[wall, [(2500, 0), (3000, 2000)]],
+            borders=[], carpet=[], furniture=[], dock=None, zone_layers={},
+            zone_polygons={}, p2map_id="m1",
+        )
+
+        rendered = Image.open(io.BytesIO(entity._render_png()))
+        to_px = entity._renderer._mm_to_px_fit
+        alpha = rendered.getchannel("A")
+        assert alpha.getpixel(to_px(2000, 0)) == 0
+        assert alpha.getpixel(to_px(1912.5, 87.5)) > 0
+        assert alpha.getpixel(to_px(1000, 0)) > 0
+        assert alpha.getpixel(to_px(2750, 1000)) > 0
+        assert any(alpha.histogram()[1:255])
+        if closed:
+            assert alpha.getpixel(to_px(0, 0)) == 0
+            assert alpha.getpixel(to_px(87.5, 87.5)) > 0
+
+    def test_cleaning_map_antialiases_furniture_at_the_normal_output_size(self, hass):
+        entity = img.PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass, include_live=True)
+        entity._floor_plan = PrimeFloorPlan(
+            room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
+            furniture=[[(0, 0), (2000, 1000), (0, 1000)]], dock=None,
+            zone_layers={}, zone_polygons={}, p2map_id="m1",
+        )
+
+        rendered = Image.open(io.BytesIO(entity._render_png()))
+        size = entity._renderer._cfg.size_px
+        assert rendered.size == (size, size)
+        assert any(rendered.getchannel("A").histogram()[1:255])
+
     def test_a_full_floor_renders_to_a_valid_square_png_with_the_room_colours(self):
         from custom_components.roomba_plus.image_prime import ROOM_FILL_PALETTE
 
@@ -1127,7 +1182,7 @@ class TestZoneLayer:
         img.PrimeRoomsImage._draw_zone_layer(draw, lambda x, y: (int(x), int(y)), layer, outline=(1, 2, 3))
         assert draw.polygon.call_count == 1
         _args, kwargs = draw.polygon.call_args
-        assert kwargs == {"outline": (1, 2, 3)}, "outline only, no fill"
+        assert kwargs == {"outline": (1, 2, 3), "width": 1}, "outline only, no fill"
 
 
 class TestPrimeRoomsStart:
@@ -1336,14 +1391,18 @@ class TestPrimeBorderInteriorRendering:
     async def test_interior_boundary_is_visible_and_room_fill_is_not_erased(self, hass, include_live, floor_plan):
         entity, png = await self._render(hass, include_live=include_live, floor_plan=floor_plan)
         baseline, old_png = await self._render(hass, include_hole=False, include_live=include_live, floor_plan=floor_plan)
-        assert self._pixel(entity, png, 3, 4) == (90, 90, 90)
+        # Downsampling blends the one-pixel border with the room fill.
+        tolerance = 8 if include_live else 0
+        assert self._pixel(entity, png, 3, 4) == pytest.approx((90, 90, 90), abs=tolerance)
         assert self._pixel(baseline, old_png, 3, 4) != (90, 90, 90)
         assert self._pixel(entity, png, 4, 4) == self._pixel(baseline, old_png, 4, 4)
         assert entity.extra_state_attributes == baseline.extra_state_attributes
         assert entity._polygons == baseline._polygons
         assert entity._floor_plan.floor_plan == baseline._floor_plan.floor_plan
         if floor_plan:
-            assert self._pixel(entity, png, 8, 2) == image_common.ROOMS_MAP_WALL
+            assert self._pixel(entity, png, 8, 2) == pytest.approx(
+                image_common.ROOMS_MAP_WALL, abs=16 if include_live else 0,
+            )
             assert self._pixel(entity, png, 8, 5) == self._pixel(baseline, old_png, 8, 5)
         else:
             assert not entity._floor_plan.floor_plan

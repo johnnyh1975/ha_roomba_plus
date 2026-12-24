@@ -50,6 +50,7 @@ from .image_common import (
     ROOMS_MAP_LABEL_STROKE,
     ROOMS_MAP_WALL,
     _draw_polygon_walls,
+    _rounded_wall_path,
     _wall_and_door_mm,
     async_remove_deleted_floor_plans,
     render_floor_plan_png,
@@ -58,6 +59,7 @@ from .map_renderer import (
     LABEL_FONT,
     MapRenderer,
     RendererConfig,
+    _load_font,
     label_font,
 )
 from .models import RoombaConfigEntry
@@ -85,6 +87,10 @@ _LOGGER = logging.getLogger(__name__)
 #: missions' worth. The cap exists for the robot left running all day,
 #: not for the normal case.
 _MAX_PRIME_POSITIONS = 5000
+
+_CLEANING_MAP_SUPERSAMPLE = 4
+_CLEANING_MAP_LABEL_FONT = _load_font(13 * _CLEANING_MAP_SUPERSAMPLE)
+
 
 #: How long a map version whose refresh drew nothing waits before the
 #: next try (4.8.3, review P4).
@@ -1462,7 +1468,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         async_dispatcher_send(self.hass, prime_room_outlines_signal(self._blid))
 
     @staticmethod
-    def _draw_zone_layer(draw: Any, to_px: Any, layer: Any, *, outline: Any, scale: float = 1000.0) -> None:
+    def _draw_zone_layer(
+        draw: Any, to_px: Any, layer: Any, *, outline: Any, scale: float = 1000.0,
+        width: int = 1,
+    ) -> None:
         """Outlines every polygon of one zone layer.
 
         Outline only, never filled: a filled zone hides the room under
@@ -1485,7 +1494,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 except (TypeError, ValueError):
                     continue
                 if len(points) >= 3:
-                    draw.polygon(points, outline=outline)
+                    draw.polygon(points, outline=outline, width=width)
 
     def _dock_position(self) -> tuple[float, float] | None:
         """Where to draw the dock: seen beats remembered.
@@ -1546,13 +1555,18 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._renderer._fit_cx = fit_cx  # noqa: SLF001
         self._renderer._fit_cy = fit_cy  # noqa: SLF001
 
+        show_room_fills = getattr(self, "_include_live", True)
+        supersample = _CLEANING_MAP_SUPERSAMPLE if show_room_fills else 1
         size = self._renderer._cfg.size_px  # noqa: SLF001
-        img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
+        render_size = size * supersample
+        img = Image.new("RGBA", (render_size, render_size), ROOMS_MAP_CANVAS)
         draw = ImageDraw.Draw(img)
 
-        to_px = self._renderer._mm_to_px_fit  # noqa: SLF001
+        def to_px(x: float, y: float) -> tuple[int, int]:
+            return self._renderer._mm_to_px_fit(x, y, supersample=supersample)  # noqa: SLF001
+
+        thin_line = 2 * supersample
         show_live = getattr(self, "_show_live_overlay", True)
-        show_room_fills = getattr(self, "_include_live", True)
         live_bundle = self._live_bundle or {} if show_live else {}
         # A known manifest mismatch rules out coverage and trajectories as
         # well as live positions. Older bundles may not have a manifest.
@@ -1576,12 +1590,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     [to_px(x, y) for x, y in ring],
                     outline=room_outline,
                     fill=ROOM_FILL_PALETTE[idx % len(ROOM_FILL_PALETTE)],
+                    width=supersample,
                 )
 
         for ring in self._floor_plan.carpet:
             # Outline only, no fill: a filled overlay would flatten the
             # per-room colours that keep adjacent rooms distinguishable.
-            draw.polygon([to_px(x, y) for x, y in ring], outline=(150, 120, 80))
+            draw.polygon([to_px(x, y) for x, y in ring], outline=(150, 120, 80), width=supersample)
 
         # The live bundle is the data the app uses for cleaned coverage,
         # trajectories and hazards. Keep the static-map fit: these layers
@@ -1627,7 +1642,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if not show_room_fills and not getattr(self._floor_plan, "floor_plan", ()):
             for ring in self._polygons.values():
                 draw.polygon(
-                    [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=2
+                    [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=thin_line
                 )
 
         # `rooms` marks where the robot can clean.  `floorPlan` is the
@@ -1648,11 +1663,17 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         for ring in getattr(self, "_zone_polygons", {}).values():
             points = [to_px(x, y) for x, y in ring]
             if len(points) >= 2:
-                draw.line(points + [points[0]], fill=(120, 190, 255), width=2)
+                draw.line(points + [points[0]], fill=(120, 190, 255), width=thin_line)
 
         for ring in getattr(self._floor_plan, "floor_plan", ()):
+            if len(ring) < 2:
+                continue
             points = [to_px(x, y) for x, y in ring]
-            draw.line(points, fill=ROOMS_MAP_WALL, width=2)
+            if show_room_fills:
+                path = _rounded_wall_path(points, closed=ring[0] == ring[-1])
+                draw.line(path, fill=ROOMS_MAP_WALL, width=thin_line, joint="curve")
+            else:
+                draw.line(points, fill=ROOMS_MAP_WALL, width=thin_line)
 
         # WALLS AND DOORS FROM THE ROOMS (4.5.0). A bundle with a floor
         # plan has iRobot's own walls, drawn above; its doors are marked
@@ -1668,13 +1689,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             _draw_polygon_walls(
                 draw, found, to_px,
                 1.0 / max(self._renderer._fit_scale, 1e-6),  # noqa: SLF001
+                supersample=supersample,
             )
 
         # Furniture is useful context, but an outline keeps it from hiding
         # the selectable room colours or live cleaning coverage.
         for ring in getattr(self._floor_plan, "furniture", ()):
             draw.polygon(
-                [to_px(x, y) for x, y in ring], outline=(90, 90, 90), width=1
+                [to_px(x, y) for x, y in ring], outline=(90, 90, 90), width=supersample
             )
 
         for ring in self._floor_plan.borders:
@@ -1688,7 +1710,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             #
             # The wall is the outline. Drawing it as one shows the same
             # geometry without covering anything.
-            draw.polygon([to_px(x, y) for x, y in ring], outline=(90, 90, 90))
+            draw.polygon([to_px(x, y) for x, y in ring], outline=(90, 90, 90), width=supersample)
 
         # Position packets can be newer than the bundle, which can still
         # describe the previous mission. Keep the live trail during a run.
@@ -1725,7 +1747,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if not draw_live_trail:
             for mode, points in bundle_paths:
                 draw.line([to_px(x, y) for x, y in points],
-                          fill=_PRIME_TRAJECTORY_COLORS[mode], width=2)
+                          fill=_PRIME_TRAJECTORY_COLORS[mode], width=thin_line)
 
         # ZONES, EACH BEHIND ITS OWN TICK BOX and all off by default.
         #
@@ -1803,13 +1825,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if options.get(CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES):
             self._draw_zone_layer(
                 draw, to_px, _zone_layer("cleanZones"),
-                outline=(120, 200, 120),
+                outline=(120, 200, 120), width=supersample,
             )
             # Ad-hoc zones are clean zones the user drew for one run.
             # Same colour, because they mean the same thing to a reader.
             self._draw_zone_layer(
                 draw, to_px, _zone_layer("adHocCleanZones"),
-                outline=(120, 200, 120),
+                outline=(120, 200, 120), width=supersample,
             )
 
         keepout = options.get(CONF_MAP_KEEPOUT_ZONES, DEFAULT_MAP_ZONES)
@@ -1837,7 +1859,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 self._draw_zone_layer(
                     draw, to_px, {"features": [feature]},
                     outline=(220, 120, 120) if zone_type == "KeepOutZone"
-                    else (200, 160, 220),
+                    else (200, 160, 220), width=supersample,
                 )
 
         for feature in (live_bundle.get("hazard") or {}).get("features") or []:
@@ -1849,7 +1871,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
             except (TypeError, ValueError, IndexError):
                 continue
-            draw.regular_polygon((px, py, 8), 3, fill=(240, 150, 60))
+            draw.regular_polygon((px, py, 8 * supersample), 3, fill=(240, 150, 60))
 
         # THE TRAIL, on top of the floor plan and under the labels.
         #
@@ -1889,14 +1911,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     dx, dy = x_mm - previous[0], y_mm - previous[1]
                     if (dx * dx + dy * dy) ** 0.5 > 500.0:
                         if len(trail) >= 2:
-                            draw.line(trail, fill=(120, 200, 255), width=2)
+                            draw.line(trail, fill=(120, 200, 255), width=thin_line)
                         trail = []
                         previous = (x_mm, y_mm)
                         continue
                 trail.append(to_px(x_mm, y_mm))
                 previous = (x_mm, y_mm)
             if len(trail) >= 2:
-                draw.line(trail, fill=(120, 200, 255), width=2)
+                draw.line(trail, fill=(120, 200, 255), width=thin_line)
 
         # SEEN BEATS REMEMBERED -- and `_dock_position()` was written to
         # say so and never called.
@@ -1931,9 +1953,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # dashboard card. Indistinguishable by size, and a viewer
             # who spots one dot still cannot tell which it is.
             px, py = to_px(*dock_xy)
+            radius = 8 * supersample
             draw.rectangle(
-                (px - 8, py - 8, px + 8, py + 8),
-                fill=(200, 200, 90), outline=(255, 255, 255), width=2,
+                (px - radius, py - radius, px + radius, py + radius),
+                fill=(200, 200, 90), outline=(255, 255, 255), width=thin_line,
             )
 
         # THE ROBOT LAST, and with a ring around it.
@@ -1970,14 +1993,23 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # Radius 11 gives twenty-two pixels, roughly nine on a
             # 250-pixel card. Large enough to read, small enough not to
             # swallow a room on a compact map.
+            radius = 11 * supersample
             draw.ellipse(
-                (px - 11, py - 11, px + 11, py + 11),
-                fill=(20, 110, 220), outline=(255, 255, 255), width=3,
+                (px - radius, py - radius, px + radius, py + radius),
+                fill=(0, 0, 0), outline=(255, 255, 255), width=3 * supersample,
             )
             radians = math.radians(heading)
+            triangle_offset = math.radians(30)
+            heading_length = 20 * supersample
             draw.line(
-                (px, py, px + math.cos(radians) * 20, py - math.sin(radians) * 20),
-                fill=(255, 255, 255), width=4,
+                (px + math.cos(radians - triangle_offset), py + math.sin(radians - triangle_offset), px + math.cos(radians) * heading_length,
+                 py - math.sin(radians) * heading_length),
+                fill=(255, 255, 255), width=4 * supersample,
+            )
+            draw.line(
+                (px + math.cos(radians + triangle_offset), py + math.sin(radians + triangle_offset), px + math.cos(radians) * heading_length,
+                 py - math.sin(radians) * heading_length),
+                fill=(255, 255, 255), width=4 * supersample,
             )
 
         # ROOM LABELS ARE OFF BY DEFAULT, which reads backwards until you
@@ -2019,6 +2051,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 (self._polygons, (230, 230, 230)),
                 (getattr(self, "_zone_polygons", None) or {}, (150, 195, 230)),
             ]
+            font = _CLEANING_MAP_LABEL_FONT if supersample > 1 else LABEL_FONT
             for _rings, _colour in _labelled:
                 for room_id, ring in _rings.items():
                     name = self._names.get(room_id)
@@ -2048,10 +2081,12 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     cy = sum(y for _, y in ring) / len(ring)
                     draw.text(
                         to_px(cx, cy), name, fill=_colour,
-                        anchor="mm", font=label_font(name, LABEL_FONT),
-                        stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
+                        anchor="mm", font=label_font(name, font),
+                        stroke_width=thin_line, stroke_fill=ROOMS_MAP_LABEL_STROKE,
                     )
 
+        if supersample > 1:
+            img = img.resize((size, size), Image.Resampling.LANCZOS)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         return buf.getvalue()
