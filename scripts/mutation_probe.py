@@ -662,8 +662,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X46', 'taken days are named Sunday first (review 4.9.0b1, W10)',
         'classic_schedule_actions.py',
-        '    names = ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))\n',
-        '    names = ", ".join(DAY_KEYS[d] for d in sorted(days))\n',
+        '    return ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))\n',
+        '    return ", ".join(DAY_KEYS[d] for d in sorted(days))\n',
         ('tests/test_classic_schedule_actions.py',),
     ),
     Mutation(

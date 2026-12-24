@@ -2706,6 +2706,10 @@
         "replace_day": {
           "name": "Dag vervangen",
           "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
+        },
+        "allow_same_day": {
+          "name": "Zelfde dag toestaan",
+          "description": "Op een Classic-robot met de cleanSchedule2-indeling een schoonmaak toevoegen op een dag waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
         }
       }
     },
@@ -2748,6 +2752,10 @@
         "replace_day": {
           "name": "Dag vervangen",
           "description": "Op een Classic-robot een dag overnemen waarop al een ander schema schoonmaakt. Zonder dit wordt zo'n dag geweigerd."
+        },
+        "allow_same_day": {
+          "name": "Zelfde dag toestaan",
+          "description": "Op een Classic-robot met de cleanSchedule2-indeling het schema een dag laten winnen waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
         }
       }
     },
@@ -3141,6 +3149,9 @@
     },
     "schedule_day_taken": {
       "message": "Op deze dagen maakt al een ander schema schoon: {days}. Gebruik replace_day om ze over te nemen."
+    },
+    "schedule_too_close": {
+      "message": "Op deze dagen is er al een schoonmaak binnen {hours} u: {days}. Schoonmaken op dezelfde dag moeten minstens zo ver uit elkaar liggen."
     },
     "schedule_too_many": {
       "message": "Deze robot bewaart hoogstens {max} schema's."

@@ -2706,6 +2706,10 @@
         "replace_day": {
           "name": "Substituir dia",
           "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
+        },
+        "allow_same_day": {
+          "name": "Permitir o mesmo dia",
+          "description": "Num robô Classic com o formato cleanSchedule2, adiciona uma limpeza num dia em que outro agendamento já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
         }
       }
     },
@@ -2748,6 +2752,10 @@
         "replace_day": {
           "name": "Substituir dia",
           "description": "Num robô Classic, assumir um dia em que outro agendamento já limpa. Sem isto, esse dia é recusado."
+        },
+        "allow_same_day": {
+          "name": "Permitir o mesmo dia",
+          "description": "Num robô Classic com o formato cleanSchedule2, permite que o agendamento ganhe um dia em que outro já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
         }
       }
     },
@@ -3141,6 +3149,9 @@
     },
     "schedule_day_taken": {
       "message": "Outro agendamento já limpa nestes dias: {days}. Use replace_day para os assumir."
+    },
+    "schedule_too_close": {
+      "message": "Outra limpeza está a menos de {hours} h nestes dias: {days}. As limpezas do mesmo dia têm de estar pelo menos assim afastadas."
     },
     "schedule_too_many": {
       "message": "Este robô guarda no máximo {max} agendamentos."

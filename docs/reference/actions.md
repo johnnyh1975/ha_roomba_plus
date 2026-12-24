@@ -165,6 +165,7 @@ Target: a Roomba+ vacuum.
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
+| `allow_same_day` |  | **Allow same day.** On a Classic robot with the cleanSchedule2 format, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day. |  |
 
 ## `roomba_plus.debug_capture_get`
 
@@ -478,6 +479,7 @@ Target: a Roomba+ switch or vacuum.
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
+| `allow_same_day` |  | **Allow same day.** On a Classic robot with the cleanSchedule2 format, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day. |  |
 
 ---
 

@@ -2706,6 +2706,10 @@
         "replace_day": {
           "name": "Zastąp dzień",
           "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+        },
+        "allow_same_day": {
+          "name": "Zezwól na ten sam dzień",
+          "description": "Na robocie Classic w formacie cleanSchedule2 dodaj sprzątanie w dniu, w którym sprząta już inny harmonogram, zamiast je odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         }
       }
     },
@@ -2748,6 +2752,10 @@
         "replace_day": {
           "name": "Zastąp dzień",
           "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+        },
+        "allow_same_day": {
+          "name": "Zezwól na ten sam dzień",
+          "description": "Na robocie Classic w formacie cleanSchedule2 pozwól harmonogramowi przejąć dzień, w którym sprząta już inny, zamiast go odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         }
       }
     },
@@ -3141,6 +3149,9 @@
     },
     "schedule_day_taken": {
       "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć."
+    },
+    "schedule_too_close": {
+      "message": "W te dni inne sprzątanie jest w ciągu {hours} h: {days}. Sprzątania tego samego dnia muszą dzielić co najmniej tyle."
     },
     "schedule_too_many": {
       "message": "Ten robot przechowuje najwyżej {max} harmonogramów."
