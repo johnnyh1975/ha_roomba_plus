@@ -1882,6 +1882,21 @@
           "two_passes": "Deux passages"
         }
       },
+      "obstacle_detection": {
+        "name": "Paramètre – Détection d'obstacles",
+        "state": {
+          "automatic": "Automatique",
+          "off": "Désactivé"
+        }
+      },
+      "status_light": {
+        "name": "Paramètre – Voyant d'état",
+        "state": {
+          "dock_and_charge": "État d'accueil et de charge",
+          "dock_only": "État d'accueil",
+          "none": "Aucun voyant d'état"
+        }
+      },
       "smart_zone_select": {
         "name": "Sélectionner une zone Smart Map"
       },

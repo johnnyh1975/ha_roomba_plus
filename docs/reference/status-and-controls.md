@@ -68,6 +68,8 @@ Four diagnostic sensors: when the state shadows, the mission timeline, the live 
 | Cleaning passes | Select | Auto / One pass / Two passes (option values `auto`, `one_pass`, `two_passes`) |
 | Cleaning mode | Select | Vacuum / Mop / Vacuum and mop / Vacuum then mop. **Only the modes your robot can perform are offered**, read from the robot's own capabilities (all four until it has reported them). **Applies to every start**: room and zone cleaning (`clean_room`, `clean_zone`, the zone buttons, rooms picked on the card) and, on a robot that can mop, a plain start of the whole home (`vacuum.start`) the way the iRobot apps send it: Classic with the mode in the start command, Prime as every room of the current map with the mode. Classic never gets *Vacuum then mop* with a plain start; its app has no such value. Resuming a paused run sends no mode |
 | Carpet boost | Select | Automatic / Eco / Performance (900-series) |
+| Obstacle detection | Select | Automatic / Off — PrecisionVision obstacle avoidance on j7-series and later (`odoaMode`; option values `automatic`, `off`) |
+| Status light | Select | Docking & charging status / Docking status / No status light — the robot’s light-ring pattern (`chrgLrPtrn`; option values `dock_and_charge`, `dock_only`, `none`) |
 | Edge cleaning | Switch | |
 | Always finish | Switch | Keep cleaning when the bin is full (robots with a Clean Base) |
 | Schedule hold | Switch | Pause the schedule without deleting it (Smart Map robots, Braava) |

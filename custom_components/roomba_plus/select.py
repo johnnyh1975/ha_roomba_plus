@@ -61,6 +61,23 @@ _OPTION_TO_PREFS: dict[str, tuple[bool, bool]] = {
     OPT_TWO:  (True,  True),
 }
 
+# OBSTACLE DETECTION (odoaMode). j7+ PrecisionVision avoidance. The
+# iRobot app offers exactly two choices; their raw values were captured
+# on a j7+ (SKU j7): 0 = Automatic, 1 = Off.
+OPT_OBST_AUTO = "automatic"
+OPT_OBST_OFF = "off"
+_OBST_OPTION_TO_MODE: dict[str, int] = {OPT_OBST_AUTO: 0, OPT_OBST_OFF: 1}
+_OBST_MODE_TO_OPTION: dict[int, str] = {v: k for k, v in _OBST_OPTION_TO_MODE.items()}
+
+# STATUS LIGHT (chrgLrPtrn). The ring/light pattern the robot shows.
+# Captured on a j7+: 0 = docking & charging status, 1 = docking status,
+# 2 = no status light.
+OPT_SL_DOCK_CHARGE = "dock_and_charge"
+OPT_SL_DOCK = "dock_only"
+OPT_SL_NONE = "none"
+_SL_OPTION_TO_PATTERN: dict[str, int] = {OPT_SL_DOCK_CHARGE: 0, OPT_SL_DOCK: 1, OPT_SL_NONE: 2}
+_SL_PATTERN_TO_OPTION: dict[int, str] = {v: k for k, v in _SL_OPTION_TO_PATTERN.items()}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -321,6 +338,16 @@ async def async_setup_entry(
         # Prime. `cleaning_modes_for()` keeps the two apart.
         entities.append(PrimeCleaningModeSelect(blid, config_entry))
 
+    # Obstacle detection (odoaMode): j7+ PrecisionVision avoidance,
+    # Automatic or Off. Gated on the robot reporting the key.
+    if "odoaMode" in state:
+        entities.append(ObstacleDetectionSelect(roomba, blid))
+
+    # Status light pattern (chrgLrPtrn): what the robot's light ring
+    # shows when docked. Gated on the robot reporting the key.
+    if "chrgLrPtrn" in state:
+        entities.append(StatusLightSelect(roomba, blid))
+
     async_add_entities(entities)
 
 
@@ -459,6 +486,24 @@ async def _select_carpet_boost(entity: SimpleRoombaSelect, option: str) -> None:
     )
 
 
+async def _select_obstacle_detection(entity: SimpleRoombaSelect, option: str) -> None:
+    mode = _OBST_OPTION_TO_MODE.get(option)
+    if mode is None:
+        _LOGGER.error("ObstacleDetectionSelect: unknown option %r", option)
+        return
+    _LOGGER.debug("ObstacleDetectionSelect: option=%r → odoaMode=%s", option, mode)
+    await entity.vacuum.set_preference("odoaMode", mode)
+
+
+async def _select_status_light(entity: SimpleRoombaSelect, option: str) -> None:
+    pattern = _SL_OPTION_TO_PATTERN.get(option)
+    if pattern is None:
+        _LOGGER.error("StatusLightSelect: unknown option %r", option)
+        return
+    _LOGGER.debug("StatusLightSelect: option=%r → chrgLrPtrn=%s", option, pattern)
+    await entity.vacuum.set_preference("chrgLrPtrn", pattern)
+
+
 # ── Descriptor instances ──────────────────────────────────────────────────────
 
 _CLEANING_PASSES_DESC = RoombaPlusSelectDescription(
@@ -518,6 +563,34 @@ _CARPET_BOOST_DESC = RoombaPlusSelectDescription(
     state_filter_keys=("carpetBoost", "vacHigh"),
 )
 
+_OBSTACLE_DETECTION_DESC = RoombaPlusSelectDescription(
+    key="obstacle_detection",
+    translation_key="obstacle_detection",
+    name="Setting – Obstacle detection",
+    unique_id_suffix="obstacle_detection",
+    options=[OPT_OBST_AUTO, OPT_OBST_OFF],
+    current_option_fn=lambda state: (
+        _OBST_MODE_TO_OPTION.get(state["odoaMode"])
+        if state.get("odoaMode") is not None else None
+    ),
+    select_fn=_select_obstacle_detection,
+    state_filter_keys=("odoaMode",),
+)
+
+_STATUS_LIGHT_DESC = RoombaPlusSelectDescription(
+    key="status_light",
+    translation_key="status_light",
+    name="Setting – Status light",
+    unique_id_suffix="status_light",
+    options=[OPT_SL_DOCK_CHARGE, OPT_SL_DOCK, OPT_SL_NONE],
+    current_option_fn=lambda state: (
+        _SL_PATTERN_TO_OPTION.get(state["chrgLrPtrn"])
+        if state.get("chrgLrPtrn") is not None else None
+    ),
+    select_fn=_select_status_light,
+    state_filter_keys=("chrgLrPtrn",),
+)
+
 
 # ── Compatibility subclasses ──────────────────────────────────────────────────
 # Thin subclasses keep the original class names so that async_setup_entry
@@ -545,6 +618,18 @@ class CarpetBoostSelect(SimpleRoombaSelect):
     """Descriptor-backed CarpetBoostSelect (F-RB-6)."""
     def __init__(self, roomba: Any, blid: str) -> None:
         super().__init__(roomba, blid, _CARPET_BOOST_DESC)
+
+
+class ObstacleDetectionSelect(SimpleRoombaSelect):
+    """Obstacle detection (odoaMode): Automatic / Off. j7+ and later."""
+    def __init__(self, roomba: Any, blid: str) -> None:
+        super().__init__(roomba, blid, _OBSTACLE_DETECTION_DESC)
+
+
+class StatusLightSelect(SimpleRoombaSelect):
+    """Status light pattern (chrgLrPtrn): docking & charging / docking / none."""
+    def __init__(self, roomba: Any, blid: str) -> None:
+        super().__init__(roomba, blid, _STATUS_LIGHT_DESC)
 
 
 

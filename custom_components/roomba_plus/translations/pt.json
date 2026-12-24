@@ -1882,6 +1882,21 @@
           "two_passes": "Duas passagens"
         }
       },
+      "obstacle_detection": {
+        "name": "Definição – Deteção de obstáculos",
+        "state": {
+          "automatic": "Automático",
+          "off": "Desligado"
+        }
+      },
+      "status_light": {
+        "name": "Definição – Luz de estado",
+        "state": {
+          "dock_and_charge": "Estado de ancoragem e carga",
+          "dock_only": "Estado de ancoragem",
+          "none": "Sem luz de estado"
+        }
+      },
       "smart_zone_select": {
         "name": "Selecionar zona Smart Map"
       },

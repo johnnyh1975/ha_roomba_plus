@@ -269,6 +269,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `select.<robot>_cleaning_passes` | Setting – Cleaning passes | Classic |  | Configuration |
 | `select.<robot>_cloud_zone_<map id>` | Select zone (cloud) | Classic |  |  |
 | `select.<robot>_disposable_pad_wetness` | Disposable pad wetness | Classic |  | Configuration |
+| `select.<robot>_obstacle_detection` | Setting – Obstacle detection | Classic |  | Configuration |
 | `select.<robot>_prime_autoevac_frequency` | Auto-empty frequency | Prime |  | Configuration |
 | `select.<robot>_prime_cleaning_mode` | Cleaning mode | Both |  | Configuration |
 | `select.<robot>_prime_map` | Map | Prime |  | Configuration |
@@ -282,6 +283,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `select.<robot>_prime_zone_select` | Select room or zone | Prime |  |  |
 | `select.<robot>_reusable_pad_wetness` | Reusable pad wetness | Classic |  | Configuration |
 | `select.<robot>_smart_zone_select` | Select Smart Map zone | Classic |  |  |
+| `select.<robot>_status_light` | Setting – Status light | Classic |  | Configuration |
 
 ## Switches
 

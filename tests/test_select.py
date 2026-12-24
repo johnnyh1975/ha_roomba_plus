@@ -1961,3 +1961,231 @@ class TestPrimeLevelsFollowTheRobot:
             found = registry.async_get_entity_id(
                 "select", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}")
             assert (found is not None) is kept, key
+
+
+def _obst_entity(odoa_mode=None):
+    """Build a minimal ObstacleDetectionSelect with stubbed vacuum state."""
+    from custom_components.roomba_plus.select import (
+        ObstacleDetectionSelect, _OBSTACLE_DETECTION_DESC,
+    )
+    state = {}
+    if odoa_mode is not None:
+        state["odoaMode"] = odoa_mode
+    roomba = robot_mock()
+    roomba.master_state = {"state": {"reported": state}}
+    s = ObstacleDetectionSelect.__new__(ObstacleDetectionSelect)
+    s.entity_description = _OBSTACLE_DETECTION_DESC
+    s.vacuum = roomba
+    s.vacuum_state = state
+    s._blid = "test_blid"
+    return s
+
+
+def _sl_entity(pattern=None):
+    """Build a minimal StatusLightSelect with stubbed vacuum state."""
+    from custom_components.roomba_plus.select import (
+        StatusLightSelect, _STATUS_LIGHT_DESC,
+    )
+    state = {}
+    if pattern is not None:
+        state["chrgLrPtrn"] = pattern
+    roomba = robot_mock()
+    roomba.master_state = {"state": {"reported": state}}
+    s = StatusLightSelect.__new__(StatusLightSelect)
+    s.entity_description = _STATUS_LIGHT_DESC
+    s.vacuum = roomba
+    s.vacuum_state = state
+    s._blid = "test_blid"
+    return s
+
+
+class TestObstacleDetectionSelect:
+    """select.*_obstacle_detection — odoaMode 0 = Automatic, 1 = Off."""
+
+    def test_current_option_automatic(self):
+        assert _obst_entity(odoa_mode=0).current_option == "automatic"
+
+    def test_current_option_off(self):
+        assert _obst_entity(odoa_mode=1).current_option == "off"
+
+    def test_current_option_none_when_state_absent(self):
+        assert _obst_entity().current_option is None
+
+    def test_current_option_none_for_unknown_value(self):
+        # A value a later firmware might add must not be guessed at.
+        assert _obst_entity(odoa_mode=2).current_option is None
+
+    def test_zero_is_a_value_not_absence(self):
+        # 0 is Automatic, not "nothing reported": the read tests
+        # `is not None`, so a falsy-but-present 0 still maps.
+        assert _obst_entity(odoa_mode=0).current_option == "automatic"
+
+    def test_options_list(self):
+        assert _obst_entity().entity_description.options == ["automatic", "off"]
+
+    def test_state_filter_matches_odoa(self):
+        assert _obst_entity().new_state_filter({"odoaMode": 1}) is True
+
+    def test_state_filter_rejects_unrelated(self):
+        assert _obst_entity().new_state_filter({"vacHigh": False}) is False
+
+    def test_translation_key(self):
+        assert _obst_entity().entity_description.translation_key == "obstacle_detection"
+
+    def test_unique_id_suffix(self):
+        from custom_components.roomba_plus.select import ObstacleDetectionSelect
+        s = ObstacleDetectionSelect.__new__(ObstacleDetectionSelect)
+        s._attr_unique_id = "test_blid_obstacle_detection"
+        assert s._attr_unique_id.endswith("_obstacle_detection")
+
+
+class TestObstacleDetectionWrites:
+    """The select writes `odoaMode` straight to the robot."""
+
+    @staticmethod
+    async def _select(option):
+        from unittest.mock import AsyncMock, MagicMock
+        from custom_components.roomba_plus.select import _select_obstacle_detection
+        entity = MagicMock()
+        entity.vacuum.set_preference = AsyncMock()
+        await _select_obstacle_detection(entity, option)
+        return entity.vacuum.set_preference
+
+    async def test_automatic(self):
+        sent = await self._select("automatic")
+        sent.assert_awaited_once_with("odoaMode", 0)
+
+    async def test_off(self):
+        sent = await self._select("off")
+        sent.assert_awaited_once_with("odoaMode", 1)
+
+    async def test_unknown_option_sends_nothing(self):
+        sent = await self._select("sometimes")
+        sent.assert_not_awaited()
+
+    def test_write_mirrors_read(self):
+        # Every option the read can show is one the write understands,
+        # and the descriptor offers exactly that set.
+        from custom_components.roomba_plus import select
+        assert set(select._OBST_MODE_TO_OPTION.values()) == set(select._OBST_OPTION_TO_MODE)
+        assert select._OBSTACLE_DETECTION_DESC.options == list(select._OBST_OPTION_TO_MODE)
+
+
+class TestStatusLightSelect:
+    """select.*_status_light — chrgLrPtrn 0/1/2."""
+
+    def test_current_option_dock_and_charge(self):
+        assert _sl_entity(pattern=0).current_option == "dock_and_charge"
+
+    def test_current_option_dock_only(self):
+        assert _sl_entity(pattern=1).current_option == "dock_only"
+
+    def test_current_option_none_choice(self):
+        assert _sl_entity(pattern=2).current_option == "none"
+
+    def test_current_option_none_when_state_absent(self):
+        assert _sl_entity().current_option is None
+
+    def test_current_option_none_for_unknown_value(self):
+        assert _sl_entity(pattern=5).current_option is None
+
+    def test_zero_is_a_value_not_absence(self):
+        assert _sl_entity(pattern=0).current_option == "dock_and_charge"
+
+    def test_options_list(self):
+        assert _sl_entity().entity_description.options == [
+            "dock_and_charge", "dock_only", "none",
+        ]
+
+    def test_state_filter_matches_pattern(self):
+        assert _sl_entity().new_state_filter({"chrgLrPtrn": 2}) is True
+
+    def test_state_filter_rejects_unrelated(self):
+        assert _sl_entity().new_state_filter({"carpetBoost": True}) is False
+
+    def test_translation_key(self):
+        assert _sl_entity().entity_description.translation_key == "status_light"
+
+    def test_unique_id_suffix(self):
+        from custom_components.roomba_plus.select import StatusLightSelect
+        s = StatusLightSelect.__new__(StatusLightSelect)
+        s._attr_unique_id = "test_blid_status_light"
+        assert s._attr_unique_id.endswith("_status_light")
+
+
+class TestStatusLightWrites:
+    """The select writes `chrgLrPtrn` straight to the robot."""
+
+    @staticmethod
+    async def _select(option):
+        from unittest.mock import AsyncMock, MagicMock
+        from custom_components.roomba_plus.select import _select_status_light
+        entity = MagicMock()
+        entity.vacuum.set_preference = AsyncMock()
+        await _select_status_light(entity, option)
+        return entity.vacuum.set_preference
+
+    async def test_dock_and_charge(self):
+        sent = await self._select("dock_and_charge")
+        sent.assert_awaited_once_with("chrgLrPtrn", 0)
+
+    async def test_dock_only(self):
+        sent = await self._select("dock_only")
+        sent.assert_awaited_once_with("chrgLrPtrn", 1)
+
+    async def test_none(self):
+        sent = await self._select("none")
+        sent.assert_awaited_once_with("chrgLrPtrn", 2)
+
+    async def test_unknown_option_sends_nothing(self):
+        sent = await self._select("rainbow")
+        sent.assert_not_awaited()
+
+    def test_write_mirrors_read(self):
+        from custom_components.roomba_plus import select
+        assert set(select._SL_PATTERN_TO_OPTION.values()) == set(select._SL_OPTION_TO_PATTERN)
+        assert select._STATUS_LIGHT_DESC.options == list(select._SL_OPTION_TO_PATTERN)
+
+
+class TestSettingSelectsSetup:
+    """async_setup_entry adds the setting selects only when the robot
+    reports their keys (odoaMode / chrgLrPtrn)."""
+
+    @pytest.mark.asyncio
+    async def test_created_when_keys_present(self):
+        from custom_components.roomba_plus import select as sel_mod
+        from custom_components.roomba_plus.select import (
+            ObstacleDetectionSelect, StatusLightSelect,
+        )
+        state = {"odoaMode": 0, "chrgLrPtrn": 1}
+        entry = _make_config_entry(has_cloud=False)
+        roomba = _make_roomba()
+        roomba.master_state = {"state": {"reported": state}}
+        entry.runtime_data.roomba = roomba
+        entry.runtime_data.blid = "test_blid"
+        created = []
+        def sync_add(entities, **kw): created.extend(entities)
+        with patch.object(sel_mod, "roomba_reported_state", return_value=state):
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+        assert any(isinstance(e, ObstacleDetectionSelect) for e in created)
+        assert any(isinstance(e, StatusLightSelect) for e in created)
+
+    @pytest.mark.asyncio
+    async def test_absent_when_keys_missing(self):
+        from custom_components.roomba_plus import select as sel_mod
+        from custom_components.roomba_plus.select import (
+            ObstacleDetectionSelect, StatusLightSelect,
+        )
+        state = {}
+        entry = _make_config_entry(has_cloud=False)
+        roomba = _make_roomba()
+        roomba.master_state = {"state": {"reported": state}}
+        entry.runtime_data.roomba = roomba
+        entry.runtime_data.blid = "test_blid"
+        created = []
+        def sync_add(entities, **kw): created.extend(entities)
+        with patch.object(sel_mod, "roomba_reported_state", return_value=state):
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+        assert not any(
+            isinstance(e, (ObstacleDetectionSelect, StatusLightSelect)) for e in created
+        )

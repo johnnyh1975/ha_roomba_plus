@@ -1882,6 +1882,21 @@
           "two_passes": "Dwa przejazdy"
         }
       },
+      "obstacle_detection": {
+        "name": "Ustawienie – Wykrywanie przeszkód",
+        "state": {
+          "automatic": "Automatyczne",
+          "off": "Wyłączone"
+        }
+      },
+      "status_light": {
+        "name": "Ustawienie – Wskaźnik stanu",
+        "state": {
+          "dock_and_charge": "Stan dokowania i ładowania",
+          "dock_only": "Stan dokowania",
+          "none": "Brak wskaźnika stanu"
+        }
+      },
       "smart_zone_select": {
         "name": "Wybierz strefę Smart Map"
       },
