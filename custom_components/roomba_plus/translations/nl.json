@@ -31,18 +31,27 @@
           "host": "Lokaal IP-adres van je Roomba"
         }
       },
+      "link_method": {
+        "title": "{name} instellen",
+        "data": {
+          "link_method": "Instelmethode"
+        },
+        "data_description": {
+          "link_method": "Bij aanmelden wordt je account opgeslagen voor kamernamen en geschiedenis."
+        }
+      },
       "link": {
         "title": "Robot koppelen",
         "description": "Houd de **HOME**-knop op je {name} ongeveer 2 seconden ingedrukt totdat deze een reeks tonen laat horen en laat vervolgens los. Het Wi-Fi-lampje knippert."
       },
       "link_manual": {
         "title": "Wachtwoord invoeren",
-        "description": "Automatisch ophalen van het wachtwoord is mislukt. Voer je Roomba-wachtwoord handmatig in. Instructies: [{auth_help_url}]({auth_help_url}).",
+        "description": "Voer het lokale wachtwoord van de robot in. [Zo vind je het lokale wachtwoord]({auth_help_url}).",
         "data": {
           "password": "Wachtwoord"
         },
         "data_description": {
-          "password": "Het lokale wachtwoord van de robot. Het wordt automatisch gelezen terwijl je de HOME-knop ingedrukt houdt; vul het alleen in als dat mislukt is."
+          "password": "Dit verschilt van het wachtwoord van je iRobot-account."
         }
       },
       "cloud_credentials": {
@@ -104,7 +113,7 @@
       },
       "prime_classic_ip": {
         "title": "Lokaal netwerkadres",
-        "description": "Kon {name} niet automatisch vinden op je lokale netwerk. Voer het lokale IP-adres in — de inloggegevens die al via je iRobot-account zijn bevestigd, worden hergebruikt.",
+        "description": "Voer het lokale IP-adres van {name} in.",
         "data": {
           "host": "IP-adres"
         },
@@ -128,8 +137,8 @@
       }
     },
     "error": {
-      "cannot_connect": "Verbinding met de robot mislukt. Controleer of deze is ingeschakeld en bereikbaar is.",
-      "invalid_auth": "Ongeldige inloggegevens. Controleer je BLID en wachtwoord.",
+      "cannot_connect": "Kan geen verbinding maken met de robot. Controleer het IP-adres en of de robot online is. Verbreek een eventuele lokale verbinding met een andere app of dienst zoals rest980 en probeer het opnieuw.",
+      "invalid_auth": "Controleer de robot-ID en het lokale wachtwoord.",
       "unknown": "Onverwachte fout. Bekijk de Home Assistant-logboeken voor meer informatie.",
       "cloud_connection_failed": "De iRobot-cloud is niet bereikbaar. Controleer of Home Assistant met internet is verbonden; als dat zo is, zijn de servers van iRobot misschien tijdelijk onbereikbaar.",
       "cloud_connection_broken": "De verbinding met de iRobot-cloud werd verbroken voordat het antwoord volledig was. Dit is meestal tijdelijk.",
@@ -3174,6 +3183,13 @@
     }
   },
   "selector": {
+    "link_method": {
+      "options": {
+        "account": "iRobot-account (aanbevolen)",
+        "password": "Lokaal wachtwoord",
+        "button": "Koppelen met de HOME-knop"
+      }
+    },
     "room_schedule_frequency": {
       "options": {
         "learned": "Geleerd (zelfgekalibreerd)",

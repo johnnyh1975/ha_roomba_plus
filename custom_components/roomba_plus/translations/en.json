@@ -31,18 +31,27 @@
           "host": "Local IP address of your Roomba"
         }
       },
+      "link_method": {
+        "title": "Set up {name}",
+        "data": {
+          "link_method": "Setup method"
+        },
+        "data_description": {
+          "link_method": "Signing in also saves your account for room names and cleaning history."
+        }
+      },
       "link": {
         "title": "Link robot",
         "description": "Press and hold the **HOME** button on your {name} until it plays a series of tones (about 2 seconds), then release. The Wi-Fi LED will flash."
       },
       "link_manual": {
         "title": "Enter password",
-        "description": "Automatic password retrieval failed. Enter your Roomba password manually. Instructions: [{auth_help_url}]({auth_help_url}).",
+        "description": "Enter the local password for your robot. [How to find the local password]({auth_help_url}).",
         "data": {
           "password": "Password"
         },
         "data_description": {
-          "password": "The robot's local password. It is read automatically while you hold the HOME button; enter it here only if that failed."
+          "password": "This is separate from your iRobot account password."
         }
       },
       "cloud_credentials": {
@@ -104,7 +113,7 @@
       },
       "prime_classic_ip": {
         "title": "Local network address",
-        "description": "Could not find {name} automatically on your local network. Enter its local IP address — the login/password already confirmed via your iRobot account will be reused.",
+        "description": "Enter the local IP address of {name}.",
         "data": {
           "host": "IP address"
         },
@@ -128,8 +137,8 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the robot. Verify it is powered on and reachable.",
-      "invalid_auth": "Invalid credentials. Check your BLID and password.",
+      "cannot_connect": "Couldn’t connect. Check the robot’s IP address and Wi-Fi connection. If rest980 or another app is using the robot’s local connection, disconnect it and try again.",
+      "invalid_auth": "Check the robot ID and local password.",
       "unknown": "Unexpected error. Check the Home Assistant logs for details.",
       "cloud_connection_failed": "Could not reach iRobot's cloud. Check that Home Assistant is connected to the internet; if it is, iRobot's servers may be unreachable for a while.",
       "cloud_connection_broken": "The connection to iRobot's cloud broke off before the answer was complete. This is usually temporary.",
@@ -3174,6 +3183,13 @@
     }
   },
   "selector": {
+    "link_method": {
+      "options": {
+        "account": "iRobot account (recommended)",
+        "password": "Local password",
+        "button": "Pair with the HOME button"
+      }
+    },
     "room_schedule_frequency": {
       "options": {
         "learned": "Learned (self-calibrated)",

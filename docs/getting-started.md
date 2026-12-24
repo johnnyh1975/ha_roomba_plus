@@ -18,13 +18,13 @@ On Home Assistant 2026.11 and later: Settings → **Marketplace** → search for
 
 ## 3. Add the robot
 
-Settings → Devices & services → **Add integration** → **Roomba+**, then one of:
+Settings → Devices & services → **Add integration** → **Roomba+**, or configure a robot under **Discovered**:
 
 | Choice | For | What you do |
 |---|---|---|
 | **Set up with my iRobot account** (recommended) | every robot; the only way for Prime | Enter the app's email and password. Every robot on the account is found; the first is set up, the others appear under **Discovered**, one click each |
-| A robot found on your network | Classic, without an account | Hold the robot's **HOME** button for about two seconds when asked, until it plays tones |
-| **Add manually** | Classic robots Home Assistant did not find | Enter the robot's IP address from your router, then HOME as above |
+| A robot under **Discovered** | Classic robots found on your network | Choose **iRobot account (recommended)**, **Local password**, or **Pair with the HOME button**. For button pairing, hold **HOME** for about two seconds when asked, until the robot plays tones |
+| **Add manually** | Classic robots Home Assistant did not find | Enter the robot's IP address from your router, then hold **HOME** |
 
 You can add the iRobot account to a Classic robot later: Roomba+ → **Configure** → *iRobot cloud credentials*.
 
