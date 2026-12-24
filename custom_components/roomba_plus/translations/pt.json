@@ -47,7 +47,7 @@
       },
       "cloud_credentials": {
         "title": "Credenciais cloud iRobot (opcional)",
-        "description": "Todos os comandos (iniciar, parar, seleção de quartos) são executados localmente via MQTT e nunca tocam a nuvem. As credenciais da nuvem são usadas apenas para ler nomes de quartos, histórico de missões e favoritos — o robô é sempre controlado diretamente.\n\nInsira o seu e-mail e senha do aplicativo iRobot para ativar essas funções na nuvem, ou deixe ambos os campos vazios para usar apenas MQTT local.",
+        "description": "Todos os comandos (iniciar, parar, seleção de divisões) são executados localmente via MQTT e nunca passam pela nuvem. As credenciais da nuvem são usadas apenas para ler nomes de divisões, histórico de missões e favoritos — o robô é sempre controlado diretamente.\n\nIntroduza o e-mail e a palavra-passe da app iRobot para ativar estas funções na nuvem, ou deixe ambos os campos vazios para usar apenas MQTT local.",
         "data": {
           "irobot_username": "Email iRobot",
           "irobot_password": "Palavra-passe iRobot"
@@ -60,8 +60,8 @@
       "reconfigure": {
         "description": "Atualize as definições de ligação de {name}.",
         "data": {
-          "host": "IP address",
-          "password": "Password"
+          "host": "Endereço IP",
+          "password": "Palavra-passe"
         },
         "data_description": {
           "host": "O endereço IP local do Roomba.",
@@ -185,7 +185,7 @@
           "cloud_credentials": "Credenciais cloud iRobot",
           "blocking_sensors": "Sensores de bloqueio",
           "presence_scheduling": "Agendamento por presença",
-          "demand_cleaning": "Limpeza sob demanda",
+          "demand_cleaning": "Limpeza a pedido",
           "room_schedule": "Frequência de limpeza por divisão",
           "rest980_migrate": "Importar divisões do roomba_rest980",
           "maintenance": "Manutenção",
@@ -210,7 +210,7 @@
           "map_scale_mm_per_px": "Escala (mm/píxel)",
           "floor_label": "Andar (ex.: Rés do chão)",
           "correlation_entities": "Correlacionar sujidade com sensores (opcional)",
-          "map_room_labels": "Desenhar os nomes dos quartos na imagem do mapa",
+          "map_room_labels": "Desenhar os nomes das divisões na imagem do mapa",
           "prime_favorite_buttons": "Criar um botão para cada favorito guardado",
           "enable_schedule_calendar": "Mostrar os agendamentos de limpeza como calendário",
           "map_clean_zones": "Mostrar zonas de limpeza",
@@ -288,7 +288,7 @@
       "map_management": {
         "title": "Gestão de zonas",
         "data": {
-          "selected_zone": "Zone to edit"
+          "selected_zone": "Zona a editar"
         },
         "description": "{map}\n\nSelecione uma zona para renomear ou ocultar. Submeta sem zona selecionada para guardar.\n\n{zone_summary}",
         "data_description": {
@@ -298,7 +298,7 @@
       "map_management_edit": {
         "title": "Editar zona: {zone_name}",
         "data": {
-          "display_name": "Display name",
+          "display_name": "Nome apresentado",
           "hidden": "Ocultar esta zona"
         },
         "description": "Defina um nome apresentado e a visibilidade desta zona.",
@@ -326,10 +326,10 @@
         }
       },
       "demand_cleaning": {
-        "title": "Limpeza sob demanda",
+        "title": "Limpeza a pedido",
         "description": "Inicia automaticamente uma limpeza quando o chão está claramente mais sujo do que o habitual.",
         "data": {
-          "demand_cleaning_enabled": "Ativar limpeza sob demanda",
+          "demand_cleaning_enabled": "Ativar limpeza a pedido",
           "demand_clean_multiplier": "Multiplicador de ativação (p. ex. 1,5 = 50 % acima da média)"
         },
         "data_description": {
@@ -338,10 +338,10 @@
         }
       },
       "demand_cleaning_prime": {
-        "title": "Limpeza sob demanda",
-        "description": "O robô avalia ele próprio o quão sujo está cada divisão e indica a partir de que valor uma divisão precisa de limpeza. Com a limpeza sob demanda, o Roomba+ consulta-o após cada missão terminada e inicia a divisão mais suja acima desse valor: uma divisão de cada vez, no máximo de 6 em 6 horas, só com o robô na base e só se o agendamento por presença e os sensores de bloqueio permitirem o início.",
+        "title": "Limpeza a pedido",
+        "description": "O robô avalia ele próprio o quão sujo está cada divisão e indica a partir de que valor uma divisão precisa de limpeza. Com a limpeza a pedido, o Roomba+ consulta-o após cada missão terminada e inicia a divisão mais suja acima desse valor: uma divisão de cada vez, no máximo de 6 em 6 horas, só com o robô na base e só se o agendamento por presença e os sensores de bloqueio permitirem o início.",
         "data": {
-          "demand_cleaning_enabled": "Ativar limpeza sob demanda"
+          "demand_cleaning_enabled": "Ativar limpeza a pedido"
         },
         "data_description": {
           "demand_cleaning_enabled": "Após o fim de uma missão, inicia a divisão mais suja que o robô indica como precisando de limpeza."
@@ -353,9 +353,9 @@
       },
       "rest980_migrate": {
         "title": "Importar divisões do roomba_rest980",
-        "description": "Foram encontrados {room_count} divisão(ões) na sua instalação roomba_rest980 que ainda não têm nome no Roomba+: {room_names}. Importar agora? Os divisões já nomeados aqui não serão alterados.",
+        "description": "Foram encontradas {room_count} divisões na sua instalação roomba_rest980 que ainda não têm nome no Roomba+: {room_names}. Importar agora? As divisões já nomeadas aqui não serão alteradas.",
         "data": {
-          "confirm_import": "Importar estes divisões"
+          "confirm_import": "Importar estas divisões"
         },
         "data_description": {
           "confirm_import": "Importa os nomes das divisões da sua instalação roomba_rest980. As divisões já nomeadas no Roomba+ mantêm o nome."
@@ -460,7 +460,7 @@
           "map_rotation": "Rodar a imagem do mapa",
           "wall_thickness_cm": "Espessura das paredes (cm)",
           "door_width_cm": "Largura das portas (cm)",
-          "map_room_labels": "Desenhar os nomes dos quartos na imagem do mapa",
+          "map_room_labels": "Desenhar os nomes das divisões na imagem do mapa",
           "map_clean_zones": "Mostrar zonas de limpeza",
           "map_keepout_zones": "Mostrar zonas proibidas",
           "map_nomop_zones": "Mostrar zonas sem esfregar"
@@ -536,9 +536,9 @@
     },
     "abort": {
       "integration_not_loaded": "O Roomba+ não está carregado neste momento. Depois de guardar as definições, recarrega durante alguns segundos; a seguir, abra as definições novamente. Se continuar assim, verifique os registos.",
-      "demand_cleaning_not_supported": "A limpeza por demanda requer um robô SMART com credenciais de nuvem configuradas.",
-      "no_rest980_rooms_found": "Nenhum cómodo encontrado na sua instalação roomba_rest980.",
-      "rest980_rooms_already_imported": "Todos os divisões do roomba_rest980 já estão nomeados no Roomba+.",
+      "demand_cleaning_not_supported": "A limpeza a pedido requer um robô SMART com credenciais de nuvem configuradas.",
+      "no_rest980_rooms_found": "Nenhuma divisão encontrada na sua instalação roomba_rest980.",
+      "rest980_rooms_already_imported": "Todas as divisões do roomba_rest980 já estão nomeadas no Roomba+.",
       "room_schedule_not_supported": "As frequências por divisão exigem um robô Smart Map com credenciais de nuvem.",
       "room_schedule_no_rooms": "Ainda não foram encontradas divisões com nome no Smart Map.",
       "all_rooms_named": "Todas as divisões e zonas deste robô já têm nome. Para mostrar outro nome no Home Assistant, use Configurar → Divisões e zonas → Gestão de zonas.",
@@ -958,10 +958,10 @@
         "name": "Navegação – Eventos de pânico"
       },
       "cliff_events_front": {
-        "name": "Detecções borda – Frontal"
+        "name": "Deteções de desnível – Frente"
       },
       "cliff_events_rear": {
-        "name": "Detecções borda – Traseiro"
+        "name": "Deteções de desnível – Traseira"
       },
       "mission_recharge_minutes": {
         "name": "Missão – Tempo de recarga restante"
@@ -993,7 +993,7 @@
       "mop_ars_behavior": {
         "name": "Mopa – Comportamento ARS",
         "state": {
-          "no_mop": "Sem esfregão",
+          "no_mop": "Sem mopa",
           "extended": "Estendido",
           "standard": "Padrão",
           "deep": "Profundo",
@@ -1044,10 +1044,10 @@
         "name": "Manutenção – Roda limpa pela última vez"
       },
       "contact_last_cleaned": {
-        "name": "Manutenção – Contatos limpos pela última vez"
+        "name": "Manutenção – Contactos limpos pela última vez"
       },
       "bin_last_cleaned": {
-        "name": "Manutenção – Caixa limpa pela última vez"
+        "name": "Manutenção – Depósito limpo pela última vez"
       },
       "cleaning_performance": {
         "name": "Desempenho de limpeza"
@@ -1140,14 +1140,14 @@
         "name": "Missão – Evento"
       },
       "prime_connection_health": {
-        "name": "Estado da conexão",
+        "name": "Estado da ligação",
         "state": {
           "ok": "OK",
           "error": "Erro"
         }
       },
       "prime_detected_pad": {
-        "name": "Mopa detectada",
+        "name": "Mopa detetada",
         "state": {
           "pad_plate": "Todos os panos colocados",
           "no_pad": "Falta um pano",
@@ -1635,7 +1635,7 @@
         "name": "Bloqueio de agendamento ativo",
         "state_attributes": {
           "source": {
-            "name": "Source",
+            "name": "Origem",
             "state": {
               "presence_manager": "Gestor de presença",
               "manual": "Manual"
@@ -1650,16 +1650,16 @@
         "name": "Tanque presente"
       },
       "mid_mission_recharge": {
-        "name": "Recarga intermediária ativa"
+        "name": "Recarga a meio da missão"
       },
       "mission_active": {
         "name": "Missão ativa"
       },
       "demand_clean_blocked": {
-        "name": "Limpeza por demanda bloqueada"
+        "name": "Limpeza a pedido bloqueada"
       },
       "cloud_connected": {
-        "name": "Cloud conectado"
+        "name": "Ligado à nuvem"
       },
       "mqtt_stale": {
         "name": "MQTT desatualizado"
@@ -1834,7 +1834,7 @@
         "name": "Definição – Suspender agendamento"
       },
       "child_lock": {
-        "name": "Definição – Bloqueio infantil"
+        "name": "Definição – Bloqueio para crianças"
       },
       "eco_charge": {
         "name": "Definição – Carga eco"
@@ -1849,7 +1849,7 @@
         "name": "Agendamento – {schedule}"
       },
       "prime_child_lock": {
-        "name": "Definição – Bloqueio infantil"
+        "name": "Definição – Bloqueio para crianças"
       },
       "prime_eco_charge": {
         "name": "Definição – Carga eco"
@@ -2184,7 +2184,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Contador de tempo possivelmente reiniciado",
-      "description": "O contador é inferior às baselines para: {parts}. Redefine todos os consumíveis."
+      "description": "O contador de funcionamento do robô (bbrun.hr) é inferior aos valores de referência guardados para: {parts}. Normalmente significa que uma atualização de firmware reiniciou o contador sem avisar. As horas restantes estimadas dos consumíveis deixaram de ser fiáveis. Reponha todos os consumíveis com os botões de reposição."
     },
     "battery_contact_suspect": {
       "title": "{name}: Possível problema de contacto bateria/base",
@@ -2199,24 +2199,24 @@
       "description": "**{name}** teve mais problemas com os contactos da base do que o habitual nos últimos {days} dias:\n\n- Oscilações de contacto: +{chatters} ({chatters_total} em toda a sua vida)\n- Desacoplamentos involuntários: +{knockoffs} ({knockoffs_total} em toda a sua vida)\n- Carregamentos interrompidos: +{aborts} ({aborts_total} em toda a sua vida)\n- Erros SMBus (comunicação com a bateria): {smberr}\n\nO robô conta estes valores durante toda a sua vida; só o aumento gera este problema.\n\n**Ações recomendadas:**\n1. Limpa os contactos de carga do robô e da base com um pano ligeiramente húmido, deixa secar e marca os contactos como limpos: a contagem recomeça a partir daí.\n2. Certifica-te de que a base está numa superfície plana e estável.\n3. Se os desacoplamentos continuarem a aumentar, verifica se há obstáculos perto da base."
     },
     "mqtt_watchdog": {
-      "title": "{name}: Ligação MQTT do robot perdida durante a missão",
-      "description": "O Roomba+ não recebeu mensagens MQTT do robot há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robot: {cloud_hint}. Se o robot parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robot pessoalmente."
+      "title": "{name}: Ligação MQTT do robô perdida durante a missão",
+      "description": "O Roomba+ não recebeu mensagens MQTT do robô há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robô: {cloud_hint}. Se o robô parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robô pessoalmente."
     },
     "map_retrain_stuck": {
-      "title": "{name}: Atualização do Mapa Inteligente parece travada",
-      "description": "O Mapa Inteligente do robô está sendo atualizado há pelo menos {minutes} minutos sem terminar. Isso é mais do que uma atualização real deveria levar. Tente reiniciar o robô pelo app da iRobot, ou contate o suporte da iRobot se persistir."
+      "title": "{name}: A atualização do Smart Map parece estar parada",
+      "description": "O Smart Map do robô está a ser atualizado há pelo menos {minutes} minutos sem terminar. É mais do que uma atualização real deveria demorar. Tente reiniciar o robô a partir da app iRobot ou contacte o suporte da iRobot se o problema persistir."
     },
     "mqtt_watchdog_cloud_connected": {
-      "title": "{name}: Ligação MQTT do robot perdida durante a missão",
-      "description": "O Roomba+ não recebeu mensagens MQTT do robot há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robot: conectado — isto indica um problema local/do Home Assistant, não uma falha de Wi-Fi no próprio robot. Se o robot parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robot pessoalmente."
+      "title": "{name}: Ligação MQTT do robô perdida durante a missão",
+      "description": "O Roomba+ não recebeu mensagens MQTT do robô há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robô: conectado — isto indica um problema local/do Home Assistant, não uma falha de Wi-Fi no próprio robô. Se o robô parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robô pessoalmente."
     },
     "mqtt_watchdog_cloud_disconnected": {
-      "title": "{name}: Ligação MQTT do robot perdida durante a missão",
-      "description": "O Roomba+ não recebeu mensagens MQTT do robot há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robot: desconectado — isto sugere uma falha de Wi-Fi no próprio robot. Se o robot parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robot pessoalmente."
+      "title": "{name}: Ligação MQTT do robô perdida durante a missão",
+      "description": "O Roomba+ não recebeu mensagens MQTT do robô há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robô: desconectado — isto sugere uma falha de Wi-Fi no próprio robô. Se o robô parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robô pessoalmente."
     },
     "mqtt_watchdog_cloud_unknown": {
-      "title": "{name}: Ligação MQTT do robot perdida durante a missão",
-      "description": "O Roomba+ não recebeu mensagens MQTT do robot há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robot: desconhecido (este campo não está disponível neste firmware). Se o robot parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robot pessoalmente."
+      "title": "{name}: Ligação MQTT do robô perdida durante a missão",
+      "description": "O Roomba+ não recebeu mensagens MQTT do robô há {minutes} minutos enquanto uma missão de limpeza estava ativa. Última fase conhecida antes do silêncio: {last_phase}. Conectividade na nuvem do robô: desconhecido (este campo não está disponível neste firmware). Se o robô parecer estar fisicamente encravado ou em pausa, isto pode não ser um problema de rede real -- verifique primeiro o robô pessoalmente."
     },
     "layout_change_detected": {
       "title": "{name}: Possível alteração de disposição detetada",
@@ -2285,7 +2285,7 @@
       "bin_full": "Contentor cheio",
       "docked": "Na base",
       "error": "Erro reportado",
-      "room_completed": "Cómodo concluído",
+      "room_completed": "Divisão concluída",
       "maintenance_due": "Manutenção necessária",
       "health_score_drop": "Pontuação de saúde caiu",
       "map_retrain_started": "Reaprendizagem do mapa iniciada",
@@ -2643,7 +2643,7 @@
     },
     "clean_overdue_rooms": {
       "name": "Limpar divisões em atraso",
-      "description": "Limpa cada divisão em dia segundo o seu ritmo definido ou aprendido, a mais atrasada primeiro, numa rota a partir da base. Não faz nada se nenhuma estiver em dia, por isso pode ser chamada diariamente.",
+      "description": "Limpa as divisões com limpeza pendente segundo o ritmo definido ou aprendido, a mais atrasada primeiro, numa rota a partir da base. Não faz nada se nenhuma estiver pendente, por isso pode ser chamada diariamente.",
       "fields": {
         "max_rooms": {
           "name": "Máximo de divisões",
