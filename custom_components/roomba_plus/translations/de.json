@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Passwort eingeben",
-        "description": "Gib das lokale Passwort deines Roboters ein. [{auth_help_url}]({auth_help_url})",
+        "description": "Gib das lokale Passwort deines Roboters ein. [So findest du das lokale Passwort]({auth_help_url}).",
         "data": {
           "password": "Passwort"
         },

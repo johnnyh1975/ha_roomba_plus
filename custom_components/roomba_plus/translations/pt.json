@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Introduzir palavra-passe",
-        "description": "Introduza a palavra-passe local do robô. [{auth_help_url}]({auth_help_url})",
+        "description": "Introduz a palavra-passe local do robô. [Como encontrar a palavra-passe local]({auth_help_url}).",
         "data": {
           "password": "Palavra-passe"
         },

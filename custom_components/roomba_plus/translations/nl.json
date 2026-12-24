@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Wachtwoord invoeren",
-        "description": "Voer het lokale wachtwoord van de robot in. [{auth_help_url}]({auth_help_url})",
+        "description": "Voer het lokale wachtwoord van de robot in. [Zo vind je het lokale wachtwoord]({auth_help_url}).",
         "data": {
           "password": "Wachtwoord"
         },

@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Entrer le mot de passe",
-        "description": "Saisissez le mot de passe local du robot. [{auth_help_url}]({auth_help_url})",
+        "description": "Saisissez le mot de passe local du robot. [Comment trouver le mot de passe local]({auth_help_url}).",
         "data": {
           "password": "Mot de passe"
         },

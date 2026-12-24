@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Wprowadź hasło",
-        "description": "Wprowadź lokalne hasło robota. [{auth_help_url}]({auth_help_url})",
+        "description": "Wprowadź lokalne hasło robota. [Jak znaleźć lokalne hasło]({auth_help_url}).",
         "data": {
           "password": "Hasło"
         },

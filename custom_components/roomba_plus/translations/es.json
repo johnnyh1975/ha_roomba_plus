@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Introducir contraseña",
-        "description": "Introduce la contraseña local del robot. [{auth_help_url}]({auth_help_url})",
+        "description": "Introduce la contraseña local del robot. [Cómo encontrar la contraseña local]({auth_help_url}).",
         "data": {
           "password": "Contraseña"
         },

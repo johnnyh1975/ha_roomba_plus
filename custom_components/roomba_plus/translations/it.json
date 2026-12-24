@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Inserisci la password",
-        "description": "Inserisci la password locale del robot. [{auth_help_url}]({auth_help_url})",
+        "description": "Inserisci la password locale del robot. [Come trovare la password locale]({auth_help_url}).",
         "data": {
           "password": "Password"
         },

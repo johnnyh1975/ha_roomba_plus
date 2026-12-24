@@ -46,7 +46,7 @@
       },
       "link_manual": {
         "title": "Enter password",
-        "description": "Enter the local password for your robot. [{auth_help_url}]({auth_help_url})",
+        "description": "Enter the local password for your robot. [How to find the local password]({auth_help_url}).",
         "data": {
           "password": "Password"
         },
