@@ -1725,6 +1725,36 @@ class TestPrimeSchedulesAfterAFailure:
         assert robot.update_schedules.await_args.args[2][0].options.enabled is False
 
     @pytest.mark.asyncio
+    async def test_a_pause_shows_at_once_also_when_a_later_write_fails(self, hass, monkeypatch):
+        """@tmendo (#314): the next clean showed a paused schedule until
+        the coordinator's next read. Two containers, the second write
+        fails: the first is switched off, and that is what shows."""
+        from pytest_homeassistant_custom_component.common import MockConfigEntry
+        from roombapy_prime import RestConnectionError
+
+        from custom_components.roomba_plus import prime_schedule_switch
+        from custom_components.roomba_plus.prime_coordinator import PrimeScheduleCoordinator
+
+        containers = [("c1", [self._schedule("s1", True)]), ("c2", [self._schedule("s2", True)])]
+        monkeypatch.setattr(
+            prime_schedule_switch, "async_read_schedule_containers",
+            AsyncMock(return_value=containers),
+        )
+        manager, robot, _ = self._manager(None)
+        robot.update_schedules.side_effect = [None, RestConnectionError("offline")]
+        coordinator = PrimeScheduleCoordinator(
+            hass, robot, "B", MockConfigEntry(domain="roomba_plus"))
+        manager._entry.runtime_data.prime_schedule_coordinator = coordinator
+
+        with pytest.raises(RestConnectionError):
+            await manager._set_schedules_paused(True)
+
+        assert [(cid, s.schedule_id, s.options.enabled)
+                for cid, items in coordinator.data for s in items] == [
+            ("c1", "s1", False), ("c2", "s2", True)]
+        await coordinator.async_shutdown()
+
+    @pytest.mark.asyncio
     async def test_a_failed_read_is_not_a_resume(self, monkeypatch):
         from custom_components.roomba_plus import prime_schedule_switch
 

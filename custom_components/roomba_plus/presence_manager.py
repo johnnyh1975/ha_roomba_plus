@@ -596,10 +596,22 @@ class PresenceManager:
                 [s for _cid, items in containers for s in items or []],
                 getattr(data, "blid", None),
             )
-            for container_id, schedules in containers:
-                await self._pause_container(
-                    data, container_id, schedules or [], paused, owner
-                )
+            # AND SHOWN AT ONCE (4.9.1, @tmendo): the next clean, the
+            # calendar and GET /schedules read the coordinator, which had
+            # the change only with its next read, up to 15 minutes later.
+            # Also when a later container fails: the earlier ones stand.
+            stored = dict(containers)
+            try:
+                for container_id, schedules in containers:
+                    written = await self._pause_container(
+                        data, container_id, schedules or [], paused, owner
+                    )
+                    if written is not None:
+                        stored[container_id] = written
+            finally:
+                coordinator = getattr(data, "prime_schedule_coordinator", None)
+                if coordinator is not None and stored != dict(containers):
+                    coordinator.async_set_updated_data(list(stored.items()))
             if not paused:
                 # A SCHEDULE DELETED DURING THE PAUSE (4.8.3, review P5)
                 # is not there to switch back on; kept, it stayed
@@ -616,8 +628,9 @@ class PresenceManager:
     async def _pause_container(
         self, data: Any, container_id: str, schedules: list[Any], paused: bool,
         owner: Callable[[Any], str | None] | None = None,
-    ) -> None:
-        """One container with its schedules switched off or back on.
+    ) -> list[Any] | None:
+        """One container with its schedules switched off or back on: what
+        was written, or None when there was nothing to change.
 
         ONLY SCHEDULES WE PAUSED GET RESUMED. Turning everything back on
         would enable a schedule the user had deliberately switched off
@@ -655,7 +668,7 @@ class PresenceManager:
             else:
                 written.append(schedule)
         if not (stopped or resumed):
-            return
+            return None
         await prime_rest(data).update_schedules(
             # `prime_household_id` is Optional; the API needs a string.
             # No household means no schedules to pause.
@@ -666,6 +679,7 @@ class PresenceManager:
         self._paused_schedule_ids |= stopped
         self._paused_schedule_ids -= resumed
         await self._async_save()
+        return written
 
     async def _set_sched_hold(self, value: bool) -> None:
         """Write schedHold preference to the robot.
