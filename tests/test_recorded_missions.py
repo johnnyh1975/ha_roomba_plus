@@ -984,6 +984,41 @@ class TestARoombaMini:
                 record["duration_min"]) == ("completed", "localApp", 775, 96)
 
     @pytest.mark.asyncio
+    async def test_sent_home_after_the_mission_is_no_mission(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@tmendo on 4.9.0, 24 December 2026: three minutes after the end
+        he sent the robot home. The drive reports what the one at the end
+        of the recorded mission did, with that mission's number and id."""
+        from custom_components.roomba_plus.entity import mission_in_progress
+        from custom_components.roomba_plus.prime_coordinator import prime_reported_state
+
+        recording = json.loads((RECORDINGS / self.NAME).read_text(encoding="utf-8"))
+        reports = [m["reported"] for m in recording["messages"]
+                   if m.get("shadow") == "ro-currentstate" and "cleanMissionStatus" in m["reported"]]
+        drive = next(r for r in reports if r["cleanMissionStatus"]["cycle"] == "dock")
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup_from(recording, sku=self.SKU)
+        coordinator = entry.runtime_data.prime_status_coordinator
+        started, active = [], []
+        hass.bus.async_listen("roomba_plus_mission_started", started.append)
+        coordinator.async_add_listener(lambda: active.append((
+            coordinator.data["ro-currentstate"]["cleanMissionStatus"]["cycle"],
+            mission_in_progress(prime_reported_state(entry.runtime_data)["cleanMissionStatus"]),
+        )))
+        try:
+            await replay.play(recording, freezer=freezer)
+            assert ("dock", True) in active   # the drive at the end is part of the mission
+            active.clear()
+            end = replay.elapsed
+            await replay.shadow(end + 180, "ro-currentstate", drive)
+            await replay.shadow(end + 300, "ro-currentstate", reports[-1])
+            assert active == [("dock", False), ("none", False)]
+            assert len(started) == 1
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
     async def test_a_bin_emptied_from_the_app_is_no_cleaning(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):

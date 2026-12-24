@@ -2011,6 +2011,16 @@ class TestMissionStartedOnPrime:
         fire = await self._fired(["clean", "clean"])
         fire.assert_not_called()
 
+    @pytest.mark.parametrize("cycles, starts", [
+        (["none", "dock", "dock", "none"], 0),            # sent home after its mission
+        (["none", "clean", "dock", "none"], 1),           # the drive that ends one
+        (["none", "dock", "clean", "dock", "none"], 1),   # a clean out of the drive home
+    ])
+    @pytest.mark.asyncio
+    async def test_a_drive_home_is_no_start(self, cycles, starts):
+        """@tmendo, 4.9.0: a robot sent home after its mission had ended."""
+        assert (await self._fired(cycles)).call_count == starts
+
 
 class TestThePrimeMissionsBattery:
     """B12, B11 (4.6.0): the coordinator keeps a Prime mission's battery
@@ -2069,6 +2079,12 @@ class TestThePrimeMissionsBattery:
             "battery_used_pct": None, "battery_recharged": None,
             "estimated_duration_min": 33.0,
         }
+
+    @pytest.mark.asyncio
+    async def test_a_drive_home_later_leaves_the_missions_figures(self):
+        """Its number is still that of the finished mission."""
+        data = await self._run([("none", 99), ("clean", 98), ("none", 70), ("dock", 70), ("none", 69)])
+        assert data.prime_mission_end_figures["7"]["battery_used_pct"] == 28
 
     @pytest.mark.asyncio
     async def test_nothing_seen_nothing_kept(self):

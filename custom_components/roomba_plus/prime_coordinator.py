@@ -907,6 +907,9 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._previous_phase: str | None = None
         #: The cycle of the previous update, for the presence history.
         self._previous_cycle: str | None = None
+        #: Whether the robot drives home with no mission: sent to the
+        #: dock after its mission had ended (4.9.1, _note_mission_start).
+        self.driving_home_only = False
         #: The running mission's estimate, seconds (B11, 4.6.0).
         self._mission_estimate_sec: float | None = None
 
@@ -1190,10 +1193,21 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         window had no history. A start is the cycle leaving `none` for
         anything but an emptying at the dock. Not for the first update
         after setup, which is no start that Home Assistant saw.
+
+        NOR FOR A DRIVE HOME ON ITS OWN (4.9.1, @tmendo's Mini). The
+        cycle of every drive home he sent or his robot made is `dock`:
+        at the end of a mission `clean`, `dock`, `none`, and for a robot
+        sent home three minutes after its mission had ended `none`,
+        `dock`, `none`, with the finished mission's number and id. The
+        second is no mission: it stays `none` here, so a clean that
+        starts out of it is still a start.
         """
         status = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
         cycle = status.get("cycle")
         if not isinstance(cycle, str):
+            return
+        self.driving_home_only = cycle == "dock" and self._previous_cycle == "none"
+        if self.driving_home_only:
             return
         previous, self._previous_cycle = self._previous_cycle, cycle
         # B12 (4.6.0): the battery the mission uses (mission_battery.py).
@@ -2173,6 +2187,11 @@ def prime_reported_state(data: Any) -> dict[str, Any]:
             for mark in ("password", "passwd", "secret", "token", "svcendpoints")
         ):
             merged.pop(key, None)
+    # A drive home with no mission reads as none, so Mission active and
+    # the start and elapsed time sensors say so (4.9.1).
+    status = merged.get("cleanMissionStatus")
+    if isinstance(status, dict) and getattr(coordinator, "driving_home_only", False) is True:
+        merged["cleanMissionStatus"] = {**status, "cycle": "none"}
     return merged
 
 

@@ -3639,6 +3639,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            and ms.last_phase != \"stuck\"\n",
         ("tests/test_recorded_missions.py",),
     ),
+    Mutation(
+        "AA12", "a Prime robot sent home after its mission counts as a new start (4.9.0)",
+        "prime_coordinator.py",
+        "        if self.driving_home_only:\n            return\n",
+        "",
+        ("tests/test_prime_coordinator.py",),
+    ),
+    Mutation(
+        "AA13", "Mission active turns on for a drive home with no mission (4.9.0)",
+        "prime_coordinator.py",
+        'getattr(coordinator, "driving_home_only", False) is True',
+        "False",
+        ("tests/test_recorded_missions.py",),
+    ),
 )
 
 
