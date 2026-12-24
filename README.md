@@ -88,7 +88,7 @@ invented home; the rooms and history are made up.</sub>
 | Essential | Roomba Vac Essential, Combo Essential | local; one set up over the iRobot cloud before 4.6.6 keeps it | Combo Essential (on the built-in integration) |
 | i, s, j series | i3, i7+, s9+, j7+, j8+, Combo j9+ | local, iRobot account optional | i7+, s9+, j7+, Combo j9+ |
 | Braava | jet m6 | local, iRobot account optional | Braava jet m6 |
-| V4/Prime | Combo 105, Plus 405/410/416 Combo, Combo 505, Roomba Max 705 | iRobot cloud | several models, see [V4/Prime robots](docs/PRIME.md) |
+| V4/Prime | Combo 105, Plus 405/410/416 Combo, Combo 505, Roomba Max 705, Roomba Mini | iRobot cloud | several models, see [V4/Prime robots](docs/PRIME.md) |
 
 **What works on which robot:**
 
@@ -206,7 +206,7 @@ Details: [release notes 4.9.0](release-notes/v4.9.0.md) · [upgrade notes](docs/
 
 ## V4/Prime robots
 
-The newer robots — Combo and Plus 400 series, Combo 105 and 505, Roomba Max — have no
+The newer robots — Combo and Plus 400 series, Combo 105 and 505, Roomba Max, Roomba Mini — have no
 local connection; Roomba+ reaches them through iRobot's cloud, so they need your iRobot
 account and internet. Rooms, zones, favorites, the live map, maintenance and mission
 history work on them, and since 4.6 they get the entities Classic robots have wherever the

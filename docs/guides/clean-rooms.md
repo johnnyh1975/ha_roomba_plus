@@ -90,7 +90,7 @@ The area of a room is used everywhere Roomba+ names a room's area: the device tr
 
 ## Skipping the current room
 
-**Applies to:** Classic robots that offer skipping (button and command) · Prime (command only, not yet confirmed on a robot)
+**Applies to:** Classic robots that offer skipping (button and command) · Prime (command only)
 
 The iRobot app's *Skip*: the robot leaves the room it is cleaning and goes on to the next room of the mission.
 
@@ -119,7 +119,7 @@ On Classic robots Roomba+ sends what the iRobot app sends: the mission's map and
 - **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean. The Prime app does the same.
 - **Room tracking moves on.** The skipped room counts as done at once: the remaining time leaves it out and room history does not record it as cleaned. The current room moves when a position confirms the next room, or after 20 seconds, unless the latest position still lies in the skipped room.
 - **Confirmed on two Classic robots**, an i7+ among them.
-- **Prime robots** get the plain `skip` their app sends, through the command only; no Prime robot has been seen taking it yet, so there is no button for them.
+- **Prime robots** get the plain `skip` their app sends, through the command only. A Roomba Mini stopped and drove to the next room about four seconds later; the mission's result is then `completed_with_skips`.
 - **The diagnostics** keep each attempt under `field_evidence.skip_attempts`: what was sent, how the room was found, and the mission 20 seconds and a minute later.
 
 ## Naming rooms and areas
