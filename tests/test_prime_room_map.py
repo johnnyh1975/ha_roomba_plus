@@ -764,13 +764,13 @@ class TestRoomCleaningPreferences:
     kitchen on deep because the automation says so"."""
 
     def _room(self, room_id, mode, defaults):
-        from unittest.mock import MagicMock
+        """As roombapy-prime reads it from the map's answer. A mock with
+        dicts in it hid that no robot ever had the attribute (4.9.1)."""
+        from roombapy_prime.models.p2map_info import RoomMetadataEntry
 
-        return MagicMock(
-            room_id=room_id,
-            last_operating_mode=mode,
-            operating_mode_defaults=defaults,
-        )
+        return RoomMetadataEntry.from_json({"room_id": room_id, "room_metadata": {
+            "last_operating_mode": mode, "operating_mode_defaults": defaults,
+        }})
 
     def _prefs(self, rooms):
         from custom_components.roomba_plus.prime_room_map import (
@@ -783,12 +783,12 @@ class TestRoomCleaningPreferences:
         """Verbatim from a real capture."""
         prefs = self._prefs([self._room("11", 2, {
             "2": {"profile": "normal", "suctionLevel": 3, "twoPass": False,
-                  "carpetBoost": True},
+                  "carpetBoost": True, "swScrub": 0},
         })])
 
         assert prefs["11"] == {
             "profile": "normal", "suction_level": 3, "two_pass": False,
-            "carpet_boost": True, "operating_mode": 2,
+            "carpet_boost": True, "scrub": 0, "operating_mode": 2,
         }
 
     def test_other_modes_are_not_reported(self):

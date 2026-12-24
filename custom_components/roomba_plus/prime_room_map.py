@@ -876,24 +876,24 @@ def room_cleaning_preferences(rooms: Any) -> dict[str, dict[str, Any]]:
         # The defaults are keyed by mode, and last_operating_mode says
         # which one was actually used. Reading any other key would
         # report a setting for a mode the room is not in.
+        #
+        # THE LIBRARY'S OBJECT, NOT THE WIRE'S DICT (4.9.1, @tmendo).
+        # roombapy-prime hands each mode's settings over as a
+        # `CommandParams`. This asked for a dict, so it skipped every
+        # room of every robot, and the tests fed it dicts.
         settings = defaults.get(str(mode)) if mode is not None else None
-        if not isinstance(settings, dict):
+        if settings is None:
             continue
 
         entry: dict[str, Any] = {}
         # Read, never derived. See the note where the mode-to-profile
         # table used to be.
-        profile = settings.get("profile")
-        if profile:
-            entry["profile"] = profile
-        for wire_key, attr in (
-            ("suctionLevel", "suction_level"),
-            ("twoPass", "two_pass"),
-            ("carpetBoost", "carpet_boost"),
-            ("swScrub", "scrub"),
-        ):
-            if wire_key in settings:
-                entry[attr] = settings[wire_key]
+        if settings.cleaning_profile:
+            entry["profile"] = settings.cleaning_profile
+        for attr in ("suction_level", "two_pass", "carpet_boost", "scrub"):
+            value = getattr(settings, attr)
+            if value is not None:
+                entry[attr] = value
         if entry:
             entry["operating_mode"] = mode
             preferences[str(room_id)] = entry
