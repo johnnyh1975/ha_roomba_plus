@@ -51,6 +51,10 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 7. **Texts go in `strings.json` and all eight translations.** Keys are
    `[a-z0-9-_]`, and do not start or end with `-` or `_`; Home Assistant
    rejects anything else (`scripts/check_translations.py`).
+   The prefix in an entity name ("Maintenance – …", "Missions – …",
+   "Wi-Fi – …") is there on purpose: Home Assistant lists entities by
+   name, and it keeps related ones together. A new entity that belongs
+   to a group takes the group's prefix, in every language.
 8. **No text or images from the iRobot apps.** Explanations and drawings
    here are written for this project. iRobot's error texts come from
    roombapy-prime.
