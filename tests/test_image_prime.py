@@ -25,6 +25,7 @@ from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 from custom_components.roomba_plus import prime_room_map
 from custom_components.roomba_plus import room_cleaning
 import json
+from xml.etree import ElementTree as ET
 
 
 from tests.image_helpers import (
@@ -84,7 +85,7 @@ def _prime_rooms(hass, monkeypatch, *, map_ids, current=None, chosen=None, versi
     monkeypatch.setattr(img, "async_build_prime_floor_plan", AsyncMock(return_value=fp))
     r = img.PrimeRoomsImage("PB", entry, hass)
     r.hass = hass
-    r._render_png = MagicMock(return_value=b"PNG")
+    r._render_image = MagicMock(return_value=b"PNG")
     return r, built
 
 
@@ -844,84 +845,125 @@ class TestPrimeLiveMap:
 
 class TestPrimeRoomsRender:
 
-    def test_cleaning_map_rounds_corners_of_inferred_walls(self, hass):
-        entity = img.PrimeRoomsImage(
-            "0123456789ABCDEF", _real_entry(hass), hass, include_live=True,
-        )
-        entity._polygons = {"3": _square(0, 0)}
+    async def test_cleaning_map_serves_svg_without_allocating_a_raster(self, hass, monkeypatch):
+        entry = _real_entry(hass)
+        entry.options = {"map_vacuum_trail_fade": True, img.CONF_MAP_ROOM_LABELS: True}
+        entity = img.PrimeRoomsImage("0123456789ABCDEF", entry, hass, include_live=True)
+        entity.hass = hass
+        entity._polygons = {"3": _square(0, 0, 12000)}
+        entity._names = {"3": "Kitchen & <hall>"}
         entity._floor_plan = PrimeFloorPlan(
             room_names={}, room_polygons=entity._polygons, floor_plan=[],
-            borders=[], carpet=[], furniture=[], dock=None, zone_layers={},
-            zone_polygons={}, p2map_id="m1",
+            borders=[], carpet=[], furniture=[], dock=(1000, 1000, 0),
         )
+        entity._live_bundle = {
+            "coverage": self._mode_feature("Polygon", [_square(1, 1, 8), _square(3, 3, 2)], ["vacuuming"]),
+            "trajectories": {"features": [
+                self._mode_feature("LineString", [[2, 2], [8, 2]], ["vacuuming"]),
+                self._mode_feature("LineString", [[2, 6], [8, 6]], ["traveling"]),
+            ]},
+            "hazard": {"features": [self._mode_feature("Point", [6, 6], [])]},
+        }
+        entity._async_refresh_if_map_changed = AsyncMock()
+        entity._live_dirty = True
 
-        rendered = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
-        to_px = entity._renderer._mm_to_px_fit
-        assert rendered.getpixel(to_px(87.5, 87.5)) == pytest.approx(
-            image_common.ROOMS_MAP_WALL, abs=8,
-        )
-        assert rendered.getpixel(to_px(0, 0)) != image_common.ROOMS_MAP_WALL
+        def unexpected_raster(*args, **kwargs):
+            pytest.fail("Rendering the SVG allocated a raster image")
 
-    @pytest.mark.parametrize("closed", [False, True])
-    def test_cleaning_map_draws_rounded_antialiased_walls(self, hass, closed):
+        assert entity.content_type == "image/svg+xml"
+        monkeypatch.setattr(Image, "new", unexpected_raster)
+        body = await entity.async_image()
+        assert await entity.async_image() is body
+        root = ET.fromstring(body)
+        ns = {"svg": "http://www.w3.org/2000/svg"}
+        assert root.tag == "{http://www.w3.org/2000/svg}svg"
+        assert root.attrib["viewBox"] == "0 0 600 600"
+        assert root.find("svg:text", ns).text == "Kitchen & <hall>"
+        assert root.find("svg:polygon[@fill='#f0963c']", ns) is not None
+        coverage = root.find("svg:path[@fill-rule='evenodd']", ns)
+        assert coverage.attrib["d"].count("M") == 2
+        for color in ("#369764", "#828b8e"):
+            assert root.find(f"svg:polyline[@stroke='{color}']", ns) is not None
+
+    @pytest.mark.parametrize("inferred", [False, True])
+    def test_vector_walls_round_corners_and_keep_open_paths(self, hass, inferred):
         entity = img.PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass, include_live=True)
-        wall = [(0, 0), (2000, 0), (2000, 2000)]
-        if closed:
-            wall.extend([(0, 2000), wall[0]])
+        wall = _square(0, 0)
+        entity._polygons = {"3": wall} if inferred else {}
         entity._floor_plan = PrimeFloorPlan(
-            room_names={}, room_polygons={}, floor_plan=[wall, [(2500, 0), (3000, 2000)]],
-            borders=[], carpet=[], furniture=[], dock=None, zone_layers={},
-            zone_polygons={}, p2map_id="m1",
+            room_names={}, room_polygons=entity._polygons,
+            floor_plan=[] if inferred else [wall, [(2500, 0), (3000, 2000)]],
+            borders=[], carpet=[], furniture=[], dock=None,
         )
+        root = ET.fromstring(entity._render_image())
+        assert root.attrib["stroke-linecap"] == root.attrib["stroke-linejoin"] == "round"
+        paths = root.findall("{*}path")
+        to_view = entity._renderer._mm_to_view_fit
+        first = paths[0].attrib["d"]
+        assert ("Q" in first) is not inferred
+        assert first.endswith("Z") is inferred
+        if not inferred:
+            straight = root.find("{*}polyline")
+            for point, end in zip(straight.attrib["points"].split(), [(2500, 0), (3000, 2000)], strict=True):
+                assert tuple(map(float, point.split(","))) == pytest.approx(to_view(*end), abs=0.01)
 
-        rendered = Image.open(io.BytesIO(entity._render_png()))
-        to_px = entity._renderer._mm_to_px_fit
-        alpha = rendered.getchannel("A")
-        assert alpha.getpixel(to_px(2000, 0)) == 0
-        assert alpha.getpixel(to_px(1912.5, 87.5)) > 0
-        assert alpha.getpixel(to_px(1000, 0)) > 0
-        assert alpha.getpixel(to_px(2750, 1000)) > 0
-        assert any(alpha.histogram()[1:255])
-        if closed:
-            assert alpha.getpixel(to_px(0, 0)) == 0
-            assert alpha.getpixel(to_px(87.5, 87.5)) > 0
+    def test_inferred_thick_wall_keeps_short_edges_in_one_closed_path(self, hass):
+        entity = img.PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass, include_live=True)
+        outline = [(0, 0), (1500, 0), (1500, 600), (1450, 650), (1400, 700),
+                   (1350, 750), (1300, 800), (1250, 850), (1200, 900),
+                   (1200, 1500), (0, 1500)]
+        entity._polygons = {"3": outline}
+        entity._floor_plan = PrimeFloorPlan(
+            room_names={}, room_polygons=entity._polygons, floor_plan=[],
+            borders=[], carpet=[], furniture=[], dock=None,
+        )
+        root = ET.fromstring(entity._render_image())
+        walls = root.findall("{*}path[@stroke='#969696']")
+        assert len(walls) == 1
+        path = walls[0].attrib["d"]
+        assert path.count("M") == 1
+        assert path.endswith("Z")
+        assert "Q" not in path
+        x, y = entity._renderer._mm_to_view_fit(1400, 700)
+        assert f"{x:.2f},{y:.2f}" in path
 
-    def test_cleaning_map_antialiases_furniture_at_the_normal_output_size(self, hass):
+    def test_vector_floor_plan_stitches_small_wall_breaks_and_leaves_passages(self, hass):
         entity = img.PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass, include_live=True)
         entity._floor_plan = PrimeFloorPlan(
-            room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
-            furniture=[[(0, 0), (2000, 1000), (0, 1000)]], dock=None,
-            zone_layers={}, zone_polygons={}, p2map_id="m1",
+            room_names={}, room_polygons={},
+            floor_plan=[[(0, 0), (1000, 0)], [(1075, 0), (2000, 0), (2000, 1000)],
+                        [(2000, 1800), (2000, 2400)]],
+            borders=[], carpet=[], furniture=[], dock=None,
         )
+        root = ET.fromstring(entity._render_image())
+        assert len(root.findall("{*}path")) == 1
+        assert len(root.findall("{*}polyline")) == 1
 
-        rendered = Image.open(io.BytesIO(entity._render_png()))
-        size = entity._renderer._cfg.size_px
-        assert rendered.size == (size, size)
-        assert any(rendered.getchannel("A").histogram()[1:255])
-
-    def test_a_full_floor_renders_to_a_valid_square_png_with_the_room_colours(self):
-        from custom_components.roomba_plus.image_prime import ROOM_FILL_PALETTE
-
+    def test_a_full_floor_renders_room_fills_and_furniture_as_vectors(self):
         r = _rooms_image()
-        im = _decode(r._render_png())
-        assert im.format == "PNG" and im.size[0] == im.size[1]
-        colours = {c for _n, c in im.convert("RGB").getcolors(maxcolors=1_000_000)}
-        assert ROOM_FILL_PALETTE[0][:3] in colours or tuple(ROOM_FILL_PALETTE[0])[:3] in colours
+        root = ET.fromstring(r._render_image())
+        polygons = root.findall("{*}polygon")
+        assert polygons[0].attrib["fill"] == "#%02x%02x%02x" % img.ROOM_FILL_PALETTE[0]
+        assert any(p.attrib.get("stroke") == "#5a5a5a" for p in polygons)
 
     def test_what_is_not_drawn_is_transparent(self):
         """4.7.0 (Gabriel): no dark square on a light dashboard theme."""
         r = _rooms_image()
-        raw = Image.open(io.BytesIO(r._render_png()))
+        r._include_live = False
+        raw = Image.open(io.BytesIO(r._render_image()))
         assert raw.mode == "RGBA"
         assert raw.getpixel((0, 0))[3] == 0
         assert raw.getpixel((raw.width - 1, raw.height - 1))[3] == 0
 
-    def test_live_coverage_and_the_robots_own_trail_are_drawn(self):
-        live = {"coverage": {"type": "FeatureCollection", "features": []},
-                "trajectories": {"features": []}, "hazard": {"features": []}, "manifest": {}}
-        r = _rooms_image(live=live, positions=[(100.0, 100.0, 0.0), (900.0, 400.0, 0.0), (1500.0, 800.0, 0.0)])
-        im = _decode(r._render_png())
-        assert im.size[0] > 0
+    def test_live_robot_and_trail_are_drawn_as_vectors(self):
+        r = _rooms_image(
+            live={"manifest": {}},
+            positions=[(100.0, 100.0, 0.0), (450.0, 150.0, 0.0), (800.0, 250.0, 0.0)],
+        )
+        root = ET.fromstring(r._render_image())
+        assert root.find("{*}polyline[@stroke='#78c8ff']") is not None
+        assert root.find("{*}ellipse[@fill='#000000']") is not None
+        assert root.find("{*}rect[@fill='#c8c85a']") is not None
 
     @staticmethod
     def _mode_map(hass, bundle, *, positions=(), cycle=None, show_live=True):
@@ -942,7 +984,7 @@ class TestPrimeRoomsRender:
 
     @staticmethod
     def _mode_pixels(entity):
-        image = _decode(entity._render_png()).convert("RGB")
+        image = _decode(entity._render_image()).convert("RGB")
 
         def pixel(x, y):
             position = entity._renderer._mm_to_px_fit(x * 1000, y * 1000)
@@ -1091,7 +1133,7 @@ class TestPrimeRoomsRender:
             hass, monkeypatch, map_ids=["m1"], current="m1",
             polygons={"3": _square(0, 0, 12000)},
         )
-        del entity._render_png
+        del entity._render_image
         entity.async_write_ha_state = MagicMock()
         entry = entity._config_entry
         mission = {"cycle": "clean"}
@@ -1119,8 +1161,8 @@ class TestPrimeRoomsRender:
         assert pixel(1.2, 1) == (120, 200, 255)
 
     def test_without_a_floor_plan_the_rooms_still_render(self):
-        im = _decode(_rooms_image(floor=False)._render_png())
-        assert im.format == "PNG"
+        root = ET.fromstring(_rooms_image(floor=False)._render_image())
+        assert root.find("{*}polygon") is not None
 
 
 class TestPrimeRoomsRefresh:
@@ -1149,7 +1191,7 @@ class TestPrimeRoomsRefresh:
                              versions=[{"p2map_id": "m1", "active_p2mapv_id": "v3"}],
                              polygons={"3": _square(0, 0)})
         await r._async_refresh_rooms()
-        assert r._png == b"PNG"
+        assert r._image_bytes == b"PNG"
         assert r._config_entry.runtime_data.prime_map_versions == {"m1": "v3"}
 
     @pytest.mark.asyncio
@@ -1157,17 +1199,17 @@ class TestPrimeRoomsRefresh:
         r, built = _prime_rooms(hass, monkeypatch, map_ids=[])
         await r._async_refresh_rooms()
         assert built == []
-        assert getattr(r, "_png", None) is None
+        assert getattr(r, "_image_bytes", None) is None
         r2, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1", polygons={})
         await r2._async_refresh_rooms()
-        r2._render_png.assert_not_called()
+        r2._render_image.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_failing_version_read_still_draws_the_rooms(self, hass, monkeypatch):
         r, _b = _prime_rooms(hass, monkeypatch, map_ids=["m1"], current="m1", polygons={"3": _square(0, 0)})
         r._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(side_effect=RuntimeError())
         await r._async_refresh_rooms()
-        assert r._png == b"PNG"
+        assert r._image_bytes == b"PNG"
 
 
 class TestZoneLayer:
@@ -1250,7 +1292,7 @@ class TestLiveZonesBelongToTheirMap:
             dock=None, zone_layers={"cleanZones": stored_layer}, zone_polygons={}, p2map_id="m1")
         r._config_entry.options = {CONF_MAP_CLEAN_ZONES: True}
         r._draw_zone_layer = MagicMock()
-        r._render_png()
+        r._render_image()
         layers = [c.args[2] for c in r._draw_zone_layer.call_args_list]
         return live_layer in layers, stored_layer in layers
 
@@ -1311,7 +1353,7 @@ class TestPolicyZonesFollowTheOptions:
                                        furniture=[], dock=None, zone_layers={}, zone_polygons={}, p2map_id="")
         r._config_entry.options = {CONF_MAP_KEEPOUT_ZONES: keepout, CONF_MAP_NOMOP_ZONES: nomop}
         r._draw_zone_layer = MagicMock()
-        r._render_png()
+        r._render_image()
         return sorted(c.args[2]["features"][0]["properties"]["type"]
                       for c in r._draw_zone_layer.call_args_list
                       if isinstance(c.args[2], dict) and c.args[2].get("features")
@@ -1377,9 +1419,9 @@ class TestPrimeBorderInteriorRendering:
         entity._floor_plan = plan
         entity._polygons = plan.room_polygons
         entity._names = plan.room_names
-        png = entity._render_png()
+        picture = entity._render_image()
         robot.download_map_bundle.assert_awaited_once()
-        return entity, png
+        return entity, picture
 
     @staticmethod
     def _pixel(entity, png, x, y):
@@ -1389,23 +1431,27 @@ class TestPrimeBorderInteriorRendering:
     @pytest.mark.parametrize("include_live", [False, True])
     @pytest.mark.parametrize("floor_plan", [False, True])
     async def test_interior_boundary_is_visible_and_room_fill_is_not_erased(self, hass, include_live, floor_plan):
-        entity, png = await self._render(hass, include_live=include_live, floor_plan=floor_plan)
-        baseline, old_png = await self._render(hass, include_hole=False, include_live=include_live, floor_plan=floor_plan)
-        # Downsampling blends the one-pixel border with the room fill.
-        tolerance = 8 if include_live else 0
-        assert self._pixel(entity, png, 3, 4) == pytest.approx((90, 90, 90), abs=tolerance)
-        assert self._pixel(baseline, old_png, 3, 4) != (90, 90, 90)
-        assert self._pixel(entity, png, 4, 4) == self._pixel(baseline, old_png, 4, 4)
+        entity, picture = await self._render(hass, include_live=include_live, floor_plan=floor_plan)
+        baseline, old_picture = await self._render(
+            hass, include_hole=False, include_live=include_live, floor_plan=floor_plan,
+        )
+        if include_live:
+            svg, old_svg = ET.fromstring(picture), ET.fromstring(old_picture)
+            borders = svg.findall("{*}polygon[@stroke='#5a5a5a']")
+            old_borders = old_svg.findall("{*}polygon[@stroke='#5a5a5a']")
+            assert len(borders) == len(old_borders) + 1
+            assert all(border.attrib["fill"] == "none" for border in borders)
+            assert svg.find("{*}polygon").attrib == old_svg.find("{*}polygon").attrib
+        else:
+            assert self._pixel(entity, picture, 3, 4) == (90, 90, 90)
+            assert self._pixel(baseline, old_picture, 3, 4) != (90, 90, 90)
+            assert self._pixel(entity, picture, 4, 4) == self._pixel(baseline, old_picture, 4, 4)
+            if floor_plan:
+                assert self._pixel(entity, picture, 8, 2) == image_common.ROOMS_MAP_WALL
+                assert self._pixel(entity, picture, 8, 5) == self._pixel(baseline, old_picture, 8, 5)
         assert entity.extra_state_attributes == baseline.extra_state_attributes
         assert entity._polygons == baseline._polygons
         assert entity._floor_plan.floor_plan == baseline._floor_plan.floor_plan
-        if floor_plan:
-            assert self._pixel(entity, png, 8, 2) == pytest.approx(
-                image_common.ROOMS_MAP_WALL, abs=16 if include_live else 0,
-            )
-            assert self._pixel(entity, png, 8, 5) == self._pixel(baseline, old_png, 8, 5)
-        else:
-            assert not entity._floor_plan.floor_plan
 
     async def test_all_border_components_are_outlined_without_joining_them(self, hass):
         entity, png = await self._render(hass, second_component=True)
@@ -1619,11 +1665,11 @@ class TestPrimeRoomsDelivery:
         r = _rooms_image()
         r.hass = hass
         r._async_refresh_if_map_changed = AsyncMock()
-        r._png = b"cached"
+        r._image_bytes = b"cached"
         r._live_dirty = False
         assert await r.async_image() == b"cached"
         r._live_dirty = True
-        r._render_png = MagicMock(return_value=b"fresh")
+        r._render_image = MagicMock(return_value=b"fresh")
         assert await r.async_image() == b"fresh"
         assert r._live_dirty is False
 
@@ -1634,7 +1680,7 @@ class TestPrimeRoomsDelivery:
         entity._async_refresh_if_map_changed = AsyncMock()
         entity._live_dirty = True
 
-        async def render(_render_png):
+        async def render(_render_image):
             if fails:
                 raise OSError("renderer unavailable")
             entity._live_dirty = True

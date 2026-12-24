@@ -1792,22 +1792,25 @@ class MapRenderer:
             int(cy - y_mm / self._cfg.scale),
         )
 
-    def _mm_to_px_fit(
-        self, x_mm: float, y_mm: float, *, supersample: int = 1
-    ) -> tuple[int, int]:
+    def _mm_to_px_fit(self, x_mm: float, y_mm: float) -> tuple[int, int]:
         """Convert mm to FIT-ADJUSTED canvas pixels.
 
         Only valid inside render() after _compute_fit() has been called for the
         current frame.  Used by geometry overlay layers (zones, walls, doors,
         obstacles, door markers) so they stay spatially aligned with the
-        auto-zoomed cleaning path. Supersampling scales before rounding.
+        auto-zoomed cleaning path.
         """
+        x, y = self._mm_to_view_fit(x_mm, y_mm)
+        return int(x), int(y)
+
+    def _mm_to_view_fit(self, x_mm: float, y_mm: float) -> tuple[float, float]:
+        """Return fitted canvas coordinates at subpixel precision."""
         x_mm, y_mm = mm_to_view(
             x_mm, y_mm, self._cfg.mirror_x, self._cfg.quarter_turns
         )
         return (
-            int((self._fit_cx + x_mm / self._fit_scale) * supersample),
-            int((self._fit_cy - y_mm / self._fit_scale) * supersample),
+            self._fit_cx + x_mm / self._fit_scale,
+            self._fit_cy - y_mm / self._fit_scale,
         )
 
     def _mm_radius_px(self, mm: float, min_px: int = 2) -> int:

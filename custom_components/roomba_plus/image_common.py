@@ -24,7 +24,6 @@ from .room_layout import (
     PolygonWalls,
     RoomLayout,
     cells_outlines,
-    join_polygon_walls,
     polygon_walls,
 )
 from .map_renderer import (
@@ -114,64 +113,22 @@ def _wall_and_door_mm(options: Mapping[str, Any] | None) -> tuple[float, float]:
     )
 
 
-def _rounded_wall_path(
-    points: list[tuple[int, int]], *, closed: bool
-) -> list[tuple[float, float]]:
-    """Sample tangent cubic Béziers at the joins of a wall polyline."""
-    count = len(points) - int(closed)
-    if count < 3:
-        return list(points)
-
-    path: list[tuple[float, float]] = [] if closed else [points[0]]
-    for index in range(0 if closed else 1, count if closed else count - 1):
-        prev_x, prev_y = points[index - 1 if index else count - 1]
-        x, y = points[index]
-        next_x, next_y = points[index + 1]
-        in_x, in_y = x - prev_x, y - prev_y
-        out_x, out_y = next_x - x, next_y - y
-        start_x, start_y = x - in_x * 0.20, y - in_y * 0.20
-        control_in_x, control_in_y = x - in_x * 0.05, y - in_y * 0.05
-        control_out_x, control_out_y = x + out_x * 0.05, y + out_y * 0.05
-        end_x, end_y = x + out_x * 0.20, y + out_y * 0.20
-        path.append((start_x, start_y))
-        for step in range(1, 12):
-            t = step / 12
-            u = 1 - t
-            a, b, c, d = u**3, 3 * u * u * t, 3 * u * t * t, t**3
-            path.append((
-                a * start_x + b * control_in_x + c * control_out_x + d * end_x,
-                a * start_y + b * control_in_y + c * control_out_y + d * end_y,
-            ))
-        path.append((end_x, end_y))
-    path.append(path[0] if closed else points[-1])
-    return path
-
-
 def _draw_polygon_walls(
     draw: Any,
     found: PolygonWalls,
-    to_px: Callable[[float, float], tuple[int, int]],
+    to_px: Callable[[float, float], tuple[float, float]],
     px_per_mm: float,
-    *,
-    supersample: int = 1,
 ) -> None:
     """Walls as thick as set; a door as a thin line across its opening,
     an open passage as the opening alone."""
-    width = max(2 * supersample, round(found.wall_mm * px_per_mm * supersample))
-    if supersample > 1:
-        for wall in join_polygon_walls(found):
-            path = _rounded_wall_path(
-                [to_px(x, y) for x, y in wall], closed=wall[0] == wall[-1],
-            )
-            draw.line(path, fill=ROOMS_MAP_WALL, width=width, joint="curve")
-    else:
-        for wall in found.walls:
-            draw.line([to_px(*wall.a), to_px(*wall.b)], fill=ROOMS_MAP_WALL, width=width)
+    width = max(2, round(found.wall_mm * px_per_mm))
+    for wall in found.walls:
+        draw.line([to_px(*wall.a), to_px(*wall.b)], fill=ROOMS_MAP_WALL, width=width)
     for opening in found.openings:
         if not opening.open:
             draw.line(
                 [to_px(*opening.a), to_px(*opening.b)],
-                fill=ROOMS_MAP_DOOR, width=2 * supersample,
+                fill=ROOMS_MAP_DOOR, width=2,
             )
 
 
