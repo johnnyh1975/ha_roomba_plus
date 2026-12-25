@@ -1600,6 +1600,10 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             )
 
         assert self.host
+        # Off the loop, as in validate_input(): this builds the same TLS
+        # context, and is the first to on a robot paired by its button
+        # (@4oreverstudent0815, #319).
+        await self.hass.async_add_executor_job(_warm_tls_context)
         roomba_pw = RoombaPassword(self.host)
 
         try:

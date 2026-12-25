@@ -9,7 +9,7 @@ Adding a robot, its local connection, and moving a robot.
 **Applies to:** Classic robots
 
 **Cause:** Something else holds the robot's one local connection, most often the built-in Roomba integration; or the robot answers the pairing only while it runs.  
-**Fix:** Disable the robot in the built-in Roomba integration (or stop rest980, next entry), then retry; or press **Clean** on the robot and retry at once; or set up with the iRobot account.
+**Fix:** Disable the robot in the built-in Roomba integration (or stop rest980, next entry) and close the iRobot app on every phone, then retry; or press **Clean** on the robot and retry at once; or set up with the iRobot account.
 
 A Classic robot takes one local connection at a time. From Home Assistant 2026.11 the built-in Roomba integration loads next to Roomba+, so a robot it is connected to refuses Roomba+. The setup dialog says so when the built-in integration has the same robot. Disable the robot's entry there (⋮ → **Disable**), add it in Roomba+, and leave the built-in entry disabled or delete it: with both running, the two take the connection from each other ([A robot set up in two integrations](installing.md#a-robot-set-up-in-two-integrations-home-assistant-202611-and-later)). A robot on a separate network is not the cause when the built-in integration reaches it: both connect the same way.
 
@@ -17,6 +17,8 @@ A robot that is slow to report gets time: setup waits up to 40 seconds
 for the robot's name, and a 980 can take more than 20. A robot that has
 reported its state by then but not its name is added as *Roomba*; rename
 the entry afterwards. One that has reported nothing fails as above.
+
+**"Connection refused" in the log** means that the robot is there but does not take the connection. The iRobot app can be the one that holds it: while a phone is on the same network, close the app completely on every phone, not only in the foreground. If the robot still refuses, restart it and try again before you open the app.
 
 After a failed try, wait about ten seconds before the next: the attempt the dialog gave up on holds the connection until it ends, and Roomba+ closes it then.
 
