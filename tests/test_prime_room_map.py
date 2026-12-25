@@ -364,7 +364,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity.hass = hass_mock()
         entity._polygons = {"room": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]}
         entity._names = {"room": "Kitchen"}
-        entity._preferences = {"room": {"profile": "normal"}}
+        entity._last_settings = {"room": {"suction_level": 2}}
         entity._floor_plan = SimpleNamespace(borders=[[(0.0, 0.0)]])
         entity._config_entry = MagicMock()
         entity._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(
@@ -751,17 +751,10 @@ class TestRoomLabelsApplyToBothGenerations:
         assert "prime" not in CONF_MAP_ROOM_LABELS
 
 
-class TestRoomCleaningPreferences:
-    """Per-room settings the user made in the iRobot app.
+class TestRoomLastSettings:
+    """What each room was last cleaned with (@tmendo, 4.9.1b5).
 
-    READ ONLY, deliberately. The obvious next step is a service that
-    writes them, and that would be wrong: the robot already stores a
-    preference per room per mode, set by hand, and a service call
-    overriding it discards that with no way back.
-
-    Surfacing them lets an automation HONOUR what the user configured --
-    "clean the kitchen the way I set it up" rather than "clean the
-    kitchen on deep because the automation says so"."""
+    READ ONLY: Roomba+ does not write a room's settings to the map."""
 
     def _room(self, room_id, mode, defaults):
         """As roombapy-prime reads it from the map's answer. A mock with
@@ -774,20 +767,21 @@ class TestRoomCleaningPreferences:
 
     def _prefs(self, rooms):
         from custom_components.roomba_plus.prime_room_map import (
-            room_cleaning_preferences,
+            room_last_settings,
         )
 
-        return room_cleaning_preferences(rooms)
+        return room_last_settings(rooms)
 
-    def test_settings_for_the_last_used_mode_are_read(self):
-        """Verbatim from a real capture."""
+    def test_the_settings_of_the_last_clean_without_the_profile(self):
+        """From a real capture. The profile stays out: a Mini said `light`
+        for every room, beside suction 4 and two passes."""
         prefs = self._prefs([self._room("11", 2, {
-            "2": {"profile": "normal", "suctionLevel": 3, "twoPass": False,
+            "2": {"profile": "light", "suctionLevel": 4, "twoPass": True,
                   "carpetBoost": True, "swScrub": 0},
         })])
 
         assert prefs["11"] == {
-            "profile": "normal", "suction_level": 3, "two_pass": False,
+            "suction_level": 4, "two_pass": True,
             "carpet_boost": True, "scrub": 0, "operating_mode": 2,
         }
 
@@ -809,31 +803,6 @@ class TestRoomCleaningPreferences:
 
         assert "carpet_boost" not in prefs["13"]
         assert "two_pass" not in prefs["13"]
-
-    def test_the_mode_number_is_never_translated_to_a_profile(self):
-        """A table used to map 2->normal, 32->light, 512->deep, built
-        from one account's capture.
-
-        A second account disproved it: operatingMode 2 came back as
-        "smart" there, not "normal". The same number means different
-        things on different robots, so the profile is read from the
-        payload and never inferred.
-
-        A room with no profile string has none. That is honest; a wrong
-        word in front of the user is not."""
-        prefs = self._prefs([self._room("16", 512, {"512": {"suctionLevel": 4}})])
-
-        assert "profile" not in prefs["16"]
-        assert prefs["16"]["suction_level"] == 4
-
-    def test_an_unknown_mode_is_not_guessed(self):
-        """The robot may have modes nobody has observed. Reporting one of
-        the three known profiles for an unknown number would be a lie the
-        user cannot detect."""
-        prefs = self._prefs([self._room("17", 999, {"999": {"suctionLevel": 2}})])
-
-        assert "profile" not in prefs["17"]
-        assert prefs["17"]["suction_level"] == 2
 
     def test_a_room_with_no_defaults_is_skipped(self):
         assert self._prefs([self._room("18", 2, {})]) == {}
@@ -2567,7 +2536,7 @@ class TestZonesAreActuallyDrawn:
         entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
         entity._renderer = None
         entity._names = {}
-        entity._preferences = {}
+        entity._last_settings = {}
         entity._config_entry = MagicMock()
         entity._config_entry.options = {}
         # Explicit empties: a MagicMock returns a Mock for every
@@ -2776,7 +2745,7 @@ class TestThePrimeRoomsMapMarksDoors:
         entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
         entity._renderer = None
         entity._names = {}
-        entity._preferences = {}
+        entity._last_settings = {}
         entity._config_entry = MagicMock()
         entity._config_entry.options = {}
         entity._config_entry.runtime_data.prime_positions = []

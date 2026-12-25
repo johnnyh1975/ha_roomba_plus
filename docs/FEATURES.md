@@ -131,7 +131,7 @@ Up to 4.6.0b2 this page held everything in one. Each of its sections now lives o
 | <a id="pad-wash-interval-what-the-numbers-mean"></a>Pad wash interval: what the numbers mean | [robots](reference/robots.md#pad-wash-interval-what-the-numbers-mean) |
 | <a id="pad-wetness-v4prime-a35"></a>Pad wetness | [robots](reference/robots.md#pad-wetness) |
 | <a id="the-mop-tank-sensor-is-unreliable-on-some-combos"></a>The mop tank sensor is unreliable on some Combos | [robots](reference/robots.md#the-mop-tank-sensor-is-unreliable-on-some-combos) |
-| <a id="per-room-preferences-v4prime"></a>Per-room preferences | [clean-rooms](guides/clean-rooms.md#per-room-preferences) |
+| <a id="per-room-preferences-v4prime"></a>What a room was last cleaned with | [clean-rooms](guides/clean-rooms.md#what-a-room-was-last-cleaned-with) |
 | <a id="settings-showing-an-unusual-value"></a>Settings showing an unusual value | [status-and-controls](reference/status-and-controls.md#controls) |
 | <a id="started-by-on-prime-a35"></a>Started by, on Prime | [status-and-controls](reference/status-and-controls.md#status) |
 | <a id="the-third-phase-category-a35"></a>The third phase category | [status-and-controls](reference/status-and-controls.md#status) |

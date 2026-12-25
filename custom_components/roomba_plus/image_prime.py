@@ -1143,7 +1143,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._live_bundle: Any = None
         self._live_bundle_received_at: float | None = None
         self._prefer_closed_bundle = False
-        self._preferences: dict[str, Any] = {}
+        self._last_settings: dict[str, Any] = {}
         self._renderer: Any = None
         self._png: bytes | None = None
         self._live_dirty = False
@@ -1438,7 +1438,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._note_zone_rooms(p2map_id, polygons, names, floor_plan)
         self._names = names
         self._publish_room_outlines(polygons, names, p2map_id)
-        self._preferences = preferences
+        self._last_settings = preferences
         self._floor_plan = floor_plan
         if self._polygons:
             self._png = await self.hass.async_add_executor_job(self._render_png)
@@ -2233,10 +2233,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             }
 
         attrs: dict[str, Any] = {"rooms": rooms}
-        # Per-room preferences set in the iRobot app, so an automation
-        # can honour them rather than override them.
-        if self._preferences:
-            attrs["room_preferences"] = self._preferences
+        # What each room was last cleaned with. Only rooms the map has:
+        # iRobot keeps the entries of rooms merged away (@tmendo).
+        settings = {
+            room_id: values for room_id, values in self._last_settings.items()
+            if room_id in rooms
+        }
+        if settings:
+            attrs["room_last_settings"] = settings
         if cal:
             attrs["calibration_points"] = cal
         return attrs

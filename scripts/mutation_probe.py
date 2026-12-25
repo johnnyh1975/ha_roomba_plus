@@ -3689,7 +3689,7 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
-        "AA19", "room_preferences leaves out a setting that is off (4.9.1)",
+        "AA19", "room_last_settings leaves out a setting that is off (4.9.1)",
         "prime_room_map.py",
         '            value = getattr(settings, attr)\n            if value is not None:\n',
         '            value = getattr(settings, attr)\n            if value:\n',
@@ -3729,6 +3729,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         '    return {str(r) for r in cleaned} if cleaned or from_events else None',
         '    return {str(r) for r in cleaned} if cleaned else None',
         ("tests/test_mission_result.py",),
+    ),
+    Mutation(
+        "AA27", "room_last_settings lists rooms merged away (4.9.1, @tmendo)",
+        "image_prime.py",
+        '            if room_id in rooms\n        }\n        if settings:',
+        '        }\n        if settings:',
+        ("tests/test_image_prime.py",),
     ),
 )
 

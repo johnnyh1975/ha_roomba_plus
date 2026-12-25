@@ -137,7 +137,7 @@ def _draw_polygon_walls(
 #: `position_source`) stay.
 MAP_ATTRIBUTES_NOT_RECORDED: frozenset[str] = frozenset({
     "calibration_points", "rooms", "zones", "door_markers",
-    "furniture_candidates", "room_preferences",
+    "furniture_candidates", "room_last_settings",
 })
 
 

@@ -220,7 +220,7 @@ async def async_build_prime_room_polygons(
         # Returned alongside rather than fetched again, because the
         # caller wants both every time.
         preferences.update(
-            room_cleaning_preferences(getattr(map_data, "rooms_metadata", None))
+            room_last_settings(getattr(map_data, "rooms_metadata", None))
         )
     except Exception:  # noqa: BLE001
         robot_logger(_LOGGER, config_entry).warning(
@@ -849,22 +849,21 @@ async def async_build_prime_floor_plan(
 #: out to be wrong.
 
 
-def room_cleaning_preferences(rooms: Any) -> dict[str, dict[str, Any]]:
-    """Per-room cleaning preferences the user set in the iRobot app.
+def room_last_settings(rooms: Any) -> dict[str, dict[str, Any]]:
+    """The settings each room was last cleaned with.
 
-    READ ONLY, deliberately. The obvious next step is a service that
-    writes these, and that would be wrong: the robot already stores a
-    preference per room per mode, set by hand in the app, and a service
-    call overriding it discards that with no way back.
+    NOT WHAT IS SET IN THE iROBOT APP, which this was built for and named
+    after. @tmendo compared the two on his Mini (4.9.1b5): the app said
+    *Normal*, suction 2, one pass; the map's `operating_mode_defaults` had
+    the values of the last command that cleaned the room, on all 11 rooms.
+    The app's code does not know the field either. Where the app keeps a
+    room's own settings is not known.
 
-    Surfacing them instead lets an automation HONOUR what the user
-    configured -- "clean the kitchen the way I set it up" rather than
-    "clean the kitchen on deep because the automation says so".
-
-    Returns {room_id: {profile, suction_level, two_pass, carpet_boost,
-    scrub}}, omitting whatever a given room does not carry. An absent
-    key means the robot did not report it, which is different from a
-    zero.
+    Returns {room_id: {suction_level, two_pass, carpet_boost, scrub,
+    operating_mode}}, omitting whatever a given room does not carry. An
+    absent key means the robot did not report it, which is different from
+    a zero. `profile` is left out: it said `light` for every room of his,
+    beside suction 4 and two passes.
     """
     preferences: dict[str, dict[str, Any]] = {}
     for room in rooms or []:
@@ -886,10 +885,6 @@ def room_cleaning_preferences(rooms: Any) -> dict[str, dict[str, Any]]:
             continue
 
         entry: dict[str, Any] = {}
-        # Read, never derived. See the note where the mode-to-profile
-        # table used to be.
-        if settings.cleaning_profile:
-            entry["profile"] = settings.cleaning_profile
         for attr in ("suction_level", "two_pass", "carpet_boost", "scrub"):
             value = getattr(settings, attr)
             if value is not None:

@@ -189,19 +189,21 @@ Configure → Rooms & zones → **Zone management**
 
 On Prime, the *Select room or zone* also carries `segment_id`, each name's id as `create_schedule` and `update_schedule` take it (`map/12`, `map/zid_3`): a room sent by id names its floor, so one of another floor is refused rather than read as the room of the same number on the schedule's. A name two floors share carries its floor in the list, `Hall (Upstairs)`; a unique name stays as it is. It carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it. Its list is read from the iRobot cloud when the robot reports a changed map, when room names arrive, and otherwise at most every 15 minutes, at the next status message the robot sends, so a map edited in the app can take that long to show, longer while the robot sends nothing.
 
-## Per-room preferences
+<a id="per-room-preferences"></a>
 
-**Applies to:** Prime · not yet confirmed on a robot
+## What a room was last cleaned with
 
-`image.{name}_rooms_map` carries a `room_preferences` attribute: what each room is already set to in the iRobot app.
+**Applies to:** Prime
+
+`image.{name}_rooms_map` carries a `room_last_settings` attribute: the settings of each room's last clean, from the iRobot app or from Home Assistant. Compared with the app and the cleaning history on a Roomba Mini.
 
 ```
-{ "7": {"profile": "deep", "suction_level": 4, "two_pass": true} }
+{ "7": {"suction_level": 4, "two_pass": true, "operating_mode": 2} }
 ```
 
-Keys are room ids. Each value carries only what that room reports (`profile`, `suction_level`, `two_pass`, `carpet_boost`, `scrub`), and **an absent key means the robot did not report it, which is not the same as a zero.** The settings are read under the mode the room last ran in, because the robot stores one set per mode.
+Keys are room ids. Each value carries only what the robot reports (`suction_level`, `two_pass`, `carpet_boost`, `scrub`), and **an absent key means the robot did not report it, which is not the same as a zero.** They are not the cleaning preferences of a room in the iRobot app, which Roomba+ cannot read.
 
-Use it to honour a room's own configuration instead of overriding it; see [Automations](../AUTOMATIONS.md#cleaning-a-room-the-way-it-is-set-up). A diagnostics download includes it and says why when it is empty.
+Use it to clean a room again as it was cleaned last; see [Automations](../AUTOMATIONS.md#cleaning-a-room-as-it-was-last-cleaned). A diagnostics download includes it and says why when it is empty.
 
 ## Favorites are per robot
 

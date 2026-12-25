@@ -514,6 +514,21 @@ def test_prime_cleaning_map_does_not_advertise_card_rooms():
     assert entity.extra_state_attributes == {}
 
 
+def test_the_last_settings_name_only_rooms_the_map_has():
+    """@tmendo, 4.9.1b5: iRobot keeps the settings of rooms merged away,
+    and they were listed beside the rooms of the map."""
+    from custom_components.roomba_plus.image_prime import PrimeRoomsImage
+
+    entity = PrimeRoomsImage("0123456789ABCDEF", MagicMock(), MagicMock(), include_live=False)
+    entity._renderer = MagicMock()
+    entity._renderer._mm_to_px_fit.side_effect = lambda x, y: (x, y)
+    entity._polygons = {"10": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
+    entity._last_settings = {"10": {"suction_level": 1}, "5": {"suction_level": 2}}
+    assert entity.extra_state_attributes["room_last_settings"] == {"10": {"suction_level": 1}}
+    entity._last_settings = {"5": {"suction_level": 2}}
+    assert "room_last_settings" not in entity.extra_state_attributes
+
+
 def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
     """The card generator uses the rooms mapping key as its selection ID."""
     from custom_components.roomba_plus.image_prime import PrimeRoomsImage
@@ -522,7 +537,7 @@ def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
     entity._include_live = False
     entity._polygons = {"10": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
     entity._names = {"10": "Kitchen"}
-    entity._preferences = {}
+    entity._last_settings = {}
     entity._renderer = MagicMock()
     entity._renderer._mm_to_px_fit.side_effect = lambda x, y: (x, y)
 
