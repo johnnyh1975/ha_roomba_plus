@@ -143,7 +143,7 @@ def view_to_mm(
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """Load the bundled DejaVu Sans font at the given pixel size.
 
-    Falls back to PIL's bitmap default if the font file is somehow missing
+    Falls back to PIL's default font if the font file is somehow missing
     (e.g. a packaging error) so rendering never hard-crashes over a label font.
     """
     try:
@@ -151,9 +151,9 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     except OSError:
         _LOGGER.warning(
             "MAP-FONT: could not load bundled font at %s — falling back to "
-            "PIL default bitmap font", _FONT_PATH,
+            "PIL default font", _FONT_PATH,
         )
-        return ImageFont.load_default()
+        return ImageFont.load_default(size=size)
 
 
 # Pre-loaded at module import so each render call doesn't re-read the font
@@ -1800,12 +1800,17 @@ class MapRenderer:
         obstacles, door markers) so they stay spatially aligned with the
         auto-zoomed cleaning path.
         """
+        x, y = self._mm_to_view_fit(x_mm, y_mm)
+        return int(x), int(y)
+
+    def _mm_to_view_fit(self, x_mm: float, y_mm: float) -> tuple[float, float]:
+        """Return fitted canvas coordinates at subpixel precision."""
         x_mm, y_mm = mm_to_view(
             x_mm, y_mm, self._cfg.mirror_x, self._cfg.quarter_turns
         )
         return (
-            int(self._fit_cx + x_mm / self._fit_scale),
-            int(self._fit_cy - y_mm / self._fit_scale),
+            self._fit_cx + x_mm / self._fit_scale,
+            self._fit_cy - y_mm / self._fit_scale,
         )
 
     def _mm_radius_px(self, mm: float, min_px: int = 2) -> int:

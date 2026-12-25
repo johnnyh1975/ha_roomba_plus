@@ -15,8 +15,11 @@ import logging
 import math
 import sys
 import time as _time_mod
+from collections.abc import Iterable
 from datetime import datetime as dt_datetime
+from itertools import groupby
 from typing import Any
+from xml.etree import ElementTree as ET
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.const import EntityCategory
@@ -71,6 +74,8 @@ from .prime_room_map import (
     prime_calibration_points,
 )
 from .room_layout import (
+    join_floor_plan_walls,
+    join_polygon_walls,
     polygon_walls,
 )
 from .structural_failures import record_failure, record_success
@@ -1077,6 +1082,117 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
         return png
 
 
+_MapPoint = tuple[float, float]
+_MapColor = tuple[int, int, int]
+_MapBox = tuple[float, float, float, float]
+
+
+class _SvgMap:
+    """Draw the cleaning map in the same 600-unit frame as its PNG counterpart."""
+
+    def __init__(self, size: int) -> None:
+        self.root = ET.Element("svg", {
+            "xmlns": "http://www.w3.org/2000/svg",
+            "viewBox": f"0 0 {size} {size}",
+            "width": str(size),
+            "height": str(size),
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+        })
+
+    @staticmethod
+    def _points(points: Iterable[_MapPoint]) -> str:
+        return " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
+
+    @staticmethod
+    def _paint(
+        fill: _MapColor | None, outline: _MapColor | None = None, width: int = 1,
+    ) -> dict[str, str]:
+        attrs = {"fill": "none" if fill is None else "#%02x%02x%02x" % fill}
+        if outline is not None and width > 0:
+            attrs.update(stroke="#%02x%02x%02x" % outline, **{"stroke-width": str(width)})
+        return attrs
+
+    def polygon(
+        self, points: Iterable[_MapPoint], *, fill: _MapColor | None = None,
+        outline: _MapColor | None = None, width: int = 1,
+    ) -> None:
+        ET.SubElement(self.root, "polygon", points=self._points(points),
+                      attrib=self._paint(fill, outline, width))
+
+    def coverage(self, rings: Iterable[list[_MapPoint]], color: _MapColor) -> None:
+        path = " ".join(f"M{self._points(ring)}Z" for ring in rings)
+        ET.SubElement(self.root, "path", {"d": path, "fill-rule": "evenodd", **self._paint(color)})
+
+    def line(self, points: Iterable[_MapPoint], *, fill: _MapColor, width: int) -> None:
+        ET.SubElement(self.root, "polyline", points=self._points(points),
+                      attrib=self._paint(None, fill, width))
+
+    def wall_paths(self, paths: Iterable[list[_MapPoint]], *, width: int) -> None:
+        """Stroke connected wall chains without shortening them at corners."""
+        parts = []
+        for points in paths:
+            closed = points[0] == points[-1]
+            line = points[:-1] if closed else points
+            if len(line) >= 2:
+                parts.append(f"M{self._points(line)}{'Z' if closed else ''}")
+        if parts:
+            ET.SubElement(self.root, "path", {
+                "d": " ".join(parts), **self._paint(None, ROOMS_MAP_WALL, width),
+            })
+
+    def wall(self, points: list[_MapPoint], *, width: int, max_trim: float) -> None:
+        """Draw native SVG curves with a local trim at each corner."""
+        points = [point for point, _ in groupby(points)]
+        if len(points) < 2:
+            return
+        closed = points[0] == points[-1]
+        count = len(points) - int(closed)
+        if count < 3:
+            self.line(points, fill=ROOMS_MAP_WALL, width=width)
+            return
+
+        parts = [] if closed else [f"M{self._points([points[0]])}"]
+        for index in range(0 if closed else 1, count if closed else count - 1):
+            x, y = points[index]
+            before_x, before_y = points[(index - 1) % count]
+            after_x, after_y = points[index + 1]
+            incoming = math.hypot(before_x - x, before_y - y)
+            outgoing = math.hypot(after_x - x, after_y - y)
+            trim = min(max_trim, incoming / 5, outgoing / 5)
+            start = (x + (before_x - x) * (trim / incoming), y + (before_y - y) * (trim / incoming))
+            end = (x + (after_x - x) * (trim / outgoing), y + (after_y - y) * (trim / outgoing))
+            parts.append(f"{'L' if parts else 'M'}{self._points([start])} Q{self._points([(x, y), end])}")
+        parts.append("Z" if closed else f"L{self._points([points[-1]])}")
+        ET.SubElement(self.root, "path", {
+            "d": " ".join(parts), **self._paint(None, ROOMS_MAP_WALL, width),
+        })
+
+    def rectangle(self, box: _MapBox, *, fill: _MapColor, outline: _MapColor, width: int) -> None:
+        x, y, right, bottom = box
+        ET.SubElement(self.root, "rect", {
+            "x": f"{x:.2f}", "y": f"{y:.2f}",
+            "width": f"{right - x:.2f}", "height": f"{bottom - y:.2f}",
+            **self._paint(fill, outline, width),
+        })
+
+    def ellipse(self, box: _MapBox, *, fill: _MapColor, outline: _MapColor, width: int) -> None:
+        x, y, right, bottom = box
+        ET.SubElement(self.root, "ellipse", {
+            "cx": f"{(x + right) / 2:.2f}", "cy": f"{(y + bottom) / 2:.2f}",
+            "rx": f"{(right - x) / 2:.2f}", "ry": f"{(bottom - y) / 2:.2f}",
+            **self._paint(fill, outline, width),
+        })
+
+    def label(self, point: _MapPoint, name: str, color: _MapColor) -> None:
+        x, y = point
+        ET.SubElement(self.root, "text", {
+            "x": f"{x:.2f}", "y": f"{y:.2f}", "text-anchor": "middle",
+            "dominant-baseline": "central", "font-family": "sans-serif", "font-size": "13",
+            "paint-order": "stroke", **self._paint(color, ROOMS_MAP_LABEL_STROKE, 4),
+        }).text = name
+
+
 class PrimeRoomsImage(IRobotEntity, ImageEntity):
     """V4/Prime static floor plan or live cleaning map.
 
@@ -1132,6 +1248,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._show_live_overlay = True
         if include_live:
             self._attr_translation_key = "cleaning_map"
+            self._attr_content_type = "image/svg+xml"
             self._attr_unique_id = f"{self.robot_unique_id}_prime_cleaning_map"
         else:
             self._attr_unique_id = f"{self.robot_unique_id}_rooms_map"
@@ -1145,7 +1262,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._prefer_closed_bundle = False
         self._preferences: dict[str, Any] = {}
         self._renderer: Any = None
-        self._png: bytes | None = None
+        self._image_bytes: bytes | None = None
         self._live_dirty = False
         self._last_live_state_write = 0.0
         self._live_bundle_store: Store[dict[str, Any]] | None = None
@@ -1202,7 +1319,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # answer to a display option.
         async def _on_options_updated(_hass: HomeAssistant, _entry: Any) -> None:
             if self._polygons:
-                self._png = await self.hass.async_add_executor_job(self._render_png)
+                self._image_bytes = await self.hass.async_add_executor_job(self._render_image)
             self._attr_image_last_updated = dt_util.utcnow()
             self.async_write_ha_state()
 
@@ -1441,7 +1558,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._preferences = preferences
         self._floor_plan = floor_plan
         if self._polygons:
-            self._png = await self.hass.async_add_executor_job(self._render_png)
+            self._image_bytes = await self.hass.async_add_executor_job(self._render_image)
             self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
         return True
 
@@ -1462,7 +1579,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         async_dispatcher_send(self.hass, prime_room_outlines_signal(self._blid))
 
     @staticmethod
-    def _draw_zone_layer(draw: Any, to_px: Any, layer: Any, *, outline: Any, scale: float = 1000.0) -> None:
+    def _draw_zone_layer(
+        draw: Any, to_px: Any, layer: Any, *, outline: Any, scale: float = 1000.0,
+        width: int = 1,
+    ) -> None:
         """Outlines every polygon of one zone layer.
 
         Outline only, never filled: a filled zone hides the room under
@@ -1485,7 +1605,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 except (TypeError, ValueError):
                     continue
                 if len(points) >= 3:
-                    draw.polygon(points, outline=outline)
+                    draw.polygon(points, outline=outline, width=width)
 
     def _dock_position(self) -> tuple[float, float] | None:
         """Where to draw the dock: seen beats remembered.
@@ -1517,10 +1637,9 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             return (dx, dy)
         return None
 
-    def _render_png(self) -> bytes:
-        """Draws the polygons, reusing the Classic renderer's transform."""
+    def _render_image(self) -> bytes:
+        """Draw both Prime maps with the same layer order and fit transform."""
         from PIL import Image, ImageDraw  # noqa: PLC0415
-
 
         if self._renderer is None:
             self._renderer = MapRenderer(RendererConfig(), None, None)
@@ -1546,13 +1665,20 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._renderer._fit_cx = fit_cx  # noqa: SLF001
         self._renderer._fit_cy = fit_cy  # noqa: SLF001
 
-        size = self._renderer._cfg.size_px  # noqa: SLF001
-        img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
-        draw = ImageDraw.Draw(img)
-
-        to_px = self._renderer._mm_to_px_fit  # noqa: SLF001
-        show_live = getattr(self, "_show_live_overlay", True)
         show_room_fills = getattr(self, "_include_live", True)
+        size = self._renderer._cfg.size_px  # noqa: SLF001
+        svg = _SvgMap(size) if show_room_fills else None
+        draw: Any
+        if svg is not None:
+            draw = svg
+            to_px = self._renderer._mm_to_view_fit  # noqa: SLF001
+        else:
+            img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
+            draw = ImageDraw.Draw(img)
+            to_px = self._renderer._mm_to_px_fit  # noqa: SLF001
+
+        thin_line = 2
+        show_live = getattr(self, "_show_live_overlay", True)
         live_bundle = self._live_bundle or {} if show_live else {}
         # A known manifest mismatch rules out coverage and trajectories as
         # well as live positions. Older bundles may not have a manifest.
@@ -1576,12 +1702,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     [to_px(x, y) for x, y in ring],
                     outline=room_outline,
                     fill=ROOM_FILL_PALETTE[idx % len(ROOM_FILL_PALETTE)],
+                    width=1,
                 )
 
         for ring in self._floor_plan.carpet:
             # Outline only, no fill: a filled overlay would flatten the
             # per-room colours that keep adjacent rooms distinguishable.
-            draw.polygon([to_px(x, y) for x, y in ring], outline=(150, 120, 80))
+            draw.polygon([to_px(x, y) for x, y in ring], outline=(150, 120, 80), width=1)
 
         # The live bundle is the data the app uses for cleaned coverage,
         # trajectories and hazards. Keep the static-map fit: these layers
@@ -1611,23 +1738,29 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     if len(polygon) == 1:
                         draw.polygon(outline, fill=color)
                         continue
-                    # Mask each polygon separately so a hole cannot erase a
-                    # different polygon or an earlier coverage layer.
-                    mask = Image.new("1", img.size)
-                    mask_draw = ImageDraw.Draw(mask)
-                    mask_draw.polygon(outline, fill=1)
-                    for interior in polygon[1:]:
-                        hole = _prime_map_points(interior, 3, METRES_TO_MM)
-                        if hole:
-                            mask_draw.polygon([to_px(x, y) for x, y in hole], fill=0)
-                    img.paste(color, mask=mask)
+                    holes = [
+                        [to_px(x, y) for x, y in ring]
+                        for interior in polygon[1:]
+                        if (ring := _prime_map_points(interior, 3, METRES_TO_MM))
+                    ]
+                    if svg is not None:
+                        svg.coverage([outline, *holes], color)
+                    else:
+                        # Mask each polygon separately so a hole lets earlier
+                        # layers show through.
+                        mask = Image.new("1", (size, size))
+                        mask_draw = ImageDraw.Draw(mask)
+                        mask_draw.polygon(outline, fill=1)
+                        for hole in holes:
+                            mask_draw.polygon(hole, fill=0)
+                        img.paste(color, mask=mask)
 
         # Older bundles have room regions but no detailed floor plan.
         # Keep that static image useful without pretending it has walls.
         if not show_room_fills and not getattr(self._floor_plan, "floor_plan", ()):
             for ring in self._polygons.values():
                 draw.polygon(
-                    [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=2
+                    [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=thin_line
                 )
 
         # `rooms` marks where the robot can clean.  `floorPlan` is the
@@ -1648,27 +1781,37 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         for ring in getattr(self, "_zone_polygons", {}).values():
             points = [to_px(x, y) for x, y in ring]
             if len(points) >= 2:
-                draw.line(points + [points[0]], fill=(120, 190, 255), width=2)
-
-        for ring in getattr(self._floor_plan, "floor_plan", ()):
-            points = [to_px(x, y) for x, y in ring]
-            draw.line(points, fill=ROOMS_MAP_WALL, width=2)
+                draw.line(points + [points[0]], fill=(120, 190, 255), width=thin_line)
 
         # WALLS AND DOORS FROM THE ROOMS (4.5.0). A bundle with a floor
         # plan has iRobot's own walls, drawn above; its doors are marked
         # where two rooms' polygons meet. Without one, the walls come from
         # the polygons too (room_layout.polygon_walls), as on Classic.
-        if self._polygons:
-            wall_mm, door_mm = _wall_and_door_mm(
-                getattr(self._config_entry, "options", None)
-            )
-            found = polygon_walls(self._polygons, wall_mm, door_mm)
-            if getattr(self._floor_plan, "floor_plan", ()):
+        wall_mm, door_mm = _wall_and_door_mm(self._config_entry.options)
+        floor_walls = getattr(self._floor_plan, "floor_plan", ())
+        found = polygon_walls(
+            self._polygons, wall_mm, door_mm,
+            keep_short_walls=svg is not None and not floor_walls,
+        ) if self._polygons else None
+        px_per_mm = 1.0 / max(self._renderer._fit_scale, 1e-6)  # noqa: SLF001
+        if svg is not None:
+            if floor_walls:
+                for wall in join_floor_plan_walls(floor_walls, found.openings if found else ()):
+                    svg.wall([to_px(*point) for point in wall], width=thin_line, max_trim=125 * px_per_mm)
+            elif found is not None:
+                svg.wall_paths(
+                    ([to_px(*point) for point in wall] for wall in join_polygon_walls(found)),
+                    width=max(thin_line, round(wall_mm * px_per_mm)),
+                )
+        else:
+            for ring in floor_walls:
+                if len(ring) >= 2:
+                    draw.line([to_px(*point) for point in ring], fill=ROOMS_MAP_WALL, width=thin_line)
+
+        if found is not None:
+            if floor_walls or svg is not None:
                 found = dataclasses.replace(found, walls=())
-            _draw_polygon_walls(
-                draw, found, to_px,
-                1.0 / max(self._renderer._fit_scale, 1e-6),  # noqa: SLF001
-            )
+            _draw_polygon_walls(draw, found, to_px, px_per_mm)
 
         # Furniture is useful context, but an outline keeps it from hiding
         # the selectable room colours or live cleaning coverage.
@@ -1688,7 +1831,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             #
             # The wall is the outline. Drawing it as one shows the same
             # geometry without covering anything.
-            draw.polygon([to_px(x, y) for x, y in ring], outline=(90, 90, 90))
+            draw.polygon([to_px(x, y) for x, y in ring], outline=(90, 90, 90), width=1)
 
         # Position packets can be newer than the bundle, which can still
         # describe the previous mission. Keep the live trail during a run.
@@ -1725,7 +1868,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if not draw_live_trail:
             for mode, points in bundle_paths:
                 draw.line([to_px(x, y) for x, y in points],
-                          fill=_PRIME_TRAJECTORY_COLORS[mode], width=2)
+                          fill=_PRIME_TRAJECTORY_COLORS[mode], width=thin_line)
 
         # ZONES, EACH BEHIND ITS OWN TICK BOX and all off by default.
         #
@@ -1803,13 +1946,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if options.get(CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES):
             self._draw_zone_layer(
                 draw, to_px, _zone_layer("cleanZones"),
-                outline=(120, 200, 120),
+                outline=(120, 200, 120), width=1,
             )
             # Ad-hoc zones are clean zones the user drew for one run.
             # Same colour, because they mean the same thing to a reader.
             self._draw_zone_layer(
                 draw, to_px, _zone_layer("adHocCleanZones"),
-                outline=(120, 200, 120),
+                outline=(120, 200, 120), width=1,
             )
 
         keepout = options.get(CONF_MAP_KEEPOUT_ZONES, DEFAULT_MAP_ZONES)
@@ -1837,7 +1980,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 self._draw_zone_layer(
                     draw, to_px, {"features": [feature]},
                     outline=(220, 120, 120) if zone_type == "KeepOutZone"
-                    else (200, 160, 220),
+                    else (200, 160, 220), width=1,
                 )
 
         for feature in (live_bundle.get("hazard") or {}).get("features") or []:
@@ -1849,7 +1992,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
             except (TypeError, ValueError, IndexError):
                 continue
-            draw.regular_polygon((px, py, 8), 3, fill=(240, 150, 60))
+            if svg is not None:
+                svg.polygon([(px, py - 8), (px + 7, py + 4), (px - 7, py + 4)], fill=(240, 150, 60))
+            else:
+                draw.regular_polygon((px, py, 8), 3, fill=(240, 150, 60))
 
         # THE TRAIL, on top of the floor plan and under the labels.
         #
@@ -1889,14 +2035,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     dx, dy = x_mm - previous[0], y_mm - previous[1]
                     if (dx * dx + dy * dy) ** 0.5 > 500.0:
                         if len(trail) >= 2:
-                            draw.line(trail, fill=(120, 200, 255), width=2)
+                            draw.line(trail, fill=(120, 200, 255), width=thin_line)
                         trail = []
                         previous = (x_mm, y_mm)
                         continue
                 trail.append(to_px(x_mm, y_mm))
                 previous = (x_mm, y_mm)
             if len(trail) >= 2:
-                draw.line(trail, fill=(120, 200, 255), width=2)
+                draw.line(trail, fill=(120, 200, 255), width=thin_line)
 
         # SEEN BEATS REMEMBERED -- and `_dock_position()` was written to
         # say so and never called.
@@ -1931,9 +2077,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # dashboard card. Indistinguishable by size, and a viewer
             # who spots one dot still cannot tell which it is.
             px, py = to_px(*dock_xy)
+            radius = 8
             draw.rectangle(
-                (px - 8, py - 8, px + 8, py + 8),
-                fill=(200, 200, 90), outline=(255, 255, 255), width=2,
+                (px - radius, py - radius, px + radius, py + radius),
+                fill=(200, 200, 90), outline=(255, 255, 255), width=thin_line,
             )
 
         # THE ROBOT LAST, and with a ring around it.
@@ -1970,13 +2117,43 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # Radius 11 gives twenty-two pixels, roughly nine on a
             # 250-pixel card. Large enough to read, small enough not to
             # swallow a room on a compact map.
+            radius = 11
             draw.ellipse(
-                (px - 11, py - 11, px + 11, py + 11),
-                fill=(20, 110, 220), outline=(255, 255, 255), width=3,
+                (px - radius, py - radius, px + radius, py + radius),
+                fill=(0, 0, 0), outline=(255, 255, 255), width=3,
             )
             radians = math.radians(heading)
+            lidar_offset = 3
+            lidar_radius = 3
+            lidar_x = px + math.cos(radians) * lidar_offset
+            lidar_y = py - math.sin(radians) * lidar_offset
+            draw.ellipse(
+                (lidar_x - lidar_radius, lidar_y - lidar_radius, lidar_x + lidar_radius, lidar_y + lidar_radius),
+                fill=(50, 50, 50), outline=(255, 255, 255), width=0
+            )
+            triangle_offset = math.radians(30)
+            chevron_tip_length = 20
+            chevron_base_length = 17
+            tip_x = px + math.cos(radians) * chevron_tip_length
+            tip_y = py - math.sin(radians) * chevron_tip_length
             draw.line(
-                (px, py, px + math.cos(radians) * 20, py - math.sin(radians) * 20),
+                (
+                    (
+                        px + math.cos(radians - triangle_offset) * chevron_base_length,
+                        py - math.sin(radians - triangle_offset) * chevron_base_length,
+                    ),
+                    (tip_x, tip_y),
+                ),
+                fill=(255, 255, 255), width=4,
+            )
+            draw.line(
+                (
+                    (
+                        px + math.cos(radians + triangle_offset) * chevron_base_length,
+                        py - math.sin(radians + triangle_offset) * chevron_base_length,
+                    ),
+                    (tip_x, tip_y),
+                ),
                 fill=(255, 255, 255), width=4,
             )
 
@@ -2046,14 +2223,21 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                             name = name[4:]
                     cx = sum(x for x, _ in ring) / len(ring)
                     cy = sum(y for _, y in ring) / len(ring)
-                    draw.text(
-                        to_px(cx, cy), name, fill=_colour,
-                        anchor="mm", font=label_font(name, LABEL_FONT),
-                        stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
-                    )
+                    point = to_px(cx, cy)
+                    if svg is not None:
+                        svg.label(point, name, _colour)
+                    else:
+                        draw.text(
+                            point, name, fill=_colour,
+                            anchor="mm", font=label_font(name, LABEL_FONT),
+                            stroke_width=thin_line, stroke_fill=ROOMS_MAP_LABEL_STROKE,
+                        )
 
         buf = io.BytesIO()
-        img.save(buf, format="PNG")
+        if svg is not None:
+            ET.ElementTree(svg.root).write(buf, encoding="utf-8")
+        else:
+            img.save(buf, format="PNG")
         return buf.getvalue()
 
     async def async_image(self) -> bytes | None:
@@ -2068,11 +2252,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # Keep any invalidation raised while the executor is rendering.
             self._live_dirty = False
             try:
-                self._png = await self.hass.async_add_executor_job(self._render_png)
+                self._image_bytes = await self.hass.async_add_executor_job(self._render_image)
             except (Exception, asyncio.CancelledError):
                 self._live_dirty = True
                 raise
-        return self._png
+        return self._image_bytes
 
     async def _async_refresh_if_map_changed(self) -> None:
         # A REQUEST THAT WAITED takes the refresh that ran meanwhile (4.8.3,

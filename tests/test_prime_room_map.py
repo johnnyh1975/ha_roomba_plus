@@ -11,6 +11,7 @@ import pytest
 from hypothesis import given, strategies as st
 
 from tests.conftest import hass_mock
+from tests.image_helpers import _real_entry
 
 
 def _pixels(img):
@@ -290,7 +291,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entity.hass = hass_mock()
-        entity._png = b"CACHED"
+        entity._image_bytes = b"CACHED"
         entity._rendered_for_map_version = rendered_for
         entity._rendered_map_id = rendered_map
         entity._blid = "BLID"
@@ -706,7 +707,7 @@ class TestRoomLabelsApplyToBothGenerations:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        source = inspect.getsource(PrimeRoomsImage._render_png)
+        source = inspect.getsource(PrimeRoomsImage._render_image)
 
         assert "CONF_MAP_ROOM_LABELS" in source
 
@@ -868,7 +869,7 @@ class TestLiveTrail:
     discarded."""
 
     def _segments(self, positions):
-        """Mirrors the trail splitting in _render_png."""
+        """Mirrors the trail splitting in _render_image."""
         out, trail, previous = [], [], None
         for x_mm, y_mm, _deg in positions:
             if previous is not None:
@@ -1175,10 +1176,8 @@ class TestLiveBundleUpdatesTheRoomsMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
-        entity._renderer = None
+        hass = hass_mock()
+        entity = PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass)
         entity._polygons = {
             "room": [
                 (0.0, 0.0),
@@ -1217,7 +1216,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
             runtime_data=SimpleNamespace(prime_positions=[]), options={}
         )
 
-        image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
+        image = Image.open(io.BytesIO(entity._render_image())).convert("RGB")
         coverage_px = entity._renderer._mm_to_px_fit(1000.0, 1000.0)  # noqa: SLF001
         trajectory_px = entity._renderer._mm_to_px_fit(500.0, 250.0)  # noqa: SLF001
         hazard_px = entity._renderer._mm_to_px_fit(1750.0, 1750.0)  # noqa: SLF001
@@ -1312,7 +1311,7 @@ class TestPolygonVerticesAreNotPoses:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        source = inspect.getsource(PrimeRoomsImage._render_png)
+        source = inspect.getsource(PrimeRoomsImage._render_image)
         # The DRAW loop, not the fit list -- borders appear in both, and
         # the fit list comes first. An earlier version of this test
         # matched the wrong one and failed for the right reason.
@@ -1419,10 +1418,8 @@ class TestTheRobotMarkerIsActuallyVisible:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
-        entity._renderer = None
+        hass = hass_mock()
+        entity = PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass)
         entity._polygons = {"r": [(0.0, 0.0), (4000.0, 0.0),
                                   (4000.0, 3000.0), (0.0, 3000.0)]}
         entity._names = {}
@@ -1436,7 +1433,7 @@ class TestTheRobotMarkerIsActuallyVisible:
         entity._config_entry = SimpleNamespace(
             runtime_data=SimpleNamespace(prime_positions=positions), options={}
         )
-        image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
+        image = Image.open(io.BytesIO(entity._render_image())).convert("RGB")
         return image, entity, positions
 
     @staticmethod
@@ -1456,11 +1453,11 @@ class TestTheRobotMarkerIsActuallyVisible:
 
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
         width = image.size[0]
-        # Sample outwards until the marker ends.
-        radius = next(
+        # Measure the outline so the black body can match a dark canvas.
+        radius = max(
             offset for offset in range(1, 40)
             if image.getpixel((round(px), round(py) + offset))
-            == image.getpixel((round(px), round(py) + 39))
+            == (255, 255, 255)
         )
         assert radius >= 10, "marker radius shrank"
         # Roughly nine pixels on a 250-pixel dashboard card.
@@ -1474,8 +1471,8 @@ class TestTheRobotMarkerIsActuallyVisible:
 
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
         # A square's diagonal corner is filled; a circle's is background.
-        corner = image.getpixel((round(px) + 6, round(py) + 6))
-        assert corner != image.getpixel((round(px) + 30, round(py) + 30))
+        corner = image.getpixel((px + 8, py + 8))
+        assert corner != image.getpixel((px + 9, py + 9))
 
     def test_the_marker_stands_out_from_the_trail(self):
         image, entity, positions = self._render()
@@ -1500,20 +1497,10 @@ class TestTheRobotMarkerIsActuallyVisible:
         assert image.getpixel((round(px), round(py) - 11)) == (255, 255, 255)
 
     def test_the_dock_also_carries_a_ring(self):
-        """The dock reads clearly against the trail (245) and much less
-        so against a cleaned area (145): yellow on the coverage green.
-        Not the 90 that made the robot invisible, but a marker whose
-        legibility depends on whether its own room has been cleaned yet
-        is worth making unconditional."""
         image, entity, positions = self._render(dock_at_end=True)
-
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
-        # The robot sits on the dock here and is drawn last, so probe
-        # the dock's ring where the robot's own circle does not reach.
-        assert (255, 255, 255) in [
-            image.getpixel((round(px) + dx, round(py)))
-            for dx in (-8, 8)
-        ]
+        # The dock's diagonal corner extends past the robot body.
+        assert image.getpixel((px - 8, py + 8)) == (255, 255, 255)
 
     def test_a_docked_robot_is_not_hidden_by_the_dock(self):
         """The dock used to be drawn after the robot, so a robot sitting
@@ -1521,7 +1508,7 @@ class TestTheRobotMarkerIsActuallyVisible:
         image, entity, positions = self._render(dock_at_end=True)
 
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
-        assert image.getpixel((round(px), round(py) + 4)) == (20, 110, 220)
+        assert image.getpixel((round(px), round(py) + 4)) == (0, 0, 0)
 
 
 class TestTrailCountersMeasureSurvival:
@@ -2262,12 +2249,8 @@ class TestStaticPrimeRoomsMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
-        entity._include_live = False
-        entity._show_live_overlay = True
-        entity._renderer = None
+        hass = hass_mock()
+        entity = PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass)
         entity._polygons = {
             "room": [(0.0, 0.0), (2000.0, 0.0), (2000.0, 2000.0), (0.0, 2000.0)]
         }
@@ -2283,7 +2266,7 @@ class TestStaticPrimeRoomsMap:
             runtime_data=SimpleNamespace(prime_positions=[]), options={}
         )
 
-        image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
+        image = Image.open(io.BytesIO(entity._render_image())).convert("RGB")
 
         assert image.getpixel((300, 300)) == (120, 190, 145)
 
@@ -2557,24 +2540,14 @@ class TestZonesAreActuallyDrawn:
     @staticmethod
     def _rendered(zone_polygons):
         import io
-        from unittest.mock import MagicMock
 
         from PIL import Image
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
         from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
-        entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
-        entity._renderer = None
-        entity._names = {}
-        entity._preferences = {}
-        entity._config_entry = MagicMock()
-        entity._config_entry.options = {}
-        # Explicit empties: a MagicMock returns a Mock for every
-        # attribute, and the renderer unpacks these.
-        entity._config_entry.runtime_data.prime_positions = []
-        # A room to give the canvas an extent, so the zone is drawn
-        # inside a fitted image rather than defining the fit alone.
+        hass = hass_mock()
+        entity = PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass)
         entity._polygons = {
             "10": [(0.0, 0.0), (4000.0, 0.0), (4000.0, 4000.0), (0.0, 4000.0)]
         }
@@ -2585,7 +2558,7 @@ class TestZonesAreActuallyDrawn:
             room_names={}, room_polygons={}, floor_plan=[], borders=[],
             carpet=[], furniture=[], dock=None,
         )
-        return Image.open(io.BytesIO(entity._render_png())).convert("RGB")
+        return Image.open(io.BytesIO(entity._render_image())).convert("RGB")
 
     def test_a_zone_changes_the_image(self):
         """The assertion that would have caught a silent no-op."""
@@ -2731,22 +2704,19 @@ class TestAMapOptionSavedIsAMapRedrawn:
         from custom_components.roomba_plus.entity import IRobotEntity
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
+        entry = _real_entry(hass)
+        entity = PrimeRoomsImage("0123456789ABCDEF", entry, hass)
         entity.hass = hass
         entity._show_live_overlay = False
         entity._polygons = {"r1": [(0, 0), (10, 0), (10, 10)]}
-        entity._png = b"OLD"
-        entity._render_png = MagicMock(return_value=b"NEW")
+        entity._image_bytes = b"OLD"
+        entity._render_image = MagicMock(return_value=b"NEW")
         entity._async_refresh_rooms = AsyncMock()
         entity.async_on_remove = MagicMock()
         entity.async_write_ha_state = MagicMock()
         entity._attr_image_last_updated = None
         listeners: list = []
-        entry = MagicMock()
         entry.add_update_listener = lambda cb: listeners.append(cb) or (lambda: None)
-        entity._config_entry = entry
 
         with patch.object(IRobotEntity, "async_added_to_hass", AsyncMock()):
             await entity.async_added_to_hass()
@@ -2754,7 +2724,7 @@ class TestAMapOptionSavedIsAMapRedrawn:
 
         await listeners[0](hass, entry)
 
-        assert entity._png == b"NEW"
+        assert entity._image_bytes == b"NEW"
         assert entity._attr_image_last_updated is not None
         entity.async_write_ha_state.assert_called_once()
 
@@ -2768,18 +2738,12 @@ class TestThePrimeRoomsMapMarksDoors:
             (2000.0, 0.0), (1100.0, 0.0), (1100.0, -150.0), (0.0, -150.0)]
 
     def _image(self, floor_plan=()):
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
         from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
-        entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
-        entity._renderer = None
-        entity._names = {}
-        entity._preferences = {}
-        entity._config_entry = MagicMock()
-        entity._config_entry.options = {}
-        entity._config_entry.runtime_data.prime_positions = []
+        hass = hass_mock()
+        entity = PrimeRoomsImage("0123456789ABCDEF", _real_entry(hass), hass)
         entity._polygons = {"1": self.ROOM, "2": self.HALL}
         import io
 
@@ -2791,7 +2755,7 @@ class TestThePrimeRoomsMapMarksDoors:
             room_names={}, room_polygons={}, floor_plan=list(floor_plan), borders=[],
             carpet=[], furniture=[], dock=None,
         )
-        image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
+        image = Image.open(io.BytesIO(entity._render_image())).convert("RGB")
         return entity, image
 
     def _at(self, entity, x, y):
