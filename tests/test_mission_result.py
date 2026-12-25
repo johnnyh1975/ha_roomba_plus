@@ -9,6 +9,7 @@ from custom_components.roomba_plus.mission_result import (
     RESULT_TYPES,
     async_setup_mission_result,
     mission_outcome,
+    rooms_left_out,
     rooms_to_retry,
 )
 
@@ -101,6 +102,37 @@ class TestRoomsToRetry:
     def test_nothing_left_out(self):
         assert rooms_to_retry(_record()) == []
         assert rooms_to_retry(None) == []
+
+
+class TestRoomsLeftOut:
+    """4.9.1, Card I35: what the retry would clean, `[]` for nothing
+    missing, None for not known."""
+
+    @pytest.mark.parametrize(("fields", "rooms"), [
+        ({}, []),
+        ({"result": "stuck_and_resumed"}, []),
+        ({"last_cleaned_rooms": ["Kitchen"]}, ["Hall", "Bath"]),
+        ({"result": "cancelled", "last_cleaned_rooms": ["Kitchen"]}, ["Hall", "Bath"]),
+        # Stopped in the last room: it counts as cleaned as far as it got,
+        # so "all rooms cleaned" would be wrong.
+        ({"result": "cancelled"}, None),
+        ({"result": "stuck"}, None),
+        ({"rooms_source": "awaiting_cloud"}, None),
+        ({"rooms_source": "requested"}, None),
+        # Skipped by command is known even while the cloud is awaited.
+        ({"rooms_source": "awaiting_cloud", "skipped_rooms": ["Hall"]}, ["Hall"]),
+        ({"scope": "whole_home", "zones": []}, None),
+        ({"scope": "whole_home", "zones": [], "skipped_rooms": ["Hall"]}, ["Hall"]),
+        ({"result": "in_progress"}, None),
+        # Nothing cleaned: an answer from the cloud, none without it.
+        ({"last_cleaned_rooms": [], "rooms_source": "cloud"}, ["Kitchen", "Hall", "Bath"]),
+        ({"last_cleaned_rooms": []}, None),
+    ])
+    def test_each_case(self, fields, rooms):
+        assert rooms_left_out(None, _record(**fields)) == rooms
+
+    def test_no_mission(self):
+        assert rooms_left_out(None, None) is None
 
 
 class TestTheEventFollowsTheMissionEnd:
@@ -215,6 +247,20 @@ class TestPrimeRoomsLeftOut:
         assert named_rooms(data, self.RECORD, ["11", "12"]) == ["Hall", "12"]
         classic = {"zones": ["Kitchen"], "result": "completed"}
         assert named_rooms(data, classic, ["Kitchen"]) == ["Kitchen"]
+
+    def test_a_skip_in_a_whole_home_mission_is_named(self):
+        """4.9.1: it asked for no room, and the skipped one was an id."""
+        from types import SimpleNamespace
+
+        data = SimpleNamespace(prime_room_names={"11": "Hall"})
+        record = {"result": "completed", "scope": "whole_home",
+                  "rooms_cleaned": ["10"], "skipped_rooms": ["11"]}
+        assert mission_outcome(record)["type"] == "completed_with_skips"
+        assert rooms_left_out(data, record) == ["Hall"]
+
+    def test_stopped_in_the_first_room_leaves_all_out(self):
+        record = {**self.RECORD, "result": "cancelled", "rooms_cleaned": []}
+        assert rooms_to_retry(record) == ["10", "11", "12"]
 
     def test_whole_home_prime_has_nothing_missed(self):
         from custom_components.roomba_plus.mission_result import mission_outcome

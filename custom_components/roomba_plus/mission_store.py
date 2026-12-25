@@ -529,7 +529,7 @@ class MissionStore:
     #: The room fields a Prime record carries (4.2.21); see
     #: prime_mission_sync.prime_entry_to_record.
     ROOM_DATA_KEYS: tuple[str, ...] = (
-        "rooms_cleaned", "room_ended_at", "room_durations_sec",
+        "rooms_cleaned", "room_ended_at", "room_durations_sec", "skipped_rooms",
     )
 
     def add_missing_room_data(self, record: dict[str, Any]) -> bool:

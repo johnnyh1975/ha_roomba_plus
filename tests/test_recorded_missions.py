@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from custom_components.roomba_plus.mission_result import mission_outcome, rooms_left_out
 from tests.replay import PrimeReplay, Replay, shared_clock
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
@@ -1066,6 +1067,10 @@ class TestARoombaMini:
             hass, monkeypatch, freezer,
             "prime_mini_ha_room_skipped_then_two_passes.json", self.SKU)
         assert played.rooms == ["10"]
+        record = _record(played, 171)
+        assert (record["skipped_rooms"], record["rooms_cleaned"]) == (["4"], ["10"])
+        assert mission_outcome(record)["type"] == "completed_with_skips"
+        assert rooms_left_out(None, record) == ["4"]
 
     @pytest.mark.asyncio
     async def test_a_restart_in_a_room_keeps_its_event(

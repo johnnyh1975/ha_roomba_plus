@@ -176,6 +176,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
     "initiator": "schedule",
     "zones": ["Kitchen", "Hallway"],
     "error_code": null,
+    "rooms_to_retry": [],
     "recharges": 0,
     "evacuations": 1,
     "dirt_events": 14,
@@ -199,6 +200,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `zones` | array | Injected from local MissionStore | `zones` |
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |
 | `ended_by` | string / null | Always null | `low_battery` when a Classic robot drove home to recharge and ended the mission there instead of cleaning on (result `cancelled`); else null (4.9) |
+| `rooms_to_retry` | array / null | From the mission stored in Roomba+, matched by its start | As for the cloud source |
 | `recharges` | int / null | `chrgs` | Always null |
 | `evacuations` | int / null | `evacs` | Always null |
 | `dirt_events` | int / null | `dirt` | null (populated from merge if credentials configured) |
@@ -206,6 +208,8 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `room_coverage` | object / null | Per-room fraction from timeline | null |
 | `alignment_confidence` | float / null | UmfAligner confidence 0.0–1.0 | null |
 | `source` | string | `"cloud"` | `"local"` |
+
+**`rooms_to_retry`** (4.9.1): the rooms the mission skipped or did not reach, by name, as `roomba_plus.retry_missed_rooms` would clean them. `[]` when it is known that no room is missing; `null` when it is not: a whole-home mission without a skip, rooms the cloud has not reported yet, a mission ended early in its last room, or no matching mission in Roomba+.
 
 **`result` values:** `completed` · `cancelled` · `error` · `stuck` · `stuck_and_resumed` · `stuck_and_abandoned` · `blocked_timeout` · `cancelled_by_user` · `unknown`
 

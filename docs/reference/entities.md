@@ -257,7 +257,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `button.<robot>_reset_side_brush` | Maintenance – Confirm side brush replacement | Classic |  | Configuration |
 | `button.<robot>_reset_side_brush_cleaning` | Side brush cleaned | Classic |  | Configuration |
 | `button.<robot>_reset_wheel_cleaning` | Wheels cleaned | Classic | Off | Configuration |
-| `button.<robot>_skip_room` | Skip current room | Classic |  |  |
+| `button.<robot>_skip_room` | Skip current room | Both |  |  |
 | `button.<robot>_sleep` | Sleep (experimental) | Classic | Off | Configuration |
 | `button.<robot>_spot` | Spot clean (experimental) | Classic | Off | Configuration |
 

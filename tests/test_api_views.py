@@ -329,6 +329,8 @@ class TestRecordsFormat:
             "n_mssn",
             # 4.9 — why a mission ended before it was done (local only)
             "ended_by",
+            # 4.9.1 — what a retry would clean (Card I35)
+            "rooms_to_retry",
         }
         assert required == set(u.keys())
 
@@ -345,6 +347,8 @@ class TestRecordsFormat:
             "n_mssn",
             # 4.9 — why a mission ended before it was done (local only)
             "ended_by",
+            # 4.9.1 — what a retry would clean (Card I35)
+            "rooms_to_retry",
         }
         assert required == set(u.keys())
 
@@ -589,6 +593,30 @@ class TestRecordsUnionWithLocal:
 
         assert len(body) == 1
         assert body[0]["source"] == "cloud"
+
+    @pytest.mark.asyncio
+    async def test_the_rooms_left_out_reach_both_kinds_of_row(self):
+        """4.9.1, Card I35: the cloud's row takes them from the mission
+        stored here, matched by its start; one without a match says null."""
+        asked = {"scope": "rooms", "zones": ["Kitchen", "Hall"], "result": "completed"}
+        matched = {
+            "id": "m_1", "started_at": "2023-11-14T22:13:50+00:00",
+            "dirt": 1, "last_cleaned_rooms": ["Kitchen"], **asked,
+        }
+        only_here = {
+            "id": "m_2", "started_at": "2023-11-15T10:00:00+00:00",
+            "last_cleaned_rooms": ["Kitchen", "Hall"], **asked,
+        }
+        entry = self._make_entry(
+            [_cloud_rec(start_ts=1700100000, end_ts=1700103600),
+             _cloud_rec(start_ts=1700000000, end_ts=1700003600)],
+            [matched, only_here],
+        )
+        entry.runtime_data.mission_store.records = [matched, only_here]
+        resp = await MissionHistoryView().get(
+            _make_request(self._hass_for(entry), fmt="records"), "abc123")
+        assert [(r["source"], r["rooms_to_retry"]) for r in json.loads(resp.body)] == [
+            ("cloud", ["Hall"]), ("local", []), ("cloud", None)]
 
     @pytest.mark.asyncio
     async def test_no_unmatched_local_records_unchanged(self):

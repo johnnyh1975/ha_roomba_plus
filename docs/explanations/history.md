@@ -18,7 +18,7 @@ Every mission is recorded in a log of up to 365 missions that survives a restart
 |---|---|
 | Last mission result | How the last mission ended: `completed`, `cancelled`, `error`, `stuck`, `stuck_and_resumed`, `stuck_and_abandoned`. **The state is a key**: translated for display, compared as written here. A Classic robot that drove home to recharge and ended the mission there instead of cleaning on is `cancelled`, with `ended_by: low_battery` on `sensor.<robot>_last_mission` and the stored mission |
 | Last mission duration, Last mission area | Minutes and area of the last finished mission |
-| Last mission summary | The last mission in one entity: duration, area, battery used, recharges, dirt events, who started it, `scope` (`rooms` or `whole_home`), times |
+| Last mission summary | The last mission in one entity: duration, area, battery used, recharges, dirt events, who started it, `scope` (`rooms` or `whole_home`), times, `mission_id` and `rooms_to_retry` (the rooms it skipped or did not reach) |
 | Clean streak | Days in a row with at least one completed mission |
 | Missions last 30 days, Completion rate (30 days) | Completed missions, and completed against all |
 | Area cleaned today | The area of the day's missions, finished or not: a run that got stuck or stopped short of its plan still cleaned what it covered (robots that report area) |

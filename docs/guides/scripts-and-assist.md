@@ -405,7 +405,7 @@ Every field of every action, and which return data: [Actions](../reference/actio
 | `roomba_plus.clean_sequence` | all | Start robot B when robot A finishes |
 | `roomba_plus.clean_overdue_rooms` | Smart Map with the account, Prime | Clean every room that is due, worst first ([guide](schedules.md#rooms-that-are-due)) |
 | `roomba_plus.auto_clean_dirty_rooms` | Smart Map with the account, Prime | Clean the dirty rooms ([guide](schedules.md#demand-cleaning)) |
-| `roomba_plus.retry_missed_rooms` | Smart Map with the account, Prime | Clean the rooms the latest mission (or `mission_id`) skipped or did not reach, in its order. "Not reached" is known only where the rooms were seen during the run |
+| `roomba_plus.retry_missed_rooms` | Smart Map with the account, Prime | Clean the rooms the latest mission (or `mission_id`) skipped or did not reach, in its order. "Not reached" is known only where the rooms were seen during the run. `sensor.<robot>_last_mission_summary` lists them beforehand: `rooms_to_retry` is `[]` when no room is missing and `null` when that is not known; `mission_id` is the id this action takes |
 | `roomba_plus.advance_room` | Smart Map with the account | Move mission progress on when it sticks on a finished room |
 | `roomba_plus.get_rooms` | Smart Map with the account, Prime | Returns the rooms and zones with id, map, area and time estimate |
 | `roomba_plus.get_missions`, `get_mission` | all | Return the stored missions, or one in full |

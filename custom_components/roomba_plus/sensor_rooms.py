@@ -31,6 +31,7 @@ from homeassistant.util import dt as dt_util
 from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_estimate import overhead_sec
+from .mission_result import rooms_left_out
 from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
@@ -2103,6 +2104,8 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 "initiator": None,
                 "started_at": None,
                 "ended_at": None,
+                "mission_id": None,
+                "rooms_to_retry": None,
             }
 
         store = self._entry.runtime_data.mission_store
@@ -2146,6 +2149,10 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "scope": rec.get("scope"),
             "started_at": rec.get("started_at"),
             "ended_at": rec.get("ended_at"),
+            # What `retry_missed_rooms` takes and would clean (4.9.1, Card
+            # I35): [] when no room is missing, None when it is not known.
+            "mission_id": rec.get("id"),
+            "rooms_to_retry": rooms_left_out(self._entry.runtime_data, rec),
         }
 
 

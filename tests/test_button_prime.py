@@ -108,7 +108,7 @@ class TestFavouriteButtons:
             _entry([_favorite("f1"), _favorite("f2")])
         )
 
-        assert len(entities) == 5  # two favourites + locate + clean-zone + repeat
+        assert len(entities) == 6  # two favourites + locate + clean-zone + repeat + skip
 
     @pytest.mark.asyncio
     async def test_pressing_sends_every_command_in_order(self):
@@ -144,7 +144,7 @@ class TestFavouriteButtons:
             _favorite("f2", hidden=True),
         ]))
 
-        assert len(entities) == 3  # locate + clean-zone
+        assert len(entities) == 4  # locate + clean-zone + repeat + skip
 
     @pytest.mark.asyncio
     async def test_a_favourite_with_no_commands_warns_rather_than_silently_failing(self):
@@ -190,7 +190,7 @@ class TestFavouriteButtons:
 
         # Locate and the clean-zone button, neither of which depends on
         # favourites existing.
-        assert len(entities) == 3
+        assert len(entities) == 4
 
     @pytest.mark.asyncio
     async def test_buttons_do_not_re_read_the_favourites(self):
@@ -319,7 +319,7 @@ class TestFavoriteButtonsAreOptional:
         )
 
         # One favourite, plus locate and the clean-zone button.
-        assert len(await async_build_prime_buttons(_entry([_favorite("f1")]))) == 4
+        assert len(await async_build_prime_buttons(_entry([_favorite("f1")]))) == 5
 
     @pytest.mark.asyncio
     async def test_the_option_suppresses_only_the_favourites(self):
@@ -336,7 +336,7 @@ class TestFavoriteButtonsAreOptional:
 
         # The option suppresses the favourite buttons and nothing else:
         # locate and the clean-zone button stay.
-        assert len(entities) == 3
+        assert len(entities) == 4
         assert not any(hasattr(e, "_favorite_id") for e in entities)
 
     def test_the_default_is_on(self):
@@ -1342,6 +1342,82 @@ def test_the_locate_button_has_no_category():
     from custom_components.roomba_plus.button_prime import PrimeLocateButton
 
     assert PrimeLocateButton("BLID", _entry()).entity_category is None
+
+
+class TestSkipRoomOnPrime:
+    """4.9.1, Card I37: Classic's skip button on a Prime robot."""
+
+    @staticmethod
+    def _button(**status):
+        from custom_components.roomba_plus.button_prime import PrimeSkipRoomButton
+
+        entry = _entry()
+        entry.runtime_data.prime_status_coordinator.data = {
+            "ro-currentstate": {"cleanMissionStatus": status},
+        }
+        return PrimeSkipRoomButton("BLID", entry)
+
+    @pytest.mark.parametrize(("cycle", "phase", "available"), [
+        ("clean", "run", True),
+        ("clean", "stop", False),
+        ("dock", "hmUsrDock", False),
+        ("none", "charge", False),
+        ("train", "run", False),
+        (None, None, False),
+    ])
+    def test_only_while_the_robot_cleans(self, monkeypatch, cycle, phase, available):
+        monkeypatch.setattr("custom_components.roomba_plus.entity.is_locally_available",
+                            lambda _blid: True)
+        assert self._button(cycle=cycle, phase=phase).available is available
+
+    def test_no_state_yet(self):
+        button = self._button()
+        button._config_entry.runtime_data.prime_status_coordinator.data = None
+        assert button.available is False
+
+    @pytest.mark.asyncio
+    async def test_it_follows_the_mission(self, monkeypatch):
+        """Without the listener it would keep the state of its setup."""
+        from custom_components.roomba_plus.entity import IRobotEntity
+
+        monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
+        button = self._button(cycle="clean", phase="run")
+        await button.async_added_to_hass()
+        listen = button._config_entry.runtime_data.prime_status_coordinator.async_add_listener
+        listen.assert_called_once_with(button.schedule_update_ha_state)
+
+    @pytest.mark.asyncio
+    async def test_pressing_it_is_the_vacuums_skip(self, hass):
+        from homeassistant.helpers import entity_registry as er
+
+        button = self._button(cycle="clean", phase="run")
+        button.hass = hass
+        er.async_get(hass).async_get_or_create(
+            "vacuum", "roomba_plus", button.robot_unique_id, suggested_object_id="mini",
+        )
+        calls = []
+
+        async def send_command(call):
+            calls.append(dict(call.data))
+
+        hass.services.async_register("vacuum", "send_command", send_command)
+        await button.async_press()
+        assert calls == [{"entity_id": "vacuum.mini", "command": "skip"}]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("cap", "offered"), [({"mc": 0}, False), ({"mc": 3}, True), ({}, True)])
+    async def test_only_a_robot_that_says_no_goes_without(self, cap, offered):
+        from custom_components.roomba_plus.button_prime import (
+            PrimeSkipRoomButton,
+            async_build_prime_buttons,
+        )
+        from custom_components.roomba_plus.prime_coordinator import PrimeStatusCoordinator
+
+        entry = _entry()
+        entry.runtime_data.prime_status_coordinator.data[
+            PrimeStatusCoordinator.CLASSIC_SHADOW_KEY] = {"cap": cap}
+        built = await async_build_prime_buttons(entry)
+        assert any(isinstance(b, PrimeSkipRoomButton) for b in built) is offered
 
 
 class TestRepeatLastMissionOnPrime:

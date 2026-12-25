@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
 
-from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, mission_store_changed_signal
+from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, ROOM_EVENT_PASS_DONE_STATUSES, ROOM_EVENT_SKIPPED_STATUSES, mission_store_changed_signal
 from .mission_result import note_last_error
 from . import correlation, mission_battery, mission_recorder
 from .room_times import region_visits, visit_learning
@@ -412,6 +412,13 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     events = _timeline_as_events(getattr(entry, "timeline", None))
     visits = region_visits(events, _epoch(getattr(entry, "timestamp", None)))
     if visits:
+        # SKIPPED IS NOT CLEANED (4.9.1), as on Classic: the robot says so
+        # itself (status 7 on @tmendo's Mini), whatever floor it had done.
+        skipped = _skipped_rooms(events)
+        for rid in skipped:
+            visits[rid]["cleaned"] = False
+        if skipped:
+            record["skipped_rooms"] = skipped
         # CLEANED REGIONS ONLY, and not under half a minute -- the rule
         # Classic's learned room times use (room_times.MIN_ROOM_SECONDS).
         # A skipped room or a doorway strip leaves a few seconds, and the
@@ -448,6 +455,23 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         record["nMssn"] = number
 
     return record
+
+
+def _skipped_rooms(events: list[dict[str, Any]]) -> list[str]:
+    """The rooms and zones the robot reports as skipped and never finished
+    a pass in, in the order of the events."""
+    skipped: list[str] = []
+    done: set[str] = set()
+    for ev in events:
+        payload = ev.get("room") or ev.get("zone")
+        if not isinstance(payload, dict):
+            continue
+        rid = str(payload.get("rid") or payload.get("zid") or "")
+        if payload.get("status") in ROOM_EVENT_PASS_DONE_STATUSES:
+            done.add(rid)
+        elif rid and payload.get("status") in ROOM_EVENT_SKIPPED_STATUSES:
+            skipped.append(rid)
+    return [rid for rid in dict.fromkeys(skipped) if rid not in done]
 
 
 def _room_visits(events: list[dict[str, Any]]) -> list[dict[str, Any]]:

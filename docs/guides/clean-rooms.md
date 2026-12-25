@@ -90,11 +90,11 @@ The area of a room is used everywhere Roomba+ names a room's area: the device tr
 
 ## Skipping the current room
 
-**Applies to:** Classic robots that offer skipping (button and command) · Prime (command only)
+**Applies to:** Classic robots that offer skipping · Prime
 
 The iRobot app's *Skip*: the robot leaves the room it is cleaning and goes on to the next room of the mission.
 
-- **Button** `button.{name}_skip_room` (*Skip current room*), on Classic robots that offer skipping. It can be pressed only while the robot cleans.
+- **Button** `button.{name}_skip_room` (*Skip current room*). It can be pressed only while the robot cleans.
 - **Command**, for automations and scripts:
 
 ```yaml
@@ -116,10 +116,10 @@ On Classic robots Roomba+ sends what the iRobot app sends: the mission's map and
 | A room mission started with its map (`clean_room`, a room or zone selection, the app's room choice) | "Only a room mission started with its map can skip a room." |
 | The room is known: room tracking's current room in a mission sent in order, or the room named in `params` | "The room to skip is not known." |
 
-- **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean. The Prime app does the same.
+- **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean (Classic).
 - **Room tracking moves on.** The skipped room counts as done at once: the remaining time leaves it out and room history does not record it as cleaned. The current room moves when a position confirms the next room, or after 20 seconds, unless the latest position still lies in the skipped room.
 - **Confirmed on two Classic robots**, an i7+ among them.
-- **Prime robots** get the plain `skip` their app sends, through the command only. A Roomba Mini stopped and drove to the next room about four seconds later; the mission's result is then `completed_with_skips`.
+- **Prime robots** get the plain `skip` their app sends, without a room: `params` do nothing. A Roomba Mini stopped and drove to the next room about four seconds later; the mission's result is then `completed_with_skips`. Skipping the last room has not been tried on a robot.
 - **The diagnostics** keep each attempt under `field_evidence.skip_attempts`: what was sent, how the room was found, and the mission 20 seconds and a minute later.
 
 ## Naming rooms and areas

@@ -2238,6 +2238,46 @@ class TestLastMissionSummaryOnPrime:
         assert store.latest_cleaned_rooms.call_args.args[0] == {"10": "Kitchen", "11": "Hall"}
 
 
+class TestTheRoomsLeftOutInTheSummary:
+    """4.9.1, Card I35: the last mission says which rooms a retry cleans."""
+
+    @staticmethod
+    def _sensor(*records):
+        from unittest.mock import MagicMock
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        for record in records:
+            assert store.append_validated(record)
+        entry = MagicMock()
+        entry.runtime_data.has_cloud = False
+        entry.runtime_data.umf_aligner = None
+        entry.runtime_data.prime_room_names = {}
+        entry.runtime_data.mission_store = store
+        return RoombaLastMissionSummarySensor(None, "BLID", entry), store
+
+    def test_no_mission_yet(self):
+        sensor, _store = self._sensor()
+        attrs = sensor.extra_state_attributes
+        assert (attrs["mission_id"], attrs["rooms_to_retry"]) == (None, None)
+
+    def test_not_known_until_the_cloud_reports_the_rooms(self):
+        sensor, store = self._sensor({
+            "id": "m_1", "result": "completed", "scope": "rooms",
+            "started_at": "2026-12-25T08:00:00+00:00", "ended_at": "2026-12-25T08:40:00+00:00",
+            "zones": ["Kitchen", "Hall"], "last_cleaned_rooms": [],
+            "tracked_rooms": ["Kitchen", "Hall"], "rooms_source": "awaiting_cloud",
+        })
+        attrs = sensor.extra_state_attributes
+        assert (attrs["mission_id"], attrs["rooms_to_retry"]) == ("m_1", None)
+        store.records[0]["timeline"] = {"finEvents": [
+            {"type": "room", "room": {"rid": "1", "status": 0, "area": 100, "passArea": 90}},
+        ]}
+        assert store.store_rooms_from_timelines({"1": "Kitchen", "2": "Hall"}) == 1
+        assert sensor.extra_state_attributes["rooms_to_retry"] == ["Hall"]
+
+
 class TestTheRunningMissionAsStates:
     """B5 (4.6.0): current room and estimated end as their own sensors,
     with Matter's per-room states, both generations."""

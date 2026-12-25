@@ -37,6 +37,7 @@ from .const import (
     DEFAULT_PRIME_FAVORITE_BUTTONS,
     DOMAIN,
 )
+from .button import SkipRoomButton
 from .entity import IRobotEntity
 from .prime_parts import parts_the_robot_cannot_have
 from .entity_cleanup import async_remove_stale_entities
@@ -442,6 +443,39 @@ class PrimeLocateButton(IRobotEntity, ButtonEntity):
             await _send_confirmed(robot, "find")
 
 
+class PrimeSkipRoomButton(SkipRoomButton):
+    """Skip the room the robot is cleaning (4.9.1, Card I37).
+
+    Classic's button, with the running mission read from the status
+    coordinator. Confirmed on @tmendo's Roomba Mini: it stopped and drove
+    to the next room, and reported the room as skipped.
+    """
+
+    _live_state = True   # sends a command to the robot; unavailable when it cannot be reached
+
+    def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
+        super().__init__(None, blid, config_entry)
+
+    @property
+    def _cleaning(self) -> bool:
+        """`run` in a cleaning: a mapping run has the same phase and no
+        room to skip."""
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
+        state = (getattr(coordinator, "data", None) or {}).get("ro-currentstate") or {}
+        status = state.get("cleanMissionStatus") or {}
+        return status.get("phase") == "run" and status.get("cycle") == "clean"
+
+    async def async_added_to_hass(self) -> None:
+        """Follows the status coordinator, so it comes and goes with the
+        mission."""
+        await super().async_added_to_hass()
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
+        if coordinator is not None:
+            self.async_on_remove(
+                coordinator.async_add_listener(self.schedule_update_ha_state)
+            )
+
+
 class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
     """Repeat the last mission that was sent to the robot (4.8-10).
 
@@ -543,12 +577,17 @@ async def async_build_prime_buttons(
         PrimeZoneCleanButton(data.blid, config_entry),
     ]
 
+    # SKIP THE CURRENT ROOM (4.9.1, Card I37): the Prime app offers it
+    # where `cap.mc` is above 0. Only an explicit 0 withholds it.
+    cap, _dock_cap = get_prime_capability_flags(config_entry)
+    if getattr(cap, "mc", None) != 0:
+        entities.append(PrimeSkipRoomButton(data.blid, config_entry))
+
     # DOCK CONTROLS, matching what the iRobot app offers.
     #
     # Requested by @chairstacker, who screenshotted the app's dock panel.
     # The wire strings were then confirmed from CommandType's
     # @SerialName annotations rather than guessed.
-    _cap, dock_cap = get_prime_capability_flags(config_entry)
     # A ROBOT THAT SAYS IT HAS NO DOCK GETS NO DOCK BUTTONS.
     #
     # @utkjmitch's Y351020 reports `dock: {"known": false}` with no

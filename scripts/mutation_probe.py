@@ -3695,6 +3695,41 @@ MUTATIONS: tuple[Mutation, ...] = (
         '            value = getattr(settings, attr)\n            if value:\n',
         ("tests/test_prime_room_map.py",),
     ),
+    Mutation(
+        "AA20", "a mission stopped in its last room says that no room is missing (4.9.1, I35)",
+        "mission_result.py",
+        '        and outcome["type"] == "completed"\n        and record.get("scope")',
+        '        and record.get("scope")',
+        ("tests/test_mission_result.py",),
+    ),
+    Mutation(
+        "AA21", "a room skipped on Prime with floor done counts as cleaned (4.9.1, I35)",
+        "prime_mission_sync.py",
+        '            visits[rid]["cleaned"] = False\n',
+        '            pass\n',
+        ("tests/test_prime_mission_sync.py",),
+    ),
+    Mutation(
+        "AA22", "the cloud's mission rows do not get the rooms left out (4.9.1, I35)",
+        "api_views.py",
+        '        _add_rooms_to_retry(data, records)\n',
+        '',
+        ("tests/test_api_views.py",),
+    ),
+    Mutation(
+        "AA23", "the skip button on Prime can be pressed on a mapping run (4.9.1, I37)",
+        "button_prime.py",
+        ' and status.get("cycle") == "clean"',
+        '',
+        ("tests/test_button_prime.py",),
+    ),
+    Mutation(
+        "AA24", "a mission stopped in its first room left nothing out (4.9.1, I35)",
+        "mission_result.py",
+        '    return {str(r) for r in cleaned} if cleaned or from_events else None',
+        '    return {str(r) for r in cleaned} if cleaned else None',
+        ("tests/test_mission_result.py",),
+    ),
 )
 
 

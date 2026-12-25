@@ -37,6 +37,7 @@ from .const import (
     EVENT_MISSION_COMPLETED,
     EVENT_MISSION_RESULT,
     ROOMS_AWAITING_CLOUD,
+    ROOMS_FROM_CLOUD,
     ROOMS_REQUESTED,
 )
 from .models import prime_names_for_history
@@ -54,6 +55,24 @@ RESULT_TYPES: tuple[str, ...] = (
 _GUESSED_ROOMS = frozenset({ROOMS_REQUESTED, ROOMS_AWAITING_CLOUD})
 
 
+def _cleaned_rooms(record: dict[str, Any]) -> set[str] | None:
+    """The rooms the mission cleaned, None where nothing observed them.
+
+    AN EMPTY LIST IS AN ANSWER only where the robot's own room events gave
+    it: a Prime record carries `rooms_cleaned` once its timeline has a
+    room, a Classic one says `cloud`. A mission stopped in its first room
+    cleaned none and left all of them out.
+    """
+    if record.get("rooms_source") in _GUESSED_ROOMS:
+        return None
+    cleaned = record.get("last_cleaned_rooms") or record.get("rooms_cleaned") or []
+    from_events = (
+        isinstance(record.get("rooms_cleaned"), list)
+        or record.get("rooms_source") == ROOMS_FROM_CLOUD
+    )
+    return {str(r) for r in cleaned} if cleaned or from_events else None
+
+
 def mission_outcome(record: dict[str, Any] | None) -> dict[str, Any] | None:
     """The result type of a stored mission and the rooms it left out.
 
@@ -69,12 +88,9 @@ def mission_outcome(record: dict[str, Any] | None) -> dict[str, Any] | None:
     requested = [
         str(r) for r in (record.get("zones") or record.get("requested_region_ids") or [])
     ]
-    cleaned = {
-        str(r) for r in (record.get("last_cleaned_rooms") or record.get("rooms_cleaned") or [])
-    }
-    observed = record.get("rooms_source") not in _GUESSED_ROOMS
+    cleaned = _cleaned_rooms(record)
     missed: list[str] = []
-    if observed and record.get("scope") == "rooms" and cleaned:
+    if cleaned is not None and record.get("scope") == "rooms":
         missed = [r for r in requested if r not in cleaned and r not in skipped]
 
     if result == "error" or (result == "unknown" and record.get("error_code")):
@@ -151,7 +167,10 @@ def named_rooms(data: Any, record: dict[str, Any] | None, rooms: list[str]) -> l
     maps (`prime_names_for_history`), and an id without a name stays an id.
     Classic records are returned as they are.
     """
-    if not isinstance(record, dict) or record.get("zones") or not record.get("requested_region_ids"):
+    if not isinstance(record, dict) or record.get("zones") or not (
+        # A whole-home mission asked for no room and can still skip one.
+        record.get("requested_region_ids") or isinstance(record.get("rooms_cleaned"), list)
+    ):
         return list(rooms)
     names = prime_names_for_history(data)
     return [names.get(str(r)) or str(r) for r in rooms]
@@ -166,6 +185,32 @@ def rooms_to_retry(record: dict[str, Any] | None) -> list[str]:
     ordered = [r for r in outcome["requested_rooms"] if r in wanted]
     ordered += [r for r in outcome["skipped_rooms"] if r not in ordered]
     return ordered
+
+
+def rooms_left_out(data: Any, record: dict[str, Any] | None) -> list[str] | None:
+    """The rooms `retry_missed_rooms` would clean, by name (Card I35).
+
+    ONE ANSWER for the action, the last mission's sensor and the mission
+    history, so that what is shown is what the action does.
+
+    `[]` only where it is known that no room is missing: a mission sent to
+    rooms that ran to its end, with the rooms observed. None where the
+    robot does not say: a whole-home mission, rooms still waiting for the
+    cloud, or a mission ended early whose last room counts as cleaned as
+    far as it got.
+    """
+    rooms = named_rooms(data, record, rooms_to_retry(record))
+    if rooms or not isinstance(record, dict):
+        return rooms or None
+    outcome = mission_outcome(record)
+    all_done = (
+        outcome is not None
+        and outcome["type"] == "completed"
+        and record.get("scope") == "rooms"
+        and bool(outcome["requested_rooms"])
+        and _cleaned_rooms(record) is not None
+    )
+    return [] if all_done else None
 
 
 @callback
