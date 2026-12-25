@@ -912,6 +912,25 @@ def _mission_phase(data: Any) -> str:
     return str(getattr(status, "phase", None) or "")
 
 
+def shown_room_index(config_entry: Any) -> int | None:
+    """Which of the mission's planned rooms is shown as the current one
+    (4.9.1, Card I38), None when that is not one of them.
+
+    The room a person sees and skips. Room tracking's own index can be
+    behind it: where the room is an estimate, the clock moves the display
+    and not the index.
+    """
+    mts = getattr(config_entry.runtime_data, "mission_timer_store", None)
+    rooms = getattr(mts, "planned_rooms", None)
+    index = getattr(mts, "current_room_idx", None)
+    if not isinstance(rooms, list) or not rooms:
+        return None
+    shown = _resolve_smart_tier_room_state(config_entry).get("current_room")
+    if isinstance(index, int) and 0 <= index < len(rooms) and shown in (None, rooms[index]):
+        return index
+    return rooms.index(shown) if rooms.count(shown) == 1 else None
+
+
 def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     """Resolve current_room/next_room/elapsed/estimated_remaining_min for a
     SMART-tier robot's active mission.
@@ -1028,6 +1047,7 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     # down what is left: the rest of this room and the rooms not yet
     # entered.
     _by_position = False
+    _follows = False
     _visited = getattr(mts, "visited_rooms", None)
     _rooms = getattr(mts, "planned_rooms", None)
     _idx_now = getattr(mts, "current_room_idx", None)
@@ -1036,21 +1056,33 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
         and isinstance(_rooms, list)
         and isinstance(_idx_now, int) and 0 <= _idx_now < len(_rooms)
     ):
-        _by_position = True
-        current_room = _rooms[_idx_now]
+        _follows = True
+        # FOLLOWED, AND NOT ALWAYS FROM A POSITION (4.9.1, Card I38): a
+        # skip marks rooms and moves on without one. Then the clock counts
+        # on from there, as it did before the skip: a robot that reports
+        # neither positions nor drives would show the room after the
+        # skipped one until the end.
+        _by_position = getattr(mts, "room_from_position", False) is True
+        _by_name = dict(zip(planned_order, estimates or []))
         _left = [
             name for i, name in enumerate(_rooms)
             if i not in _visited and i != _idx_now
         ]
+        current_room = _rooms[_idx_now]
+        _in_room = float(getattr(mts, "time_in_current_room_sec", 0.0) or 0.0)
+        while (
+            not _by_position and _left
+            and (_est := _by_name.get(current_room)) is not None and _in_room >= _est
+        ):
+            _in_room -= float(_est)
+            current_room = _left.pop(0)
         next_room = (
             None if getattr(mts, "rooms_from_positions", False) is True
             else (_left[0] if _left else None)
         )
-        _by_name = dict(zip(planned_order, estimates or []))
         _rest = [_by_name.get(name) for name in _left]
         _this = _by_name.get(current_room)
         if _this is not None and all(e is not None for e in _rest):
-            _in_room = float(getattr(mts, "time_in_current_room_sec", 0.0) or 0.0)
             estimated_remaining_min = max(0, round(
                 (max(0.0, float(_this) - _in_room) + sum(float(e) for e in _rest if e is not None))
                 / 60
@@ -1065,7 +1097,7 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     # ahead of the tracker, as it always could; it may not show a room
     # the robot has been seen to leave.
     if (
-        not _by_position
+        not _follows
         and current_room is not None
         and getattr(mts, "room_progress_observed", False) is True
     ):

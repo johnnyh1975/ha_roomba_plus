@@ -104,7 +104,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_mop_tank_level` | Mop – Tank level | Classic |  | Diagnostic |
 | `sensor.<robot>_mop_tank_status` | Mop – Tank status | Classic |  | Diagnostic |
 | `sensor.<robot>_nav_good_landmarks` | Navigation – Good landmarks | Classic | Off | Diagnostic |
-| `sensor.<robot>_nav_landmark_quality` | Navigation – Landmark quality | Classic | Off | Diagnostic |
+| `sensor.<robot>_nav_landmark_quality` | Navigation – Tracking quality | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_orientations` | Navigation – Orientations | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_panics` | Navigation – Panic events | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_quality` | Navigation – Quality | Classic | Off | Diagnostic |

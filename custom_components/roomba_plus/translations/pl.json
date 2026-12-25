@@ -1091,7 +1091,7 @@
         "name": "Misje – Na ładowanie"
       },
       "nav_landmark_quality": {
-        "name": "Nawigacja – Jakość punktów orientacyjnych"
+        "name": "Nawigacja – Jakość śledzenia pozycji"
       },
       "nav_good_landmarks": {
         "name": "Nawigacja – Dobre punkty orientacyjne"

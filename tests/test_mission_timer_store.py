@@ -3718,6 +3718,20 @@ class TestEnterRoom:
         mts.enter_room("Kitchen", hass, "e")
         assert mts.enter_room("Kitchen", hass, "e") is None
 
+    def test_a_room_is_from_a_position_only_while_one_put_it_there(self):
+        """4.9.1, Card I38: a skip and a drive move the room as well."""
+        mts, hass = self._mts(["Kitchen", "Hall", "Bath"]), _make_hass()
+        mts.mark_skipped(0, hass, "e")
+        assert mts.room_from_position is False
+        mts.enter_room("Kitchen", hass, "e")
+        assert mts.room_from_position is True, "the same room, now seen"
+        assert mts._payload()["room_from_position"] is True
+        mts.move_to_room(1, hass, "e")
+        assert mts.room_from_position is False
+        mts.enter_room("Hall", hass, "e")
+        mts.advance_room(hass, "e")
+        assert mts.room_from_position is False
+
     def test_a_room_outside_the_plan_is_passed_through(self):
         mts = self._mts(["Kitchen", "Hall"])
         assert mts.enter_room("Corridor", _make_hass(), "e") is None

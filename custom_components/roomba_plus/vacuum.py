@@ -99,8 +99,10 @@ from .room_cleaning import (
     _selected_cleaning_mode,
     async_get_room_cleaning_backend,
     raise_if_prime_start_blocked,
+    CommandRegionNames,
     region_names_across_maps,
 )
+from .sensor_rooms import shown_room_index
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1784,6 +1786,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         entry_id = self._config_entry.entry_id
         mission = mts.mission_id
         skipped = mts.planned_rooms[idx]
+        if how.get("shown") and idx != mts.current_room_idx:
+            mts.assume_in_room(idx, self.hass, entry_id)
         was_current = idx == mts.current_room_idx
         mts.mark_skipped(idx, self.hass, entry_id, rid=how.get("rid"))
         if not was_current:
@@ -1854,12 +1858,18 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 translation_domain=DOMAIN, translation_key="skip_not_room_mission",
             )
 
-        index, how = self._skip_room_index(regions, params)
+        index, how = self._skip_room_index(regions, params, str(pmap_id))
         region = regions[index]
         # The room's id goes with the record (4.4.2): room history leaves
         # a skipped room out by it.
         how = {**how, "rid": str(MissionStore.extract_rid(region))}
-        if index == len(regions) - 1:
+        last = index == len(regions) - 1
+        # HOME ONLY FROM THE LAST ROOM ITSELF (4.9.1, Card I38). Named from
+        # another room, or shown there by the clock alone, it would end a
+        # mission with rooms still to clean; the plain skip, which the
+        # Classic app sends for the last room too, leaves out that one.
+        mts = getattr(self._config_entry.runtime_data, "mission_timer_store", None)
+        if last and (len(regions) == 1 or getattr(mts, "current_room_idx", None) == index):
             return "dock", {}, {**how, "last_room": True}
         payload: dict[str, Any] = {
             "pmap_id": pmap_id,
@@ -1872,20 +1882,27 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         }
         if start.get("user_pmapv_id"):
             payload["user_pmapv_id"] = start["user_pmapv_id"]
-        return "skip", payload, {**how, "last_room": False}
+        return "skip", payload, {**how, "last_room": last}
 
     def _skip_room_index(
-        self, regions: list[dict[str, Any]], params: dict[str, Any] | None
+        self, regions: list[dict[str, Any]], params: dict[str, Any] | None, pmap_id: str
     ) -> tuple[int, dict[str, Any]]:
-        """Which of the mission's rooms to skip, and how it was found."""
+        """Which of the mission's rooms to skip, and how it was found.
+
+        A name means the room of that name in THIS mission: on its map and
+        by its type, as `current_room` names it (4.9.1, Card I38). Taken
+        from the active map, "Bedroom" was region 2 there and the office
+        of the map the robot was cleaning.
+        """
         ids = [str(MissionStore.extract_rid(r)) for r in regions]
+        shown = shown_room_index(self._config_entry)
         wanted = (params or {}).get("room")
         if wanted not in (None, ""):
             cloud = getattr(self._config_entry.runtime_data, "cloud_coordinator", None)
-            names = region_names_across_maps(cloud) if cloud is not None else {}
+            names = CommandRegionNames(cloud, pmap_id)
             for i, rid in enumerate(ids):
-                if str(wanted) in (rid, names.get(rid)):
-                    return i, {"source": "given", "index": i, "of": len(ids)}
+                if str(wanted) in (rid, names.name(regions[i])):
+                    return i, {"source": "given", "index": i, "of": len(ids), "shown": i == shown}
             raise ServiceValidationError(
                 f"{wanted} is not one of this mission's rooms.",
                 translation_domain=DOMAIN, translation_key="skip_room_unknown",
@@ -1907,7 +1924,17 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 "The room the robot is in is not known.",
                 translation_domain=DOMAIN, translation_key="skip_room_unknown",
             )
-        return index, {"source": "tracked", "index": index, "of": len(ids)}
+        # THE ROOM ON DISPLAY, which is what the person pressing it sees
+        # (4.9.1, Card I38).
+        if shown is None:
+            raise ServiceValidationError(
+                "The room the robot is in is not known.",
+                translation_domain=DOMAIN, translation_key="skip_room_unknown",
+            )
+        return shown, {
+            "source": "tracked" if shown == index else "estimate",
+            "index": shown, "of": len(ids), "shown": True,
+        }
 
     def _build_region_command(self, params: dict[str, Any]) -> dict[str, Any]:
         """Build the region-cleaning payload for send_command.

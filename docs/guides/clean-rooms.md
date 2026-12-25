@@ -114,9 +114,11 @@ On Classic robots Roomba+ sends what the iRobot app sends: the mission's map and
 | The robot offers skipping (`cap.mc` 2 or 3) | "This robot does not offer skipping a room." |
 | The robot cleans or drives between rooms (phase `run`); not paused, charging or on its way home | "A room can only be skipped while the robot is cleaning" |
 | A room mission started with its map (`clean_room`, a room or zone selection, the app's room choice) | "Only a room mission started with its map can skip a room." |
-| The room is known: room tracking's current room in a mission sent in order, or the room named in `params` | "The room to skip is not known." |
+| The room is known: the current room shown, in a mission sent in order, or the room named in `params` | "The room to skip is not known." |
 
-- **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean (Classic).
+- **It skips the room shown as the current one.** Where that is an estimate (`current_room_source: estimate`), the robot may be in another room; it then leaves out the one shown.
+- **A name means the room of the running mission**, on the map the robot is cleaning.
+- **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean (Classic). Not when the last room is only an estimate or was named from another room: then the robot leaves that room out and cleans on.
 - **Room tracking moves on.** The skipped room counts as done at once: the remaining time leaves it out and room history does not record it as cleaned. The current room moves when a position confirms the next room, or after 20 seconds, unless the latest position still lies in the skipped room.
 - **Confirmed on two Classic robots**, an i7+ among them.
 - **Prime robots** get the plain `skip` their app sends, without a room: `params` do nothing. A Roomba Mini stopped and drove to the next room about four seconds later; the mission's result is then `completed_with_skips`. Skipping the last room has not been tried on a robot.

@@ -1701,10 +1701,15 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
     # MQTT field analysis (nCliffsF / nCliffsR / nPanics already above).
     #
     # Navigation subsystem (bbnav) — 9-series only, absent on i/s/j-series:
+    # `aMtrack` IS THE LAST MISSION'S `mTrk`, half an hour late: equal in
+    # every recording of an i, j or m robot, about 1800 s after
+    # `mssnNavStats` had it (@ScenicSystemsLLC, #229, whose log read it at
+    # mission end and got the mission before). It says how well the robot
+    # tracked, not how good its landmarks were; the key keeps the old word.
     RoombaSensorDescription(
         key="nav_landmark_quality",
         translation_key="nav_landmark_quality",
-        name="Navigation – Landmark quality",
+        name="Navigation – Tracking quality",
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,

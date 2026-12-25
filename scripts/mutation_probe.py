@@ -3737,6 +3737,34 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        }\n        if settings:',
         ("tests/test_image_prime.py",),
     ),
+    Mutation(
+        "AA28", "the skip button skips the tracked room, not the one shown (4.9.0, I38)",
+        "sensor_rooms.py",
+        "    return rooms.index(shown) if rooms.count(shown) == 1 else None\n",
+        "    return index\n",
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AA29", "the last room by the clock sends the robot home (4.9.0, I38)",
+        "vacuum.py",
+        ' or getattr(mts, "current_room_idx", None) == index):',
+        ' or True):',
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AA30", "a skipped room's name is looked up on the active map (4.9.0, I38)",
+        "vacuum.py",
+        "            names = CommandRegionNames(cloud, pmap_id)\n",
+        "            names = CommandRegionNames(cloud, None)\n",
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AA31", "after a skip an estimate reads `position` (4.9.0, I38)",
+        "sensor_rooms.py",
+        '        _by_position = getattr(mts, "room_from_position", False) is True\n',
+        "        _by_position = True\n",
+        ("tests/test_vacuum.py", "tests/test_sensor_rooms.py"),
+    ),
 )
 
 

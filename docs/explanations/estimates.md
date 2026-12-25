@@ -65,7 +65,7 @@ A new start command while a mission runs replaces its room plan. If the progress
 |---|---|
 | `position` | the room the robot's position puts it in |
 | `last_position` | the last room a position confirmed; positions have not arrived for a minute, so the room no longer follows the robot |
-| `estimate` | elapsed time against the room estimates |
+| `estimate` | elapsed time against the room estimates, also after a skip or a drive moved the room on without a position |
 | `mission_timer` | the mission timer's own value, when no estimates exist: the first planned room, or the room a report moved it to (`room_progress_observed: true`) |
 
 An automation that should act only on a verified room can check the source.

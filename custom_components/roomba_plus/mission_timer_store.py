@@ -117,6 +117,11 @@ class MissionTimerStore:
         #: Planned-room indices the robot was seen in by its position
         #: (4.4.0, enter_room); empty while positions say nothing.
         self.visited_rooms: list[int] = []
+        #: Whether a position put the robot in the current room (4.9.1,
+        #: Card I38). A skip marks its room in `visited_rooms` too and
+        #: moves the display on without one, and the room then read
+        #: `position` on robots that never sent any.
+        self.room_from_position: bool = False
         #: The rooms of a whole-home run, as positions found them
         #: (4.4.0): planned_rooms then lists rooms entered, not a plan.
         self.rooms_from_positions: bool = False
@@ -205,6 +210,9 @@ class MissionTimerStore:
             self.visited_rooms = [
                 int(i) for i in data.get("visited_rooms") or [] if isinstance(i, int)
             ]
+            self.room_from_position = bool(
+                data.get("room_from_position", bool(self.visited_rooms))
+            )
             self.rooms_from_positions = bool(data.get("rooms_from_positions", False))
             self.skipped_rooms = [
                 str(n) for n in data.get("skipped_rooms") or [] if isinstance(n, str)
@@ -240,6 +248,7 @@ class MissionTimerStore:
             "room_entered_run_sec": self.room_entered_run_sec,
             "room_estimates_sec":  self.room_estimates_sec,
             "visited_rooms":       self.visited_rooms,
+            "room_from_position":  self.room_from_position,
             "rooms_from_positions": self.rooms_from_positions,
             "skipped_rooms":       self.skipped_rooms,
             "skipped_rids":        self.skipped_rids,
@@ -349,6 +358,7 @@ class MissionTimerStore:
             self._last_phase_ts      = 0.0
             self.room_entered_run_sec = 0.0
             self.visited_rooms       = []
+            self.room_from_position = False
             self.rooms_from_positions = False
             self.skipped_rooms       = []
             self.skipped_rids        = []
@@ -358,6 +368,7 @@ class MissionTimerStore:
             self.room_progress_observed = False
             self.room_entered_run_sec = self.run_sec
             self.visited_rooms       = []
+            self.room_from_position = False
             self.rooms_from_positions = False
         self.planned_rooms       = planned_rooms
         self.total_estimated_sec = total_estimated_sec
@@ -450,6 +461,7 @@ class MissionTimerStore:
             self.room_entered_run_sec = 0.0
             self.recharge_positions = []
             self.visited_rooms = []
+            self.room_from_position = False
             self.rooms_from_positions = False
             self.skipped_rooms = []
             self.skipped_rids = []
@@ -537,6 +549,7 @@ class MissionTimerStore:
         if self.current_room_idx >= len(self.planned_rooms) - 1:
             return False  # already at last room
         self.current_room_idx += 1
+        self.room_from_position = False
         self.room_progress_observed = True
         self.room_entered_run_sec = self.run_sec
         self._schedule_save(hass, entry_id)
@@ -591,12 +604,21 @@ class MissionTimerStore:
         if not 0 <= idx < len(self.planned_rooms) or idx == self.current_room_idx:
             return False
         self.current_room_idx = idx
+        self.room_from_position = False
         self.room_progress_observed = True
         self.room_entered_run_sec = self.run_sec
         if idx not in self.visited_rooms:
             self.visited_rooms = [*self.visited_rooms, idx]
         self._schedule_save(hass, entry_id)
         return True
+
+    def assume_in_room(self, idx: int, hass: HomeAssistant, entry_id: str) -> None:
+        """The robot is taken to be in planned room `idx`, the one shown
+        from the clock (4.9.1, Card I38): a skip was pressed for it. In an
+        ordered run the rooms before it are behind the robot, so neither
+        the end of the mission nor the remaining time waits for them."""
+        if self.move_to_room(idx, hass, entry_id):
+            self.visited_rooms = sorted({*self.visited_rooms, *range(idx)})
 
     def enter_room(
         self, name: str, hass: HomeAssistant, entry_id: str
@@ -626,10 +648,14 @@ class MissionTimerStore:
             return None
         first = not self.visited_rooms
         if idx == self.current_room_idx and not first:
+            if not self.room_from_position:
+                self.room_from_position = True
+                self._schedule_save(hass, entry_id)
             return None
         left = None if first else self.current_room
         seconds = max(0.0, self.run_sec - self.room_entered_run_sec)
         self.current_room_idx = idx
+        self.room_from_position = True
         self.room_progress_observed = True
         self.room_entered_run_sec = self.run_sec
         if idx not in self.visited_rooms:
@@ -648,6 +674,7 @@ class MissionTimerStore:
         self.room_entered_run_sec = 0.0
         self.room_estimates_sec  = []
         self.visited_rooms       = []
+        self.room_from_position = False
         self.rooms_from_positions = False
         self.skipped_rooms       = []
         self.skipped_rids        = []

@@ -2117,6 +2117,7 @@ class TestTheCurrentRoomFromThePosition:
     @staticmethod
     def _state(
         monkeypatch, rooms, visited, idx, estimates, *, in_room=100.0, tracker=None,
+        by_position=None,
     ):
         from types import SimpleNamespace
 
@@ -2126,6 +2127,7 @@ class TestTheCurrentRoomFromThePosition:
         mts = MissionTimerStore()
         mts.set_mission_plan("m1", list(rooms), None, MagicMock(), "e")
         mts.visited_rooms = list(visited)
+        mts.room_from_position = bool(visited) if by_position is None else by_position
         mts.current_room_idx = idx
         mts.run_sec = 1000.0
         mts.room_entered_run_sec = 1000.0 - in_room
@@ -2179,6 +2181,19 @@ class TestTheCurrentRoomFromThePosition:
         )
         assert state["current_room"] == "Hall"
         assert state["current_room_source"] == "position"
+
+    @pytest.mark.parametrize(("in_room", "room", "left"), [
+        (100.0, "Hall", 10), (400.0, "Bath", 5), (9000.0, "Bath", 0),
+    ])
+    def test_after_a_skip_the_clock_counts_on(self, monkeypatch, in_room, room, left):
+        """4.9.1, Card I38: a skip moves on without a position. The room
+        is an estimate then, and does not stand still until the end."""
+        state = self._state(
+            monkeypatch, ["Kitchen", "Hall", "Bath"], visited=[0, 1], idx=1,
+            estimates=[600.0, 300.0, 400.0], in_room=in_room, by_position=False,
+        )
+        assert (state["current_room"], state["current_room_source"]) == (room, "estimate")
+        assert state["estimated_remaining_min"] == left
 
     def test_no_position_no_change(self, monkeypatch):
         state = self._state(
