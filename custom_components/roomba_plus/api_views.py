@@ -40,7 +40,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 
 from .const import DOMAIN, SQFT_TO_M2
-from .mission_result import rooms_left_out
+from .mission_result import mission_outcome, named_rooms, rooms_left_out
 from .mission_store import MissionStore
 from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
@@ -130,19 +130,41 @@ def _nearest[T](index: dict[int, T], record: dict[str, Any], tolerance_sec: int)
     return index[best] if abs(best - started) <= tolerance_sec else None
 
 
-def _add_rooms_to_retry(
+#: What a row says about the rooms its mission left out (4.9.1, Card I35).
+_LEFT_OUT_UNKNOWN: dict[str, list[str] | None] = {
+    "rooms_to_retry": None, "skipped_rooms": None, "missed_rooms": None,
+}
+
+
+def _left_out(data: RoombaData, record: dict[str, Any]) -> dict[str, list[str] | None]:
+    """The rooms a mission left out: all of them, the skipped ones and the
+    ones it did not reach. All three None where that is not known."""
+    rooms = rooms_left_out(data, record)
+    outcome = mission_outcome(record)
+    if rooms is None or outcome is None:
+        return dict(_LEFT_OUT_UNKNOWN)
+    return {
+        "rooms_to_retry": rooms,
+        **{key: named_rooms(data, record, outcome[key])
+           for key in ("skipped_rooms", "missed_rooms")},
+    }
+
+
+def _add_rooms_left_out(
     data: RoombaData, rows: list[dict[str, Any]], tolerance_sec: int = 120,
 ) -> None:
-    """Each row's `rooms_to_retry`, from the mission stored here (4.9.1,
-    Card I35). The cloud's own rows do not know which rooms were asked for
-    or skipped, so they are matched by their start, as for `zones`."""
+    """Fill each row's rooms left out from the mission stored here. The
+    cloud's own rows do not know which rooms were asked for or skipped, so
+    they are matched by their start, as for `zones`."""
     index = {
-        started: rooms_left_out(data, record)
+        started: _left_out(data, record)
         for record in (data.mission_store.records if data.mission_store else [])
         if (started := _start_ts(record)) is not None
     }
     for row in rows:
-        row["rooms_to_retry"] = _nearest(index, row, tolerance_sec)
+        found = _nearest(index, row, tolerance_sec)
+        if found is not None:
+            row.update(found)
 
 
 def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dict[int, list[str]]:
@@ -283,7 +305,7 @@ def _cloud_record_to_unified(
         "zones":        [],   # F4a: populated by _inject_zones() below
         "error_code":   error_code,
         "ended_by":     None,                        # the cloud does not say
-        "rooms_to_retry": None,                      # _add_rooms_to_retry()
+        **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
         "recharges":    record.get("chrgs"),
         "evacuations":  record.get("evacs"),
         "dirt_events":  record.get("dirt"),
@@ -459,7 +481,7 @@ def _local_record_to_unified(
         "zones":        record.get("zones") or _prime_rooms(record, names),
         "error_code":   record.get("error_code"),
         "ended_by":     record.get("ended_by"),      # low_battery (4.9)
-        "rooms_to_retry": None,                      # _add_rooms_to_retry()
+        **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
         "recharges":    None,                        # no local accumulator
         # `evacs` from the Classic cloud merge, `evacuations` as the
         # Prime sync writes it (I1).
@@ -797,7 +819,7 @@ class MissionHistoryView(RoombaPlusView):
             records = [_local_record_to_unified(r, _names, _by_pmap) for r in local]
         else:
             records = []
-        _add_rooms_to_retry(data, records)
+        _add_rooms_left_out(data, records)
 
         # v2.3.0 — inject alignment_confidence for cloud-source records
         aligner = getattr(data, "umf_aligner", None)

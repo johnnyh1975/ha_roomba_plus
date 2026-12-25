@@ -3712,7 +3712,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA22", "the cloud's mission rows do not get the rooms left out (4.9.1, I35)",
         "api_views.py",
-        '        _add_rooms_to_retry(data, records)\n',
+        '        _add_rooms_left_out(data, records)\n',
         '',
         ("tests/test_api_views.py",),
     ),

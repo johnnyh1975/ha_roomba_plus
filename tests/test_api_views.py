@@ -330,7 +330,7 @@ class TestRecordsFormat:
             # 4.9 — why a mission ended before it was done (local only)
             "ended_by",
             # 4.9.1 — what a retry would clean (Card I35)
-            "rooms_to_retry",
+            "rooms_to_retry", "skipped_rooms", "missed_rooms",
         }
         assert required == set(u.keys())
 
@@ -348,7 +348,7 @@ class TestRecordsFormat:
             # 4.9 — why a mission ended before it was done (local only)
             "ended_by",
             # 4.9.1 — what a retry would clean (Card I35)
-            "rooms_to_retry",
+            "rooms_to_retry", "skipped_rooms", "missed_rooms",
         }
         assert required == set(u.keys())
 
@@ -598,14 +598,14 @@ class TestRecordsUnionWithLocal:
     async def test_the_rooms_left_out_reach_both_kinds_of_row(self):
         """4.9.1, Card I35: the cloud's row takes them from the mission
         stored here, matched by its start; one without a match says null."""
-        asked = {"scope": "rooms", "zones": ["Kitchen", "Hall"], "result": "completed"}
+        asked = {"scope": "rooms", "zones": ["Kitchen", "Hall", "Bath"], "result": "completed"}
         matched = {
             "id": "m_1", "started_at": "2023-11-14T22:13:50+00:00",
-            "dirt": 1, "last_cleaned_rooms": ["Kitchen"], **asked,
+            "dirt": 1, "last_cleaned_rooms": ["Kitchen"], "skipped_rooms": ["Bath"], **asked,
         }
         only_here = {
             "id": "m_2", "started_at": "2023-11-15T10:00:00+00:00",
-            "last_cleaned_rooms": ["Kitchen", "Hall"], **asked,
+            "last_cleaned_rooms": ["Kitchen", "Hall", "Bath"], **asked,
         }
         entry = self._make_entry(
             [_cloud_rec(start_ts=1700100000, end_ts=1700103600),
@@ -615,8 +615,14 @@ class TestRecordsUnionWithLocal:
         entry.runtime_data.mission_store.records = [matched, only_here]
         resp = await MissionHistoryView().get(
             _make_request(self._hass_for(entry), fmt="records"), "abc123")
-        assert [(r["source"], r["rooms_to_retry"]) for r in json.loads(resp.body)] == [
-            ("cloud", ["Hall"]), ("local", []), ("cloud", None)]
+        assert [
+            (r["source"], r["rooms_to_retry"], r["skipped_rooms"], r["missed_rooms"])
+            for r in json.loads(resp.body)
+        ] == [
+            ("cloud", ["Hall", "Bath"], ["Bath"], ["Hall"]),
+            ("local", [], [], []),
+            ("cloud", None, None, None),
+        ]
 
     @pytest.mark.asyncio
     async def test_no_unmatched_local_records_unchanged(self):
