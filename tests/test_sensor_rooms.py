@@ -2358,6 +2358,20 @@ class TestTheRunningMissionAsStates:
         sensor.hass = MagicMock()
         assert sensor.extra_state_attributes["area_id"] == "kitchen"
 
+    @pytest.mark.asyncio
+    async def test_on_prime_a_timeline_report_is_shown_at_once(self, monkeypatch):
+        """Not at the next 30 s tick: automations follow the robot by it."""
+        sr = self._state(monkeypatch, {"current_room": "Kitchen"})
+        monkeypatch.setattr(sr.IRobotEntity, "async_added_to_hass", AsyncMock())
+        monkeypatch.setattr(sr, "async_track_time_interval", MagicMock())
+        entry = self._entry()
+        entry.runtime_data.prime_coordinator = MagicMock()
+        sensor = sr.RoombaCurrentRoomSensor(None, "BLID", entry)
+        sensor.async_on_remove = MagicMock()
+        await sensor.async_added_to_hass()
+        entry.runtime_data.prime_coordinator.async_add_listener.assert_called_once_with(
+            sensor.async_write_ha_state)
+
     def test_no_mission_no_room(self, monkeypatch):
         sr = self._state(monkeypatch, {})
         assert sr.RoombaCurrentRoomSensor(None, "BLID", self._entry()).native_value is None

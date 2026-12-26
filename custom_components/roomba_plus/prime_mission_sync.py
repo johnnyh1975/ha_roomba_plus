@@ -952,7 +952,7 @@ def prime_mission_plan(
 
     NAMES, NOT IDS (#259). The plan is what the current room shows and
     what the timeline's room reports are matched against, by name
-    (PrimeCoordinator._advance_display_if_next). A plan of ids showed
+    (PrimeCoordinator._show_room). A plan of ids showed
     @woopstar's `12` for his office and never moved on. A region the
     cloud has no name for keeps its id rather than being dropped, so the
     plan still has one entry per region the robot was sent to.

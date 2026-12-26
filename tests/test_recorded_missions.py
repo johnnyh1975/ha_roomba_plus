@@ -956,6 +956,7 @@ class TestARoombaMini:
     is the mission's running total (107, 247 ... 775)."""
 
     NAME = "prime_mini_ha_whole_home_evac.json"
+    SKIPS = "prime_mini_ha_rooms_first_and_last_skipped.json"
     SKU = "F150000"   # placeholder: the recording names the prefix only
 
     @pytest.mark.asyncio
@@ -1071,6 +1072,76 @@ class TestARoombaMini:
         assert (record["skipped_rooms"], record["rooms_cleaned"]) == (["4"], ["10"])
         assert mission_outcome(record)["type"] == "completed_with_skips"
         assert rooms_left_out(None, record) == ["4"]
+
+    @pytest.mark.asyncio
+    async def test_the_first_and_the_last_room_skipped(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 172, four rooms: 4 and 8 skipped by the button, 3 and 1
+        finished. After the last skip the robot drove home by itself."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.SKIPS, self.SKU)
+        assert [n for _t, n in played.started] == [172]
+        record = _record(played, 172)
+        assert [m for _t, m in played.completed] == [record["id"]]
+        assert played.rooms == ["3", "1"]
+        assert sorted(record["skipped_rooms"]) == ["4", "8"]
+        assert mission_outcome(record)["type"] == "completed_with_skips"
+
+    @pytest.mark.asyncio
+    async def test_the_current_room_is_the_robots_not_the_clocks(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@tmendo on 4.9.1b6, 26 December 2026, mission 172: the display
+        had moved to the bedroom while the robot was still in the hallway,
+        and he skipped the wrong room by it (at 367 s). With 300 s as the
+        estimate for each room, the clock is ahead of the robot in all of
+        them; the display follows its drives, and stays on the way home."""
+        from custom_components.roomba_plus.sensor_rooms import (
+            _resolve_smart_tier_room_state,
+        )
+
+        recording = json.loads((RECORDINGS / self.SKIPS).read_text(encoding="utf-8"))
+        rooms = {"4": "Hallway", "3": "Bedroom", "1": "Office", "8": "Kitchen"}
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup_from(recording, sku=self.SKU)
+        data = entry.runtime_data
+        data.prime_room_names = dict(rooms)
+        data.prime_time_estimates = None   # so the measured times count
+        data.robot_profile_store.room_estimate_cache = {
+            f"{name}|x": 300.0 for name in rooms.values()}
+        store = data.mission_timer_store
+        seen: list[tuple[int, str, str]] = []
+
+        def _look() -> None:
+            state = _resolve_smart_tier_room_state(entry)
+            now = (state.get("current_room"), state.get("current_room_source"))
+            if now[0] and (not seen or seen[-1][1:] != now):
+                seen.append((round(replay.elapsed), *now))
+
+        try:
+            for message in recording["messages"]:
+                t = float(message["t"])
+                if store.mission_id is not None and not store.planned_rooms:
+                    # The plan of a start from Home Assistant.
+                    store.set_mission_plan(
+                        store.mission_id, list(rooms.values()), 1200.0, hass,
+                        entry.entry_id, room_estimates_sec=[300.0] * 4)
+                while replay.elapsed + 15 < t:
+                    await replay.run_timers_until(replay.elapsed + 15, freezer)
+                    _look()
+                await replay.run_timers_until(t, freezer)
+                if message["source"] == "shadow":
+                    await replay.shadow(t, message["shadow"], message["reported"])
+                elif message["source"] == "timeline":
+                    await replay.timeline(t, message["payload"])
+                _look()
+        finally:
+            await replay.unload()
+        assert seen == [
+            (14, "Hallway", "estimate"),   # the plan, before the robot named a room
+            (26, "Hallway", "position"), (372, "Bedroom", "position"),
+            (882, "Office", "position"), (1774, "Kitchen", "position"),
+        ]
 
     @pytest.mark.asyncio
     async def test_a_restart_in_a_room_keeps_its_event(

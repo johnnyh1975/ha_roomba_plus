@@ -3765,6 +3765,22 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        _by_position = True\n",
         ("tests/test_vacuum.py", "tests/test_sensor_rooms.py"),
     ),
+    Mutation(
+        "AA32", "on Prime the clock moves a planned mission's room (4.9.1b6, @tmendo)",
+        "prime_coordinator.py",
+        "        if current_id is not None:\n            self._show_room(",
+        "        _mts = self.entry.runtime_data.mission_timer_store\n"
+        "        if current_id is not None and (not _mts.planned_rooms or _mts.rooms_from_positions):\n"
+        "            self._show_room(",
+        ("tests/test_prime_coordinator.py", "tests/test_recorded_missions.py"),
+    ),
+    Mutation(
+        "AA33", "a drive adds its target to a mission without a plan (4.9.1)",
+        "prime_coordinator.py",
+        "            if name is None or not (entered or name in store.planned_rooms):\n",
+        "            if name is None:\n",
+        ("tests/test_prime_coordinator.py",),
+    ),
 )
 
 

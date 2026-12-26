@@ -124,7 +124,8 @@ a percentage, not energy, so the use is the drop in points.
   `skipped` or `completed`, Matter's words, from the same resolution as the
   room; where the room is an estimate, so are they.
   An automation that follows the robot, such as lights by room, can check
-  `current_room_source`: `position` while positions arrive,
+  `current_room_source`: `position` while positions arrive, or on Prime
+  once the robot has reported a room,
   `last_position` once they have stopped for a minute and the room no
   longer follows the robot.
 

@@ -1641,7 +1641,8 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
 
     Both generations, created where `mission_progress` is (sensor.py).
     A 30 s tick, because lewis firmware reports the mission only on state
-    changes, and every mission status message.
+    changes, and every mission status message. On Prime also every report
+    of the mission timeline, which is what places the robot in a room.
     """
 
     _live_state = True
@@ -1661,6 +1662,11 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
                 datetime.timedelta(seconds=30),
             )
         )
+        coordinator = getattr(self._config_entry.runtime_data, "prime_coordinator", None)
+        if coordinator is not None:
+            self.async_on_remove(
+                coordinator.async_add_listener(self.async_write_ha_state)
+            )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "cleanMissionStatus" in new_state

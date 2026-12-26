@@ -422,21 +422,9 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         room = getattr(newest, "room", None)
         region_id = getattr(room or getattr(newest, "travel", None), "region_id", None)
         current_id = str(region_id) if region_id is not None else None
-        previous, self._last_room_id = self._last_room_id, current_id
-        # A MISSION HOME ASSISTANT DID NOT START (4.6.0, C78): no plan,
-        # so the rooms the timeline names become one, in the order the
-        # robot enters them -- current room, rooms visited, time per room.
-        if room is not None and current_id is not None:
-            self._note_room_without_plan(current_id)
-        if previous is None or previous == current_id:
-            return
-        # Prime reports where it is going more precisely than Classic
-        # does: a region id, against Classic's bare "am I driving" bit.
-        # An observation may move the display without a forecast agreeing
-        # -- a robot in auto pass mode never gets one -- but ONLY WHEN IT
-        # MATCHES THE PLANNED ROOM, so two sources cannot push the index
-        # past each other.
-        self._advance_display_if_next(previous)
+        self._last_room_id = current_id
+        if current_id is not None:
+            self._show_room(current_id, entered=room is not None)
 
     def _fire_room_completed(self, room: FinishedRoom) -> None:
         """`roomba_plus_room_completed` for a room the robot finished."""
@@ -458,65 +446,38 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             },
         )
 
-    def _note_room_without_plan(self, region_id: str) -> None:
-        """The room the timeline reports, for a mission without a plan.
+    def _show_room(self, region_id: str, *, entered: bool) -> None:
+        """Show the room the timeline names, in it or on the way there.
 
-        Started in the app, by a schedule or on the robot, a mission has
-        no plan here: only a start from Home Assistant writes one
-        (room_cleaning._note_mission_plan). The timeline names each room
-        as the robot enters it, which is what `enter_room` takes -- the
-        whole-home form Classic uses for positions (4.4.0): the list is
-        the rooms entered, in that order, not a forecast.
+        THE ROBOT SAYS WHICH ROOM, so the clock does not guess it (4.9.1,
+        @tmendo). Until then a mission with a plan moved on only once the
+        robot had left the room shown, and the room estimates ran ahead of
+        that: his Mini was still in the hallway while the display, and the
+        automation that skips by it, had gone on to the bedroom.
+        `enter_room` is what a Classic robot's position calls: the display
+        follows the robot in its own order, and a room that is not in the
+        plan changes nothing.
 
-        A mission with a plan from Home Assistant is left alone; its
-        display moves by `_advance_display_if_next`. A region without a
-        name is left out rather than shown as a number.
+        A MISSION WITHOUT A PLAN (4.6.0, C78) -- a whole-home clean, one
+        started on the robot -- gets its list this way, room by room as
+        the robot enters them. Only then: a drive may still end elsewhere.
+        The drive to the dock names no room, and the last one stays.
+
+        A region without a name is left out rather than shown as a number.
         """
         try:
             store = getattr(self.entry.runtime_data, "mission_timer_store", None)
             if store is None or getattr(store, "mission_id", None) is None:
                 return
-            if store.planned_rooms and not store.rooms_from_positions:
-                return
             name = self._room_name(region_id)
-            if not name:
+            if name is None and region_id in store.planned_rooms:
+                # A plan keeps the id of a region the cloud has no name for.
+                name = region_id
+            if name is None or not (entered or name in store.planned_rooms):
                 return
             store.enter_room(name, self.hass, self.entry.entry_id)
         except Exception:  # noqa: BLE001 -- room progress must not stop the stream
             _LOGGER.debug("Prime timeline: could not note the room", exc_info=True)
-
-    def _advance_display_if_next(self, finished_id: str | None) -> None:
-        """Move the room display on, when the robot confirms the move.
-
-        Called with the region the robot has just LEFT. If that is the
-        room the display is currently showing, the robot has moved on
-        and the display should follow.
-
-        Deliberately narrow: anything other than an exact match on the
-        current room is ignored. A mission can revisit, a report can
-        arrive late, and the Classic path may also be advancing on the
-        same entry -- none of which should move the index twice.
-        """
-        try:
-            if not finished_id:
-                return
-            store = getattr(self.entry.runtime_data, "mission_timer_store", None)
-            if store is None or not store.planned_rooms:
-                return
-            index = store.current_room_idx
-            if not 0 <= index < len(store.planned_rooms) - 1:
-                return
-            if self._room_name(finished_id) != store.planned_rooms[index]:
-                return
-            if store.advance_room(self.hass, self.entry.entry_id):
-                _LOGGER.debug(
-                    "AUTO-ADVANCE-ROOM: Prime timeline reports %s finished "
-                    "-- display advanced to %s (no estimate consulted)",
-                    store.planned_rooms[index],
-                    store.planned_rooms[index + 1],
-                )
-        except Exception:  # noqa: BLE001
-            return
 
     def _room_name(self, region_id: str) -> str | None:
         """The display name for a region id, if the cloud knows one."""
@@ -1272,7 +1233,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         room index but kept the planned rooms, so his app run showed the
         `12` of an earlier mission as its current room for hours. With no
         usable command the plan is the whole home, which the timeline
-        fills room by room (`_note_room_without_plan`).
+        fills room by room (`_show_room`).
 
         `keep`: Home Assistant wrote a plan for this start moments ago,
         and the command it sent may not have reached the shadow yet.

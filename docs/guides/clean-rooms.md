@@ -121,7 +121,7 @@ On Classic robots Roomba+ sends what the iRobot app sends: the mission's map and
 - **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean (Classic). Not when the last room is only an estimate or was named from another room: then the robot leaves that room out and cleans on.
 - **Room tracking moves on.** The skipped room counts as done at once: the remaining time leaves it out and room history does not record it as cleaned. The current room moves when a position confirms the next room, or after 20 seconds, unless the latest position still lies in the skipped room.
 - **Confirmed on two Classic robots**, an i7+ among them.
-- **Prime robots** get the plain `skip` their app sends, without a room: `params` do nothing. A Roomba Mini stopped and drove to the next room about four seconds later; the mission's result is then `completed_with_skips`. Skipping the last room has not been tried on a robot.
+- **Prime robots** get the plain `skip` their app sends, without a room: `params` do nothing. A Roomba Mini stopped and drove to the next room about four seconds later, and after the last room drove home by itself; the mission's result is then `completed_with_skips`.
 - **The diagnostics** keep each attempt under `field_evidence.skip_attempts`: what was sent, how the room was found, and the mission 20 seconds and a minute later.
 
 ## Naming rooms and areas
