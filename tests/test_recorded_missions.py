@@ -505,6 +505,85 @@ class TestAJ9AndABraavaTakingTurns:
         assert abs(played.records[2]["stuck_at_ts"] - (start + 15449)) < 60
 
 
+class TestARoomItCouldNotReach:
+    """@msva17's j7+ on 4.9.1b4 (#286), six rooms one per mission. To room
+    2 it drove, turned back after 47 s, tried again and went home: it never
+    vacuumed (`operatingMode` 0 and 1, never 2), noted pause 48 (path
+    blocked) and counted the mission in `nStuck`, 164 to 165. Room 0
+    recharged in the middle."""
+
+    RECORDING = "classic_j7_clean_base_rooms_path_blocked_recharge_b4.json"
+
+    async def _records(self, hass, monkeypatch, freezer):
+        played = await _play(hass, monkeypatch, self.RECORDING, freezer=freezer)
+        assert len(played.started) == len(played.completed) == 6
+        return played, {r["zones"][0]: r for r in played.records}
+
+    @pytest.mark.asyncio
+    async def test_it_is_abandoned_and_teaches_auto_nothing(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.battery_wait import Room, room_use
+        from custom_components.roomba_plus.mission_result import mission_outcome
+
+        played, by_room = await self._records(hass, monkeypatch, freezer)
+        assert mission_outcome(by_room["Room 2"])["type"] == "stuck_abandoned"
+        assert by_room["Room 2"]["duration_min"] == 5
+        assert by_room["Room 2"]["battery_used_pct"] > 0
+        assert room_use(played.records, Room("2", "Room 2")) is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.xfail(strict=True, reason=(
+        "The robot counts the stuck only at the end, in a message without a "
+        "mission status, so the end is not yet known as stuck when the last "
+        "room is announced: `room_completed` fires for a room never entered."
+    ))
+    async def test_it_is_not_reported_as_completed(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        played, _by_room = await self._records(hass, monkeypatch, freezer)
+        assert "Room 2" not in played.rooms
+
+    @pytest.mark.asyncio
+    async def test_the_recharged_room_teaches_auto_both_legs(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Left at 46, docked at about 13, out again at about 62, done at
+        about 52: @msva17's Home Assistant said 44 %."""
+        from custom_components.roomba_plus.battery_wait import Room, room_use
+
+        played, by_room = await self._records(hass, monkeypatch, freezer)
+        room_0 = by_room["Room 0"]
+        assert (room_0["result"], room_0["battery_recharged"]) == ("completed", True)
+        assert room_0["duration_min"] == pytest.approx(84, abs=1)
+        assert room_0["recharge_min"] == pytest.approx(46, abs=1)
+        assert room_0["battery_used_pct"] == pytest.approx(44, abs=4)
+        assert room_use(played.records, Room("0", "Room 0")) == room_0["battery_used_pct"]
+
+
+class TestABraavaWithItsLidOpened:
+    """@msva17's Braava jet m6 on 4.9.1b4 (#286), four rooms one per
+    mission. In the fourth its lid was opened after 85 s (error 45);
+    46 s later it was closed and resumed, and it finished the room."""
+
+    @pytest.mark.asyncio
+    async def test_it_resumed_and_its_battery_counts_for_auto(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.battery_wait import Room, room_use
+
+        played = await _play(hass, monkeypatch, "classic_braava_m6_rooms_lid_opened_b4.json",
+                             freezer=freezer)
+        assert [r for _t, r in played.completed] == ["completed"] * 3 + ["stuck_and_resumed"]
+        assert [r["duration_min"] for r in played.records] == [45, 21, 55, 61]
+        # What @msva17's Home Assistant recorded, with a clock learned before.
+        for record, used in zip(played.records, (25, 7, 24, 26), strict=True):
+            assert record["battery_used_pct"] == pytest.approx(used, abs=4)
+        kitchen = played.records[3]
+        assert (kitchen["error_code"], kitchen["self_recovered"]) == (45, True)
+        assert room_use(played.records, Room("10", "Room 10")) == kitchen["battery_used_pct"]
+
+
 class TestAPlainDock:
     """@azeiop's i7 on a plain dock, both missions from an app favorite
     that names no map."""
