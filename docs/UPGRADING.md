@@ -70,6 +70,9 @@ What you may notice:
   replaced the part and never reset it, reset it in Home Assistant or in
   the iRobot app. A reset made in Home Assistant that is newer than
   iRobot's stays valid.
+- **The sensor *Navigation – Landmark quality* is called *Navigation –
+  Tracking quality***. Same entity id, same values: it never counted
+  landmarks.
 - **In Portuguese the device tracker says *A limpar*** instead of
   *Limpando*. An automation that compares this state needs the new text.
 
