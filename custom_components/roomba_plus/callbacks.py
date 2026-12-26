@@ -2400,6 +2400,11 @@ def _confirm_mission_end(
             ms.finished_by_robot
             and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
             and result_override not in ("error", "stuck_and_abandoned")
+            # COUNTED ONLY AFTER THE END, in a message without a mission
+            # status (@msva17's j7+, #286): no stuck was seen on the way, so
+            # there is no override, and the record says `stuck`. The room
+            # must not be done where the mission is not.
+            and not (result_override is None and nstuck_delta > 0)
         )
         if _last_room_finished:
             try:
@@ -3509,6 +3514,11 @@ def make_mission_callback(
         if _travelling is True and not ms.was_travelling and _is_drive_off_the_dock(ms):
             # What the robot did before this drive was backing off the dock.
             ms.cleaned_in_room = False
+            # Nor has it worked in the first room yet. @msva17's j7+ (#286)
+            # said `run` without the travel bit while it backed off the
+            # dock, then drove to a room it could not reach and went home:
+            # the room was recorded as cleaned and reported completed.
+            ms.ran_in_room = False
         # NOT ON THE MESSAGE THAT ENDS A DRIVE (#257). That message is
         # `run` and not travelling, so it set the flag just before the
         # advance read it: every drive ending in `run` counted as leaving

@@ -533,16 +533,16 @@ class TestARoomItCouldNotReach:
         assert room_use(played.records, Room("2", "Room 2")) is None
 
     @pytest.mark.asyncio
-    @pytest.mark.xfail(strict=True, reason=(
-        "The robot counts the stuck only at the end, in a message without a "
-        "mission status, so the end is not yet known as stuck when the last "
-        "room is announced: `room_completed` fires for a room never entered."
-    ))
     async def test_it_is_not_reported_as_completed(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
-        played, _by_room = await self._records(hass, monkeypatch, freezer)
+        """`room_completed` fired for it and the record listed it as
+        cleaned: backing off the dock counted as working in the room."""
+        played, by_room = await self._records(hass, monkeypatch, freezer)
         assert "Room 2" not in played.rooms
+        assert len(played.rooms) == 5
+        assert by_room["Room 2"]["last_cleaned_rooms"] == []
+        assert by_room["Room 0"]["last_cleaned_rooms"] == ["Room 0"]
 
     @pytest.mark.asyncio
     async def test_the_recharged_room_teaches_auto_both_legs(

@@ -8537,6 +8537,22 @@ class TestHowAMissionEnds:
         )
         return captured
 
+    @pytest.mark.parametrize(("case", "done"), [
+        ({"nstuck": 0}, [1]),
+        ({"stuck": True}, [1]),
+        # Counted only after the end, with no stuck seen on the way: the
+        # record says `stuck` (@msva17's j7+, #286).
+        ({}, []),
+    ], ids=["plain", "resumed", "counted-at-the-end"])
+    def test_the_last_room_is_done_only_where_the_mission_is(self, monkeypatch, case, done):
+        from custom_components.roomba_plus import callbacks
+
+        completed: list[int] = []
+        monkeypatch.setattr(callbacks, "_complete_the_last_room",
+                            lambda _hass, _entry, _ms: completed.append(1))
+        self._end(monkeypatch, finished=True, **case)
+        assert completed == done
+
     @pytest.mark.parametrize(("case", "result"), [
         ({}, None),
         # An empty battery (46) after a stuck: an error, not a recovery.
