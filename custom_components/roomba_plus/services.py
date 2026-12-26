@@ -120,7 +120,14 @@ from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
 from .mission_result import rooms_left_out
 from .room_times import mission_keys, set_excluded
-from .models import ConnectionType, RoombaConfigEntry, RoombaData, prime_rooms_gone
+from .models import (
+    ConnectionType,
+    RoombaConfigEntry,
+    RoombaData,
+    prime_map_here,
+    prime_names_by_map,
+    prime_rooms_gone,
+)
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
@@ -1176,6 +1183,21 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                     prime_region_names_from_command(config_entry.runtime_data)
                 )
             names_by_id.update(config_entry.runtime_data.prime_room_names or {})
+            # ON SEVERAL MAPS A ZONE IS NAMED WITH ITS MAP (#321): the same
+            # number is another zone or a room on the other floor. The map
+            # the robot is on comes last and so wins a shared name.
+            by_map = prime_names_by_map(config_entry.runtime_data)
+            if len(by_map) > 1:
+                here = prime_map_here(config_entry.runtime_data)
+                on_a_map = {rid for names in by_map.values() for rid in names}
+                names_by_id = {
+                    (f"{here}/{rid}" if here else rid): name
+                    for rid, name in names_by_id.items() if rid not in on_a_map
+                }
+                for map_id in sorted(by_map, key=lambda m: m == here):
+                    names_by_id.update({
+                        f"{map_id}/{rid}": name for rid, name in by_map[map_id].items()
+                    })
 
             # ROOMS ARE NOT ZONES, and this map holds both.
             #
@@ -1201,7 +1223,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                 names_by_id = {
                     zid: name
                     for zid, name in names_by_id.items()
-                    if str(zid) in _zone_only
+                    if str(zid).rsplit("/", 1)[-1] in _zone_only
                 }
 
             names_to_ids = {name: zid for zid, name in names_by_id.items()}
@@ -1225,7 +1247,15 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         if backend is None:
             continue
 
-        prefixed = [f"{ZID_PREFIX}{zid}" for zid in zone_ids]
+        if any("/" in zid for zid in zone_ids) and not all("/" in zid for zid in zone_ids):
+            # One zone's map is not known: `clean_rooms` finds the map of
+            # all of them, or refuses.
+            zone_ids = [zid.rsplit("/", 1)[-1] for zid in zone_ids]
+        # `<map>/zid_<zone>`: the map first, then the type (clean_rooms).
+        prefixed = [
+            "/".join([*zid.split("/")[:-1], f"{ZID_PREFIX}{zid.split('/')[-1]}"])
+            for zid in zone_ids
+        ]
 
         # THE SAME MODE OPTION clean_room HAS HAD ALL ALONG.
         #

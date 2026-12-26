@@ -60,7 +60,7 @@ from .map_renderer import (
     RendererConfig,
     label_font,
 )
-from .models import RoombaConfigEntry
+from .models import RoombaConfigEntry, prime_names_on_map
 from .prime_coordinator import note_stream
 from .prime_room_map import (
     METRES_TO_MM,
@@ -68,6 +68,7 @@ from .prime_room_map import (
     PrimeFloorPlan,
     async_build_prime_floor_plan,
     async_build_prime_room_polygons,
+    async_read_prime_map_names,
     prime_calibration_points,
 )
 from .room_layout import (
@@ -1274,7 +1275,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         """
         data = self._config_entry.runtime_data
         zone_names = {
-            **(getattr(data, "prime_room_names", None) or {}),
+            **prime_names_on_map(data, p2map_id),
             **(getattr(floor_plan, "room_names", None) or {}),
         }
         found: dict[str, str] = {}
@@ -1364,6 +1365,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 if entry.get("p2map_id") == p2map_id:
                     version = entry.get("active_p2mapv_id") or ""
                     break
+            await async_read_prime_map_names(self._config_entry, versions)
         except Exception:  # noqa: BLE001
             record_failure("map version read", "listing active map versions")
             _LOGGER.debug("Prime map: could not read map versions", exc_info=True)
@@ -2159,6 +2161,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             and _time_mod.monotonic() < self._retry_undrawn_at
         ):
             return
+        published = self.extra_state_attributes
         drawn = await self._async_refresh_rooms()
         # Counted once the refresh is over: a request that waited for it
         # read the count before, and so sees that one ran.
@@ -2175,6 +2178,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._undrawn = (None, None)
         self._rendered_for_map_version = version
         self._rendered_map_id = map_id
+        # THE OUTLINES GO WITH THE PICTURE (#321, @arielgr). They are this
+        # entity's attributes, and only the picture was new after the map
+        # select changed: a card drew the other floor's rooms over it until
+        # something else wrote the state. Only when they changed -- a write
+        # makes the browser fetch the picture again.
+        if self.hass is not None and self.extra_state_attributes != published:
+            self.async_write_ha_state()
 
     def _live_position_belongs_here(self) -> bool:
         """Whether the robot's live position describes the map on screen.

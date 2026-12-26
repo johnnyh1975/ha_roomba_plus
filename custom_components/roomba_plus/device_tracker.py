@@ -60,7 +60,12 @@ from .live_position import LivePositionStream, requested_position_mm
 from .position_room import auto_position_turn, fixed_live_path_turn
 from .entity import IRobotEntity
 from .structural_failures import record_failure, record_success
-from .models import ConnectionType, RoombaConfigEntry
+from .models import (
+    ConnectionType,
+    RoombaConfigEntry,
+    prime_names_by_map,
+    prime_region_map,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -551,6 +556,13 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # The cache is filled from _async_refresh_prime_rooms(), and it
         # holds the same names the cleaning services use, so the tracker
         # and clean_room always agree about what a room is called.
+        #
+        # WITH SEVERAL MAPS, by the map the robot is on (#321): the cache
+        # holds the rooms of the map chosen in Home Assistant, and the
+        # same number is another room there.
+        region_map = prime_region_map(data, region_id)
+        if region_map is not None:
+            return prime_names_by_map(data)[region_map][region_id]
         for name, qualified in self._prime_rooms.items():
             # ZONES CARRY A PREFIX IN THEIR ID. A room is
             # "MAP/15"; a zone is "MAP/zid_101", because the type has to

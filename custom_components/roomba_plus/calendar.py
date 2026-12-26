@@ -73,7 +73,7 @@ from .classic_schedule_write import (
 )
 from .entity import IRobotEntity
 from .todo import MaintenanceWording
-from .models import ConnectionType, RoombaConfigEntry
+from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .schedule_ownership import this_robots
 from .schedules import classic_room_name
 from .schedule_parser import (
@@ -840,7 +840,48 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         # displayed map already supplied always wins.
         for rid, name in (await self._names_from_all_maps()).items():
             names.setdefault(rid, name)
-        return names
+        return {**names, **self._names_with_map()}
+
+    def _names_with_map(self) -> dict[str, str]:
+        """{`<map>/<region>`: name} on a robot with several maps (#321): a
+        region id repeats across them, and a schedule says which map it
+        cleans. The schedule coordinator's names win, as they do above."""
+        data = self._config_entry.runtime_data
+        coordinator = getattr(data, "prime_schedule_coordinator", None)
+        by_schedule = getattr(coordinator, "room_names_by_map", None)
+        found = {
+            f"{map_id}/{rid}": name
+            for source in (prime_names_by_map(data), by_schedule)
+            if isinstance(source, dict)
+            for map_id, names in source.items()
+            for rid, name in names.items()
+        }
+        return found if len({key.rsplit("/", 1)[0] for key in found}) > 1 else {}
+
+    def _labels(
+        self, names: dict[str, str], region_ids: list[str], schedule_id: str | None
+    ) -> list[str]:
+        """The names of a schedule's regions, on the map it cleans."""
+        from .prime_schedule_services import command_map  # noqa: PLC0415
+
+        coordinator = getattr(
+            self._config_entry.runtime_data, "prime_schedule_coordinator", None
+        )
+        on_map = next(
+            (
+                found
+                for _cid, schedules in getattr(coordinator, "data", None) or []
+                for schedule in schedules
+                if schedule_id and schedule.schedule_id == schedule_id
+                for command in getattr(schedule.options, "commands", None) or []
+                if (found := command_map(command))
+            ),
+            None,
+        )
+        return [
+            names.get(f"{on_map}/{rid}") or names.get(rid) or f"Zone {rid}"
+            for rid in region_ids
+        ]
 
     async def _names_from_all_maps(self) -> dict[str, str]:
         """Room names from every map on the account.
@@ -934,8 +975,10 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         )
         return parse_prime_schedule_occurrences(schedules, start, end)
 
-    def _zone_labels(self, region_ids: list[str]) -> list[str]:
-        return [self._cached_room_names.get(rid, f"Zone {rid}") for rid in region_ids]
+    def _zone_labels(
+        self, region_ids: list[str], schedule_id: str | None = None
+    ) -> list[str]:
+        return self._labels(self._cached_room_names, region_ids, schedule_id)
 
     async def async_update(self) -> None:
         """HA's own periodic polling refreshes the cache `event` reads
@@ -1417,6 +1460,14 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
                 **merged,
             }
 
+        # A NUMBER THAT IS TWO ROOMS (#321) goes by its map, which the
+        # schedule actions take too. The others keep their bare id.
+        with_map = self._names_with_map()
+        for rid in list(merged):
+            here = {k: n for k, n in with_map.items() if k.rsplit("/", 1)[1] == rid}
+            if len(set(here.values())) > 1:
+                del merged[rid]
+                merged.update(here)
         return merged
 
     def _robot_has_stopped(self) -> bool:
@@ -1505,7 +1556,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         chosen = min(future, key=lambda o: o[0])
         start, end, region_ids = chosen[0], chosen[1], chosen[2]
         return _to_calendar_event(
-            start, end, self._zone_labels(region_ids),
+            start, end, self._zone_labels(region_ids, _uid_of(chosen)),
             uid=_uid_of(chosen), mode=_mode_of(chosen),
         )
 
@@ -1532,10 +1583,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         return [
             _to_calendar_event(
                 occurrence[0], occurrence[1],
-                [
-                    room_names.get(rid, f"Zone {rid}")
-                    for rid in occurrence[2]
-                ],
+                self._labels(room_names, occurrence[2], _uid_of(occurrence)),
                 uid=_uid_of(occurrence),
                 mode=_mode_of(occurrence),
             )

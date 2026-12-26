@@ -3593,15 +3593,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA5", "a second merge on Prime forgets the name of the first lost room (4.9.0, #300)",
         "prime_room_map.py",
-        "        former = dict(_former_before)\n",
-        "        former = {}\n",
+        "    former = dict(_former_before)\n",
+        "    former = {}\n",
         ("tests/test_prime_room_map.py",),
     ),
     Mutation(
         "AA6", "a room merged away in the app stays in the lists (4.9.0, #300)",
         "prime_room_map.py",
-        "            if _name := existing.pop(_region_id, None):\n",
-        "            if _name := existing.get(_region_id):\n",
+        "            lost.append((p2map_id, rid, own.pop(rid)))\n",
+        "            lost.append((p2map_id, rid, own[rid]))\n",
         ("tests/test_prime_room_map.py",),
     ),
     Mutation(

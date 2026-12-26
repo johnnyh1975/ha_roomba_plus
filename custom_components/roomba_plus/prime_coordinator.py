@@ -78,6 +78,7 @@ from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
 from .prime_favorites import async_favorites_attribute
 from .prime_finished_rooms import FinishedRoom, FinishedRooms
+from .models import prime_names_here
 from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
@@ -490,11 +491,8 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         #
         # `prime_room_names` is flat and holds rooms and zones together,
         # which also makes this work for a zone clean.
-        data = getattr(self.entry, "runtime_data", None)
-        names = getattr(data, "prime_room_names", None)
-        if not isinstance(names, dict):
-            return None
-        name = names.get(str(region_id))
+        # The names of the map the robot is on (#321).
+        name = prime_names_here(getattr(self.entry, "runtime_data", None)).get(str(region_id))
         return str(name) if name else None
 
     def _request_parts_refresh_on_mission_end(self, report: Any) -> None:
@@ -1240,15 +1238,15 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         That plan stays unless the command says otherwise.
         """
         try:
-            region_ids = _regions_of_start(
-                prime_last_command(self.entry.runtime_data), status
-            )
+            last = prime_last_command(self.entry.runtime_data)
+            region_ids = _regions_of_start(last, status)
             if region_ids is None and keep:
                 return
             from .prime_mission_sync import prime_mission_plan  # noqa: PLC0415
 
             names, total, per_room = prime_mission_plan(
-                self.entry.runtime_data, region_ids or []
+                self.entry.runtime_data, region_ids or [],
+                last.get("p2map_id") or last.get("pmap_id"),
             )
             store.set_mission_plan(
                 mission_id, names, total, self.hass, self.entry.entry_id,

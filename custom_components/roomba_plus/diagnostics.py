@@ -44,7 +44,7 @@ from .withheld_features import withheld_features
 from . import capabilities
 from .const import DIAG_REDACT_KEYS, DOMAIN, error_label, ROOM_EVENT_DONE_STATUSES
 from .mission_rules import fin_events_in_order, room_event_was_cleaned
-from .models import ConnectionType, RoombaConfigEntry
+from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .binary_sensor import _prime_reports_tank
 from .cloud_account import async_diagnostics as cloud_account_diagnostics
 from .cloud_coordinator import (
@@ -2248,6 +2248,9 @@ async def _build_diagnostics(
             # anything, instead of prompting another round.
             "region_names": {
                 "merged": dict(getattr(data, "prime_room_names", None) or {}),
+                # Each map's own (#321): region ids repeat across maps.
+                # Numbered, as a map id holds the robot's.
+                "by_map": dict(enumerate(prime_names_by_map(data).values(), 1)),
                 "from_last_command": _safe_region_names_from_command(data),
                 # Regions their map has lost (#300), kept for the history.
                 "former": dict(getattr(data, "prime_former_room_names", None) or {}),

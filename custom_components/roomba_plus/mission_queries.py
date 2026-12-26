@@ -27,7 +27,7 @@ from .battery_wait import Room, needed_battery
 from .estimate_quality import mission_estimate_error, room_quality
 from .mission_estimate import overhead_sec
 from .mission_result import mission_outcome, named_rooms
-from .models import ConnectionType, prime_names_for_history
+from .models import ConnectionType, prime_names_by_map, prime_names_for_history
 from .prime_coordinator import prime_reported_state
 from .room_times import current_cleaning_mode, robot_default_mode, room_learning
 from .zone_naming import classic_region_names
@@ -92,10 +92,21 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
     #: the estimates know the room by (the account's on Classic).
     rows: list[tuple[str, str, Any, Any, str]] = []
     if data.connection_type is ConnectionType.CLOUD_ONLY:
+        # EACH MAP'S OWN ROOMS (#321): the same number is a room on each
+        # of two floors, under two names.
         maps = getattr(data, "prime_room_map_ids", None) or {}
-        for rid, name in sorted((getattr(data, "prime_room_names", None) or {}).items()):
+        by_map = prime_names_by_map(data)
+        regions_known = [
+            (rid, map_id, name)
+            for map_id, names in by_map.items() for rid, name in names.items()
+        ] + [
+            (rid, maps.get(rid), name)
+            for rid, name in (getattr(data, "prime_room_names", None) or {}).items()
+            if rid not in by_map.get(maps.get(rid) or "", {})
+        ]
+        for rid, map_id, name in sorted(regions_known, key=lambda r: (str(r[0]), str(r[1]))):
             if name:
-                rows.append((str(rid), str(name), maps.get(rid), None, str(name)))
+                rows.append((str(rid), str(name), map_id, None, str(name)))
     else:
         # The room select's rooms, by its names (#292): the account's
         # names alone left out the rooms named in Roomba+ and listed a
@@ -125,6 +136,7 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
             **async_room_area_fields(
                 hass, entry, known_as,
                 rid if data.connection_type is ConnectionType.CLOUD_ONLY else None,
+                map_id=map_id,
             ),
             "estimate_sec": _estimate(entry, known_as),
             "estimate_quality": room_quality(cache, known_as, mode),

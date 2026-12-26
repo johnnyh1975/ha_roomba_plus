@@ -55,6 +55,7 @@ from . import correlation, mission_battery, mission_recorder
 from .room_times import region_visits, visit_learning
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
+from .models import prime_names_here
 from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
@@ -946,7 +947,7 @@ async def _async_update_profile(
 
 
 def prime_mission_plan(
-    data: Any, region_ids: list[str]
+    data: Any, region_ids: list[str], map_id: str | None = None
 ) -> tuple[list[str], float | None, list[float | None]]:
     """A Prime mission's plan from its region ids: (names, total, per room).
 
@@ -957,12 +958,12 @@ def prime_mission_plan(
     cloud has no name for keeps its id rather than being dropped, so the
     plan still has one entry per region the robot was sent to.
 
+    `map_id` is the map the regions are on, else the robot's (#321).
+
     The total only when every room has a measured time: a partial sum
     would read as the whole mission.
     """
-    known_names = getattr(data, "prime_room_names", None)
-    if not isinstance(known_names, dict):
-        known_names = {}
+    known_names = prime_names_here(data, map_id)
     ids = [str(r) for r in region_ids]
     names = [str(known_names.get(r) or r) for r in ids]
     per_room = estimate_room_seconds(getattr(data, "mission_store", None), ids)

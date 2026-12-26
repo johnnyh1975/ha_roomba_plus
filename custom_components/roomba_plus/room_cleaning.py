@@ -78,7 +78,14 @@ from .const import (
 from .mission_rules import prime_start_refusal
 from .structural_failures import record_failure, record_success
 from .zone_naming import classic_region_names, map_room_label
-from .models import ConnectionType, MapCapability, prime_names_for_history
+from .models import (
+    ConnectionType,
+    MapCapability,
+    prime_names_by_map,
+    prime_names_for_history,
+    prime_names_on_map,
+    prime_reported_map,
+)
 from .cloud_coordinator import committed_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
@@ -693,44 +700,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         no honest single answer, and this returns None rather than
         guessing.
         """
-        coordinator = getattr(self._data, "prime_status_coordinator", None)
-        if coordinator is None or not coordinator.data:
-            return None
-        current = coordinator.data.get("ro-currentstate") or {}
-        mission = current.get("cleanMissionStatus") or {}
-        _live = mission.get("p2mapId") or mission.get("p2map_id")
-        if _live:
-            return str(_live)
-
-        # PARKED IS NOT THE SAME AS UNKNOWN.
-        #
-        # A Prime robot reports its map while it is relocalised. Docked
-        # between missions it reports nothing -- which is exactly when a
-        # user is standing in the UI choosing a room, so "follow the
-        # robot" offered every map and narrowed nothing
-        # (@chairstacker).
-        #
-        # Where it last WORKED is where it is standing, unless somebody
-        # carried it. That is a weaker claim than a live reading and a
-        # much better one than nothing, and the caller already marks
-        # this branch as not-live.
-        #
-        # NOT IF THAT COMMAND FAILED. @Thonno's Classic robot stored our
-        # own rejected commands and handed them back as its location,
-        # which is how a wrong map survived three releases. The same
-        # guard 4.2.2 put on the map VERSION applies here to the map:
-        # a command that ended in a localisation error is evidence of
-        # where the robot is not.
-        if int(mission.get("error") or 0) in (224, 225):
-            return None
-
-        software = coordinator.data.get("rw-software") or {}
-        last = software.get("lastCommand") or {}
-        if isinstance(last, dict):
-            parked = last.get("pmap_id") or last.get("p2map_id")
-            if parked:
-                return str(parked)
-        return None
+        return prime_reported_map(self._data)
 
     async def where_the_robot_is(self) -> tuple[str | None, bool]:
         """(map id, whether the robot is saying so right now).
@@ -892,6 +862,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         current_map = await self._current_map_id()
         rooms: dict[str, str] = {}
         from_current: set[str] = set()
+        #: {room id: name} of the rooms whose name another map's has taken.
+        same_name: dict[str, str] = {}
 
         # Region ids the robot itself marks as zones. Recorded rather
         # than dropped: `get_segments()` offers them under the zone
@@ -929,13 +901,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             # had done.
             #
             # Metadata names win where present: they are the per-map,
-            # user-set ones. `prime_room_names` is the fallback, and it
-            # is what get_segments() has been layering on all along --
-            # the same source this loop was never revisited to use.
-            _fallback = getattr(
-                getattr(self._config_entry, "runtime_data", None),
-                "prime_room_names", None,
-            ) or {}
+            # user-set ones. The names kept for THIS map are the fallback
+            # (#321): another map's name for the same number is not.
+            _fallback = prime_names_on_map(
+                getattr(self._config_entry, "runtime_data", None), p2map_id
+            )
 
             for room in await self._current_rooms(p2map_id, map_data):
                 _name = room.name or _fallback.get(str(room.room_id))
@@ -992,7 +962,23 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 # from tests and from other readers.
                 room_name = str(_name)
 
-                if room_name in rooms:
+                room_key = f"{p2map_id}/{ZID_PREFIX if _is_zone else ''}{room.room_id}"
+
+                taken = rooms.get(room_name)
+                if taken == room_key:
+                    continue
+                if taken is not None and taken.split("/", 1)[0] == p2map_id:
+                    # TWO ROOMS OF ONE NAME ON ONE MAP are two rooms
+                    # (#321). The second was dropped here, and
+                    # get_segments() then took it for a zone: sent with a
+                    # zone's type, the robot finds nothing to clean.
+                    room_name = f"{room_name} ({room.room_id})"
+                    rooms.setdefault(room_name, room_key)
+                    if is_current:
+                        from_current.add(room_name)
+                    continue
+
+                if taken is not None:
                     if is_current and room_name not in from_current:
                         _LOGGER.warning(
                             "roomba_plus: room name %r exists on more than one map "
@@ -1001,7 +987,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                             "target them separately.",
                             room_name, self._data.blid,
                         )
-                        rooms[room_name] = f"{p2map_id}/{ZID_PREFIX if _is_zone else ''}{room.room_id}"
+                        same_name[taken] = room_name
+                        rooms[room_name] = room_key
                         from_current.add(room_name)
                     else:
                         _LOGGER.warning(
@@ -1010,9 +997,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                             "in the iRobot app to target them separately.",
                             room_name, self._data.blid,
                         )
+                        same_name[room_key] = room_name
                     continue
 
-                rooms[room_name] = f"{p2map_id}/{ZID_PREFIX if _is_zone else ''}{room.room_id}"
+                rooms[room_name] = room_key
                 if is_current:
                     from_current.add(room_name)
 
@@ -1040,6 +1028,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # makes the service share it.
         if rooms:
             self._last_known_rooms = dict(rooms)
+            self._same_name_rooms = same_name
         elif getattr(self, "_last_known_rooms", None):
             _LOGGER.debug(
                 "roomba_plus: no rooms resolved for %s; using the %d from "
@@ -1111,15 +1100,18 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 # the prefix that types it. The cache has no region
                 # types in it, so `discovered_zone_ids` is the only
                 # thing that can tell them apart here.
-                rooms = {
-                    str(name): (
+                rooms = {}
+                for region_id, name in _names.items():
+                    if not (region_id and name):
+                        continue
+                    label = str(name)
+                    if label in rooms:  # two rooms of one name (#321)
+                        label = f"{label} ({region_id})"
+                    rooms[label] = (
                         f"{only_map}/{ZID_PREFIX}{region_id}"
                         if str(region_id) in _known_zones
                         else f"{only_map}/{region_id}"
                     )
-                    for region_id, name in _names.items()
-                    if region_id and name
-                }
                 if rooms:
                     _LOGGER.debug(
                         "roomba_plus: map metadata gave no rooms for %s; "
@@ -1141,6 +1133,14 @@ class PrimeRoomCleaning(RoomCleaningBackend):
     #: __init__, and `get_segments()` reads it before anything has
     #: filled it.
     _region_map_ids: dict[str, str] = {}
+
+    #: {p2map_id: {region_id: name}} from the same reading (#321); never
+    #: written to here, as above.
+    _names_by_map: dict[str, dict[str, str]] = {}
+
+    #: {room id: name} of rooms `available_rooms()` cannot list by name,
+    #: as another map's room has it (#321).
+    _same_name_rooms: dict[str, str] = {}
 
     async def _named_regions_across_maps(self) -> dict[str, str]:
         """{region_id: name} for every named room AND zone, on every map.
@@ -1193,6 +1193,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # attribute exists only so a backend built past __init__ can
         # read it; it must never be written to.
         self._region_map_ids = {}
+        self._names_by_map = {}
         for p2map_id in await self._all_map_ids():
             try:
                 map_data = await self._map_metadata(p2map_id)
@@ -1252,6 +1253,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 continue
             for region_id, region_name in (found or {}).items():
                 if region_id and region_name:
+                    self._names_by_map.setdefault(p2map_id, {})[
+                        str(region_id)
+                    ] = str(region_name)
                     names.setdefault(str(region_id), str(region_name))
                     self._region_map_ids.setdefault(str(region_id), p2map_id)
         return names
@@ -1394,7 +1398,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         rooms = await self.available_rooms()
         segments = [
             Segment(id=f"{self._SEGMENT_PREFIX}{room_id}", name=name, group="Room")
-            for name, room_id in sorted(rooms.items())
+            for name, room_id in sorted([
+                *rooms.items(),
+                *((name, room_id) for room_id, name in self._same_name_rooms.items()),
+            ])
         ]
 
         # ZONES TOO, WHICH THIS NEVER OFFERED.
@@ -1422,58 +1429,48 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # `prime_room_names` holds what the drawn map's bundle and the
         # last command named -- narrow, but user-set and current. The
         # version document covers every map, which is the half that was
-        # missing, so it fills gaps rather than overriding: a name
-        # someone typed for the map in front of them wins over one read
-        # from another map's document.
-        names = dict(await self._named_regions_across_maps())
-        names.update(
-            getattr(
-                getattr(entry, "runtime_data", None), "prime_room_names", None
-            )
-            or {}
-        )
-
-        # THE MAPS FOR THE CACHED NAMES, from the same place they come
-        # from.
+        # missing, so it fills gaps rather than overriding.
         #
-        # `_named_regions_across_maps()` above records a map for every
-        # name it finds. The cache did not, so a name that came only
-        # from there had no floor -- and a zone with no floor cannot be
-        # narrowed to the selected map, nor sent to the robot, which
+        # EACH NAME WITH ITS MAP (#321): region ids repeat across maps, so
+        # a region is `(map, id)` here. The flat names come last, for what
+        # no map was read for: their map from the same place they come
+        # from, else from the version document. Without one a zone cannot
+        # be narrowed to the selected map, nor sent to the robot, which
         # refuses it as "not currently reporting which map it is on".
-        #
-        # `setdefault`: the per-map lookup is the stronger evidence and
-        # keeps precedence.
-        for _rid, _mid in (
-            getattr(
-                getattr(entry, "runtime_data", None),
-                "prime_room_map_ids",
-                None,
-            )
-            or {}
-        ).items():
-            self._region_map_ids.setdefault(str(_rid), str(_mid))
-        # THE BARE REGION ID, because that is what `names` is keyed by.
-        #
-        # `available_rooms()` returns `{p2map_id}/{room_id}`, so a
-        # straight inversion gives keys like "MAP-A/11" -- and the check
-        # below compares them against "11". It never matched, so EVERY
-        # room was also emitted as a zone: 21 segments where 11 were
-        # meant, each room duplicated under a `zid_` id.
-        #
-        # Invisible in the selector, which keys by NAME and silently
-        # collapsed each pair back to one. Visible in the area-mapping
-        # dialog, which keys by id and showed both -- @chairstacker's
-        # "they both still have rooms and zones in them", which I had
-        # read as a description of the grouping rather than a bug.
-        rooms_by_id = {
-            str(room_id).rsplit("/", 1)[-1]: name
-            for name, room_id in rooms.items()
-        }
-        # SORTED BY NAME, as the rooms above are. This sorted by region
-        # id, so the zone half of the area-mapping dialog came out in an
-        # order that looks random next to an alphabetical room list
-        # (@chairstacker).
+        flat = await self._named_regions_across_maps()
+        runtime = getattr(entry, "runtime_data", None)
+        learned = prime_names_by_map(runtime)
+        regions: dict[tuple[str | None, str], str] = {}
+        for by_map in (self._names_by_map, learned):
+            for map_id, found in by_map.items():
+                for rid, name in found.items():
+                    regions[(map_id, rid)] = name
+        several = len({map_id for map_id, _rid in regions}) > 1
+        cached = getattr(runtime, "prime_room_names", None)
+        owners = getattr(runtime, "prime_room_map_ids", None)
+        owners = owners if isinstance(owners, dict) else {}
+        for names in (flat, cached if isinstance(cached, dict) else {}):
+            for rid, name in names.items():
+                key = (owners.get(rid) or self._region_map_ids.get(str(rid)), str(rid))
+                if not several or key not in regions:
+                    regions[key] = name
+        room_ids = {*rooms.values(), *self._same_name_rooms}
+        bare_room_ids = {str(room_id).rsplit("/", 1)[-1] for room_id in room_ids}
+
+        def _is_room(map_id: str | None, rid: str) -> bool:
+            """Listed above already, as a room or as a typed zone.
+
+            THE BARE ID WHERE NO MAP IS KNOWN: `available_rooms()` returns
+            `{p2map_id}/{room_id}`, and compared with that a bare "11"
+            never matched, so every room was also emitted as a zone
+            (@chairstacker's "they both still have rooms and zones in
+            them").
+            """
+            if map_id is None or not several:
+                return rid in bare_room_ids
+            return f"{map_id}/{rid}" in room_ids
+
+        # SORTED BY NAME, as the rooms above are (@chairstacker).
         # NOT NARROWABLE IS NOT THE SAME AS EMPTY. A backend that
         # cannot answer which maps exist must keep offering what it
         # always offered, rather than silently offering nothing.
@@ -1482,10 +1479,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             _offerable_maps = await _maps_to_offer(
                 self, await self._all_map_ids()
             )
-        for region_id, region_name in sorted(
-            names.items(), key=lambda item: str(item[1]).casefold()
+        for (_zone_map, region_id), region_name in sorted(
+            regions.items(), key=lambda item: str(item[1]).casefold()
         ):
-            if str(region_id) in rooms_by_id or not region_name:
+            if not region_name or _is_room(_zone_map, region_id):
                 continue
             # ZONES FOLLOW THE SAME RULE AS ROOMS.
             #
@@ -1496,20 +1493,16 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             # other map in the dropdown, which is the list
             # @chairstacker picked "Foyer Zone" from before being
             # refused.
-            _zone_map_check = getattr(self, "_region_map_ids", {}).get(
-                str(region_id)
-            )
             if (
                 _offerable_maps is not None
-                and _zone_map_check
-                and _zone_map_check not in _offerable_maps
+                and _zone_map
+                and _zone_map not in _offerable_maps
             ):
                 continue
             # MAP-QUALIFIED, like the room ids above. `available_rooms()`
             # returns `{p2map_id}/{room_id}` and clean_rooms() splits on
             # the slash to learn the map; a bare zone id gave it nothing
             # to split, so a two-map robot refused every zone clean.
-            _zone_map = getattr(self, "_region_map_ids", {}).get(str(region_id))
             seg_id = (
                 f"{ZID_PREFIX}{_zone_map}/{region_id}"
                 if _zone_map
@@ -1549,7 +1542,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         zones.
         """
         zones: dict[str, str] = {}
-        for seg in await self.get_segments():
+        segments = await self.get_segments()
+        # A room whose name another map's has: by its id (#321).
+        zones.update({room_id: room_id for room_id in self._same_name_rooms})
+        for seg in segments:
             if getattr(seg, "group", "") != "Zone":
                 continue
             room_id = self._room_id_for_segment(str(seg.id))
@@ -1976,7 +1972,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 return
             from .prime_mission_sync import prime_mission_plan  # noqa: PLC0415
 
-            names, total, per_room = prime_mission_plan(self._data, list(room_ids))
+            names, total, per_room = prime_mission_plan(
+                self._data, list(room_ids), p2map_id
+            )
             store.set_mission_plan(
                 f"{p2map_id}:{'+'.join(room_ids)}",
                 names,

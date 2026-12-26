@@ -304,3 +304,51 @@ class TestModelAccessors:
         d.cloud_coordinator = None
         with pytest.raises(RuntimeError, match="has_cloud"):
             _ = d.cloud
+
+
+class TestNamesOnSeveralPrimeMaps:
+    """#321: a region id is a room of each map that has it."""
+
+    @staticmethod
+    def _data(on_map=None, remembered=None, **shadow):
+        from custom_components.roomba_plus.models import RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF")
+        data.prime_room_names_by_map = {
+            "M1": {"10": "Dining Room", "12": "Kitchen"}, "M2": {"10": "Master Bedroom"}}
+        data.prime_room_names = {"10": "Dining Room", "12": "Kitchen", "9": "Rug"}
+        data.prime_room_map_ids = {"10": "M1", "12": "M1"}
+        data.last_known_map_id = remembered
+        if on_map:
+            data.prime_status_coordinator = MagicMock(
+                data={"ro-currentstate": {"cleanMissionStatus": {"p2mapId": on_map}}})
+        return data
+
+    def test_a_map_has_its_own_names_and_those_of_no_known_map(self):
+        from custom_components.roomba_plus.models import prime_names_on_map
+
+        data = self._data()
+        assert prime_names_on_map(data, "M2") == {"10": "Master Bedroom", "9": "Rug"}
+        assert prime_names_on_map(data, None) == data.prime_room_names
+
+    @pytest.mark.parametrize(("where", "name", "region_map"), [
+        ({"on_map": "M2"}, "Master Bedroom", "M2"),
+        ({"remembered": "M2"}, "Master Bedroom", "M2"),
+        ({"on_map": "M1"}, "Dining Room", "M1"),
+        ({}, "Dining Room", None),  # two maps, and the robot says nothing
+    ])
+    def test_a_mission_is_named_by_the_map_the_robot_is_on(self, where, name, region_map):
+        from custom_components.roomba_plus.models import prime_names_here, prime_region_map
+
+        data = self._data(**where)
+        assert prime_names_here(data)["10"] == name
+        assert prime_names_here(data)["12"] == "Kitchen"
+        assert prime_region_map(data, "10") == region_map
+        assert prime_region_map(data, "12") == "M1"
+
+    def test_one_map_needs_none(self):
+        from custom_components.roomba_plus.models import prime_region_map
+
+        data = self._data(on_map="M1")
+        del data.prime_room_names_by_map["M2"]
+        assert prime_region_map(data, "10") is None

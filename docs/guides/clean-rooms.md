@@ -74,6 +74,8 @@ The cleaning mode chosen on the vacuum (the *Cleaning mode* select) applies to e
 
 The left side of the dialog lists the robot's rooms with their names from the iRobot account, grouped by floor if you set a floor label under Configure. The right side is your Home Assistant areas. You match them yourself: room names and area names differ by language and spelling, and a wrong automatic match, cleaning the wrong room, would be worse than none. It takes about a minute. If the robot retrains its map later, Home Assistant asks you to confirm the mapping again.
 
+On a Prime robot, two rooms of the same name on one map are both listed, one of them with its number, such as *Bathroom* and *Bathroom (13)*. Naming them apart in the iRobot app makes them easier to tell.
+
 ### Using the action
 
 ```yaml

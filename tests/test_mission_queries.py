@@ -39,7 +39,7 @@ def _entry(data):
 
 @pytest.fixture(autouse=True)
 def _no_registry(monkeypatch):
-    monkeypatch.setattr(mq, "async_room_area_fields", lambda *_a: {"area_id": None, "area_name": None})
+    monkeypatch.setattr(mq, "async_room_area_fields", lambda *_a, **_k: {"area_id": None, "area_name": None})
     monkeypatch.setattr(dt_util, "utcnow", lambda: NOW)
 
 
@@ -120,7 +120,7 @@ class TestRooms:
             "smart_zone_data": {"1": {"name": "Living Room"}},
             "smart_zone_aliases": {"6": "TV"},
         }
-        monkeypatch.setattr(mq, "async_room_area_fields", lambda _h, _e, room, _rid: {
+        monkeypatch.setattr(mq, "async_room_area_fields", lambda _h, _e, room, _rid, **_k: {
             "area_id": {"Living Room": "living_room"}.get(room), "area_name": None,
         })
         with _estimates({"Living Room": 2000}):
@@ -331,3 +331,22 @@ class TestPlanClean:
         records = [self._mission("Kitchen", 40, 37)]
         assert self._battery(["Hall"], {}, []) is None
         assert self._battery(["Kitchen", "Attic"], {}, records) is None
+
+
+def test_a_number_on_two_maps_is_two_rooms(monkeypatch):
+    """#321: listed once, with one floor's map and the other's name."""
+    asked = []
+    monkeypatch.setattr(mq, "async_room_area_fields", lambda *a, map_id=None: asked.append(
+        (a[3], map_id)) or {"area_id": None, "area_name": None})
+    data = _data(
+        prime=True, prime_room_names={"10": "Dining Room", "14": "Office", "9": "Rug"},
+        prime_room_map_ids={"10": "M1", "14": "M2"},
+        prime_room_names_by_map={
+            "M1": {"10": "Dining Room"}, "M2": {"10": "Master Bedroom", "14": "Office"}},
+    )
+    with _estimates({}):
+        rooms = mq.rooms_of(MagicMock(), _entry(data))
+    assert [(r["id"], r["name"], r["map_id"]) for r in rooms] == [
+        ("10", "Dining Room", "M1"), ("10", "Master Bedroom", "M2"),
+        ("14", "Office", "M2"), ("9", "Rug", None)]
+    assert asked == [("10", "M1"), ("10", "M2"), ("14", "M2"), ("9", None)]

@@ -206,8 +206,23 @@ class RoombaData:
     #: drift apart.
     prime_room_map_ids: dict[str, str] = field(default_factory=dict)
 
+    #: {p2map_id: {region_id: name}}, rooms and zones (#321).
+    #:
+    #: REGION IDS REPEAT ACROSS MAPS. @arielgr's two floors both have a
+    #: 10, an 11 and a 13, and one name per id gave the first floor the
+    #: second floor's names. This is where the names are kept; the two
+    #: dicts above are its flat view, one map per id and the name that
+    #: map gives it. A reader that knows its map asks
+    #: `prime_names_on_map`, one about the running mission
+    #: `prime_names_here`.
+    prime_room_names_by_map: dict[str, dict[str, str]] = field(default_factory=dict)
+
+    #: {p2map_id: version} whose region names have been read this run.
+    prime_names_read: dict[str, str] = field(default_factory=dict)
+
     #: {region_id: name} of regions their map no longer has: a room merged
-    #: away, a zone deleted (#300). Not offered anywhere; past missions
+    #: away, a zone deleted (#300); `<map>/<region>` where another map
+    #: still has the id (#321). Not offered anywhere; past missions
     #: are still named by them (`prime_names_for_history`).
     prime_former_room_names: dict[str, str] = field(default_factory=dict)
 
@@ -713,6 +728,88 @@ class RoombaData:
 
 # Typed config entry — gives full IDE type safety throughout the integration
 type RoombaConfigEntry = ConfigEntry[RoombaData]
+
+
+def prime_names_by_map(data: Any) -> dict[str, dict[str, str]]:
+    """{p2map_id: {region_id: name}} of the maps read so far."""
+    found = getattr(data, "prime_room_names_by_map", None)
+    if not isinstance(found, dict):
+        return {}
+    return {str(m): names for m, names in found.items() if isinstance(names, dict)}
+
+
+def prime_names_on_map(data: Any, map_id: str | None) -> dict[str, str]:
+    """{region_id: name} as this map has them (#321).
+
+    A name whose map is not known counts for every map, one known to be
+    of another map for none. Without a map, the flat view.
+    """
+    flat = getattr(data, "prime_room_names", None)
+    flat = flat if isinstance(flat, dict) else {}
+    if not map_id:
+        return dict(flat)
+    owners = getattr(data, "prime_room_map_ids", None)
+    owners = owners if isinstance(owners, dict) else {}
+    return {
+        **{rid: name for rid, name in flat.items() if owners.get(rid) in (None, map_id)},
+        **prime_names_by_map(data).get(map_id, {}),
+    }
+
+
+def prime_reported_map(data: Any) -> str | None:
+    """The map a Prime robot reports being on, or was last sent to.
+
+    PARKED IS NOT THE SAME AS UNKNOWN. A Prime robot reports its map
+    while it is relocalised and nothing between missions -- which is
+    exactly when a user is choosing a room, so "follow the robot" offered
+    every map and narrowed nothing (@chairstacker). Where it last WORKED
+    is where it is standing, unless somebody carried it.
+
+    NOT IF THAT COMMAND FAILED. @Thonno's Classic robot stored our own
+    rejected commands and handed them back as its location, which is how
+    a wrong map survived three releases: a command that ended in a
+    localisation error is evidence of where the robot is not.
+    """
+    shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None)
+    if not isinstance(shadows, dict) or not shadows:
+        return None
+    mission = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
+    live = mission.get("p2mapId") or mission.get("p2map_id")
+    if live:
+        return str(live)
+    if int(mission.get("error") or 0) in (224, 225):
+        return None
+    last = (shadows.get("rw-software") or {}).get("lastCommand") or {}
+    parked = (last.get("pmap_id") or last.get("p2map_id")) if isinstance(last, dict) else None
+    return str(parked) if parked else None
+
+
+def prime_map_here(data: Any) -> str | None:
+    known = prime_reported_map(data) or getattr(data, "last_known_map_id", None)
+    return known if isinstance(known, str) else None
+
+
+def prime_names_here(data: Any, map_id: str | None = None) -> dict[str, str]:
+    """{region_id: name} for a mission: as `map_id`, else the map the robot
+    is on, has them; a region that map does not have by its flat name."""
+    flat = getattr(data, "prime_room_names", None)
+    return {
+        **(flat if isinstance(flat, dict) else {}),
+        **prime_names_on_map(data, map_id or prime_map_here(data)),
+    }
+
+
+def prime_region_map(data: Any, region_id: str) -> str | None:
+    """The map a region id of the running mission belongs to, on a robot
+    with several maps. None with one map: there the id says it all."""
+    by_map = prime_names_by_map(data)
+    if len(by_map) < 2:
+        return None
+    here = prime_map_here(data)
+    if here is not None and region_id in by_map.get(here, {}):
+        return here
+    holding = [map_id for map_id, names in by_map.items() if region_id in names]
+    return holding[0] if len(holding) == 1 else None
 
 
 def prime_names_for_history(data: Any) -> dict[str, str]:

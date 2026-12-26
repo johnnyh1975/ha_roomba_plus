@@ -2718,7 +2718,7 @@ class TestCleanZoneDoesNotAcceptRoomNames:
         source = inspect.getsource(services.async_handle_clean_zone)
 
         assert "discovered_zone_ids" in source
-        assert "str(zid) in _zone_only" in source
+        assert 'str(zid).rsplit("/", 1)[-1] in _zone_only' in source
 
     def test_an_entry_without_recorded_zones_is_not_crippled(self) -> None:
         """Filtering on an empty set would reject every name, which is
@@ -4755,3 +4755,36 @@ class TestAZoneTakesNothingSetForARoom:
 
         with pytest.raises(ServiceValidationError):
             _classic_zone_ids(self._entry(smart_zone_aliases={"4": "Küche"}), ["Küche"])
+
+
+@pytest.mark.parametrize(("on_map", "names", "sent"), [
+    # Both floors have a zone "Rug": the one on the robot's floor.
+    ("M2", ["Rug"], ["M2/zid_101"]),
+    ("M1", ["Rug"], ["M1/zid_100"]),
+    # The other floor's by its name, and one no map is known for.
+    ("M1", ["Mat"], ["M2/zid_100"]),
+    ("M1", ["Sofa"], ["M1/zid_102"]),
+    # The robot says nothing, one zone's map is unknown: left to clean_rooms.
+    (None, ["Mat", "Sofa"], ["zid_100", "zid_102"]),
+])
+async def test_a_zone_is_sent_with_its_map(on_map, names, sent):
+    """#321: zone 100 is another zone on the other floor."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.services import async_handle_clean_zone
+
+    data = RoombaData(blid="0123456789ABCDEF", connection_type=ConnectionType.CLOUD_ONLY)
+    data.last_known_map_id = on_map
+    data.prime_room_names_by_map = {"M1": {"100": "Rug"}, "M2": {"100": "Mat", "101": "Rug"}}
+    data.prime_room_names = {"100": "Rug", "101": "Rug", "102": "Sofa"}
+    entry = entry_mock(options={"discovered_zone_ids": ["100", "101", "102"]})
+    entry.runtime_data = data
+    hass = hass_mock()
+    hass.config_entries.async_get_entry.return_value = entry
+    backend = MagicMock(clean_rooms=AsyncMock())
+    call = MagicMock(hass=hass, data={"entity_id": ["vacuum.x"], "zone_name": names})
+    with patch(
+        "custom_components.roomba_plus.services.async_get_room_cleaning_backend",
+        return_value=backend,
+    ), patch("custom_components.roomba_plus.services.er.async_get"):
+        await async_handle_clean_zone(call)
+    assert backend.clean_rooms.await_args.args[0] == sent

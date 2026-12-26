@@ -2163,3 +2163,42 @@ class TestTheCalendarWritesInTurnWithTheActions:
         days = [e["start"]["day"] for e in reported["cleanSchedule2"] if e.get("enabled")]
         assert sorted(days) == ([[2], [4], [6]] if edit == "create" else [[4]])
 
+
+
+class TestSchedulesOnTwoFloors:
+    """#321: a schedule names its map, and room 10 is a room of each."""
+
+    def _calendar(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
+        from custom_components.roomba_plus.models import RoombaData
+
+        def schedule(sid, map_id):
+            return SimpleNamespace(schedule_id=sid, options=SimpleNamespace(
+                commands=[{"p2map_id": map_id, "regions": [{"region_id": "10"}]}]))
+
+        data = RoombaData(blid="0123456789ABCDEF")
+        data.prime_room_names_by_map = {
+            "M1": {"10": "Dining Room", "12": "Kitchen"}, "M2": {"10": "Office", "100": "Rug"}}
+        data.prime_room_names = {"10": "Dining Room", "12": "Kitchen", "100": "Rug"}
+        data.prime_schedule_coordinator = SimpleNamespace(
+            data=[("c", [schedule("s1", "M1"), schedule("s2", "M2")])],
+            room_names={"10": "Master Bedroom", "12": "Kitchen"},
+            room_names_by_map={"M1": {"10": "Dining Room", "12": "Kitchen"},
+                               "M2": {"10": "Master Bedroom"}},
+        )
+        entry = MagicMock(runtime_data=data)
+        return PrimeScheduleCalendar("0123456789ABCDEF", entry)
+
+    async def test_an_event_names_the_rooms_of_its_own_map(self):
+        calendar = self._calendar()
+        calendar._names_from_all_maps = AsyncMock(return_value={})
+        calendar._cached_room_names = await calendar._fetch_room_names()
+        assert calendar._zone_labels(["10", "100"], "s1") == ["Dining Room", "Rug"]
+        assert calendar._zone_labels(["10"], "s2") == ["Master Bedroom"]
+        assert calendar._zone_labels(["10", "99"], None) == ["Master Bedroom", "Zone 99"]
+
+    def test_a_typed_name_means_the_room_that_has_it(self):
+        assert self._calendar()._room_names() == {
+            "M1/10": "Dining Room", "M2/10": "Master Bedroom", "12": "Kitchen", "100": "Rug"}

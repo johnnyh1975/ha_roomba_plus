@@ -45,6 +45,12 @@ What to do:
 - **Re-import the *Curated Notifications* blueprint** if you use it, for
   the new texts of *Robot stuck* and *Map changed*: Settings →
   Automations & scenes → Blueprints → *Re-import blueprint*.
+- **Check the area mapping of a Prime robot that has two maps, or two rooms
+  of the same name on one map**: vacuum entity → ⚙ Entity settings →
+  *Map vacuum segments to areas*. Until 4.9.0 a room could carry the name
+  of a room of the other map, and the second of two rooms of the same name
+  was listed as a zone. It is listed as a room now, with its number, such as
+  *Bathroom (13)*, and has to be mapped once more.
 
 What you may notice:
 
