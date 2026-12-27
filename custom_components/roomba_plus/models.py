@@ -841,6 +841,7 @@ def prime_rooms_gone(data: Any) -> set[str]:
     if not isinstance(former, dict):
         return set()
     present = getattr(data, "prime_room_names", None) or {}
-    return ({str(rid) for rid in former} | {str(n) for n in former.values()}) - {
-        str(n) for n in present.values()
-    }
+    lost_ids = {str(rid).rsplit("/", 1)[-1] for rid in former} - set(present)
+    return (
+        {str(rid) for rid in former} | lost_ids | {str(n) for n in former.values()}
+    ) - {str(n) for n in present.values()}

@@ -127,6 +127,7 @@ from .models import (
     RoombaData,
     prime_map_here,
     prime_names_by_map,
+    prime_names_on_map,
     prime_rooms_gone,
 )
 from .prime_coordinator import prime_current_state
@@ -2294,9 +2295,8 @@ def _on_the_missions_map(
         by_map = prime_names_by_map(data)
         if not on_map:
             # A whole-home record names no map; its rooms often do.
-            homes = [
-                mid for mid, names in by_map.items() if all(rid in names for rid in ids)
-            ]
+            seen = {*ids, *map(str, record.get("rooms_cleaned") or [])}
+            homes = [mid for mid, names in by_map.items() if seen <= set(names)]
             if len(homes) == 1:
                 on_map = homes[0]
             elif len(by_map) > 1:
@@ -2304,7 +2304,7 @@ def _on_the_missions_map(
             else:
                 return rooms
         zones = set(record.get("requested_zone_ids") or [])
-        named = list(by_map.get(on_map, {}).values())
+        named = list(prime_names_on_map(data, on_map).values())
         # By name only where the name says which: one map, no twin.
         by_id = len(by_map) > 1 or any(named.count(room) > 1 for room in rooms)
         return [

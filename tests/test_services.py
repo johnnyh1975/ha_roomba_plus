@@ -4858,16 +4858,19 @@ class TestRetryOnTheMissionsMap:
 
     WHOLE_HOME = {
         "scope": "whole_home",
-        "rooms_cleaned": [{"region_id": "11", "outcome": "cleaned"}],
+        "rooms_cleaned": ["11"],
         "skipped_rooms": ["10"],
     }
 
     @pytest.mark.parametrize(("by_map", "asked"), [
         # Only one of the maps has the room.
         ({"M1": {"11": "Hall"}, "M2": {"10": "Bath", "11": "Hall"}}, ["M2/10"]),
+        ({"M1": {"10": "Den"}, "M2": {"10": "Bath", "11": "Hall"}}, ["M2/10"]),
+        # The mission's floor does not name the room it skipped.
+        ({"M1": {"10": "Den"}, "M2": {"11": "Hall"}}, None),
         ({"M2": {"10": "Bath", "11": "Hall"}}, ["Bath"]),
         ({}, ["10"]),
-        ({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath"}}, None),
+        ({"M1": {"10": "Kitchen", "11": "Den"}, "M2": {"10": "Bath", "11": "Hall"}}, None),
     ])
     async def test_a_prime_whole_home_mission_names_no_map(self, by_map, asked):
         """Review of 4.9.1b8: the room of that number on either floor."""
@@ -4879,6 +4882,15 @@ class TestRetryOnTheMissionsMap:
         with pytest.raises(HAServiceValidationError) as err:
             await self._asked(self._prime(by_map), **self.WHOLE_HOME)
         assert err.value.translation_key == "retry_other_map"
+
+    async def test_a_twin_before_its_map_was_read_goes_by_its_id(self):
+        """Names kept from before 4.9.1b7, per number only."""
+        data = self._prime({})
+        data.prime_room_names = {"10": "Bath", "13": "Bath"}
+        data.prime_room_map_ids = {"10": "M", "13": "M"}
+        assert await self._asked(
+            data, requested_region_ids=["13"], requested_map_id="M", rooms_cleaned=[],
+        ) == ["M/13"]
 
     @pytest.mark.parametrize(("key", "told"), [
         ("unknown_rooms", "retry_other_map"), ("rooms_different_floors", "rooms_different_floors"),

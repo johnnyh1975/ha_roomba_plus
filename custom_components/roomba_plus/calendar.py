@@ -861,31 +861,31 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
     def _zones_with_map(self) -> set[str]:
         """`<map>/<region>` of the regions known to be zones: by the
         commands of the stored schedules, else as the maps were read."""
-        from .prime_schedule_services import command_map  # noqa: PLC0415
+        from .prime_schedule_services import _regions_of, command_map  # noqa: PLC0415
 
         coordinator = getattr(
             self._config_entry.runtime_data, "prime_schedule_coordinator", None
         )
-        stored = {
-            f"{command_map(command)}/{region.get('region_id')}": region.get("type")
-            for _cid, schedules in getattr(coordinator, "data", None) or []
-            for schedule in schedules
-            for command in getattr(schedule.options, "commands", None) or []
-            if isinstance(command, dict)
-            for region in command.get("regions") or []
-            if isinstance(region, dict)
-        }
+        stored: dict[tuple[str | None, str], Any] = {}
+        for _cid, schedules in getattr(coordinator, "data", None) or []:
+            for schedule in schedules:
+                for command in getattr(schedule.options, "commands", None) or []:
+                    for region in _regions_of(command):
+                        key = (command_map(command), str(region.get("region_id")))
+                        stored.setdefault(key, region.get("type"))
         rooms = getattr(coordinator, "room_names_by_map", None) or {}
         zone_ids = {
             str(z) for z in self._config_entry.options.get("discovered_zone_ids") or ()
         }
+
+        def is_zone(map_id: str, rid: str) -> bool:
+            for key in ((map_id, rid), (None, rid)):  # some commands name no map
+                if key in stored:
+                    return bool(stored[key] == "zid")
+            return rid in zone_ids and rid not in (rooms.get(map_id) or {})
+
         return {
-            key for key in self._names_with_map()
-            if stored.get(key) == "zid" or (
-                key not in stored
-                and key.rsplit("/", 1)[1] in zone_ids
-                and key.rsplit("/", 1)[1] not in (rooms.get(key.rsplit("/", 1)[0]) or {})
-            )
+            key for key in self._names_with_map() if is_zone(*key.rsplit("/", 1))
         }
 
     def _labels(

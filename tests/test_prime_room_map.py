@@ -3082,15 +3082,37 @@ class TestTwoMapsWithTheSameNumbers:
         data.prime_map_versions = {"MAP-1": "V1"}  # what the last read left
         asked = cloud.get_map_version.await_count
         await async_read_prime_map_names(entry, self.VERSIONS[1:])
-        assert data.prime_room_names == data.prime_room_map_ids == {}
-        assert data.prime_room_names_by_map == {}
-        assert data.prime_former_room_names["MAP-1/10"] == "Dining Room"
-        assert cloud.get_map_version.await_count == asked  # one map: nothing asked
-
-        data.prime_map_versions = {"MAP-2": "V1"}
-        await self._build(entry, "MAP-2", self.SECOND)
+        assert cloud.get_map_version.await_count == asked + 1
+        await async_read_prime_map_names(entry, self.VERSIONS[1:])
+        assert cloud.get_map_version.await_count == asked + 1  # only when one went
+        assert data.prime_room_names_by_map == {"MAP-2": self.SECOND}
+        # Under its map only: the bare number is the new map's.
+        assert data.prime_former_room_names == {
+            f"MAP-1/{rid}": name for rid, name in self.FIRST.items()}
         assert data.prime_room_names == self.SECOND
         assert set(data.prime_room_map_ids.values()) == {"MAP-2"}
+
+    async def test_a_map_without_a_version_is_not_deleted(self, hass):
+        """Setup keeps no version for it; only a listing says what is gone."""
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_room_names_by_map = {"MAP-2": dict(self.SECOND)}
+        data.prime_map_versions = {"MAP-1": "V1"}
+        await self._build(entry, "MAP-1", self.FIRST)
+        assert data.prime_room_names_by_map["MAP-2"] == self.SECOND
+
+    async def test_the_new_maps_zone_takes_its_name_from_the_command(self, hass):
+        """The deleted map had a zone of that number."""
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_room_names_by_map = {"MAP-1": {"100": "Rug"}}
+        data.prime_status_coordinator = SimpleNamespace(data={"rw-software": {"lastCommand": {
+            "p2map_id": "MAP-2", "regions": [{"region_id": "100", "region_name": "Litter"}]}}})
+        await async_read_prime_map_names(entry, self.VERSIONS[1:])
+        await self._build(entry, "MAP-2", self.SECOND)
+        assert data.prime_room_names["100"] == "Litter"
 
     async def test_the_last_command_does_not_name_a_deleted_maps_zone(self, hass):
         entry, _cloud = self._entry(hass)

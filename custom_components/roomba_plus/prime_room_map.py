@@ -176,21 +176,22 @@ async def _async_note_map_names(
     from before 4.9.1 may already be mixed: on a robot with several maps
     they are dropped for a map once that map has been read.
 
-    `listed`: the maps the account has, else those of the last listing. A
-    MAP DELETED IN THE APP GOES WITH ITS NAMES (review of 4.9.1b8). A home
+    `listed`: the maps the account has, where the caller just asked. A MAP
+    DELETED IN THE APP GOES WITH ITS NAMES (review of 4.9.1b8). A home
     mapped again numbers its rooms from the start, and the old map's
     "Kitchen" stayed the name of the new map's bedroom.
     """
     runtime = config_entry.runtime_data
     by_map = prime_names_by_map(runtime)
-    listed = listed or set(getattr(runtime, "prime_map_versions", None) or {})
     known = listed | set(read) if listed else None
+    # Not evidence that a map is gone: setup keeps none without a version.
+    versioned = set(getattr(runtime, "prime_map_versions", None) or {})
     _names_before = dict(getattr(runtime, "prime_room_names", None) or {})
     _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
     _former_before = dict(getattr(runtime, "prime_former_room_names", None) or {})
     _kept = (dict(_names_before), dict(_map_ids_before), by_map, _former_before)
     several = len(
-        set(by_map) | set(read) if known is None else known
+        set(by_map) | set(read) | versioned if known is None else known
     ) > 1
 
     updated = {
@@ -240,7 +241,8 @@ async def _async_note_map_names(
         from_command = prime_region_names_from_command(runtime)
         last = prime_last_command(runtime)
         on_map = last.get("p2map_id") or last.get("pmap_id")
-        if on_map and known is not None and on_map not in known:
+        here = known or (versioned | set(updated) if versioned else None)
+        if on_map and here is not None and on_map not in here:
             from_command = {}
         for map_id, rid, _name in lost:
             if on_map in (None, map_id):
@@ -273,12 +275,10 @@ async def _async_note_map_names(
 
     former = dict(_former_before)
     for p2map_id, rid, name in lost:
-        # A deleted map's under its map as well: the new map takes the
-        # bare number, and past missions still name the room they cleaned.
-        if rid in _map_ids or (known is not None and p2map_id not in known):
-            former[f"{p2map_id}/{rid}"] = name
+        # A deleted map's under its map only: the new map has the number.
+        deleted = known is not None and p2map_id not in known
+        former[f"{p2map_id}/{rid}" if deleted or rid in _map_ids else rid] = name
         if rid not in _map_ids:
-            former[rid] = name
             existing.pop(rid, None)
     # A region that is back is not a former one.
     back = {key for m, names in read.items() for rid in names for key in (rid, f"{m}/{rid}")}
@@ -320,7 +320,7 @@ async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
     Only the map on screen is built, so the other one was named by
     whatever had been kept -- or by the map on screen, where the two
     share a region id. Read from each map's version document, once per
-    version; a robot with one map asks for nothing here.
+    version; a robot with one map asks only when another one was deleted.
     """
     runtime = config_entry.runtime_data
     rest = prime_rest(runtime)
@@ -333,11 +333,10 @@ async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
     if rest is None or not found:
         return
     kept = {*prime_names_by_map(runtime), *(runtime.prime_room_map_ids or {}).values()}
-    if gone := kept - set(found):
-        for p2map_id in gone:
-            done.pop(p2map_id, None)
-        await _async_note_map_names(config_entry, {}, {}, set(found))
-    if len(found) < 2:
+    gone = kept - set(found)
+    for p2map_id in gone:
+        done.pop(p2map_id, None)
+    if len(found) < 2 and not gone:
         return
     read: dict[str, dict[str, str]] = {}
     current: dict[str, set[str]] = {}
@@ -354,7 +353,7 @@ async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
         done[p2map_id] = version
         read[p2map_id] = {str(rid): str(name) for rid, name in names.items() if rid and name}
         current[p2map_id] = await _async_current_regions(rest, p2map_id, version)
-    if read:
+    if read or gone:
         await _async_note_map_names(config_entry, read, current, set(found))
 
 

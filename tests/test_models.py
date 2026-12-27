@@ -300,13 +300,17 @@ class TestModelAccessors:
     def test_history_names_a_deleted_maps_rooms_by_that_map(self):
         from types import SimpleNamespace
 
-        from custom_components.roomba_plus.models import prime_names_for_history
+        from custom_components.roomba_plus.models import (
+            prime_names_for_history, prime_rooms_gone,
+        )
 
         data = SimpleNamespace(
             prime_room_names={"10": "Bedroom"}, prime_room_map_ids={"10": "NEW"},
             prime_room_names_by_map={"NEW": {"10": "Bedroom"}},
-            prime_former_room_names={"OLD/10": "Kitchen"},
+            prime_former_room_names={"OLD/10": "Kitchen", "OLD/12": "Den"},
         )
+        assert {"Kitchen", "Den", "12"} <= prime_rooms_gone(data)
+        assert "10" not in prime_rooms_gone(data)
         assert prime_names_for_history(data, "OLD")["10"] == "Kitchen"
         assert prime_names_for_history(data, "NEW")["10"] == "Bedroom"
 

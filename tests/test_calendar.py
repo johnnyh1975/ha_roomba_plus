@@ -2191,7 +2191,7 @@ class TestSchedulesOnTwoFloors:
         entry = MagicMock(runtime_data=data)
         return PrimeScheduleCalendar("0123456789ABCDEF", entry)
 
-    @pytest.mark.parametrize("typed", [True, False])
+    @pytest.mark.parametrize("typed", ["map", "wrapped", "no map", False])
     async def test_a_zone_schedule_moved_in_the_calendar_stays_a_zone(self, typed):
         """Review of 4.9.1b8: number 100 is a zone on both floors, and
         moving the zone's schedule made it the room 100."""
@@ -2205,6 +2205,12 @@ class TestSchedulesOnTwoFloors:
         own = data.prime_schedule_coordinator.data[0][1][1].options.commands
         if typed:
             own[0]["regions"] = [{"region_id": "100", "type": "zid"}]
+            # Some metadata lists zones among the rooms.
+            data.prime_schedule_coordinator.room_names_by_map["M2"]["100"] = "Rug"
+        if typed == "wrapped":
+            own[0] = {"command": own[0]}
+        if typed == "no map":
+            del own[0]["p2map_id"]
         ids = match_rooms("Rug", calendar._room_names())
         assert ids == ["M2/zid_100"]
         regions, on_map = _resolve_rooms(
