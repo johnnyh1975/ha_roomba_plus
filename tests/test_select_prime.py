@@ -1527,15 +1527,33 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
     behind them, and the zone polygons that were never collected.
     """
 
-    def test_the_map_select_sends_the_refresh_signal(self) -> None:
-        import inspect
+    @staticmethod
+    def _select(hass):
+        from types import SimpleNamespace
 
-        from custom_components.roomba_plus.select_prime import PrimeMapSelect
+        entry = SimpleNamespace(
+            entry_id="E", title="P", options={}, data={},
+            runtime_data=SimpleNamespace(prime_selected_map_id=None))
+        entity = sp.PrimeMapSelect("0123456789ABCDEF", entry)
+        entity.hass = hass
+        entity._names = {"MAP-2": "Upstairs"}
+        entity.async_write_ha_state = MagicMock()
+        return entity
 
-        source = inspect.getsource(PrimeMapSelect.async_select_option)
+    async def test_the_map_select_tells_the_room_lists_and_the_rooms_map(self, hass) -> None:
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-        assert "async_dispatcher_send" in source
-        assert "SIGNAL_PRIME_ROOM_NAMES" in source
+        from custom_components.roomba_plus.prime_room_map import (
+            SIGNAL_PRIME_MAP_CHOSEN, SIGNAL_PRIME_ROOM_NAMES,
+        )
+
+        heard = []
+        for signal in (SIGNAL_PRIME_ROOM_NAMES, SIGNAL_PRIME_MAP_CHOSEN):
+            async_dispatcher_connect(
+                hass, signal.format("E"), lambda signal=signal: heard.append(signal))
+        await self._select(hass).async_select_option("Upstairs")
+        await hass.async_block_till_done()
+        assert heard == [SIGNAL_PRIME_ROOM_NAMES, SIGNAL_PRIME_MAP_CHOSEN]
 
     def test_the_zone_select_already_listens_for_it(self) -> None:
         """Nothing new was introduced -- the signal and the listener both
@@ -1548,16 +1566,13 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
 
         assert "SIGNAL_PRIME_ROOM_NAMES" in source
 
-    def test_a_failed_dispatch_does_not_break_the_selection(self) -> None:
+    async def test_a_failed_dispatch_does_not_break_the_selection(self, hass) -> None:
         """Choosing a map must succeed even if nothing is listening --
         the refresh is a courtesy, not the point of the call."""
-        import inspect
-
-        from custom_components.roomba_plus.select_prime import PrimeMapSelect
-
-        source = inspect.getsource(PrimeMapSelect.async_select_option)
-
-        assert "contextlib.suppress" in source
+        entity = self._select(hass)
+        with patch.object(sp, "async_dispatcher_send", side_effect=RuntimeError):
+            await entity.async_select_option("Upstairs")
+        assert entity._config_entry.runtime_data.prime_selected_map_id == "MAP-2"
 
 
 # ── formerly tests/test_coverage_select_prime.py ────────────────────────────────

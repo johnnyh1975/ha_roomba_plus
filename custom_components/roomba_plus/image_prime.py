@@ -64,6 +64,7 @@ from .models import RoombaConfigEntry, prime_names_on_map
 from .prime_coordinator import note_stream
 from .prime_room_map import (
     METRES_TO_MM,
+    SIGNAL_PRIME_MAP_CHOSEN,
     SIGNAL_PRIME_ROOM_NAMES,
     PrimeFloorPlan,
     async_build_prime_floor_plan,
@@ -1192,7 +1193,17 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             stored = await self._live_bundle_store.async_load()
             if isinstance(stored, dict):
                 self._stored_live_bundle = stored
-        await self._async_refresh_rooms()
+        # BEFORE THE FIRST READ: the map select restores its choice while
+        # the entities are being added.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
+                self._async_show_chosen_map,
+            )
+        )
+        async with self._refresh_lock:
+            await self._async_refresh_rooms()
 
         # A MAP OPTION SAVED IS A MAP REDRAWN. "Draw room names" is read
         # when the image is rendered, and this image is rendered when the
@@ -2085,6 +2096,21 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             if self._refresh_generation != seen:
                 return
             await self._async_refresh_if_map_changed_locked()
+
+    async def _async_show_chosen_map(self) -> None:
+        """Draw the map just chosen in the map select, and say so (#321).
+
+        Always read, not compared with the last version: a choice made
+        during a refresh must not count as drawn by it, and the shadow may
+        not list the chosen map.
+        """
+        before = self._attr_image_last_updated
+        async with self._refresh_lock:
+            self._rendered_for_map_version = None
+            self._undrawn = (None, None)
+            await self._async_refresh_if_map_changed_locked()
+        if self._attr_image_last_updated != before:
+            self.async_write_ha_state()
 
     async def _async_refresh_if_map_changed_locked(self) -> None:
         """Re-reads the rooms when the map ON SCREEN has changed.

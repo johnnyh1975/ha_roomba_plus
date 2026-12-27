@@ -51,7 +51,7 @@ from .models import ConnectionType
 from .entity import IRobotEntity
 import contextlib
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
+from .prime_room_map import SIGNAL_PRIME_MAP_CHOSEN, SIGNAL_PRIME_ROOM_NAMES
 from .commands import ZID_PREFIX
 from .structural_failures import record_failure, record_success
 from .const import DOMAIN
@@ -951,12 +951,12 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
                 )
             data.prime_selected_map_id = match
 
-        # The image caches its render against a map id, so it notices the
-        # change on the next request without being told. Writing state
-        # here is what moves the select itself.
+        # Writing state here is what moves the select itself.
         self.async_write_ha_state()
+        self._tell_the_choice_changed()
 
-        # AND TELL EVERYTHING THAT LISTS ROOMS AND ZONES.
+    def _tell_the_choice_changed(self) -> None:
+        # TELL EVERYTHING THAT LISTS ROOMS AND ZONES.
         #
         # The zone select's options depend on which map is chosen, and
         # it learns about changes through SIGNAL_PRIME_ROOM_NAMES --
@@ -972,6 +972,14 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
             async_dispatcher_send(
                 self.hass,
                 SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id),
+            )
+            # AND THE ROOMS MAP (#321, @arielgr). It looked at the choice
+            # only when somebody asked for its picture, and a dashboard
+            # asks when the entity's state changes: the old floor stayed
+            # on screen for minutes.
+            async_dispatcher_send(
+                self.hass,
+                SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
             )
 
     async def async_added_to_hass(self) -> None:
@@ -1022,6 +1030,7 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
             match = next((m for m, n in names.items() if n == restore), None)
             if match is not None:
                 self._config_entry.runtime_data.prime_selected_map_id = match
+                self._tell_the_choice_changed()
         self.async_write_ha_state()
 
 

@@ -49,6 +49,9 @@ _LOGGER = logging.getLogger(__name__)
 #: Fired when `runtime_data.prime_room_names` gains entries.
 SIGNAL_PRIME_ROOM_NAMES = "roomba_plus_prime_room_names_{}"
 
+#: Sent when the map select chose another map; the rooms map draws it.
+SIGNAL_PRIME_MAP_CHOSEN = "roomba_plus_prime_map_chosen_{}"
+
 #: Where the room names are kept between restarts (4.2.22). Listed in
 #: `_STORAGE_KEYS_TO_REMOVE`, so deleting the entry deletes them.
 PRIME_ROOM_NAMES_STORAGE_KEY = "roomba_plus_prime_room_names_{entry_id}"
