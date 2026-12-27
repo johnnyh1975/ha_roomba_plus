@@ -2717,7 +2717,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Nomi delle stanze, o ID stanza come map1/12. Un elenco vuoto: tutta la casa, a partire da un programma che la pulisce già. Solo Prime."
+          "description": "Nomi delle stanze, o ID come map1/12, nell'ordine di pulizia. Un elenco vuoto: tutta la casa."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
@@ -2734,6 +2734,10 @@
         "allow_same_day": {
           "name": "Consenti lo stesso giorno",
           "description": "Su un robot delle serie i, s o j, aggiunge una pulizia in un giorno in cui pulisce già un altro programma, invece di rifiutarlo, purché le due siano distanti almeno tre ore. Ignorato sul vecchio formato, che tiene una pulizia al giorno."
+        },
+        "room_passes": {
+          "name": "Opzioni per stanza",
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Esempio: [{\"name\": \"Cucina\", \"two_pass\": true}]."
         }
       }
     },
@@ -2763,7 +2767,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Sostituisce le stanze: nomi, o ID stanza come map1/12. Solo Prime."
+          "description": "Nomi delle stanze, o ID come map1/12, nell'ordine di pulizia. Un elenco vuoto: tutta la casa."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
@@ -2780,6 +2784,10 @@
         "allow_same_day": {
           "name": "Consenti lo stesso giorno",
           "description": "Su un robot delle serie i, s o j, lascia che il programma acquisisca un giorno in cui pulisce già un altro, invece di rifiutarlo, purché le due siano distanti almeno tre ore. Ignorato sul vecchio formato, che tiene una pulizia al giorno."
+        },
+        "room_passes": {
+          "name": "Opzioni per stanza",
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Esempio: [{\"name\": \"Cucina\", \"two_pass\": true}]."
         }
       }
     },
@@ -2944,7 +2952,7 @@
       "message": "{entity_id} non è un interruttore di programmazione. Scegli l'interruttore della programmazione stessa."
     },
     "schedule_unknown_rooms": {
-      "message": "Stanze sconosciute: {rooms}. Stanze note: {known}."
+      "message": "Stanza/e sconosciuta/e: {rooms}. Stanze conosciute: {known}."
     },
     "schedule_container_gone": {
       "message": "Il gruppo di programmazione di {schedule_id} non esiste più."
@@ -3209,6 +3217,18 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} non ha missioni concluse che indichino di cosa hanno bisogno queste stanze, né una stima dei tempi; indica min_battery come percentuale."
+    },
+    "schedule_careful_unverified": {
+      "message": "La guida prudente in una pianificazione non è ancora supportata: il campo del robot deve ancora essere confermato. Per ora pianifica le stanze senza di essa."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "Nessuna stanza con nome trovata per questo robot. Assegna un nome alle stanze nell'app iRobot, poi pianificale."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Questo robot non può pulire singole stanze, quindi non è possibile creare una pianificazione per stanza."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Le opzioni per stanza richiedono le stanze a cui si applicano; indica anche le stanze."
     }
   },
   "selector": {

@@ -473,7 +473,14 @@ class RoomCleaningBackend(ABC):
         #: parameters here already follow.
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-    ) -> None:
+        #: Per-room Careful Drive (Classic `gentleMode`); the Prime
+        #: backend accepts and ignores it, like the mop settings above.
+        careful: list[bool | None] | None = None,
+        #: Build the command and return it instead of sending it, for the
+        #: schedule writer. Only the Classic backend builds; others return
+        #: None (and send nothing) when asked.
+        build_only: bool = False,
+    ) -> dict[str, Any] | None:
         """Sends the robot to clean these rooms, in the order given.
 
         Order is preserved deliberately: clean_overdue_rooms and
@@ -1609,7 +1616,16 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # only for a region that may mop (APK_WISCHNAESSE_RECHERCHE).
         # Taken and dropped until then, as the Prime shape was unknown.
         pad_wetness: list[int | None] | None = None,
-    ) -> None:
+        # Accepted and ignored (same contract as the mop settings): the
+        # Prime schedule writer lives in prime_schedule_services.
+        careful: list[bool | None] | None = None,
+        build_only: bool = False,
+    ) -> dict[str, Any] | None:
+        if build_only:
+            # Building a command to store (room schedules) is the Classic
+            # backend's job; a Prime schedule is built in
+            # prime_schedule_services, so here it is a no-op, never a send.
+            return None
 
         # SAME READINESS CHECK CLASSIC HAS. A robot rebuilding its map
         # has region ids in flux, so a command sent now can target a
@@ -1686,7 +1702,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 operating_mode=operating_mode, smart_scrub=smart_scrub,
                 pad_wetness=pad_wetness,
             )
-            return
+            return None
 
         p2map_id = await self._current_map_id()
 
@@ -1777,6 +1793,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             operating_mode=operating_mode, smart_scrub=smart_scrub,
             pad_wetness=pad_wetness,
         )
+        return None
 
     def _checked_pad_wetness(
         self, modes: list[int | None], pad_wetness: list[int | None] | None
@@ -2449,8 +2466,18 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         operating_mode: list[int | None] | None = None,
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-    ) -> None:
+        careful: list[bool | None] | None = None,
+        build_only: bool = False,
+    ) -> dict[str, Any] | None:
         """The Classic path, moved here verbatim from services.py.
+
+        `careful` is the per-room Careful Drive flag (commands.
+        CAREFUL_PARAM_KEY). `build_only` builds the region command and
+        RETURNS it instead of sending -- the room-targeted schedule
+        writer stores that command in a `cleanSchedule2` entry, so a
+        scheduled clean reaches the same rooms a `clean_room` start does,
+        resolved through this one tested path. `build_only` sends nothing
+        and records nothing; the normal call still returns None.
 
         MOVED, NOT REWRITTEN. An earlier draft copied it and lost four
         things in the process -- the cross-map conflict rules, the
@@ -2648,6 +2675,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             two_pass=two_pass,
             smart_scrub=smart_scrub,
             pad_wetness=pad_wetness,
+            careful=careful,
         )
         user_pmapv_id = params.get("user_pmapv_id", "")
         _LOGGER.info(
@@ -2655,6 +2683,11 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._data.blid, room_ids, pmap_id[:12],
             user_pmapv_id[:12] if user_pmapv_id else "none",
         )
+        if build_only:
+            # Built for the schedule writer: hand the command back rather
+            # than send or record it (room-targeted schedule). The caller
+            # drops it, with "command": "start" in front, into the entry.
+            return params
         # OUR SIDE OF THE WIRE, on Classic too.
         #
         # The Prime region command records what it sent; these two
@@ -2670,6 +2703,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._config_entry, "start (regions)",
             params,
         )
+        return None
 
 
 

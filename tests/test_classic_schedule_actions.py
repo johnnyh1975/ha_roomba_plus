@@ -219,7 +219,7 @@ class TestCreate:
         assert err.value.translation_placeholders == {"max": "21"}
 
     @pytest.mark.parametrize(("field", "value"), [
-        ("rooms", ["map1/12"]), ("name", "Morning"), ("pad_wetness", 2),
+        ("name", "Morning"), ("pad_wetness", 2),
     ])
     @pytest.mark.asyncio
     async def test_a_field_the_format_has_not_is_refused(self, hass: Any, field: str, value: Any) -> None:
@@ -230,6 +230,18 @@ class TestCreate:
             })
         assert err.value.translation_key == "schedule_field_unsupported"
         assert err.value.translation_placeholders == {"field": field}
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_rooms_are_refused_on_the_legacy_format(self, hass: Any) -> None:
+        """The legacy `cleanSchedule` has no room field; the modern one does."""
+        robot = _legacy_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["tue"], "time": dt.time(8, 0), "rooms": ["Kitchen"],
+            })
+        assert err.value.translation_key == "schedule_field_unsupported"
+        assert err.value.translation_placeholders == {"field": "rooms"}
         assert robot.sent == []
 
     @pytest.mark.asyncio
@@ -559,3 +571,184 @@ class TestDelete:
         _key, sent = robot.sent[0]
         assert sent["cycle"] == ["none", "start", "none", "none", "none", "none", "none"]
         assert sent["h"][3] == 9, "the time is kept for later"
+
+
+class _FakeBackend:
+    """A room-cleaning backend that resolves room names and hands the
+    region command back instead of sending it (clean_rooms build_only),
+    standing in for the one the clean_room action drives."""
+
+    def __init__(
+        self, available: dict[str, str], *,
+        bare_map: str | None = "map1", zones: dict[str, str] | None = None,
+        cmd: dict[str, Any] | None = None,
+    ) -> None:
+        self._available = available
+        self.bare_map = bare_map
+        self._zones = zones or {}
+        self._cmd = cmd if cmd is not None else {
+            "ordered": 1, "pmap_id": "map1",
+            "regions": [{
+                "region_id": "12", "type": "rid",
+                "params": {"noAutoPasses": False, "twoPass": False},
+            }],
+            "user_pmapv_id": "v1",
+        }
+        self.calls: list[dict[str, Any]] = []
+
+    async def available_rooms(self) -> dict[str, str]:
+        return dict(self._available)
+
+    async def zones_by_name(self) -> dict[str, str]:
+        return dict(self._zones)
+
+    async def clean_rooms(
+        self, room_ids: list[str], *, ordered: bool = True,
+        two_pass: Any = None, careful: Any = None, build_only: bool = False,
+        **_kw: Any,
+    ) -> dict[str, Any]:
+        self.calls.append({
+            "room_ids": list(room_ids), "ordered": ordered,
+            "two_pass": two_pass, "careful": careful, "build_only": build_only,
+        })
+        assert build_only, "the schedule writer builds the command, never sends it"
+        return self._cmd
+
+
+def _use_backend(monkeypatch: pytest.MonkeyPatch, backend: Any) -> None:
+    monkeypatch.setattr(
+        "custom_components.roomba_plus.room_cleaning.async_get_room_cleaning_backend",
+        lambda config_entry, hass=None: backend,
+    )
+
+
+class TestRoomSchedules:
+    """Rooms on the modern `cleanSchedule2` format: a room-targeted clean
+    whose region command is built through the clean_room path."""
+
+    def test_room_options_align_by_name_in_order(self) -> None:
+        two_pass, careful = csa._room_options(
+            ["Kitchen", "Hall", "Den"],
+            [{"name": "Hall", "two_pass": True}, {"name": "Kitchen", "careful": True}],
+        )
+        assert two_pass == [None, True, None]
+        assert careful == [True, None, None]
+
+    def test_room_options_are_none_when_unset(self) -> None:
+        assert csa._room_options(["Kitchen"], None) == (None, None)
+        assert csa._room_options(["Kitchen"], []) == (None, None)
+
+    @pytest.mark.asyncio
+    async def test_create_with_rooms_stores_the_region_command(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_create(hass, _entry(robot), {
+            "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
+        })
+        _key, sent = robot.sent[0]
+        assert sent[-1]["cmd"] == {"command": "start", **backend._cmd}
+        assert backend.calls[0]["room_ids"] == ["map1/12"]
+        assert backend.calls[0]["ordered"] is True
+        assert backend.calls[0]["build_only"] is True
+
+    @pytest.mark.asyncio
+    async def test_per_room_two_pass_reaches_the_backend(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = _FakeBackend({"Kitchen": "map1/12", "Hall": "map1/7"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_create(hass, _entry(robot), {
+            "days": ["fri"], "time": dt.time(7, 0),
+            "rooms": ["Kitchen", "Hall"],
+            "room_passes": [{"name": "Kitchen", "two_pass": True}],
+        })
+        assert backend.calls[0]["room_ids"] == ["map1/12", "map1/7"]
+        assert backend.calls[0]["two_pass"] == [True, None]
+
+    @pytest.mark.asyncio
+    async def test_room_passes_without_rooms_is_refused(self, hass: Any) -> None:
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["fri"], "time": dt.time(7, 0),
+                "room_passes": [{"name": "Kitchen", "two_pass": True}],
+            })
+        assert err.value.translation_key == "schedule_room_passes_without_rooms"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_careful_is_refused_until_its_field_is_confirmed(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", None,
+        )
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
+                "room_passes": [{"name": "Kitchen", "careful": True}],
+            })
+        assert err.value.translation_key == "schedule_careful_unverified"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_careful_reaches_the_backend_once_its_field_is_known(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
+        )
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_create(hass, _entry(robot), {
+            "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
+            "room_passes": [{"name": "Kitchen", "careful": True}],
+        })
+        assert backend.calls[0]["careful"] == [True]
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_room_is_refused(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Nope"],
+            })
+        assert err.value.translation_key == "schedule_unknown_rooms"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_update_with_rooms_replaces_the_command(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-wed", "rooms": ["Kitchen"],
+        })
+        _key, sent = robot.sent[0]
+        assert sent[0]["cmd"] == {"command": "start", **backend._cmd}
+
+    @pytest.mark.asyncio
+    async def test_update_without_rooms_keeps_the_existing_command(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-wed", "time": dt.time(11, 0),
+        })
+        _key, sent = robot.sent[0]
+        assert sent[0]["cmd"]["regions"] == [{"region_id": "12", "type": "rid"}]
+        assert backend.calls == [], "no rooms named, the backend is not consulted"

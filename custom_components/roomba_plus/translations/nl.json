@@ -2717,7 +2717,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Ruimtenamen, of ruimte-ID's zoals map1/12. Een lege lijst: het hele huis, vanuit een schema dat het al schoonmaakt. Alleen Prime."
+          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
@@ -2734,6 +2734,10 @@
         "allow_same_day": {
           "name": "Zelfde dag toestaan",
           "description": "Op een robot uit de i-, s- of j-serie een schoonmaak toevoegen op een dag waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
+        },
+        "room_passes": {
+          "name": "Opties per kamer",
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Voorbeeld: [{\"name\": \"Keuken\", \"two_pass\": true}]."
         }
       }
     },
@@ -2763,7 +2767,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Vervangt de ruimtes: namen, of ruimte-ID's zoals map1/12. Alleen Prime."
+          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
@@ -2780,6 +2784,10 @@
         "allow_same_day": {
           "name": "Zelfde dag toestaan",
           "description": "Op een robot uit de i-, s- of j-serie het schema een dag laten winnen waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
+        },
+        "room_passes": {
+          "name": "Opties per kamer",
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Voorbeeld: [{\"name\": \"Keuken\", \"two_pass\": true}]."
         }
       }
     },
@@ -3209,6 +3217,18 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} heeft geen afgeronde missies waaruit blijkt wat deze ruimtes nodig hebben, en geen tijdschatting ervoor; geef min_battery als percentage op."
+    },
+    "schedule_careful_unverified": {
+      "message": "Voorzichtig rijden in een schema wordt nog niet ondersteund: het veld van de robot moet nog worden bevestigd. Plan de kamers voorlopig zonder deze optie."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "Er zijn geen benoemde kamers gevonden voor deze robot. Geef de kamers een naam in de iRobot-app en plan ze daarna."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Deze robot kan geen afzonderlijke kamers aansturen, dus er kan geen kamerschema worden gemaakt."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Opties per kamer hebben de bijbehorende kamers nodig; geef ook de kamers op."
     }
   },
   "selector": {

@@ -2717,7 +2717,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen oder Raum-IDs wie map1/12. Eine leere Liste: das ganze Zuhause, aus einem Zeitplan, der es schon reinigt. Nur Prime."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2734,6 +2734,10 @@
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
           "description": "Auf einem Roboter der i-, s- oder j-Serie eine Reinigung an einem Tag hinzufügen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
+        },
+        "room_passes": {
+          "name": "Optionen pro Raum",
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Beispiel: [{\"name\": \"Küche\", \"two_pass\": true}]."
         }
       }
     },
@@ -2763,7 +2767,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Ersetzt die Räume: Namen oder Raum-IDs wie map1/12. Nur Prime."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2780,6 +2784,10 @@
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
           "description": "Auf einem Roboter der i-, s- oder j-Serie den Zeitplan einen Tag hinzugewinnen lassen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
+        },
+        "room_passes": {
+          "name": "Optionen pro Raum",
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Beispiel: [{\"name\": \"Küche\", \"two_pass\": true}]."
         }
       }
     },
@@ -2944,7 +2952,7 @@
       "message": "{entity_id} ist kein Zeitplan-Schalter. Wähle den Schalter des jeweiligen Zeitplans."
     },
     "schedule_unknown_rooms": {
-      "message": "Unbekannte Räume: {rooms}. Bekannte Räume: {known}."
+      "message": "Unbekannte(r) Raum/Räume: {rooms}. Bekannte Räume: {known}."
     },
     "schedule_container_gone": {
       "message": "Die Zeitplangruppe für {schedule_id} existiert nicht mehr."
@@ -3209,6 +3217,18 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
+    },
+    "schedule_careful_unverified": {
+      "message": "Vorsichtiges Fahren in einem Zeitplan wird noch nicht unterstützt: das Feld des Roboters muss noch bestätigt werden. Planen Sie die Räume vorerst ohne diese Option."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "Für diesen Roboter wurden keine benannten Räume gefunden. Benennen Sie die Räume in der iRobot-App und planen Sie sie dann."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Dieser Roboter kann keine einzelnen Räume ansteuern, daher kann kein Raum-Zeitplan erstellt werden."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Optionen pro Raum brauchen die Räume, für die sie gelten; geben Sie auch die Räume an."
     }
   },
   "selector": {

@@ -119,9 +119,23 @@ def _refuse_what_it_cannot_hold(key: str, call: dict[str, Any], *, enabled: bool
             "This robot's schedule only repeats weekly.",
             translation_domain=DOMAIN, translation_key="schedule_only_weekly",
         )
-    for field in ("rooms", "name", "pad_wetness"):
+    # Rooms CAN go on the modern `cleanSchedule2` format: a room-targeted
+    # scheduled clean, the very regions a `clean_room` start sends, built
+    # through that one tested path (room_cleaning.clean_rooms). The legacy
+    # format has no room field, so it still refuses them; `name` and
+    # `pad_wetness` have a field in neither.
+    unsupported = ["name", "pad_wetness"]
+    if key != MODERN_KEY:
+        unsupported.append("rooms")
+    for field in unsupported:
         if call.get(field):
             raise _unsupported(field)
+    if call.get("room_passes") and not call.get("rooms"):
+        raise ServiceValidationError(
+            "Per-room options need the rooms they apply to; name the rooms too.",
+            translation_domain=DOMAIN,
+            translation_key="schedule_room_passes_without_rooms",
+        )
     if key == LEGACY_KEY and not enabled:
         raise ServiceValidationError(
             "This robot's schedule cannot keep a cleaning that is off.",
@@ -340,6 +354,128 @@ def _clock(call: dict[str, Any], fallback: str | None = None) -> tuple[int, int,
     return hour, minute, f"{hour:02d}:{minute:02d}"
 
 
+# ── Room-targeted schedules (modern cleanSchedule2) ──────────────────────
+
+
+def _careful_requested(call: dict[str, Any]) -> bool:
+    """True when any room's options ask for Careful Drive."""
+    return any(
+        isinstance(opt, dict) and opt.get("careful")
+        for opt in (call.get("room_passes") or [])
+    )
+
+
+def _room_options(
+    names: list[str], room_passes: Any
+) -> tuple[list[bool | None] | None, list[bool | None] | None]:
+    """Per-room `two_pass` and `careful`, each aligned to `names` order, or
+    None when no room sets that option (then the robot keeps its own).
+
+    `room_passes` is the `clean_room` shape -- a list of
+    `{"name", "two_pass", "careful"}` -- matched to the scheduled rooms
+    by name, case-folded. A room not named there takes the robot default.
+    """
+    by_name: dict[str, dict[str, Any]] = {}
+    for opt in room_passes or []:
+        if isinstance(opt, dict) and opt.get("name"):
+            by_name[str(opt["name"]).casefold()] = opt
+    any_two_pass = any("two_pass" in opt for opt in by_name.values())
+    any_careful = any("careful" in opt for opt in by_name.values())
+    two_pass: list[bool | None] = []
+    careful: list[bool | None] = []
+    for name in names:
+        opt = by_name.get(str(name).casefold(), {})
+        two_pass.append(bool(opt["two_pass"]) if "two_pass" in opt else None)
+        careful.append(bool(opt["careful"]) if "careful" in opt else None)
+    return (two_pass if any_two_pass else None, careful if any_careful else None)
+
+
+async def _room_cmd(
+    hass: HomeAssistant, config_entry: Any, call: dict[str, Any]
+) -> dict[str, Any] | None:
+    """The region command for a room-targeted schedule, or None when the
+    call names no rooms (a whole-home clean).
+
+    Resolution and command-building go through the one tested path the
+    `clean_room` action uses -- `available_rooms()` for the names,
+    `match_room_names()` to resolve them, and `clean_rooms(build_only=True)`
+    for the command -- so a scheduled room clean and an immediate one send
+    the robot exactly the same thing.
+    """
+    rooms = call.get("rooms")
+    if not rooms:
+        return None
+    # Late imports: room_cleaning is a large module, and keeping the
+    # import here avoids any load-order cycle with it.
+    from .commands import CAREFUL_PARAM_KEY  # noqa: PLC0415
+    from .room_cleaning import (  # noqa: PLC0415
+        async_get_room_cleaning_backend,
+        match_room_names,
+    )
+
+    if _careful_requested(call) and CAREFUL_PARAM_KEY is None:
+        # Careful Drive is a per-room param whose robot field name is not
+        # confirmed yet (commands.CAREFUL_PARAM_KEY). Refusing beats
+        # writing a schedule that silently drops what the user asked for.
+        raise ServiceValidationError(
+            "Careful Drive in a schedule is not supported yet on this "
+            "integration: the robot's field for it still has to be "
+            "confirmed. Schedule the rooms without it for now.",
+            translation_domain=DOMAIN,
+            translation_key="schedule_careful_unverified",
+        )
+
+    backend = async_get_room_cleaning_backend(config_entry, hass)
+    if backend is None:
+        raise ServiceValidationError(
+            "This robot cannot target rooms, so a room schedule cannot be "
+            "built.", translation_domain=DOMAIN,
+            translation_key="schedule_room_backend_unavailable",
+        )
+    available = await backend.available_rooms()
+    if not available:
+        raise ServiceValidationError(
+            "No named rooms were found for this robot; name the rooms in the "
+            "iRobot app, then schedule them.", translation_domain=DOMAIN,
+            translation_key="schedule_no_rooms_configured",
+        )
+    bare_map = getattr(backend, "bare_map", None)
+    bare_map = bare_map if isinstance(bare_map, str) else None
+    names = [str(room) for room in rooms]
+    room_ids, unknown = match_room_names(available, names, bare_map)
+    if unknown:
+        # A scheduled room may be a clean zone; type it as one, as
+        # clean_room does (zones_by_name()).
+        try:
+            zones = await backend.zones_by_name()
+        except Exception:  # noqa: BLE001
+            zones = {}
+        if zones:
+            room_ids, unknown = match_room_names(
+                {**zones, **available}, names, bare_map
+            )
+    if unknown:
+        raise ServiceValidationError(
+            f"Unknown room(s): {', '.join(unknown)}. Known rooms: "
+            f"{', '.join(sorted(available))}.", translation_domain=DOMAIN,
+            translation_key="schedule_unknown_rooms",
+            translation_placeholders={
+                "rooms": ", ".join(unknown),
+                "known": ", ".join(sorted(available)),
+            },
+        )
+    if not room_ids:
+        raise ServiceValidationError(
+            "No rooms to clean -- name at least one room.",
+            translation_domain=DOMAIN, translation_key="no_rooms_resolved",
+        )
+    two_pass, careful = _room_options(names, call.get("room_passes"))
+    return await backend.clean_rooms(
+        room_ids, ordered=True, two_pass=two_pass, careful=careful,
+        build_only=True,
+    )
+
+
 # ── The three actions ────────────────────────────────────────────────────
 
 
@@ -350,6 +486,11 @@ async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     _refuse_what_it_cannot_hold(key, call, enabled=enabled)
     days = _days(call)
     hour, minute, clock = _clock(call)
+    # The region command for a room-targeted schedule (None = whole home),
+    # built before the format work so a room-resolution error is reported
+    # as itself, not as a schedule-format rejection. Legacy robots never
+    # reach here with rooms (refused above), so this is None for them.
+    cmd = await _room_cmd(hass, config_entry, call)
     try:
         if key == LEGACY_KEY:
             taken = _legacy_days(current) & set(days)
@@ -373,7 +514,9 @@ async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                 kept = list(current)
             schedule = [
                 *kept,
-                schedule2_entry(weekdays=days, hour=hour, minute=minute, enabled=enabled),
+                schedule2_entry(
+                    weekdays=days, hour=hour, minute=minute, enabled=enabled, cmd=cmd
+                ),
             ]
             _check_size(schedule)
     except ScheduleFormatError as err:
@@ -399,6 +542,9 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     old_days = {DAY_KEYS.index(d) for d in target["days"]}
     days = _days(call) if call.get("days") else sorted(old_days)
     hour, minute, clock = _clock(call, target["time"])
+    # Rooms only when the call names them; otherwise the entry keeps the
+    # rooms (or whole-home start) it already had.
+    cmd = await _room_cmd(hass, config_entry, call)
     try:
         if key == LEGACY_KEY:
             taken = (_legacy_days(current) - old_days) & set(days)
@@ -441,6 +587,10 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             start = entry.get("start") if isinstance(entry.get("start"), dict) else {}
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
+            if cmd is not None:
+                # The call named rooms: replace the entry's command with the
+                # new region clean, "command": start kept in front.
+                entry["cmd"] = {"command": "start", **cmd}
             # A shared day (with allow_same_day, or one already shared) keeps
             # the other entries; the default and `replace_day` take the gained
             # days out of them.

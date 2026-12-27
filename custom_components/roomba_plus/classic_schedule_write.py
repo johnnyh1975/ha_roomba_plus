@@ -191,6 +191,7 @@ def schedule2_entry(
     hour: int,
     minute: int,
     enabled: bool = True,
+    cmd: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One `cleanSchedule2` entry, in the shape the scheduler validates.
 
@@ -227,7 +228,12 @@ def schedule2_entry(
             "hour": int(hour),
             "min": int(minute),
         },
-        "cmd": {"command": "start"},
+        # `cmd` is a whole-home start by default. `cmd` (the argument)
+        # carries a region payload -- pmap_id, ordered, regions, each with
+        # its per-room params -- built by commands.classic_region_start,
+        # so a scheduled clean can target rooms the way a `clean_room`
+        # start does. `command: start` is kept in front either way.
+        "cmd": {"command": "start", **(cmd or {})},
     }
 
 
