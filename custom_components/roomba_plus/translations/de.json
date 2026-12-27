@@ -1890,6 +1890,22 @@
           "two_passes": "Zwei Durchgänge"
         }
       },
+      "obstacle_detection": {
+        "name": "Einstellung – Hinderniserkennung",
+        "state": {
+          "automatic": "Automatisch",
+          "dock_only": "Nur Station",
+          "off": "Aus"
+        }
+      },
+      "status_light": {
+        "name": "Einstellung – Statusleuchte",
+        "state": {
+          "dock_and_charge": "Docking- und Ladestatus",
+          "dock_only": "Docking-Status",
+          "none": "Keine Statusleuchte"
+        }
+      },
       "smart_zone_select": {
         "name": "Smart Map Zone auswählen"
       },

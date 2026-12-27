@@ -1961,3 +1961,155 @@ class TestPrimeLevelsFollowTheRobot:
             found = registry.async_get_entity_id(
                 "select", DOMAIN, f"roomba_plus_0123456789ABCDEF_{key}")
             assert (found is not None) is kept, key
+
+
+_ABSENT = object()
+
+
+def _obst(odoa=_ABSENT):
+    """ObstacleDetectionSelect built through its constructor (AGENTS.md rule 3)."""
+    from custom_components.roomba_plus.select import ObstacleDetectionSelect
+    state = {} if odoa is _ABSENT else {"odoaMode": odoa}
+    return ObstacleDetectionSelect(_robot(state), "0123456789ABCDEF")
+
+
+def _sl(pattern=_ABSENT):
+    """StatusLightSelect built through its constructor (AGENTS.md rule 3)."""
+    from custom_components.roomba_plus.select import StatusLightSelect
+    state = {} if pattern is _ABSENT else {"chrgLrPtrn": pattern}
+    return StatusLightSelect(_robot(state), "0123456789ABCDEF")
+
+
+class TestObstacleDetectionSelect:
+    """select.*_obstacle_detection reads odoaMode: 0 Automatic, 1 Docks only,
+    2 Off (all three confirmed written back on a j7+)."""
+
+    def test_reads_automatic(self):
+        # 0 is a value, not "nothing reported".
+        assert _obst(0).current_option == "automatic"
+
+    def test_reads_dock_only(self):
+        assert _obst(1).current_option == "dock_only"
+
+    def test_reads_off(self):
+        assert _obst(2).current_option == "off"
+
+    def test_absent_is_none(self):
+        assert _obst().current_option is None
+
+    def test_unknown_value_is_none(self):
+        # A value a later firmware might add is not guessed at.
+        assert _obst(9).current_option is None
+
+
+class TestObstacleDetectionWrites:
+    """The select writes `odoaMode` straight to the robot."""
+
+    @staticmethod
+    async def _select(option):
+        from unittest.mock import AsyncMock, MagicMock
+        from custom_components.roomba_plus.select import _select_obstacle_detection
+        entity = MagicMock()
+        entity.vacuum.set_preference = AsyncMock()
+        await _select_obstacle_detection(entity, option)
+        return entity.vacuum.set_preference
+
+    async def test_automatic(self):
+        (await self._select("automatic")).assert_awaited_once_with("odoaMode", 0)
+
+    async def test_dock_only(self):
+        (await self._select("dock_only")).assert_awaited_once_with("odoaMode", 1)
+
+    async def test_off(self):
+        (await self._select("off")).assert_awaited_once_with("odoaMode", 2)
+
+    async def test_unknown_option_sends_nothing(self):
+        (await self._select("sometimes")).assert_not_awaited()
+
+
+class TestStatusLightSelect:
+    """select.*_status_light reads chrgLrPtrn: 0 dock & charge, 1 dock, 2 none."""
+
+    def test_reads_dock_and_charge(self):
+        assert _sl(0).current_option == "dock_and_charge"
+
+    def test_reads_dock_only(self):
+        assert _sl(1).current_option == "dock_only"
+
+    def test_reads_none(self):
+        assert _sl(2).current_option == "none"
+
+    def test_absent_is_none(self):
+        assert _sl().current_option is None
+
+    def test_unknown_value_is_none(self):
+        assert _sl(9).current_option is None
+
+
+class TestStatusLightWrites:
+    """The select writes `chrgLrPtrn` straight to the robot."""
+
+    @staticmethod
+    async def _select(option):
+        from unittest.mock import AsyncMock, MagicMock
+        from custom_components.roomba_plus.select import _select_status_light
+        entity = MagicMock()
+        entity.vacuum.set_preference = AsyncMock()
+        await _select_status_light(entity, option)
+        return entity.vacuum.set_preference
+
+    async def test_dock_and_charge(self):
+        (await self._select("dock_and_charge")).assert_awaited_once_with("chrgLrPtrn", 0)
+
+    async def test_dock_only(self):
+        (await self._select("dock_only")).assert_awaited_once_with("chrgLrPtrn", 1)
+
+    async def test_none(self):
+        (await self._select("none")).assert_awaited_once_with("chrgLrPtrn", 2)
+
+    async def test_unknown_option_sends_nothing(self):
+        (await self._select("rainbow")).assert_not_awaited()
+
+
+class TestSettingSelectsSetup:
+    """async_setup_entry adds the setting selects only when the robot
+    reports their keys (odoaMode / chrgLrPtrn)."""
+
+    @pytest.mark.asyncio
+    async def test_created_when_keys_present(self):
+        from custom_components.roomba_plus import select as sel_mod
+        from custom_components.roomba_plus.select import (
+            ObstacleDetectionSelect, StatusLightSelect,
+        )
+        state = {"odoaMode": 0, "chrgLrPtrn": 1}
+        entry = _make_config_entry(has_cloud=False)
+        roomba = _make_roomba()
+        roomba.master_state = {"state": {"reported": state}}
+        entry.runtime_data.roomba = roomba
+        entry.runtime_data.blid = "test_blid"
+        created = []
+        def sync_add(entities, **kw): created.extend(entities)
+        with patch.object(sel_mod, "roomba_reported_state", return_value=state):
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+        assert any(isinstance(e, ObstacleDetectionSelect) for e in created)
+        assert any(isinstance(e, StatusLightSelect) for e in created)
+
+    @pytest.mark.asyncio
+    async def test_absent_when_keys_missing(self):
+        from custom_components.roomba_plus import select as sel_mod
+        from custom_components.roomba_plus.select import (
+            ObstacleDetectionSelect, StatusLightSelect,
+        )
+        state = {}
+        entry = _make_config_entry(has_cloud=False)
+        roomba = _make_roomba()
+        roomba.master_state = {"state": {"reported": state}}
+        entry.runtime_data.roomba = roomba
+        entry.runtime_data.blid = "test_blid"
+        created = []
+        def sync_add(entities, **kw): created.extend(entities)
+        with patch.object(sel_mod, "roomba_reported_state", return_value=state):
+            await sel_mod.async_setup_entry(MagicMock(), entry, sync_add)
+        assert not any(
+            isinstance(e, (ObstacleDetectionSelect, StatusLightSelect)) for e in created
+        )
