@@ -76,6 +76,9 @@ What you may notice:
   replaced the part and never reset it, reset it in Home Assistant or in
   the iRobot app. A reset made in Home Assistant that is newer than
   iRobot's stays valid.
+- **`update_schedule` keeps two cleanings on one day three hours apart** on
+  an i-, s- or j-series robot. An automation that moves one closer to the
+  other gets an error; until 4.9.0 the change was sent.
 - **The sensor *Navigation – Landmark quality* is called *Navigation –
   Tracking quality***. Same entity id, same values: it never counted
   landmarks.
