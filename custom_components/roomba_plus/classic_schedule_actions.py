@@ -53,6 +53,7 @@ from .const import DOMAIN
 from .reported_state import roomba_reported_state
 from .schedules import (
     DAY_KEYS,
+    SAME_DAY_GAP_H,
     classic_room_name,
     day_numbers,
     legacy_schedules,
@@ -79,9 +80,8 @@ _POLL_S: Final = 0.25
 #: The least a same-day clean may be from another, in minutes: the iRobot
 #: app's three-hour gap. A `cleanSchedule2` entry closer than this to
 #: another on a day they share is refused, as the firmware would refuse
-#: it. Only `allow_same_day` reaches this check; without it a taken day
-#: is refused outright.
-SCHEDULE2_MIN_GAP_MIN: Final = 180
+#: it.
+SCHEDULE2_MIN_GAP_MIN: Final = SAME_DAY_GAP_H * 60
 
 
 def _reported(config_entry: Any) -> dict[str, Any]:
@@ -417,11 +417,11 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             others = set().union(set(), *(_entry_days(e) for e in before + after))
             gained = set(days) - old_days
             shared = others & set(days)
-            # A bare on/off keeps the time and days, so two cleans the app
-            # put close together can still be switched; only an actual move
-            # of the day(s) or the time is guarded (review S7).
-            old_when = _entry_time(current[index])
-            moving = set(days) != old_days or hour * 60 + minute != old_when
+            # ONLY WHAT THE CALL BRINGS TOGETHER is guarded: every shared
+            # day when the time changes, else the days it gains. Two cleans
+            # the app put close together can still be switched, and a day
+            # taken out of one of them (review S7, Card I36).
+            moved = hour * 60 + minute != _entry_time(current[index])
             if call.get("replace_day"):
                 same_day = False
             elif shared:
@@ -429,13 +429,11 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                 # entry already had stays shared without it.
                 if (gained & others) and not call.get("allow_same_day"):
                     raise _day_taken(gained & others)
-                # The three-hour gap is checked on EVERY shared day whenever
-                # the entry moves, not only on a day it gains: moving one of
-                # two same-day cleans next to the other is refused too.
-                if moving:
-                    clash = _too_close(before + after, set(days), hour, minute)
-                    if clash:
-                        raise _too_close_error(clash)
+                clash = _too_close(
+                    before + after, set(days) if moved else gained, hour, minute
+                )
+                if clash:
+                    raise _too_close_error(clash)
                 same_day = True
             else:
                 same_day = False

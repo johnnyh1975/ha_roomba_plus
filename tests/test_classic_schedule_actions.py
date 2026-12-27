@@ -471,6 +471,24 @@ class TestUpdate:
         assert robot.sent == []
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("change", "days"), [
+        ({"days": ["mon"]}, [1]),
+        ({"days": ["mon", "tue", "thu"]}, [1, 2, 4]),
+        ({"enabled": False}, [1, 2]),
+    ])
+    async def test_a_pair_the_app_put_close_can_change_its_days(
+        self, hass: Any, change: dict[str, Any], days: list[int]
+    ) -> None:
+        """Card I36: the call brings nothing closer, so nothing is refused."""
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [1, 2], "hour": 9, "min": 0}},
+            {"enabled": True, "type": 0, "start": {"day": [1, 2], "hour": 10, "min": 0}},
+        ]})
+        await csa.async_update(hass, _entry(robot), {"schedule_id": "mon-tue~2", **change})
+        _key, sent = robot.sent[0]
+        assert [e["start"]["day"] for e in sent] == [[1, 2], days]
+
+    @pytest.mark.asyncio
     async def test_moving_the_time_far_enough_keeps_both_same_day_cleans(self, hass: Any) -> None:
         """The same move is allowed when it stays at least three hours away,
         and the day's other clean is kept."""
