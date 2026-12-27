@@ -1886,7 +1886,7 @@
         "name": "Einstellung – Hinderniserkennung",
         "state": {
           "automatic": "Automatisch",
-          "dock_only": "Nur Dockingstation",
+          "dock_only": "Nur Station",
           "off": "Aus"
         }
       },
