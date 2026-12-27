@@ -146,8 +146,8 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
 
         Only a timeline report did that until 4.9.1, and the robot sends
         none before its next mission: one failed watch kept the robot
-        unavailable for days on a working connection (#326). A watch that
-        has not restarted, or only just did, keeps its error."""
+        unavailable until then on a working connection. A watch that has
+        not restarted, or only just did, keeps its error."""
         since = self._watching_since
         if self.last_update_success or since is None:
             return
@@ -1062,7 +1062,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     async def async_reread(self) -> bool:
         """Read the shadows again; whether the robot answers as connected.
 
-        A SHADOW ONLY SAYS WHAT CHANGES WHILE WE LISTEN (#326). Until
+        A SHADOW ONLY SAYS WHAT CHANGES WHILE WE LISTEN. Until
         4.9.1 the shadows were read once, at setup. When the cloud lost
         the robot and our own connection was down as it came back, that
         update was gone for good: the robot stayed unavailable until the

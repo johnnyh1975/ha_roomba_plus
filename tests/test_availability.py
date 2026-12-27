@@ -541,8 +541,9 @@ class TestPrimeAvailabilityWatcher:
 
 
 class TestAnUnavailablePrimeRobotIsAskedAgain:
-    """#326, @TaekeK: two robots stayed unavailable for 40 hours after a
-    cloud outage, on a loaded entry, until a reload."""
+    """A missed return, or one failed watch, kept a robot unavailable on
+    a loaded entry until a reload. Found by test while looking into #326,
+    whose robot had really lost the cloud; not reported from the field."""
 
     SHADOWS = {
         "rw-constatus": {"connected": True},

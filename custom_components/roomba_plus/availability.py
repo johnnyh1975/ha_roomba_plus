@@ -175,9 +175,10 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
 
     AN UNAVAILABLE ROBOT IS ASKED AGAIN (4.9.1, #326). Both signals are
     pushed, and a push that went by while our own connection was down
-    never comes again: @TaekeK's two robots stayed unavailable for 40
-    hours after a cloud outage, until a reload. So the shadows are read
-    again while the robot is unavailable, less often the longer it lasts.
+    never comes again: the robot would stay unavailable until a reload.
+    Found while looking into #326, whose robot had really lost the cloud.
+    So the shadows are read again while the robot is unavailable, less
+    often the longer it lasts.
     """
 
     #: Seconds before each re-read; the last one repeats.

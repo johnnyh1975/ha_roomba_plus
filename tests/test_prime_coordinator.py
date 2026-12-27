@@ -2199,7 +2199,7 @@ async def test_a_prime_start_keeps_the_correlation_snapshot():
 
 
 class TestReReadingTheShadows:
-    """#326: what is pushed while our own connection is down never comes
+    """What is pushed while our own connection is down never comes
     again, so an unavailable robot's shadows are read again."""
 
     def _coordinator(self, answers: dict):
