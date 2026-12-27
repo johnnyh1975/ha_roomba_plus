@@ -24,7 +24,7 @@ from custom_components.roomba_plus.prime_coordinator import (
     _deep_merge_reported,
 )
 from roombapy_prime import ShadowConnectionError, ShadowError, ShadowSSLError
-from roombapy_prime.mqtt_client import ShadowResponse
+from roombapy_prime.mqtt_client import ShadowResponse, SubscriptionRejectedError
 from types import SimpleNamespace
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus import prime_coordinator as pc
@@ -2196,3 +2196,73 @@ async def test_a_prime_start_keeps_the_correlation_snapshot():
     ), patch.object(pc, "capture_snapshot") as capture:
         await TestMissionStartForPresence()._run(["none", "clean", "none", "clean"])
     assert capture.call_count == 2
+
+
+class TestReReadingTheShadows:
+    """#326: what is pushed while our own connection is down never comes
+    again, so an unavailable robot's shadows are read again."""
+
+    def _coordinator(self, answers: dict):
+        coordinator, _entry_, robot = _make_status_coordinator()
+        asked: list[str] = []
+
+        async def read(name):
+            asked.append(name)
+            answer = answers.get(name, {})
+            if callable(answer):
+                answer = answer(coordinator)
+            if isinstance(answer, Exception):
+                raise answer
+            return SimpleNamespace(payload={"state": {"reported": answer}})
+
+        robot.get_named_shadow = read
+        coordinator.data = {"rw-constatus": {"connected": False}}
+        coordinator.async_set_updated_data = lambda data: setattr(coordinator, "data", data)
+        return coordinator, asked
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("answer", [{"connected": False}, ShadowError("no answer")])
+    async def test_a_robot_still_away_costs_one_request(self, answer):
+        coordinator, asked = self._coordinator({"rw-constatus": answer})
+        assert await coordinator.async_reread() is False
+        assert asked == ["rw-constatus"]
+        assert coordinator.data == {"rw-constatus": {"connected": False}}
+
+    @pytest.mark.asyncio
+    async def test_one_shadow_the_robot_lacks_does_not_stop_the_rest(self):
+        coordinator, _asked = self._coordinator({
+            "rw-constatus": {"connected": True},
+            "rw-schedule": SubscriptionRejectedError("refused"),
+            "ro-currentstate": {"batPct": 55},
+        })
+        assert await coordinator.async_reread() is True
+        assert coordinator.data["rw-constatus"] == {"connected": True}
+        assert coordinator.data["ro-currentstate"] == {"batPct": 55}
+
+    @pytest.mark.asyncio
+    async def test_a_push_during_the_read_is_newer(self):
+        def pushed(coordinator):
+            coordinator._take_shadow("rw-constatus", {"connected": False, "n": 2})
+            return {"batPct": 55}
+
+        coordinator, _asked = self._coordinator({
+            "rw-constatus": {"connected": True}, "ro-currentstate": pushed,
+        })
+        await coordinator.async_reread()
+        assert coordinator.data["rw-constatus"] == {"connected": False, "n": 2}
+
+
+class TestAWatchErrorEndsWhenTheConnectionWorks:
+    @pytest.mark.parametrize(("running_for", "ends"), [(None, False), (5.0, False), (60.0, True)])
+    def test_only_for_a_watch_that_runs_again(self, monkeypatch, running_for, ends):
+        coordinator, _robot, _entry_ = _make_coordinator()
+        coordinator.last_update_success = False
+        coordinator.last_exception = RuntimeError("ended")
+        coordinator.async_update_listeners = MagicMock()
+        monkeypatch.setattr(pc._time, "monotonic", lambda: 1000.0)
+        coordinator._watching_since = None if running_for is None else 1000.0 - running_for
+
+        coordinator.note_connection_works()
+
+        assert coordinator.last_update_success is ends
+        assert coordinator.async_update_listeners.called is ends
