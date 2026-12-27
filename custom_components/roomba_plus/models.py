@@ -812,15 +812,18 @@ def prime_region_map(data: Any, region_id: str) -> str | None:
     return holding[0] if len(holding) == 1 else None
 
 
-def prime_names_for_history(data: Any) -> dict[str, str]:
+def prime_names_for_history(data: Any, map_id: str | None = None) -> dict[str, str]:
     """{region_id: name} for naming PAST missions: today's names, and the
     last known one of a region the map has lost since (#300). What can be
-    cleaned now is in `prime_room_names` alone."""
+    cleaned now is in `prime_room_names` alone. With the map a mission was
+    sent to, that map's names (#321)."""
     names: dict[str, str] = {}
     for source in ("prime_former_room_names", "prime_room_names"):
         found = getattr(data, source, None)
         if isinstance(found, dict):
             names.update({str(k): str(v) for k, v in found.items() if v})
+    if map_id:
+        names.update(prime_names_on_map(data, map_id))
     return names
 
 

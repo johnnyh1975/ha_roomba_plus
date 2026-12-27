@@ -6119,3 +6119,27 @@ class TestTwoFloorsAndTwinRooms:
         backend._data.mission_timer_store = store = MagicMock()
         await backend.clean_rooms(["MAP-2/10", "MAP-2/13"])
         assert store.set_mission_plan.call_args.args[1] == ["Master Bedroom", "Master Bathroom"]
+
+
+class TestClassicRoomsOfTheOtherMap:
+    """4.9.1 (I39): the other map's rooms can be named by `<map>/<id>`."""
+
+    @staticmethod
+    def _backend():
+        backend = TestTheSameRoomOnTwoMaps._backend({"command": "dock"})
+        backend._cloud.region_names_by_type = {
+            "MAP-A": {"rid": {"0": "Kitchen", "1": "Hallway"}, "zid": {}},
+            "MAP-B": {"rid": {"0": "Kitchen", "1": "Hallway"}, "zid": {"2": "Office"}},
+        }
+        return backend
+
+    async def test_a_room_whose_name_the_active_map_has_is_listed_by_its_id(self):
+        backend = self._backend()
+        rooms = await backend.available_rooms()
+        assert (rooms["Kitchen"], rooms["Hallway"]) == ("0", "1")
+        assert await backend.zones_by_name() == {
+            "MAP-B/0": "MAP-B/0", "MAP-B/1": "MAP-B/1"}
+
+    async def test_a_zone_there_is_sent_as_a_zone(self):
+        """It went out as the room of its number."""
+        assert (await self._backend().available_rooms())["Office"] == "MAP-B/zid_2"

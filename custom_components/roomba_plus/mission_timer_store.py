@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -136,6 +137,8 @@ class MissionTimerStore:
         #: account (4.6.0, B9): `{"room", "seconds", "accepted", "reason"}`,
         #: for the mission record. Each is taken, so accepted is always True.
         self.learned_rooms: list[dict[str, Any]] = []
+        #: Called when room tracking moves to another room (4.9.1, I39).
+        self._room_listeners: list[Callable[[], None]] = []
         self.recharge_positions: list[int] = []
         self.snapshot_ts: float = 0.0
         self._last_phase_ts: float = 0.0
@@ -553,6 +556,7 @@ class MissionTimerStore:
         self.room_progress_observed = True
         self.room_entered_run_sec = self.run_sec
         self._schedule_save(hass, entry_id)
+        self._room_moved()
         _LOGGER.debug(
             "MissionTimerStore: advance_room → idx=%d (%s)",
             self.current_room_idx,
@@ -591,6 +595,20 @@ class MissionTimerStore:
             self._schedule_save(hass, entry_id)
         return changed
 
+    def async_add_room_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call `listener` whenever room tracking moves to another room."""
+        self._room_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._room_listeners:
+                self._room_listeners.remove(listener)
+
+        return remove
+
+    def _room_moved(self) -> None:
+        for listener in list(self._room_listeners):
+            listener()
+
     def next_unvisited_after(self, idx: int) -> int | None:
         """The first planned room after `idx` not yet visited or skipped."""
         for later in range(idx + 1, len(self.planned_rooms)):
@@ -610,6 +628,7 @@ class MissionTimerStore:
         if idx not in self.visited_rooms:
             self.visited_rooms = [*self.visited_rooms, idx]
         self._schedule_save(hass, entry_id)
+        self._room_moved()
         return True
 
     def assume_in_room(self, idx: int, hass: HomeAssistant, entry_id: str) -> None:
@@ -649,8 +668,10 @@ class MissionTimerStore:
         first = not self.visited_rooms
         if idx == self.current_room_idx and not first:
             if not self.room_from_position:
+                # The clock may have shown a later room until now.
                 self.room_from_position = True
                 self._schedule_save(hass, entry_id)
+                self._room_moved()
             return None
         left = None if first else self.current_room
         seconds = max(0.0, self.run_sec - self.room_entered_run_sec)
@@ -661,6 +682,7 @@ class MissionTimerStore:
         if idx not in self.visited_rooms:
             self.visited_rooms = [*self.visited_rooms, idx]
         self._schedule_save(hass, entry_id)
+        self._room_moved()
         return left, seconds
 
     def clear(self, hass: HomeAssistant, entry_id: str) -> None:

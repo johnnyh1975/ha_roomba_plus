@@ -660,6 +660,8 @@ class TestACleanBase:
         record = _one_mission(played, "schedule", "completed")
         assert record["last_cleaned_rooms"] == ["Room 13", "Room 9", "Room 12", "Room 2"]
         assert played.rooms[:3] == ["Room 13", "Room 9", "Room 12"]
+        # The map its rooms were asked for on, for `retry_missed_rooms` (I39).
+        assert record["requested_map_id"] == "map-1"
 
     @pytest.mark.asyncio
     async def test_every_room_completes(self, hass, monkeypatch, freezer, enable_custom_integrations):

@@ -1667,6 +1667,14 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
             self.async_on_remove(
                 coordinator.async_add_listener(self.async_write_ha_state)
             )
+        # AT ONCE ON A ROOM CHANGE (4.9.1, I39). A Classic robot's position
+        # comes in no mission status message, so the room shown was up to
+        # 30 s behind the one *Skip current room* takes when pressed.
+        timer_store = getattr(self._config_entry.runtime_data, "mission_timer_store", None)
+        if timer_store is not None:
+            self.async_on_remove(
+                timer_store.async_add_room_listener(self.async_write_ha_state)
+            )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "cleanMissionStatus" in new_state

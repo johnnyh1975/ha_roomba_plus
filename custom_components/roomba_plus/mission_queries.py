@@ -144,9 +144,9 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
     return out
 
 
-def _names_for(data: Any) -> dict[str, str]:
-    """{region id: name} across maps, for a record's room ids."""
-    names = prime_names_for_history(data)
+def _names_for(data: Any, map_id: str | None) -> dict[str, str]:
+    """{region id: name} for a record's room ids: its map's, then every map's."""
+    names = prime_names_for_history(data, map_id)
     cloud = getattr(data, "cloud_coordinator", None)
     for by_map in (getattr(cloud, "regions_by_pmap", None) or {}).values():
         if isinstance(by_map, dict):
@@ -166,7 +166,7 @@ def mission_summary(data: Any, record: dict[str, Any]) -> dict[str, Any]:
     if record.get("last_cleaned_rooms"):
         out["cleaned_rooms"] = [str(r) for r in record["last_cleaned_rooms"]]
     else:
-        names = _names_for(data)
+        names = _names_for(data, record.get("requested_map_id"))
         out["cleaned_rooms"] = [
             names.get(str(r), str(r)) for r in record.get("rooms_cleaned") or []
         ]
@@ -186,7 +186,7 @@ def mission_detail(data: Any, record: dict[str, Any]) -> dict[str, Any]:
         out[key] = record.get(key)
     learning = record.get("room_learning")
     rows = [dict(r) for r in learning] if isinstance(learning, list) else room_learning(record)
-    names = _names_for(data)
+    names = _names_for(data, record.get("requested_map_id"))
     for row in rows:
         if "room" not in row:
             row["room"] = names.get(str(row.get("room_id")), row.get("room_id"))

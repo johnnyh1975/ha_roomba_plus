@@ -75,7 +75,7 @@ def _make_mts(
     current_room_idx: int = 0,
     mission_id: str | None = "mission_42",
 ) -> MissionTimerStore:
-    mts = object.__new__(MissionTimerStore)
+    mts = MissionTimerStore()
     mts.mission_id = mission_id
     mts.run_sec = 120.0
     mts.total_estimated_sec = 2700.0
@@ -3853,3 +3853,35 @@ class TestLearnedRoomsOfTheMission:
         with patch.object(MissionTimerStore, "_schedule_save"):
             mts.clear(hass, "e")
         assert mts.learned_rooms == []
+
+
+class TestRoomListeners:
+    """4.9.1 (I39): whatever moves room tracking is shown at once."""
+
+    @pytest.mark.parametrize("move", [
+        lambda m, h: m.enter_room("Hall", h, "E"),
+        lambda m, h: m.move_to_room(1, h, "E"),
+        lambda m, h: m.advance_room(h, "E"),
+    ])
+    def test_a_listener_hears_of_the_move_once_it_is_made(self, move):
+        mts = _make_mts()
+        seen = []
+        remove = mts.async_add_room_listener(lambda: seen.append(mts.current_room))
+        with patch.object(mts, "_schedule_save"):
+            move(mts, MagicMock())
+            assert seen == ["Hall"]
+            remove()
+            remove()
+            mts.move_to_room(2, MagicMock(), "E")
+        assert seen == ["Hall"]
+
+    def test_a_position_that_confirms_the_room_is_heard_once(self):
+        """The clock may have shown the next room already."""
+        mts = _make_mts()
+        mts.visited_rooms = [0]
+        listener = MagicMock()
+        mts.async_add_room_listener(listener)
+        with patch.object(mts, "_schedule_save"):
+            mts.enter_room("Kitchen", MagicMock(), "E")
+            mts.enter_room("Kitchen", MagicMock(), "E")
+        listener.assert_called_once_with()

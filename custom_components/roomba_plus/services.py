@@ -118,7 +118,8 @@ from . import command_watch, mission_queries, mission_recorder
 from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
 from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
-from .mission_result import rooms_left_out
+from .mission_result import rooms_left_out, rooms_to_retry
+from .mission_store import MissionStore
 from .room_times import mission_keys, set_excluded
 from .models import (
     ConnectionType,
@@ -2275,6 +2276,55 @@ async def async_handle_mission_recording_get(call: ServiceCall) -> dict[str, Any
     return {entity_id: recording.report() for entity_id, recording in _recordings_of(call)}
 
 
+def _on_the_missions_map(
+    config_entry: Any, entity_id: str, record: dict[str, Any], rooms: list[str],
+) -> list[str]:
+    """The rooms as `clean_room` takes them, on the map of their mission.
+
+    A NAME MEANS THE ACTIVE MAP'S ROOM there (4.9.1, I39), so a "Bathroom"
+    left out upstairs was cleaned downstairs. Where the robot has several
+    maps and the mission's is known, the rooms go by `<map>/<id>`; a room
+    that map does not have is refused. Otherwise by name, as before.
+    """
+    data = config_entry.runtime_data
+    on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
+    if on_map and data.connection_type is ConnectionType.CLOUD_ONLY:
+        # Its records hold the ids themselves.
+        zones = set(record.get("requested_zone_ids") or [])
+        ids = [
+            f"{on_map}/{'zid_' if rid in zones else ''}{rid}"
+            for rid in rooms_to_retry(record)
+        ]
+        return ids if len(prime_names_by_map(data)) > 1 else rooms
+    return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms)
+
+
+def _classic_rooms_on_map(
+    cloud: Any, entity_id: str, on_map: str | None, rooms: list[str],
+) -> list[str]:
+    """A Classic mission's rooms, recorded by name, as ids on its map."""
+    maps = getattr(cloud, "region_names_by_type", None)
+    if (
+        not on_map or not isinstance(maps, dict) or len(maps) < 2
+        or on_map == getattr(cloud, "active_pmap_id", None)
+    ):
+        return rooms
+    by_name: dict[str, str] = {}
+    for kind, prefix in (("rid", ""), ("zid", "zid_")):
+        for rid, name in maps.get(on_map, {}).get(kind, {}).items():
+            by_name.setdefault(name, f"{on_map}/{prefix}{rid}")
+    if unknown := [room for room in rooms if room not in by_name]:
+        raise ServiceValidationError(
+            f"retry_missed_rooms: not on the mission's map: {', '.join(unknown)}",
+            translation_domain=DOMAIN, translation_key="unknown_rooms",
+            translation_placeholders={
+                "entity_id": entity_id, "rooms": ", ".join(unknown),
+                "known": ", ".join(sorted(by_name)) or "-",
+            },
+        )
+    return [by_name[room] for room in rooms]
+
+
 async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
     """Handle roomba_plus.retry_missed_rooms (4.6.0, A5).
 
@@ -2318,6 +2368,7 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
             translation_domain=DOMAIN, translation_key="nothing_to_retry",
             translation_placeholders={"entity_id": str(entity_id)},
         )
+    rooms = _on_the_missions_map(config_entry, entity_id, record, rooms)
     await call.hass.services.async_call(
         DOMAIN, SERVICE_CLEAN_ROOM,
         {"entity_id": entity_id, ATTR_ROOM_NAME: rooms, ATTR_ORDERED: True},

@@ -2923,8 +2923,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X370', 'runs seeded from a record are named from the wrong map (mutmut, mission_store)',
         'mission_store.py',
-        '        if self._record_pmap_id(rec) is not None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
-        '        if self._record_pmap_id(rec) is None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
+        '        if self.record_pmap_id(rec) is not None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
+        '        if self.record_pmap_id(rec) is None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(

@@ -172,7 +172,7 @@ def named_rooms(data: Any, record: dict[str, Any] | None, rooms: list[str]) -> l
         record.get("requested_region_ids") or isinstance(record.get("rooms_cleaned"), list)
     ):
         return list(rooms)
-    names = prime_names_for_history(data)
+    names = prime_names_for_history(data, record.get("requested_map_id"))
     return [names.get(str(r)) or str(r) for r in rooms]
 
 

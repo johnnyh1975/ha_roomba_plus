@@ -2372,6 +2372,25 @@ class TestTheRunningMissionAsStates:
         entry.runtime_data.prime_coordinator.async_add_listener.assert_called_once_with(
             sensor.async_write_ha_state)
 
+    @pytest.mark.asyncio
+    async def test_a_room_change_is_written_at_once(self, monkeypatch):
+        """4.9.1 (I39): *Skip current room* takes the room tracked now, and
+        the bedroom was still shown while the robot was in the bathroom."""
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        sr = self._state(monkeypatch, {"current_room": "Bath"})
+        monkeypatch.setattr(sr.IRobotEntity, "async_added_to_hass", AsyncMock())
+        monkeypatch.setattr(sr, "async_track_time_interval", MagicMock())
+        entry = self._entry()
+        store = entry.runtime_data.mission_timer_store = MissionTimerStore()
+        store.mission_id, store.planned_rooms = "m", ["Bedroom", "Bath"]
+        monkeypatch.setattr(store, "_schedule_save", MagicMock())
+        sensor = sr.RoombaCurrentRoomSensor(None, "BLID", entry)
+        sensor.async_write_ha_state = MagicMock()
+        await sensor.async_added_to_hass()
+        store.enter_room("Bath", MagicMock(), "E")
+        sensor.async_write_ha_state.assert_called_once_with()
+
     def test_no_mission_no_room(self, monkeypatch):
         sr = self._state(monkeypatch, {})
         assert sr.RoombaCurrentRoomSensor(None, "BLID", self._entry()).native_value is None

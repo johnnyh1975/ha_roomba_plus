@@ -31,7 +31,8 @@ _LOGGER = logging.getLogger(__name__)
 #: before, and starts afresh.
 RESUME_FIELDS: tuple[str, ...] = (
     "mission_start_ts", "robot_start_ts", "start_initiator",
-    "current_mission_zones", "current_mission_scope", "nstuck_at_start",
+    "current_mission_zones", "current_mission_scope", "current_mission_map",
+    "nstuck_at_start",
     "npicks_at_start", "recharge_min_accumulator", "current_leg_rechrgM",
     "recharge_counted_by_robot", "charge_stretch_started",
     "charge_stretch_recharging", "had_stuck_event", "stuck_at", "stuck_phase_at",
@@ -120,6 +121,8 @@ class MissionState:
     current_mission_zones: list[str] = dataclasses.field(default_factory=list)
     #: `rooms` or `whole_home`, captured with the zones (4.3.4).
     current_mission_scope: str | None = None
+    #: The map a room mission was sent to, captured with them (4.9.1, I39).
+    current_mission_map: str | None = None
     mission_start_ts: int = 0
     nstuck_at_start: int = 0
     # v3.2.0 ANOMALY-EXPLAIN — npicks (bbrun.nPicks) at mission start,

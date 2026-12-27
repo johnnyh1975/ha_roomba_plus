@@ -4788,3 +4788,97 @@ async def test_a_zone_is_sent_with_its_map(on_map, names, sent):
     ), patch("custom_components.roomba_plus.services.er.async_get"):
         await async_handle_clean_zone(call)
     assert backend.clean_rooms.await_args.args[0] == sent
+
+
+class TestRetryOnTheMissionsMap:
+    """4.9.1 (I39): a "Bath" left out upstairs was cleaned downstairs."""
+
+    @staticmethod
+    def _classic():
+        from custom_components.roomba_plus.models import RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF")
+        data.cloud_coordinator = MagicMock(active_pmap_id="DOWN", region_names_by_type={
+            "DOWN": {"rid": {"1": "Bath"}, "zid": {}},
+            "UP": {"rid": {"4": "Bath", "5": "Office"}, "zid": {"4": "Litter"}},
+        })
+        return data
+
+    @staticmethod
+    async def _asked(data, **record):
+        record = {"id": "m", "result": "completed", "scope": "rooms", **record}
+        call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
+        data.mission_store = MagicMock(latest=MagicMock(return_value=record))
+        call.hass.config_entries.async_get_entry.return_value.runtime_data = data
+        await TestRetryMissedRooms()._run(call, reg_entry)
+        return call.hass.services.async_call.await_args.args[2]["room_name"]
+
+    @pytest.mark.parametrize(("where", "asked"), [
+        ({"requested_map_id": "UP"}, ["UP/4", "UP/zid_4"]),
+        # A record from before 4.9.1, with the map the cloud gave it.
+        ({"pmaps_info": [{"pmap_id": "UP"}]}, ["UP/4", "UP/zid_4"]),
+        ({}, ["Bath", "Litter"]),
+        ({"requested_map_id": "DOWN"}, ["Bath", "Litter"]),
+    ])
+    async def test_classic(self, where, asked):
+        assert await self._asked(
+            self._classic(), zones=["Office", "Bath", "Litter"],
+            last_cleaned_rooms=["Office"], **where) == asked
+
+    async def test_a_room_its_map_no_longer_has_is_refused(self):
+        with pytest.raises(HAServiceValidationError) as err:
+            await self._asked(
+                self._classic(), zones=["Office", "Den"],
+                last_cleaned_rooms=["Office"], requested_map_id="UP")
+        assert err.value.translation_key == "unknown_rooms"
+        assert err.value.translation_placeholders["rooms"] == "Den"
+
+    @pytest.mark.parametrize(("by_map", "asked"), [
+        ({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath", "3": "Rug"}}, ["M2/10", "M2/zid_3"]),
+        ({"M2": {"10": "Bath", "3": "Rug"}}, ["Bath", "Rug"]),
+    ])
+    async def test_prime(self, by_map, asked):
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF", connection_type=ConnectionType.CLOUD_ONLY)
+        data.prime_room_names_by_map = by_map
+        assert await self._asked(
+            data, requested_region_ids=["10", "3"], requested_zone_ids=["3"],
+            requested_map_id="M2", rooms_cleaned=[]) == asked
+
+    async def test_the_robot_is_sent_to_the_mission_map(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """Through the real room list and roombapy: downstairs is the
+        active map, the mission was upstairs."""
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay, smart_map
+
+        robot = FakeClassicRobot("0123456789ABCDEF")
+        replay = Replay(hass, monkeypatch, blid="0123456789ABCDEF")
+        maps = [
+            *smart_map("DOWN", [("1", "Bath", 300), ("2", "Kitchen", 300)]),
+            *smart_map("UP", [("4", "Bath", 300), ("5", "Office", 300)]),
+        ]
+        entry = await replay.setup({
+            "cap": {"pmaps": 5}, "pmaps": [{"DOWN": "260918T160000"}, {"UP": "260918T160000"}],
+            "batPct": 100,
+            "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                                   "notReady": 0, "mssnStrtTm": 0, "initiator": "none"},
+            "lastCommand": {"command": "start", "pmap_id": "UP", "time": 1},
+        }, cloud_pmaps=maps, robot=robot)
+        try:
+            data = entry.runtime_data
+            assert data.cloud_coordinator.active_pmap_id == "DOWN"
+            data.mission_store._records.append({
+                "id": "m", "result": "completed", "scope": "rooms", "zones": ["Office", "Bath"],
+                "last_cleaned_rooms": ["Office"], "requested_map_id": "UP"})
+            await hass.services.async_call(
+                "roomba_plus", "retry_missed_rooms",
+                {"entity_id": replay.vacuum_entity_id}, blocking=True)
+            await hass.async_block_till_done()
+            sent = replay.client.master_state["state"]["reported"]["lastCommand"]
+            assert sent["pmap_id"] == "UP"
+            assert [r["region_id"] for r in sent["regions"]] == ["4"]
+        finally:
+            await replay.unload()

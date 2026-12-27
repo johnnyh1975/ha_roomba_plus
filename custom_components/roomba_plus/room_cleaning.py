@@ -2021,6 +2021,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         #: while the list is built. Fourth repair in this project to have
         #: reached one of two sibling classes and not the other.
         self._type_by_region: dict[str, str] = {}
+        #: {room id: name} of another map's rooms whose name is taken.
+        self._same_name_rooms: dict[str, str] = {}
 
         #: The local robot, narrowed once for this whole class.
         #:
@@ -2212,6 +2214,15 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                     f"{ZID_PREFIX}{rid}" if kind == "zid" else rid, name,
                     str(coordinator.active_pmap_id or ""),
                 ))
+        typed = getattr(coordinator, "region_names_by_type", None)
+
+        def _on_map(pmap_id: str, rid: str) -> str:
+            """`<map>/<id>`, a zone as a zone (4.9.1, I39): it went out as
+            the room of its number."""
+            kinds = (typed.get(pmap_id) if isinstance(typed, dict) else None) or {}
+            zone = rid in kinds.get("zid", {}) and rid not in kinds.get("rid", {})
+            return f"{pmap_id}/{ZID_PREFIX if zone else ''}{rid}"
+
         # A NAME GIVEN ON ANOTHER MAP CARRIES THAT MAP. Since #292 the
         # active map's rooms come first, so the bare id is that map's: a
         # stored "Bar" for region 5 of the upstairs map would have cleaned
@@ -2219,7 +2230,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         # from itself, like the rooms of the other maps below.
         entries += [
             (
-                f"{meta['pmap_id']}/{rid}"
+                _on_map(str(meta["pmap_id"]), str(rid))
                 if active and meta.get("pmap_id") and str(meta["pmap_id"]) != str(active)
                 else str(rid),
                 meta["name"], str(meta.get("pmap_id") or ""),
@@ -2309,7 +2320,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 # Oven": the zone had claimed the bare id first. A
                 # qualified id takes both from itself (`clean_rooms()`).
                 entries += [
-                    (f"{pmap_id}/{rid}", name, str(pmap_id))
+                    (_on_map(str(pmap_id), str(rid)), name, str(pmap_id))
                     for rid, name in names.items()
                     if rid and name
                 ]
@@ -2318,6 +2329,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         #: like everything else here; an alias stored against a bare id
         #: takes it, so it reaches the same map the room's own name does.
         handed_out: dict[str, str] = {}
+        self._same_name_rooms = {}
         for rid, name, pmap_id in entries:
             qualified = "/" in rid
             unqualified = rid.split("/", 1)[1] if qualified else rid
@@ -2339,6 +2351,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 # room, and the command went out on the other map.
                 if rid != bare and not qualified and rooms[name] == bare:
                     rooms[name] = rid
+                elif qualified and rooms[name] != rid:
+                    self._same_name_rooms[rid] = name
                 continue
             # FIRST ONE WINS. `rooms[name] = rid` overwrote, so the last
             # entry decided -- which put the non-active maps in charge
@@ -2408,6 +2422,11 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                         name, rid, owner, owner,
                     )
         return rooms
+
+    async def zones_by_name(self) -> dict[str, str]:
+        """The other maps' rooms whose name the active map has too, by
+        their id (4.9.1, I39); zones are among the rooms already."""
+        return {room_id: room_id for room_id in self._same_name_rooms}
 
     async def clean_rooms(
         self,

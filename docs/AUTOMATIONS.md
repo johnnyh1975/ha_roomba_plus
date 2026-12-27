@@ -244,7 +244,7 @@ script:
 
 `roomba_plus_mission_result` fires when a mission's result is stored. Its
 `type` is `completed_with_skips` when rooms were skipped or not reached, and
-`retry_missed_rooms` cleans exactly those. Prime robots, and Classic robots
+`retry_missed_rooms` cleans exactly those, on the map of that mission. Prime robots, and Classic robots
 with a Smart Map and an iRobot login.
 
 ```yaml
