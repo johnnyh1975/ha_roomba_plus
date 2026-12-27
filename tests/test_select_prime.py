@@ -1542,6 +1542,7 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
         return entity
 
     async def test_the_map_select_tells_the_room_lists_and_the_rooms_map(self, hass) -> None:
+        from homeassistant.core import callback
         from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
         from custom_components.roomba_plus.prime_room_map import (
@@ -1551,7 +1552,7 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
         heard = []
         for signal in (SIGNAL_PRIME_ROOM_NAMES, SIGNAL_PRIME_MAP_CHOSEN):
             async_dispatcher_connect(
-                hass, signal.format("E"), lambda signal=signal: heard.append(signal))
+                hass, signal.format("E"), callback(lambda signal=signal: heard.append(signal)))
         await self._select(hass).async_select_option("Upstairs")
         await hass.async_block_till_done()
         assert heard == [SIGNAL_PRIME_ROOM_NAMES, SIGNAL_PRIME_MAP_CHOSEN]
