@@ -15,6 +15,7 @@ import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
+from unittest.mock import patch
 from custom_components.roomba_plus import room_cleaning
 from custom_components.roomba_plus import select_prime as sp
 from custom_components.roomba_plus.entity import IRobotEntity
