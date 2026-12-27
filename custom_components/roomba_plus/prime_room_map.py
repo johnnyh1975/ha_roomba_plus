@@ -188,6 +188,10 @@ async def _async_note_map_names(
     lost: list[tuple[str, str, str]] = []
     for p2map_id, names in read.items():
         unproven = p2map_id not in by_map
+        if several and unproven and not names:
+            # Nothing to replace the kept names with: they stay, in the
+            # flat view, until a reading names this map's regions.
+            continue
         own = {
             rid: _names_before[rid]
             for rid, mid in _map_ids_before.items()

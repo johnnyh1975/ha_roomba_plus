@@ -3006,6 +3006,26 @@ class TestTwoMapsWithTheSameNumbers:
         assert data.prime_room_names_by_map == {"MAP-1": named}
         assert data.prime_room_names == {**named, "14": "Office"}
 
+    async def test_kept_names_stay_where_the_cloud_gives_none(self, hass):
+        """The version document lists MAP-2's rooms without names: what
+        4.9.0 kept for it stays until its bundle names them."""
+        from custom_components.roomba_plus.models import prime_names_on_map
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, _cloud = self._entry(
+            hass, {"MAP-1": {"10": "Kitchen"}, "MAP-2": {"20": None, "21": None}})
+        data = entry.runtime_data
+        data.prime_map_versions = {"MAP-1": "V1", "MAP-2": "V1"}
+        data.prime_room_names = {"10": "Kitchen", "20": "Office", "21": "Mixed up"}
+        data.prime_room_map_ids = {"10": "MAP-1", "20": "MAP-2", "21": "MAP-2"}
+
+        await async_read_prime_map_names(entry, self.VERSIONS)
+        assert prime_names_on_map(data, "MAP-2") == {"20": "Office", "21": "Mixed up"}
+        assert prime_names_on_map(data, "MAP-1") == {"10": "Kitchen"}
+
+        await self._build(entry, "MAP-2", {"20": "Study"})
+        assert prime_names_on_map(data, "MAP-2") == {"20": "Study"}
+
     async def test_a_number_lost_on_one_map_stays_on_the_other(self, hass):
         from custom_components.roomba_plus.models import prime_rooms_gone
 
@@ -3113,7 +3133,9 @@ async def test_a_flat_name_is_always_the_one_its_map_gives(reads):
     last = {}
     for map_id, names in reads:
         await _async_note_map_names(entry, {map_id: names}, {map_id: {*names, "99"}})
-        last[map_id] = names
+        # A first reading without names says nothing once there are several maps.
+        if names or map_id in last or not last:
+            last[map_id] = names
     assert data.prime_room_names_by_map == last
     assert set(data.prime_room_names) == {rid for names in last.values() for rid in names}
     for rid, name in data.prime_room_names.items():
