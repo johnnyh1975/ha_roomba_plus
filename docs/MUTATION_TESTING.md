@@ -129,6 +129,32 @@ a row in the table of its round below, with the reason no test can tell.
 
 Rounds are listed newest first.
 
+### The code changed since 4.9.1b1 (27 December 2026, for 4.9.1)
+
+The changed lines of 29 modules, up to 4.9.1b10; eight more with fewer than
+ten changed lines each were left out. 2672 mutants, run on the tests that reach each
+function: 2209 killed, 37 more by the tests added then. None of the
+survivors showed a fault in the code. Each new test names one a user
+would meet:
+
+- the three hours between two cleanings on a day counted without the
+  minutes;
+- a zone stored for a map that is not the active one sent as the room of
+  its number;
+- `roomba_plus_room_completed` on Prime with no area, or another map's;
+- the rooms in a mission's details named by another map;
+- a room that was only assumed read back after a restart as seen.
+
+426 survive:
+
+| Survivors | Why no test |
+|---|---|
+| Log lines, error texts, and what they are given (entity id, separators) | What is said, not what happens. |
+| `getattr` or `get` without its default, or with another one; `rsplit` with another limit on ids without a slash | Every runtime data has the field, and no id has one. |
+| `False` or `None` as a start value spelled otherwise, limits at their exact value | Equivalent, or a limit of our own. |
+| `region_names.by_map` and `room_last_settings` in the diagnostics | Debug only. |
+| The map kept for the record when a start is replanned during a mission (`callbacks.py`), and the older field names beside `pmap_id` and `p2map_id` | Open: read and found right, not pinned by a test. |
+
 ### The code changed since 4.9.0 (23 December 2026, for 4.9.1)
 
 `stuck.py` and `battery_estimate.py` whole, the changed lines of 15 other

@@ -6173,3 +6173,19 @@ class TestClassicRoomsOfTheOtherMap:
         backend._cloud.region_names_by_type["MAP-B"]["zid"] = {"1": "Rug"}
         rooms = await backend.available_rooms()
         assert (rooms["Rug"], rooms["Hallway"]) == ("MAP-B/zid_1", "1")
+
+
+async def test_a_zone_stored_for_another_map_goes_out_as_that_maps_zone() -> None:
+    """4.9.1, I39: it went out as the room of its number. A number that is
+    a room there too stays the room."""
+    entry = MagicMock(options={"smart_zone_data": {
+        "7": {"name": "Rug", "pmap_id": "MAP-B"},
+        "8": {"name": "Attic", "pmap_id": "MAP-B"},
+    }})
+    cloud = MagicMock(
+        active_pmap_id="MAP-A", regions=[], zones=[], regions_by_pmap={},
+        region_names_by_type={"MAP-B": {"rid": {"8": "Attic"}, "zid": {"7": "Rug", "8": "Mat"}}},
+    )
+    backend = rc.ClassicRoomCleaning(MagicMock(cloud_coordinator=cloud), entry)
+    rooms = await backend.available_rooms()
+    assert (rooms["Rug"], rooms["Attic"]) == ("MAP-B/zid_7", "MAP-B/8")

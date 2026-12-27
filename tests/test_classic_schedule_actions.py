@@ -198,6 +198,21 @@ class TestCreate:
         assert robot.sent == []
 
     @pytest.mark.asyncio
+    async def test_the_three_hours_count_the_minutes(self, hass: Any) -> None:
+        """Monday has 9:30: 12:15 is 2 h 45 min away, 12:30 just three hours."""
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["mon"], "time": dt.time(12, 15), "allow_same_day": True,
+            })
+        assert err.value.translation_placeholders == {"days": "mon", "hours": "3"}
+        assert robot.sent == []
+        await csa.async_create(hass, _entry(robot), {
+            "days": ["mon"], "time": dt.time(12, 30), "allow_same_day": True,
+        })
+        assert len(robot.sent) == 1
+
+    @pytest.mark.asyncio
     async def test_a_free_day_ignores_allow_same_day(self, hass: Any) -> None:
         """The flag changes nothing when the day is free."""
         robot = _rooms_robot()

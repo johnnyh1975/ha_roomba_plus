@@ -354,7 +354,7 @@ def test_a_number_on_two_maps_is_two_rooms(monkeypatch):
 
 def test_a_missions_rooms_are_named_by_its_own_map():
     """4.9.1: region 10 is the kitchen downstairs and the bath upstairs."""
-    from custom_components.roomba_plus.mission_queries import mission_summary
+    from custom_components.roomba_plus.mission_queries import mission_detail
     from custom_components.roomba_plus.models import RoombaData
 
     data = RoombaData(blid="0123456789ABCDEF")
@@ -362,7 +362,9 @@ def test_a_missions_rooms_are_named_by_its_own_map():
     data.prime_room_map_ids = {"10": "M1", "11": "M2"}
     data.prime_room_names_by_map = {
         "M1": {"10": "Kitchen"}, "M2": {"10": "Bath", "11": "Office"}}
-    summary = mission_summary(data, {
+    detail = mission_detail(data, {
         "result": "completed", "scope": "rooms", "requested_map_id": "M2",
-        "requested_region_ids": ["10", "11"], "rooms_cleaned": ["10"]})
-    assert (summary["cleaned_rooms"], summary["missed_rooms"]) == (["Bath"], ["Office"])
+        "requested_region_ids": ["10", "11"], "rooms_cleaned": ["10"],
+        "room_learning": [{"room_id": "10"}]})
+    assert (detail["cleaned_rooms"], detail["missed_rooms"]) == (["Bath"], ["Office"])
+    assert detail["room_learning"][0]["room"] == "Bath"
