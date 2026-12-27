@@ -72,27 +72,37 @@ MODE_KEYS: Final[dict[int, str]] = {
     2: "vacuum", 4: "mop", 32: "vacuum_and_mop", 512: "vacuum_then_mop",
 }
 
+#: The least two cleans on one day may be apart on the i-, s- and
+#: j-series, in hours, as the iRobot app has it.
+SAME_DAY_GAP_H: Final = 3
+
 #: What each format can store (Card I27 `limits`). `enabled`: whether a
 #: schedule can be switched off and kept; a legacy day is on or absent.
 #: Rooms on classic_rooms: entries made in the app carry them and are
 #: shown, but writing them has not been tried on a robot.
+#: `same_day_gap_h` (Card I36): the hours `allow_same_day` asks for
+#: between two cleans on a day, None where the action does not know it.
 LIMITS: Final[dict[str, dict[str, Any]]] = {
     FORMAT_LEGACY: {
         "one_per_day": True, "rooms": False, "frequency": ["weekly"],
         "name": False, "pad_wetness": False, "enabled": False,
+        "same_day_gap_h": None,
     },
     FORMAT_ROOMS: {
         "one_per_day": True, "rooms": False, "frequency": ["weekly"],
         "name": False, "pad_wetness": False, "enabled": True,
+        "same_day_gap_h": SAME_DAY_GAP_H,
     },
     FORMAT_PRIME: {
         "one_per_day": False, "rooms": True,
         "frequency": ["weekly", "bi_weekly", "monthly", "once"],
         "name": True, "pad_wetness": True, "enabled": True,
+        "same_day_gap_h": None,
     },
     FORMAT_NONE: {
         "one_per_day": True, "rooms": False, "frequency": [],
         "name": False, "pad_wetness": False, "enabled": False,
+        "same_day_gap_h": None,
     },
 }
 
