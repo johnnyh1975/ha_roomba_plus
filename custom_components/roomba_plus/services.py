@@ -2288,15 +2288,37 @@ def _on_the_missions_map(
     """
     data = config_entry.runtime_data
     on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
-    if on_map and data.connection_type is ConnectionType.CLOUD_ONLY:
+    if data.connection_type is ConnectionType.CLOUD_ONLY:
         # Its records hold the ids themselves.
+        ids = rooms_to_retry(record)
+        by_map = prime_names_by_map(data)
+        if not on_map:
+            # A whole-home record names no map; its rooms often do.
+            homes = [
+                mid for mid, names in by_map.items() if all(rid in names for rid in ids)
+            ]
+            if len(homes) == 1:
+                on_map = homes[0]
+            elif len(by_map) > 1:
+                raise _retry_not_here(entity_id, rooms)
+            else:
+                return rooms
         zones = set(record.get("requested_zone_ids") or [])
-        ids = [
-            f"{on_map}/{'zid_' if rid in zones else ''}{rid}"
-            for rid in rooms_to_retry(record)
-        ]
-        return ids if len(prime_names_by_map(data)) > 1 else rooms
+        named = list(by_map.get(on_map, {}).values())
+        # By name only where the name says which: one map, no twin.
+        by_id = len(by_map) > 1 or any(named.count(room) > 1 for room in rooms)
+        return [
+            f"{on_map}/{'zid_' if rid in zones else ''}{rid}" for rid in ids
+        ] if by_id else rooms
     return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms)
+
+
+def _retry_not_here(entity_id: str, rooms: list[str]) -> ServiceValidationError:
+    return ServiceValidationError(
+        f"retry_missed_rooms: {', '.join(rooms)} not on the current map ({entity_id})",
+        translation_domain=DOMAIN, translation_key="retry_other_map",
+        translation_placeholders={"rooms": ", ".join(rooms)},
+    )
 
 
 def _classic_rooms_on_map(
@@ -2368,12 +2390,18 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
             translation_domain=DOMAIN, translation_key="nothing_to_retry",
             translation_placeholders={"entity_id": str(entity_id)},
         )
-    rooms = _on_the_missions_map(config_entry, entity_id, record, rooms)
-    await call.hass.services.async_call(
-        DOMAIN, SERVICE_CLEAN_ROOM,
-        {"entity_id": entity_id, ATTR_ROOM_NAME: rooms, ATTR_ORDERED: True},
-        blocking=True,
-    )
+    wanted = _on_the_missions_map(config_entry, entity_id, record, rooms)
+    try:
+        await call.hass.services.async_call(
+            DOMAIN, SERVICE_CLEAN_ROOM,
+            {"entity_id": entity_id, ATTR_ROOM_NAME: wanted, ATTR_ORDERED: True},
+            blocking=True,
+        )
+    except ServiceValidationError as err:
+        if wanted == rooms or err.translation_key != "unknown_rooms":
+            raise
+        # The map chosen, or the one the robot was last on, is another.
+        raise _retry_not_here(entity_id, rooms) from err
 
 
 async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[str, Any]:

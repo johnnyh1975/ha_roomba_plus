@@ -3120,6 +3120,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot heeft het resetten van {item} aangenomen, maar op geen onderdeel toegepast. De teller is ongewijzigd; bevestig het onderdeel in plaats daarvan in de iRobot-app."
     },
+    "retry_other_map": {
+      "message": "{rooms} kan niet opnieuw worden schoongemaakt: de missie liep op een andere kaart dan de huidige, of de vastlegging zegt niet op welke. Kies die kaart of start de kamers met clean_room."
+    },
     "nothing_to_retry": {
       "message": "De missie heeft op {entity_id} geen kamer overgeslagen."
     },

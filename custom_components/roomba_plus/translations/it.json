@@ -3120,6 +3120,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot ha accettato l'azzeramento di {item} ma non l'ha applicato a nessun componente. Il contatore è invariato; conferma il componente nell'app iRobot."
     },
+    "retry_other_map": {
+      "message": "Impossibile pulire di nuovo {rooms}: la missione si è svolta su una mappa diversa da quella attuale, oppure la sua registrazione non indica quale. Scegli quella mappa o avvia le stanze con clean_room."
+    },
     "nothing_to_retry": {
       "message": "La missione non ha saltato nessuna stanza su {entity_id}."
     },

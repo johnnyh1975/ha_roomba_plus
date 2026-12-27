@@ -3067,6 +3067,40 @@ class TestTwoMapsWithTheSameNumbers:
         await async_read_prime_map_names(entry, self.VERSIONS)
         assert set(entry.runtime_data.prime_room_names_by_map) == {"MAP-1", "MAP-2"}
 
+    async def test_a_deleted_map_goes_with_its_names(self, hass):
+        """Review of 4.9.1b8: a home mapped again after deleting its map
+        numbers its rooms from the start. "Kitchen" was the bedroom."""
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, cloud = self._entry(hass)
+        data = entry.runtime_data
+        await self._build(entry, "MAP-1", self.FIRST)
+        await async_read_prime_map_names(entry, [])  # nothing listed: no evidence
+        await async_read_prime_map_names(entry, None)
+        assert data.prime_room_names == self.FIRST
+
+        data.prime_map_versions = {"MAP-1": "V1"}  # what the last read left
+        asked = cloud.get_map_version.await_count
+        await async_read_prime_map_names(entry, self.VERSIONS[1:])
+        assert data.prime_room_names == data.prime_room_map_ids == {}
+        assert data.prime_room_names_by_map == {}
+        assert data.prime_former_room_names["MAP-1/10"] == "Dining Room"
+        assert cloud.get_map_version.await_count == asked  # one map: nothing asked
+
+        data.prime_map_versions = {"MAP-2": "V1"}
+        await self._build(entry, "MAP-2", self.SECOND)
+        assert data.prime_room_names == self.SECOND
+        assert set(data.prime_room_map_ids.values()) == {"MAP-2"}
+
+    async def test_the_last_command_does_not_name_a_deleted_maps_zone(self, hass):
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_map_versions = {"MAP-2": "V1"}
+        data.prime_status_coordinator = SimpleNamespace(data={"rw-software": {"lastCommand": {
+            "p2map_id": "MAP-1", "regions": [{"region_id": "101", "region_name": "Rug"}]}}})
+        await self._build(entry, "MAP-2", self.SECOND)
+        assert "101" not in data.prime_room_names
+
     async def test_a_zone_the_command_names_is_its_maps(self, hass):
         entry, _cloud = self._entry(hass)
         data = entry.runtime_data
@@ -3140,3 +3174,24 @@ async def test_a_flat_name_is_always_the_one_its_map_gives(reads):
     assert set(data.prime_room_names) == {rid for names in last.values() for rid in names}
     for rid, name in data.prime_room_names.items():
         assert last[data.prime_room_map_ids[rid]][rid] == name
+
+
+@given(
+    reads=st.lists(st.tuples(st.sampled_from(["MAP-1", "MAP-2", "MAP-3"]), _names), max_size=6),
+    listed=st.sets(st.sampled_from(["MAP-1", "MAP-2", "MAP-3"]), min_size=1),
+)
+async def test_no_name_of_a_map_that_is_not_listed_stays(reads, listed):
+    from custom_components.roomba_plus.models import RoombaData
+    from custom_components.roomba_plus.prime_room_map import _async_note_map_names
+
+    data = RoombaData(blid="0123456789ABCDEF")
+    entry = SimpleNamespace(entry_id="E", runtime_data=data)
+    for map_id, names in reads:
+        await _async_note_map_names(entry, {map_id: names}, {map_id: {*names, "99"}})
+    kept = {m: n for m, n in data.prime_room_names_by_map.items() if m in listed}
+    await _async_note_map_names(entry, {}, {}, listed)
+    assert data.prime_room_names_by_map == kept
+    assert set(data.prime_room_map_ids.values()) <= listed
+    assert set(data.prime_room_names) == {rid for names in kept.values() for rid in names}
+    for rid, name in data.prime_room_names.items():
+        assert kept[data.prime_room_map_ids[rid]][rid] == name

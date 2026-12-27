@@ -3120,6 +3120,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot hat das Zurücksetzen von {item} angenommen, aber auf kein Teil angewendet. Der Zähler ist unverändert; bestätige das Teil stattdessen in der iRobot-App."
     },
+    "retry_other_map": {
+      "message": "{rooms} kann nicht nachgeholt werden: Die Mission lief auf einer anderen als der aktuellen Karte, oder ihr Datensatz nennt keine Karte. Wähle diese Karte aus oder starte die Räume mit clean_room."
+    },
     "nothing_to_retry": {
       "message": "Die Mission hat auf {entity_id} keinen Raum ausgelassen."
     },

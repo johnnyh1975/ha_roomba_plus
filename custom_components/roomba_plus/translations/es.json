@@ -3120,6 +3120,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot aceptó el reinicio de {item}, pero no lo aplicó a ninguna pieza. El contador no ha cambiado; confirma la pieza en la app de iRobot."
     },
+    "retry_other_map": {
+      "message": "No se puede volver a limpiar {rooms}: la misión se hizo en un mapa distinto del actual, o su registro no indica en cuál. Elige ese mapa o inicia las habitaciones con clean_room."
+    },
     "nothing_to_retry": {
       "message": "La misión no omitió ninguna habitación en {entity_id}."
     },

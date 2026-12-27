@@ -164,6 +164,7 @@ async def _async_note_map_names(
     config_entry: Any,
     read: dict[str, dict[str, str]],
     current: dict[str, set[str]],
+    listed: set[str] | None = None,
 ) -> None:
     """Take the names read from one or more maps into the runtime data.
 
@@ -174,18 +175,39 @@ async def _async_note_map_names(
     `current` holds every region id a map has, named or not. Names kept
     from before 4.9.1 may already be mixed: on a robot with several maps
     they are dropped for a map once that map has been read.
+
+    `listed`: the maps the account has, else those of the last listing. A
+    MAP DELETED IN THE APP GOES WITH ITS NAMES (review of 4.9.1b8). A home
+    mapped again numbers its rooms from the start, and the old map's
+    "Kitchen" stayed the name of the new map's bedroom.
     """
     runtime = config_entry.runtime_data
     by_map = prime_names_by_map(runtime)
+    listed = listed or set(getattr(runtime, "prime_map_versions", None) or {})
+    known = listed | set(read) if listed else None
     _names_before = dict(getattr(runtime, "prime_room_names", None) or {})
     _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
     _former_before = dict(getattr(runtime, "prime_former_room_names", None) or {})
+    _kept = (dict(_names_before), dict(_map_ids_before), by_map, _former_before)
     several = len(
-        set(by_map) | set(read) | set(getattr(runtime, "prime_map_versions", None) or {})
+        set(by_map) | set(read) if known is None else known
     ) > 1
 
-    updated = {map_id: dict(names) for map_id, names in by_map.items()}
+    updated = {
+        map_id: dict(names) for map_id, names in by_map.items()
+        if known is None or map_id in known
+    }
     lost: list[tuple[str, str, str]] = []
+    if known is not None:
+        gone = {
+            **{(mid, rid): _names_before[rid]
+               for rid, mid in _map_ids_before.items() if rid in _names_before},
+            **{(mid, rid): name for mid, names in by_map.items() for rid, name in names.items()},
+        }
+        lost += [(mid, rid, name) for (mid, rid), name in gone.items() if mid not in known]
+        _map_ids_before = {rid: mid for rid, mid in _map_ids_before.items() if mid in known}
+        for rid in {rid for _mid, rid, _name in lost} - set(_map_ids_before):
+            _names_before.pop(rid, None)
     for p2map_id, names in read.items():
         unproven = p2map_id not in by_map
         if several and unproven and not names:
@@ -218,6 +240,8 @@ async def _async_note_map_names(
         from_command = prime_region_names_from_command(runtime)
         last = prime_last_command(runtime)
         on_map = last.get("p2map_id") or last.get("pmap_id")
+        if on_map and known is not None and on_map not in known:
+            from_command = {}
         for map_id, rid, _name in lost:
             if on_map in (None, map_id):
                 from_command.pop(rid, None)
@@ -249,8 +273,12 @@ async def _async_note_map_names(
 
     former = dict(_former_before)
     for p2map_id, rid, name in lost:
-        former[f"{p2map_id}/{rid}" if rid in _map_ids else rid] = name
+        # A deleted map's under its map as well: the new map takes the
+        # bare number, and past missions still name the room they cleaned.
+        if rid in _map_ids or (known is not None and p2map_id not in known):
+            former[f"{p2map_id}/{rid}"] = name
         if rid not in _map_ids:
+            former[rid] = name
             existing.pop(rid, None)
     # A region that is back is not a former one.
     back = {key for m, names in read.items() for rid in names for key in (rid, f"{m}/{rid}")}
@@ -274,7 +302,7 @@ async def _async_note_map_names(
     _hass = getattr(runtime, "hass_ref", None)
     if _hass is None:
         return
-    if existing != _names_before or updated != by_map:
+    if existing != _kept[0] or updated != by_map:
         from homeassistant.helpers.dispatcher import async_dispatcher_send  # noqa: PLC0415
 
         async_dispatcher_send(
@@ -282,10 +310,7 @@ async def _async_note_map_names(
         )
     # AND KEEP THEM for the next start-up (4.2.22), only when something
     # changed: this runs on every map refresh.
-    if (
-        existing != _names_before or updated != by_map
-        or _map_ids != _map_ids_before or former != _former_before
-    ):
+    if (existing, _map_ids, updated, former) != _kept:
         await _async_save_prime_room_names(_hass, config_entry)
 
 
@@ -305,7 +330,14 @@ async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
         if isinstance(v, dict) and v.get("p2map_id")
     }
     done = runtime.prime_names_read
-    if rest is None or len(found) < 2:
+    if rest is None or not found:
+        return
+    kept = {*prime_names_by_map(runtime), *(runtime.prime_room_map_ids or {}).values()}
+    if gone := kept - set(found):
+        for p2map_id in gone:
+            done.pop(p2map_id, None)
+        await _async_note_map_names(config_entry, {}, {}, set(found))
+    if len(found) < 2:
         return
     read: dict[str, dict[str, str]] = {}
     current: dict[str, set[str]] = {}
@@ -323,7 +355,7 @@ async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
         read[p2map_id] = {str(rid): str(name) for rid, name in names.items() if rid and name}
         current[p2map_id] = await _async_current_regions(rest, p2map_id, version)
     if read:
-        await _async_note_map_names(config_entry, read, current)
+        await _async_note_map_names(config_entry, read, current, set(found))
 
 
 def _ring_mm(geometry: Any) -> list[tuple[float, float]]:

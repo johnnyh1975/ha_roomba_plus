@@ -6113,6 +6113,29 @@ class TestTwoFloorsAndTwinRooms:
         # The room whose name the other floor has is found by its id.
         assert await backend.zones_by_name() == {"MAP-2/11": "MAP-2/11"}
 
+    async def test_the_same_twin_on_both_floors_is_listed_twice(self, monkeypatch):
+        """Both are "Bathroom (13)": the second floor's was left out."""
+        monkeypatch.setattr(self, "SECOND", self.FIRST)
+        backend, _robot = self._backend(monkeypatch, selected=None)
+        assert {"rid_MAP-1/13", "rid_MAP-2/13"} <= {s.id for s in await backend.get_segments()}
+        assert "MAP-2/13" in await backend.zones_by_name()
+
+    @pytest.mark.parametrize("known", [True, False])
+    async def test_without_metadata_only_this_maps_names_count(self, monkeypatch, known):
+        """Review of 4.9.1b8: a deleted map's "Kitchen" cleaned room 10
+        of the new one."""
+        backend, robot = self._backend(monkeypatch, selected=None)
+        robot.get_active_map_versions.return_value = [{"p2map_id": "MAP-2"}]
+        robot.get_map_metadata.side_effect = None
+        robot.get_map_metadata.return_value = SimpleNamespace(
+            active_p2mapv_id="V1", rooms_metadata=[])
+        backend._data.prime_room_names = dict(self.FIRST)
+        backend._data.prime_room_names_by_map = {
+            "MAP-1": self.FIRST, **({"MAP-2": self.SECOND} if known else {})}
+        rooms = await backend.available_rooms()
+        assert rooms.get("Master Bedroom") == ("MAP-2/10" if known else None)
+        assert "Kitchen" not in rooms
+
     async def test_the_plan_names_the_rooms_of_the_map_cleaned(self, monkeypatch):
         backend, _robot = self._backend(monkeypatch, selected="MAP-2")
         backend._data.hass_ref = hass_mock()
@@ -6143,3 +6166,10 @@ class TestClassicRoomsOfTheOtherMap:
     async def test_a_zone_there_is_sent_as_a_zone(self):
         """It went out as the room of its number."""
         assert (await self._backend().available_rooms())["Office"] == "MAP-B/zid_2"
+
+    async def test_a_zone_there_with_a_rooms_number_is_listed(self):
+        """The folded list has one name per number: the room's."""
+        backend = self._backend()
+        backend._cloud.region_names_by_type["MAP-B"]["zid"] = {"1": "Rug"}
+        rooms = await backend.available_rooms()
+        assert (rooms["Rug"], rooms["Hallway"]) == ("MAP-B/zid_1", "1")

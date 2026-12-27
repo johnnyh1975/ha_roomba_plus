@@ -2191,6 +2191,29 @@ class TestSchedulesOnTwoFloors:
         entry = MagicMock(runtime_data=data)
         return PrimeScheduleCalendar("0123456789ABCDEF", entry)
 
+    @pytest.mark.parametrize("typed", [True, False])
+    async def test_a_zone_schedule_moved_in_the_calendar_stays_a_zone(self, typed):
+        """Review of 4.9.1b8: number 100 is a zone on both floors, and
+        moving the zone's schedule made it the room 100."""
+        from custom_components.roomba_plus.calendar_rooms import match_rooms
+        from custom_components.roomba_plus.prime_schedule_services import _resolve_rooms
+
+        calendar = self._calendar()
+        data = calendar._config_entry.runtime_data
+        data.prime_room_names_by_map["M1"]["100"] = "Mat"
+        calendar._config_entry.options = {} if typed else {"discovered_zone_ids": ["100"]}
+        own = data.prime_schedule_coordinator.data[0][1][1].options.commands
+        if typed:
+            own[0]["regions"] = [{"region_id": "100", "type": "zid"}]
+        ids = match_rooms("Rug", calendar._room_names())
+        assert ids == ["M2/zid_100"]
+        regions, on_map = _resolve_rooms(
+            calendar._config_entry, ids, data.prime_schedule_coordinator.data)
+        assert (on_map, [(r["region_id"], r["type"]) for r in regions]) == (
+            "M2", [("100", "zid")])
+        # A room both floors have stays a room.
+        assert match_rooms("Master Bedroom", calendar._room_names()) == ["M2/10"]
+
     async def test_an_event_names_the_rooms_of_its_own_map(self):
         calendar = self._calendar()
         calendar._names_from_all_maps = AsyncMock(return_value={})

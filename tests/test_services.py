@@ -4836,6 +4836,8 @@ class TestRetryOnTheMissionsMap:
     @pytest.mark.parametrize(("by_map", "asked"), [
         ({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath", "3": "Rug"}}, ["M2/10", "M2/zid_3"]),
         ({"M2": {"10": "Bath", "3": "Rug"}}, ["Bath", "Rug"]),
+        # Two rooms of one name: the name says only the first.
+        ({"M2": {"9": "Bath", "10": "Bath", "3": "Rug"}}, ["M2/10", "M2/zid_3"]),
     ])
     async def test_prime(self, by_map, asked):
         from custom_components.roomba_plus.models import ConnectionType, RoombaData
@@ -4845,6 +4847,57 @@ class TestRetryOnTheMissionsMap:
         assert await self._asked(
             data, requested_region_ids=["10", "3"], requested_zone_ids=["3"],
             requested_map_id="M2", rooms_cleaned=[]) == asked
+
+    @staticmethod
+    def _prime(by_map):
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF", connection_type=ConnectionType.CLOUD_ONLY)
+        data.prime_room_names_by_map = by_map
+        return data
+
+    WHOLE_HOME = {
+        "scope": "whole_home",
+        "rooms_cleaned": [{"region_id": "11", "outcome": "cleaned"}],
+        "skipped_rooms": ["10"],
+    }
+
+    @pytest.mark.parametrize(("by_map", "asked"), [
+        # Only one of the maps has the room.
+        ({"M1": {"11": "Hall"}, "M2": {"10": "Bath", "11": "Hall"}}, ["M2/10"]),
+        ({"M2": {"10": "Bath", "11": "Hall"}}, ["Bath"]),
+        ({}, ["10"]),
+        ({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath"}}, None),
+    ])
+    async def test_a_prime_whole_home_mission_names_no_map(self, by_map, asked):
+        """Review of 4.9.1b8: the room of that number on either floor."""
+        if asked:
+            data = self._prime(by_map)
+            data.prime_room_names = by_map.get("M2", {})
+            assert await self._asked(data, **self.WHOLE_HOME) == asked
+            return
+        with pytest.raises(HAServiceValidationError) as err:
+            await self._asked(self._prime(by_map), **self.WHOLE_HOME)
+        assert err.value.translation_key == "retry_other_map"
+
+    @pytest.mark.parametrize(("key", "told"), [
+        ("unknown_rooms", "retry_other_map"), ("rooms_different_floors", "rooms_different_floors"),
+    ])
+    async def test_a_room_of_a_map_not_offered_is_told_by_name(self, key, told):
+        """The error said "M2/10"."""
+        record = {"id": "m", "result": "completed", "scope": "rooms", "rooms_cleaned": [],
+                  "requested_region_ids": ["10"], "requested_map_id": "M2"}
+        call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
+        data = self._prime({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath"}})
+        data.mission_store = MagicMock(latest=MagicMock(return_value=record))
+        call.hass.config_entries.async_get_entry.return_value.runtime_data = data
+        call.hass.services.async_call.side_effect = HAServiceValidationError(
+            translation_domain="roomba_plus", translation_key=key)
+        with pytest.raises(HAServiceValidationError) as err:
+            await TestRetryMissedRooms()._run(call, reg_entry)
+        assert err.value.translation_key == told
+        if told == "retry_other_map":
+            assert err.value.translation_placeholders == {"rooms": "Bath"}
 
     async def test_the_robot_is_sent_to_the_mission_map(
         self, hass, monkeypatch, enable_custom_integrations,

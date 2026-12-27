@@ -823,6 +823,11 @@ def prime_names_for_history(data: Any, map_id: str | None = None) -> dict[str, s
         if isinstance(found, dict):
             names.update({str(k): str(v) for k, v in found.items() if v})
     if map_id:
+        former = getattr(data, "prime_former_room_names", None) or {}
+        names.update({
+            key.rsplit("/", 1)[1]: name for key, name in former.items()
+            if key.startswith(f"{map_id}/")
+        })
         names.update(prime_names_on_map(data, map_id))
     return names
 

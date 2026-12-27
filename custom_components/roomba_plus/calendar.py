@@ -858,6 +858,36 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         }
         return found if len({key.rsplit("/", 1)[0] for key in found}) > 1 else {}
 
+    def _zones_with_map(self) -> set[str]:
+        """`<map>/<region>` of the regions known to be zones: by the
+        commands of the stored schedules, else as the maps were read."""
+        from .prime_schedule_services import command_map  # noqa: PLC0415
+
+        coordinator = getattr(
+            self._config_entry.runtime_data, "prime_schedule_coordinator", None
+        )
+        stored = {
+            f"{command_map(command)}/{region.get('region_id')}": region.get("type")
+            for _cid, schedules in getattr(coordinator, "data", None) or []
+            for schedule in schedules
+            for command in getattr(schedule.options, "commands", None) or []
+            if isinstance(command, dict)
+            for region in command.get("regions") or []
+            if isinstance(region, dict)
+        }
+        rooms = getattr(coordinator, "room_names_by_map", None) or {}
+        zone_ids = {
+            str(z) for z in self._config_entry.options.get("discovered_zone_ids") or ()
+        }
+        return {
+            key for key in self._names_with_map()
+            if stored.get(key) == "zid" or (
+                key not in stored
+                and key.rsplit("/", 1)[1] in zone_ids
+                and key.rsplit("/", 1)[1] not in (rooms.get(key.rsplit("/", 1)[0]) or {})
+            )
+        }
+
     def _labels(
         self, names: dict[str, str], region_ids: list[str], schedule_id: str | None
     ) -> list[str]:
@@ -1462,9 +1492,15 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
 
         # A NUMBER THAT IS TWO ROOMS (#321) goes by its map, which the
         # schedule actions take too. The others keep their bare id.
+        # A ZONE AS A ZONE: `<map>/<id>` means a room there, and moving a
+        # zone's schedule made it the room of its number (review of b8).
         with_map = self._names_with_map()
+        zones = self._zones_with_map()
         for rid in list(merged):
-            here = {k: n for k, n in with_map.items() if k.rsplit("/", 1)[1] == rid}
+            here = {
+                f"{k[:-len(rid)]}zid_{rid}" if k in zones else k: n
+                for k, n in with_map.items() if k.rsplit("/", 1)[1] == rid
+            }
             if len(set(here.values())) > 1:
                 del merged[rid]
                 merged.update(here)

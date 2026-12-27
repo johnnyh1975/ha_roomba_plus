@@ -3120,6 +3120,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot a accepté la réinitialisation de {item} mais ne l'a appliquée à aucune pièce. Le compteur est inchangé ; confirmez plutôt la pièce dans l'application iRobot."
     },
+    "retry_other_map": {
+      "message": "Impossible de nettoyer à nouveau {rooms} : la mission s'est déroulée sur une autre carte que l'actuelle, ou son enregistrement n'indique pas laquelle. Choisissez cette carte ou lancez les pièces avec clean_room."
+    },
     "nothing_to_retry": {
       "message": "La mission n’a laissé aucune pièce de côté sur {entity_id}."
     },

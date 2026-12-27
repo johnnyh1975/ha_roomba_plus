@@ -297,6 +297,19 @@ class TestModelAccessors:
         assert prime_rooms_gone(data) == {"18", "Old hall", "19", "Raum1", "20"}
         assert prime_rooms_gone(SimpleNamespace()) == set()
 
+    def test_history_names_a_deleted_maps_rooms_by_that_map(self):
+        from types import SimpleNamespace
+
+        from custom_components.roomba_plus.models import prime_names_for_history
+
+        data = SimpleNamespace(
+            prime_room_names={"10": "Bedroom"}, prime_room_map_ids={"10": "NEW"},
+            prime_room_names_by_map={"NEW": {"10": "Bedroom"}},
+            prime_former_room_names={"OLD/10": "Kitchen"},
+        )
+        assert prime_names_for_history(data, "OLD")["10"] == "Kitchen"
+        assert prime_names_for_history(data, "NEW")["10"] == "Bedroom"
+
     def test_asking_for_a_cloud_that_is_not_there_is_a_bug_not_none(self):
         from custom_components.roomba_plus.models import RoombaData
 

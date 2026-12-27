@@ -973,7 +973,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     # get_segments() then took it for a zone: sent with a
                     # zone's type, the robot finds nothing to clean.
                     room_name = f"{room_name} ({room.room_id})"
-                    rooms.setdefault(room_name, room_key)
+                    if rooms.setdefault(room_name, room_key) != room_key:
+                        same_name[room_key] = room_name
                     if is_current:
                         from_current.add(room_name)
                     continue
@@ -1057,11 +1058,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         if not rooms:
             # A read-only backend carries no config entry; callers that
             # only wanted the map list pass none. Neither is an error.
-            _names = getattr(
-                getattr(self._config_entry, "runtime_data", None),
-                "prime_room_names",
-                None,
-            )
             # HOW MANY MAPS THE ROBOT HAS, not how many we chose to
             # offer from.
             #
@@ -1075,8 +1071,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             # names under that map's id. Two different questions that
             # happened to share a variable.
             _map_count = len(await self._all_map_ids())
-            if _map_count == 1 and isinstance(_names, dict):
+            if _map_count == 1:
                 only_map = seen_map_ids[0]
+                _names = prime_names_on_map(
+                    getattr(self._config_entry, "runtime_data", None), only_map
+                )
                 # ZONES STAY OUT, EVEN HERE.
                 #
                 # `prime_room_names` is a flat id-to-name map with no
@@ -2216,6 +2215,18 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 ))
         typed = getattr(coordinator, "region_names_by_type", None)
 
+        def _others(pmap_id: str, names: dict[str, str]) -> list[tuple[str, str]]:
+            """(id, name) of another map's rooms, then its zones; a zone
+            may have a room's number."""
+            kinds = typed.get(pmap_id) if isinstance(typed, dict) else None
+            if not kinds:
+                return [(f"{pmap_id}/{rid}", name) for rid, name in names.items()]
+            return [
+                (f"{pmap_id}/{prefix}{rid}", name)
+                for kind, prefix in (("rid", ""), ("zid", ZID_PREFIX))
+                for rid, name in (kinds.get(kind) or {}).items()
+            ]
+
         def _on_map(pmap_id: str, rid: str) -> str:
             """`<map>/<id>`, a zone as a zone (4.9.1, I39): it went out as
             the room of its number."""
@@ -2320,8 +2331,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 # Oven": the zone had claimed the bare id first. A
                 # qualified id takes both from itself (`clean_rooms()`).
                 entries += [
-                    (_on_map(str(pmap_id), str(rid)), name, str(pmap_id))
-                    for rid, name in names.items()
+                    (rid, name, str(pmap_id))
+                    for rid, name in _others(str(pmap_id), names)
                     if rid and name
                 ]
 

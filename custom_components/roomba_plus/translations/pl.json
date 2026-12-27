@@ -3120,6 +3120,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot przyjął zresetowanie {item}, ale nie zastosował go do żadnej części. Licznik się nie zmienił; potwierdź część w aplikacji iRobot."
     },
+    "retry_other_map": {
+      "message": "Nie można ponownie posprzątać: {rooms}. Misja odbyła się na innej mapie niż bieżąca albo jej zapis nie mówi, na której. Wybierz tę mapę lub uruchom pokoje przez clean_room."
+    },
     "nothing_to_retry": {
       "message": "Misja nie pominęła żadnego pokoju na {entity_id}."
     },
