@@ -2133,7 +2133,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             radius = 11
             draw.ellipse(
                 (px - radius, py - radius, px + radius, py + radius),
-                fill=(0, 0, 0), outline=(255, 255, 255), width=3,
+                fill=(60, 170, 255), outline=(255, 255, 255), width=3,
             )
             radians = math.radians(heading)
             lidar_offset = 3
