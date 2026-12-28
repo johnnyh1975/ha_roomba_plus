@@ -2191,7 +2191,7 @@
         "step": {
           "init": {
             "title": "Nommer les zones Smart Map",
-            "description": "{robot} : {zone_count} zone(s) sans nom : {zone_ids}. Saisissez un nom dans le champ de chaque zone à nommer ; le nombre devant le champ est l'ID de la zone. Les champs vides sont ignorés.\n\nCes noms vous appartiennent et restent dans Home Assistant — rien n'est renommé dans l'application iRobot, rien n'est envoyé au robot.\n\nVous ne savez pas quelle zone est laquelle ? Lancez une seule pièce ou zone depuis l'application iRobot : le robot indique alors son ID, et le téléchargement de diagnostic l'affiche sous `smart_map` → `last_command_summary` → `region_ids`. Ou ajoutez votre compte iRobot à ce robot (Configurer → identifiants cloud iRobot) : Roomba+ reprend alors tous les noms depuis le compte, et cet avis disparaît.",
+            "description": "{robot} : {zone_count} zone(s) sans nom : {zone_ids}. Saisissez un nom dans le champ de chaque zone à nommer ; le nombre devant le champ est l'ID de la zone. Les champs vides sont ignorés.\n\nCes noms vous appartiennent et restent dans Home Assistant — rien n'est renommé dans l'application iRobot, rien n'est envoyé au robot.\n\nVous ne savez pas quelle zone est laquelle ? Lancez une seule pièce ou zone depuis l'application iRobot : le robot indique alors son ID, et le téléchargement de diagnostic l'affiche sous `smart_map` → `last_command_summary` → `region_ids`. Ou ajoutez votre compte iRobot à ce robot (Configurer → Identifiants cloud iRobot) : Roomba+ reprend alors tous les noms depuis le compte, et cet avis disparaît.",
             "data": {
               "zones": "Assignation des zones"
             },
@@ -2299,6 +2299,18 @@
     "classic_robot_cloud_refused": {
       "title": "{name} : Robot Classic : le cloud n'envoie pas d'état",
       "description": "**{name}** fonctionne via le cloud iRobot, et le cloud a refusé ses abonnements d'état. Les commandes atteignent toujours le robot, mais ce qu'affiche Home Assistant reste à sa première lecture.\n\nBasculez-le sur la connexion locale : dans le menu de cette entrée, choisissez Reconfigurer et saisissez l'adresse IP du robot ; laissez le mot de passe vide pour le reprendre de votre compte iRobot."
+    },
+    "room_cleans_refused": {
+      "title": "{name} : Les nettoyages de pièces sont refusés",
+      "description": "**{name}** a refusé les {count} derniers nettoyages de pièces d'affilée avec l'erreur 224 (*échec de la localisation sur la Smart Map*) : il n'a pas trouvé sa place sur la carte à laquelle appartiennent les pièces.\n\n- **Plusieurs cartes :** un robot ne nettoie que la carte sur laquelle il se trouve. Portez-le d'abord à la base de cet étage, ou choisissez des pièces de la carte où il est.\n- **Une seule carte :** lancez une fois un nettoyage de tout le logement, ou laissez le robot réapprendre la carte dans l'application iRobot.\n\nCet avis disparaît dès qu'un nettoyage de pièces fonctionne à nouveau."
+    },
+    "rooms_without_names": {
+      "title": "{name} : {count} pièces sans nom",
+      "description": "Un compte iRobot est associé à **{name}**, mais ces pièces de sa carte n'y ont pas de nom : {rooms}. Les actions et les commandes vocales ne peuvent les désigner que par leur numéro.\n\nNommez-les dans l'application iRobot ou ici : Configurer → Pièces et zones → Nommer les pièces et zones affiche la carte avec les numéros. Cet avis disparaît dès que chaque pièce a un nom."
+    },
+    "account_without_map": {
+      "title": "{name} : Le compte iRobot n'a aucune carte de ce robot",
+      "description": "**{name}** signale une Smart Map enregistrée, mais le compte iRobot associé n'en renvoie aucune. Sans elle, les pièces n'ont pas de nom et les cartes restent vides.\n\nVérifiez qu'il s'agit du compte auquel {name} est enregistré dans l'application iRobot et que l'application affiche la carte. Un autre compte se saisit sous Configurer → Identifiants cloud iRobot."
     }
   },
   "device_automation": {
@@ -2593,7 +2605,7 @@
     },
     "get_rooms": {
       "name": "Obtenir les pièces",
-      "description": "Renvoie les pièces et zones que le robot connaît, chacune avec son id, sa carte, sa zone Home Assistant, son estimation de durée et la qualité de cette estimation."
+      "description": "Renvoie les pièces et zones que le robot connaît, chacune avec son id, sa carte, sa zone Home Assistant, son estimation de durée et la qualité de cette estimation. Renvoie aussi la date de la dernière lecture de la liste depuis le compte iRobot ; tant que le compte est injoignable, la dernière liste est conservée."
     },
     "get_missions": {
       "name": "Obtenir les missions",
@@ -2900,6 +2912,9 @@
     },
     "cannot_connect_local": {
       "message": "Impossible de se connecter au robot à l'adresse {host}."
+    },
+    "local_password_rejected": {
+      "message": "Le robot à l'adresse {host} a refusé son mot de passe. Il en reçoit un nouveau lorsqu'il est réinitialisé ou ajouté de nouveau à un compte iRobot. Choisissez Reconfigurer sur cette entrée (⋮) : laissez le mot de passe vide pour le reprendre du compte iRobot associé, ou saisissez celui que le robot donne quand vous maintenez son bouton HOME."
     },
     "start_time_required": {
       "message": "Une heure de début est requise."

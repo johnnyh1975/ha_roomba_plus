@@ -44,10 +44,10 @@ flowchart TD
 
 - **abort**: fires `roomba_plus_start_blocked` at once if any sensor is on.
 - **queue**: waits until all sensors are off (up to the timeout), then starts; fires `roomba_plus_start_timeout` if the time runs out.
-- An unavailable or unknown sensor does not block.
+- An unavailable or unknown sensor does not block. The log names it when a start goes ahead without its answer, and `unreadable_entities` on the sensor below lists it.
 - A sensor that is on also holds back demand cleaning.
 
-`binary_sensor.{name}_start_blocked` is on while a start waits, with the attributes `blocking_entities`, `queued_since` and `timeout_at`. Both events carry `entry_id` and `name`, so an automation can tell which robot; `event.<robot>_command` mirrors them ([Events](../reference/events.md)).
+`binary_sensor.{name}_start_blocked` is on while a start waits, with the attributes `blocking_entities`, `unreadable_entities`, `queued_since` and `timeout_at`. Both events carry `unreadable_entities` too, and `entry_id` and `name`, so an automation can tell which robot; `event.<robot>_command` mirrors them ([Events](../reference/events.md)).
 
 The vacuum's `waiting_start` attribute shows the waiting start too, with `waiting_for: blocking_sensors`, `rooms`, `since` and `until`. `roomba_plus.cancel_waiting_start` drops it; `start_timeout` then says `reason: cancelled`, and `max_wait` when the time ran out. A start that waits for the battery first (`min_battery` on `smart_start`) is described in [Scripts and Assist](scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it).
 

@@ -255,7 +255,7 @@ Target: a Roomba+ vacuum.
 
 ## `roomba_plus.get_rooms`
 
-**Get rooms.** Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is.
+**Get rooms.** Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is. Also returns when the list was last read from the iRobot account; while the account cannot be reached, the last list stays.
 
 Returns data, always: call it with `response_variable`.
 

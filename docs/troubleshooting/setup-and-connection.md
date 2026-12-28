@@ -54,6 +54,22 @@ slot" errors: **one slot, and whoever holds it wins.** A robot that
 refuses a connection is usually not broken; something else is already
 connected to it.
 
+## The robot rejects its password
+
+**Applies to:** Classic robots
+
+**Cause:** The robot has a new password: it was reset, or added to an iRobot account again.  
+**Fix:** With the iRobot account linked, nothing: Roomba+ takes the new password from there. Otherwise open the entry → **Reconfigure** and enter the new one.
+
+With the account linked, Roomba+ asks it for the robot's password after a
+refusal, at most once an hour, and once a day after the account itself
+turned the login down, so that the account does not get locked. Without the
+account, or when the account holds the same old password, the entry stays in
+"Failed setup, will retry" and names the reason.
+
+**Reconfigure** takes the password from the linked account when you leave the
+field empty, or the one the robot gives while its HOME button is held.
+
 ## The iRobot app loses connection when Roomba+ is running
 
 **Applies to:** Classic robots

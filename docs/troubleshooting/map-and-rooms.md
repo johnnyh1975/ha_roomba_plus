@@ -30,6 +30,18 @@ three firmware families report `pose: 2` and have never sent one; a
 900-series reports `pose: 1` and sends them continuously. The split
 looks like cause and is a correlation with model generation. If cloud credentials are configured, zone names come directly from the cloud and the naming repair flow is suppressed.
 
+## Rooms have no names although an account is linked
+
+**Applies to:** Smart Map robots with the iRobot account, Classic
+
+**Cause:** The room has no name in the iRobot app, or the linked account holds no map of this robot.  
+**Fix:** Name the room in the app or under Configure → *Rooms & zones* → *Name rooms and zones*; for a missing map, check that it is the account the robot is registered with.
+
+A notice under Settings → System → Repairs says which of the two it is, and
+lists the rooms by their number. *Name rooms and zones* shows the map with
+the same numbers. The notice goes once every room on the map has a name; a
+name given in the app arrives with the next daily read, or after a reload.
+
 ## Zone management — changes not reflected in dropdown immediately
 
 **Applies to:** Classic robots

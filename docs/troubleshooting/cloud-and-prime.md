@@ -23,6 +23,23 @@ All robots on one iRobot account share one cloud login, so a failed login is tri
 
 **After changing the iRobot password**, every robot of the account asks for the new one. Enter it for any one of them: the others that had the same old password take the new one and restart by themselves.
 
+## iRobot's cloud is down, or the account is rejected
+
+**Applies to:** Classic robots with the iRobot account
+
+**Cause:** iRobot's cloud cannot be reached, or no longer takes the login.  
+**Fix:** Nothing for the robot: it keeps running over the local connection, also after a restart. For a rejected login, enter it again where Home Assistant asks for it.
+
+Roomba+ keeps the account's rooms, zones and maps as it last read them and
+starts with them when the cloud does not answer: room cleans, room names,
+favorites and the rooms map stay. `rooms_read_at` on the rooms map and
+`read_at` of [`get_rooms`](../guides/scripts-and-assist.md) say how old they are. What only the cloud has,
+such as new missions in the history, waits until it is back; Roomba+ tries
+again after ten minutes, later once a day and after each mission.
+
+A robot set up for the first time while the cloud is down has nothing stored
+yet, and gets its rooms with the first successful read.
+
 ## The iRobot account lists no robots
 
 **Applies to:** Every robot with an iRobot account

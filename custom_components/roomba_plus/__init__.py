@@ -161,6 +161,12 @@ from .live_position import LivePositionStream
 from .position_room import PathTurnLearner
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .services import async_register_services
+from .setup_hints import (
+    async_check_room_names,
+    make_refused_room_clean_callback,
+    refused_issue_id,
+    room_names_issue_id,
+)
 from .geometry_store import GeometryStore
 from .prime_coordinator import (
     PrimeCoordinator,
@@ -509,13 +515,18 @@ async def _phase_connect(ctx: _SetupContext) -> bool:
     try:
         roomba = await _async_connect_client(hass, config_entry)
     except CannotConnect as err:
-        rejected = isinstance(err.__cause__, RoombaAuthError)
         host = str(config_entry.data[CONF_HOST])
+        if isinstance(err.__cause__, RoombaAuthError):
+            raise exceptions.ConfigEntryNotReady(
+                f"The robot at {host} rejected its password",
+                translation_domain=DOMAIN,
+                translation_key="local_password_rejected",
+                translation_placeholders={"host": host},
+            ) from err
         raise exceptions.ConfigEntryNotReady(
-            f"The robot at {host} rejected its password" if rejected
-            else f"Cannot connect to Roomba at {host}",
+            f"Cannot connect to Roomba at {host}",
             translation_domain=DOMAIN,
-            translation_key="local_password_rejected" if rejected else "cannot_connect_local",
+            translation_key="cannot_connect_local",
             translation_placeholders={"host": host},
         ) from err
     if roomba is None:
@@ -1423,6 +1434,11 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
         roomba.register_on_message_callback(
             make_map_updating_callback(hass, config_entry)
         )
+        roomba.register_on_message_callback(
+            make_refused_room_clean_callback(hass, config_entry)
+        )
+        # What a start restored or fetched; later ones follow a refresh.
+        async_check_room_names(hass, config_entry)
 
     if cloud_coordinator is not None:
         roomba.register_on_message_callback(
@@ -2648,6 +2664,8 @@ def _async_clear_repair_issues(
         f"mqtt_watchdog_{entry_id}",
         f"segments_changed_{entry_id}",
         f"classic_robot_on_cloud_{entry_id}",
+        refused_issue_id(entry_id),
+        room_names_issue_id(entry_id),
         f"dock_contact_health_{entry_id}",
         f"battery_contact_suspect_{entry_id}",
         f"map_retrain_workflow_{entry_id}",

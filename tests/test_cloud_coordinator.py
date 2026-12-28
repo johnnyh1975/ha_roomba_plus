@@ -3496,6 +3496,8 @@ class TestAgainstTheFakeCloud:
     ):
         from homeassistant.config_entries import ConfigEntryState
 
+        from custom_components.roomba_plus import cloud_account
+
         cloud = self._cloud()
         replay, entry = await self._set_up(
             hass, monkeypatch, aioclient_mock, cloud, password="another")
@@ -3510,6 +3512,8 @@ class TestAgainstTheFakeCloud:
             # Its missions ask for refreshes; none is another wrong
             # password for an account iRobot locks after too many.
             coordinator = entry.runtime_data.cloud_coordinator
+            # Later than the 30 s for which a failed login answers.
+            monkeypatch.setattr(cloud_account, "FAILURE_REUSE_SECONDS", 0.0)
             await coordinator.async_refresh()
             assert cloud.rejected_logins == 1
             assert not coordinator.last_update_success

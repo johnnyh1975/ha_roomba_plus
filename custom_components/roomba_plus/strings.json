@@ -2299,6 +2299,18 @@
     "classic_robot_cloud_refused": {
       "title": "{name}: Classic robot: the cloud sends no status",
       "description": "**{name}** runs over the iRobot cloud, and the cloud refused its status subscriptions. Commands still reach the robot, but what Home Assistant shows stays at its first reading.\n\nMove it to the local connection: open this entry's menu, choose Reconfigure and enter the robot's IP address; leave the password empty to take it from your iRobot account."
+    },
+    "room_cleans_refused": {
+      "title": "{name}: Room cleans are refused",
+      "description": "**{name}** refused the last {count} room cleans in a row with error 224, *Smart Map localization failed*: it did not find its place on the map the rooms belong to.\n\n- **Several maps:** a robot cleans only the map it stands on. Carry it to that floor's dock first, or choose rooms of the map it is on.\n- **One map:** start a clean of the whole home once, or let the robot learn the map again in the iRobot app.\n\nThis notice goes once a room clean runs again."
+    },
+    "rooms_without_names": {
+      "title": "{name}: {count} rooms without a name",
+      "description": "An iRobot account is linked to **{name}**, but these rooms on its map have no name there: {rooms}. Actions and voice commands can only call them by number.\n\nName them in the iRobot app, or here: Configure → Rooms & zones → Name rooms and zones shows the map with the numbers. This notice goes once every room has a name."
+    },
+    "account_without_map": {
+      "title": "{name}: The iRobot account has no map of this robot",
+      "description": "**{name}** reports a saved Smart Map, but the linked iRobot account returns none. Without it the rooms have no names and the maps stay empty.\n\nCheck that it is the account {name} is registered with in the iRobot app, and that the app shows the map. Another account goes in under Configure → iRobot cloud credentials."
     }
   },
   "device_automation": {
@@ -2593,7 +2605,7 @@
     },
     "get_rooms": {
       "name": "Get rooms",
-      "description": "Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is."
+      "description": "Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is. Also returns when the list was last read from the iRobot account; while the account cannot be reached, the last list stays."
     },
     "get_missions": {
       "name": "Get missions",

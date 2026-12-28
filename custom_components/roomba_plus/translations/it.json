@@ -2191,7 +2191,7 @@
         "step": {
           "init": {
             "title": "Nomina le zone Smart Map",
-            "description": "{robot}: {zone_count} zona/e senza nome: {zone_ids}. Scrivi un nome nel campo di ogni zona che vuoi nominare; il numero davanti al campo è l'ID della zona. I campi vuoti vengono saltati.\n\nI nomi sono tuoi e restano in Home Assistant: non viene rinominato nulla nell'app iRobot e nulla viene inviato al robot.\n\nNon sai quale sia quale? Avvia una sola stanza o zona dall'app iRobot: il robot ne comunica l'ID, e il download della diagnostica lo mostra in `smart_map` → `last_command_summary` → `region_ids`. Oppure aggiungi il tuo account iRobot a questo robot (Configura → credenziali cloud iRobot): Roomba+ prende allora tutti i nomi dall'account e questo avviso scompare.",
+            "description": "{robot}: {zone_count} zona/e senza nome: {zone_ids}. Scrivi un nome nel campo di ogni zona che vuoi nominare; il numero davanti al campo è l'ID della zona. I campi vuoti vengono saltati.\n\nI nomi sono tuoi e restano in Home Assistant: non viene rinominato nulla nell'app iRobot e nulla viene inviato al robot.\n\nNon sai quale sia quale? Avvia una sola stanza o zona dall'app iRobot: il robot ne comunica l'ID, e il download della diagnostica lo mostra in `smart_map` → `last_command_summary` → `region_ids`. Oppure aggiungi il tuo account iRobot a questo robot (Configura → Credenziali cloud iRobot): Roomba+ prende allora tutti i nomi dall'account e questo avviso scompare.",
             "data": {
               "zones": "Assegnazione zone"
             },
@@ -2299,6 +2299,18 @@
     "classic_robot_cloud_refused": {
       "title": "{name}: Robot Classic: il cloud non invia lo stato",
       "description": "**{name}** funziona tramite il cloud di iRobot, e il cloud ha rifiutato le sue sottoscrizioni di stato. I comandi raggiungono ancora il robot, ma ciò che mostra Home Assistant resta alla prima lettura.\n\nSpostalo sulla connessione locale: nel menu di questa voce scegli Riconfigura e inserisci l'indirizzo IP del robot; lascia vuota la password per prenderla dal tuo account iRobot."
+    },
+    "room_cleans_refused": {
+      "title": "{name}: Le pulizie delle stanze vengono rifiutate",
+      "description": "**{name}** ha rifiutato le ultime {count} pulizie di stanze di seguito con l'errore 224 (*localizzazione sulla Smart Map non riuscita*): non ha trovato la sua posizione sulla mappa a cui appartengono le stanze.\n\n- **Più mappe:** un robot pulisce solo la mappa su cui si trova. Portalo prima alla base di quel piano, oppure scegli stanze della mappa su cui si trova.\n- **Una sola mappa:** avvia una volta una pulizia di tutta la casa, oppure lascia che il robot impari di nuovo la mappa nell'app iRobot.\n\nQuesto avviso scompare quando una pulizia di stanze funziona di nuovo."
+    },
+    "rooms_without_names": {
+      "title": "{name}: {count} stanze senza nome",
+      "description": "A **{name}** è collegato un account iRobot, ma queste stanze della sua mappa lì non hanno un nome: {rooms}. Le azioni e i comandi vocali possono indicarle solo con il numero.\n\nAssegna i nomi nell'app iRobot oppure qui: Configura → Stanze e zone → Assegna i nomi a stanze e zone mostra la mappa con i numeri. Questo avviso scompare quando ogni stanza ha un nome."
+    },
+    "account_without_map": {
+      "title": "{name}: L'account iRobot non ha mappe di questo robot",
+      "description": "**{name}** segnala una Smart Map salvata, ma l'account iRobot collegato non ne restituisce nessuna. Senza di essa le stanze non hanno nomi e le mappe restano vuote.\n\nControlla che sia l'account con cui {name} è registrato nell'app iRobot e che l'app mostri la mappa. Un altro account si inserisce in Configura → Credenziali cloud iRobot."
     }
   },
   "device_automation": {
@@ -2593,7 +2605,7 @@
     },
     "get_rooms": {
       "name": "Ottieni stanze",
-      "description": "Restituisce le stanze e le zone che il robot conosce, ciascuna con id, mappa, area di Home Assistant, tempo stimato e qualità della stima."
+      "description": "Restituisce le stanze e le zone che il robot conosce, ciascuna con id, mappa, area di Home Assistant, tempo stimato e qualità della stima. Restituisce anche quando l'elenco è stato letto l'ultima volta dall'account iRobot; finché l'account non è raggiungibile, resta l'ultimo elenco."
     },
     "get_missions": {
       "name": "Ottieni missioni",
@@ -2900,6 +2912,9 @@
     },
     "cannot_connect_local": {
       "message": "Impossibile connettersi al robot all'indirizzo {host}."
+    },
+    "local_password_rejected": {
+      "message": "Il robot all'indirizzo {host} ha rifiutato la sua password. Ne riceve una nuova quando viene ripristinato o aggiunto di nuovo a un account iRobot. Scegli Riconfigura su questa voce (⋮): lascia vuota la password per prenderla dall'account iRobot collegato, oppure inserisci quella che il robot fornisce tenendo premuto il suo tasto HOME."
     },
     "start_time_required": {
       "message": "È richiesto un orario di inizio."

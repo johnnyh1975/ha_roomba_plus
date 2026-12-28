@@ -33,9 +33,11 @@ either way. It narrows the blind spot rather than closing it.
 from __future__ import annotations
 
 import ast
+import inspect
 import pathlib
 import os
 import sys
+import textwrap
 
 COMPONENT = (
     pathlib.Path(__file__).resolve().parent.parent
@@ -68,6 +70,14 @@ def main() -> int:
         return 0
 
     known = {name for name in dir(RoombaClient) if not name.startswith("__")}
+    # What the constructor sets (`auth_error`) is on every client and not
+    # on the class.
+    for node in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(RoombaClient.__init__)))):
+        if (
+            isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
+            and ast.unparse(node.value) == "self"
+        ):
+            known.add(node.attr)
     findings: dict[str, tuple[str, int]] = {}
 
     for path in sorted(COMPONENT.glob("*.py")):

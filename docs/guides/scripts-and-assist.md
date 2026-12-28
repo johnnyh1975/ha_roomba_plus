@@ -14,7 +14,8 @@ Four response actions answer from what Roomba+ already holds; none of them
 asks the iRobot cloud, so a call is cheap and works with the account offline.
 Call them with `response_variable:` in a script.
 
-- **`get_rooms`**: `rooms`, each with `id`, `name`, `map_id`, `type` (the
+- **`get_rooms`**: `read_at`, when the list was last read from the iRobot
+  account (Classic; None on Prime), and `rooms`, each with `id`, `name`, `map_id`, `type` (the
   cloud's region type on Classic, None on Prime), `area_id`, `area_name`,
   `estimate_sec` and `estimate_quality`. On a Prime robot with several maps
   the same `id` can be a room of each: `map_id` says which. On Classic the rooms and names are

@@ -2191,7 +2191,7 @@
         "step": {
           "init": {
             "title": "Smart Map-zones een naam geven",
-            "description": "{robot}: {zone_count} zone(s) hebben nog geen naam: {zone_ids}. Typ een naam in het veld van elke zone die u wilt benoemen; het getal voor het veld is de ID van de zone. Lege velden worden overgeslagen.\n\nDe namen zijn van u en blijven in Home Assistant — er wordt niets hernoemd in de iRobot-app en niets naar de robot gestuurd.\n\nWeet u niet welke zone welke is? Start één kamer of zone apart vanuit de iRobot-app: de robot meldt dan de ID, en de diagnostische download toont die onder `smart_map` → `last_command_summary` → `region_ids`. Of voeg uw iRobot-account toe aan deze robot (Configureren → iRobot-cloudgegevens): Roomba+ neemt dan alle namen over uit het account, en deze melding verdwijnt.",
+            "description": "{robot}: {zone_count} zone(s) hebben nog geen naam: {zone_ids}. Typ een naam in het veld van elke zone die u wilt benoemen; het getal voor het veld is de ID van de zone. Lege velden worden overgeslagen.\n\nDe namen zijn van u en blijven in Home Assistant — er wordt niets hernoemd in de iRobot-app en niets naar de robot gestuurd.\n\nWeet u niet welke zone welke is? Start één kamer of zone apart vanuit de iRobot-app: de robot meldt dan de ID, en de diagnostische download toont die onder `smart_map` → `last_command_summary` → `region_ids`. Of voeg uw iRobot-account toe aan deze robot (Configureren → iRobot cloud-inloggegevens): Roomba+ neemt dan alle namen over uit het account, en deze melding verdwijnt.",
             "data": {
               "zones": "Zonetoewijzingen"
             },
@@ -2299,6 +2299,18 @@
     "classic_robot_cloud_refused": {
       "title": "{name}: Classic-robot: de cloud stuurt geen status",
       "description": "**{name}** werkt via de iRobot-cloud, en de cloud heeft zijn statusabonnementen geweigerd. Opdrachten bereiken de robot nog steeds, maar wat Home Assistant toont blijft bij de eerste meting.\n\nZet hem over op de lokale verbinding: kies in het menu van deze vermelding Opnieuw configureren en voer het IP-adres van de robot in; laat het wachtwoord leeg om het uit je iRobot-account te halen."
+    },
+    "room_cleans_refused": {
+      "title": "{name}: Kamerreinigingen worden geweigerd",
+      "description": "**{name}** heeft de laatste {count} kamerreinigingen op rij geweigerd met fout 224 (*lokalisatie op de Smart Map mislukt*): hij vond zijn plek niet op de kaart waar de kamers bij horen.\n\n- **Meerdere kaarten:** een robot reinigt alleen de kaart waarop hij staat. Breng hem eerst naar het dock van die verdieping, of kies kamers van de kaart waarop hij staat.\n- **Eén kaart:** start één keer een reiniging van het hele huis, of laat de robot de kaart opnieuw leren in de iRobot-app.\n\nDeze melding verdwijnt zodra een kamerreiniging weer werkt."
+    },
+    "rooms_without_names": {
+      "title": "{name}: {count} kamers zonder naam",
+      "description": "Aan **{name}** is een iRobot-account gekoppeld, maar deze kamers op zijn kaart hebben daar geen naam: {rooms}. Acties en spraakopdrachten kunnen ze alleen met hun nummer aanduiden.\n\nGeef ze een naam in de iRobot-app of hier: Configureren → Kamers en zones → Kamers en zones benoemen toont de kaart met de nummers. Deze melding verdwijnt zodra elke kamer een naam heeft."
+    },
+    "account_without_map": {
+      "title": "{name}: Het iRobot-account heeft geen kaart van deze robot",
+      "description": "**{name}** meldt een opgeslagen Smart Map, maar het gekoppelde iRobot-account geeft er geen terug. Zonder die kaart hebben de kamers geen namen en blijven de kaarten leeg.\n\nControleer of dit het account is waarbij {name} in de iRobot-app is geregistreerd en of de app de kaart toont. Een ander account vul je in onder Configureren → iRobot cloud-inloggegevens."
     }
   },
   "device_automation": {
@@ -2593,7 +2605,7 @@
     },
     "get_rooms": {
       "name": "Ruimtes ophalen",
-      "description": "Geeft de ruimtes en zones die de robot kent, elk met id, kaart, Home Assistant-gebied, tijdschatting en hoe goed die schatting is."
+      "description": "Geeft de ruimtes en zones die de robot kent, elk met id, kaart, Home Assistant-gebied, tijdschatting en hoe goed die schatting is. Geeft ook terug wanneer de lijst voor het laatst uit het iRobot-account is gelezen; zolang het account niet bereikbaar is, blijft de laatste lijst staan."
     },
     "get_missions": {
       "name": "Missies ophalen",
@@ -2900,6 +2912,9 @@
     },
     "cannot_connect_local": {
       "message": "Kan geen verbinding maken met de robot op {host}."
+    },
+    "local_password_rejected": {
+      "message": "De robot op {host} heeft zijn wachtwoord geweigerd. Hij krijgt een nieuw wachtwoord wanneer hij wordt gereset of opnieuw aan een iRobot-account wordt toegevoegd. Kies Opnieuw configureren bij deze vermelding (⋮): laat het wachtwoord leeg om het uit het gekoppelde iRobot-account te halen, of voer het wachtwoord in dat de robot geeft als je zijn HOME-knop ingedrukt houdt."
     },
     "start_time_required": {
       "message": "Een begintijd is vereist."

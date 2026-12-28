@@ -4022,7 +4022,9 @@ class TestTheResponseActions:
                 patch.object(svc.mission_queries, "find_mission", return_value={"id": "m"}), \
                 patch.object(svc.mission_queries, "mission_detail", return_value={"id": "m", "x": 1}), \
                 patch.object(svc.mission_queries, "plan_clean", return_value={"total_sec": 1}) as plan:
-            assert await svc.async_handle_get_rooms(self._call()) == {"rooms": [{"id": "1"}]}
+            assert await svc.async_handle_get_rooms(self._call()) == {
+                "rooms": [{"id": "1"}], "read_at": None,
+            }
             assert await svc.async_handle_get_missions(self._call(limit=5, days=3)) == {
                 "missions": [{"id": "m"}],
             }
