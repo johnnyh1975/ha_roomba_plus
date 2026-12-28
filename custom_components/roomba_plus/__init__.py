@@ -52,6 +52,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 
 from .callbacks import (
     async_align,
@@ -167,7 +168,7 @@ from .prime_coordinator import (
     PrimeStatusCoordinator,
     note_prime_firmware,
 )
-from . import capabilities, cloud_errors, mission_recorder, mqtt_session
+from . import capabilities, cloud_errors, cloud_map_store, mission_recorder, mqtt_session
 from .reported_state import roomba_reported_state  # re-exported, see the module
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
@@ -865,6 +866,17 @@ def _reload_once_the_cloud_answers(
     config_entry.async_on_unload(_remove_once)
 
 
+def _stored_rooms_note(cloud_coordinator: IrobotCloudCoordinator) -> str:
+    """How the entry goes on without the cloud, for the log line."""
+    read_at = cloud_coordinator.maps_read_at
+    if read_at is None:
+        return (
+            ", but room and zone features need the account's data; the entry "
+            "is set up again once the cloud answers"
+        )
+    return f" with the rooms and maps stored on {dt_util.as_local(read_at):%Y-%m-%d %H:%M}"
+
+
 async def _phase_cloud(ctx: _SetupContext) -> None:
     """Phase 4 — Create cloud coordinator; load all cloud-dependent stores.
 
@@ -893,6 +905,7 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
             mission_archive=ctx.mission_archive,
         )
         cloud_coordinator.seed_pmap_id_from_local(ctx.state)
+        _from_storage = await cloud_coordinator.async_load_stored_maps()
         try:
             await cloud_coordinator.async_config_entry_first_refresh()
             _LOGGER.info(
@@ -954,12 +967,21 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                         hass, config_entry.entry_id
                     )
         except exceptions.ConfigEntryAuthFailed:
+            # THE ROBOT IS LOCAL, THE ACCOUNT IS AN EXTRA (4.9.2). Until
+            # then this stopped the whole entry: a changed iRobot password,
+            # or an account iRobot had locked for a while, took away a
+            # robot that answered on the network. Home Assistant asks for
+            # the new credentials all the same; they reload the entry.
             robot_logger(_LOGGER, config_entry).warning(
-                "Roomba+ cloud: authentication failed for %s — "
-                "check iRobot credentials in integration options",
+                "Roomba+ cloud: iRobot rejected the credentials for %s — "
+                "Home Assistant asks for new ones. Local operation "
+                "continues%s",
                 config_entry.data[CONF_BLID],
+                _stored_rooms_note(cloud_coordinator),
             )
-            raise
+            config_entry.async_start_reauth(hass)
+            if not _from_storage:
+                _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
         except Exception as exc:  # noqa: BLE001
             # THE REASON, NOT JUST THE FACT.
             #
@@ -981,19 +1003,22 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
             # concluded it never retried at all.
             _LOGGER.warning(
                 "Roomba+ cloud: initial fetch failed for %s: %s: %s — "
-                "local operation continues, but room and zone features "
-                "need this data. The login is retried every 10 minutes, "
-                "and the entry is set up again once the cloud answers",
+                "local operation continues%s. Retried every 10 minutes",
                 config_entry.data[CONF_BLID],
                 type(exc).__name__,
                 exc,
+                _stored_rooms_note(cloud_coordinator),
             )
             _LOGGER.debug(
                 "Roomba+ cloud: initial fetch traceback for %s",
                 config_entry.data[CONF_BLID],
                 exc_info=True,
             )
-            _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
+            if not _from_storage:
+                _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
+    elif not irobot_username or not irobot_password:
+        # No account any more: what it said about the home goes too.
+        await cloud_map_store.async_remove(hass, config_entry.entry_id)
 
     # OutlineStore (EPHEMERAL + map enabled)
     outline_store: OutlineStore | None = None
@@ -3017,6 +3042,8 @@ async def async_remove_config_entry_device(
 # created (e.g. a 600-series robot has no GridStore data to begin with).
 _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("dirt_threshold_manager", "roomba_plus_dirt_threshold_{entry_id}"),
+    # The account's rooms, maps and floor plan (4.9.2).
+    ("cloud_map_store", "roomba_plus_cloud_maps_{entry_id}"),
     ("freeze_snapshot_store", "roomba_plus_freeze_{entry_id}"),
     ("geometry_store", "roomba_plus_geometry_{entry_id}"),
     ("grid_store", "roomba_plus_grid_{entry_id}"),

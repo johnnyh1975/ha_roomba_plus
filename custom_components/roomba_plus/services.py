@@ -2526,9 +2526,13 @@ def _query_entry(call: ServiceCall, service: str) -> Any:
 
 
 async def async_handle_get_rooms(call: ServiceCall) -> dict[str, Any]:
-    """roomba_plus.get_rooms: the rooms the robot knows (B6)."""
+    """roomba_plus.get_rooms: the rooms the robot knows (B6), and when
+    the account's were read (4.9.2)."""
     entry = _query_entry(call, SERVICE_GET_ROOMS)
-    return {"rooms": mission_queries.rooms_of(call.hass, entry)}
+    return {
+        "rooms": mission_queries.rooms_of(call.hass, entry),
+        "read_at": mission_queries.rooms_read_at(entry.runtime_data),
+    }
 
 
 async def async_handle_get_missions(call: ServiceCall) -> dict[str, Any]:

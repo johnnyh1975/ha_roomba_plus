@@ -78,6 +78,17 @@ def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
     return [room for room, _known_as in _rooms_known_as(hass, entry)]
 
 
+def rooms_read_at(data: Any) -> str | None:
+    """When a Classic robot's rooms and maps were read from the account
+    (4.9.2), as an ISO time.
+
+    Without the cloud they are the last ones it named, days old perhaps;
+    a card can say so. None without an account's rooms, and on Prime,
+    whose room names are read again every 15 minutes."""
+    read_at = getattr(getattr(data, "cloud_coordinator", None), "maps_read_at", None)
+    return read_at.isoformat() if isinstance(read_at, datetime.datetime) else None
+
+
 def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any], str]]:
     """`rooms_of`, each with the name the mission records and the
     estimates know it by (the account's on Classic, the shown one on

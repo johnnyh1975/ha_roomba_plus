@@ -56,6 +56,7 @@ from homeassistant.util import dt as dt_util
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
 from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
+from .mission_queries import rooms_read_at
 from .const import (
     ANY_MISSION_END_PHASES,
     CHARGING_PHASES,
@@ -4496,6 +4497,11 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return attrs
 
         attrs["layout_source"] = LAYOUT_SOURCE_CLOUD
+        # When the account named these rooms (4.9.2): without the cloud
+        # they are the last ones it did.
+        read_at = rooms_read_at(data)
+        if read_at is not None:
+            attrs["rooms_read_at"] = read_at
         if aligned:
             attrs["alignment_pending"] = False
             attrs["frame"] = FRAME_POSE

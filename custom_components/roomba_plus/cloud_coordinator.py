@@ -37,7 +37,7 @@ from roombapy_prime import (
     CloudErrorReason,
 )
 
-from . import cloud_errors
+from . import cloud_errors, cloud_map_store
 from .cloud_account import async_acquire, async_release, cloud_country
 from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES, SQFT_TO_M2
 
@@ -908,6 +908,15 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._robot_version_angles: dict[tuple[str, str], dict[str, Any] | None] = {}
         #: Refreshes in a row whose map had no room outlines (_CLOUD_UMF_RETRY).
         self._umf_retries = 0
+        #: When the maps in `data` were read from the cloud: by this
+        #: session's last refresh, or by an earlier one (cloud_map_store).
+        self._maps_read_at: datetime | None = None
+        #: The poll interval was shortened because nothing has been
+        #: fetched since the start.
+        self._waiting_for_first_fetch = False
+        #: iRobot rejected the credentials at this time (see
+        #: _async_ensure_api).
+        self._rejected: tuple[datetime, AuthCredentialsError] | None = None
         _LOGGER.debug(
             "iRobot cloud: using country_code=%s, has_pmaps=%s for %s",
             cloud_country(hass), has_pmaps, blid,
@@ -937,21 +946,81 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Whether `api` can be used."""
         return self._api is not None
 
+    async def async_load_stored_maps(self) -> bool:
+        """Start from the rooms and maps the cloud named last (4.9.2).
+
+        Before the first refresh. If that fails, the entry is set up with
+        them, and everything goes on as in an outage while running:
+        `last_update_success` is False, the data stays. True when there
+        were any."""
+        if not self._has_pmaps or self.data is not None:
+            return False
+        stored = await cloud_map_store.async_load(self.hass, self._entry_id, self.blid)
+        if stored is None:
+            return False
+        self.data = {
+            "pmaps": stored.pmaps,
+            "mission_history": {},
+            "mission_history_raw": self._enriched_missions(),
+            "favorites": stored.favorites,
+            "automations": {},
+            "umf": stored.umf,
+            "parts": {},
+        }
+        self.daily_dirt_density = _compute_daily_dirt_density(
+            self.data["mission_history_raw"]
+        )
+        # WHY the plan shows its map belongs to the plan (displayed_pmap).
+        self.displayed_map_source = displayed_pmap(stored.pmaps, self._robot_state())[1]
+        self._maps_read_at = stored.read_at
+        return True
+
+    def _enriched_missions(self) -> list[dict[str, Any]]:
+        """The mission store's records that carry the cloud's numbers,
+        newest first (CR3)."""
+        if self._mission_store is None:
+            return []
+        return [
+            r for r in reversed(self._mission_store.records)
+            if any(r.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
+        ]
+
+    @property
+    def maps_read_at(self) -> datetime | None:
+        """When the rooms and maps in `data` were read from the cloud.
+        None without any."""
+        return self._maps_read_at if self.data else None
+
     async def _async_ensure_api(self) -> None:
         """Takes this entry's share of the account login, once.
 
         A login that failed at setup is retried by the next refresh. Up
         to 4.2 a failed setup left the client without credentials, and
-        the next daily refresh reported that as wrong credentials."""
+        the next daily refresh reported that as wrong credentials.
+
+        REJECTED CREDENTIALS ARE NOT TRIED AGAIN FOR A DAY (4.9.2). Since
+        then the entry runs on with the local robot when iRobot rejects
+        them, and each of its missions asks for a refresh: every one
+        would be another wrong password for an account iRobot locks after
+        too many. New credentials reload the entry, which starts afresh."""
         if self._api is not None:
             return
+        if self._rejected is not None:
+            when, rejection = self._rejected
+            if dt_util.utcnow() - when < _CLOUD_POLL_IDLE - _CLOUD_LOGIN_RETRY:
+                raise rejection.with_traceback(None)
         try:
             account = await async_acquire(
                 self.hass, self._entry_id, self._username, self._password
             )
+        except AuthCredentialsError as exc:
+            self._rejected = (dt_util.utcnow(), exc)
+            self.update_interval = _CLOUD_POLL_IDLE
+            raise
         except Exception:
             self.update_interval = _CLOUD_LOGIN_RETRY
             raise
+        self._rejected = None
         if getattr(self, "_unloaded", False):
             # The entry unloaded while this waited for the account's
             # login. A refresh requested by a button runs outside the
@@ -1149,10 +1218,20 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.blid, exc,
                 )
                 return self.data
+            if self._last_success_time is None:
+                # NOT A DAY (4.9.2). The login got this retry, the first
+                # fetch did not: logged in, and then a timeout, the entry
+                # had no rooms -- or since 4.9.2 the stored ones -- until
+                # the next mission or the next day.
+                self._waiting_for_first_fetch = True
+                self.update_interval = _CLOUD_LOGIN_RETRY
             self._raise_for(exc, "update failed")
 
         # F-RB-4 — stamp last success time for future failure-suppression checks.
         self._last_success_time = datetime.now(UTC)
+        if self._waiting_for_first_fetch:
+            self._waiting_for_first_fetch = False
+            self.update_interval = _CLOUD_POLL_IDLE
 
         # The /missionhistory endpoint returns a list of records.
         # Structure varies by firmware/region:
@@ -1342,18 +1421,17 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "obstacle data unavailable this cycle",
                     self.blid,
                 )
+            if not (result["umf"].get("points2d")):
+                result["umf"] = self._outlines_still_valid(result["pmaps"]) or result["umf"]
             self._note_room_outlines(bool((result.get("umf") or {}).get("points2d")))
 
         # CR3 — when cloud mission history is empty but MissionStore has enriched
         # records (from a previous successful cloud fetch + merge), serve them as
         # raw_records fallback so the cloud sensors remain available.
         if not result["mission_history_raw"] and self._mission_store is not None:
-            fallback = [
-                r for r in self._mission_store.records
-                if any(r.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
-            ]
+            fallback = self._enriched_missions()
             if fallback:
-                result["mission_history_raw"] = list(reversed(fallback))
+                result["mission_history_raw"] = fallback
                 _LOGGER.debug(
                     "iRobot cloud: CR3 fallback — serving %d enriched "
                     "MissionStore record(s) as raw_records for %s",
@@ -1367,7 +1445,30 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result["mission_history_raw"]
         )
 
+        self._maps_read_at = self._last_success_time
+        if self._has_pmaps:
+            await cloud_map_store.async_save(
+                self.hass, self._entry_id, self.blid, result, self._last_success_time,
+            )
         return result
+
+    def _outlines_still_valid(self, pmaps: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The floor plan already here, when the cloud still names the same
+        map and version (4.9.2). A version never changes, so its plan is as
+        good as a new one; dropping it because one request failed blanked
+        the rooms map until the next try."""
+        known: dict[str, Any] = (self.data or {}).get("umf") or {}
+        if not known.get("points2d"):
+            return None
+        shown, _source = displayed_pmap(pmaps, self._robot_state())
+        for pmap in pmaps:
+            if (
+                isinstance(pmap, dict)
+                and pmap_record_id(pmap) == shown == known.get("pmap_id")
+                and pmap_committed_version(pmap) == known.get("version_id")
+            ):
+                return known
+        return None
 
     # ── Helpers used by platforms ─────────────────────────────────────────────
 

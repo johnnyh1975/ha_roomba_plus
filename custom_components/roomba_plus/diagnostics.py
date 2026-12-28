@@ -166,6 +166,15 @@ def _cloud_diag(data: Any) -> dict[str, Any]:
         "last_exception": str(cc.last_exception) if cc.last_exception else None,
     }
     if cc.data:
+        # HOW OLD THE ROOMS ARE (4.9.2): read by this session's last good
+        # refresh, or by an earlier session's and stored
+        # (cloud_map_store); the second when nothing was fetched since
+        # the start.
+        read_at = getattr(cc, "maps_read_at", None)
+        result["maps_read_at"] = read_at.isoformat() if read_at else None
+        result["maps_from_storage"] = (
+            read_at is not None and getattr(cc, "last_success_time", None) is None
+        )
         result["pmap_count_total"] = len(cc.data.get("pmaps", []))   # all pmaps from API
         result["favorite_count"] = len(cc.data.get("favorites", []))
         result["active_pmap_id"] = cc.active_pmap_id

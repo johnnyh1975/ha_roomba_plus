@@ -40,6 +40,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+import aiohttp
 from yarl import URL
 
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -119,6 +120,10 @@ class FakeIRobotCloud:
         self.unanswered: list[str] = []
         #: Logins the password was wrong for.
         self.rejected_logins = 0
+        #: The network to iRobot is down: every request fails to connect.
+        self.unreachable = False
+        #: Requests that failed so.
+        self.failed_connections = 0
 
     # -- the account -------------------------------------------------
 
@@ -159,6 +164,9 @@ class FakeIRobotCloud:
 
     async def _handle(self, method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
         method = method.upper()
+        if self.unreachable:
+            self.failed_connections += 1
+            raise aiohttp.ClientConnectionError("network unreachable")
         answer = self._route(method, url, data)
         if answer is None:
             self.unanswered.append(f"{method} {url}")
