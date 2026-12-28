@@ -173,7 +173,7 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
     Unknown is not a failure: with no `rw-constatus` received yet, the
     robot counts as connected, so absence of data never hides entities.
 
-    AN UNAVAILABLE ROBOT IS ASKED AGAIN (4.9.1, #326). Both signals are
+    AN UNAVAILABLE ROBOT IS ASKED AGAIN (#328). Both signals are
     pushed, and a push that went by while our own connection was down
     never comes again: the robot would stay unavailable until a reload.
     Found while looking into #326, whose robot had really lost the cloud.
