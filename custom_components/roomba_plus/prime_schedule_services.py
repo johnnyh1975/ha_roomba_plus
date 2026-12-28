@@ -1128,6 +1128,20 @@ def _classic_target(hass: HomeAssistant, entity_id: str) -> Any:
     return None if prime else config_entry
 
 
+def _refuse_room_passes_on_prime(call: ServiceCall) -> None:
+    """Per-room passes and Careful Drive reach the robot only through the
+    Classic `cleanSchedule2` writer; a Prime schedule has no field for
+    them, so accepting them would drop them in silence (review S4)."""
+    if call.data.get("room_passes"):
+        raise ServiceValidationError(
+            "Per-room options (room_passes: two_pass / careful) are only "
+            "supported on a locally-connected (Classic) robot; this robot "
+            "schedules through the cloud, which has no field for them.",
+            translation_domain=DOMAIN,
+            translation_key="schedule_room_passes_cloud_only",
+        )
+
+
 def async_register_schedule_services(hass: HomeAssistant) -> None:
     """Registered from async_register_services(), removed with the rest.
 
@@ -1141,11 +1155,13 @@ def async_register_schedule_services(hass: HomeAssistant) -> None:
     async def handle_create(call: ServiceCall) -> dict[str, Any]:
         if (classic := _classic(call)) is not None:
             return await classic_schedule_actions.async_create(hass, classic, dict(call.data))
+        _refuse_room_passes_on_prime(call)
         return await _async_create(hass, call)
 
     async def handle_update(call: ServiceCall) -> dict[str, Any]:
         if (classic := _classic(call)) is not None:
             return await classic_schedule_actions.async_update(hass, classic, dict(call.data))
+        _refuse_room_passes_on_prime(call)
         return await _async_update(hass, call)
 
     async def handle_delete(call: ServiceCall) -> dict[str, Any]:

@@ -1703,3 +1703,25 @@ class TestARoomAddedTakesTheSchedulesSettings:
         )
         (region,) = options.commands[0]["regions"]
         assert region["params"]["operatingMode"] == 2
+
+
+class TestPrimeRefusesRoomPasses:
+    """Review S4: a Prime schedule has no field for per-room passes or
+    Careful Drive, so create/update refuse them rather than drop them."""
+
+    def test_room_passes_on_a_prime_target_is_refused(self) -> None:
+        call = SimpleNamespace(data={
+            "entity_id": "switch.x", "days": ["mon"], "time": dt.time(9, 0),
+            "room_passes": [{"name": "Kitchen", "two_pass": True}],
+        })
+        with pytest.raises(ServiceValidationError) as err:
+            pss._refuse_room_passes_on_prime(call)
+        assert err.value.translation_key == "schedule_room_passes_cloud_only"
+
+    def test_without_room_passes_nothing_is_refused(self) -> None:
+        assert pss._refuse_room_passes_on_prime(
+            SimpleNamespace(data={"entity_id": "switch.x", "days": ["mon"]})
+        ) is None
+        assert pss._refuse_room_passes_on_prime(
+            SimpleNamespace(data={"entity_id": "switch.x", "room_passes": []})
+        ) is None

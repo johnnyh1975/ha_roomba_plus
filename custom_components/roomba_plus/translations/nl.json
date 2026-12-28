@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden)."
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden)."
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "Opties per kamer hebben de bijbehorende kamers nodig; geef ook de kamers op."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Opties per kamer noemen een kamer die niet in het schema staat: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Opties per kamer (room_passes: two_pass / careful) worden alleen ondersteund bij een lokaal verbonden (Classic-)robot; deze robot plant via de cloud, die daar geen veld voor heeft."
     }
   },
   "selector": {

@@ -683,17 +683,43 @@ class TestRoomSchedules:
     """Rooms on the modern `cleanSchedule2` format: a room-targeted clean
     whose region command is built through the clean_room path."""
 
-    def test_room_options_align_by_name_in_order(self) -> None:
+    def test_room_options_align_by_resolved_id_in_order(self) -> None:
+        ids = ["map1/12", "map1/7", "map1/3"]
+        lookup = {"Kitchen": "map1/12", "Hall": "map1/7", "Den": "map1/3"}
         two_pass, careful = csa._room_options(
-            ["Kitchen", "Hall", "Den"],
+            ids, lookup, "map1",
             [{"name": "Hall", "two_pass": True}, {"name": "Kitchen", "careful": True}],
         )
         assert two_pass == [None, True, None]
         assert careful == [True, None, None]
 
     def test_room_options_are_none_when_unset(self) -> None:
-        assert csa._room_options(["Kitchen"], None) == (None, None)
-        assert csa._room_options(["Kitchen"], []) == (None, None)
+        ids, lookup = ["map1/12"], {"Kitchen": "map1/12"}
+        assert csa._room_options(ids, lookup, "map1", None) == (None, None)
+        assert csa._room_options(ids, lookup, "map1", []) == (None, None)
+
+    def test_room_options_refuse_an_option_for_a_room_not_scheduled(self) -> None:
+        # Review S1: an option naming a room the schedule does not clean is a
+        # mistake, not something to drop in silence.
+        ids, lookup = ["map1/12"], {"Kitchen": "map1/12", "Hall": "map1/7"}
+        with pytest.raises(ServiceValidationError) as err:
+            csa._room_options(
+                ids, lookup, "map1", [{"name": "Hall", "two_pass": True}],
+            )
+        assert err.value.translation_key == "schedule_room_passes_unknown_room"
+        assert err.value.translation_placeholders == {"room": "Hall"}
+
+    def test_room_options_keep_a_rooms_stored_settings(self) -> None:
+        # Review S2: Kitchen (bare id 12) stays and is not named again, so it
+        # keeps the two passes and Careful Drive it already had; Hall takes
+        # the new option.
+        ids, lookup = ["map1/12", "map1/7"], {"Kitchen": "map1/12", "Hall": "map1/7"}
+        inherit = {"12": {"two_pass": True, "careful": True}}
+        two_pass, careful = csa._room_options(
+            ids, lookup, "map1", [{"name": "Hall", "two_pass": False}], inherit,
+        )
+        assert two_pass == [True, False]
+        assert careful == [True, None]
 
     @pytest.mark.asyncio
     async def test_create_with_rooms_stores_the_region_command(
@@ -809,3 +835,151 @@ class TestRoomSchedules:
         _key, sent = robot.sent[0]
         assert sent[0]["cmd"]["regions"] == [{"region_id": "12", "type": "rid"}]
         assert backend.calls == [], "no rooms named, the backend is not consulted"
+
+    @pytest.mark.asyncio
+    async def test_options_match_the_resolved_room_not_the_typed_name(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review S1: a duplicate name is resolved and deduplicated, so an
+        option lands on the room it names, never on the one left in its
+        place. `[Kitchen, kitchen, Hall, Bath]` with an option for Hall put
+        it on Bath while the options were aligned to the typed names."""
+        backend = _FakeBackend(
+            {"Kitchen": "map1/12", "Hall": "map1/7", "Bath": "map1/3"}
+        )
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_create(hass, _entry(robot), {
+            "days": ["fri"], "time": dt.time(7, 0),
+            "rooms": ["Kitchen", "kitchen", "Hall", "Bath"],
+            "room_passes": [{"name": "Hall", "two_pass": True}],
+        })
+        assert backend.calls[0]["room_ids"] == ["map1/12", "map1/7", "map1/3"]
+        assert backend.calls[0]["two_pass"] == [None, True, None]
+
+    @pytest.mark.asyncio
+    async def test_an_option_for_a_room_not_in_the_schedule_is_refused(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review S1: Hall is a real room, but this schedule does not clean
+        it, so an option for it is a mistake worth reporting."""
+        backend = _FakeBackend({"Kitchen": "map1/12", "Hall": "map1/7"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
+                "room_passes": [{"name": "Hall", "two_pass": True}],
+            })
+        assert err.value.translation_key == "schedule_room_passes_unknown_room"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_update_keeps_the_options_of_a_room_that_stays(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review S2: Kitchen had two passes and Careful Drive; changing the
+        room list to keep it and add Hall must not reset Kitchen."""
+        monkeypatch.setattr(
+            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
+        )
+        backend = _FakeBackend({"Kitchen": "map1/12", "Hall": "map1/7"})
+        _use_backend(monkeypatch, backend)
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0,
+             "start": {"day": [1, 3], "hour": 9, "min": 30},
+             "cmd": {"command": "start", "pmap_id": "map1", "regions": [
+                 {"region_id": "12", "type": "rid",
+                  "params": {"noAutoPasses": True, "twoPass": True, "carefulDrive": 1}},
+             ]}},
+        ]})
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-wed", "rooms": ["Kitchen", "Hall"],
+        })
+        assert backend.calls[0]["room_ids"] == ["map1/12", "map1/7"]
+        assert backend.calls[0]["two_pass"] == [True, None]
+        assert backend.calls[0]["careful"] == [True, None]
+
+    @pytest.mark.asyncio
+    async def test_update_with_a_new_option_overrides_the_kept_one(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review S2: naming new options for a kept room replaces its old
+        ones rather than merging."""
+        monkeypatch.setattr(
+            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
+        )
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0,
+             "start": {"day": [1, 3], "hour": 9, "min": 30},
+             "cmd": {"command": "start", "pmap_id": "map1", "regions": [
+                 {"region_id": "12", "type": "rid",
+                  "params": {"noAutoPasses": True, "twoPass": True, "carefulDrive": 1}},
+             ]}},
+        ]})
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-wed", "rooms": ["Kitchen"],
+            "room_passes": [{"name": "Kitchen", "two_pass": False}],
+        })
+        assert backend.calls[0]["two_pass"] == [False]
+        assert backend.calls[0]["careful"] == [True]
+
+    @pytest.mark.asyncio
+    async def test_update_with_empty_rooms_returns_to_whole_home(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Review S3: `rooms: []` is a named, empty list -- it clears the
+        schedule's rooms back to a whole-home clean."""
+        backend = _FakeBackend({"Kitchen": "map1/12"})
+        _use_backend(monkeypatch, backend)
+        robot = _rooms_robot()
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-wed", "rooms": [],
+        })
+        _key, sent = robot.sent[0]
+        assert "cmd" not in sent[0], "the region command is dropped for whole home"
+        assert backend.calls == [], "no rooms to build, the backend is not consulted"
+
+    @pytest.mark.asyncio
+    async def test_schedule_is_built_through_the_real_classic_backend(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Rule 11: the room list and the region command run through the
+        real ClassicRoomCleaning, not a stand-in, so a scheduled clean and
+        an immediate `clean_room` send the robot the very same payload."""
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        from custom_components.roomba_plus.room_cleaning import ClassicRoomCleaning
+
+        monkeypatch.setattr(
+            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
+        )
+        data = MagicMock()
+        data.roomba = MagicMock()  # build_only never sends
+        data.has_cloud = True
+        data.roomba_reported_state = MagicMock(return_value={})
+        data.cloud_coordinator = MagicMock(data={"x": 1}, regions=[
+            {"id": "12", "name": "Kitchen", "pmap_id": "MAP-1"},
+            {"id": "7", "name": "Hall", "pmap_id": "MAP-1"},
+        ], zones=[])
+        backend = ClassicRoomCleaning(data, MagicMock(), MagicMock())
+        backend._config_entry.options = {}
+        backend._hass.async_add_executor_job = AsyncMock()
+        _use_backend(monkeypatch, backend)
+
+        robot = _rooms_robot()
+        with patch.object(backend, "_raise_if_map_updating"):
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["fri"], "time": dt.time(7, 0),
+                "rooms": ["Kitchen", "Hall"],
+                "room_passes": [{"name": "Kitchen", "two_pass": True, "careful": True}],
+            })
+        _key, sent = robot.sent[0]
+        cmd = sent[-1]["cmd"]
+        assert cmd["command"] == "start"
+        assert [r["region_id"] for r in cmd["regions"]] == ["12", "7"]
+        assert cmd["regions"][0]["params"]["twoPass"] is True
+        assert cmd["regions"][0]["params"]["carefulDrive"] == 1
+        assert "carefulDrive" not in cmd["regions"][1]["params"]

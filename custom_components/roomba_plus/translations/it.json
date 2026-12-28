@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente)."
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente)."
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "Le opzioni per stanza richiedono le stanze a cui si applicano; indica anche le stanze."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Le opzioni per stanza indicano una stanza che non è nella pianificazione: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Le opzioni per stanza (room_passes: two_pass / careful) sono supportate solo su un robot con connessione locale (Classic); questo robot si pianifica tramite cloud, che non ha un campo per esse."
     }
   },
   "selector": {

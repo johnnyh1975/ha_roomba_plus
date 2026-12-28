@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa)."
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa)."
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "As opções por divisão precisam das divisões a que se aplicam; indique também as divisões."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "As opções por divisão indicam uma divisão que não está no agendamento: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "As opções por divisão (room_passes: two_pass / careful) só são suportadas num robô com ligação local (Classic); este robô agenda através da nuvem, que não tem campo para elas."
     }
   },
   "selector": {

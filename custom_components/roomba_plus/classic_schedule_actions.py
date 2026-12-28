@@ -368,33 +368,108 @@ def _careful_requested(call: dict[str, Any]) -> bool:
     )
 
 
+def _bare_region_id(rid: str) -> str:
+    """The id as a stored region carries it: no map prefix, no zid marker.
+
+    `match_room_names` returns `map/12` or `zid_3`; `classic_region_start`
+    stores the bare `12`/`3`. Both strippings match it, so an update can
+    line a resolved room up with the region already in the entry.
+    """
+    bare = rid.rsplit("/", 1)[-1]
+    if bare.startswith(commands.ZID_PREFIX):
+        bare = bare[len(commands.ZID_PREFIX):]
+    return bare
+
+
+def _stored_room_options(cmd: Any) -> dict[str, dict[str, bool]]:
+    """`{bare region id: {"two_pass", "careful"}}` read back from a schedule
+    entry's stored region command, so updating the rooms can keep the
+    options of a room that stays (review S2).
+
+    `twoPass` is always written, so it is always returned; Careful Drive
+    only when the robot's field name was known when the entry was written.
+    """
+    stored: dict[str, dict[str, bool]] = {}
+    for region in (cmd or {}).get("regions") or []:
+        if not isinstance(region, dict):
+            continue
+        rid = region.get("region_id")
+        params = region.get("params")
+        if not isinstance(rid, str) or not isinstance(params, dict):
+            continue
+        vals: dict[str, bool] = {}
+        if "twoPass" in params:
+            vals["two_pass"] = bool(params["twoPass"])
+        care_key = commands.CAREFUL_PARAM_KEY
+        if care_key and care_key in params:
+            vals["careful"] = bool(params[care_key])
+        stored[rid] = vals
+    return stored
+
+
 def _room_options(
-    names: list[str], room_passes: Any
+    room_ids: list[str],
+    lookup: dict[str, str],
+    bare_map: str | None,
+    room_passes: Any,
+    inherit: dict[str, dict[str, bool]] | None = None,
 ) -> tuple[list[bool | None] | None, list[bool | None] | None]:
-    """Per-room `two_pass` and `careful`, each aligned to `names` order, or
-    None when no room sets that option (then the robot keeps its own).
+    """Per-room `two_pass` and `careful`, aligned to `room_ids` order, or
+    None for an option no room sets (then the robot keeps its own).
 
     `room_passes` is the `clean_room` shape -- a list of
-    `{"name", "two_pass", "careful"}` -- matched to the scheduled rooms
-    by name, case-folded. A room not named there takes the robot default.
+    `{"name", "two_pass", "careful"}`. Each option's room is resolved
+    THROUGH THE SAME `match_room_names` that resolved the schedule's rooms
+    (review S1): matching by the typed name let a duplicate name, an id or
+    a slug land an option on the wrong room, or drop it without a word.
+    An option whose room is not one of the scheduled rooms is refused.
+
+    `inherit` holds the options a room already had in the schedule being
+    updated, keyed by bare id; a room that stays and is not named again
+    keeps them (review S2).
     """
-    by_name: dict[str, dict[str, Any]] = {}
+    inherit = inherit or {}
+    by_id: dict[str, dict[str, Any]] = {}
     for opt in room_passes or []:
-        if isinstance(opt, dict) and opt.get("name"):
-            by_name[str(opt["name"]).casefold()] = opt
-    any_two_pass = any("two_pass" in opt for opt in by_name.values())
-    any_careful = any("careful" in opt for opt in by_name.values())
+        if not (isinstance(opt, dict) and opt.get("name")):
+            continue
+        name = str(opt["name"])
+        matched, _unknown = room_cleaning.match_room_names(lookup, [name], bare_map)
+        rid = matched[0] if matched else None
+        if rid is None or rid not in room_ids:
+            raise ServiceValidationError(
+                f"Per-room options name a room that is not in the schedule: "
+                f"{name}.",
+                translation_domain=DOMAIN,
+                translation_key="schedule_room_passes_unknown_room",
+                translation_placeholders={"room": name},
+            )
+        by_id[rid] = opt
     two_pass: list[bool | None] = []
     careful: list[bool | None] = []
-    for name in names:
-        opt = by_name.get(str(name).casefold(), {})
-        two_pass.append(bool(opt["two_pass"]) if "two_pass" in opt else None)
-        careful.append(bool(opt["careful"]) if "careful" in opt else None)
-    return (two_pass if any_two_pass else None, careful if any_careful else None)
+    for rid in room_ids:
+        opt = by_id.get(rid, {})
+        kept = inherit.get(_bare_region_id(rid), {})
+        if "two_pass" in opt:
+            two_pass.append(bool(opt["two_pass"]))
+        elif "two_pass" in kept:
+            two_pass.append(kept["two_pass"])
+        else:
+            two_pass.append(None)
+        if "careful" in opt:
+            careful.append(bool(opt["careful"]))
+        elif "careful" in kept:
+            careful.append(kept["careful"])
+        else:
+            careful.append(None)
+    tp = two_pass if any(v is not None for v in two_pass) else None
+    cf = careful if any(v is not None for v in careful) else None
+    return (tp, cf)
 
 
 async def _room_cmd(
-    hass: HomeAssistant, config_entry: Any, call: dict[str, Any]
+    hass: HomeAssistant, config_entry: Any, call: dict[str, Any],
+    inherit: dict[str, dict[str, bool]] | None = None,
 ) -> dict[str, Any] | None:
     """The region command for a room-targeted schedule, or None when the
     call names no rooms (a whole-home clean).
@@ -404,6 +479,9 @@ async def _room_cmd(
     `match_room_names()` to resolve them, and `clean_rooms(build_only=True)`
     for the command -- so a scheduled room clean and an immediate one send
     the robot exactly the same thing.
+
+    `inherit` (an update only) carries the per-room options the schedule
+    already held, keyed by bare id, so a room that stays keeps them.
     """
     rooms = call.get("rooms")
     if not rooms:
@@ -437,6 +515,9 @@ async def _room_cmd(
     bare_map = getattr(backend, "bare_map", None)
     bare_map = bare_map if isinstance(bare_map, str) else None
     names = [str(room) for room in rooms]
+    # The name->id table the rooms resolved through; per-room options
+    # resolve through this same table so they match the scheduled rooms.
+    lookup = available
     room_ids, unknown = room_cleaning.match_room_names(available, names, bare_map)
     if unknown:
         # A scheduled room may be a clean zone; type it as one, as
@@ -446,8 +527,9 @@ async def _room_cmd(
         except Exception:  # noqa: BLE001
             zones = {}
         if zones:
+            lookup = {**zones, **available}
             room_ids, unknown = room_cleaning.match_room_names(
-                {**zones, **available}, names, bare_map
+                lookup, names, bare_map
             )
     if unknown:
         raise ServiceValidationError(
@@ -464,7 +546,9 @@ async def _room_cmd(
             "No rooms to clean -- name at least one room.",
             translation_domain=DOMAIN, translation_key="no_rooms_resolved",
         )
-    two_pass, careful = _room_options(names, call.get("room_passes"))
+    two_pass, careful = _room_options(
+        room_ids, lookup, bare_map, call.get("room_passes"), inherit
+    )
     return await backend.clean_rooms(
         room_ids, ordered=True, two_pass=two_pass, careful=careful,
         build_only=True,
@@ -538,8 +622,18 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     days = _days(call) if call.get("days") else sorted(old_days)
     hour, minute, clock = _clock(call, target["time"])
     # Rooms only when the call names them; otherwise the entry keeps the
-    # rooms (or whole-home start) it already had.
-    cmd = await _room_cmd(hass, config_entry, call)
+    # rooms (or whole-home start) it already had. `rooms: []` is a named,
+    # empty list -- it clears the rooms back to a whole-home clean (review
+    # S3); `rooms` left out is None, which keeps what was there.
+    rooms_cleared = "rooms" in call and not call.get("rooms")
+    # The options the rooms that stay already had, so updating the room
+    # list does not reset a kept room (review S2).
+    old_index = None if key == LEGACY_KEY else schedule2_index(current, schedule_id)
+    old_entry = current[old_index] if old_index is not None else None
+    inherit = _stored_room_options(
+        old_entry.get("cmd") if isinstance(old_entry, dict) else None
+    )
+    cmd = await _room_cmd(hass, config_entry, call, inherit)
     try:
         if key == LEGACY_KEY:
             taken = (_legacy_days(current) - old_days) & set(days)
@@ -594,6 +688,10 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                 # The call named rooms: replace the entry's command with the
                 # new region clean, "command": start kept in front.
                 entry["cmd"] = {"command": "start", **cmd}
+            elif rooms_cleared:
+                # `rooms: []` -- back to a whole-home clean: drop the stored
+                # region command so the entry starts the robot plainly.
+                entry.pop("cmd", None)
             # A shared day (with allow_same_day, or one already shared) keeps
             # the other entries; the default and `replace_day` take the gained
             # days out of them.

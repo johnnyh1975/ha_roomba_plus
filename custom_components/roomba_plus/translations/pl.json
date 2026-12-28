@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda)."
+          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda)."
+          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "Opcje dla pokoju wymagają pokoi, których dotyczą; podaj także pokoje."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Opcje dla pokoju wskazują pokój, którego nie ma w harmonogramie: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Opcje dla pokoju (room_passes: two_pass / careful) są obsługiwane tylko w robocie połączonym lokalnie (Classic); ten robot planuje przez chmurę, która nie ma dla nich pola."
     }
   },
   "selector": {

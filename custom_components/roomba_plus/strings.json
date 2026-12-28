@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive)."
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive)."
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "Per-room options need the rooms they apply to; name the rooms too."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Per-room options name a room that is not in the schedule: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Per-room options (room_passes: two_pass / careful) are only supported on a locally-connected (Classic) robot; this robot schedules through the cloud, which has no field for them."
     }
   },
   "selector": {

@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren)."
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren)."
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "Optionen pro Raum brauchen die Räume, für die sie gelten; geben Sie auch die Räume an."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Optionen pro Raum nennen einen Raum, der nicht im Zeitplan ist: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Optionen pro Raum (room_passes: two_pass / careful) werden nur bei einem lokal verbundenen (Classic-)Roboter unterstützt; dieser Roboter plant über die Cloud, die kein Feld dafür hat."
     }
   },
   "selector": {

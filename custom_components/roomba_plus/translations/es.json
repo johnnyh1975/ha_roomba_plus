@@ -2753,7 +2753,7 @@
         },
         "room_passes": {
           "name": "Opciones por habitación",
-          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa)."
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
         }
       }
     },
@@ -2803,7 +2803,7 @@
         },
         "room_passes": {
           "name": "Opciones por habitación",
-          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa)."
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
         }
       }
     },
@@ -3248,6 +3248,12 @@
     },
     "schedule_room_passes_without_rooms": {
       "message": "Las opciones por habitación necesitan las habitaciones a las que se aplican; indica también las habitaciones."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Las opciones por habitación indican una habitación que no está en el horario: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Las opciones por habitación (room_passes: two_pass / careful) solo son compatibles con un robot con conexión local (Classic); este robot se programa a través de la nube, que no tiene ningún campo para ellas."
     }
   },
   "selector": {
