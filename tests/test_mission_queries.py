@@ -39,7 +39,7 @@ def _entry(data):
 
 @pytest.fixture(autouse=True)
 def _no_registry(monkeypatch):
-    monkeypatch.setattr(mq, "async_room_area_fields", lambda *_a: {"area_id": None, "area_name": None})
+    monkeypatch.setattr(mq, "async_room_area_fields", lambda *_a, **_k: {"area_id": None, "area_name": None})
     monkeypatch.setattr(dt_util, "utcnow", lambda: NOW)
 
 
@@ -120,7 +120,7 @@ class TestRooms:
             "smart_zone_data": {"1": {"name": "Living Room"}},
             "smart_zone_aliases": {"6": "TV"},
         }
-        monkeypatch.setattr(mq, "async_room_area_fields", lambda _h, _e, room, _rid: {
+        monkeypatch.setattr(mq, "async_room_area_fields", lambda _h, _e, room, _rid, **_k: {
             "area_id": {"Living Room": "living_room"}.get(room), "area_name": None,
         })
         with _estimates({"Living Room": 2000}):
@@ -182,6 +182,12 @@ class TestMissions:
         assert out["requested_rooms"] == ["Flur", "Bad"]
         assert out["cleaned_rooms"] == ["Flur"]
         assert out["missed_rooms"] == ["Bad"]
+
+    def test_a_room_merged_away_keeps_its_name_in_the_past(self):
+        """#300: and is not among the rooms there are."""
+        data = _data(prime=True, prime_room_names={"7": "Flur"},
+                     prime_former_room_names={"8": "Bad"})
+        assert mq.mission_summary(data, _PRIME)["missed_rooms"] == ["Bad"]
 
     def test_the_detail_carries_the_learning(self):
         data = _data(prime=True, prime_room_names={"7": "Flur"})
@@ -325,3 +331,40 @@ class TestPlanClean:
         records = [self._mission("Kitchen", 40, 37)]
         assert self._battery(["Hall"], {}, []) is None
         assert self._battery(["Kitchen", "Attic"], {}, records) is None
+
+
+def test_a_number_on_two_maps_is_two_rooms(monkeypatch):
+    """#321: listed once, with one floor's map and the other's name."""
+    asked = []
+    monkeypatch.setattr(mq, "async_room_area_fields", lambda *a, map_id=None: asked.append(
+        (a[3], map_id)) or {"area_id": None, "area_name": None})
+    data = _data(
+        prime=True, prime_room_names={"10": "Dining Room", "14": "Office", "9": "Rug"},
+        prime_room_map_ids={"10": "M1", "14": "M2"},
+        prime_room_names_by_map={
+            "M1": {"10": "Dining Room"}, "M2": {"10": "Master Bedroom", "14": "Office"}},
+    )
+    with _estimates({}):
+        rooms = mq.rooms_of(MagicMock(), _entry(data))
+    assert [(r["id"], r["name"], r["map_id"]) for r in rooms] == [
+        ("10", "Dining Room", "M1"), ("10", "Master Bedroom", "M2"),
+        ("14", "Office", "M2"), ("9", "Rug", None)]
+    assert asked == [("10", "M1"), ("10", "M2"), ("14", "M2"), ("9", None)]
+
+
+def test_a_missions_rooms_are_named_by_its_own_map():
+    """4.9.1: region 10 is the kitchen downstairs and the bath upstairs."""
+    from custom_components.roomba_plus.mission_queries import mission_detail
+    from custom_components.roomba_plus.models import RoombaData
+
+    data = RoombaData(blid="0123456789ABCDEF")
+    data.prime_room_names = {"10": "Kitchen", "11": "Office"}
+    data.prime_room_map_ids = {"10": "M1", "11": "M2"}
+    data.prime_room_names_by_map = {
+        "M1": {"10": "Kitchen"}, "M2": {"10": "Bath", "11": "Office"}}
+    detail = mission_detail(data, {
+        "result": "completed", "scope": "rooms", "requested_map_id": "M2",
+        "requested_region_ids": ["10", "11"], "rooms_cleaned": ["10"],
+        "room_learning": [{"room_id": "10"}]})
+    assert (detail["cleaned_rooms"], detail["missed_rooms"]) == (["Bath"], ["Office"])
+    assert detail["room_learning"][0]["room"] == "Bath"

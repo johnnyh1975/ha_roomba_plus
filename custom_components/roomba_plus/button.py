@@ -978,8 +978,7 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
     implementation here would drift from that one -- the skip took three
     releases and two robots to get right (4.3.4 to 4.4.1).
 
-    Classic only. Prime takes the plain `skip` its app sends, but no
-    Prime robot has been seen taking it yet.
+    Prime has the same button (button_prime.PrimeSkipRoomButton).
 
     Available only while the robot cleans (phase `run`), as the app's
     skip is greyed out otherwise.
@@ -990,16 +989,17 @@ class SkipRoomButton(IRobotEntity, ButtonEntity):
     _attr_entity_category = None   # a mission control, beside Repeat last mission
 
     def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
-        super().__init__(roomba, blid)
+        super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_skip_room"
-        self._config_entry = config_entry
+
+    @property
+    def _cleaning(self) -> bool:
+        status = self.vacuum_state.get("cleanMissionStatus") or {}
+        return status.get("phase") == "run"
 
     @property
     def available(self) -> bool:
-        if not super().available:
-            return False
-        status = self.vacuum_state.get("cleanMissionStatus") or {}
-        return status.get("phase") == "run"
+        return super().available and self._cleaning
 
     async def async_press(self) -> None:
         from homeassistant.helpers import entity_registry as er  # noqa: PLC0415

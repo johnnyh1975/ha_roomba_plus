@@ -71,12 +71,16 @@ async def silent_broker(socket_enabled: None) -> AsyncIterator[_SilentBroker]:
 
 
 @pytest.fixture
-def roombapy_aiomqtt() -> Iterator[None]:
-    """Start from roombapy's own aiomqtt, and put back what was there.
+def roombapy_aiomqtt(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Start from a roombapy with its own aiomqtt and neither fix, and put
+    back what was there.
 
     Setup tests elsewhere in the suite install the view for real, so the
-    state a test finds depends on what ran before it.
+    state a test finds depends on what ran before it. The two names are
+    2.0.3's; a test that means a roombapy with a fix sets its name.
     """
+    for name in ("_open_session", "SUBSCRIBE_ACK_TIMEOUT"):
+        monkeypatch.delattr(roomba_module, name, raising=False)
     before = roomba_module.aiomqtt
     roomba_module.aiomqtt = aiomqtt
     yield

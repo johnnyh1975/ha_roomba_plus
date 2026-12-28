@@ -1129,3 +1129,37 @@ def test_the_release_gate_installs_what_the_tests_need() -> None:
         )
 
     assert packages("release.yml") == packages("validate.yml")
+
+
+@pytest.mark.parametrize("prerelease, latest", [("true", "false"), ("false", "true")])
+@pytest.mark.parametrize("assets, published", [
+    ("ha_roomba_plus-v9.9.9-full.zip ha_roomba_plus.zip", True),
+    ("ha_roomba_plus.zip", False),
+    ("", False),
+])
+def test_a_release_is_published_only_with_both_zips(
+    tmp_path, assets, published, prerelease, latest,
+) -> None:
+    """v4.9.1b1 was published first and got no files: the repository's
+    releases are immutable, so nothing can be added afterwards."""
+    import os
+    import subprocess
+    import textwrap
+
+    workflow = (Path(__file__).parent.parent / ".github" / "workflows" / "release.yml").read_text()
+    assert "          draft: true\n" in workflow and "draft: false\n" not in workflow
+
+    calls = tmp_path / "calls"
+    gh = tmp_path / "gh"
+    gh.write_text(f'#!/bin/bash\necho "$@" >> {calls}\n[ "$2" = "-X" ] || echo "{assets}"\n')
+    gh.chmod(0o755)
+    script = textwrap.dedent(_step_run("release.yml", "Publish it once both ZIPs are there").split("\n", 1)[1])
+    done = subprocess.run(
+        ["bash", "-e", "-c", script], capture_output=True, text=True,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "RELEASE": "repos/x/releases/1",
+             "TAG": "v9.9.9", "PRERELEASE": prerelease},
+    )
+    patches = [line for line in calls.read_text().splitlines() if "-X PATCH" in line]
+    assert (done.returncode == 0, len(patches)) == (published, int(published))
+    if published:
+        assert f"draft=false -F prerelease={prerelease} -f make_latest={latest}" in patches[0]

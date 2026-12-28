@@ -4360,6 +4360,15 @@ class TestRoomsOverdueMerged:
         merged = store.rooms_overdue_merged({"Hall": "fortnightly"}, self._now())
         assert merged["Hall"]["source"] == "learned"
 
+    def test_only_the_rooms_the_map_has_lost_are_left_out(self):
+        """#300: not every room after the first of them."""
+        store = self._store_with_visits({
+            "Raum1": ["2026-06-01T10:00:00+00:00"], "Kitchen": ["2026-06-02T10:00:00+00:00"],
+            "Raum2": ["2026-06-03T10:00:00+00:00"], "Hall": ["2026-06-04T10:00:00+00:00"],
+        })
+        merged = store.rooms_overdue_merged({}, self._now(), gone={"Raum1", "Raum2"})
+        assert set(merged) == {"Kitchen", "Hall"}
+
 
 class TestRoomHistoryLivePathRegression:
     """v3.3.0 ROOM-SCHED foundation fix — live records carry `timeline`

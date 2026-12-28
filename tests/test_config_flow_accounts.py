@@ -397,11 +397,11 @@ class TestNoHomeButtonForAKnownAccount:
         assert result["errors"] == {"base": "account_password_refused"}
 
     @pytest.mark.asyncio
-    async def test_a_robot_not_in_the_held_login_needs_the_button(self, hass, login):
+    async def test_a_robot_not_in_the_held_login_offers_link_methods(self, hass, login):
         _known_entry(hass)
         self._held(hass)
         result, _button = await self._dhcp_flow(hass, blid="UNKNOWNBLID001")
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
         login.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -411,13 +411,41 @@ class TestNoHomeButtonForAKnownAccount:
         against the account each time."""
         _known_entry(hass, state=ConfigEntryState.SETUP_ERROR)
         result, _button = await self._dhcp_flow(hass)
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
         login.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_without_a_known_account_nothing_changes(self, hass, login):
+    async def test_without_a_known_account_offers_link_methods(self, hass, login):
         result, _button = await self._dhcp_flow(hass)
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
+        login.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_discovery_login_uses_only_the_discovered_robot(self, hass, login):
+        result, button = await self._dhcp_flow(hass)
+        assert result["step_id"] == "link_method"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"link_method": "account"}
+        )
+        assert result["step_id"] == "prime_account"
+        login.assert_not_awaited()
+        button.assert_not_called()
+        with patch.object(cf, "validate_input", AsyncMock(return_value={"name": "Rosie"})):
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {CONF_IROBOT_USERNAME: USER, CONF_IROBOT_PASSWORD: PW}
+            )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["data"][CONF_BLID] == CLASSIC
+        assert result["data"]["host"] == HOST
+        assert result["data"]["password"] == ROBOTS[CLASSIC]["password"]
+
+    @pytest.mark.asyncio
+    async def test_discovery_manual_password_skips_button(self, hass, login):
+        result, _ = await self._dhcp_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"link_method": "password"}
+        )
+        assert result["step_id"] == "link_manual"
         login.assert_not_awaited()
 
 

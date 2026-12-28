@@ -3,7 +3,7 @@
 # Roomba+ — V4/Prime robots
 
 iRobot's newer robots — the Combo and Plus 400 series, the Combo 105 and 505,
-the Roomba Max 705 and similar — use a different protocol, called *Prime* or
+the Roomba Max 705, the Roomba Mini and similar — use a different protocol, called *Prime* or
 V4 here. They have no local connection: everything goes through iRobot's
 cloud, using the same account and servers as the iRobot app. Roomba+ talks to
 them through its companion library
@@ -60,6 +60,8 @@ There is nothing to discover on your network for a Prime robot, so the
   rooms from every saved map, so an automation works whichever floor the
   robot is parked on. Names match accent-tolerantly
   ("kuche" finds "Küche").
+  A room merged away or deleted in the app leaves the lists the next time the
+  map is read; past missions keep its name.
 - **Zones** — `roomba_plus.clean_zone`, by name or id. The iRobot app no
   longer makes zone favorites; this is the way to send a robot to a zone from
   Home Assistant.
@@ -201,11 +203,12 @@ Every entity and the robots that get it: [Entities](reference/entities.md).
 These work as far as the cloud confirms — the write is accepted and read back —
 but their effect on the robot has not been observed:
 
-- eco charging, two-pass cleaning and extra suction (child lock is confirmed:
-  the robot announces it);
-- the **suction level select** and the vacuum's **fan speed**: whether the
-  robot cleans with the level sent has not been seen yet
-  ([how a level is sent](#how-a-suction-level-is-sent));
+- the settings for eco charging, two-pass cleaning and extra suction (child
+  lock is confirmed: the robot announces it). Two passes for the rooms of one
+  start are confirmed;
+- the **suction level select** and the vacuum's **fan speed** as such. They
+  send the level [the way `clean_room` does](#how-a-suction-level-is-sent),
+  and with `suction_level` there a Roomba Mini cleaned at the level sent;
 - the **pad wetness select**, the same way since 4.9: it no longer writes
   `rw-settings`, which the app never writes; a level picked goes with the
   next starts from Home Assistant, for the rooms that mop, under the key the

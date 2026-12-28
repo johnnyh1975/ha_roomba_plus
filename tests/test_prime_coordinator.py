@@ -877,94 +877,70 @@ class TestDemandCleaningAfterTheMission:
 
 
 class TestPrimeFiresRoomCompleted:
-    """Classic has fired `roomba_plus_room_completed` all along; Prime
-    never did, because it comes from callbacks.py and that is a
-    Classic-only path -- the same shape as the `last_mqtt_message_ts`
-    gap @DaRealGuGu found.
-
-    Prime users had the per-room state but no trigger to hang an
-    automation on: "tell me when the kitchen is done" had nothing to
-    fire on.
-    """
+    """`roomba_plus_room_completed` for the rooms the robot lists as
+    finished (which ones: test_prime_finished_rooms.py). Classic fired it
+    all along, from callbacks.py, a Classic-only path."""
 
     @staticmethod
     def _coordinator():
-        from unittest.mock import MagicMock
+        from custom_components.roomba_plus.prime_coordinator import PrimeCoordinator
 
-        from custom_components.roomba_plus.prime_coordinator import (
-            PrimeCoordinator,
-        )
-
-        c = PrimeCoordinator.__new__(PrimeCoordinator)
-        c.hass = MagicMock()
-        c.entry = MagicMock(entry_id="E1", title="Robot")
-        # `prime_room_names`, NOT the Classic coordinator. This fixture
-        # fed a source a Prime entry does not have, so it agreed with a
-        # lookup that returned None for every region -- and the test
-        # passed while the event's `room_name` was always empty.
-        c.entry.runtime_data.prime_room_names = {"10": "Kitchen", "11": "Hall"}
-        c._last_room_id = None
-        return c
+        entry = MagicMock(entry_id="E1", title="Robot")
+        # `prime_room_names`, NOT the Classic coordinator, which a Prime
+        # entry does not have.
+        entry.runtime_data.prime_room_names = {"10": "Kitchen", "11": "Hall"}
+        with patch("custom_components.roomba_plus.prime_coordinator._time.time", return_value=0.0):
+            return PrimeCoordinator(MagicMock(), entry, "BLID123", MagicMock())
 
     @staticmethod
-    def _report(region_id, mission_id="M1"):
-        from unittest.mock import MagicMock
+    def _report(region_id):
+        """The robot finished `region_id` and is home."""
+        from roombapy_prime.models import MissionTimelineReport
 
-        report = MagicMock(mission_id=mission_id)
-        if region_id is None:
-            report.event = []
-        else:
-            event = MagicMock()
-            event.room = MagicMock(region_id=region_id)
-            report.event = [event]
-        return report
+        return MissionTimelineReport.from_json({
+            "mission_id": "M1",
+            "event": [{"type": "travel", "ts": 1600, "travel": {"dest": "dock", "reason": 1}}],
+            "finEvents": [{"type": "room", "ts": 1000, "ets": 1600,
+                           "room": {"rid": region_id, "status": 0}}],
+        })
 
-    def test_leaving_a_room_fires_the_event(self):
+    def test_the_event_names_the_room(self):
         c = self._coordinator()
-
-        c._fire_room_completed_if_changed(self._report("10"))
-        c.hass.bus.async_fire.assert_not_called()  # first report: nothing done yet
-
-        c._fire_room_completed_if_changed(self._report("11"))
+        c._note_timeline(self._report("10"))
 
         c.hass.bus.async_fire.assert_called_once()
         name, payload = c.hass.bus.async_fire.call_args[0]
         assert name == "roomba_plus_room_completed"
-        # The room that FINISHED, not the one now being cleaned.
-        assert payload["room_id"] == "10"
-        assert payload["room_name"] == "Kitchen"
+        assert (payload["room_id"], payload["room_name"]) == ("10", "Kitchen")
+        assert (payload["mission_id"], payload["duration_sec"]) == ("M1", 600)
 
-    def test_the_same_room_repeated_does_not_re_fire(self):
-        """The timeline repeats the current room on every update.
-        Re-firing would make the event useless as a trigger."""
+    def test_the_event_has_the_area_of_the_room_on_the_map_being_cleaned(self, monkeypatch):
+        """Region 10 of two maps lies in two areas (#321)."""
+        from custom_components.roomba_plus import area_resolver as ar
+        from custom_components.roomba_plus.models import RoombaData
+
         c = self._coordinator()
-        c._fire_room_completed_if_changed(self._report("10"))
-        c._fire_room_completed_if_changed(self._report("11"))
-        c.hass.bus.async_fire.reset_mock()
+        c.entry.runtime_data = data = RoombaData(blid="0123456789ABCDEF")
+        data.last_known_map_id = "B"
+        data.prime_room_names_by_map = {"A": {"10": "Kitchen"}, "B": {"10": "Bath"}}
+        vacuum = SimpleNamespace(domain="vacuum", options={
+            "vacuum": {"area_mapping": {"kitchen": ["rid_A/10"], "bath": ["rid_B/10"]}}})
+        monkeypatch.setattr(ar.er, "async_get", lambda _h: MagicMock())
+        monkeypatch.setattr(ar.er, "async_entries_for_config_entry", lambda _r, _e: [vacuum])
+        monkeypatch.setattr(ar, "async_area_name", lambda _h, area_id: area_id)
+        c._note_timeline(self._report("10"))
 
-        c._fire_room_completed_if_changed(self._report("11"))
-
-        c.hass.bus.async_fire.assert_not_called()
+        payload = c.hass.bus.async_fire.call_args[0][1]
+        assert (payload["room_name"], payload["area_id"]) == ("Bath", "bath")
 
     def test_an_unknown_id_still_fires_with_no_name(self):
         """A region the cloud has no name for is still a room that was
         cleaned -- dropping the event would lose real information."""
         c = self._coordinator()
-        c._fire_room_completed_if_changed(self._report("99"))
-        c._fire_room_completed_if_changed(self._report("10"))
+        c._note_timeline(self._report("99"))
 
         payload = c.hass.bus.async_fire.call_args[0][1]
-        assert payload["room_id"] == "99"
-        assert payload["room_name"] is None
-
-    def test_the_end_of_a_mission_fires_for_the_last_room(self):
-        """The robot leaves the last room for no room at all."""
-        c = self._coordinator()
-        c._fire_room_completed_if_changed(self._report("10"))
-        c._fire_room_completed_if_changed(self._report(None))
-
-        payload = c.hass.bus.async_fire.call_args[0][1]
-        assert payload["room_id"] == "10"
+        assert (payload["room_id"], payload["room_name"]) == ("99", None)
 
 
 class TestAMissedChargeTransitionStillSyncs:
@@ -1083,127 +1059,6 @@ class TestTheRoomNameInItsOwnEvent:
 
     def test_an_unknown_id_is_none(self):
         assert self._coordinator({"10": "Kitchen"})._room_name("99") is None
-
-
-class TestPrimeAdvancesFromItsOwnTimeline:
-    """Prime reports where it is going more precisely than Classic does
-    -- a region id in the mission timeline, against Classic's bare "am I
-    driving" bit -- and every bit of that was being spent on firing an
-    automation event.
-
-    `advance_room()` had exactly one caller, in the Classic MQTT
-    callback. So a Prime robot's room display could only move via the
-    phase route, and that route requires a per-room time estimate. A
-    robot in auto pass mode never gets one: it decides its passes while
-    running, so there is nothing to estimate in advance, and the
-    fallback is a whole-house average divided by the mission's room
-    count.
-
-    Same principle as the Classic fix: an observation may be acted on
-    without a forecast agreeing.
-    """
-
-    @staticmethod
-    def _coordinator(planned, index, names):
-        from types import SimpleNamespace
-        from unittest.mock import MagicMock
-
-        from custom_components.roomba_plus.prime_coordinator import (
-            PrimeCoordinator,
-        )
-
-        store = MagicMock()
-        store.planned_rooms = planned
-        store.current_room_idx = index
-        store.advance_room.return_value = True
-
-        coordinator = PrimeCoordinator.__new__(PrimeCoordinator)
-        coordinator.hass = MagicMock()
-        coordinator.entry = SimpleNamespace(
-            entry_id="e1",
-            runtime_data=SimpleNamespace(mission_timer_store=store),
-        )
-        coordinator._room_name = lambda rid: names.get(rid)
-        return coordinator, store
-
-    def test_leaving_the_displayed_room_advances_it(self) -> None:
-        coordinator, store = self._coordinator(
-            ["Guest Bathroom", "Hallway"], 0, {"15": "Guest Bathroom"}
-        )
-
-        coordinator._advance_display_if_next("15")
-
-        assert store.advance_room.called
-
-    def test_a_report_for_another_room_is_ignored(self) -> None:
-        """Missions revisit, and reports arrive late. Anything but an
-        exact match on the room being shown is left alone rather than
-        guessed at."""
-        coordinator, store = self._coordinator(
-            ["Guest Bathroom", "Hallway"], 0, {"99": "Kitchen"}
-        )
-
-        coordinator._advance_display_if_next("99")
-
-        assert not store.advance_room.called
-
-    def test_it_does_not_advance_out_of_the_last_room(self) -> None:
-        coordinator, store = self._coordinator(
-            ["Guest Bathroom", "Hallway"], 1, {"14": "Hallway"}
-        )
-
-        coordinator._advance_display_if_next("14")
-
-        assert not store.advance_room.called
-
-    def test_no_region_id_does_nothing(self) -> None:
-        coordinator, store = self._coordinator(["A", "B"], 0, {})
-
-        coordinator._advance_display_if_next(None)
-
-        assert not store.advance_room.called
-
-    def test_no_estimate_is_consulted(self) -> None:
-        """The whole point: this route acts on an observation. If it
-        grew an estimate check it would inherit the fault it exists to
-        route around."""
-        import inspect
-
-        from custom_components.roomba_plus.prime_coordinator import (
-            PrimeCoordinator,
-        )
-
-        # THE CODE, NOT THE COMMENTARY. The docstring explains what this
-        # route avoids, so a plain substring search over the source
-        # matches the explanation and fails on its own reasoning.
-        import ast
-
-        tree = ast.parse(
-            inspect.getsource(PrimeCoordinator._advance_display_if_next).strip()
-        )
-        # (The docstring's words are no problem below: only names are
-        # compared, and a docstring holds none. The tree is not changed,
-        # because conftest.py shares it with every other parse of this
-        # source.)
-
-        # NAMES READ, not words appearing. The debug line says "no
-        # estimate consulted", so a substring search finds the word in
-        # the message announcing its own absence.
-        read = {
-            node.attr for node in ast.walk(tree)
-            if isinstance(node, ast.Attribute)
-        } | {
-            node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
-        } | {
-            node.func.id for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-        }
-
-        for forbidden in (
-            "expected_room_sec", "room_estimate_cache",
-            "_room_transition_confidence_ok", "cached_room_seconds",
-        ):
-            assert forbidden not in read, forbidden
 
 
 # ── formerly tests/test_coverage_prime_coordinator.py ───────────────────────────
@@ -1689,70 +1544,6 @@ class TestTheListenerIsCleanedUp:
         assert len(added) == 1
 
 
-class TestRoomCompletedSaysHowLong:
-    """4.2.21: `duration_sec` from the room event's own start to the start
-    of whatever came next, both from the timeline. Never Home Assistant's
-    clock."""
-
-    @staticmethod
-    def _report(region_id, ts, kind="room"):
-        from unittest.mock import MagicMock
-
-        report = MagicMock(mission_id="M1")
-        event = MagicMock(start_time=ts)
-        if kind == "room":
-            event.room = MagicMock(region_id=region_id)
-        else:
-            event.room = None
-            event.travel = MagicMock(region_id=region_id)
-        report.event = [event]
-        return report
-
-    def test_the_duration_comes_from_the_room_events(self):
-        c = TestPrimeFiresRoomCompleted._coordinator()
-
-        c._fire_room_completed_if_changed(self._report("10", 1784483000))
-        c._fire_room_completed_if_changed(self._report("10", 1784483000))
-        c._fire_room_completed_if_changed(self._report("11", 1784483742))
-
-        _name, payload = c.hass.bus.async_fire.call_args[0]
-        assert payload["room_id"] == "10"
-        assert payload["duration_sec"] == 742
-
-    def test_the_drive_in_is_not_counted(self):
-        """The timeline names the room while the robot drives there; the
-        room's own event carries the start."""
-        c = TestPrimeFiresRoomCompleted._coordinator()
-
-        c._fire_room_completed_if_changed(self._report("10", 1784483000, kind="travel"))
-        c._fire_room_completed_if_changed(self._report("10", 1784483060))
-        c._fire_room_completed_if_changed(self._report("11", 1784483660, kind="travel"))
-
-        _name, payload = c.hass.bus.async_fire.call_args[0]
-        assert payload["duration_sec"] == 600
-
-    def test_none_without_the_timelines_times(self):
-        """No `ts` on the events: no figure, not one from our clock."""
-        c = TestPrimeFiresRoomCompleted._coordinator()
-
-        c._fire_room_completed_if_changed(self._report("10", None))
-        c._fire_room_completed_if_changed(self._report("11", None))
-
-        _name, payload = c.hass.bus.async_fire.call_args[0]
-        assert payload["duration_sec"] is None
-
-    def test_none_when_the_room_start_was_not_seen(self):
-        """Home Assistant started while the robot was in room 10: the first
-        report already shows room 11's drive."""
-        c = TestPrimeFiresRoomCompleted._coordinator()
-
-        c._fire_room_completed_if_changed(self._report("10", 1784483000, kind="travel"))
-        c._fire_room_completed_if_changed(self._report("11", 1784483700, kind="travel"))
-
-        _name, payload = c.hass.bus.async_fire.call_args[0]
-        assert payload["duration_sec"] is None
-
-
 class TestNoCycleThroughTheButtons:
     """4.5.0: button_prime imports prime_coordinator, and the coordinator
     reached the favourites list in button_prime through a late import --
@@ -1825,13 +1616,13 @@ class TestStuckEventOnPrime:
     """4.6.0, parity P2: `roomba_plus_stuck` on Prime, from `phase: stuck`."""
 
     @staticmethod
-    def _update(phase):
+    def _update(phase, error=0):
         return ShadowResponse(
             topic="$aws/things/BLID123/shadow/name/ro-currentstate/update/accepted",
-            payload={"state": {"reported": {"cleanMissionStatus": {"phase": phase}}}},
+            payload={"state": {"reported": {"cleanMissionStatus": {"phase": phase, "error": error}}}},
         )
 
-    async def _run(self, phases):
+    async def _run(self, phases, error=0):
         from custom_components.roomba_plus.const import EVENT_STUCK
 
         coordinator, config_entry, prime_robot = _make_status_coordinator()
@@ -1841,7 +1632,7 @@ class TestStuckEventOnPrime:
 
         async def fake_watch():
             for phase in phases:
-                yield self._update(phase)
+                yield self._update(phase, error)
             raise asyncio.CancelledError
 
         prime_robot.watch_named_shadows_updates = fake_watch
@@ -1858,9 +1649,14 @@ class TestStuckEventOnPrime:
         assert len(fired) == 2
         assert fired[0] == {
             "entry_id": "E1", "name": "Upstairs", "last_room": "Hall",
-            "phase": "stuck", "stuck_count": None, "minutes_stuck": None,
+            "phase": "stuck", "error": None, "stuck_count": None, "minutes_stuck": None,
             "last_known_position": None,
         }
+
+    @pytest.mark.asyncio
+    async def test_it_carries_the_robots_error_code(self):
+        [fired] = await self._run(["run", "stuck"], error=1010)
+        assert fired["error"] == 1010
 
     @pytest.mark.asyncio
     async def test_not_for_a_robot_already_stuck_at_setup(self):
@@ -1911,31 +1707,43 @@ class TestPlanFromTheTimeline:
     def test_app_mission_gets_the_rooms_it_enters(self):
         store = self._store()
         c = self._coordinator(store)
-        c._fire_room_completed_if_changed(self._report("10"))
-        c._fire_room_completed_if_changed(self._report("10"))
-        c._fire_room_completed_if_changed(self._report("11", room=False))
+        c._note_timeline(self._report("10"))
+        c._note_timeline(self._report("10"))
+        c._note_timeline(self._report("11", room=False))
         assert store.planned_rooms == ["Kitchen"]
-        c._fire_room_completed_if_changed(self._report("11"))
+        c._note_timeline(self._report("11"))
         assert store.planned_rooms == ["Kitchen", "Hall"]
         assert store.current_room == "Hall"
         assert store.rooms_from_positions is True
         assert store.visited_rooms == [0, 1]
 
-    def test_a_plan_from_home_assistant_is_left_alone(self):
+    def test_a_plan_stays_and_the_room_follows_the_robot(self):
+        """In the robot's order, by a drive to a room as by the room; a
+        room outside the plan changes nothing."""
         store = self._store(planned=["Hall", "Kitchen"])
         c = self._coordinator(store)
-        c._fire_room_completed_if_changed(self._report("10"))
-        assert store.planned_rooms == ["Hall", "Kitchen"]
+        c._note_timeline(self._report("10"))
+        assert (store.current_room, store.room_from_position) == ("Kitchen", True)
+        c._note_timeline(self._report("11", room=False))
         assert store.current_room == "Hall"
+        c.entry.runtime_data.prime_room_names["12"] = "Bath"
+        c._note_timeline(self._report("12"))
+        assert store.current_room == "Hall"
+        assert store.planned_rooms == ["Hall", "Kitchen"]
         assert store.rooms_from_positions is False
+
+    def test_a_planned_region_without_a_name_is_followed_by_its_id(self):
+        store = self._store(planned=["Hall", "99"])
+        self._coordinator(store)._note_timeline(self._report("99"))
+        assert store.current_room == "99"
 
     def test_an_unnamed_region_or_no_mission_changes_nothing(self):
         store = self._store()
         c = self._coordinator(store)
-        c._fire_room_completed_if_changed(self._report("99"))
+        c._note_timeline(self._report("99"))
         assert store.planned_rooms == []
         store.mission_id = None
-        c._fire_room_completed_if_changed(self._report("10"))
+        c._note_timeline(self._report("10"))
         assert store.planned_rooms == []
 
 
@@ -2006,6 +1814,16 @@ class TestMissionStartedOnPrime:
         fire = await self._fired(["clean", "clean"])
         fire.assert_not_called()
 
+    @pytest.mark.parametrize("cycles, starts", [
+        (["none", "dock", "dock", "none"], 0),            # sent home after its mission
+        (["none", "clean", "dock", "none"], 1),           # the drive that ends one
+        (["none", "dock", "clean", "dock", "none"], 1),   # a clean out of the drive home
+    ])
+    @pytest.mark.asyncio
+    async def test_a_drive_home_is_no_start(self, cycles, starts):
+        """@tmendo, 4.9.0: a robot sent home after its mission had ended."""
+        assert (await self._fired(cycles)).call_count == starts
+
 
 class TestThePrimeMissionsBattery:
     """B12, B11 (4.6.0): the coordinator keeps a Prime mission's battery
@@ -2064,6 +1882,12 @@ class TestThePrimeMissionsBattery:
             "battery_used_pct": None, "battery_recharged": None,
             "estimated_duration_min": 33.0,
         }
+
+    @pytest.mark.asyncio
+    async def test_a_drive_home_later_leaves_the_missions_figures(self):
+        """Its number is still that of the finished mission."""
+        data = await self._run([("none", 99), ("clean", 98), ("none", 70), ("dock", 70), ("none", 69)])
+        assert data.prime_mission_end_figures["7"]["battery_used_pct"] == 28
 
     @pytest.mark.asyncio
     async def test_nothing_seen_nothing_kept(self):
@@ -2319,7 +2143,7 @@ class TestADriveThroughARegionIsNoRoomChange:
     def _feed(self, c, entries):
         from roombapy_prime.models import MissionTimelineReport
 
-        c._fire_room_completed_if_changed(
+        c._note_timeline(
             MissionTimelineReport.from_json({"missionId": "220", "event": entries})
         )
 
@@ -2330,7 +2154,7 @@ class TestADriveThroughARegionIsNoRoomChange:
             self._feed(c, entries)
 
         assert store.current_room_idx == 0
-        assert store.room_progress_observed is False
+        assert store.visited_rooms == [0]
         c.hass.bus.async_fire.assert_not_called()
 
     def test_the_next_room_still_moves_it_on(self):
@@ -2342,16 +2166,43 @@ class TestADriveThroughARegionIsNoRoomChange:
                         "ts": 1796309800, "type": "travel"}])
 
         assert store.current_room_idx == 1
-        assert c.hass.bus.async_fire.call_args[0][1]["room_id"] == "14"
 
-    def test_the_drive_home_still_ends_the_last_room(self):
-        c, _store = self._coordinator()
+    def test_news_about_the_room_before_does_not_move_it_twice(self):
+        """A Roomba Mini (@tmendo) drives on to the next room, sends the
+        last room's entry once more, and only then enters the next. Read
+        as going back, the display moved to the third room."""
+        c, store = self._coordinator()
         for entries in self._sequence():
             self._feed(c, entries)
+        travel_12 = {"travel": {"dest": "room", "p2mapId": "map-1", "rid": "12"},
+                     "ts": 1796309800, "type": "travel"}
+        self._feed(c, [travel_12, self._sequence()[-1][0]])
+        self._feed(c, self._sequence()[-1])
+        self._feed(c, [{"room": {"p2mapId": "map-1", "rid": "12"}, "ts": 1796309840,
+                        "type": "room"}])
 
-        self._feed(c, [{"travel": {"dest": "dock", "reason": 6}, "ts": 1796309668, "type": "travel"}])
+        assert store.current_room_idx == 1
 
-        assert c.hass.bus.async_fire.call_args[0][1]["room_id"] == "14"
+    def test_a_pad_wash_does_not_move_it(self):
+        """The drive to the dock for a pad wash (reason 11, @tar-gezed's
+        Combo) interrupts the room; the robot comes back to it."""
+        c, store = self._coordinator()
+        for entries in self._sequence():
+            self._feed(c, entries)
+        self._feed(c, [{"travel": {"dest": "dock", "reason": 11}, "ts": 1796309668,
+                        "type": "travel"}])
+
+        assert store.current_room_idx == 0
+
+    def test_the_drive_home_keeps_the_last_room(self):
+        """Home to recharge or sent there: no other room was reached."""
+        c, store = self._coordinator()
+        for entries in self._sequence():
+            self._feed(c, entries)
+        self._feed(c, [{"travel": {"dest": "dock", "reason": 2}, "ts": 1796309668,
+                        "type": "travel"}])
+
+        assert store.current_room_idx == 0
 
 
 @pytest.mark.asyncio

@@ -244,7 +244,7 @@ script:
 
 `roomba_plus_mission_result` fires when a mission's result is stored. Its
 `type` is `completed_with_skips` when rooms were skipped or not reached, and
-`retry_missed_rooms` cleans exactly those. Prime robots, and Classic robots
+`retry_missed_rooms` cleans exactly those, on the map of that mission. Prime robots, and Classic robots
 with a Smart Map and an iRobot login.
 
 ```yaml
@@ -401,38 +401,35 @@ when a block appears rather than being polled.
 without the plate, vacuuming with it fitted, anything off the floor), with
 the reason in the error. Docking, stopping and pausing always go out.
 
-### Cleaning a room the way it is set up
+<a id="cleaning-a-room-the-way-it-is-set-up"></a>
 
-**Applies to:** Prime · not yet confirmed on a robot
+### Cleaning a room as it was last cleaned
 
-The Rooms Map image carries a `room_preferences` attribute: the settings each
-room already has in the iRobot app.
+**Applies to:** Prime
+
+The Rooms Map image carries a `room_last_settings` attribute: what each room
+was last cleaned with, from the app or from Home Assistant.
 
 ```yaml
-# Clean the kitchen with its own suction level rather than a fixed one.
+# Clean the kitchen again with the passes of its last clean.
 - variables:
-    prefs: >
-      {{ state_attr('image.robot_rooms_map', 'room_preferences') | default({}, true) }}
+    last: >
+      {{ state_attr('image.robot_rooms_map', 'room_last_settings') | default({}, true) }}
 - action: roomba_plus.clean_room
   target: {entity_id: vacuum.robot}
   data:
     room_name: Kitchen
-    two_pass: "{{ prefs.get('7', {}).get('two_pass', false) }}"
+    two_pass: "{{ last.get('7', {}).get('two_pass', false) }}"
 ```
 
-Keys are room ids; each value carries whatever that room reports — `profile`,
-`suction_level`, `two_pass`, `carpet_boost`, `scrub`. **An absent key means the
-robot did not report it, which is not the same as a zero**, so read with a
-default rather than assuming.
+Keys are room ids; each value carries what the robot reported:
+`suction_level`, `two_pass`, `carpet_boost`, `scrub`, and the
+`operating_mode` they belong to. **An absent key means the robot did not
+report it, which is not the same as a zero**, so read with a default.
 
-The point is to honour what somebody configured in the app instead of
-overriding it: *"clean the kitchen the way I set it up"* rather than *"clean
-the kitchen on deep because the automation says so"*.
-
-**Not confirmed on any robot yet.** The settings come from
-`operating_mode_defaults`, and a room only carries them under the mode it last
-ran in. If your `room_preferences` is empty, that is worth reporting — a
-diagnostics download now says which of the two reasons applies.
+**These are not the cleaning preferences you set for a room in the iRobot
+app.** Roomba+ cannot read those. One clean with other settings, from
+wherever, changes the values here.
 
 <a id="quiet-hours-a34"></a>
 
@@ -529,11 +526,11 @@ an automation from it there; the import links below are for an installation befo
 
 ## Notification blueprint
 
-**Applies to:** all robots; map retrain on Classic Smart Map robots
+**Applies to:** all robots; *Map changed* on Classic Smart Map robots with the account
 
 A ready-made automation blueprint covering a curated core set of
 five notifications: mission complete, maintenance due, robot stuck, map
-retrain detected, and battery capacity critical. Import it directly:
+changed, and battery capacity critical. Import it directly:
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnnyh1975%2Fha_roomba_plus%2Fmain%2Fblueprints%2Fautomation%2Froomba_plus_notifications.yaml)
 

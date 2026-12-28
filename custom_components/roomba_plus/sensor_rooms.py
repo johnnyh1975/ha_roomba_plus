@@ -31,11 +31,12 @@ from homeassistant.util import dt as dt_util
 from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_estimate import overhead_sec
+from .mission_result import rooms_left_out
 from .mission_rules import mission_command, mission_command_regions
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
-from .models import RoombaConfigEntry
+from .models import RoombaConfigEntry, prime_names_for_history, prime_rooms_gone
 from .robot_profile_store import RobotProfileStore
 from .prime_coordinator import prime_current_state, prime_last_command
 from .room_times import (
@@ -911,6 +912,25 @@ def _mission_phase(data: Any) -> str:
     return str(getattr(status, "phase", None) or "")
 
 
+def shown_room_index(config_entry: Any) -> int | None:
+    """Which of the mission's planned rooms is shown as the current one
+    (4.9.1, Card I38), None when that is not one of them.
+
+    The room a person sees and skips. Room tracking's own index can be
+    behind it: where the room is an estimate, the clock moves the display
+    and not the index.
+    """
+    mts = getattr(config_entry.runtime_data, "mission_timer_store", None)
+    rooms = getattr(mts, "planned_rooms", None)
+    index = getattr(mts, "current_room_idx", None)
+    if not isinstance(rooms, list) or not rooms:
+        return None
+    shown = _resolve_smart_tier_room_state(config_entry).get("current_room")
+    if isinstance(index, int) and 0 <= index < len(rooms) and shown in (None, rooms[index]):
+        return index
+    return rooms.index(shown) if rooms.count(shown) == 1 else None
+
+
 def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     """Resolve current_room/next_room/elapsed/estimated_remaining_min for a
     SMART-tier robot's active mission.
@@ -1027,6 +1047,7 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     # down what is left: the rest of this room and the rooms not yet
     # entered.
     _by_position = False
+    _follows = False
     _visited = getattr(mts, "visited_rooms", None)
     _rooms = getattr(mts, "planned_rooms", None)
     _idx_now = getattr(mts, "current_room_idx", None)
@@ -1035,21 +1056,33 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
         and isinstance(_rooms, list)
         and isinstance(_idx_now, int) and 0 <= _idx_now < len(_rooms)
     ):
-        _by_position = True
-        current_room = _rooms[_idx_now]
+        _follows = True
+        # FOLLOWED, AND NOT ALWAYS FROM A POSITION (4.9.1, Card I38): a
+        # skip marks rooms and moves on without one. Then the clock counts
+        # on from there, as it did before the skip: a robot that reports
+        # neither positions nor drives would show the room after the
+        # skipped one until the end.
+        _by_position = getattr(mts, "room_from_position", False) is True
+        _by_name = dict(zip(planned_order, estimates or []))
         _left = [
             name for i, name in enumerate(_rooms)
             if i not in _visited and i != _idx_now
         ]
+        current_room = _rooms[_idx_now]
+        _in_room = float(getattr(mts, "time_in_current_room_sec", 0.0) or 0.0)
+        while (
+            not _by_position and _left
+            and (_est := _by_name.get(current_room)) is not None and _in_room >= _est
+        ):
+            _in_room -= float(_est)
+            current_room = _left.pop(0)
         next_room = (
             None if getattr(mts, "rooms_from_positions", False) is True
             else (_left[0] if _left else None)
         )
-        _by_name = dict(zip(planned_order, estimates or []))
         _rest = [_by_name.get(name) for name in _left]
         _this = _by_name.get(current_room)
         if _this is not None and all(e is not None for e in _rest):
-            _in_room = float(getattr(mts, "time_in_current_room_sec", 0.0) or 0.0)
             estimated_remaining_min = max(0, round(
                 (max(0.0, float(_this) - _in_room) + sum(float(e) for e in _rest if e is not None))
                 / 60
@@ -1064,7 +1097,7 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     # ahead of the tracker, as it always could; it may not show a room
     # the robot has been seen to leave.
     if (
-        not _by_position
+        not _follows
         and current_room is not None
         and getattr(mts, "room_progress_observed", False) is True
     ):
@@ -1608,7 +1641,8 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
 
     Both generations, created where `mission_progress` is (sensor.py).
     A 30 s tick, because lewis firmware reports the mission only on state
-    changes, and every mission status message.
+    changes, and every mission status message. On Prime also every report
+    of the mission timeline, which is what places the robot in a room.
     """
 
     _live_state = True
@@ -1628,6 +1662,19 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
                 datetime.timedelta(seconds=30),
             )
         )
+        coordinator = getattr(self._config_entry.runtime_data, "prime_coordinator", None)
+        if coordinator is not None:
+            self.async_on_remove(
+                coordinator.async_add_listener(self.async_write_ha_state)
+            )
+        # AT ONCE ON A ROOM CHANGE (4.9.1, I39). A Classic robot's position
+        # comes in no mission status message, so the room shown was up to
+        # 30 s behind the one *Skip current room* takes when pressed.
+        timer_store = getattr(self._config_entry.runtime_data, "mission_timer_store", None)
+        if timer_store is not None:
+            self.async_on_remove(
+                timer_store.async_add_room_listener(self.async_write_ha_state)
+            )
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
         return "cleanMissionStatus" in new_state
@@ -1859,6 +1906,7 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
             config, dt_util.now().isoformat(),
             region_map=region_map, umf_regions=umf_regions,
             regions_by_pmap=_regions_by_pmap_for(data),
+            gone=prime_rooms_gone(data),
         )
 
     @property
@@ -2059,9 +2107,8 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             region_map = region_names_across_maps(data.cloud_coordinator)
         # PRIME (4.6.0): the names its maps give, the same the room
         # history uses. A Prime entry has no Classic cloud or aligner.
-        prime_names = getattr(data, "prime_room_names", None)
-        if not region_map and isinstance(prime_names, dict) and prime_names:
-            region_map = {str(k): str(v) for k, v in prime_names.items()}
+        if not region_map:
+            region_map = prime_names_for_history(data)
         umf_regions: dict[str, str] | None = None
         if not region_map and data.umf_aligner and data.umf_aligner.aligned:
             umf_regions = data.umf_aligner.rid_to_name()
@@ -2103,6 +2150,8 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 "initiator": None,
                 "started_at": None,
                 "ended_at": None,
+                "mission_id": None,
+                "rooms_to_retry": None,
             }
 
         store = self._entry.runtime_data.mission_store
@@ -2146,6 +2195,10 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "scope": rec.get("scope"),
             "started_at": rec.get("started_at"),
             "ended_at": rec.get("ended_at"),
+            # What `retry_missed_rooms` takes and would clean (4.9.1, Card
+            # I35): [] when no room is missing, None when it is not known.
+            "mission_id": rec.get("id"),
+            "rooms_to_retry": rooms_left_out(self._entry.runtime_data, rec),
         }
 
 
@@ -2204,7 +2257,12 @@ class RoombaRoomCleaningHistorySensor(IRobotEntity, SensorEntity):
         by_pmap: dict[str, dict[str, str]] | None = None
         if data.has_cloud and data.cloud_coordinator is not None:
             by_pmap = data.cloud_coordinator.regions_by_pmap
-        return store.room_cleaning_history(region_map, umf_regions, by_pmap)
+        gone = prime_rooms_gone(data)
+        return {
+            room: at
+            for room, at in store.room_cleaning_history(region_map, umf_regions, by_pmap).items()
+            if room not in gone
+        }
 
     @property
     def native_value(self) -> int:

@@ -118,9 +118,18 @@ from . import command_watch, mission_queries, mission_recorder
 from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
 from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
-from .mission_result import named_rooms, rooms_to_retry
+from .mission_result import rooms_left_out, rooms_to_retry
+from .mission_store import MissionStore
 from .room_times import mission_keys, set_excluded
-from .models import ConnectionType, RoombaConfigEntry, RoombaData
+from .models import (
+    ConnectionType,
+    RoombaConfigEntry,
+    RoombaData,
+    prime_map_here,
+    prime_names_by_map,
+    prime_names_on_map,
+    prime_rooms_gone,
+)
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
@@ -1176,6 +1185,21 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                     prime_region_names_from_command(config_entry.runtime_data)
                 )
             names_by_id.update(config_entry.runtime_data.prime_room_names or {})
+            # ON SEVERAL MAPS A ZONE IS NAMED WITH ITS MAP (#321): the same
+            # number is another zone or a room on the other floor. The map
+            # the robot is on comes last and so wins a shared name.
+            by_map = prime_names_by_map(config_entry.runtime_data)
+            if len(by_map) > 1:
+                here = prime_map_here(config_entry.runtime_data)
+                on_a_map = {rid for names in by_map.values() for rid in names}
+                names_by_id = {
+                    (f"{here}/{rid}" if here else rid): name
+                    for rid, name in names_by_id.items() if rid not in on_a_map
+                }
+                for map_id in sorted(by_map, key=lambda m: m == here):
+                    names_by_id.update({
+                        f"{map_id}/{rid}": name for rid, name in by_map[map_id].items()
+                    })
 
             # ROOMS ARE NOT ZONES, and this map holds both.
             #
@@ -1201,7 +1225,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                 names_by_id = {
                     zid: name
                     for zid, name in names_by_id.items()
-                    if str(zid) in _zone_only
+                    if str(zid).rsplit("/", 1)[-1] in _zone_only
                 }
 
             names_to_ids = {name: zid for zid, name in names_by_id.items()}
@@ -1225,7 +1249,15 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         if backend is None:
             continue
 
-        prefixed = [f"{ZID_PREFIX}{zid}" for zid in zone_ids]
+        if any("/" in zid for zid in zone_ids) and not all("/" in zid for zid in zone_ids):
+            # One zone's map is not known: `clean_rooms` finds the map of
+            # all of them, or refuses.
+            zone_ids = [zid.rsplit("/", 1)[-1] for zid in zone_ids]
+        # `<map>/zid_<zone>`: the map first, then the type (clean_rooms).
+        prefixed = [
+            "/".join([*zid.split("/")[:-1], f"{ZID_PREFIX}{zid.split('/')[-1]}"])
+            for zid in zone_ids
+        ]
 
         # THE SAME MODE OPTION clean_room HAS HAD ALL ALONG.
         #
@@ -1667,6 +1699,7 @@ async def async_handle_clean_overdue_rooms(call: ServiceCall) -> None:
         merged = ms.rooms_overdue_merged(
             config, dt_util.now().isoformat(),
             region_map=region_map, umf_regions=umf_regions,
+            gone=prime_rooms_gone(data),
         )
         overdue = sorted(
             (n for n, i in merged.items() if i["status"] == "overdue"),
@@ -1932,16 +1965,31 @@ _RESET_PART_TO_CLOUD_ROLE: dict[str, str] = {
 }
 
 
+def _unknown_replacement_parts(store: Any) -> list[str]:
+    """Ids the cloud counts down in minutes until a replacement, as it does
+    the filter and brushes, and that no role is known for."""
+    return sorted(
+        str(part_id)
+        for part_id, record in (store.cloud_parts or {}).items()
+        if not record.get("role")
+        and record.get("count_type") == "minutes"
+        and record.get("counter_category") == "replacement"
+    )
+
+
 async def _async_push_part_reset_to_cloud(
     config_entry: Any, data: "RoombaData", part: str
 ) -> None:
     """Record a replacement in iRobot's cloud as well as locally.
 
-    Deliberately best-effort and silent on failure: the local reset has
-    already been saved by the caller, and a cloud outage must not turn a
-    successful user action into a service error. Failures are logged at
-    debug because "this account has no cloud parts" is the ordinary case,
-    not a fault.
+    Best effort: the local reset has already been saved by the caller,
+    and a cloud outage must not turn a successful user action into a
+    service error. An account without cloud parts, or one whose cloud
+    does not count this part, is the ordinary case and says nothing.
+
+    A RESET THE APP WILL NOT SHOW IS SAID IN THE LOG (#308). It was a
+    debug line at most, so Home Assistant and the iRobot app disagreed
+    for weeks before anyone noticed.
 
     `counter` is percent-used, so 0 is "this part is new" — the same
     write the official app performs when you confirm a replacement.
@@ -1954,26 +2002,33 @@ async def _async_push_part_reset_to_cloud(
     if cc is None or store is None:
         return
     record = store.cloud_part_by_role(role)
-    if record is None:
-        return
-    part_id = record.get("part_id")
+    part_id = record.get("part_id") if record is not None else None
     if not part_id:
+        if unknown := _unknown_replacement_parts(store):
+            _LOGGER.warning(
+                "The %s reset is saved in Home Assistant but not sent to iRobot: "
+                "its cloud counts parts Roomba+ does not know (ids %s). Reset the "
+                "part in the iRobot app too, and please report the ids",
+                part, ", ".join(unknown),
+            )
         return
     try:
         result = await cc.api.set_robot_part_counter(data.blid, str(part_id), 0)
     except Exception:  # noqa: BLE001
-        _LOGGER.debug(
-            "reset_%s: could not push reset to iRobot cloud for part %s",
-            part, part_id, exc_info=True,
+        _LOGGER.warning(
+            "The %s reset is saved in Home Assistant but did not reach iRobot "
+            "(part %s). Reset the part in the iRobot app too",
+            part, part_id,
         )
+        _LOGGER.debug("reset_%s: the cloud call failed", part, exc_info=True)
         return
     # num_parts is what the API actually applied; 0 means the call was
     # accepted but matched nothing, which is a failure wearing a 200.
     if not result.get("num_parts"):
-        _LOGGER.debug(
-            "reset_%s: iRobot cloud accepted the call but applied no part "
-            "(part_id=%s, response=%s)",
-            part, part_id, result,
+        _LOGGER.warning(
+            "The %s reset is saved in Home Assistant, but iRobot applied it to "
+            "no part (part %s). Reset the part in the iRobot app too",
+            part, part_id,
         )
         return
     _LOGGER.info(
@@ -2222,6 +2277,76 @@ async def async_handle_mission_recording_get(call: ServiceCall) -> dict[str, Any
     return {entity_id: recording.report() for entity_id, recording in _recordings_of(call)}
 
 
+def _on_the_missions_map(
+    config_entry: Any, entity_id: str, record: dict[str, Any], rooms: list[str],
+) -> list[str]:
+    """The rooms as `clean_room` takes them, on the map of their mission.
+
+    A NAME MEANS THE ACTIVE MAP'S ROOM there (4.9.1, I39), so a "Bathroom"
+    left out upstairs was cleaned downstairs. Where the robot has several
+    maps and the mission's is known, the rooms go by `<map>/<id>`; a room
+    that map does not have is refused. Otherwise by name, as before.
+    """
+    data = config_entry.runtime_data
+    on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
+    if data.connection_type is ConnectionType.CLOUD_ONLY:
+        # Its records hold the ids themselves.
+        ids = rooms_to_retry(record)
+        by_map = prime_names_by_map(data)
+        if not on_map:
+            # A whole-home record names no map; its rooms often do.
+            seen = {*ids, *map(str, record.get("rooms_cleaned") or [])}
+            homes = [mid for mid, names in by_map.items() if seen <= set(names)]
+            if len(homes) == 1:
+                on_map = homes[0]
+            elif len(by_map) > 1:
+                raise _retry_not_here(entity_id, rooms)
+            else:
+                return rooms
+        zones = set(record.get("requested_zone_ids") or [])
+        named = list(prime_names_on_map(data, on_map).values())
+        # By name only where the name says which: one map, no twin.
+        by_id = len(by_map) > 1 or any(named.count(room) > 1 for room in rooms)
+        return [
+            f"{on_map}/{'zid_' if rid in zones else ''}{rid}" for rid in ids
+        ] if by_id else rooms
+    return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms)
+
+
+def _retry_not_here(entity_id: str, rooms: list[str]) -> ServiceValidationError:
+    return ServiceValidationError(
+        f"retry_missed_rooms: {', '.join(rooms)} not on the current map ({entity_id})",
+        translation_domain=DOMAIN, translation_key="retry_other_map",
+        translation_placeholders={"rooms": ", ".join(rooms)},
+    )
+
+
+def _classic_rooms_on_map(
+    cloud: Any, entity_id: str, on_map: str | None, rooms: list[str],
+) -> list[str]:
+    """A Classic mission's rooms, recorded by name, as ids on its map."""
+    maps = getattr(cloud, "region_names_by_type", None)
+    if (
+        not on_map or not isinstance(maps, dict) or len(maps) < 2
+        or on_map == getattr(cloud, "active_pmap_id", None)
+    ):
+        return rooms
+    by_name: dict[str, str] = {}
+    for kind, prefix in (("rid", ""), ("zid", "zid_")):
+        for rid, name in maps.get(on_map, {}).get(kind, {}).items():
+            by_name.setdefault(name, f"{on_map}/{prefix}{rid}")
+    if unknown := [room for room in rooms if room not in by_name]:
+        raise ServiceValidationError(
+            f"retry_missed_rooms: not on the mission's map: {', '.join(unknown)}",
+            translation_domain=DOMAIN, translation_key="unknown_rooms",
+            translation_placeholders={
+                "entity_id": entity_id, "rooms": ", ".join(unknown),
+                "known": ", ".join(sorted(by_name)) or "-",
+            },
+        )
+    return [by_name[room] for room in rooms]
+
+
 async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
     """Handle roomba_plus.retry_missed_rooms (4.6.0, A5).
 
@@ -2258,20 +2383,25 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
                 "entity_id": str(entity_id), "mission_id": str(mission_id or "-"),
             },
         )
-    rooms = named_rooms(
-        getattr(config_entry, "runtime_data", None), record, rooms_to_retry(record)
-    )
+    rooms = rooms_left_out(getattr(config_entry, "runtime_data", None), record)
     if not rooms:
         raise ServiceValidationError(
             f"retry_missed_rooms: the mission left no room out ({entity_id})",
             translation_domain=DOMAIN, translation_key="nothing_to_retry",
             translation_placeholders={"entity_id": str(entity_id)},
         )
-    await call.hass.services.async_call(
-        DOMAIN, SERVICE_CLEAN_ROOM,
-        {"entity_id": entity_id, ATTR_ROOM_NAME: rooms, ATTR_ORDERED: True},
-        blocking=True,
-    )
+    wanted = _on_the_missions_map(config_entry, entity_id, record, rooms)
+    try:
+        await call.hass.services.async_call(
+            DOMAIN, SERVICE_CLEAN_ROOM,
+            {"entity_id": entity_id, ATTR_ROOM_NAME: wanted, ATTR_ORDERED: True},
+            blocking=True,
+        )
+    except ServiceValidationError as err:
+        if wanted == rooms or err.translation_key != "unknown_rooms":
+            raise
+        # The map chosen, or the one the robot was last on, is another.
+        raise _retry_not_here(entity_id, rooms) from err
 
 
 async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[str, Any]:

@@ -15,6 +15,13 @@ ONE CLEANING PER DAY, AND NEVER REPLACED SILENTLY. A day that another
 schedule already holds is refused unless the call says `replace_day`;
 then that day leaves the other schedule.
 
+A SECOND CLEANING ON A DAY, when the call says `allow_same_day`. On the
+`cleanSchedule2` format the robot keeps several cleans a day, as the
+iRobot app does; this adds one beside the others instead of refusing the
+day, provided it is at least `SCHEDULE2_MIN_GAP_MIN` from the day's other
+cleans, as the firmware wants. The legacy format holds one a day, so the
+flag does nothing there. `replace_day` still wins when both are set.
+
 THE ANSWER IS THE SCHEDULE AS THE ROBOT REPORTS IT BACK (Card I29),
 waited for up to CONFIRM_S. A robot that has not reported it by then
 gets the schedule as sent, marked `confirmed: false`.
@@ -46,6 +53,7 @@ from .const import DOMAIN
 from .reported_state import roomba_reported_state
 from .schedules import (
     DAY_KEYS,
+    SAME_DAY_GAP_H,
     classic_room_name,
     day_numbers,
     legacy_schedules,
@@ -68,6 +76,12 @@ _LOGGER = logging.getLogger(__name__)
 #: local connection it answers within a second or two.
 CONFIRM_S: Final = 10.0
 _POLL_S: Final = 0.25
+
+#: The least a same-day clean may be from another, in minutes: the iRobot
+#: app's three-hour gap. A `cleanSchedule2` entry closer than this to
+#: another on a day they share is refused, as the firmware would refuse
+#: it.
+SCHEDULE2_MIN_GAP_MIN: Final = SAME_DAY_GAP_H * 60
 
 
 def _reported(config_entry: Any) -> dict[str, Any]:
@@ -119,13 +133,53 @@ def _days(call: dict[str, Any]) -> list[int]:
     return sorted({DAY_KEYS.index(day) for day in call.get("days") or []})
 
 
-def _day_taken(days: set[int]) -> ServiceValidationError:
+def _day_names(days: set[int]) -> str:
     # Monday first, as the ids and GET /schedules count (review W10).
-    names = ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))
+    return ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))
+
+
+def _day_taken(days: set[int]) -> ServiceValidationError:
+    names = _day_names(days)
     return ServiceValidationError(
         f"Another schedule already cleans on these days: {names}.",
         translation_domain=DOMAIN, translation_key="schedule_day_taken",
         translation_placeholders={"days": names},
+    )
+
+
+def _entry_time(entry: Any) -> int | None:
+    """An entry's start as minutes past midnight, or None for one GET
+    /schedules hides. Read through schedule2_schedules, the same parser
+    the action and the card show the time with, so a `min` the robot
+    leaves out is the zero they already read it as (review S6)."""
+    shown = schedule2_schedules([entry])
+    if not shown:
+        return None
+    hour, minute = (int(x) for x in shown[0]["time"].split(":"))
+    return hour * 60 + minute
+
+
+def _too_close(entries: list[Any], days: set[int], hour: int, minute: int) -> set[int]:
+    """The days in `days` whose existing clean is nearer than the minimum
+    gap to hour:minute -- the days a second clean cannot share yet."""
+    want = hour * 60 + minute
+    clash: set[int] = set()
+    for entry in entries:
+        shared = _entry_days(entry) & days
+        when = _entry_time(entry)
+        if shared and when is not None and abs(when - want) < SCHEDULE2_MIN_GAP_MIN:
+            clash |= shared
+    return clash
+
+
+def _too_close_error(days: set[int]) -> ServiceValidationError:
+    names = _day_names(days)
+    hours = SCHEDULE2_MIN_GAP_MIN // 60
+    return ServiceValidationError(
+        f"Another clean is within {hours} h on these days: {names}. "
+        "Same-day cleans must be at least that far apart.",
+        translation_domain=DOMAIN, translation_key="schedule_too_close",
+        translation_placeholders={"days": names, "hours": str(hours)},
     )
 
 
@@ -306,10 +360,19 @@ async def _create(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                 schedule = legacy_with_entry(schedule, weekday=day, hour=hour, minute=minute)
         else:
             taken = set().union(*(_entry_days(e) for e in current)) & set(days) if current else set()
-            if taken and not call.get("replace_day"):
+            if call.get("replace_day"):
+                kept = _without_days(current, set(days))
+            elif taken and call.get("allow_same_day"):
+                clash = _too_close(current, set(days), hour, minute)
+                if clash:
+                    raise _too_close_error(clash)
+                kept = list(current)
+            elif taken:
                 raise _day_taken(taken)
+            else:
+                kept = list(current)
             schedule = [
-                *_without_days(current, set(days)),
+                *kept,
                 schedule2_entry(weekdays=days, hour=hour, minute=minute, enabled=enabled),
             ]
             _check_size(schedule)
@@ -352,18 +415,38 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
                 raise _gone(schedule_id)
             before, after = current[:index], current[index + 1:]
             others = set().union(set(), *(_entry_days(e) for e in before + after))
-            # ONLY THE DAYS IT GAINS (review S7): two entries the app put
-            # on one day could otherwise not be switched or moved.
             gained = set(days) - old_days
-            taken = others & gained
-            if taken and not call.get("replace_day"):
-                raise _day_taken(taken)
+            shared = others & set(days)
+            # ONLY WHAT THE CALL BRINGS TOGETHER is guarded: every shared
+            # day when the time changes, else the days it gains. Two cleans
+            # the app put close together can still be switched, and a day
+            # taken out of one of them (review S7, Card I36).
+            moved = hour * 60 + minute != _entry_time(current[index])
+            if call.get("replace_day"):
+                same_day = False
+            elif shared:
+                # Gaining a day another holds needs allow_same_day; a day the
+                # entry already had stays shared without it.
+                if (gained & others) and not call.get("allow_same_day"):
+                    raise _day_taken(gained & others)
+                clash = _too_close(
+                    before + after, set(days) if moved else gained, hour, minute
+                )
+                if clash:
+                    raise _too_close_error(clash)
+                same_day = True
+            else:
+                same_day = False
             entry = copy.deepcopy(current[index])
             start = entry.get("start") if isinstance(entry.get("start"), dict) else {}
             entry["start"] = {**start, "day": days, "hour": hour, "min": minute}
             entry["enabled"] = enabled
+            # A shared day (with allow_same_day, or one already shared) keeps
+            # the other entries; the default and `replace_day` take the gained
+            # days out of them.
+            strip = set() if same_day else gained
             schedule = [
-                *_without_days(before, gained), entry, *_without_days(after, gained),
+                *_without_days(before, strip), entry, *_without_days(after, strip),
             ]
     except ScheduleFormatError as err:
         raise _rejected(err) from err

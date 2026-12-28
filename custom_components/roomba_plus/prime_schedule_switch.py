@@ -572,6 +572,9 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         )
         if label and label != self._attr_translation_placeholders.get("schedule"):
             self._attr_translation_placeholders = {"schedule": label}
+            # Home Assistant caches `name`, and a new placeholder does not
+            # clear it: the switch kept its old label until a reload.
+            self.__dict__.pop("name", None)
 
     async def async_update(self) -> None:
         """Re-reads the enabled flag for this one schedule.
@@ -673,6 +676,14 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
             await rest.update_schedules(household_id, container_id, updated)
             self._attr_is_on = enabled
             self.async_write_ha_state()
+            # The calendar, the next clean and GET /schedules read the
+            # coordinator: they showed the old state for up to 15 minutes.
+            coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
+            if coordinator is not None:
+                coordinator.async_set_updated_data([
+                    (cid, updated if cid == container_id else items)
+                    for cid, items in containers
+                ])
             return
 
 

@@ -955,7 +955,7 @@ _INTEG_HEALTH_HEALTHY: dict[str, str] = {
     "it": "Tutto a posto",
     "es": "Todo está bien",
     "nl": "Alles in orde",
-    "pt": "Tudo certo",
+    "pt": "Está tudo bem",
 }
 
 _INTEG_HEALTH_ACTIVE_ISSUES: dict[str, str] = {
@@ -965,7 +965,7 @@ _INTEG_HEALTH_ACTIVE_ISSUES: dict[str, str] = {
     "it": "{n} problema/i attivo/i rilevato/i",
     "es": "{n} problema(s) activo(s) detectado(s)",
     "nl": "{n} actief(ve) probleem/problemen gedetecteerd",
-    "pt": "{n} problema(s) ativo(s) detectado(s)",
+    "pt": "{n} problema(s) ativo(s) detetado(s)",
 }
 
 _INTEG_HEALTH_ACTIVE_ISSUES_REC: dict[str, str] = {
@@ -975,7 +975,7 @@ _INTEG_HEALTH_ACTIVE_ISSUES_REC: dict[str, str] = {
     "it": "Vedi dettagli in Impostazioni → Riparazioni",
     "es": "Ver detalles en Ajustes → Reparaciones",
     "nl": "Bekijk details onder Instellingen → Reparaties",
-    "pt": "Veja detalhes em Configurações → Reparos",
+    "pt": "Veja os detalhes em Definições → Reparações",
 }
 
 _INTEG_HEALTH_MQTT_STALE: dict[str, str] = {
@@ -985,7 +985,7 @@ _INTEG_HEALTH_MQTT_STALE: dict[str, str] = {
     "it": "La connessione locale sembra inattiva — il robot è sul WiFi?",
     "es": "La conexión local parece muerta — ¿está el robot en WiFi?",
     "nl": "Lokale verbinding lijkt dood — zit de robot op WiFi?",
-    "pt": "A conexão local parece inativa — o robô está no WiFi?",
+    "pt": "A ligação local parece inativa — o robô está ligado ao Wi-Fi?",
 }
 
 _INTEG_HEALTH_MQTT_STALE_REC: dict[str, str] = {
@@ -995,7 +995,7 @@ _INTEG_HEALTH_MQTT_STALE_REC: dict[str, str] = {
     "it": "Controlla la connessione WiFi del robot",
     "es": "Revisa la conexión WiFi del robot",
     "nl": "Controleer de WiFi-verbinding van de robot",
-    "pt": "Verifique a conexão WiFi do robô",
+    "pt": "Verifique a ligação Wi-Fi do robô",
 }
 
 _INTEG_HEALTH_ARC1_STALE: dict[str, str] = {
@@ -1005,7 +1005,7 @@ _INTEG_HEALTH_ARC1_STALE: dict[str, str] = {
     "it": "iRobot non ha inviato il resoconto di una missione terminata {n} h fa",
     "es": "iRobot no ha enviado el registro de una misión que terminó hace {n} h",
     "nl": "iRobot heeft het verslag van een missie die {n} u geleden eindigde niet geleverd",
-    "pt": "A iRobot não enviou o registro de uma missão que terminou há {n} h",
+    "pt": "A iRobot não enviou o registo de uma missão que terminou há {n} h",
 }
 
 # Not the credentials (#293): a login that fails starts Home Assistant's
@@ -1017,7 +1017,7 @@ _INTEG_HEALTH_ARC1_STALE_REC: dict[str, str] = {
     "it": "Controlla se l'app iRobot mostra questa missione",
     "es": "Comprueba si la app de iRobot muestra esta misión",
     "nl": "Controleer of de iRobot-app deze missie toont",
-    "pt": "Verifique se o app iRobot mostra esta missão",
+    "pt": "Verifique se a app iRobot mostra esta missão",
 }
 
 
@@ -1069,7 +1069,7 @@ _ROBOT_HEALTH_SIGNAL_TEXT: dict[str, dict[str, str]] = {
         "it": "La capacità della batteria sta diminuendo",
         "es": "La capacidad de la batería está disminuyendo",
         "nl": "Batterijcapaciteit neemt af",
-        "pt": "A capacidade da bateria está diminuindo",
+        "pt": "A capacidade da bateria está a diminuir",
     },
     "nav_efficiency": {
         "en": "Navigation performance is below normal",
@@ -1087,7 +1087,7 @@ _ROBOT_HEALTH_SIGNAL_TEXT: dict[str, dict[str, str]] = {
         "it": "Il tempo di pulizia è in aumento",
         "es": "El tiempo de limpieza está aumentando",
         "nl": "Schoonmaaktijd neemt toe",
-        "pt": "O tempo de limpeza está aumentando",
+        "pt": "O tempo de limpeza está a aumentar",
     },
     "anomaly_rate": {
         "en": "Frequent unusual missions",
@@ -1096,7 +1096,7 @@ _ROBOT_HEALTH_SIGNAL_TEXT: dict[str, dict[str, str]] = {
         "it": "Missioni insolite frequenti",
         "es": "Misiones inusuales frecuentes",
         "nl": "Vaak ongebruikelijke missies",
-        "pt": "Missões incomuns frequentes",
+        "pt": "Missões invulgares frequentes",
     },
     "stuck_rate": {
         "en": "Robot is getting stuck more often",
@@ -1126,7 +1126,7 @@ _ROBOT_HEALTH_SIGNAL_REC: dict[str, dict[str, str]] = {
         "it": "Riaddestra la Smart Map",
         "es": "Vuelve a entrenar el Smart Map",
         "nl": "Train de Smart Map opnieuw",
-        "pt": "Treine novamente o Smart Map",
+        "pt": "Volte a mapear a casa (Smart Map)",
     },
     "cleaning_speed_trend": {
         "en": "Check the brushes and filter",
@@ -1144,7 +1144,7 @@ _ROBOT_HEALTH_SIGNAL_REC: dict[str, dict[str, str]] = {
         "it": "Controlla le missioni recenti nella cronologia",
         "es": "Revisa las misiones recientes en el historial",
         "nl": "Bekijk recente missies in de geschiedenis",
-        "pt": "Revise as missões recentes no histórico",
+        "pt": "Reveja as missões recentes no histórico",
     },
     "stuck_rate": {
         "en": "Check for obstacles in the cleaning area",
@@ -1153,7 +1153,7 @@ _ROBOT_HEALTH_SIGNAL_REC: dict[str, dict[str, str]] = {
         "it": "Controlla gli ostacoli nell'area di pulizia",
         "es": "Revisa si hay obstáculos en el área de limpieza",
         "nl": "Controleer op obstakels in het schoonmaakgebied",
-        "pt": "Verifique obstáculos na área de limpeza",
+        "pt": "Verifique se há obstáculos na área de limpeza",
     },
 }
 

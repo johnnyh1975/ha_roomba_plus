@@ -329,6 +329,8 @@ class TestRecordsFormat:
             "n_mssn",
             # 4.9 — why a mission ended before it was done (local only)
             "ended_by",
+            # 4.9.1 — what a retry would clean (Card I35)
+            "rooms_to_retry", "skipped_rooms", "missed_rooms",
         }
         assert required == set(u.keys())
 
@@ -345,6 +347,8 @@ class TestRecordsFormat:
             "n_mssn",
             # 4.9 — why a mission ended before it was done (local only)
             "ended_by",
+            # 4.9.1 — what a retry would clean (Card I35)
+            "rooms_to_retry", "skipped_rooms", "missed_rooms",
         }
         assert required == set(u.keys())
 
@@ -589,6 +593,36 @@ class TestRecordsUnionWithLocal:
 
         assert len(body) == 1
         assert body[0]["source"] == "cloud"
+
+    @pytest.mark.asyncio
+    async def test_the_rooms_left_out_reach_both_kinds_of_row(self):
+        """4.9.1, Card I35: the cloud's row takes them from the mission
+        stored here, matched by its start; one without a match says null."""
+        asked = {"scope": "rooms", "zones": ["Kitchen", "Hall", "Bath"], "result": "completed"}
+        matched = {
+            "id": "m_1", "started_at": "2023-11-14T22:13:50+00:00",
+            "dirt": 1, "last_cleaned_rooms": ["Kitchen"], "skipped_rooms": ["Bath"], **asked,
+        }
+        only_here = {
+            "id": "m_2", "started_at": "2023-11-15T10:00:00+00:00",
+            "last_cleaned_rooms": ["Kitchen", "Hall", "Bath"], **asked,
+        }
+        entry = self._make_entry(
+            [_cloud_rec(start_ts=1700100000, end_ts=1700103600),
+             _cloud_rec(start_ts=1700000000, end_ts=1700003600)],
+            [matched, only_here],
+        )
+        entry.runtime_data.mission_store.records = [matched, only_here]
+        resp = await MissionHistoryView().get(
+            _make_request(self._hass_for(entry), fmt="records"), "abc123")
+        assert [
+            (r["source"], r["rooms_to_retry"], r["skipped_rooms"], r["missed_rooms"])
+            for r in json.loads(resp.body)
+        ] == [
+            ("cloud", ["Hall", "Bath"], ["Bath"], ["Hall"]),
+            ("local", [], [], []),
+            ("cloud", None, None, None),
+        ]
 
     @pytest.mark.asyncio
     async def test_no_unmatched_local_records_unchanged(self):
@@ -1958,7 +1992,9 @@ class TestMissionPathView:
         archive.add([{"id": "p_old", "nMssn": 7, "ended_at": "2025-01-01T00:00:00+00:00",
                       "room_visits": [{"rid": "3", "ts": 1}]}])
         data.prime_mission_archive = archive
-        data.prime_room_names = {"3": "Kitchen"}
+        # The room was merged into another since (#300).
+        data.prime_room_names = {"4": "Hallway"}
+        data.prime_former_room_names = {"3": "Kitchen"}
         resp = await MissionPathView().get(self._make_request(hass), "abc123", "7")
         assert resp.status == 200
         assert [p["room"] for p in json.loads(resp.body)["path"]] == ["Kitchen"]
@@ -2838,6 +2874,21 @@ class TestUnifiedHistory:
         data = _make_runtime_data(mission_store=store, has_cloud=False)
         status, body = await _get(_hass_with(data), format="records")
         assert status == 200 and len(body) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_prime_mission_names_a_room_the_map_has_lost(self):
+        """#300: merged into another since, and named as it was then."""
+        from homeassistant.util import dt as dt_util
+
+        now = dt_util.utcnow()
+        rec = {**_local_rec("p_1"), "ended_at": now.isoformat(),
+               "started_at": (now - dt.timedelta(days=1)).isoformat(),
+               "timeline": {"finEvents": [{"type": "room", "room": {
+                   "rid": "19", "status": 0, "area": 100, "passArea": 90, "totalArea": 100}}]}}
+        data = _make_runtime_data(mission_store=_make_mission_store([rec]), has_cloud=False)
+        data.prime_room_names, data.prime_former_room_names = {"10": "Kitchen"}, {"19": "Raum1"}
+        _status, [mission] = await _get(_hass_with(data), format="records")
+        assert list(mission["room_coverage"]) == ["Raum1"]
 
     @pytest.mark.asyncio
     async def test_nothing_at_all_is_an_empty_list(self):

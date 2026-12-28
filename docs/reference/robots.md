@@ -53,7 +53,7 @@ protocol does not give the data. Where that is so, the reason is in
 | [Status, controls, errors, debug capture](status-and-controls.md) | ✓ | ✓ |
 | Child lock, eco charge · gentle mode | ✓ · ✓ | ✓ · — (not among the Prime settings) |
 | [`clean_room`, `vacuum.clean_area`, Smart Start](../guides/clean-rooms.md) | ✓ | ✓ |
-| [Skipping the current room](../guides/clean-rooms.md#skipping-the-current-room) | ✓ (button and command) | command only, unconfirmed |
+| [Skipping the current room](../guides/clean-rooms.md#skipping-the-current-room) | ✓ (button and command) | command only |
 | [Naming rooms, zone management](../guides/clean-rooms.md#naming-rooms-and-areas) | ✓ | rooms and zones come from the maps (map and zone selects) |
 | [Room detection](../explanations/how-rooms-are-found.md), [map drift](../explanations/maps.md#map-drift), room type suggestion | ✓ | — (Classic map tiers) |
 | [Layout change detection](../explanations/maps.md#layout-changes), coverage map, stuck patterns and hotspots | ✓ | — (built on the local position grid) |

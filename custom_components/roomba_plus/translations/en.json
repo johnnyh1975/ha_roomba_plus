@@ -13,98 +13,106 @@
     "step": {
       "user": {
         "title": "Add Roomba+",
-        "description": "Select a discovered Roomba or add one manually.",
         "data": {
-          "host": "Select robot"
+          "host": "Setup method"
         },
         "data_description": {
-          "host": "The robot to set up. Setting up with your iRobot account is recommended: it works for every robot, finds all robots on the account and needs no button press. A robot that connects locally still needs its address on your network: it is searched for, and asked for if it cannot be found. Robots found on your network are listed too; choose manual entry if yours is missing."
+          "host": "An iRobot account finds all your robots without pressing HOME. Local robots need an IP address; we’ll ask if it isn’t found. Choose manual setup if yours is missing."
         }
       },
       "manual": {
         "title": "Manual setup",
-        "description": "Enter the IP address of your Roomba. You can find credentials at [{auth_help_url}]({auth_help_url}).",
+        "description": "[Find my robot’s password]({auth_help_url})",
         "data": {
           "host": "IP address"
         },
         "data_description": {
-          "host": "Local IP address of your Roomba"
+          "host": "The address shown in your router."
+        }
+      },
+      "link_method": {
+        "title": "Set up {name}",
+        "data": {
+          "link_method": "Setup method"
+        },
+        "data_description": {
+          "link_method": "Signing in also saves your account for room names and cleaning history."
         }
       },
       "link": {
         "title": "Link robot",
-        "description": "Press and hold the **HOME** button on your {name} until it plays a series of tones (about 2 seconds), then release. The Wi-Fi LED will flash."
+        "description": "Hold HOME on {name} for about 2 seconds until you hear the tones, then release it. The Wi-Fi LED flashes."
       },
       "link_manual": {
         "title": "Enter password",
-        "description": "Automatic password retrieval failed. Enter your Roomba password manually. Instructions: [{auth_help_url}]({auth_help_url}).",
+        "description": "Enter the local password for your robot. [How to find the local password]({auth_help_url}).",
         "data": {
           "password": "Password"
         },
         "data_description": {
-          "password": "The robot's local password. It is read automatically while you hold the HOME button; enter it here only if that failed."
+          "password": "This is separate from your iRobot account password."
         }
       },
       "cloud_credentials": {
-        "title": "iRobot cloud credentials (optional)",
-        "description": "All commands (start, stop, room selection) run locally over MQTT and never touch the cloud. Cloud credentials are only used to read room names, mission history, and favorites — the robot is always controlled directly.\n\nEnter your iRobot app email and password to enable these cloud features, or leave both fields empty to use local MQTT only.",
+        "title": "iRobot account",
+        "description": "Commands stay local over MQTT. Sign in to read room names, favorites and cleaning history, or leave both fields blank.",
         "data": {
-          "irobot_username": "iRobot email",
-          "irobot_password": "iRobot password"
+          "irobot_username": "Email",
+          "irobot_password": "Password"
         },
         "data_description": {
-          "irobot_username": "The email address used to log into the iRobot app.",
-          "irobot_password": "Your iRobot app password."
+          "irobot_username": "The one you use in the iRobot app.",
+          "irobot_password": "Your app password, not the robot’s local password."
         }
       },
       "reconfigure": {
         "description": "Update the connection settings for {name}.",
         "data": {
           "host": "IP address",
-          "password": "Password"
+          "password": "Local password"
         },
         "data_description": {
-          "host": "The local IP address of the Roomba.",
-          "password": "The robot's local password. Leave empty to take it from your iRobot account (robots set up with an account)."
+          "host": "The address shown in your router.",
+          "password": "Leave blank to use the password from your linked iRobot account."
         }
       },
       "reauth_confirm": {
-        "title": "Reconnect to iRobot cloud",
-        "description": "Roomba+ could not authenticate with the iRobot cloud for \"{name}\" (currently: {current_user}). Local MQTT control keeps working regardless — this only affects cloud features (room names, mission history, favorites). Enter your current iRobot app email and password to reconnect.",
+        "title": "Sign in again",
+        "description": "Sign in again as {current_user} to reconnect {name}. Local MQTT control still works.",
         "data": {
-          "irobot_username": "iRobot email",
-          "irobot_password": "iRobot password"
+          "irobot_username": "Email",
+          "irobot_password": "Password"
         },
         "data_description": {
-          "irobot_username": "The email address used to log into the iRobot app.",
-          "irobot_password": "Your current iRobot app password."
+          "irobot_username": "The one you use in the iRobot app.",
+          "irobot_password": "Your app password, not the robot’s local password."
         }
       },
       "prime_account": {
-        "title": "Sign in with your iRobot account",
-        "description": "Works for any robot. Required for Combo/V4-generation models, which have no local setup — and the way to go for any robot whose password could not be found automatically. Enter your iRobot app email and password; this also discovers other robots on the same account.",
+        "title": "Sign in to iRobot",
+        "description": "Works for all robots and is required for Combo/V4 models. Also finds other robots on your account.",
         "data": {
-          "irobot_username": "iRobot email",
-          "irobot_password": "iRobot password"
+          "irobot_username": "Email",
+          "irobot_password": "Password"
         },
         "data_description": {
-          "irobot_username": "The email address used to log into the iRobot app.",
-          "irobot_password": "Your iRobot app password."
+          "irobot_username": "The one you use in the iRobot app.",
+          "irobot_password": "Your app password, not the robot’s local password."
         }
       },
       "prime_robot_picker": {
         "title": "Choose a robot",
-        "description": "Robots on this account. Pick one to set up; the others will then appear under Discovered, one click each. Already set up: {configured}.",
+        "description": "Choose one robot. Others appear under Discovered. Already added: {configured}.",
         "data": {
           "blid": "Robot"
         },
         "data_description": {
-          "blid": "The robot from your iRobot account to add. Each robot becomes its own entry."
+          "blid": "Each robot gets its own integration entry."
         }
       },
       "prime_classic_ip": {
         "title": "Local network address",
-        "description": "Could not find {name} automatically on your local network. Enter its local IP address — the login/password already confirmed via your iRobot account will be reused.",
+        "description": "Enter the local IP address of {name}.",
         "data": {
           "host": "IP address"
         },
@@ -114,22 +122,22 @@
       },
       "known_account": {
         "title": "iRobot account",
-        "description": "Another robot here already uses an iRobot account. Use it for this one too, so you do not have to enter it again, or choose another account.",
+        "description": "Reuse an account or choose another. Signing in finds new robots and checks the saved password.",
         "data": {
           "account": "Account"
         },
         "data_description": {
-          "account": "Choosing a known account still logs in once, to list robots added since and to check that the stored password still works."
+          "account": "Reuse a saved account without entering credentials again."
         }
       },
       "integration_discovery_confirm": {
         "title": "Add {name}?",
-        "description": "{name} ({model}) is on the iRobot account {account}, which another robot here already uses. Add it with the same account? Nothing needs to be entered; a Classic robot is looked up on your network."
+        "description": "Use {account} for {name} ({model})? We’ll find local robots on your network."
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the robot. Verify it is powered on and reachable.",
-      "invalid_auth": "Invalid credentials. Check your BLID and password.",
+      "cannot_connect": "Couldn’t connect. Check the robot’s IP address and Wi-Fi connection. If rest980 or another app is using the robot’s local connection, disconnect it and try again.",
+      "invalid_auth": "Check the robot ID and local password.",
       "unknown": "Unexpected error. Check the Home Assistant logs for details.",
       "cloud_connection_failed": "Could not reach iRobot's cloud. Check that Home Assistant is connected to the internet; if it is, iRobot's servers may be unreachable for a while.",
       "cloud_connection_broken": "The connection to iRobot's cloud broke off before the answer was complete. This is usually temporary.",
@@ -535,7 +543,7 @@
       "maintenance_done_failed": "Could not mark it done: {error}"
     },
     "abort": {
-      "integration_not_loaded": "The integration could not be loaded. Check the logs and reload before opening settings.",
+      "integration_not_loaded": "Roomba+ is not loaded right now. After settings are saved it reloads for a few seconds; then open the settings again. If this stays, check the logs.",
       "demand_cleaning_not_supported": "Demand cleaning requires a SMART robot with cloud credentials configured.",
       "no_rest980_rooms_found": "No rooms found in your roomba_rest980 installation.",
       "rest980_rooms_already_imported": "All rooms from roomba_rest980 are already named in Roomba+.",
@@ -1083,7 +1091,7 @@
         "name": "Missions – Per charge"
       },
       "nav_landmark_quality": {
-        "name": "Navigation – Landmark quality"
+        "name": "Navigation – Tracking quality"
       },
       "nav_good_landmarks": {
         "name": "Navigation – Good landmarks"
@@ -1880,6 +1888,22 @@
           "auto": "Auto",
           "one_pass": "One pass",
           "two_passes": "Two passes"
+        }
+      },
+      "obstacle_detection": {
+        "name": "Setting – Obstacle detection",
+        "state": {
+          "automatic": "Automatic",
+          "dock_only": "Docks only",
+          "off": "Off"
+        }
+      },
+      "status_light": {
+        "name": "Setting – Status light",
+        "state": {
+          "dock_and_charge": "Docking & charging status",
+          "dock_only": "Docking status",
+          "none": "No status light"
         }
       },
       "smart_zone_select": {
@@ -2706,6 +2730,10 @@
         "replace_day": {
           "name": "Replace day",
           "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
+        },
+        "allow_same_day": {
+          "name": "Allow same day",
+          "description": "On an i-, s- or j-series robot, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         }
       }
     },
@@ -2748,6 +2776,10 @@
         "replace_day": {
           "name": "Replace day",
           "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
+        },
+        "allow_same_day": {
+          "name": "Allow same day",
+          "description": "On an i-, s- or j-series robot, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         }
       }
     },
@@ -3112,6 +3144,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot accepted the reset of {item} but applied it to no part. The counter is unchanged; confirm the part in the iRobot app instead."
     },
+    "retry_other_map": {
+      "message": "{rooms} cannot be cleaned again: the mission ran on another map than the current one, or its record does not say on which. Choose that map, or start the rooms with clean_room."
+    },
     "nothing_to_retry": {
       "message": "The mission left no room out on {entity_id}."
     },
@@ -3140,7 +3175,10 @@
       "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over."
+      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over, or allow_same_day to add a clean beside them."
+    },
+    "schedule_too_close": {
+      "message": "Another clean is within {hours} h on these days: {days}. Same-day cleans must be at least that far apart."
     },
     "schedule_too_many": {
       "message": "This robot holds at most {max} schedules."
@@ -3174,6 +3212,13 @@
     }
   },
   "selector": {
+    "link_method": {
+      "options": {
+        "account": "iRobot account (recommended)",
+        "password": "Local password",
+        "button": "Pair with the HOME button"
+      }
+    },
     "room_schedule_frequency": {
       "options": {
         "learned": "Learned (self-calibrated)",

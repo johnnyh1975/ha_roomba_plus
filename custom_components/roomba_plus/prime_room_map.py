@@ -33,7 +33,8 @@ import contextlib
 import dataclasses
 
 import logging
-from .prime_coordinator import prime_region_names_from_command
+from .models import prime_names_by_map, prime_names_on_map
+from .prime_coordinator import prime_last_command, prime_region_names_from_command
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
@@ -47,6 +48,9 @@ _LOGGER = logging.getLogger(__name__)
 
 #: Fired when `runtime_data.prime_room_names` gains entries.
 SIGNAL_PRIME_ROOM_NAMES = "roomba_plus_prime_room_names_{}"
+
+#: Sent when the map select chose another map; the rooms map draws it.
+SIGNAL_PRIME_MAP_CHOSEN = "roomba_plus_prime_map_chosen_{}"
 
 #: Where the room names are kept between restarts (4.2.22). Listed in
 #: `_STORAGE_KEYS_TO_REMOVE`, so deleting the entry deletes them.
@@ -97,11 +101,26 @@ async def async_restore_prime_room_names(hass: Any, config_entry: Any) -> None:
             **{str(k): str(v) for k, v in names.items() if k and v},
             **(getattr(runtime, "prime_room_names", None) or {}),
         }
+    by_map = stored.get("by_map")
+    if isinstance(by_map, dict):
+        runtime.prime_room_names_by_map = {
+            **{
+                str(m): {str(k): str(v) for k, v in kept.items() if k and v}
+                for m, kept in by_map.items() if isinstance(kept, dict)
+            },
+            **prime_names_by_map(runtime),
+        }
     map_ids = stored.get("map_ids")
     if isinstance(map_ids, dict):
         runtime.prime_room_map_ids = {
             **{str(k): str(v) for k, v in map_ids.items() if k and v},
             **(getattr(runtime, "prime_room_map_ids", None) or {}),
+        }
+    former = stored.get("former")
+    if isinstance(former, dict):
+        runtime.prime_former_room_names = {
+            **{str(k): str(v) for k, v in former.items() if k and v},
+            **(getattr(runtime, "prime_former_room_names", None) or {}),
         }
 
 
@@ -110,10 +129,235 @@ async def _async_save_prime_room_names(hass: Any, config_entry: Any) -> None:
     try:
         await _room_names_store(hass, config_entry.entry_id).async_save({
             "names": dict(getattr(runtime, "prime_room_names", None) or {}),
+            "by_map": prime_names_by_map(runtime),
             "map_ids": dict(getattr(runtime, "prime_room_map_ids", None) or {}),
+            "former": dict(getattr(runtime, "prime_former_room_names", None) or {}),
         })
     except Exception:  # noqa: BLE001
         _LOGGER.debug("roomba_plus: could not save the room names", exc_info=True)
+
+
+def regions_gone_from_map(
+    map_ids: dict[str, str], p2map_id: str, current: set[str]
+) -> set[str]:
+    """The kept regions of this map that it no longer has (#300).
+
+    Only regions recorded as THIS map's: one without a map (named by a
+    command alone) or of another map is not judged by it. No current
+    region at all is an answer that says nothing, not an empty map.
+    """
+    if not current:
+        return set()
+    return {rid for rid, mid in map_ids.items() if mid == p2map_id and rid not in current}
+
+
+async def _async_current_regions(rest: Any, p2map_id: str, p2mapv_id: str) -> set[str]:
+    """Every region id of the map version, rooms and zones, named or not;
+    empty where its document cannot be read."""
+    try:
+        return {str(rid) for rid in await rest.get_map_region_ids(p2map_id, p2mapv_id) or []}
+    except Exception:  # noqa: BLE001 -- then nothing is dropped
+        _LOGGER.debug(
+            "roomba_plus: could not read the regions of map %s", p2map_id, exc_info=True
+        )
+        return set()
+
+
+async def _async_note_map_names(
+    config_entry: Any,
+    read: dict[str, dict[str, str]],
+    current: dict[str, set[str]],
+    listed: set[str] | None = None,
+) -> None:
+    """Take the names read from one or more maps into the runtime data.
+
+    EACH MAP'S NAMES BY THEMSELVES (#321, @arielgr). One name per region
+    id let the map read last rename the rooms of every other map that uses
+    the same numbers, while the id kept the map it was first seen on.
+
+    `current` holds every region id a map has, named or not. Names kept
+    from before 4.9.1 may already be mixed: on a robot with several maps
+    they are dropped for a map once that map has been read.
+
+    `listed`: the maps the account has, where the caller just asked. A MAP
+    DELETED IN THE APP GOES WITH ITS NAMES (review of 4.9.1b8). A home
+    mapped again numbers its rooms from the start, and the old map's
+    "Kitchen" stayed the name of the new map's bedroom.
+    """
+    runtime = config_entry.runtime_data
+    by_map = prime_names_by_map(runtime)
+    known = listed | set(read) if listed else None
+    # Not evidence that a map is gone: setup keeps none without a version.
+    versioned = set(getattr(runtime, "prime_map_versions", None) or {})
+    _names_before = dict(getattr(runtime, "prime_room_names", None) or {})
+    _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
+    _former_before = dict(getattr(runtime, "prime_former_room_names", None) or {})
+    _kept = (dict(_names_before), dict(_map_ids_before), by_map, _former_before)
+    several = len(
+        set(by_map) | set(read) | versioned if known is None else known
+    ) > 1
+
+    updated = {
+        map_id: dict(names) for map_id, names in by_map.items()
+        if known is None or map_id in known
+    }
+    lost: list[tuple[str, str, str]] = []
+    if known is not None:
+        gone = {
+            **{(mid, rid): _names_before[rid]
+               for rid, mid in _map_ids_before.items() if rid in _names_before},
+            **{(mid, rid): name for mid, names in by_map.items() for rid, name in names.items()},
+        }
+        lost += [(mid, rid, name) for (mid, rid), name in gone.items() if mid not in known]
+        _map_ids_before = {rid: mid for rid, mid in _map_ids_before.items() if mid in known}
+        for rid in {rid for _mid, rid, _name in lost} - set(_map_ids_before):
+            _names_before.pop(rid, None)
+    for p2map_id, names in read.items():
+        unproven = p2map_id not in by_map
+        if several and unproven and not names:
+            # Nothing to replace the kept names with: they stay, in the
+            # flat view, until a reading names this map's regions.
+            continue
+        own = {
+            rid: _names_before[rid]
+            for rid, mid in _map_ids_before.items()
+            if mid == p2map_id and rid in _names_before
+        } if unproven else updated[p2map_id]
+        for rid in regions_gone_from_map(
+            dict.fromkeys(own, p2map_id), p2map_id, current.get(p2map_id) or set()
+        ):
+            lost.append((p2map_id, rid, own.pop(rid)))
+        updated[p2map_id] = {**({} if several and unproven else own), **names}
+
+    # COMMAND NAMES FILL WHAT THE MAP LEAVES BLANK.
+    #
+    # Zone names live in `lastCommand.regions[].region_name`, not in
+    # the bundle -- APK 3.0.0's own resolver reads them from there.
+    # @chairstacker has eight zones with no map name and an app
+    # timeline that labels them anyway.
+    #
+    # Below the map names rather than above: a name someone typed
+    # into the map editor beats one carried along by whichever
+    # command last cleaned the region.
+    from_command: dict[str, str] = {}
+    with contextlib.suppress(Exception):
+        from_command = prime_region_names_from_command(runtime)
+        last = prime_last_command(runtime)
+        on_map = last.get("p2map_id") or last.get("pmap_id")
+        here = known or (versioned | set(updated) if versioned else None)
+        if on_map and here is not None and on_map not in here:
+            from_command = {}
+        for map_id, rid, _name in lost:
+            if on_map in (None, map_id):
+                from_command.pop(rid, None)
+        from_command = {
+            rid: name for rid, name in from_command.items()
+            if f"{on_map}/{rid}" not in _former_before
+        }
+        if several and on_map in updated:
+            updated[on_map] = {**from_command, **updated[on_map]}
+
+    # THE FLAT VIEW: one map per id, and the name that map gives it. An
+    # id keeps its map as long as the map has it, so a name and its map
+    # always belong together.
+    _map_ids = {
+        rid: mid for rid, mid in _map_ids_before.items()
+        if mid not in updated or rid in updated[mid]
+    }
+    for p2map_id, names in updated.items():
+        for _region_id in names:
+            _map_ids.setdefault(str(_region_id), p2map_id)
+    existing = {
+        **from_command,
+        **{
+            rid: name for rid, name in _names_before.items()
+            if rid in _map_ids or rid not in _map_ids_before
+        },
+        **{rid: updated[mid][rid] for rid, mid in _map_ids.items() if mid in updated},
+    }
+
+    former = dict(_former_before)
+    for p2map_id, rid, name in lost:
+        # A deleted map's under its map only: the new map has the number.
+        deleted = known is not None and p2map_id not in known
+        former[f"{p2map_id}/{rid}" if deleted or rid in _map_ids else rid] = name
+        if rid not in _map_ids:
+            existing.pop(rid, None)
+    # A region that is back is not a former one.
+    back = {key for m, names in read.items() for rid in names for key in (rid, f"{m}/{rid}")}
+    former = {key: name for key, name in former.items() if key not in back}
+
+    runtime.prime_room_names_by_map = updated
+    runtime.prime_room_names = existing
+    runtime.prime_room_map_ids = _map_ids
+    runtime.prime_former_room_names = former
+
+    # TELL ANYONE WAITING. Region names are filled HERE, during a map
+    # build -- not by the status coordinator. Entities built from them had
+    # no way to learn they had arrived, so the per-region sensors were
+    # created only if a map happened to be built before the sensor
+    # platform set up, and vanished on reload when it was not
+    # (@chairstacker, #84).
+    #
+    # The hass is FROM RUNTIME DATA: `config_entry.hass` does not exist,
+    # so reading it gave None and this signal was never sent (@mrsnyds,
+    # Roomba 105).
+    _hass = getattr(runtime, "hass_ref", None)
+    if _hass is None:
+        return
+    if existing != _kept[0] or updated != by_map:
+        from homeassistant.helpers.dispatcher import async_dispatcher_send  # noqa: PLC0415
+
+        async_dispatcher_send(
+            _hass, SIGNAL_PRIME_ROOM_NAMES.format(config_entry.entry_id)
+        )
+    # AND KEEP THEM for the next start-up (4.2.22), only when something
+    # changed: this runs on every map refresh.
+    if (existing, _map_ids, updated, former) != _kept:
+        await _async_save_prime_room_names(_hass, config_entry)
+
+
+async def async_read_prime_map_names(config_entry: Any, versions: Any) -> None:
+    """The names of EVERY map, on a robot with several (#321).
+
+    Only the map on screen is built, so the other one was named by
+    whatever had been kept -- or by the map on screen, where the two
+    share a region id. Read from each map's version document, once per
+    version; a robot with one map asks only when another one was deleted.
+    """
+    runtime = config_entry.runtime_data
+    rest = prime_rest(runtime)
+    found = {
+        str(v["p2map_id"]): str(v.get("active_p2mapv_id") or "")
+        for v in versions or []
+        if isinstance(v, dict) and v.get("p2map_id")
+    }
+    done = runtime.prime_names_read
+    if rest is None or not found:
+        return
+    kept = {*prime_names_by_map(runtime), *(runtime.prime_room_map_ids or {}).values()}
+    gone = kept - set(found)
+    for p2map_id in gone:
+        done.pop(p2map_id, None)
+    if len(found) < 2 and not gone:
+        return
+    read: dict[str, dict[str, str]] = {}
+    current: dict[str, set[str]] = {}
+    for p2map_id, version in found.items():
+        if not version or done.get(p2map_id) == version:
+            continue
+        try:
+            names = await rest.get_map_region_names(p2map_id, version)
+        except Exception:  # noqa: BLE001 -- the names it had stay
+            _LOGGER.debug(
+                "roomba_plus: could not read the names of map %s", p2map_id, exc_info=True
+            )
+            continue
+        done[p2map_id] = version
+        read[p2map_id] = {str(rid): str(name) for rid, name in names.items() if rid and name}
+        current[p2map_id] = await _async_current_regions(rest, p2map_id, version)
+    if read or gone:
+        await _async_note_map_names(config_entry, read, current, set(found))
 
 
 def _ring_mm(geometry: Any) -> list[tuple[float, float]]:
@@ -187,7 +431,7 @@ async def async_build_prime_room_polygons(
         # Returned alongside rather than fetched again, because the
         # caller wants both every time.
         preferences.update(
-            room_cleaning_preferences(getattr(map_data, "rooms_metadata", None))
+            room_last_settings(getattr(map_data, "rooms_metadata", None))
         )
     except Exception:  # noqa: BLE001
         robot_logger(_LOGGER, config_entry).warning(
@@ -643,74 +887,16 @@ async def async_build_prime_floor_plan(
     names_for_others = {**zone_names, **names_for_others}
     runtime = getattr(config_entry, "runtime_data", None)
     if runtime is not None and names_for_others:
-        existing = dict(getattr(runtime, "prime_room_names", None) or {})
-
-        # COMMAND NAMES FILL WHAT THE MAP LEAVES BLANK.
-        #
-        # Zone names live in `lastCommand.regions[].region_name`, not in
-        # the bundle -- APK 3.0.0's own resolver reads them from there.
-        # @chairstacker has eight zones with no map name and an app
-        # timeline that labels them anyway.
-        #
-        # Below the map names rather than above: a name someone typed
-        # into the map editor beats one carried along by whichever
-        # command last cleaned the region.
-        with contextlib.suppress(Exception):
-            existing = {
-                **prime_region_names_from_command(runtime),
-                **existing,
-            }
-        before = dict(existing)
-        existing.update(names_for_others)
-        runtime.prime_room_names = existing
-
-        # AND THE MAP THEY CAME FROM.
-        #
-        # We are inside a build for ONE map and have its id as an
-        # argument, so every name added here belongs to it. Writing only
-        # the name left a cached zone with no floor -- which is why
-        # @chairstacker's zones could not be narrowed to the map he
-        # picked, and why the robot refuses them with "not currently
-        # reporting which map it is on".
-        #
-        # `setdefault` rather than overwrite: the OTHER name source,
-        # `_named_regions_across_maps()`, reads region names per map
-        # from the cloud and is the more direct evidence. This fills the
-        # gaps it leaves.
-        _map_ids_before = dict(getattr(runtime, "prime_room_map_ids", None) or {})
-        _map_ids = dict(_map_ids_before)
-        for _region_id in names_for_others:
-            _map_ids.setdefault(str(_region_id), p2map_id)
-        runtime.prime_room_map_ids = _map_ids
-
-        # TELL ANYONE WAITING. Region names are filled HERE, during a
-        # map build -- not by the status coordinator. Entities built
-        # from them had no way to learn they had arrived, so the
-        # per-region sensors were created only if a map happened to be
-        # built before the sensor platform set up, and vanished on
-        # reload when it was not (@chairstacker, #84: "no longer being
-        # provided by the roomba_plus integration").
-        if existing != before:
-            from homeassistant.helpers.dispatcher import (  # noqa: PLC0415
-                async_dispatcher_send,
-            )
-
-            # FROM RUNTIME DATA. `config_entry.hass` does not exist, so
-            # reading it gave None and this signal was never sent: the
-            # per-room sensors appeared only when the map happened to
-            # be built before the sensor platform set up, and the
-            # history showed region numbers until the robot next
-            # pushed something (@mrsnyds, Roomba 105).
-            _hass = getattr(runtime, "hass_ref", None)
-            if _hass is not None:
-                async_dispatcher_send(
-                    _hass, SIGNAL_PRIME_ROOM_NAMES.format(config_entry.entry_id)
-                )
-        # AND KEEP THEM for the next start-up (4.2.22), only when
-        # something changed: this runs on every map refresh.
-        _hass = getattr(runtime, "hass_ref", None)
-        if _hass is not None and (existing != before or _map_ids != _map_ids_before):
-            await _async_save_prime_room_names(_hass, config_entry)
+        # WHAT THE MAP HAS LOST GOES (#300). Names were only ever added,
+        # so a room merged away in the app stayed in every list, as a
+        # zone, across restarts. The version document lists rooms and
+        # zones; the bundle's own are added because not every account's
+        # document has been seen.
+        listed = await _async_current_regions(rest, p2map_id, p2mapv_id)
+        await _async_note_map_names(
+            config_entry, {p2map_id: names_for_others},
+            {p2map_id: listed and listed | set(names_for_others)},
+        )
 
     plan = PrimeFloorPlan(
         p2map_id=p2map_id,
@@ -750,7 +936,7 @@ async def async_build_prime_floor_plan(
         # ranks highest, and re-applying them here keeps this call
         # independent of whether the merge above ran at all.
         room_names={
-            **(getattr(runtime, "prime_room_names", None) or {}),
+            **prime_names_on_map(runtime, p2map_id),
             **_room_names_from_bundle(parsed.get("rooms")),
         },
         room_polygons=_room_polygons_from_bundle(parsed.get("rooms")),
@@ -796,22 +982,21 @@ async def async_build_prime_floor_plan(
 #: out to be wrong.
 
 
-def room_cleaning_preferences(rooms: Any) -> dict[str, dict[str, Any]]:
-    """Per-room cleaning preferences the user set in the iRobot app.
+def room_last_settings(rooms: Any) -> dict[str, dict[str, Any]]:
+    """The settings each room was last cleaned with.
 
-    READ ONLY, deliberately. The obvious next step is a service that
-    writes these, and that would be wrong: the robot already stores a
-    preference per room per mode, set by hand in the app, and a service
-    call overriding it discards that with no way back.
+    NOT WHAT IS SET IN THE iROBOT APP, which this was built for and named
+    after. @tmendo compared the two on his Mini (4.9.1b5): the app said
+    *Normal*, suction 2, one pass; the map's `operating_mode_defaults` had
+    the values of the last command that cleaned the room, on all 11 rooms.
+    The app's code does not know the field either. Where the app keeps a
+    room's own settings is not known.
 
-    Surfacing them instead lets an automation HONOUR what the user
-    configured -- "clean the kitchen the way I set it up" rather than
-    "clean the kitchen on deep because the automation says so".
-
-    Returns {room_id: {profile, suction_level, two_pass, carpet_boost,
-    scrub}}, omitting whatever a given room does not carry. An absent
-    key means the robot did not report it, which is different from a
-    zero.
+    Returns {room_id: {suction_level, two_pass, carpet_boost, scrub,
+    operating_mode}}, omitting whatever a given room does not carry. An
+    absent key means the robot did not report it, which is different from
+    a zero. `profile` is left out: it said `light` for every room of his,
+    beside suction 4 and two passes.
     """
     preferences: dict[str, dict[str, Any]] = {}
     for room in rooms or []:
@@ -823,24 +1008,20 @@ def room_cleaning_preferences(rooms: Any) -> dict[str, dict[str, Any]]:
         # The defaults are keyed by mode, and last_operating_mode says
         # which one was actually used. Reading any other key would
         # report a setting for a mode the room is not in.
+        #
+        # THE LIBRARY'S OBJECT, NOT THE WIRE'S DICT (4.9.1, @tmendo).
+        # roombapy-prime hands each mode's settings over as a
+        # `CommandParams`. This asked for a dict, so it skipped every
+        # room of every robot, and the tests fed it dicts.
         settings = defaults.get(str(mode)) if mode is not None else None
-        if not isinstance(settings, dict):
+        if settings is None:
             continue
 
         entry: dict[str, Any] = {}
-        # Read, never derived. See the note where the mode-to-profile
-        # table used to be.
-        profile = settings.get("profile")
-        if profile:
-            entry["profile"] = profile
-        for wire_key, attr in (
-            ("suctionLevel", "suction_level"),
-            ("twoPass", "two_pass"),
-            ("carpetBoost", "carpet_boost"),
-            ("swScrub", "scrub"),
-        ):
-            if wire_key in settings:
-                entry[attr] = settings[wire_key]
+        for attr in ("suction_level", "two_pass", "carpet_boost", "scrub"):
+            value = getattr(settings, attr)
+            if value is not None:
+                entry[attr] = value
         if entry:
             entry["operating_mode"] = mode
             preferences[str(room_id)] = entry

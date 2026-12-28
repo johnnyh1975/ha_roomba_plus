@@ -373,16 +373,22 @@ class TestARecordingReplaysToTheSameMission:
 MAP_ID = "AbCdEfGhIjKlMnOpQrStUv"
 
 
-def _timeline(ts: int, rid: str | None) -> dict[str, Any]:
-    """A mission timeline delta as the robot sends it: the current room."""
+def _timeline(ts: int, rid: str | None, *done: tuple[str, int]) -> dict[str, Any]:
+    """A mission timeline delta as the robot sends it: the current room,
+    and the rooms done so far with their start, ten minutes each."""
     event = [] if rid is None else [{
         "type": "room", "ts": ts,
         "room": {"rid": rid, "pmapId": MAP_ID, "name": "Kitchen"},
         "poly": {"rid": rid, "poly": [[0, 0], [4100, 0], [4100, 3200]]},
     }]
     return {
-        "cmd": {"command": "start", "initiator": "rmtApp", "time": 1789747000},
+        "cmd": {"command": "start", "initiator": "rmtApp", "time": 1789747781},
         "event": event, "mission_id": "M-REPLAY-1", "nMssn": 11,
+        "finEvents": [
+            {"type": "room", "ts": start, "ets": start + 600,
+             "room": {"rid": room, "pmapId": MAP_ID, "status": 0}}
+            for room, start in reversed(done)
+        ],
     }
 
 
@@ -393,10 +399,11 @@ def _state(phase: str, cycle: str, battery: int) -> dict[str, Any]:
 #: A two-room mission from the app: (seconds, kind, payload).
 PRIME_MISSION: list[tuple[float, str, dict[str, Any]]] = [
     (1.0, "shadow", _state("run", "clean", 100)),
-    (2.0, "timeline", _timeline(1789747002, "10")),
+    (2.0, "timeline", _timeline(1789747783, "10")),
     (300.0, "shadow", _state("run", "clean", 90)),
-    (600.0, "timeline", _timeline(1789747600, "11")),
-    (1200.0, "timeline", _timeline(1789748200, None)),
+    (600.0, "timeline", _timeline(1789748381, "11", ("10", 1789747781))),
+    (1200.0, "timeline", _timeline(
+        1789748981, None, ("10", 1789747781), ("11", 1789748381))),
     (1210.0, "shadow", _state("hmPostMsn", "clean", 80)),
     (1300.0, "shadow", _state("charge", "none", 80)),
 ]
@@ -415,7 +422,7 @@ class TestWhatAPrimeRecordingKeeps:
 
     def test_a_timeline_delta_loses_outlines_and_names_and_keeps_ids(self):
         rec = mr.MissionRecording(())
-        rec.add_payload("timeline", _timeline(1789747002, "10"))
+        rec.add_payload("timeline", _timeline(1789747783, "10"))
         event = rec.messages[0]["payload"]["event"][0]
         assert event["room"] == {"rid": "10", "pmapId": "map-1"}
         assert "poly" not in event and "Kitchen" not in str(rec.messages)
@@ -505,6 +512,9 @@ class TestAPrimeRecording:
         events.clear()
 
         second = PrimeReplay(hass, monkeypatch)
+        # At the time of the recording: rooms finished before the setup
+        # are not announced, and the shared clock has run on.
+        second.clock.epoch -= second.clock.elapsed
         await second.setup(
             recording["initial"]["shadows"], sku="G185020",
         )

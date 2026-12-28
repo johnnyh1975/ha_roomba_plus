@@ -207,6 +207,7 @@ class TestThePayload:
         assert (body["can_create"], body["cannot_create_reason"]) == (True, None)
         assert body["limits"]["one_per_day"] is True
         assert body["limits"]["enabled"] is False
+        assert body["limits"]["same_day_gap_h"] is None
         assert body["hold"] == {"on": False, "source": None, "entity_id": None}
         assert body["quiet_hours"] == []
         assert [s["id"] for s in body["schedules"]] == ["mon", "wed", "fri", "sat"]
@@ -223,6 +224,8 @@ class TestThePayload:
         body = sch.schedules_payload(hass, entry)
         assert body["format"] == "classic_rooms"
         assert body["limits"]["rooms"] is False, "writing rooms is untried"
+        assert body["limits"]["same_day_gap_h"] == 3
+        assert body["limits"]["one_per_day"] is True, "older cards read it"
         assert body["hold"] == {
             "on": True, "source": "presence_manager", "entity_id": "switch.robo_schedule_hold",
         }
@@ -292,6 +295,7 @@ class TestThePayload:
         body = sch.schedules_payload(hass, entry)
         assert body["format"] == "prime"
         assert (body["can_create"], body["limits"]["one_per_day"]) == (True, False)
+        assert body["limits"]["same_day_gap_h"] is None
         assert [s["id"] for s in body["schedules"]] == ["S1"]
         assert body["schedules"][0]["switch"] == "switch.robo_schedule_s1"
         assert body["quiet_hours"] == [

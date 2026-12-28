@@ -556,6 +556,22 @@ class TestPhaseCloudWithCoordinator:
         ctx.maintenance_store.async_save.assert_awaited()
 
     @pytest.mark.asyncio
+    async def test_the_rooms_map_is_aligned_right_after_a_restart(self, hass, monkeypatch):
+        """#306 (@AlbertoMPinto): a robot that sends no position by itself
+        was "not aligned" after every restart, until the next refresh."""
+        from custom_components.roomba_plus import _phase_cloud, _phase_spatial
+        from tests.test_callbacks import _home_with_doors
+
+        home = _home_with_doors(SimpleNamespace())
+        monkeypatch.setattr(_FakeCloud, "umf_data", home.umf_data, raising=False)
+        monkeypatch.setattr(_FakeCloud, "raw_records", home.raw_records, raising=False)
+        ctx = _cloud_ctx(hass, monkeypatch)
+        await _phase_spatial(ctx)
+        ctx.geometry_store = MagicMock(door_markers=[])
+        await _phase_cloud(ctx)
+        assert ctx.umf_aligner.aligned
+
+    @pytest.mark.asyncio
     async def test_setup_learns_room_times_from_the_stored_history(self, hass, monkeypatch):
         """4.2.15: the next cloud refresh may be a mission away, so the
         room times already in the history are learned at setup."""

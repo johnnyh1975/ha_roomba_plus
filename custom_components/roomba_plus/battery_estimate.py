@@ -17,7 +17,7 @@ between REGULAR_MIN_SEC and REGULAR_MAX_SEC.
 
 SO THE LEVEL IS CARRIED FORWARD from the last report through what the
 robot has done since: cleaning or driving takes the robot's own use per
-minute, charging adds the rate its last two reports on the dock showed.
+minute, charging adds the rate its reports on the dock showed.
 Without a measured charging rate nothing is added, so a start never
 comes earlier than the reports allow. Past MAX_CARRY_MIN without a report
 the last one stands: something else is wrong then.
@@ -31,12 +31,23 @@ come shorter than REGULAR_MIN_SEC, and the charging rate is kept too. A
 report of the level it already had, sooner than that, is a resend (the
 whole state after a reconnect), not a report.
 
+THE CHARGING RATE IS THE STEADY ONE (4.9.1, @msva17, #286). In the
+recordings of nine robots every one charges at one rate up to about
+90 % (an i8 at 0.96 to 1.02 from 15 to 88) and slows down above it:
+0.34 from 95 to 99, 0.04 on the last point. The rate was the newest
+interval's, so the end of each full charge left a low one behind (0.82
+for a robot that charges at 1.05), and the next waiting start waited
+longer than it had to. Only intervals that end by STEADY_LEVEL teach
+now, the rate is the median of the last RATES_KEPT, and it carries the
+level no further than STEADY_LEVEL: above it the reports decide.
+
 The battery sensor keeps the reported value. This is for the waiting
 start (`min_battery`) and a mission's battery use.
 """
 
 from __future__ import annotations
 
+from statistics import median
 from typing import Any, Final
 
 #: Phases in which the battery drains, by the robot's use per minute.
@@ -50,6 +61,10 @@ DEFAULT_DRAIN_PER_MIN: Final = 1.0
 MAX_CARRY_MIN: Final = 30.0
 #: A charging interval shorter than this teaches no rate.
 MIN_RATE_INTERVAL_SEC: Final = 60.0
+#: The level up to which robots charge at one rate (module text).
+STEADY_LEVEL: Final = 90.0
+#: How many charging intervals the rate is the median of.
+RATES_KEPT: Final = 5
 #: A robot reporting on a clock: its last REGULAR_REPORTS intervals all
 #: in this range (724 to 878 s across the i-, j- and m6 recordings).
 REGULAR_MIN_SEC: Final = 600.0
@@ -73,14 +88,19 @@ class BatteryClock:
         self.at: float | None = None
         #: (since, mode) from the report on, in order.
         self.segments: list[tuple[float, str]] = []
-        #: Percent per minute on the dock, from the last two reports
-        #: while charging.
-        self.charge_per_min: float | None = None
+        #: Percent per minute on the dock, of the newest intervals that
+        #: ended by STEADY_LEVEL.
+        self.charge_rates: list[float] = []
         #: The newest intervals between reports, in seconds.
         self.intervals: list[float] = []
         #: Seen reporting on a clock, kept across restarts.
         self.on_clock = False
         self._phase: Any = None
+
+    @property
+    def charge_per_min(self) -> float | None:
+        """Percent per minute on the dock; None until it was measured."""
+        return median(self.charge_rates) if self.charge_rates else None
 
     @property
     def regular(self) -> bool:
@@ -94,17 +114,22 @@ class BatteryClock:
             "charge_per_min": (
                 round(self.charge_per_min, 2) if self.charge_per_min else None
             ),
+            "charge_rates": [round(rate, 2) for rate in self.charge_rates],
         }
 
     def restore(self, kept: Any) -> None:
         """What learned() gave, from the profile store; anything else is
-        ignored."""
+        ignored. A store from 4.9.0 has the one rate, no list."""
         if not isinstance(kept, dict):
             return
         self.on_clock = kept.get("on_clock") is True
-        rate = kept.get("charge_per_min")
-        if isinstance(rate, (int, float)) and not isinstance(rate, bool) and 0 < rate <= 10:
-            self.charge_per_min = float(rate)
+        rates = kept.get("charge_rates")
+        if not isinstance(rates, list):
+            rates = [kept.get("charge_per_min")]
+        self.charge_rates = [
+            float(rate) for rate in rates
+            if isinstance(rate, (int, float)) and not isinstance(rate, bool) and 0 < rate <= 10
+        ][-RATES_KEPT:]
 
     def _learn(self) -> None:
         recent = self.intervals[-REGULAR_REPORTS:]
@@ -133,9 +158,10 @@ class BatteryClock:
                 self.level is not None and self.at is not None
                 and now - self.at >= MIN_RATE_INTERVAL_SEC
                 and self.segments and all(m == "charge" for _t, m in self.segments)
-                and level > self.level
+                and self.level < level <= STEADY_LEVEL
             ):
-                self.charge_per_min = (level - self.level) / ((now - self.at) / 60)
+                rate = (level - self.level) / ((now - self.at) / 60)
+                self.charge_rates = [*self.charge_rates, rate][-RATES_KEPT:]
             if self.at is not None:
                 self.intervals = [*self.intervals, now - self.at][-REGULAR_REPORTS:]
                 self._learn()
@@ -160,7 +186,7 @@ class BatteryClock:
             if mode == "drain":
                 level -= drain * minutes
             elif mode == "charge" and self.charge_per_min:
-                level += self.charge_per_min * minutes
+                level = max(level, min(STEADY_LEVEL, level + self.charge_per_min * minutes))
         return min(100.0, max(0.0, level))
 
 

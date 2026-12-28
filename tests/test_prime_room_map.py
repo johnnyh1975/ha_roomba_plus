@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, MagicMock
 import asyncio
 
 import pytest
+from hypothesis import given, strategies as st
+
 from tests.conftest import hass_mock
 
 
@@ -284,9 +286,8 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
+        entity = PrimeRoomsImage("BLID", MagicMock(), hass_mock())
+        entity.hass = hass_mock()
         entity.hass = hass_mock()
         entity._png = b"CACHED"
         entity._rendered_for_map_version = rendered_for
@@ -356,13 +357,12 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         from unittest.mock import patch
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
+        entity = PrimeRoomsImage("BLID", MagicMock(), hass_mock())
+        entity.hass = hass_mock()
         entity.hass = hass_mock()
         entity._polygons = {"room": [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]}
         entity._names = {"room": "Kitchen"}
-        entity._preferences = {"room": {"profile": "normal"}}
+        entity._last_settings = {"room": {"suction_level": 2}}
         entity._floor_plan = SimpleNamespace(borders=[[(0.0, 0.0)]])
         entity._config_entry = MagicMock()
         entity._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(
@@ -749,44 +749,38 @@ class TestRoomLabelsApplyToBothGenerations:
         assert "prime" not in CONF_MAP_ROOM_LABELS
 
 
-class TestRoomCleaningPreferences:
-    """Per-room settings the user made in the iRobot app.
+class TestRoomLastSettings:
+    """What each room was last cleaned with (@tmendo, 4.9.1b5).
 
-    READ ONLY, deliberately. The obvious next step is a service that
-    writes them, and that would be wrong: the robot already stores a
-    preference per room per mode, set by hand, and a service call
-    overriding it discards that with no way back.
-
-    Surfacing them lets an automation HONOUR what the user configured --
-    "clean the kitchen the way I set it up" rather than "clean the
-    kitchen on deep because the automation says so"."""
+    READ ONLY: Roomba+ does not write a room's settings to the map."""
 
     def _room(self, room_id, mode, defaults):
-        from unittest.mock import MagicMock
+        """As roombapy-prime reads it from the map's answer. A mock with
+        dicts in it hid that no robot ever had the attribute (4.9.1)."""
+        from roombapy_prime.models.p2map_info import RoomMetadataEntry
 
-        return MagicMock(
-            room_id=room_id,
-            last_operating_mode=mode,
-            operating_mode_defaults=defaults,
-        )
+        return RoomMetadataEntry.from_json({"room_id": room_id, "room_metadata": {
+            "last_operating_mode": mode, "operating_mode_defaults": defaults,
+        }})
 
     def _prefs(self, rooms):
         from custom_components.roomba_plus.prime_room_map import (
-            room_cleaning_preferences,
+            room_last_settings,
         )
 
-        return room_cleaning_preferences(rooms)
+        return room_last_settings(rooms)
 
-    def test_settings_for_the_last_used_mode_are_read(self):
-        """Verbatim from a real capture."""
+    def test_the_settings_of_the_last_clean_without_the_profile(self):
+        """From a real capture. The profile stays out: a Mini said `light`
+        for every room, beside suction 4 and two passes."""
         prefs = self._prefs([self._room("11", 2, {
-            "2": {"profile": "normal", "suctionLevel": 3, "twoPass": False,
-                  "carpetBoost": True},
+            "2": {"profile": "light", "suctionLevel": 4, "twoPass": True,
+                  "carpetBoost": True, "swScrub": 0},
         })])
 
         assert prefs["11"] == {
-            "profile": "normal", "suction_level": 3, "two_pass": False,
-            "carpet_boost": True, "operating_mode": 2,
+            "suction_level": 4, "two_pass": True,
+            "carpet_boost": True, "scrub": 0, "operating_mode": 2,
         }
 
     def test_other_modes_are_not_reported(self):
@@ -807,31 +801,6 @@ class TestRoomCleaningPreferences:
 
         assert "carpet_boost" not in prefs["13"]
         assert "two_pass" not in prefs["13"]
-
-    def test_the_mode_number_is_never_translated_to_a_profile(self):
-        """A table used to map 2->normal, 32->light, 512->deep, built
-        from one account's capture.
-
-        A second account disproved it: operatingMode 2 came back as
-        "smart" there, not "normal". The same number means different
-        things on different robots, so the profile is read from the
-        payload and never inferred.
-
-        A room with no profile string has none. That is honest; a wrong
-        word in front of the user is not."""
-        prefs = self._prefs([self._room("16", 512, {"512": {"suctionLevel": 4}})])
-
-        assert "profile" not in prefs["16"]
-        assert prefs["16"]["suction_level"] == 4
-
-    def test_an_unknown_mode_is_not_guessed(self):
-        """The robot may have modes nobody has observed. Reporting one of
-        the three known profiles for an unknown number would be a lie the
-        user cannot detect."""
-        prefs = self._prefs([self._room("17", 999, {"999": {"suctionLevel": 2}})])
-
-        assert "profile" not in prefs["17"]
-        assert prefs["17"]["suction_level"] == 2
 
     def test_a_room_with_no_defaults_is_skipped(self):
         assert self._prefs([self._room("18", 2, {})]) == {}
@@ -1708,9 +1677,8 @@ class TestTheVersionCheckWatchesTheMapOnScreen:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
+        entity = PrimeRoomsImage("BLID", MagicMock(), hass_mock())
+        entity.hass = hass_mock()
         entity._blid = "B"
         entity._rendered_for_map_version = rendered_version
         entity._rendered_map_id = rendered_map
@@ -1880,9 +1848,8 @@ class TestTheImageFollowsTheSelection:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entity = object.__new__(PrimeRoomsImage)
-        entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
-        entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
+        entity = PrimeRoomsImage("BLID", MagicMock(), hass_mock())
+        entity.hass = hass_mock()
         entity._blid = "B"
         entry = MagicMock()
         entry.runtime_data = SimpleNamespace(prime_selected_map_id=selected)
@@ -2565,7 +2532,7 @@ class TestZonesAreActuallyDrawn:
         entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
         entity._renderer = None
         entity._names = {}
-        entity._preferences = {}
+        entity._last_settings = {}
         entity._config_entry = MagicMock()
         entity._config_entry.options = {}
         # Explicit empties: a MagicMock returns a Mock for every
@@ -2774,7 +2741,7 @@ class TestThePrimeRoomsMapMarksDoors:
         entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
         entity._renderer = None
         entity._names = {}
-        entity._preferences = {}
+        entity._last_settings = {}
         entity._config_entry = MagicMock()
         entity._config_entry.options = {}
         entity._config_entry.runtime_data.prime_positions = []
@@ -2808,3 +2775,445 @@ class TestThePrimeRoomsMapMarksDoors:
         entity, image = self._image(floor_plan=[[(-500.0, 3500.0), (6500.0, 3500.0)]])
         assert image.getpixel(self._at(entity, 1500, 0)) == ROOMS_MAP_DOOR
         assert image.getpixel(self._at(entity, 2500, -75)) != ROOMS_MAP_WALL
+
+
+class TestARoomTheMapHasLost:
+    """#300 (@KarstenHecker111, 415 Combo): a room merged into another in
+    the app stayed in the room select, as a zone, across restarts."""
+
+    MAP = "MAP-1"
+
+    def _entry(self, hass, regions, *, names=None, map_ids=None, former=None, command=None,
+               by_map=None):
+        from custom_components.roomba_plus.prime_rest import PrimeRest
+
+        class Cloud:
+            """The account's client: what the calls of one map build need."""
+
+            async def get_map_geojson_link(self, map_id, map_version):
+                return {"map_url": "https://x"}
+
+            async def get_map_version(self, map_id, map_version):
+                assert (map_id, map_version) == ("MAP-1", "V2")
+                if regions is None:
+                    raise OSError("cloud away")
+                return {"geojson_details": {"regions": [
+                    {"id": rid, "name": name} for rid, name in regions.items()
+                ]}}
+
+        rest = PrimeRest(Cloud(), "BLID1")
+        rest.download_map_bundle = AsyncMock(return_value=b"tgz")
+        return SimpleNamespace(entry_id="E300", runtime_data=SimpleNamespace(
+            prime_robot=MagicMock(), prime_rest=rest, hass_ref=hass,
+            prime_room_names=dict(names or {}), prime_room_map_ids=dict(map_ids or {}),
+            prime_former_room_names=dict(former or {}),
+            prime_room_names_by_map=dict(by_map or {}), prime_map_versions={}, prime_names_read={},
+            roomba_reported_state=lambda: {"lastCommand": command or {}},
+        ))
+
+    async def _build(self, entry, rooms, zones=None):
+        from unittest.mock import patch
+
+        from custom_components.roomba_plus.prime_room_map import async_build_prime_floor_plan
+
+        def layer(named):
+            return {"features": [
+                {"id": rid, "properties": {"name": name}} for rid, name in named.items()
+            ]}
+
+        with patch("roombapy_prime.models.map_bundle.parse_map_bundle",
+                   return_value={"rooms": layer(rooms), "cleanZones": layer(zones or {})}):
+            return await async_build_prime_floor_plan(entry, self.MAP, "V2")
+
+    OLD = {"10": "Kitchen", "18": "Hall", "19": "Raum1"}
+    ON_MAP_1 = {"10": "MAP-1", "18": "MAP-1", "19": "MAP-1"}
+    NOW = {"10": "Kitchen", "18": "Hall"}
+
+    async def test_it_goes_and_stays_away_after_a_restart(self, hass):
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+        from custom_components.roomba_plus.prime_room_map import (
+            SIGNAL_PRIME_ROOM_NAMES, async_restore_prime_room_names,
+        )
+
+        told = []
+        async_dispatcher_connect(
+            hass, SIGNAL_PRIME_ROOM_NAMES.format("E300"), lambda: told.append(1),
+        )
+        entry = self._entry(hass, self.NOW, names=self.OLD, map_ids=self.ON_MAP_1)
+        plan = await self._build(entry, self.NOW)
+        await hass.async_block_till_done()
+
+        data = entry.runtime_data
+        assert data.prime_room_names == plan.room_names == self.NOW
+        assert data.prime_room_map_ids == {"10": "MAP-1", "18": "MAP-1"}
+        assert data.prime_former_room_names == {"19": "Raum1"}
+        assert told == [1]  # the select reads its list again
+
+        await self._build(entry, self.NOW)
+        await hass.async_block_till_done()
+        assert told == [1]  # once, not on every map read
+
+        after = self._entry(hass, self.NOW)
+        await async_restore_prime_room_names(hass, after)
+        assert after.runtime_data.prime_room_names == self.NOW
+        assert after.runtime_data.prime_former_room_names == {"19": "Raum1"}
+
+    async def test_a_second_merge_keeps_the_first_lost_name(self, hass):
+        """Past missions name both rooms."""
+        entry = self._entry(hass, {"10": "Kitchen"}, names=self.NOW, former={"19": "Raum1"},
+                            map_ids={"10": "MAP-1", "18": "MAP-1"})
+        await self._build(entry, {"10": "Kitchen"})
+        assert entry.runtime_data.prime_former_room_names == {"18": "Hall", "19": "Raum1"}
+
+    async def test_saved_when_a_name_changed_and_only_then(self, hass, monkeypatch):
+        """Every map read passes here; the disk is written for a change."""
+        from custom_components.roomba_plus import prime_room_map
+
+        saved = AsyncMock()
+        monkeypatch.setattr(prime_room_map, "_async_save_prime_room_names", saved)
+        entry = self._entry(hass, self.NOW, names=self.NOW, former={"19": "Raum1"},
+                            map_ids={"10": "MAP-1", "18": "MAP-1"}, by_map={"MAP-1": self.NOW})
+        await self._build(entry, self.NOW)
+        saved.assert_not_awaited()
+        await self._build(entry, {"10": "Kitchen", "18": "Hallway"})
+        saved.assert_awaited_once()
+
+    async def test_the_last_command_does_not_bring_it_back(self, hass):
+        command = {"command": "start", "regions": [{"region_id": "19", "region_name": "Raum1"}]}
+        entry = self._entry(hass, self.NOW, names=self.OLD, map_ids=self.ON_MAP_1, command=command)
+        await self._build(entry, self.NOW)
+        assert entry.runtime_data.prime_room_names == self.NOW
+
+    async def test_a_region_that_is_back_is_offered_again(self, hass):
+        entry = self._entry(hass, self.OLD, names=self.NOW, former={"19": "Raum1"},
+                            map_ids={"10": "MAP-1", "18": "MAP-1"})
+        await self._build(entry, self.OLD)
+        assert entry.runtime_data.prime_room_names == self.OLD
+        assert entry.runtime_data.prime_former_room_names == {}
+
+    @pytest.mark.parametrize("regions, map_ids, zones", [
+        # A zone only the version document lists (@chairstacker).
+        ({**NOW, "19": None}, ON_MAP_1, {}),
+        # A zone only the bundle lists.
+        (NOW, ON_MAP_1, {"19": "Raum1"}),
+        # The document could not be read, or lists nothing.
+        (None, ON_MAP_1, {}),
+        ({}, ON_MAP_1, {}),
+        # A region of another map, and one no map is known for.
+        (NOW, {**ON_MAP_1, "19": "MAP-2"}, {}),
+        (NOW, {"10": "MAP-1", "18": "MAP-1"}, {}),
+    ])
+    async def test_nothing_goes_without_evidence(self, hass, regions, map_ids, zones):
+        entry = self._entry(hass, regions, names=self.OLD, map_ids=map_ids)
+        await self._build(entry, self.NOW, zones)
+        assert entry.runtime_data.prime_room_names == self.OLD
+        assert entry.runtime_data.prime_former_room_names == {}
+
+
+_ids = st.sampled_from([str(n) for n in range(10, 20)])
+
+
+@given(
+    kept=st.dictionaries(_ids, st.sampled_from(["MAP-1", "MAP-2"])),
+    current=st.sets(_ids),
+)
+def test_only_this_maps_missing_regions_are_gone(kept, current):
+    from custom_components.roomba_plus.prime_room_map import regions_gone_from_map
+
+    gone = regions_gone_from_map(kept, "MAP-1", current)
+    assert all(kept[rid] == "MAP-1" for rid in gone)
+    assert not gone & current
+    # What is left of this map is on the map, unless the map said nothing.
+    left = {rid for rid, mid in kept.items() if mid == "MAP-1"} - gone
+    assert left <= current or (not current and not gone)
+
+
+class TestTwoMapsWithTheSameNumbers:
+    """#321 (@arielgr): two floors, both with rooms 10, 11 and 13. One
+    name per number gave the first floor the second floor's names."""
+
+    FIRST = {"10": "Dining Room", "11": "Living Room", "12": "Kitchen", "13": "Bathroom"}
+    SECOND = {"10": "Master Bedroom", "11": "Hallway", "13": "Master Bathroom", "14": "Office"}
+    VERSIONS = [
+        {"p2map_id": "MAP-1", "active_p2mapv_id": "V1"},
+        {"p2map_id": "MAP-2", "active_p2mapv_id": "V1"},
+    ]
+
+    def _entry(self, hass, maps=None):
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.prime_rest import PrimeRest
+
+        maps = maps or {"MAP-1": self.FIRST, "MAP-2": self.SECOND}
+        cloud = SimpleNamespace(
+            get_map_geojson_link=AsyncMock(return_value={"map_url": "https://x"}),
+            get_map_version=AsyncMock(side_effect=lambda map_id, _version: {
+                "geojson_details": {"regions": [
+                    {"id": rid, "name": name} for rid, name in maps[map_id].items()
+                ]}}),
+        )
+        rest = PrimeRest(cloud, "0123456789ABCDEF")
+        rest.download_map_bundle = AsyncMock(return_value=b"tgz")
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=MagicMock(), prime_rest=rest,
+            connection_type=ConnectionType.CLOUD_ONLY,
+        )
+        data.hass_ref = hass
+        return SimpleNamespace(
+            entry_id="E321", title="Prime", runtime_data=data, options={}, data={}), cloud
+
+    async def _build(self, entry, map_id, rooms, version="V1"):
+        from unittest.mock import patch
+
+        from custom_components.roomba_plus.prime_room_map import async_build_prime_floor_plan
+
+        layer = {"features": [
+            {"id": rid, "properties": {"name": name}} for rid, name in rooms.items()
+        ]}
+        with patch("roombapy_prime.models.map_bundle.parse_map_bundle",
+                   return_value={"rooms": layer}):
+            return await async_build_prime_floor_plan(entry, map_id, version)
+
+    async def test_each_map_keeps_its_own_names(self, hass):
+        from custom_components.roomba_plus.prime_room_map import async_restore_prime_room_names
+
+        entry, _cloud = self._entry(hass)
+        await self._build(entry, "MAP-1", self.FIRST)
+        plan = await self._build(entry, "MAP-2", self.SECOND)
+
+        data = entry.runtime_data
+        both = {"MAP-1": self.FIRST, "MAP-2": self.SECOND}
+        assert data.prime_room_names_by_map == both
+        assert plan.room_names == self.SECOND  # no Kitchen on the second floor
+        # The flat view: a name and its map belong together.
+        assert data.prime_room_names == {**self.SECOND, **self.FIRST}
+        assert data.prime_room_map_ids == {**dict.fromkeys(self.FIRST, "MAP-1"), "14": "MAP-2"}
+
+        after, _cloud = self._entry(hass)
+        await async_restore_prime_room_names(hass, after)
+        assert after.runtime_data.prime_room_names_by_map == both
+
+    async def test_names_mixed_by_an_earlier_version_go(self, hass):
+        """What 4.9.0 kept, and a map whose bundle does not name room 13."""
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_map_versions = {"MAP-1": "V1", "MAP-2": "V1"}
+        data.prime_room_names = {**self.FIRST, **self.SECOND}
+        data.prime_room_map_ids = {**dict.fromkeys(self.FIRST, "MAP-1"), "14": "MAP-2"}
+
+        named = {rid: name for rid, name in self.FIRST.items() if rid != "13"}
+        await self._build(entry, "MAP-1", named)
+        assert data.prime_room_names_by_map == {"MAP-1": named}
+        assert data.prime_room_names == {**named, "14": "Office"}
+
+    async def test_kept_names_stay_where_the_cloud_gives_none(self, hass):
+        """The version document lists MAP-2's rooms without names: what
+        4.9.0 kept for it stays until its bundle names them."""
+        from custom_components.roomba_plus.models import prime_names_on_map
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, _cloud = self._entry(
+            hass, {"MAP-1": {"10": "Kitchen"}, "MAP-2": {"20": None, "21": None}})
+        data = entry.runtime_data
+        data.prime_map_versions = {"MAP-1": "V1", "MAP-2": "V1"}
+        data.prime_room_names = {"10": "Kitchen", "20": "Office", "21": "Mixed up"}
+        data.prime_room_map_ids = {"10": "MAP-1", "20": "MAP-2", "21": "MAP-2"}
+
+        await async_read_prime_map_names(entry, self.VERSIONS)
+        assert prime_names_on_map(data, "MAP-2") == {"20": "Office", "21": "Mixed up"}
+        assert prime_names_on_map(data, "MAP-1") == {"10": "Kitchen"}
+
+        await self._build(entry, "MAP-2", {"20": "Study"})
+        assert prime_names_on_map(data, "MAP-2") == {"20": "Study"}
+
+    async def test_a_number_lost_on_one_map_stays_on_the_other(self, hass):
+        from custom_components.roomba_plus.models import prime_rooms_gone
+
+        maps = {"MAP-1": dict(self.FIRST), "MAP-2": self.SECOND}
+        entry, _cloud = self._entry(hass, maps)
+        await self._build(entry, "MAP-1", self.FIRST)
+        await self._build(entry, "MAP-2", self.SECOND)
+        del maps["MAP-1"]["13"]
+        await self._build(entry, "MAP-1", maps["MAP-1"], "V2")
+
+        data = entry.runtime_data
+        assert data.prime_room_names["13"] == "Master Bathroom"
+        assert data.prime_room_map_ids["13"] == "MAP-2"
+        assert data.prime_former_room_names == {"MAP-1/13": "Bathroom"}
+        assert "13" not in prime_rooms_gone(data)
+
+    async def test_the_map_not_on_screen_is_named_too_once_per_version(self, hass):
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, cloud = self._entry(hass)
+        await async_read_prime_map_names(entry, self.VERSIONS[:1])
+        cloud.get_map_version.assert_not_awaited()  # one map: nothing asked
+
+        await async_read_prime_map_names(entry, self.VERSIONS)
+        await async_read_prime_map_names(entry, self.VERSIONS)
+        assert entry.runtime_data.prime_room_names_by_map == {
+            "MAP-1": self.FIRST, "MAP-2": self.SECOND}
+        assert cloud.get_map_version.await_count == 2
+
+    async def test_a_map_that_cannot_be_read_is_asked_again(self, hass):
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, cloud = self._entry(hass)
+        answer = cloud.get_map_version.side_effect
+        cloud.get_map_version.side_effect = OSError("cloud away")
+        await async_read_prime_map_names(entry, self.VERSIONS)
+        assert entry.runtime_data.prime_room_names_by_map == {}
+        cloud.get_map_version.side_effect = answer
+        await async_read_prime_map_names(entry, self.VERSIONS)
+        assert set(entry.runtime_data.prime_room_names_by_map) == {"MAP-1", "MAP-2"}
+
+    async def test_a_deleted_map_goes_with_its_names(self, hass):
+        """Review of 4.9.1b8: a home mapped again after deleting its map
+        numbers its rooms from the start. "Kitchen" was the bedroom."""
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, cloud = self._entry(hass)
+        data = entry.runtime_data
+        await self._build(entry, "MAP-1", self.FIRST)
+        await async_read_prime_map_names(entry, [])  # nothing listed: no evidence
+        await async_read_prime_map_names(entry, None)
+        assert data.prime_room_names == self.FIRST
+
+        data.prime_map_versions = {"MAP-1": "V1"}  # what the last read left
+        asked = cloud.get_map_version.await_count
+        await async_read_prime_map_names(entry, self.VERSIONS[1:])
+        assert cloud.get_map_version.await_count == asked + 1
+        await async_read_prime_map_names(entry, self.VERSIONS[1:])
+        assert cloud.get_map_version.await_count == asked + 1  # only when one went
+        assert data.prime_room_names_by_map == {"MAP-2": self.SECOND}
+        # Under its map only: the bare number is the new map's.
+        assert data.prime_former_room_names == {
+            f"MAP-1/{rid}": name for rid, name in self.FIRST.items()}
+        assert data.prime_room_names == self.SECOND
+        assert set(data.prime_room_map_ids.values()) == {"MAP-2"}
+
+    async def test_a_map_without_a_version_is_not_deleted(self, hass):
+        """Setup keeps no version for it; only a listing says what is gone."""
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_room_names_by_map = {"MAP-2": dict(self.SECOND)}
+        data.prime_map_versions = {"MAP-1": "V1"}
+        await self._build(entry, "MAP-1", self.FIRST)
+        assert data.prime_room_names_by_map["MAP-2"] == self.SECOND
+
+    async def test_the_new_maps_zone_takes_its_name_from_the_command(self, hass):
+        """The deleted map had a zone of that number."""
+        from custom_components.roomba_plus.prime_room_map import async_read_prime_map_names
+
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_room_names_by_map = {"MAP-1": {"100": "Rug"}}
+        data.prime_status_coordinator = SimpleNamespace(data={"rw-software": {"lastCommand": {
+            "p2map_id": "MAP-2", "regions": [{"region_id": "100", "region_name": "Litter"}]}}})
+        await async_read_prime_map_names(entry, self.VERSIONS[1:])
+        await self._build(entry, "MAP-2", self.SECOND)
+        assert data.prime_room_names["100"] == "Litter"
+
+    async def test_the_last_command_does_not_name_a_deleted_maps_zone(self, hass):
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_map_versions = {"MAP-2": "V1"}
+        data.prime_status_coordinator = SimpleNamespace(data={"rw-software": {"lastCommand": {
+            "p2map_id": "MAP-1", "regions": [{"region_id": "101", "region_name": "Rug"}]}}})
+        await self._build(entry, "MAP-2", self.SECOND)
+        assert "101" not in data.prime_room_names
+
+    async def test_a_zone_the_command_names_is_its_maps(self, hass):
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        await self._build(entry, "MAP-1", self.FIRST)
+        await self._build(entry, "MAP-2", self.SECOND)
+        data.prime_status_coordinator = SimpleNamespace(data={"rw-software": {"lastCommand": {
+            "p2map_id": "MAP-2", "regions": [{"region_id": "101", "region_name": "Rug"}]}}})
+        await self._build(entry, "MAP-1", self.FIRST)
+        assert data.prime_room_names_by_map["MAP-2"]["101"] == "Rug"
+        assert "101" not in data.prime_room_names_by_map["MAP-1"]
+
+    async def test_the_outlines_change_with_the_picture(self, hass, monkeypatch):
+        """The second floor's rooms stayed drawn over the first floor: the
+        picture was new, the attributes a card draws from were not."""
+        from custom_components.roomba_plus import image_prime as ip
+
+        entry, _cloud = self._entry(hass)
+        data = entry.runtime_data
+        data.prime_rest.get_active_map_versions = AsyncMock(return_value=self.VERSIONS)
+        data.prime_status_coordinator = SimpleNamespace(data={"ro-currentstate": {"p2maps": [
+            {"p2map_id": "MAP-1", "p2mapv_id": "V1"}, {"p2map_id": "MAP-2", "p2mapv_id": "V1"}]}})
+        ring = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]
+
+        async def polygons(_entry, map_id):
+            names = self.FIRST if map_id == "MAP-1" else self.SECOND
+            return dict.fromkeys(names, ring), dict(names), {}
+
+        async def plan(_entry, map_id, _version):
+            return ip.PrimeFloorPlan(
+                room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
+                furniture=[], dock=None, p2map_id=map_id)
+
+        monkeypatch.setattr(ip, "async_build_prime_room_polygons", polygons)
+        monkeypatch.setattr(ip, "async_build_prime_floor_plan", plan)
+        entity = ip.PrimeRoomsImage("0123456789ABCDEF", entry, hass)
+        entity.hass = hass
+        written = []
+        monkeypatch.setattr(
+            entity, "async_write_ha_state",
+            lambda: written.append(sorted(entity.extra_state_attributes["rooms"])))
+
+        data.prime_selected_map_id = "MAP-2"
+        await entity.async_image()
+        data.prime_selected_map_id = "MAP-1"
+        await entity.async_image()
+        assert written == [sorted(self.SECOND), sorted(self.FIRST)]
+        await entity.async_image()
+        assert len(written) == 2  # a write makes the browser ask again
+
+
+_names = st.dictionaries(
+    st.sampled_from(["10", "11", "12", "13"]), st.sampled_from(["Bath", "Hall", "Den"]))
+
+
+@given(reads=st.lists(st.tuples(st.sampled_from(["MAP-1", "MAP-2", "MAP-3"]), _names), max_size=8))
+async def test_a_flat_name_is_always_the_one_its_map_gives(reads):
+    """#321, over any order of map reads: each map holds what was last read
+    from it, and the flat view never pairs a name with another map."""
+    from custom_components.roomba_plus.models import RoombaData
+    from custom_components.roomba_plus.prime_room_map import _async_note_map_names
+
+    data = RoombaData(blid="0123456789ABCDEF")
+    entry = SimpleNamespace(entry_id="E", runtime_data=data)
+    last = {}
+    for map_id, names in reads:
+        await _async_note_map_names(entry, {map_id: names}, {map_id: {*names, "99"}})
+        # A first reading without names says nothing once there are several maps.
+        if names or map_id in last or not last:
+            last[map_id] = names
+    assert data.prime_room_names_by_map == last
+    assert set(data.prime_room_names) == {rid for names in last.values() for rid in names}
+    for rid, name in data.prime_room_names.items():
+        assert last[data.prime_room_map_ids[rid]][rid] == name
+
+
+@given(
+    reads=st.lists(st.tuples(st.sampled_from(["MAP-1", "MAP-2", "MAP-3"]), _names), max_size=6),
+    listed=st.sets(st.sampled_from(["MAP-1", "MAP-2", "MAP-3"]), min_size=1),
+)
+async def test_no_name_of_a_map_that_is_not_listed_stays(reads, listed):
+    from custom_components.roomba_plus.models import RoombaData
+    from custom_components.roomba_plus.prime_room_map import _async_note_map_names
+
+    data = RoombaData(blid="0123456789ABCDEF")
+    entry = SimpleNamespace(entry_id="E", runtime_data=data)
+    for map_id, names in reads:
+        await _async_note_map_names(entry, {map_id: names}, {map_id: {*names, "99"}})
+    kept = {m: n for m, n in data.prime_room_names_by_map.items() if m in listed}
+    await _async_note_map_names(entry, {}, {}, listed)
+    assert data.prime_room_names_by_map == kept
+    assert set(data.prime_room_map_ids.values()) <= listed
+    assert set(data.prime_room_names) == {rid for names in kept.values() for rid in names}
+    for rid, name in data.prime_room_names.items():
+        assert kept[data.prime_room_map_ids[rid]][rid] == name

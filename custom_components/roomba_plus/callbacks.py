@@ -3,7 +3,7 @@
 Handles all push-based state updates from the robot:
   - Mission lifecycle detection (start → end phase transitions)
   - MissionStore record building and persistence
-  - Map-retrain detection via user_pmapv_id changes
+  - A new map version from the robot, and a map the user changed
   - L3 runtime error state updates
 
 Extracted from __init__.py (v2.0 refactor).
@@ -73,7 +73,9 @@ if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
 
+from .cloud_coordinator import user_map_versions
 from .structural_failures import record_failure, record_success
+from .stuck import fire_stuck
 from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
 from .robot_log import robot_logger
 
@@ -789,6 +791,19 @@ def _capture_zone_names(
     return []  # NONE (600-series) or SMART without cloud
 
 
+def _capture_map(entry: Any, reported: dict[str, Any]) -> str | None:
+    """The map the running mission's rooms were asked for on, or None."""
+    last_cmd = _merged_top_level(entry, reported, "lastCommand")
+    held = getattr(entry.runtime_data, "mission_command", None)
+    if not mission_command_regions(
+        _merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
+    ):
+        return None
+    command = mission_command(last_cmd, held)
+    pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
+    return str(pmap_id) if pmap_id else None
+
+
 def _command_summary(command: Any) -> dict[str, Any]:
     """A command as evidence: what, who, when, how many regions."""
     command = command if isinstance(command, dict) else {}
@@ -952,8 +967,12 @@ async def async_record_mission(
     travel_room_changes: int | None = None,
     ended_at_ts: float | None = None,
     ended_by: str | None = None,
+    map_id: str | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
+
+    `map_id`: the map a room mission was sent to. A room's name can be on
+    two maps, and `retry_missed_rooms` has to clean the one meant (I39).
 
     `ended_by`: why a mission ended before it was done, when the robot
     says so without an error -- `low_battery`. Stored only then.
@@ -1175,6 +1194,8 @@ async def async_record_mission(
         record["travel_room_changes"] = int(travel_room_changes)
     if ended_by:
         record["ended_by"] = ended_by
+    if map_id and scope == "rooms":
+        record["requested_map_id"] = map_id
     if ended_at_ts:
         # Its end was not seen: the cloud's copy, if there is one, gives
         # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
@@ -1665,6 +1686,7 @@ def _handle_mission_start(
     ):
         ms.had_cleaning_phase = True
         ms.current_mission_zones = _capture_zone_names(entry, reported)
+        ms.current_mission_map = _capture_map(entry, reported)
         _start_position_rooms(entry)
         ms.current_mission_scope = _capture_scope(entry, reported)
         _note_mission_start_command(entry, reported, ms.current_mission_scope)
@@ -1958,6 +1980,7 @@ def _update_room_progress(
                 # start left @msva17's j7+ recording "Office" as asked
                 # for and "Charlie Bedroom" as cleaned instead.
                 ms.current_mission_zones = _capture_zone_names(entry, {})
+                ms.current_mission_map = _capture_map(entry, {})
                 ms.current_mission_scope = _capture_scope(entry, {})
             if _is_new_mission or _replanned:
                 _position_room = getattr(entry.runtime_data, "position_room", None)
@@ -2398,6 +2421,11 @@ def _confirm_mission_end(
             ms.finished_by_robot
             and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
             and result_override not in ("error", "stuck_and_abandoned")
+            # COUNTED ONLY AFTER THE END, in a message without a mission
+            # status (@msva17's j7+, #286): no stuck was seen on the way, so
+            # there is no override, and the record says `stuck`. The room
+            # must not be done where the mission is not.
+            and not (result_override is None and nstuck_delta > 0)
         )
         if _last_room_finished:
             try:
@@ -2416,7 +2444,7 @@ def _confirm_mission_end(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
         entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, map_id=ms.current_mission_map, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
         )
         if _last_room_finished and not ms.ended_while_away_at:
             try:
@@ -2432,6 +2460,7 @@ def _confirm_mission_end(
             _mts.clear(hass, entry.entry_id)
 
         ms.current_mission_zones = []
+        ms.current_mission_map = None
         ms.current_mission_scope = None
         ms.start_initiator = None
         ms.ended_while_away_at = 0.0
@@ -3233,6 +3262,15 @@ def make_mission_callback(
 
         if phase == "stuck" and ms.had_cleaning_phase and not ms.stuck_phase_at:
             ms.stuck_phase_at = _time_mod.time()
+        # SAID ONCE PER TIME IT GETS STUCK, as on Prime (#307): not again
+        # while it stays stuck, and not for a robot already stuck when
+        # Home Assistant started.
+        if (
+            phase == "stuck"
+            and ms.had_cleaning_phase
+            and ms.last_phase not in ("", "stuck")
+        ):
+            fire_stuck(hass, entry, entry.runtime_data.roomba_reported_state(), phase=phase)
         if ms.had_cleaning_phase and "bbrun" in reported and not ms.had_stuck_event:
             bbrun_now = reported["bbrun"]
             current_nstuck = bbrun_now.get("nStuck", ms.nstuck_at_start)
@@ -3498,6 +3536,11 @@ def make_mission_callback(
         if _travelling is True and not ms.was_travelling and _is_drive_off_the_dock(ms):
             # What the robot did before this drive was backing off the dock.
             ms.cleaned_in_room = False
+            # Nor has it worked in the first room yet. @msva17's j7+ (#286)
+            # said `run` without the travel bit while it backed off the
+            # dock, then drove to a room it could not reach and went home:
+            # the room was recorded as cleaned and reported completed.
+            ms.ran_in_room = False
         # NOT ON THE MESSAGE THAT ENDS A DRIVE (#257). That message is
         # `run` and not travelling, so it set the flag just before the
         # advance read it: every drive ending in `run` counted as leaving
@@ -4006,41 +4049,27 @@ def make_map_retrain_callback(
     cloud_coordinator: IrobotCloudCoordinator,
     entry: RoombaConfigEntry,
 ) -> Any:
-    """Return an MQTT message callback that detects Smart Map retrains.
+    """Return an MQTT message callback that reads the cloud again when the
+    robot has saved a new map version, before the daily poll would.
 
-    Triggers an immediate cloud coordinator refresh when user_pmapv_id
-    changes in the MQTT state — earlier than the 24-hour poll interval.
-
-    v2.9.0 EVENT-BUS: also fires roomba_plus_map_retrain_started immediately
-    on detection, and roomba_plus_map_retrain_completed only after the
-    cloud refresh coroutine actually finishes (not merely "requested") —
-    via a wrapper coroutine so "completed" carries real information instead
-    of firing ~0ms after "started" every time.
+    THE ROBOT SAVES ONE AFTER EVERY MISSION (`reported.pmaps`; every
+    recording of an i, j or m6 shows it). Until 4.9.1 each was announced
+    as a retrain: @azrael-229's six single rooms sent six notifications
+    (#286). Whether the map really changed is told by the cloud, see
+    `make_map_changed_callback`.
     """
     last_pmapv: dict[str, str] = {}  # pmap_id → last seen pmapv_id
 
-    async def _refresh_and_report(pids: list[str]) -> None:
-        for pid in pids:
-            hass.bus.async_fire(
-                EVENT_MAP_RETRAIN_STARTED,
-                {"entry_id": entry.entry_id, "name": entry.title, "pmap_id": pid},
-            )
+    async def _refresh(pids: list[str]) -> None:
         try:
             await cloud_coordinator.async_request_refresh()
-            record_success("map retrain refresh")
+            record_success("map version refresh")
         except Exception:  # noqa: BLE001
-            record_failure("map retrain refresh", "refreshing after a retrain")
+            record_failure("map version refresh", "refreshing after a new map version")
             _LOGGER.debug(
-                "Roomba+ cloud: map retrain refresh failed for pmap(s) %s — "
-                "no map_retrain_completed event fired",
+                "Roomba+ cloud: refresh after a new map version failed for pmap(s) %s",
                 [p[:12] for p in pids],
                 exc_info=True,
-            )
-            return
-        for pid in pids:
-            hass.bus.async_fire(
-                EVENT_MAP_RETRAIN_COMPLETED,
-                {"entry_id": entry.entry_id, "name": entry.title, "pmap_id": pid},
             )
 
     def _on_roomba_message(json_data: dict[str, Any]) -> None:
@@ -4050,19 +4079,53 @@ def make_map_retrain_callback(
         for pmap_entry in pmaps:
             for pid, pmapv in pmap_entry.items():
                 if last_pmapv.get(pid) not in (None, pmapv):
-                    _LOGGER.info(
-                        "Roomba+ cloud: user_pmapv_id changed for pmap %s "
-                        "(%s → %s) — triggering cloud refresh",
-                        pid[:12], last_pmapv[pid][:12], pmapv[:12],
+                    _LOGGER.debug(
+                        "Roomba+ cloud: the robot saved a new version of pmap %s "
+                        "(%s → %s) — refreshing",
+                        pid[:12], last_pmapv[pid][:15], pmapv[:15],
                     )
                     changed_pids.append(pid)
                 last_pmapv[pid] = pmapv
         if changed_pids:
-            entry.async_create_task(
-                hass, _refresh_and_report(changed_pids)
-            )
+            entry.async_create_task(hass, _refresh(changed_pids))
 
     return _on_roomba_message
+
+
+def make_map_changed_callback(
+    hass: HomeAssistant,
+    cloud_coordinator: Any,
+    entry: RoombaConfigEntry,
+) -> Any:
+    """Return a cloud listener that announces a map the USER changed.
+
+    `roomba_plus_map_retrain_started` and `_completed`, one after the
+    other: the change is known only once the cloud has been read, and
+    then Roomba+ has the new rooms. The names are from when the robot's
+    own versions were taken for retrains. The first versions seen are the
+    baseline, so a restart announces nothing.
+    """
+    known = user_map_versions(cloud_coordinator.data)
+
+    @callback
+    def _on_cloud_refresh() -> None:
+        if not cloud_coordinator.last_update_success:
+            return
+        for pmap_id, version in user_map_versions(cloud_coordinator.data).items():
+            before = known.get(pmap_id)
+            known[pmap_id] = version
+            if before in (None, version):
+                continue
+            _LOGGER.info(
+                "Roomba+ cloud: map %s was changed (%s → %s)",
+                pmap_id[:12], before, version,
+            )
+            for event in (EVENT_MAP_RETRAIN_STARTED, EVENT_MAP_RETRAIN_COMPLETED):
+                hass.bus.async_fire(event, {
+                    "entry_id": entry.entry_id, "name": entry.title, "pmap_id": pmap_id,
+                })
+
+    return _on_cloud_refresh
 
 
 def make_map_updating_callback(
@@ -4135,6 +4198,29 @@ def _umf_version_changed(
     return bool(aligner.pmap_version_id != current_version)
 
 
+async def async_align(hass: HomeAssistant, aligner: Any, coordinator: Any) -> float:
+    """Align a newly built aligner with everything already at hand.
+
+    The robot's own door crossings decide where there are any. A robot
+    that sends no position by itself has none; for it the cloud's records
+    of missions that went from room to room are the evidence. Those were
+    looked at only after a cloud refresh, so the rooms map went back to
+    "not aligned" with every restart and every new map version, for up to
+    a day, with the records in hand (#306, a Combo j9+).
+    """
+    conf: float = await hass.async_add_executor_job(aligner.align)
+    if aligner.aligned:
+        return conf
+    markers = getattr(aligner, "_geometry_store", None)
+    if any(m.mission_count >= 2 for m in getattr(markers, "door_markers", None) or []):
+        return conf
+    positions = _extract_traversal_umf_positions(coordinator.raw_records, aligner)
+    if not positions:
+        return conf
+    aligner.set_bootstrap_markers(positions)
+    return float(await hass.async_add_executor_job(aligner.align))
+
+
 async def _async_realign(
     hass: HomeAssistant,
     entry: "RoombaConfigEntry",
@@ -4156,7 +4242,7 @@ async def _async_realign(
     )
     if aligner is None:
         return
-    conf = await hass.async_add_executor_job(aligner.align)
+    conf = await async_align(hass, aligner, coordinator)
     data.umf_aligner = aligner
     _LOGGER.info(
         "Roomba+ UmfAligner: re-aligned confidence=%.2f aligned=%s for %s",

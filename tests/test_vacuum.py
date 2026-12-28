@@ -3607,14 +3607,25 @@ class TestSkipTheCurrentRoom:
     def _vacuum(self, state=None, index=0):
         from collections import deque
 
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
         data = _make_smart_data(regions=[{"id": "21", "name": "Foyer"},
                                          {"id": "5", "name": "Couch"},
                                          {"id": "9", "name": "Bathroom"}])
         data.skip_attempts = deque(maxlen=10)
         data.sent_commands = deque(maxlen=20)
         data.mission_command = dict(self._START)
-        data.mission_timer_store.planned_rooms = ["Foyer", "Couch", "Bathroom"]
-        data.mission_timer_store.current_room_idx = index
+        # The room the robot was seen in, unless a test takes that back.
+        mts = data.mission_timer_store = MissionTimerStore()
+        mts.set_mission_plan("B_7", ["Foyer", "Couch", "Bathroom"], None, MagicMock(), "e")
+        mts.current_room_idx = index
+        mts.visited_rooms = [index]
+        mts.room_from_position = True
+        data.robot_profile_store = None
+        data.position_room = None
+        data.cloud_coordinator.region_names_by_type = {
+            "PM1": {"rid": {"21": "Foyer", "9": "Bathroom"}, "zid": {"5": "Couch"}}}
+        data.roomba.master_state = {"state": {"reported": state or self._RUNNING}}
         v = _make_vacuum_entity(state or self._RUNNING, runtime_data=data)
         v.hass = MagicMock()
         return v, data
@@ -3649,7 +3660,8 @@ class TestSkipTheCurrentRoom:
         (attempt,) = data.skip_attempts
         assert attempt["generation"] == "classic"
         assert attempt["sent"] == "skip"
-        assert attempt["room"] == {"source": "tracked", "index": 1, "of": 3, "rid": "5", "last_room": False}
+        assert attempt["room"] == {
+            "source": "tracked", "index": 1, "of": 3, "shown": True, "rid": "5", "last_room": False}
         assert (attempt["before"]["room_index"], attempt["before"]["rooms_planned"]) == (1, 3)
         assert data.sent_commands[-1]["verb"] == "skip (skip)"
 
@@ -3717,16 +3729,10 @@ class TestSkipTheCurrentRoom:
 
     def _tracked(self, index=0):
         """With a real timer store and position tracker (4.4.1)."""
-        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
         from custom_components.roomba_plus.position_room import PositionRoomTracker
 
         v, data = self._vacuum(index=index)
-        mts = MissionTimerStore()
-        mts.mission_id = "B_7"
-        mts.planned_rooms = ["Foyer", "Couch", "Bathroom"]
-        mts.current_room_idx = index
-        mts.visited_rooms = [index]
-        data.mission_timer_store = mts
+        mts = data.mission_timer_store
         clock = {"now": 100.0}
         data.position_room = PositionRoomTracker(clock=lambda: clock["now"])
         v.async_write_ha_state = MagicMock()
@@ -3808,6 +3814,97 @@ class TestSkipTheCurrentRoom:
         assert 1 in mts.visited_rooms
         fire(20)
         assert mts.current_room_idx == 0
+
+    def _by_the_clock(self, monkeypatch, minutes):
+        """No position and no drive: ten minutes a room, by the clock."""
+        from custom_components.roomba_plus import sensor_rooms
+
+        v, data, mts, _clock = self._tracked(index=0)
+        mts.visited_rooms, mts.room_from_position = [], False
+        mts.run_sec = minutes * 60.0
+        monkeypatch.setattr(
+            sensor_rooms, "_compute_room_time_estimates", lambda _e, names: [600.0] * len(names))
+        return v, data, mts
+
+    @staticmethod
+    def _shown(v):
+        from custom_components.roomba_plus.sensor_rooms import _resolve_smart_tier_room_state
+
+        state = _resolve_smart_tier_room_state(v._config_entry)
+        return state["current_room"], state["current_room_source"]
+
+    @pytest.mark.asyncio
+    async def test_the_room_on_display_is_skipped(self, monkeypatch):
+        """4.9.1, Card I38: after 12 minutes the clock shows the couch,
+        room tracking still has the foyer, and the button skipped that."""
+        fire = self._all_timers(monkeypatch)
+        v, data, mts = self._by_the_clock(monkeypatch, 12)
+        assert self._shown(v) == ("Couch", "estimate")
+
+        await v.async_send_command("skip")
+
+        assert v.vacuum.send_command.await_args.args[1]["regions"] == [
+            {"region_id": "5", "type": "zid"}]
+        assert data.skip_attempts[-1]["room"]["source"] == "estimate"
+        assert mts.skipped_rooms == ["Couch"]
+        assert self._shown(v) == ("Couch", "estimate"), "not `position`: none came"
+        fire(20)
+        assert self._shown(v) == ("Bathroom", "estimate")
+        assert mts.visited_rooms == [0, 1, 2], "nothing waits for the foyer"
+
+    @pytest.mark.asyncio
+    async def test_the_last_room_by_the_clock_does_not_end_the_mission(self, monkeypatch):
+        """The robot may still be two rooms behind: leave out the last one,
+        as the Classic app does, instead of sending it home."""
+        self._all_timers(monkeypatch)
+        v, _data, mts = self._by_the_clock(monkeypatch, 25)
+        assert self._shown(v)[0] == "Bathroom"
+
+        await v.async_send_command("skip")
+
+        (call,) = v.vacuum.send_command.await_args_list
+        assert call.args[0] == "skip" and call.args[1]["regions"][0]["region_id"] == "9"
+
+    @pytest.mark.asyncio
+    async def test_the_last_room_named_from_another_does_not_either(self, monkeypatch):
+        self._all_timers(monkeypatch)
+        v, _data, mts, _clock = self._tracked(index=0)
+
+        await v.async_send_command("skip", {"room": "Bathroom"})
+
+        assert [c.args[0] for c in v.vacuum.send_command.await_args_list] == ["skip"]
+        assert mts.skipped_rooms == ["Bathroom"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("room", "region"), [
+        ("Bedroom", {"region_id": "1", "type": "rid"}),
+        ("Office", {"region_id": "2", "type": "rid"}),
+        ("Rug", {"region_id": "3", "type": "zid"}),
+    ])
+    async def test_a_name_means_the_room_on_the_missions_map(self, monkeypatch, room, region):
+        """4.9.1, Card I38: region numbers repeat across maps. "Bedroom"
+        is 2 on the active map and was taken for the office, which is 2
+        where the robot cleans; "Office" was refused, and so was a zone
+        with a room's number."""
+        self._all_timers(monkeypatch)
+        v, data, mts, _clock = self._tracked(index=0)
+        start = {**self._START, "pmap_id": "MAP_B", "regions": [
+            {"region_id": "1", "type": "rid"}, {"region_id": "2", "type": "rid"},
+            {"region_id": "3", "type": "zid"}, {"region_id": "3", "type": "rid"}]}
+        data.mission_command = start
+        v.vacuum_state = {**self._RUNNING, "lastCommand": start}
+        data.roomba.master_state = {"state": {"reported": v.vacuum_state}}
+        mts.planned_rooms = ["Bedroom", "Office", "Rug", "Bath"]
+        cloud = data.cloud_coordinator
+        cloud.active_pmap_id = "MAP_A"
+        cloud.region_names_by_type = {
+            "MAP_A": {"rid": {"1": "Kitchen", "2": "Bedroom", "3": "Hall"}, "zid": {}},
+            "MAP_B": {"rid": {"1": "Bedroom", "2": "Office", "3": "Bath"}, "zid": {"3": "Rug"}},
+        }
+
+        await v.async_send_command("skip", {"room": room})
+
+        assert v.vacuum.send_command.await_args.args[1]["regions"] == [region]
 
     @pytest.mark.asyncio
     async def test_another_mission_by_then_is_left_alone(self, monkeypatch):

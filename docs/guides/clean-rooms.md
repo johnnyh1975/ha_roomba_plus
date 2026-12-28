@@ -74,6 +74,8 @@ The cleaning mode chosen on the vacuum (the *Cleaning mode* select) applies to e
 
 The left side of the dialog lists the robot's rooms with their names from the iRobot account, grouped by floor if you set a floor label under Configure. The right side is your Home Assistant areas. You match them yourself: room names and area names differ by language and spelling, and a wrong automatic match, cleaning the wrong room, would be worse than none. It takes about a minute. If the robot retrains its map later, Home Assistant asks you to confirm the mapping again.
 
+On a Prime robot, two rooms of the same name on one map are both listed, one of them with its number, such as *Bathroom* and *Bathroom (13)*. Naming them apart in the iRobot app makes them easier to tell.
+
 ### Using the action
 
 ```yaml
@@ -90,11 +92,11 @@ The area of a room is used everywhere Roomba+ names a room's area: the device tr
 
 ## Skipping the current room
 
-**Applies to:** Classic robots that offer skipping (button and command) · Prime (command only, not yet confirmed on a robot)
+**Applies to:** Classic robots that offer skipping · Prime
 
 The iRobot app's *Skip*: the robot leaves the room it is cleaning and goes on to the next room of the mission.
 
-- **Button** `button.{name}_skip_room` (*Skip current room*), on Classic robots that offer skipping. It can be pressed only while the robot cleans.
+- **Button** `button.{name}_skip_room` (*Skip current room*). It can be pressed only while the robot cleans.
 - **Command**, for automations and scripts:
 
 ```yaml
@@ -114,12 +116,14 @@ On Classic robots Roomba+ sends what the iRobot app sends: the mission's map and
 | The robot offers skipping (`cap.mc` 2 or 3) | "This robot does not offer skipping a room." |
 | The robot cleans or drives between rooms (phase `run`); not paused, charging or on its way home | "A room can only be skipped while the robot is cleaning" |
 | A room mission started with its map (`clean_room`, a room or zone selection, the app's room choice) | "Only a room mission started with its map can skip a room." |
-| The room is known: room tracking's current room in a mission sent in order, or the room named in `params` | "The room to skip is not known." |
+| The room is known: the current room shown, in a mission sent in order, or the room named in `params` | "The room to skip is not known." |
 
-- **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean. The Prime app does the same.
+- **It skips the room shown as the current one.** Where that is an estimate (`current_room_source: estimate`), the robot may be in another room; it then leaves out the one shown.
+- **A name means the room of the running mission**, on the map the robot is cleaning.
+- **The last room of a mission sends the robot home** (pause, then dock, as *Return to base*), since nothing is left to clean (Classic). Not when the last room is only an estimate or was named from another room: then the robot leaves that room out and cleans on.
 - **Room tracking moves on.** The skipped room counts as done at once: the remaining time leaves it out and room history does not record it as cleaned. The current room moves when a position confirms the next room, or after 20 seconds, unless the latest position still lies in the skipped room.
 - **Confirmed on two Classic robots**, an i7+ among them.
-- **Prime robots** get the plain `skip` their app sends, through the command only; no Prime robot has been seen taking it yet, so there is no button for them.
+- **Prime robots** get the plain `skip` their app sends, without a room: `params` do nothing. A Roomba Mini stopped and drove to the next room about four seconds later, and after the last room drove home by itself; the mission's result is then `completed_with_skips`.
 - **The diagnostics** keep each attempt under `field_evidence.skip_attempts`: what was sent, how the room was found, and the mission 20 seconds and a minute later.
 
 ## Naming rooms and areas
@@ -189,19 +193,21 @@ Configure → Rooms & zones → **Zone management**
 
 On Prime, the *Select room or zone* also carries `segment_id`, each name's id as `create_schedule` and `update_schedule` take it (`map/12`, `map/zid_3`): a room sent by id names its floor, so one of another floor is refused rather than read as the room of the same number on the schedule's. A name two floors share carries its floor in the list, `Hall (Upstairs)`; a unique name stays as it is. It carries `segment_type` and `zone_room` the same way, from the outlines the rooms map draws: for each map once the rooms map has shown it. Its list is read from the iRobot cloud when the robot reports a changed map, when room names arrive, and otherwise at most every 15 minutes, at the next status message the robot sends, so a map edited in the app can take that long to show, longer while the robot sends nothing.
 
-## Per-room preferences
+<a id="per-room-preferences"></a>
 
-**Applies to:** Prime · not yet confirmed on a robot
+## What a room was last cleaned with
 
-`image.{name}_rooms_map` carries a `room_preferences` attribute: what each room is already set to in the iRobot app.
+**Applies to:** Prime
+
+`image.{name}_rooms_map` carries a `room_last_settings` attribute: the settings of each room's last clean, from the iRobot app or from Home Assistant. Compared with the app and the cleaning history on a Roomba Mini.
 
 ```
-{ "7": {"profile": "deep", "suction_level": 4, "two_pass": true} }
+{ "7": {"suction_level": 4, "two_pass": true, "operating_mode": 2} }
 ```
 
-Keys are room ids. Each value carries only what that room reports (`profile`, `suction_level`, `two_pass`, `carpet_boost`, `scrub`), and **an absent key means the robot did not report it, which is not the same as a zero.** The settings are read under the mode the room last ran in, because the robot stores one set per mode.
+Keys are room ids. Each value carries only what the robot reports (`suction_level`, `two_pass`, `carpet_boost`, `scrub`), and **an absent key means the robot did not report it, which is not the same as a zero.** They are not the cleaning preferences of a room in the iRobot app, which Roomba+ cannot read.
 
-Use it to honour a room's own configuration instead of overriding it; see [Automations](../AUTOMATIONS.md#cleaning-a-room-the-way-it-is-set-up). A diagnostics download includes it and says why when it is empty.
+Use it to clean a room again as it was cleaned last; see [Automations](../AUTOMATIONS.md#cleaning-a-room-as-it-was-last-cleaned). A diagnostics download includes it and says why when it is empty.
 
 ## Favorites are per robot
 

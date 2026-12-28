@@ -13,98 +13,106 @@
     "step": {
       "user": {
         "title": "Dodaj Roomba+",
-        "description": "Wybierz wykrytego robota Roomba lub dodaj go ręcznie.",
         "data": {
-          "host": "Wybierz robota"
+          "host": "Metoda konfiguracji"
         },
         "data_description": {
-          "host": "Robot do skonfigurowania. Zalecana jest konfiguracja z kontem iRobot: działa dla każdego robota, znajduje wszystkie roboty na koncie i nie wymaga naciskania przycisku. Robot łączący się lokalnie nadal potrzebuje swojego adresu w sieci: jest on wyszukiwany, a jeśli nie zostanie znaleziony – pytamy o niego. Roboty znalezione w sieci też są na liście; wybierz ręczne wprowadzanie, jeśli brakuje Twojego."
+          "host": "Konto iRobot znajduje wszystkie roboty bez naciskania HOME. Roboty lokalne potrzebują adresu IP; zapytamy o niego, jeśli nie zostanie znaleziony. Wybierz konfigurację ręczną, jeśli brakuje robota."
         }
       },
       "manual": {
         "title": "Konfiguracja ręczna",
-        "description": "Wprowadź adres IP swojego robota Roomba. Dane logowania znajdziesz pod [{auth_help_url}]({auth_help_url}).",
+        "description": "[Znajdź hasło robota]({auth_help_url})",
         "data": {
           "host": "Adres IP"
         },
         "data_description": {
-          "host": "Lokalny adres IP robota Roomba"
+          "host": "Adres widoczny w routerze."
+        }
+      },
+      "link_method": {
+        "title": "Skonfiguruj {name}",
+        "data": {
+          "link_method": "Metoda konfiguracji"
+        },
+        "data_description": {
+          "link_method": "Po zalogowaniu konto zostanie zapisane na potrzeby nazw pomieszczeń i historii."
         }
       },
       "link": {
         "title": "Połącz robota",
-        "description": "Naciśnij i przytrzymaj przycisk **HOME** na urządzeniu {name} przez około 2 sekundy, aż usłyszysz serię tonów, a następnie zwolnij. Dioda LED Wi-Fi zacznie migać."
+        "description": "Przytrzymaj HOME na robocie {name} przez około 2 sekundy do usłyszenia sygnałów, a następnie puść. Dioda Wi-Fi miga."
       },
       "link_manual": {
         "title": "Wprowadź hasło",
-        "description": "Automatyczne pobieranie hasła nie powiodło się. Wprowadź hasło Roomba ręcznie. Instrukcje: [{auth_help_url}]({auth_help_url}).",
+        "description": "Wprowadź lokalne hasło robota. [Jak znaleźć lokalne hasło]({auth_help_url}).",
         "data": {
           "password": "Hasło"
         },
         "data_description": {
-          "password": "Lokalne hasło robota. Jest odczytywane automatycznie, gdy przytrzymujesz przycisk HOME; wpisz je tylko, jeśli to się nie udało."
+          "password": "Różni się ono od hasła do konta iRobot."
         }
       },
       "cloud_credentials": {
-        "title": "Dane logowania do chmury iRobot (opcjonalne)",
-        "description": "Wszystkie polecenia (start, stop, wybór pomieszczenia) działają lokalnie przez MQTT i nigdy nie korzystają z chmury. Dane logowania do chmury są używane wyłącznie do odczytu nazw pomieszczeń, historii misji i ulubionych — robot jest zawsze sterowany bezpośrednio.\n\nWprowadź adres e-mail i hasło aplikacji iRobot, aby włączyć te funkcje chmurowe, lub pozostaw oba pola puste, aby korzystać tylko z lokalnego MQTT.",
+        "title": "Konto iRobot",
+        "description": "Polecenia pozostają lokalne przez MQTT. Zaloguj się, aby odczytać nazwy pomieszczeń, ulubione i historię lub pozostaw oba pola puste.",
         "data": {
-          "irobot_username": "Adres e-mail iRobot",
-          "irobot_password": "Hasło iRobot"
+          "irobot_username": "Adres e-mail",
+          "irobot_password": "Hasło"
         },
         "data_description": {
-          "irobot_username": "Adres e-mail używany do logowania w aplikacji iRobot.",
-          "irobot_password": "Hasło do aplikacji iRobot."
+          "irobot_username": "Adres e-mail używany w aplikacji iRobot.",
+          "irobot_password": "Hasło do aplikacji, nie lokalne hasło robota."
         }
       },
       "reconfigure": {
         "description": "Zaktualizuj ustawienia połączenia dla {name}.",
         "data": {
           "host": "Adres IP",
-          "password": "Hasło"
+          "password": "Hasło lokalne"
         },
         "data_description": {
-          "host": "Lokalny adres IP robota Roomba.",
-          "password": "Lokalne hasło robota. Zostaw puste, aby pobrać je z konta iRobot (roboty skonfigurowane z kontem)."
+          "host": "Adres widoczny w routerze.",
+          "password": "Zostaw puste, aby użyć hasła z połączonego konta iRobot."
         }
       },
       "reauth_confirm": {
-        "title": "Połącz ponownie z chmurą iRobot",
-        "description": "Roomba+ nie mógł uwierzytelnić się w chmurze iRobot dla „{name}” (obecnie: {current_user}). Lokalne sterowanie MQTT działa dalej niezależnie od tego — dotyczy to tylko funkcji chmurowych (nazwy pomieszczeń, historia misji, ulubione). Podaj aktualny e-mail i hasło do aplikacji iRobot, aby połączyć się ponownie.",
+        "title": "Zaloguj się ponownie",
+        "description": "Zaloguj się ponownie jako {current_user}, aby połączyć {name}. Sterowanie lokalne przez MQTT nadal działa.",
         "data": {
-          "irobot_username": "E-mail iRobot",
-          "irobot_password": "Hasło iRobot"
+          "irobot_username": "Adres e-mail",
+          "irobot_password": "Hasło"
         },
         "data_description": {
-          "irobot_username": "Adres e-mail używany do logowania w aplikacji iRobot.",
-          "irobot_password": "Twoje aktualne hasło do aplikacji iRobot."
+          "irobot_username": "Adres e-mail używany w aplikacji iRobot.",
+          "irobot_password": "Hasło do aplikacji, nie lokalne hasło robota."
         }
       },
       "prime_account": {
-        "title": "Zaloguj się przy użyciu konta iRobot",
-        "description": "Działa z każdym robotem. Wymagane dla modeli Combo/V4, które nie mają konfiguracji lokalnej — i właściwa droga dla każdego robota, którego hasła nie udało się znaleźć automatycznie. Podaj e-mail i hasło konta iRobot; zostaną też wykryte inne roboty na tym koncie.",
+        "title": "Zaloguj się do iRobot",
+        "description": "Działa ze wszystkimi robotami i jest wymagane w modelach Combo/V4. Znajduje również inne roboty na koncie.",
         "data": {
-          "irobot_username": "Adres e-mail iRobot",
-          "irobot_password": "Hasło iRobot"
+          "irobot_username": "Adres e-mail",
+          "irobot_password": "Hasło"
         },
         "data_description": {
-          "irobot_username": "Adres e-mail używany do logowania w aplikacji iRobot.",
-          "irobot_password": "Hasło do aplikacji iRobot."
+          "irobot_username": "Adres e-mail używany w aplikacji iRobot.",
+          "irobot_password": "Hasło do aplikacji, nie lokalne hasło robota."
         }
       },
       "prime_robot_picker": {
         "title": "Wybierz robota",
-        "description": "Roboty na tym koncie. Wybierz jednego do skonfigurowania; pozostałe pojawią się potem w sekcji Wykryte, po jednym kliknięciu każdy. Już skonfigurowane: {configured}.",
+        "description": "Wybierz jednego robota. Pozostałe pojawią się jako wykryte. Już dodano: {configured}.",
         "data": {
           "blid": "Robot"
         },
         "data_description": {
-          "blid": "Robot z Twojego konta iRobot, który chcesz dodać. Każdy robot staje się osobnym wpisem."
+          "blid": "Każdy robot otrzymuje własny wpis integracji."
         }
       },
       "prime_classic_ip": {
         "title": "Adres w sieci lokalnej",
-        "description": "Nie udało się automatycznie znaleźć {name} w sieci lokalnej. Wprowadź jego lokalny adres IP — dane logowania już potwierdzone przez konto iRobot zostaną ponownie wykorzystane.",
+        "description": "Wpisz lokalny adres IP robota {name}.",
         "data": {
           "host": "Adres IP"
         },
@@ -114,22 +122,22 @@
       },
       "known_account": {
         "title": "Konto iRobot",
-        "description": "Inny robot tutaj używa już konta iRobot. Użyj go także dla tego, aby nie wpisywać go ponownie, albo wybierz inne konto.",
+        "description": "Użyj istniejącego konta lub wybierz inne. Logowanie znajduje nowe roboty i sprawdza zapisane hasło.",
         "data": {
           "account": "Konto"
         },
         "data_description": {
-          "account": "Nawet znane konto loguje się raz, aby zobaczyć roboty dodane od tego czasu i sprawdzić, czy zapisane hasło nadal działa."
+          "account": "Użyj zapisanego konta bez ponownego wprowadzania danych logowania."
         }
       },
       "integration_discovery_confirm": {
         "title": "Dodać {name}?",
-        "description": "{name} ({model}) jest na koncie iRobot {account}, którego używa już inny robot tutaj. Dodać go z tym samym kontem? Nie trzeba nic wpisywać; robot Classic zostanie wyszukany w Twojej sieci."
+        "description": "Użyć konta {account} dla {name} ({model})? Wyszukamy roboty lokalne w Twojej sieci."
       }
     },
     "error": {
-      "cannot_connect": "Nie można połączyć się z robotem. Sprawdź, czy jest włączony i dostępny w sieci.",
-      "invalid_auth": "Nieprawidłowe dane logowania. Sprawdź BLID i hasło.",
+      "cannot_connect": "Nie udało się połączyć z robotem. Sprawdź adres IP i czy robot jest online. Jeśli inna aplikacja lub usługa, np. rest980, jest połączona lokalnie, rozłącz ją i spróbuj ponownie.",
+      "invalid_auth": "Sprawdź identyfikator robota i hasło lokalne.",
       "unknown": "Nieoczekiwany błąd. Sprawdź logi Home Assistant, aby uzyskać szczegóły.",
       "cloud_connection_failed": "Nie można połączyć się z chmurą iRobot. Sprawdź, czy Home Assistant ma połączenie z internetem; jeśli tak, serwery iRobot mogą być przez jakiś czas niedostępne.",
       "cloud_connection_broken": "Połączenie z chmurą iRobot zostało przerwane, zanim odpowiedź dotarła w całości. Zwykle jest to przejściowe.",
@@ -535,7 +543,7 @@
       "maintenance_done_failed": "Nie udało się zgłosić wykonania: {error}"
     },
     "abort": {
-      "integration_not_loaded": "Nie można załadować integracji. Sprawdź logi i przeładuj przed otwarciem ustawień.",
+      "integration_not_loaded": "Roomba+ nie jest teraz załadowane. Po zapisaniu ustawień przeładowuje się przez kilka sekund; potem otwórz ustawienia ponownie. Jeśli to nie minie, sprawdź logi.",
       "demand_cleaning_not_supported": "Sprzątanie na żądanie wymaga robota SMART ze skonfigurowanymi danymi logowania do chmury.",
       "no_rest980_rooms_found": "Nie znaleziono pomieszczeń w instalacji roomba_rest980.",
       "rest980_rooms_already_imported": "Wszystkie pomieszczenia z roomba_rest980 są już nazwane w Roomba+.",
@@ -1083,7 +1091,7 @@
         "name": "Misje – Na ładowanie"
       },
       "nav_landmark_quality": {
-        "name": "Nawigacja – Jakość punktów orientacyjnych"
+        "name": "Nawigacja – Jakość śledzenia pozycji"
       },
       "nav_good_landmarks": {
         "name": "Nawigacja – Dobre punkty orientacyjne"
@@ -1880,6 +1888,22 @@
           "auto": "Automatyczne",
           "one_pass": "Jeden przejazd",
           "two_passes": "Dwa przejazdy"
+        }
+      },
+      "obstacle_detection": {
+        "name": "Ustawienie – Wykrywanie przeszkód",
+        "state": {
+          "automatic": "Automatyczne",
+          "dock_only": "Tylko stacja dokująca",
+          "off": "Wyłączone"
+        }
+      },
+      "status_light": {
+        "name": "Ustawienie – Wskaźnik stanu",
+        "state": {
+          "dock_and_charge": "Stan dokowania i ładowania",
+          "dock_only": "Stan dokowania",
+          "none": "Brak wskaźnika stanu"
         }
       },
       "smart_zone_select": {
@@ -2706,6 +2730,10 @@
         "replace_day": {
           "name": "Zastąp dzień",
           "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+        },
+        "allow_same_day": {
+          "name": "Zezwól na ten sam dzień",
+          "description": "Na robocie serii i, s lub j dodaj sprzątanie w dniu, w którym sprząta już inny harmonogram, zamiast je odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         }
       }
     },
@@ -2748,6 +2776,10 @@
         "replace_day": {
           "name": "Zastąp dzień",
           "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+        },
+        "allow_same_day": {
+          "name": "Zezwól na ten sam dzień",
+          "description": "Na robocie serii i, s lub j pozwól harmonogramowi przejąć dzień, w którym sprząta już inny, zamiast go odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         }
       }
     },
@@ -3112,6 +3144,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot przyjął zresetowanie {item}, ale nie zastosował go do żadnej części. Licznik się nie zmienił; potwierdź część w aplikacji iRobot."
     },
+    "retry_other_map": {
+      "message": "Nie można ponownie posprzątać: {rooms}. Misja odbyła się na innej mapie niż bieżąca albo jej zapis nie mówi, na której. Wybierz tę mapę lub uruchom pokoje przez clean_room."
+    },
     "nothing_to_retry": {
       "message": "Misja nie pominęła żadnego pokoju na {entity_id}."
     },
@@ -3140,7 +3175,10 @@
       "message": "Robot ma kilka części tego rodzaju ({items}). Oznacz wymienioną przez maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć."
+      "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć, lub allow_same_day, aby dodać obok nich sprzątanie."
+    },
+    "schedule_too_close": {
+      "message": "W te dni inne sprzątanie jest w ciągu {hours} h: {days}. Sprzątania tego samego dnia muszą dzielić co najmniej tyle."
     },
     "schedule_too_many": {
       "message": "Ten robot przechowuje najwyżej {max} harmonogramów."
@@ -3174,6 +3212,13 @@
     }
   },
   "selector": {
+    "link_method": {
+      "options": {
+        "account": "Konto iRobot (zalecane)",
+        "password": "Hasło lokalne",
+        "button": "Sparuj przyciskiem HOME"
+      }
+    },
     "room_schedule_frequency": {
       "options": {
         "learned": "Nauczone (samokalibrowane)",

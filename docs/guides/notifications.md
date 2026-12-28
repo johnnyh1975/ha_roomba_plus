@@ -16,7 +16,7 @@ Get told when a mission ends, the robot is stuck or a part is due: with a shippe
 
 | Blueprint | What it does |
 |---|---|
-| **Roomba+ Curated Notifications** | Up to five notifications you pick: mission complete, maintenance due, robot stuck, map retrain detected, battery capacity critical ([recipe](../AUTOMATIONS.md#notification-blueprint)) |
+| **Roomba+ Curated Notifications** | Up to five notifications you pick: mission complete, maintenance due, robot stuck, map changed, battery capacity critical ([recipe](../AUTOMATIONS.md#notification-blueprint)) |
 | **Roomba+ Exception Notifications** | Nothing after a normal mission; a notification only when something is wrong: an error or stuck end, the same error again and again, stuck in the same place at the same time, unusual missions, scheduled cleans skipped |
 | **Roomba+ Maintenance** | A part or care task is due, with the care guide one tap away and buttons on the phone to mark it done or snooze it |
 | **Roomba+ Robot Went Silent** | The robot stopped reporting: every entity keeps its last value, so nothing else looks wrong |

@@ -66,7 +66,7 @@ These sensors aggregate data from the iRobot API window (~30 recent missions). T
 **Cause:** They are created disabled, and some exist only on some series.  
 **Fix:** Device page → entities → filter *Diagnostic* → enable them.
 
-These (and most other diagnostic-category sensors) are disabled by default to keep the entity list manageable — they don't show as `Unknown`, they simply aren't enabled. Go to the device page → entity list → filter by "Diagnostic" → enable the ones you want. Availability also depends on your robot's series: navigation landmark quality is 9-series only, optical/piezo dirt detection and dock contact counters are i/s-series only.
+These (and most other diagnostic-category sensors) are disabled by default to keep the entity list manageable — they don't show as `Unknown`, they simply aren't enabled. Go to the device page → entity list → filter by "Diagnostic" → enable the ones you want. Availability also depends on your robot's series: optical/piezo dirt detection and dock contact counters are i/s-series only.
 
 ## Self-calibrating filter/brush thresholds: when do they activate?
 

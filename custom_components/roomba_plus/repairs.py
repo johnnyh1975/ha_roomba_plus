@@ -1699,9 +1699,9 @@ def async_check_map_retrain_workflow(
     regular state messages for as long as map_updating stays true.
 
     Stage 2's event is distinct from roomba_plus_map_retrain_started/
-    completed (cloud user_pmapv_id-driven, see make_map_retrain_callback,
-    and what TRIGGER+'s device triggers listen to) — those fire once at the
-    true start/end of a retrain; this tracks a DIFFERENT signal (the live
+    completed (a new user version of the map in the cloud, see
+    make_map_changed_callback, and what TRIGGER+'s device triggers listen
+    to) — those fire once when the map was changed; this tracks a DIFFERENT signal (the live
     notReady bit taking unusually long), so firing it isn't duplicating the
     same automation-facing signal under a different mechanism.
     """

@@ -117,9 +117,11 @@ class Robot:
 
     async def full(self):
         # The robot sends its state in several messages after a connect.
-        items = list(STATE.items())
-        for i in range(0, len(items), 8):
-            await self.publish(dict(items[i:i + 8]))
+        # Each with the values of its own moment: a list taken before the
+        # first one sent "returning" again after the robot had docked.
+        keys = list(STATE)
+        for i in range(0, len(keys), 8):
+            await self.publish({key: STATE[key] for key in keys[i:i + 8]})
             await asyncio.sleep(0.05)
 
     def cms(self, **kw):

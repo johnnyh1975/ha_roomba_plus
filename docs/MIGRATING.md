@@ -84,10 +84,12 @@ and each is added with one click; nothing needs to be entered again. Robots of
 one account share one cloud login, and the Prime robots of one account share
 one cloud connection.
 
-A Classic robot Home Assistant finds on your network needs no press of the
-HOME button when another robot of its iRobot account is already set up: its
-password comes from the account. Setting a robot up without any iRobot account
-works as before.
+On a discovered Classic robot’s card, choose **Add** and select a setup
+method. Sign in with the iRobot account that owns this robot, enter the
+robot’s local password, or pair with the HOME button on supported models.
+Signing in sets up the robot on the card and keeps the account for cloud
+features. If a connected account already has the robot’s password, Roomba+
+offers that account directly.
 
 ---
 

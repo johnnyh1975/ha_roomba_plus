@@ -1219,8 +1219,13 @@ class TestClassicShapedReadsOnPrime:
         # DECIDED: no Prime entry reaches it -- the Classic setup calls
         # it on the Classic mission callback -- and an empty state reads
         # no mission, so nothing is resumed.
-        assert count == 43, (
-            f"{count} call sites, expected 43 — a new one needs a decision "
+        # 44 with the stuck event in the Classic mission callback (#307):
+        # the counter and the position it carries.
+        #
+        # DECIDED: no Prime entry reaches it -- Prime fires the event from
+        # its status coordinator (_note_stuck) with these fields empty.
+        assert count == 44, (
+            f"{count} call sites, expected 44 — a new one needs a decision "
             "about whether a Prime entry reaches it, and a Prime fallback "
             "if it does. Four of the 39 are inside the fallback helpers "
             "themselves, which read Classic first on purpose."
@@ -1355,7 +1360,7 @@ class TestRoomPreferencesReachTheDiagnostics:
         end = source.find("\n    # ", start + 100)
         keys = set(re.findall(r'^\s{12}"([a-z_]+)":', source[start:end], re.M))
 
-        assert "room_preferences" in keys
+        assert "room_last_settings" in keys
 
     def test_it_reads_the_entity_rather_than_recomputing(self):
         """A recomputation could succeed where the entity fails and hide
@@ -1364,10 +1369,10 @@ class TestRoomPreferencesReachTheDiagnostics:
 
         from custom_components.roomba_plus import diagnostics
 
-        source = inspect.getsource(diagnostics._prime_room_preferences)
+        source = inspect.getsource(diagnostics._prime_room_last_settings)
 
         assert "hass.states.get" in source
-        assert "room_preferences" in source
+        assert "room_last_settings" in source
 
     def test_an_empty_attribute_says_why(self):
         """"Empty" has two causes and they need different follow-ups:
@@ -1377,7 +1382,7 @@ class TestRoomPreferencesReachTheDiagnostics:
 
         from custom_components.roomba_plus import diagnostics
 
-        source = inspect.getsource(diagnostics._prime_room_preferences)
+        source = inspect.getsource(diagnostics._prime_room_last_settings)
 
         assert "last_operating_mode" in source
         assert "no rooms map entity" in source

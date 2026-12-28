@@ -1,7 +1,7 @@
 # Roomba+ for Home Assistant
 
 [![Marketplace](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Default-blue.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/Version-4.9.0-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
+[![Version](https://img.shields.io/badge/Version-4.9.1-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
 [![HA Version](https://img.shields.io/badge/HA-2025.5%2B-blue.svg)](https://www.home-assistant.io/)
 [![Quality Scale](https://img.shields.io/badge/Quality%20Scale-Platinum-blueviolet.svg)](https://www.home-assistant.io/docs/quality_scale/)
 [![Local Push](https://img.shields.io/badge/IoT%20Class-Local%20Push-green.svg)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
@@ -86,9 +86,9 @@ invented home; the rooms and history are made up.</sub>
 | 600 | Roomba 694, 692, 671 | local | Roomba 694 |
 | 900 | Roomba 980, 985 | local | Roomba 980 |
 | Essential | Roomba Vac Essential, Combo Essential | local; one set up over the iRobot cloud before 4.6.6 keeps it | Combo Essential (on the built-in integration) |
-| i, s, j series | i3, i7+, s9+, j7+, j8+, Combo j9+ | local, iRobot account optional | i7+, s9+, j7+, Combo j9+ |
+| i, s, j series | i3, i7+, s9+, j7+, j8+, Combo j9+, Combo 10 Max | local, iRobot account optional | i7+, s9+, j7+, Combo j9+, Combo 10 Max |
 | Braava | jet m6 | local, iRobot account optional | Braava jet m6 |
-| V4/Prime | Combo 105, Plus 405/410/416 Combo, Combo 505, Roomba Max 705 | iRobot cloud | several models, see [V4/Prime robots](docs/PRIME.md) |
+| V4/Prime | Combo 105, Plus 405/410/416 Combo, Combo 505, Roomba Max 705, Roomba Mini | iRobot cloud | several models, see [V4/Prime robots](docs/PRIME.md) |
 
 **What works on which robot:**
 
@@ -155,13 +155,14 @@ configuration and restart Home Assistant.
 
 ## Setup
 
-Settings → Devices & services → **Add integration** → **Roomba+**.
+Settings → Devices & services → **Add integration** → **Roomba+**, or configure a robot under **Discovered**.
 
 | Choice | When to use it | What you enter |
 |---|---|---|
 | **Set up with my iRobot account** (recommended) | Any robot; required for Prime | Your iRobot app email and password. Every robot on the account is found; the first is set up, the others appear under **Discovered** and need one click each. |
-| A robot found on your network | Classic robots, without an account | Nothing: hold the robot's **HOME** button for about two seconds when asked, until it plays tones. |
-| **Add manually** | Classic robots Home Assistant did not find | The robot's local IP address, as your router shows it, then HOME as above. You are asked for the robot's password only if reading it fails. |
+| A robot under **Discovered** | Classic robots found on your network | Choose **iRobot account (recommended)**, **Local password**, or **Pair with the HOME button**. For button pairing, hold **HOME** for about two seconds when asked, until the robot plays tones. |
+| A robot in the list of **Add integration** | Classic robots found on your network | Hold the robot's **HOME** button for about two seconds when asked, until it plays tones. |
+| **Add manually** | Classic robots Home Assistant did not find | The robot's local IP address, as your router shows it, then hold **HOME**. You are asked for the robot's password only if reading it fails. |
 
 You can add or change the iRobot account later: Roomba+ → **Configure** → *iRobot cloud
 credentials*. A new IP address or password: ⋮ → **Reconfigure**.
@@ -201,11 +202,11 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
 - **Suction and pad wetness for one run** on Prime, and a cloud connection that stays up.
 - Built on **roombapy-prime 1.1.1**.
 
-Details: [release notes 4.9.0](release-notes/v4.9.0.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
+Details: release notes [4.9.0](release-notes/v4.9.0.md) and [4.9.1](release-notes/v4.9.1.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
 
 ## V4/Prime robots
 
-The newer robots — Combo and Plus 400 series, Combo 105 and 505, Roomba Max — have no
+The newer robots — Combo and Plus 400 series, Combo 105 and 505, Roomba Max, Roomba Mini — have no
 local connection; Roomba+ reaches them through iRobot's cloud, so they need your iRobot
 account and internet. Rooms, zones, favorites, the live map, maintenance and mission
 history work on them, and since 4.6 they get the entities Classic robots have wherever the

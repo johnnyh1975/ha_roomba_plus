@@ -16,7 +16,8 @@ Call them with `response_variable:` in a script.
 
 - **`get_rooms`**: `rooms`, each with `id`, `name`, `map_id`, `type` (the
   cloud's region type on Classic, None on Prime), `area_id`, `area_name`,
-  `estimate_sec` and `estimate_quality`. On Classic the rooms and names are
+  `estimate_sec` and `estimate_quality`. On a Prime robot with several maps
+  the same `id` can be a room of each: `map_id` says which. On Classic the rooms and names are
   the room select's: a name given under Zone management first, then the
   iRobot app's, an unnamed room as "Zone N" (also one whose name in the
   app is its own number, as on the map), hidden rooms left out;
@@ -107,8 +108,11 @@ a percentage, not energy, so the use is the drop in points.
   minutes old: a schedule start issues no command, so an older one would
   describe some other start. What a restart of Home Assistant does to it:
   [below](#when-home-assistant-restarts-during-a-mission).
-- **`roomba_plus_room_completed`** fires when the robot moves on from a
-  room. On Classic, the room a mission ends in gets one when the mission
+- **`roomba_plus_room_completed`** fires when a room is done. On Prime
+  that is when the robot reports the room as done and has left it: once
+  for a room cleaned in two passes, and not for a room that was skipped
+  or in which the robot was stopped. On Classic it fires when the robot
+  moves on from a room, and the room a mission ends in gets one when the mission
   ends, if the robot cleaned there, the room was not skipped, and the
   robot finished the mission itself: not when it was stopped or sent
   home, ended with an error, or got stuck and gave up. It carries
@@ -121,7 +125,8 @@ a percentage, not energy, so the use is the drop in points.
   `skipped` or `completed`, Matter's words, from the same resolution as the
   room; where the room is an estimate, so are they.
   An automation that follows the robot, such as lights by room, can check
-  `current_room_source`: `position` while positions arrive,
+  `current_room_source`: `position` while positions arrive, or on Prime
+  once the robot has reported a room,
   `last_position` once they have stopped for a minute and the room no
   longer follows the robot.
 
@@ -148,6 +153,7 @@ Every field of each: [Events](../reference/events.md#event-bus).
 |---|---|
 | Home Assistant restarted while the robot cleaned | The mission carries on with its start, battery and recharge so far. No second `mission_started` |
 | The mission began while Home Assistant was not running | `mission_started` fires when Home Assistant first sees the robot cleaning. Prime reports only a start it sees |
+| Prime: a room was done while Home Assistant was not running | No `room_completed` for it. The room the robot is in gets one as usual |
 | It ended while Home Assistant was away for up to ten minutes | It is recorded once Home Assistant has started, with `mission_completed` |
 | It ended while Home Assistant was away longer | It is recorded as ended at the last time Home Assistant saved it (every five minutes at most), without an end battery level and without `mission_completed`. With an iRobot account, the cloud's end usually replaces that time |
 
@@ -323,9 +329,11 @@ changed or not. The start, and the battery used by each mission, carry the
 last value forward in between:
 
 - **Down** by the robot's use per minute for the time it cleaned or drove.
-- **Up** by the rate of its last two reports on the dock for the time it
-  charged. Without a measured rate nothing is added, so the start never
-  comes earlier than the reports allow.
+- **Up** by the rate it charges at, for the time it charged: the median of
+  its last five intervals on the dock. Robots charge evenly up to about 90 %
+  and slowly above it, so only intervals up to 90 % count, and above 90 %
+  the reports decide. Without a measured rate nothing is added, so the start
+  never comes earlier than the reports allow.
 
 This begins once a robot has reported on that clock twice, and is kept
 across restarts and nights on the dock until the robot reports twice in a
@@ -399,7 +407,7 @@ Every field of every action, and which return data: [Actions](../reference/actio
 | `roomba_plus.clean_sequence` | all | Start robot B when robot A finishes |
 | `roomba_plus.clean_overdue_rooms` | Smart Map with the account, Prime | Clean every room that is due, worst first ([guide](schedules.md#rooms-that-are-due)) |
 | `roomba_plus.auto_clean_dirty_rooms` | Smart Map with the account, Prime | Clean the dirty rooms ([guide](schedules.md#demand-cleaning)) |
-| `roomba_plus.retry_missed_rooms` | Smart Map with the account, Prime | Clean the rooms the latest mission (or `mission_id`) skipped or did not reach, in its order. "Not reached" is known only where the rooms were seen during the run |
+| `roomba_plus.retry_missed_rooms` | Smart Map with the account, Prime | Clean the rooms the latest mission (or `mission_id`) skipped or did not reach, in its order. "Not reached" is known only where the rooms were seen during the run. `sensor.<robot>_last_mission_summary` lists them beforehand: `rooms_to_retry` is `[]` when no room is missing and `null` when that is not known; `mission_id` is the id this action takes |
 | `roomba_plus.advance_room` | Smart Map with the account | Move mission progress on when it sticks on a finished room |
 | `roomba_plus.get_rooms` | Smart Map with the account, Prime | Returns the rooms and zones with id, map, area and time estimate |
 | `roomba_plus.get_missions`, `get_mission` | all | Return the stored missions, or one in full |

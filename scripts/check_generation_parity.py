@@ -65,6 +65,11 @@ DELIBERATE: dict[str, dict[str, str]] = {
         "get": "Prime only: a Classic robot has no ppWetLvl to read here",
         "isinstance": "Prime only: a Classic robot has no ppWetLvl to read here",
     },
+    "services.py::_on_the_missions_map": {
+        # I39: a Prime record holds region ids, a Classic one room names,
+        # so only Classic has to look the ids up on the mission's map.
+        "_classic_rooms_on_map": "a Prime record already holds the region ids",
+    },
     "schedules.py::schedule_format": {
         # A Prime robot's schedules live in the cloud; only a Classic
         # robot keeps them in its reported state, under one of two keys.

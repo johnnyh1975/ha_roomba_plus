@@ -1017,6 +1017,20 @@ class TestRoomDataFromTheRealTimeline:
             start + 1025, tz=timezone.utc
         ).isoformat()
 
+    def test_a_skipped_room_is_not_cleaned_whatever_it_had_done(self):
+        """4.9.1: room 4 skipped with half its floor done. It is left out,
+        not cleaned, and its time teaches nothing. Room 5 was skipped in
+        its second pass, after a finished one: cleaned."""
+        record = self._record([
+            self._room("4", 1784480000, 1784480300, status=7, pass_area=170),
+            self._room("5", 1784480300, 1784480900, status=1),
+            self._room("5", 1784480900, 1784481000, status=7, pass_area=20),
+            self._room("6", 1784481000, 1784481600),
+        ])
+        assert record["skipped_rooms"] == ["4"]
+        assert record["rooms_cleaned"] == ["5", "6"]
+        assert set(record["room_durations_sec"]) == {"5", "6"}
+
     def test_the_rooms_in_order_with_their_times_for_the_mission_path(self):
         """4.6.0 (A4): the mission-path view answered 404 on every Prime
         robot. The record keeps each room entered, oldest first, in the

@@ -40,8 +40,9 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 
 from .const import DOMAIN, SQFT_TO_M2
+from .mission_result import mission_outcome, named_rooms, rooms_left_out
 from .mission_store import MissionStore
-from .models import ConnectionType
+from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
 from .reported_state import roomba_reported_state
@@ -105,6 +106,67 @@ class RoombaPlusView(HomeAssistantView):
         return super().json(result, status_code, merged)
 
 
+def _start_ts(record: dict[str, Any]) -> int | None:
+    """A mission's start as Unix time, its end where it has no start; None
+    without either."""
+    value = record.get("started_at") or record.get("ended_at")
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        when = datetime.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return int(when.timestamp())
+
+
+def _nearest[T](index: dict[int, T], record: dict[str, Any], tolerance_sec: int) -> T | None:
+    """The entry of the local mission that started when `record` did."""
+    started = _start_ts(record)
+    if started is None or not index:
+        return None
+    best = min(index, key=lambda ts: abs(ts - started))
+    return index[best] if abs(best - started) <= tolerance_sec else None
+
+
+#: What a row says about the rooms its mission left out (4.9.1, Card I35).
+_LEFT_OUT_UNKNOWN: dict[str, list[str] | None] = {
+    "rooms_to_retry": None, "skipped_rooms": None, "missed_rooms": None,
+}
+
+
+def _left_out(data: RoombaData, record: dict[str, Any]) -> dict[str, list[str] | None]:
+    """The rooms a mission left out: all of them, the skipped ones and the
+    ones it did not reach. All three None where that is not known."""
+    rooms = rooms_left_out(data, record)
+    outcome = mission_outcome(record)
+    if rooms is None or outcome is None:
+        return dict(_LEFT_OUT_UNKNOWN)
+    return {
+        "rooms_to_retry": rooms,
+        **{key: named_rooms(data, record, outcome[key])
+           for key in ("skipped_rooms", "missed_rooms")},
+    }
+
+
+def _add_rooms_left_out(
+    data: RoombaData, rows: list[dict[str, Any]], tolerance_sec: int = 120,
+) -> None:
+    """Fill each row's rooms left out from the mission stored here. The
+    cloud's own rows do not know which rooms were asked for or skipped, so
+    they are matched by their start, as for `zones`."""
+    index = {
+        started: _left_out(data, record)
+        for record in (data.mission_store.records if data.mission_store else [])
+        if (started := _start_ts(record)) is not None
+    }
+    for row in rows:
+        found = _nearest(index, row, tolerance_sec)
+        if found is not None:
+            row.update(found)
+
+
 def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dict[int, list[str]]:
     """Build a ts -> zone-names index from local MissionStore records.
 
@@ -138,17 +200,11 @@ def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dic
         # with only an end is still worth matching -- just on the weaker
         # key. Skipping it would trade one failure mode for another and
         # lose zones that used to be injected correctly.
-        started_str = r.get("started_at") or r.get("ended_at", "")
+        started = _start_ts(r)
         zones = r.get("zones") or []
-        if not started_str or not zones:
+        if started is None or not zones:
             continue
-        try:
-            started_dt = datetime.datetime.fromisoformat(started_str)
-        except (ValueError, TypeError):
-            continue
-        if started_dt.tzinfo is None:
-            started_dt = started_dt.replace(tzinfo=datetime.timezone.utc)
-        index[int(started_dt.timestamp())] = list(zones)
+        index[started] = list(zones)
     return index
 
 
@@ -169,23 +225,9 @@ def _inject_zones(
     against the 120-second window. A recharge moves the end and never
     the start.
     """
-    end_ts_str = record.get("started_at") or record.get("ended_at")
-    if not end_ts_str or not local_zones_index:
-        return record
-
-    try:
-        end_dt = datetime.datetime.fromisoformat(end_ts_str)
-        if end_dt.tzinfo is None:
-            end_dt = end_dt.replace(tzinfo=datetime.timezone.utc)
-        end_ts_int = int(end_dt.timestamp())
-    except (ValueError, TypeError):
-        return record
-
-    best_ts = min(local_zones_index, key=lambda t: abs(t - end_ts_int), default=None)
-    if best_ts is not None and abs(best_ts - end_ts_int) <= tolerance_sec:
-        zones = local_zones_index[best_ts]
-        if zones:
-            return {**record, "zones": zones}
+    zones = _nearest(local_zones_index, record, tolerance_sec)
+    if zones:
+        return {**record, "zones": zones}
     return record
 
 
@@ -263,6 +305,7 @@ def _cloud_record_to_unified(
         "zones":        [],   # F4a: populated by _inject_zones() below
         "error_code":   error_code,
         "ended_by":     None,                        # the cloud does not say
+        **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
         "recharges":    record.get("chrgs"),
         "evacuations":  record.get("evacs"),
         "dirt_events":  record.get("dirt"),
@@ -438,6 +481,7 @@ def _local_record_to_unified(
         "zones":        record.get("zones") or _prime_rooms(record, names),
         "error_code":   record.get("error_code"),
         "ended_by":     record.get("ended_by"),      # low_battery (4.9)
+        **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
         "recharges":    None,                        # no local accumulator
         # `evacs` from the Classic cloud merge, `evacuations` as the
         # Prime sync writes it (I1).
@@ -726,11 +770,7 @@ class MissionHistoryView(RoombaPlusView):
         # PRIME KEEPS ITS NAMES ELSEWHERE: no cloud coordinator, a flat
         # `{region_id: name}` of rooms and zones instead (I1).
         if not _names:
-            _names = {
-                str(k): str(v)
-                for k, v in (getattr(data, "prime_room_names", None) or {}).items()
-                if v
-            }
+            _names = prime_names_for_history(data)
         _by_pmap = (getattr(_cc, "regions_by_pmap", None) or {}) if _cc is not None else {}
 
         if _cc is not None and _cc.data is not None and _cc.raw_records:
@@ -779,6 +819,7 @@ class MissionHistoryView(RoombaPlusView):
             records = [_local_record_to_unified(r, _names, _by_pmap) for r in local]
         else:
             records = []
+        _add_rooms_left_out(data, records)
 
         # v2.3.0 — inject alignment_confidence for cloud-source records
         aligner = getattr(data, "umf_aligner", None)
@@ -922,11 +963,7 @@ class MissionPathView(RoombaPlusView):
         id_to_name: dict[str, str] = {}
         cc = data.cloud_coordinator
         if prime_store is not None:
-            id_to_name = {
-                str(rid): name
-                for rid, name in (getattr(data, "prime_room_names", None) or {}).items()
-                if name
-            }
+            id_to_name = prime_names_for_history(data)
         elif cc is not None and cc.regions:
             id_to_name = region_names_across_maps(cc)
         elif data.room_seg_store is not None:

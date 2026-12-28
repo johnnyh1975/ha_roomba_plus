@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util
 
 from .area_resolver import async_area_for_room
 from .const import EVENT_MISSION_STARTED
+from .models import prime_names_here
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ def prime_start_details(
     regions = [
         r for r in command.get("regions") or [] if isinstance(r, dict)
     ]
-    names = getattr(data, "prime_room_names", None) or {}
+    names = prime_names_here(data, command.get("p2map_id") or command.get("pmap_id"))
     rooms: list[str] = []
     for region in regions:
         region_id = str(region.get("region_id") or region.get("id") or "")

@@ -1,7 +1,7 @@
 """Cloud data coordinator for Roomba+.
 
 Polls the iRobot cloud API once per HA session (at setup) and again whenever
-a map retrain is detected via MQTT (user_pmapv_id change). Between those
+the robot saves a new map version (`pmaps`, over MQTT). Between those
 events the cloud data is stable — pmaps only change when the user physically
 retrains or edits room boundaries.
 
@@ -570,6 +570,29 @@ def umf_rooms(umf_raw: Any) -> dict[str, Any]:
         points2d.extend(m.get("points2d") or [])
         regions.extend(m.get("regions") or [])
     return {"points2d": points2d, "regions": regions}
+
+
+def user_map_versions(cloud_data: Any) -> dict[str, str]:
+    """{pmap_id: the version the USER made last} of every cloud map.
+
+    Not the version a command carries (`pmap_committed_version`), which
+    may fall back to one the robot made: the robot saves its map after
+    every mission, and only a new user version means that rooms were
+    renamed, split or merged (#286, @azrael-229).
+    """
+    versions: dict[str, str] = {}
+    pmaps = cloud_data.get("pmaps") if isinstance(cloud_data, dict) else None
+    for pmap in pmaps or []:
+        if not isinstance(pmap, dict):
+            continue
+        pmapv = (pmap.get("active_pmapv_details") or {}).get("active_pmapv") or {}
+        version = pmap.get("user_pmapv_id") or (
+            pmapv.get("last_user_pmapv_id") if isinstance(pmapv, dict) else None
+        )
+        pmap_id = pmap_record_id(pmap)
+        if pmap_id and version:
+            versions[str(pmap_id)] = str(version)
+    return versions
 
 
 def committed_pmapv_id(cloud_data: Any, pmap_id: str | None) -> str | None:

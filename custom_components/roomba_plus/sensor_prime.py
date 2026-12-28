@@ -78,7 +78,7 @@ from .const import (
 )
 from .mission_rules import prime_blocking_faults
 from .entity import IRobotEntity
-from .models import RoombaConfigEntry
+from .models import RoombaConfigEntry, prime_names_for_history, prime_names_here
 from .prime_coordinator import prime_last_command
 from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
@@ -175,9 +175,7 @@ class PrimeMissionEventSensor(IRobotEntity, SensorEntity):
             #
             # The id stays alongside. It is what a command takes, and
             # dropping it would break anything already using it.
-            _names = getattr(
-                self._config_entry.runtime_data, "prime_room_names", None
-            ) or {}
+            _names = prime_names_here(self._config_entry.runtime_data)
             _name = _names.get(str(room.region_id))
             if _name:
                 attrs["current_room"] = _name
@@ -217,7 +215,7 @@ class PrimeMissionEventSensor(IRobotEntity, SensorEntity):
             # attribute that cannot be built is not worth adding one for
             # -- the sensor's own state is unaffected.
             return {}
-        names = getattr(data, "prime_room_names", None) or {}
+        names = prime_names_for_history(data)
         return {
             names.get(rid, rid): info.get("mission_number")
             for rid, info in found.items()
@@ -2592,10 +2590,11 @@ class PrimeRegionLastCleanedSensor(IRobotEntity, SensorEntity):
         self._attr_translation_key = "region_last_cleaned"
         self._attr_translation_placeholders = {"region": region_name}
         self._attr_unique_id = (
-            # NO MAP SEGMENT WHEN THERE IS NO MAP. `prime_room_names`
-            # is flat -- region ids are unique across a Prime robot's
-            # maps, and a command carries no map either -- so "None"
-            # would otherwise be baked into the unique id as text.
+            # NO MAP SEGMENT WHEN THERE IS NO MAP, or "None" would be
+            # baked into the unique id as text. Region ids do repeat
+            # across a Prime robot's maps (#321): such an id has one
+            # sensor for all of them, as a Prime mission record does not
+            # say which map it ran on.
             f"{self.robot_unique_id}_last_cleaned_{region_id}"
             if pmap_id is None else
             f"{self.robot_unique_id}_last_cleaned_{pmap_id}_{region_id}"
@@ -2632,12 +2631,9 @@ class PrimeRegionLastCleanedSensor(IRobotEntity, SensorEntity):
             #
             # With a pmap, matching on the region alone would show a
             # clean of region 2 on a different floor -- the multi-map
-            # fault @dduff617 found. Prime sensors carry no pmap because
-            # region ids are unique across a Prime robot's maps, so
-            # there is no other floor to confuse this with.
-            # The store keys `{pmap_id}/{rid}` when it knows a map. A
-            # Prime sensor has no pmap -- region ids are unique across
-            # a Prime robot's maps -- so both lookups above missed and
+            # fault @dduff617 found. A Prime sensor carries none.
+            # The store keys `{pmap_id}/{rid}` when it knows a map, so
+            # for a sensor without one both lookups above missed and
             # every one of these read Unknown, including the zone that
             # had just been cleaned (@chairstacker, #84).
             _suffix = f"/{self._region_id}"

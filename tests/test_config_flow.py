@@ -970,6 +970,7 @@ class TestLinkStep:
         from custom_components.roomba_plus import config_flow
 
         flow = self._flow(name="Already Known")
+        flow.hass.async_add_executor_job = AsyncMock()
         pw_class = MagicMock()
         pw_class.return_value.get_password = AsyncMock(return_value="pw")
 
@@ -2753,7 +2754,10 @@ def _custom(enable_custom_integrations):
 
 async def _at_link_step(hass, name: str | None = "Robbie"):
     with _discovery([_device(name=name)]):
-        return await _dhcp_flow(hass, f"irobot-{BLID.lower()}")
+        result = await _dhcp_flow(hass, f"irobot-{BLID.lower()}")
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"link_method": "button"}
+        )
 
 
 @pytest.mark.usefixtures('_custom')
@@ -2770,7 +2774,7 @@ class TestDiscovery:
         with _discovery([_device()]):
             result = await _dhcp_flow(hass, f"irobot-{BLID.lower()}")
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
 
     @pytest.mark.asyncio
     async def test_zeroconf_discovery_takes_the_same_path(self, hass):
@@ -2784,7 +2788,7 @@ class TestDiscovery:
             result = await hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=info
             )
-        assert result["step_id"] == "link"
+        assert result["step_id"] == "link_method"
 
     @pytest.mark.asyncio
     async def test_a_known_host_is_not_offered_again(self, hass):
@@ -2921,6 +2925,22 @@ class TestLinking:
         assert result["step_id"] == "link_manual"
 
     @pytest.mark.asyncio
+    async def test_the_button_does_not_load_certificates_in_the_loop(self, hass):
+        """#319: asking the robot for its password builds the TLS context,
+        which reads the system certificates."""
+        import threading
+
+        result = await _at_link_step(hass)
+        order = []
+        pw = MagicMock()
+        pw.get_password = AsyncMock(return_value=None)
+        with patch.object(cf, "_warm_tls_context", lambda: order.append(threading.current_thread())), \
+             patch.object(cf, "RoombaPassword", side_effect=lambda _h: order.append("client") or pw):
+            await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        assert order[0] is not threading.current_thread()
+        assert order[1:] == ["client"]
+
+    @pytest.mark.asyncio
     async def test_an_empty_password_falls_back_too(self, hass):
         result = await _at_link_step(hass)
         pw = MagicMock()
@@ -2997,14 +3017,26 @@ def _smart(flow, *, has_cloud=True, regions=None, state=None):
 class TestOptionsMenu:
 
     @pytest.mark.asyncio
-    async def test_an_unloaded_entry_cannot_open_the_options(self):
-        """Opening options for an entry that failed to set up must say why,
-        not crash on missing runtime data."""
+    @pytest.mark.parametrize("step", sorted(
+        name for name in vars(cf.RoombaPlusOptionsFlow)
+        # Signs in to iRobot with the stored login; reads nothing else.
+        if name.startswith("async_step_") and name != "async_step_test_cloud_connection"
+    ))
+    async def test_no_step_fails_while_the_entry_reloads(self, step):
+        """Saved options reload the entry, and for those seconds it has no
+        runtime data. Only the menu asked; the step opened from it failed
+        with "Unknown error" (4.9.1, seen while the docs' pictures were
+        taken). Each step says why it closes, or does not need the data."""
+        from homeassistant.data_entry_flow import AbortFlow
+
         flow = _make_options_flow()
-        flow._config_entry.runtime_data = None
-        result = await flow.async_step_init()
-        assert result["type"] == "abort"
-        assert result["reason"] == "integration_not_loaded"
+        del flow._config_entry.runtime_data
+        try:
+            result = await getattr(flow, step)()
+        except AbortFlow as closed:
+            assert closed.reason == "integration_not_loaded"
+        else:
+            assert result["type"] in ("form", "menu", "abort")
 
     @pytest.mark.asyncio
     async def test_presence_scheduling_is_offered_when_the_robot_supports_hold(self):

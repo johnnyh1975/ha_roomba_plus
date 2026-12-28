@@ -89,6 +89,44 @@ class TestTheJSeriesParts:
         assert store.cloud_remaining_hours(IROBOT_PART_ROLE_FILTER) == 0
 
 
+class TestEveryClassicSeries:
+    """#308 (@cburrell16, i7+): its filter and brushes, 6/7/8, had no role,
+    so a reset never reached the iRobot app."""
+
+    #: Diagnostics against the app's screen, the same moment.
+    _I7 = [
+        {"part_id": pid, "count_type": "minutes", "counter_category": "replacement",
+         "count_used": used, "count_remaining": left, "minutes_remaining": left}
+        for pid, used, left in (("6", 3600, 0), ("7", 9000, 0), ("8", 9685, 8940), ("139", 587, 1140))
+    ]
+
+    def test_the_i7_screen_is_reproduced(self):
+        store = MaintenanceStore()
+        store.hydrate_from_cloud_parts(self._I7, 1500)
+        assert {role: store.cloud_remaining_hours(role) for role in (
+            IROBOT_PART_ROLE_FILTER, IROBOT_PART_ROLE_SIDE_BRUSH,
+            IROBOT_PART_ROLE_MAIN_BRUSH, IROBOT_PART_ROLE_CLEAN_BASE_BAG,
+        )} == {
+            IROBOT_PART_ROLE_FILTER: 0, IROBOT_PART_ROLE_SIDE_BRUSH: 0,
+            IROBOT_PART_ROLE_MAIN_BRUSH: 149, IROBOT_PART_ROLE_CLEAN_BASE_BAG: 19,
+        }
+
+    @pytest.mark.parametrize("ids", [
+        # iRobot's parts catalogue, per model: filter, side brush, brushes.
+        ("1", "2", "3"), ("6", "7", "8"), ("11", "12", "13"), ("20", "21", "22"),
+        ("25", "26", "27"), ("30", "31", "32"), ("35", "36", "37"),
+        ("46", "47", "48"), ("56", "57", "58"), ("68", "67", "69"),
+    ])
+    def test_the_catalogues_three_parts(self, ids):
+        assert [part_role(i) for i in ids] == [
+            IROBOT_PART_ROLE_FILTER, IROBOT_PART_ROLE_SIDE_BRUSH, IROBOT_PART_ROLE_MAIN_BRUSH,
+        ]
+
+    @pytest.mark.parametrize("other", ["4", "9", "10", "135", "706", "16", None])
+    def test_wheels_sensors_and_pads_are_none_of_them(self, other):
+        assert part_role(other) is None
+
+
 class TestCloudRemainingHours:
     @pytest.mark.parametrize(
         ("role", "expected_hours"),
@@ -294,6 +332,41 @@ class TestPushResetToCloud:
         )
         await _async_push_part_reset_to_cloud(MagicMock(), data, "filter")
         data.cloud_coordinator.async_request_refresh.assert_not_awaited()
+
+
+class TestAResetTheAppWillNotShow:
+    """#308: it was a debug line at most, and went unnoticed for weeks."""
+
+    async def _reset(self, caplog, parts, *, result=None, error=None):
+        from custom_components.roomba_plus.services import _async_push_part_reset_to_cloud
+
+        store = MaintenanceStore()
+        store.hydrate_from_cloud_parts(parts, 300)
+        data = MagicMock(blid="BLID1", maintenance_store=store)
+        data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
+            return_value=result, side_effect=error)
+        data.cloud_coordinator.async_request_refresh = AsyncMock()
+        caplog.clear()
+        await _async_push_part_reset_to_cloud(MagicMock(), data, "filter")
+        return [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+
+    @pytest.mark.asyncio
+    async def test_it_is_said_in_the_log(self, caplog):
+        unknown = {"part_id": "901", "count_type": "minutes", "counter_category": "replacement"}
+        [line] = await self._reset(caplog, [unknown])
+        assert "901" in line and "filter" in line
+        assert len(await self._reset(caplog, _parts(), error=RuntimeError("down"))) == 1
+        assert len(await self._reset(caplog, _parts(), result={"num_parts": 0})) == 1
+
+    @pytest.mark.asyncio
+    async def test_the_ordinary_cases_say_nothing(self, caplog):
+        """No parts in the account, a part the cloud does not count, and a
+        pad counted in missions beside it; and a reset that arrived."""
+        assert await self._reset(caplog, []) == []
+        others = [p for p in _parts() if p["part_id"] != "35"]
+        pad = {"part_id": "135", "count_type": "missions", "counter_category": "replacement"}
+        assert await self._reset(caplog, [*others, pad]) == []
+        assert await self._reset(caplog, _parts(), result={"num_parts": 1}) == []
 
 
 class TestSensorsPreferCloud:

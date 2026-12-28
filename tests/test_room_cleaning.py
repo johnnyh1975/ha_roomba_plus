@@ -4031,7 +4031,7 @@ class TestACachedNameKeepsItsMap:
         source = inspect.getsource(PrimeRoomCleaning.get_segments)
 
         assert "prime_room_map_ids" in source
-        assert "self._region_map_ids.setdefault" in source
+        assert "prime_names_by_map(runtime)" in source
 
     def test_the_direct_lookup_keeps_precedence(self) -> None:
         """`setdefault` on both sides: whichever ran first wins, and the
@@ -6032,3 +6032,160 @@ def test_the_app_s_newest_stored_version_wins_unless_it_failed(state, cloud, pma
 @given(state=_robot_state(), cloud=_cloud())
 def test_no_map_no_version(state, cloud):
     assert rc.resolve_user_pmapv_id(state, cloud, None) is None
+
+
+class TestTwoFloorsAndTwinRooms:
+    """#321 (@arielgr): two maps that share region ids, and two rooms of
+    one name."""
+
+    FIRST = {"10": "Kitchen", "11": "Living Room", "12": "Bathroom", "13": "Bathroom"}
+    SECOND = {"10": "Master Bedroom", "11": "Living Room", "13": "Master Bathroom"}
+
+    def _backend(self, monkeypatch, *, selected, unnamed=(), learned=True):
+        import dataclasses
+
+        import homeassistant.components.vacuum as vacuum_mod
+
+        from custom_components.roomba_plus import room_cleaning as rc
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        @dataclasses.dataclass
+        class Segment:  # vacuum.Segment arrives in 2026.3
+            id: str
+            name: str
+            group: str | None = None
+
+        monkeypatch.setattr(vacuum_mod, "Segment", Segment, raising=False)
+        maps = {"MAP-1": self.FIRST, "MAP-2": self.SECOND}
+        robot = SimpleNamespace(
+            get_active_map_versions=AsyncMock(return_value=[{"p2map_id": m} for m in maps]),
+            get_map_metadata=AsyncMock(side_effect=lambda m: SimpleNamespace(
+                active_p2mapv_id="V1", rooms_metadata=[
+                    SimpleNamespace(room_id=rid, region_type="rid",
+                                    name=None if (m, rid) in unnamed else name)
+                    for rid, name in maps[m].items()])),
+            get_map_region_names=AsyncMock(side_effect=lambda m, _v: maps[m]),
+            get_map_region_ids=AsyncMock(side_effect=lambda m, _v: list(maps[m])),
+            send_routine_command_via_cmd_topic=AsyncMock(return_value=True),
+        )
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
+            connection_type=ConnectionType.CLOUD_ONLY,
+        )
+        data.prime_selected_map_id = selected
+        # The flat view as 4.9.0 had it: the second floor read last.
+        data.prime_room_names = {**self.FIRST, **self.SECOND}
+        data.prime_room_map_ids = dict.fromkeys(self.FIRST, "MAP-1")
+        if learned:
+            data.prime_room_names_by_map = maps
+            data.prime_room_names = {**self.SECOND, **self.FIRST}
+        entry = SimpleNamespace(runtime_data=data, options={}, entry_id="E", title="R")
+        return rc.PrimeRoomCleaning(data, entry), robot
+
+    async def test_a_room_the_metadata_does_not_name_takes_its_own_maps_name(self, monkeypatch):
+        backend, _robot = self._backend(
+            monkeypatch, selected="MAP-2", unnamed={("MAP-2", "10"), ("MAP-2", "13")})
+        assert await backend.available_rooms() == {
+            "Master Bedroom": "MAP-2/10", "Living Room": "MAP-2/11",
+            "Master Bathroom": "MAP-2/13"}
+
+    @pytest.mark.parametrize("learned", [True, False])
+    async def test_two_rooms_of_one_name_are_two_rooms(self, monkeypatch, learned):
+        """The second was listed as a zone and sent as one."""
+        backend, robot = self._backend(monkeypatch, selected="MAP-1", learned=learned)
+        assert {(s.id, s.name, s.group) for s in await backend.get_segments()} == {
+            ("rid_MAP-1/10", "Kitchen", "Room"),
+            ("rid_MAP-1/11", "Living Room", "Room"),
+            ("rid_MAP-1/12", "Bathroom", "Room"),
+            ("rid_MAP-1/13", "Bathroom (13)", "Room"),
+        }
+        await backend.clean_segments(["rid_MAP-1/13"])
+        sent = robot.send_routine_command_via_cmd_topic.await_args.args[0].to_json()
+        assert [(r["region_id"], r["type"]) for r in sent["regions"]] == [("13", "rid")]
+
+    async def test_with_no_map_chosen_every_floors_room_is_listed_once(self, monkeypatch):
+        backend, _robot = self._backend(monkeypatch, selected=None)
+        segments = await backend.get_segments()
+        assert sorted(s.id for s in segments) == sorted(
+            f"rid_{m}/{rid}" for m, names in (("MAP-1", self.FIRST), ("MAP-2", self.SECOND))
+            for rid in names)
+        assert {s.group for s in segments} == {"Room"}
+        # The room whose name the other floor has is found by its id.
+        assert await backend.zones_by_name() == {"MAP-2/11": "MAP-2/11"}
+
+    async def test_the_same_twin_on_both_floors_is_listed_twice(self, monkeypatch):
+        """Both are "Bathroom (13)": the second floor's was left out."""
+        monkeypatch.setattr(self, "SECOND", self.FIRST)
+        backend, _robot = self._backend(monkeypatch, selected=None)
+        assert {"rid_MAP-1/13", "rid_MAP-2/13"} <= {s.id for s in await backend.get_segments()}
+        assert "MAP-2/13" in await backend.zones_by_name()
+
+    @pytest.mark.parametrize("known", [True, False])
+    async def test_without_metadata_only_this_maps_names_count(self, monkeypatch, known):
+        """Review of 4.9.1b8: a deleted map's "Kitchen" cleaned room 10
+        of the new one."""
+        backend, robot = self._backend(monkeypatch, selected=None)
+        robot.get_active_map_versions.return_value = [{"p2map_id": "MAP-2"}]
+        robot.get_map_metadata.side_effect = None
+        robot.get_map_metadata.return_value = SimpleNamespace(
+            active_p2mapv_id="V1", rooms_metadata=[])
+        backend._data.prime_room_names = dict(self.FIRST)
+        backend._data.prime_room_names_by_map = {
+            "MAP-1": self.FIRST, **({"MAP-2": self.SECOND} if known else {})}
+        rooms = await backend.available_rooms()
+        assert rooms.get("Master Bedroom") == ("MAP-2/10" if known else None)
+        assert "Kitchen" not in rooms
+
+    async def test_the_plan_names_the_rooms_of_the_map_cleaned(self, monkeypatch):
+        backend, _robot = self._backend(monkeypatch, selected="MAP-2")
+        backend._data.hass_ref = hass_mock()
+        backend._data.mission_timer_store = store = MagicMock()
+        await backend.clean_rooms(["MAP-2/10", "MAP-2/13"])
+        assert store.set_mission_plan.call_args.args[1] == ["Master Bedroom", "Master Bathroom"]
+
+
+class TestClassicRoomsOfTheOtherMap:
+    """4.9.1 (I39): the other map's rooms can be named by `<map>/<id>`."""
+
+    @staticmethod
+    def _backend():
+        backend = TestTheSameRoomOnTwoMaps._backend({"command": "dock"})
+        backend._cloud.region_names_by_type = {
+            "MAP-A": {"rid": {"0": "Kitchen", "1": "Hallway"}, "zid": {}},
+            "MAP-B": {"rid": {"0": "Kitchen", "1": "Hallway"}, "zid": {"2": "Office"}},
+        }
+        return backend
+
+    async def test_a_room_whose_name_the_active_map_has_is_listed_by_its_id(self):
+        backend = self._backend()
+        rooms = await backend.available_rooms()
+        assert (rooms["Kitchen"], rooms["Hallway"]) == ("0", "1")
+        assert await backend.zones_by_name() == {
+            "MAP-B/0": "MAP-B/0", "MAP-B/1": "MAP-B/1"}
+
+    async def test_a_zone_there_is_sent_as_a_zone(self):
+        """It went out as the room of its number."""
+        assert (await self._backend().available_rooms())["Office"] == "MAP-B/zid_2"
+
+    async def test_a_zone_there_with_a_rooms_number_is_listed(self):
+        """The folded list has one name per number: the room's."""
+        backend = self._backend()
+        backend._cloud.region_names_by_type["MAP-B"]["zid"] = {"1": "Rug"}
+        rooms = await backend.available_rooms()
+        assert (rooms["Rug"], rooms["Hallway"]) == ("MAP-B/zid_1", "1")
+
+
+async def test_a_zone_stored_for_another_map_goes_out_as_that_maps_zone() -> None:
+    """4.9.1, I39: it went out as the room of its number. A number that is
+    a room there too stays the room."""
+    entry = MagicMock(options={"smart_zone_data": {
+        "7": {"name": "Rug", "pmap_id": "MAP-B"},
+        "8": {"name": "Attic", "pmap_id": "MAP-B"},
+    }})
+    cloud = MagicMock(
+        active_pmap_id="MAP-A", regions=[], zones=[], regions_by_pmap={},
+        region_names_by_type={"MAP-B": {"rid": {"8": "Attic"}, "zid": {"7": "Rug", "8": "Mat"}}},
+    )
+    backend = rc.ClassicRoomCleaning(MagicMock(cloud_coordinator=cloud), entry)
+    rooms = await backend.available_rooms()
+    assert (rooms["Rug"], rooms["Attic"]) == ("MAP-B/zid_7", "MAP-B/8")
