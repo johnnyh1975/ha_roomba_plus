@@ -168,7 +168,7 @@ from .prime_coordinator import (
     PrimeStatusCoordinator,
     note_prime_firmware,
 )
-from . import capabilities, cloud_errors, cloud_map_store, mission_recorder, mqtt_session
+from . import capabilities, cloud_errors, cloud_map_store, log_ring, mission_recorder, mqtt_session
 from .reported_state import roomba_reported_state  # re-exported, see the module
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
@@ -1579,6 +1579,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     a robot whose entry is not loaded is refused in service_guard.py,
     with a translated message, before any handler runs.
     """
+    # The last log lines for the diagnostics download (4.9.2). First, so
+    # that whatever goes wrong from here on is in it.
+    log_ring.async_install()
     async_register_services(hass)
     # The shipped blueprints, copied once, never overwritten (4.6.0, B18).
     # In the background: a slow disk must not hold up the start, and the

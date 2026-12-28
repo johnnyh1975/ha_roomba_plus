@@ -41,7 +41,7 @@ from .battery_estimate import BatteryClock
 from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
-from . import capabilities
+from . import capabilities, log_ring
 from .const import DIAG_REDACT_KEYS, DOMAIN, error_label, ROOM_EVENT_DONE_STATUSES
 from .mission_rules import fin_events_in_order, room_event_was_cleaned
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
@@ -1868,6 +1868,9 @@ async def async_get_config_entry_diagnostics(
     later is covered without its author having to remember.
     """
     payload = await _build_diagnostics(hass, config_entry)
+    # The last log lines (4.9.2), for an entry that failed its setup too:
+    # they say why.
+    payload["recent_log"] = log_ring.report(hass)
     # KEY-BASED REDACTION IS NOT ENOUGH, and this is the second time.
     #
     # `_redact_values` already replaces the blid wherever it appears in
