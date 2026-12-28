@@ -216,7 +216,7 @@ class TestTheTlsContextIsBuiltOffTheLoop:
         source = inspect.getsource(integration._phase_connect)
 
         warm = source.index("_warm_tls_context")
-        build = source.index("roomba = RoombaClient(")
+        build = source.index("_async_connect_client(")
 
         assert warm < build, "the context must be cached before construction"
 
@@ -661,15 +661,30 @@ class TestPhaseCloudWithCoordinator:
         reload.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_rejected_credentials_stop_setup_for_reauthentication(self, hass, monkeypatch):
+    async def test_rejected_credentials_ask_for_new_ones_and_setup_goes_on(self, hass, monkeypatch):
+        """4.9.2: the robot is local; until then it went with the account."""
         from homeassistant.exceptions import ConfigEntryAuthFailed
 
         from custom_components.roomba_plus import _phase_cloud, _phase_spatial
 
         ctx = _cloud_ctx(hass, monkeypatch, fail=ConfigEntryAuthFailed("bad password"))
         await _phase_spatial(ctx)
-        with pytest.raises(ConfigEntryAuthFailed):
-            await _phase_cloud(ctx)
+        await _phase_cloud(ctx)
+        ctx.config_entry.async_start_reauth.assert_called_once_with(hass)
+        assert ctx.cloud_coordinator is not None
+        assert ctx.robot_profile_store is not None   # the phase ran to its end
+
+    @pytest.mark.asyncio
+    async def test_without_an_account_the_stored_maps_are_forgotten(self, hass, monkeypatch):
+        from custom_components.roomba_plus import _phase_cloud, _phase_spatial, cloud_map_store
+
+        remove = AsyncMock()
+        monkeypatch.setattr(cloud_map_store, "async_remove", remove)
+        ctx = _cloud_ctx(hass, monkeypatch)
+        ctx.config_entry.data = {"blid": "BLID_TEST"}
+        await _phase_spatial(ctx)
+        await _phase_cloud(ctx)
+        remove.assert_awaited_once_with(hass, ctx.config_entry.entry_id)
 
 
 class TestClassicSetupEndToEnd:
@@ -952,8 +967,10 @@ class TestStorageKeyRegistry:
         `roomba_plus_presence_<entry>` -- schedule ids and two flags.
         24 (4.9): the running mission kept for a restart,
         `roomba_plus_mission_flow_<entry>` -- its start, battery and
-        recharge so far."""
-        assert len(_STORAGE_KEYS_TO_REMOVE) == 24
+        recharge so far.
+        25 (4.9.2): the account's rooms, maps and floor plan,
+        `roomba_plus_cloud_maps_<entry>`."""
+        assert len(_STORAGE_KEYS_TO_REMOVE) == 25
 
     def test_every_store_of_an_entry_is_removed_with_it(self):
         """Every per-entry storage key in the code is in the removal
@@ -2792,6 +2809,8 @@ class TestPhaseCloudWithCredentials:
 
         coordinator = MagicMock()
         coordinator.async_config_entry_first_refresh = AsyncMock()
+        coordinator.async_load_stored_maps = AsyncMock(return_value=False)
+        coordinator.maps_read_at = None
         coordinator.data = {"pmaps": [{"abc": "v1"}]}
         coordinator.raw_records = raw_records or []
         coordinator.regions = []

@@ -242,7 +242,7 @@ jobs:
       # once -- v4.9.1b1 went out without its ZIPs and had to be replaced.
       - name: Create the release as a draft, with assets
         id: release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           # THE COMMIT THIS RUN ACTUALLY BUILT.

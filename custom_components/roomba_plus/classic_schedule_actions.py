@@ -20,7 +20,9 @@ A SECOND CLEANING ON A DAY, when the call says `allow_same_day`. On the
 iRobot app does; this adds one beside the others instead of refusing the
 day, provided it is at least `SCHEDULE2_MIN_GAP_MIN` from the day's other
 cleans, as the firmware wants. The legacy format holds one a day, so the
-flag does nothing there. `replace_day` still wins when both are set.
+flag does nothing there. `replace_day` still wins when both are set: it
+takes over the days gained. On a day the schedule already shares, a new
+time keeps the gap under either flag.
 
 THE ANSWER IS THE SCHEDULE AS THE ROBOT REPORTS IT BACK (Card I29),
 waited for up to CONFIRM_S. A robot that has not reported it by then
@@ -562,6 +564,14 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             # taken out of one of them (review S7, Card I36).
             moved = hour * 60 + minute != _entry_time(current[index])
             if call.get("replace_day"):
+                # It takes over the days gained. A day the entry already
+                # shares stays shared, so a new time keeps the gap there
+                # as it does without the flag (4.9.2).
+                clash = _too_close(
+                    before + after, set(days) - gained if moved else set(), hour, minute
+                )
+                if clash:
+                    raise _too_close_error(clash)
                 same_day = False
             elif shared:
                 # Gaining a day another holds needs allow_same_day; a day the

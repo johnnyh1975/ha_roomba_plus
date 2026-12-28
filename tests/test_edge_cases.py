@@ -159,26 +159,13 @@ def _make_config_entry(
 
 
 def _make_coordinator_with_archive(mission_archive) -> IrobotCloudCoordinator:
-    """Construct a coordinator using object.__new__ (bypassing HA's
-    DataUpdateCoordinator.__init__/event-loop machinery, matching the
-    pattern already used by test_v240_coordinator.py) and set ONLY the
-    attributes _async_update_data actually needs.
-
-    Deliberately does NOT use MagicMock() for the coordinator itself, and
-    deliberately does NOT set `_config_entry` — if the typo regresses,
-    accessing it here raises a real AttributeError instead of silently
-    returning an auto-created Mock, which is exactly what let the original
-    bug slip past every mocked test in this session.
-    """
-    coord = object.__new__(IrobotCloudCoordinator)
-    coord.data = None
-    coord.blid = "0123456789ABCDEF"
-    coord._has_pmaps = False
-    coord._mission_store = None
-    coord._mission_archive = mission_archive
-    coord._last_success_time = None
-    coord.hass = MagicMock()
-    coord.config_entry = MagicMock(entry_id="test_entry_id")
+    """A coordinator on a mock Home Assistant, not itself a mock: a typo in
+    an attribute it reads raises, where a mock would answer -- which is
+    how the original bug slipped past every mocked test."""
+    coord = IrobotCloudCoordinator(
+        MagicMock(), MagicMock(entry_id="test_entry_id"), "0123456789ABCDEF",
+        "user@example.com", "secret", mission_archive=mission_archive,
+    )
     coord._api = AsyncMock()
     coord.api.get_pmaps = AsyncMock(return_value=[])
     coord.api.get_favorites = AsyncMock(return_value=[])

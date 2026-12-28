@@ -33,8 +33,10 @@ added while the robot is already away.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
+from itertools import chain, repeat
 from typing import Any
 
 from roombapy_prime.models import ConnectionStatusShadow
@@ -170,7 +172,19 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
 
     Unknown is not a failure: with no `rw-constatus` received yet, the
     robot counts as connected, so absence of data never hides entities.
+
+    AN UNAVAILABLE ROBOT IS ASKED AGAIN (#328). Both signals are
+    pushed, and a push that went by while our own connection was down
+    never comes again: the robot would stay unavailable until a reload.
+    Found while looking into #326, whose robot had really lost the cloud.
+    So the shadows are read again while the robot is unavailable, less
+    often the longer it lasts.
     """
+
+    #: Seconds before each re-read; the last one repeats.
+    REREAD_DELAYS_SEC = (0, 60, 120, 240, 480, 900)
+    #: One re-read may take this long before it counts as failed.
+    REREAD_TIMEOUT_SEC = 120
 
     def __init__(
         self,
@@ -183,6 +197,7 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
         self._prime = prime_coordinator
         self._status = status_coordinator
         self._listeners: list[Callable[[], None]] = []
+        self._reread_task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
         """Listen to both coordinators and take the current reading."""
@@ -197,7 +212,45 @@ class PrimeAvailabilityWatcher(LocalAvailabilityWatcher):
         for remove in self._listeners:
             remove()
         self._listeners.clear()
+        self._stop_rereading()
         super().stop()
+
+    @callback
+    def _set(self, available: bool) -> None:
+        super()._set(available)
+        self._stop_rereading()
+        if not available and self._status is not None:
+            self._reread_task = self._hass.async_create_background_task(
+                self._async_reread(), f"roomba_plus_prime_reread_{self._blid}"
+            )
+
+    @callback
+    def _stop_rereading(self) -> None:
+        task, self._reread_task = self._reread_task, None
+        # A re-read that finds the robot back ends here itself, and has
+        # nothing left to do but return.
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _async_reread(self) -> None:
+        """Ask for the robot's state until it is available again."""
+        task = asyncio.current_task()
+        for delay in chain(self.REREAD_DELAYS_SEC, repeat(self.REREAD_DELAYS_SEC[-1])):
+            await asyncio.sleep(delay)
+            try:
+                async with asyncio.timeout(self.REREAD_TIMEOUT_SEC):
+                    answered = await self._status.async_reread()
+            except TimeoutError:
+                answered = False
+            except Exception:  # noqa: BLE001 -- the next attempt may work
+                _LOGGER.warning(
+                    "Roomba+: re-reading the state of %s failed", self._blid, exc_info=True
+                )
+                answered = False
+            if answered and self._prime is not None:
+                self._prime.note_connection_works()
+            if self._reread_task is not task:
+                return
 
     def _currently_connected(self) -> bool:
         if self._prime is not None and not getattr(self._prime, "last_update_success", True):

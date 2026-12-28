@@ -4,6 +4,17 @@
 
 The live map, room detection, room names, and cleaning by room or area.
 
+## No map entities on a Smart Map robot
+
+**Applies to:** Smart Map robots (i, s, j series)
+
+**Cause:** The robot reports no saved map, or *Enable live map* is off under Configure → Map.  
+**Fix:** Save the map in the iRobot app and wait until Roomba+ has reloaded, then add the iRobot account under Configure → *iRobot cloud credentials*.
+
+An i3 without a saved map gets no map images, and Configure does not offer the iRobot account; a notice under Settings → System → Repairs says so. Once the robot reports its first map, Roomba+ reloads by itself after the robot has been on its dock for 15 minutes without a mission, once per start of Home Assistant. To have it at once: Settings → Devices & services → Roomba+ → ⋮ → *Reload*.
+
+With a saved map but without the account, *Room map* and *Coverage heatmap* exist and can stay empty: their floor plan comes from iRobot's cloud, which the robot has to be able to reach. An i3, i4 or i5 on `daredevil` firmware has no live path either way: [Robots that do not report their position](../guides/dashboards-and-maps.md#robots-that-do-not-report-their-position).
+
 ## Smart Map zones not appearing (i/s/j-series)
 
 **Applies to:** Smart Map robots (i, s, j series)
@@ -18,6 +29,18 @@ nothing about whether a robot publishes a position. Four robots across
 three firmware families report `pose: 2` and have never sent one; a
 900-series reports `pose: 1` and sends them continuously. The split
 looks like cause and is a correlation with model generation. If cloud credentials are configured, zone names come directly from the cloud and the naming repair flow is suppressed.
+
+## Rooms have no names although an account is linked
+
+**Applies to:** Smart Map robots with the iRobot account, Classic
+
+**Cause:** The room has no name in the iRobot app, or the linked account holds no map of this robot.  
+**Fix:** Name the room in the app or under Configure → *Rooms & zones* → *Name rooms and zones*; for a missing map, check that it is the account the robot is registered with.
+
+A notice under Settings → System → Repairs says which of the two it is, and
+lists the rooms by their number. *Name rooms and zones* shows the map with
+the same numbers. The notice goes once every room on the map has a name; a
+name given in the app arrives with the next daily read, or after a reload.
 
 ## Zone management — changes not reflected in dropdown immediately
 

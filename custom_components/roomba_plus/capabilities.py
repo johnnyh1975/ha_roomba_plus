@@ -48,7 +48,10 @@ from roombapy_prime.auth import is_classic_sku
 
 from .const import (
     CLEAN_BASE_SEEN_KEY,
+    CONF_MAP_ENABLED,
+    DEFAULT_MAP_ENABLED,
     DOCKED_PHASES,
+    DOMAIN,
     RobotProfile,
     clean_base_answers,
     get_robot_profile,
@@ -444,7 +447,8 @@ def make_classic_listener(
     the rest of the message is handled by the entry it belongs to.
     """
     cloud = bool(getattr(entry, "data", {}).get("irobot_username"))
-    reload_waiting = False
+    #: What the reload is for, for the log line; None when none waits.
+    reload_waiting: str | None = None
     cancel_reload: Callable[[], None] | None = None
 
     def _cancel_reload() -> None:
@@ -459,17 +463,19 @@ def make_classic_listener(
         # would otherwise start a timer that reloads the new entry.
         nonlocal cancel_reload, reload_waiting
         cancel_reload = None
-        reload_waiting = False
+        reason, reload_waiting = reload_waiting, None
         assert hass is not None  # the timer is started only with one
+        if reason == _FIRST_MAP:
+            hass.data.setdefault(_RELOADED_FOR_MAP, set()).add(entry.entry_id)
         _LOGGER.info(
-            "%s: the dock answered as a Clean Base; reloading to add its entities",
-            getattr(entry, "title", "Roomba+"),
+            "%s: %s; reloading to add its entities",
+            getattr(entry, "title", "Roomba+"), reason,
         )
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
     def _reload_when_quiet(reported: Mapping[str, Any]) -> None:
         nonlocal cancel_reload
-        if not reload_waiting or hass is None:
+        if reload_waiting is None or hass is None:
             return
         if not _idle_on_the_dock(reported):
             _cancel_reload()
@@ -488,8 +494,29 @@ def make_classic_listener(
         )
         at_setup = getattr(entry.runtime_data, "capabilities_at_setup", None)
         if at_setup is not None and not at_setup.has_clean_base:
-            reload_waiting = True
+            reload_waiting = "the dock answered as a Clean Base"
             entry.async_on_unload(_cancel_reload)
+
+    def _note_first_map() -> None:
+        """A Smart Map saved after setup (4.9.2, #332): the map images, the
+        room entities and the account menu were decided without it.
+
+        ONCE PER START OF HOME ASSISTANT. A robot that reports its map only
+        well after it connects does so after the reload too, and would
+        otherwise be reloaded for as long as it runs."""
+        nonlocal reload_waiting
+        at_setup = getattr(entry.runtime_data, "capabilities_at_setup", None)
+        now = entry.runtime_data.capabilities
+        if (
+            hass is None or reload_waiting is not None or at_setup is None or now is None
+            or at_setup.has_smart_map or not now.has_smart_map
+            or not entry.options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED)
+        ):
+            return
+        if entry.entry_id in hass.data.get(_RELOADED_FOR_MAP, ()):
+            return
+        reload_waiting = _FIRST_MAP
+        entry.async_on_unload(_cancel_reload)
 
     def _on_message(decoded: Any) -> None:
         data = entry.runtime_data
@@ -502,10 +529,15 @@ def make_classic_listener(
         ):
             _remember(reported)
         data.capabilities = refresh(data.capabilities, delta, reported, cloud=cloud)
+        _note_first_map()
         _reload_when_quiet(reported)
 
     return _on_message
 
+
+#: hass.data key: the entries reloaded for a map that came after setup.
+_RELOADED_FOR_MAP = f"{DOMAIN}_reloaded_for_map"
+_FIRST_MAP = "the robot reported its first saved map"
 
 #: How long a robot whose Clean Base answered after setup must report no
 #: mission before the entry is reloaded: longer than the mission end

@@ -3732,6 +3732,24 @@ class TestEnterRoom:
         mts.advance_room(hass, "e")
         assert mts.room_from_position is False
 
+    @pytest.mark.asyncio
+    async def test_a_restart_keeps_whether_a_position_put_it_there(self):
+        """Room 1 was seen, then room 2 only assumed after a skip: read back
+        as seen, the estimate would stand still."""
+        mts, hass = self._mts(["Kitchen", "Hall"]), _make_hass()
+        mts.enter_room("Kitchen", hass, "e")
+        seen = mts._payload()
+        mts.move_to_room(1, hass, "e")
+        for payload, by_position in ((seen, True), (mts._payload(), False)):
+            restored = MissionTimerStore()
+            with patch(
+                "custom_components.roomba_plus.mission_timer_store.Store",
+                return_value=MagicMock(async_load=AsyncMock(return_value=payload)),
+            ):
+                await restored.async_load(hass, "e")
+            assert restored.visited_rooms, "the older sign of a position"
+            assert restored.room_from_position is by_position
+
     def test_a_room_outside_the_plan_is_passed_through(self):
         mts = self._mts(["Kitchen", "Hall"])
         assert mts.enter_room("Corridor", _make_hass(), "e") is None

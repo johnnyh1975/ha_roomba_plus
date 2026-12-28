@@ -67,7 +67,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from . import CannotConnect, _warm_tls_context, async_connect_or_timeout, async_disconnect_or_timeout
 from .reported_state import roomba_reported_state
 from . import cloud_errors, mqtt_session
-from .cloud_account import async_login, async_offer, async_peek
+from .cloud_account import async_login, async_offer, async_peek, robot_password_of
 from .entity_cleanup import (
     async_remove_prime_only_entities,
     async_set_maintenance_diagnostics_hidden,
@@ -1794,9 +1794,8 @@ class RoombaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             account, error = await self._async_login(username, password)
             if account is None:
                 return None, error
-        info = _robots_of(account).get(blid)
-        robot_password = info.get("password") if isinstance(info, dict) else None
-        if not isinstance(robot_password, str) or not robot_password:
+        robot_password = robot_password_of(account, blid)
+        if robot_password is None:
             return None, "robot_password_not_in_account"
         return robot_password, None
 

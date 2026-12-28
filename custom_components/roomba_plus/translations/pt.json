@@ -2191,7 +2191,7 @@
         "step": {
           "init": {
             "title": "Nomear zonas Smart Map",
-            "description": "{robot}: {zone_count} zona(s) sem nome: {zone_ids}. Escreva um nome no campo de cada zona que quer nomear; o número à frente do campo é o ID da zona. Os campos vazios são ignorados.\n\nOs nomes são seus e ficam no Home Assistant — nada é renomeado na app iRobot nem enviado para o robô.\n\nNão sabe qual é qual? Inicie uma só divisão ou zona a partir da app iRobot: o robô comunica então o seu ID, e o download de diagnóstico mostra-o em `smart_map` → `last_command_summary` → `region_ids`. Ou adicione a sua conta iRobot a este robô (Configurar → credenciais da nuvem iRobot): o Roomba+ passa a usar todos os nomes da conta e este aviso desaparece.",
+            "description": "{robot}: {zone_count} zona(s) sem nome: {zone_ids}. Escreva um nome no campo de cada zona que quer nomear; o número à frente do campo é o ID da zona. Os campos vazios são ignorados.\n\nOs nomes são seus e ficam no Home Assistant — nada é renomeado na app iRobot nem enviado para o robô.\n\nNão sabe qual é qual? Inicie uma só divisão ou zona a partir da app iRobot: o robô comunica então o seu ID, e o download de diagnóstico mostra-o em `smart_map` → `last_command_summary` → `region_ids`. Ou adicione a sua conta iRobot a este robô (Configurar → Credenciais cloud iRobot): o Roomba+ passa a usar todos os nomes da conta e este aviso desaparece.",
             "data": {
               "zones": "Atribuição de zonas"
             },
@@ -2299,6 +2299,22 @@
     "classic_robot_cloud_refused": {
       "title": "{name}: Robô Classic: a nuvem não envia o estado",
       "description": "**{name}** funciona pela nuvem da iRobot, e a nuvem recusou as suas subscrições de estado. Os comandos continuam a chegar ao robô, mas o que o Home Assistant mostra fica na primeira leitura.\n\nMude-o para a ligação local: no menu desta entrada, escolha Reconfigurar e introduza o endereço IP do robô; deixe a palavra-passe vazia para a obter da sua conta iRobot."
+    },
+    "room_cleans_refused": {
+      "title": "{name}: As limpezas de divisões são recusadas",
+      "description": "**{name}** recusou as últimas {count} limpezas de divisões seguidas com o erro 224 (*falha na localização no Smart Map*): não encontrou o seu lugar no mapa a que as divisões pertencem.\n\n- **Vários mapas:** um robô só limpa o mapa em que está. Leve-o primeiro à base desse piso ou escolha divisões do mapa em que está.\n- **Um só mapa:** inicie uma vez uma limpeza de toda a casa ou deixe o robô aprender o mapa de novo na app iRobot.\n\nEste aviso desaparece quando uma limpeza de divisões voltar a funcionar."
+    },
+    "rooms_without_names": {
+      "title": "{name}: {count} divisões sem nome",
+      "description": "**{name}** tem uma conta iRobot associada, mas estas divisões do seu mapa não têm lá nome: {rooms}. As ações e os comandos de voz só as podem indicar pelo número.\n\nDê-lhes um nome na app iRobot ou aqui: Configurar → Divisões e zonas → Nomear divisões e zonas mostra o mapa com os números. Este aviso desaparece quando todas as divisões tiverem nome."
+    },
+    "account_without_map": {
+      "title": "{name}: A conta iRobot não tem nenhum mapa deste robô",
+      "description": "**{name}** indica um Smart Map guardado, mas a conta iRobot associada não devolve nenhum. Sem ele, as divisões não têm nomes e os mapas ficam vazios.\n\nVerifique se é a conta em que {name} está registado na app iRobot e se a app mostra o mapa. Outra conta introduz-se em Configurar → Credenciais cloud iRobot."
+    },
+    "no_saved_map": {
+      "title": "{name}: Nenhum mapa guardado no robô",
+      "description": "**{name}** pode guardar um Smart Map, mas não indica nenhum. Sem ele não há entidades de mapa, nem divisões para escolher, nem entrada de menu para a conta iRobot.\n\nDeixe o robô aprender a casa na app iRobot e guarde lá o mapa. O Roomba+ volta então a configurar o robô sozinho, cerca de 15 minutos depois de ele regressar à base. Depois, adicione a sua conta iRobot em Configurar → Credenciais cloud iRobot: a planta e os nomes das divisões vêm de lá."
     }
   },
   "device_automation": {
@@ -2593,7 +2609,7 @@
     },
     "get_rooms": {
       "name": "Obter divisões",
-      "description": "Devolve as divisões e zonas que o robô conhece, cada uma com id, mapa, área do Home Assistant, tempo estimado e a qualidade dessa estimativa."
+      "description": "Devolve as divisões e zonas que o robô conhece, cada uma com id, mapa, área do Home Assistant, tempo estimado e a qualidade dessa estimativa. Devolve também quando a lista foi lida pela última vez da conta iRobot; enquanto a conta não estiver acessível, mantém-se a última lista."
     },
     "get_missions": {
       "name": "Obter missões",
@@ -2908,6 +2924,9 @@
     },
     "cannot_connect_local": {
       "message": "Não é possível ligar ao robô em {host}."
+    },
+    "local_password_rejected": {
+      "message": "O robô em {host} rejeitou a sua palavra-passe. Recebe uma nova quando é reposto ou adicionado de novo a uma conta iRobot. Escolha Reconfigurar nesta entrada (⋮): deixe a palavra-passe vazia para a obter da conta iRobot associada, ou introduza a que o robô dá quando mantém premido o botão HOME."
     },
     "start_time_required": {
       "message": "É necessária uma hora de início."

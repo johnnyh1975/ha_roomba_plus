@@ -29,11 +29,12 @@ from typing import Any, Final
 # traceback. Guarding it lets setup below say what is wrong and raise
 # the repair that names the conflict.
 try:
-    from roombapy import RoombaClient, RoombaConnectionError
+    from roombapy import RoombaAuthError, RoombaClient, RoombaConnectionError
 
     ROOMBAPY_IMPORT_ERROR: str | None = None
 except ImportError as _roombapy_exc:  # pragma: no cover - environment
     RoombaClient = None  # type: ignore[assignment,misc]
+    RoombaAuthError = Exception  # type: ignore[assignment,misc]
     RoombaConnectionError = Exception  # type: ignore[assignment,misc]
     ROOMBAPY_IMPORT_ERROR = str(_roombapy_exc)
 
@@ -52,6 +53,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 
 from .callbacks import (
     async_align,
@@ -159,6 +161,14 @@ from .live_position import LivePositionStream
 from .position_room import PathTurnLearner
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .services import async_register_services
+from .setup_hints import (
+    async_check_room_names,
+    async_watch_for_a_map,
+    make_refused_room_clean_callback,
+    no_map_issue_id,
+    refused_issue_id,
+    room_names_issue_id,
+)
 from .geometry_store import GeometryStore
 from .prime_coordinator import (
     PrimeCoordinator,
@@ -167,7 +177,7 @@ from .prime_coordinator import (
     PrimeStatusCoordinator,
     note_prime_firmware,
 )
-from . import capabilities, cloud_errors, mission_recorder, mqtt_session
+from . import capabilities, cloud_errors, cloud_map_store, local_password, log_ring, mission_recorder, mqtt_session
 from .reported_state import roomba_reported_state  # re-exported, see the module
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
@@ -372,6 +382,58 @@ def _warm_tls_context() -> None:
             exc_info=True,
         )
 
+async def _async_connect_client(
+    hass: HomeAssistant, config_entry: RoombaConfigEntry
+) -> RoombaClient | None:
+    """A client connected to the robot; None when it reported nothing.
+
+    A PASSWORD THE ROBOT REJECTS IS REPLACED by the one the iRobot
+    account names (4.9.2, local_password.py), and once more when that
+    came from an older login and is rejected too. It is stored unless the
+    robot rejects it: the old one is known to be wrong.
+
+    Raises CannotConnect; its cause is a RoombaAuthError when the robot
+    rejected the password."""
+    def _client(password: str) -> RoombaClient:
+        return RoombaClient(
+            config_entry.data[CONF_HOST], config_entry.data[CONF_BLID], password,
+        )
+
+    stored = password = config_entry.data[CONF_PASSWORD]
+    refused: set[str] = set()
+
+    def _keep() -> None:
+        if password == stored:
+            return
+        robot_logger(_LOGGER, config_entry).info(
+            "the robot has a new password; took it from the iRobot account"
+        )
+        hass.config_entries.async_update_entry(
+            config_entry, data={**config_entry.data, CONF_PASSWORD: password},
+        )
+
+    while True:
+        roomba = _client(password)
+        try:
+            connected = await async_connect_or_timeout(hass, roomba)
+        except CannotConnect as err:
+            if not isinstance(err.__cause__, RoombaAuthError):
+                _keep()
+                raise
+            refused.add(password)
+            other = await local_password.async_password_from_account(
+                hass, config_entry, refused
+            )
+            if other is None:
+                raise
+            password = other
+            continue
+        if password == stored:
+            local_password.async_forget(hass, config_entry.entry_id)
+        _keep()
+        return roomba if connected else None
+
+
 async def _phase_connect(ctx: _SetupContext) -> bool:
     """Phase 1 — Migrate options, create the client, connect, register stop listener.
 
@@ -456,19 +518,25 @@ async def _phase_connect(ctx: _SetupContext) -> bool:
             "has been removed from the settings form"
         )
 
-    roomba = RoombaClient(
-        config_entry.data[CONF_HOST],
-        config_entry.data[CONF_BLID],
-        config_entry.data[CONF_PASSWORD],
-    )
-
     try:
-        if not await async_connect_or_timeout(hass, roomba):
-            return False
+        roomba = await _async_connect_client(hass, config_entry)
     except CannotConnect as err:
+        host = str(config_entry.data[CONF_HOST])
+        if isinstance(err.__cause__, RoombaAuthError):
+            raise exceptions.ConfigEntryNotReady(
+                f"The robot at {host} rejected its password",
+                translation_domain=DOMAIN,
+                translation_key="local_password_rejected",
+                translation_placeholders={"host": host},
+            ) from err
         raise exceptions.ConfigEntryNotReady(
-            f"Cannot connect to Roomba at {config_entry.data[CONF_HOST]}", translation_domain=DOMAIN, translation_key="cannot_connect_local", translation_placeholders={"host": str(config_entry.data[CONF_HOST])}
+            f"Cannot connect to Roomba at {host}",
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect_local",
+            translation_placeholders={"host": host},
         ) from err
+    if roomba is None:
+        return False
 
     async def _async_disconnect_on_stop(event: Any) -> None:
         await async_disconnect_or_timeout(hass, roomba)
@@ -865,6 +933,17 @@ def _reload_once_the_cloud_answers(
     config_entry.async_on_unload(_remove_once)
 
 
+def _stored_rooms_note(cloud_coordinator: IrobotCloudCoordinator) -> str:
+    """How the entry goes on without the cloud, for the log line."""
+    read_at = cloud_coordinator.maps_read_at
+    if read_at is None:
+        return (
+            ", but room and zone features need the account's data; the entry "
+            "is set up again once the cloud answers"
+        )
+    return f" with the rooms and maps stored on {dt_util.as_local(read_at):%Y-%m-%d %H:%M}"
+
+
 async def _phase_cloud(ctx: _SetupContext) -> None:
     """Phase 4 — Create cloud coordinator; load all cloud-dependent stores.
 
@@ -893,6 +972,7 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
             mission_archive=ctx.mission_archive,
         )
         cloud_coordinator.seed_pmap_id_from_local(ctx.state)
+        _from_storage = await cloud_coordinator.async_load_stored_maps()
         try:
             await cloud_coordinator.async_config_entry_first_refresh()
             _LOGGER.info(
@@ -954,12 +1034,21 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                         hass, config_entry.entry_id
                     )
         except exceptions.ConfigEntryAuthFailed:
+            # THE ROBOT IS LOCAL, THE ACCOUNT IS AN EXTRA (4.9.2). Until
+            # then this stopped the whole entry: a changed iRobot password
+            # took away a robot that answered on the network. Home
+            # Assistant asks for the new credentials all the same; they
+            # reload the entry. A locked account comes below instead.
             robot_logger(_LOGGER, config_entry).warning(
-                "Roomba+ cloud: authentication failed for %s — "
-                "check iRobot credentials in integration options",
+                "Roomba+ cloud: iRobot rejected the credentials for %s — "
+                "Home Assistant asks for new ones. Local operation "
+                "continues%s",
                 config_entry.data[CONF_BLID],
+                _stored_rooms_note(cloud_coordinator),
             )
-            raise
+            config_entry.async_start_reauth(hass)
+            if not _from_storage:
+                _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
         except Exception as exc:  # noqa: BLE001
             # THE REASON, NOT JUST THE FACT.
             #
@@ -979,21 +1068,30 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
             # polls every 24 hours, so the retry it promised was a day
             # away -- he rechecked after ten minutes and reasonably
             # concluded it never retried at all.
+            #
+            # THE CAUSE, where Home Assistant raises its own error around
+            # it: that one is empty on 2025.5.
+            cause = exc.__cause__ or exc
+            retry = cloud_coordinator.update_interval
             _LOGGER.warning(
                 "Roomba+ cloud: initial fetch failed for %s: %s: %s — "
-                "local operation continues, but room and zone features "
-                "need this data. The login is retried every 10 minutes, "
-                "and the entry is set up again once the cloud answers",
+                "local operation continues%s. Next attempt in %d minutes",
                 config_entry.data[CONF_BLID],
-                type(exc).__name__,
-                exc,
+                type(cause).__name__,
+                cause,
+                _stored_rooms_note(cloud_coordinator),
+                retry.total_seconds() // 60 if retry else 0,
             )
             _LOGGER.debug(
                 "Roomba+ cloud: initial fetch traceback for %s",
                 config_entry.data[CONF_BLID],
                 exc_info=True,
             )
-            _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
+            if not _from_storage:
+                _reload_once_the_cloud_answers(hass, config_entry, cloud_coordinator)
+    elif not irobot_username or not irobot_password:
+        # No account any more: what it said about the home goes too.
+        await cloud_map_store.async_remove(hass, config_entry.entry_id)
 
     # OutlineStore (EPHEMERAL + map enabled)
     outline_store: OutlineStore | None = None
@@ -1266,6 +1364,8 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     _watcher = LocalAvailabilityWatcher(hass, roomba, config_entry.data[CONF_BLID])
     _watcher.start()
     config_entry.async_on_unload(_watcher.stop)
+    # And a password the robot rejects while running (4.9.2).
+    local_password.async_watch(hass, config_entry, roomba)
 
     # LIVE POSITION FOR ROBOTS THAT DO NOT PUBLISH ONE (4.3). Created
     # before the platforms so the map image and the tracker find it when
@@ -1341,11 +1441,18 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             hass, async_check_observed_zones(hass, config_entry), name=f'roomba_plus_observed_zones_check_{config_entry.entry_id}'
         )
 
+    async_watch_for_a_map(hass, config_entry, roomba)
+
     # MQTT callbacks
     if ctx.map_capability == MapCapability.SMART:
         roomba.register_on_message_callback(
             make_map_updating_callback(hass, config_entry)
         )
+        roomba.register_on_message_callback(
+            make_refused_room_clean_callback(hass, config_entry)
+        )
+        # What a start restored or fetched; later ones follow a refresh.
+        async_check_room_names(hass, config_entry)
 
     if cloud_coordinator is not None:
         roomba.register_on_message_callback(
@@ -1554,6 +1661,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     a robot whose entry is not loaded is refused in service_guard.py,
     with a translated message, before any handler runs.
     """
+    # The last log lines for the diagnostics download (4.9.2). First, so
+    # that whatever goes wrong from here on is in it.
+    log_ring.async_install()
     async_register_services(hass)
     # The shipped blueprints, copied once, never overwritten (4.6.0, B18).
     # In the background: a slow disk must not hold up the start, and the
@@ -2568,6 +2678,9 @@ def _async_clear_repair_issues(
         f"mqtt_watchdog_{entry_id}",
         f"segments_changed_{entry_id}",
         f"classic_robot_on_cloud_{entry_id}",
+        refused_issue_id(entry_id),
+        room_names_issue_id(entry_id),
+        no_map_issue_id(entry_id),
         f"dock_contact_health_{entry_id}",
         f"battery_contact_suspect_{entry_id}",
         f"map_retrain_workflow_{entry_id}",
@@ -3017,6 +3130,8 @@ async def async_remove_config_entry_device(
 # created (e.g. a 600-series robot has no GridStore data to begin with).
 _STORAGE_KEYS_TO_REMOVE: Final[list[tuple[str, str]]] = [
     ("dirt_threshold_manager", "roomba_plus_dirt_threshold_{entry_id}"),
+    # The account's rooms, maps and floor plan (4.9.2).
+    ("cloud_map_store", "roomba_plus_cloud_maps_{entry_id}"),
     ("freeze_snapshot_store", "roomba_plus_freeze_{entry_id}"),
     ("geometry_store", "roomba_plus_geometry_{entry_id}"),
     ("grid_store", "roomba_plus_grid_{entry_id}"),
@@ -3074,6 +3189,7 @@ async def async_remove_entry(
 
     entry_id = config_entry.entry_id
     hass.data.get(_PRIME_PREFIX_RELOADS, {}).pop(entry_id, None)
+    local_password.async_forget(hass, entry_id)
     removed = 0
     for label, key_template in _STORAGE_KEYS_TO_REMOVE:
         key = key_template.format(entry_id=entry_id)
