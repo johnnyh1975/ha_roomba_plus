@@ -1,7 +1,7 @@
 # Roomba+ for Home Assistant
 
 [![Marketplace](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Default-blue.svg)](https://github.com/hacs/default)
-[![Version](https://img.shields.io/badge/Version-4.9.1b10-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
+[![Version](https://img.shields.io/badge/Version-4.9.1-brightgreen.svg)](https://github.com/johnnyh1975/ha_roomba_plus/releases)
 [![HA Version](https://img.shields.io/badge/HA-2025.5%2B-blue.svg)](https://www.home-assistant.io/)
 [![Quality Scale](https://img.shields.io/badge/Quality%20Scale-Platinum-blueviolet.svg)](https://www.home-assistant.io/docs/quality_scale/)
 [![Local Push](https://img.shields.io/badge/IoT%20Class-Local%20Push-green.svg)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
@@ -57,7 +57,8 @@ invented home; the rooms and history are made up.</sub>
 
 ## Highlights
 
-- **Live map and rooms.** The path is drawn as the robot cleans, on a map with your rooms.
+- **Live map and rooms.** The path is drawn as the robot cleans, on a map with your rooms
+  ([on most robots with a map](#supported-robots)).
   Clean rooms by name with `roomba_plus.clean_room` or Home Assistant's own
   `vacuum.clean_area`, mapped to your Home Assistant areas.
 - **Starts that fit your home.** `roomba_plus.smart_start` waits while a door is open or
@@ -86,22 +87,22 @@ invented home; the rooms and history are made up.</sub>
 | 600 | Roomba 694, 692, 671 | local | Roomba 694 |
 | 900 | Roomba 980, 985 | local | Roomba 980 |
 | Essential | Roomba Vac Essential, Combo Essential | local; one set up over the iRobot cloud before 4.6.6 keeps it | Combo Essential (on the built-in integration) |
-| i, s, j series | i3, i7+, s9+, j7+, j8+, Combo j9+, Combo 10 Max | local, iRobot account optional | i7+, s9+, j7+, Combo j9+, Combo 10 Max |
-| Braava | jet m6 | local, iRobot account optional | Braava jet m6 |
+| i, s, j series | i3, i7+, s9+, j7+, j8+, Combo j9+, Combo 10 Max | local; iRobot account for the room map, room names and iRobot's history | i7+, s9+, j7+, Combo j9+, Combo 10 Max |
+| Braava | jet m6 | local; iRobot account for the room map, room names and iRobot's history | Braava jet m6 |
 | V4/Prime | Combo 105, Plus 405/410/416 Combo, Combo 505, Roomba Max 705, Roomba Mini | iRobot cloud | several models, see [V4/Prime robots](docs/PRIME.md) |
 
 **What works on which robot:**
 
 | | 600 | 900 | i / s / j | Braava m6 | Prime |
 |---|---|---|---|---|---|
-| Live map and cleaning path | — | ✅ | ✅ | ✅ | ✅ |
+| Live map and cleaning path | — | ✅ | ✅ except on `daredevil` firmware (i3, i4, i5): the last finished run, with account | ✅ | ✅ |
 | Clean by room | — | — rooms are found and tracked, the robot cannot be sent to one | ✅ | ✅ | ✅ |
 | Room names, favorites, history from the iRobot cloud | — | history | ✅ with account | ✅ with account | ✅ |
 | Presence-aware scheduling, demand cleaning | — | ✅ | ✅ | ✅ | ✅ |
 | Room rhythms, overdue rooms, mission maps | — | — | ✅ with account | ✅ with account | ✅ |
 | Maintenance reminders, to-do list, calendar | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Mop sensors: tank and pad | — | — | Combo models | ✅ | Combo models |
-| Works without internet | ✅ | ✅ | ✅ | ✅ | — |
+| Works without internet | ✅ | ✅ | ✅ but no room map | ✅ but no room map | — |
 
 A Vac or Combo Essential keeps no map of rooms: it has what the 600 column lists.
 
@@ -202,7 +203,7 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
 - **Suction and pad wetness for one run** on Prime, and a cloud connection that stays up.
 - Built on **roombapy-prime 1.1.1**.
 
-Details: [release notes 4.9.0](release-notes/v4.9.0.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
+Details: release notes [4.9.0](release-notes/v4.9.0.md) and [4.9.1](release-notes/v4.9.1.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
 
 ## V4/Prime robots
 
@@ -220,6 +221,9 @@ Details, and what is not yet confirmed on a robot: [V4/Prime robots](docs/PRIME.
   coverage, not walls.
 - **A 600-series robot has no map**, so the live map and everything about rooms do not
   apply to it.
+- **An i3, i4 or i5 on `daredevil` firmware has no live map.** These robots do not give
+  Roomba+ their position. With the iRobot account, the map shows the last finished run;
+  without it, the map pictures stay empty.
 - **No voice sentences of its own.** Scripts that use the response actions can be run from
   Assist.
 

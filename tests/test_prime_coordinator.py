@@ -914,6 +914,25 @@ class TestPrimeFiresRoomCompleted:
         assert (payload["room_id"], payload["room_name"]) == ("10", "Kitchen")
         assert (payload["mission_id"], payload["duration_sec"]) == ("M1", 600)
 
+    def test_the_event_has_the_area_of_the_room_on_the_map_being_cleaned(self, monkeypatch):
+        """Region 10 of two maps lies in two areas (#321)."""
+        from custom_components.roomba_plus import area_resolver as ar
+        from custom_components.roomba_plus.models import RoombaData
+
+        c = self._coordinator()
+        c.entry.runtime_data = data = RoombaData(blid="0123456789ABCDEF")
+        data.last_known_map_id = "B"
+        data.prime_room_names_by_map = {"A": {"10": "Kitchen"}, "B": {"10": "Bath"}}
+        vacuum = SimpleNamespace(domain="vacuum", options={
+            "vacuum": {"area_mapping": {"kitchen": ["rid_A/10"], "bath": ["rid_B/10"]}}})
+        monkeypatch.setattr(ar.er, "async_get", lambda _h: MagicMock())
+        monkeypatch.setattr(ar.er, "async_entries_for_config_entry", lambda _r, _e: [vacuum])
+        monkeypatch.setattr(ar, "async_area_name", lambda _h, area_id: area_id)
+        c._note_timeline(self._report("10"))
+
+        payload = c.hass.bus.async_fire.call_args[0][1]
+        assert (payload["room_name"], payload["area_id"]) == ("Bath", "bath")
+
     def test_an_unknown_id_still_fires_with_no_name(self):
         """A region the cloud has no name for is still a room that was
         cleaned -- dropping the event would lose real information."""

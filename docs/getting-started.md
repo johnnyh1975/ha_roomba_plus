@@ -48,7 +48,7 @@ Every entity and its id: [Entities](reference/entities.md). The ids are English 
 
 Press **Start** on the vacuum, or call `vacuum.start`. While it runs:
 
-- the **map** (`image.<robot>_map` on Classic robots with position sensing, `image.<robot>_prime_cleaning_map` on Prime) draws the path;
+- the **map** (`image.<robot>_map` on Classic robots with position sensing, `image.<robot>_prime_cleaning_map` on Prime) draws the path; on a robot that does not give its position (i3, i4, i5 on `daredevil` firmware) it shows the last finished run, with the iRobot account;
 - *Mission – Progress* and *Current room* follow the robot ([how](explanations/estimates.md));
 - when it docks, the mission lands in the history and `event.<robot>_mission_completed` fires.
 

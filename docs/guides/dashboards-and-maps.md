@@ -32,7 +32,7 @@ calibration_source:
 
 ## The cleaning map
 
-**Applies to:** robots with position sensing (900, i, s, j, Braava m) · Prime (`image.{name}_prime_cleaning_map`) · Configure → Map → *Enable live map*
+**Applies to:** robots with position sensing (900, i, s, j, Braava m; an i3, i4 or i5 on `daredevil` firmware shows [the last finished run](#robots-that-do-not-report-their-position) instead) · Prime (`image.{name}_prime_cleaning_map`) · Configure → Map → *Enable live map*
 
 <img src="../images/live-map.png" alt="The live map during a clean: room outlines with names, the robot's path in blue over the floor it has covered, and the robot's position" width="360">
 
@@ -49,7 +49,7 @@ show_name: false
 show_state: false
 ```
 
-**Robots that do not report their position.** Some Smart Map robots never send their position over the local connection (an i3 on `daredevil` firmware, for one). Roomba+ goes by what the robot reports, not by a model list:
+<a id="robots-that-do-not-report-their-position"></a>**Robots that do not report their position.** Some Smart Map robots never send their position over the local connection (an i3, i4 or i5 on `daredevil` firmware, for one; these did not answer when asked either). Roomba+ goes by what the robot reports, not by a model list:
 
 - **It asks the robot where it is** while it cleans, about once a second, and draws the path live; the iRobot app asks the same way. Configure → *Map* → *Ask the robot for its position* (on by default, offered only to such robots). The robot's tracker carries the same position (`x_mm`/`y_mm`, `map_x_mm`/`map_y_mm`, `position_source: request`). Details: [the path of a robot that is asked for its position](../explanations/maps.md#the-path-of-a-robot-that-is-asked-for-its-position).
 - **Without that, or when the robot does not answer**, and with the iRobot account added, the map shows **the last mission's coverage as iRobot's cloud recorded it**, the data the app draws its after-clean map from. It is fetched per mission, checked against that mission's number, and kept until a newer mission arrives. Keep-out and clean-zone outlines are not drawn on it: they are placed in a different frame from the cloud's picture.
