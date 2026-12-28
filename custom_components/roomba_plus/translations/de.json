@@ -930,13 +930,13 @@
         "name": "Anwesenheit – Nächstes Reinigungsfenster"
       },
       "filter_wear_rate": {
-        "name": "Wartung – Filter Verschleissrate"
+        "name": "Wartung – Filter Verschleißrate"
       },
       "brush_wear_rate": {
-        "name": "Wartung – Bursten Verschleissrate"
+        "name": "Wartung – Bürsten Verschleißrate"
       },
       "pad_wear_rate": {
-        "name": "Wartung – Pad Verschleissrate"
+        "name": "Wartung – Pad Verschleißrate"
       },
       "filter_days_until_due": {
         "name": "Wartung – Filter Tage bis fällig"
@@ -948,10 +948,10 @@
         "name": "Wartung – Pad Tage bis fällig"
       },
       "side_brush_wear_rate": {
-        "name": "Wartung – Seitenbürste Verschleissrate"
+        "name": "Wartung – Seitenbürste Verschleißrate"
       },
       "clean_base_bag_wear_rate": {
-        "name": "Wartung – Clean Base Beutel Verschleissrate"
+        "name": "Wartung – Clean Base Beutel Verschleißrate"
       },
       "side_brush_days_until_due": {
         "name": "Wartung – Seitenbürste Tage bis fällig"
@@ -2311,6 +2311,10 @@
     "account_without_map": {
       "title": "{name}: Das iRobot-Konto hat keine Karte dieses Roboters",
       "description": "**{name}** meldet eine gespeicherte Smart Map, aber das verknüpfte iRobot-Konto liefert keine. Ohne sie haben die Räume keine Namen und die Karten bleiben leer.\n\nPrüfe, ob es das Konto ist, bei dem {name} in der iRobot-App registriert ist, und ob die App die Karte zeigt. Ein anderes Konto trägst du unter Konfigurieren → iRobot Cloud-Zugangsdaten ein."
+    },
+    "no_saved_map": {
+      "title": "{name}: Keine Karte auf dem Roboter gespeichert",
+      "description": "**{name}** kann eine Smart Map behalten, meldet aber keine. Ohne sie gibt es keine Karten-Entitäten, keine Räume zur Auswahl und keinen Menüpunkt für das iRobot-Konto.\n\nLass den Roboter die Wohnung in der iRobot-App lernen und speichere die Karte dort. Roomba+ richtet den Roboter dann von selbst neu ein, etwa 15 Minuten nachdem er wieder auf seiner Station steht. Trage danach dein iRobot-Konto unter Konfigurieren → iRobot Cloud-Zugangsdaten ein: Grundriss und Raumnamen kommen von dort."
     }
   },
   "device_automation": {

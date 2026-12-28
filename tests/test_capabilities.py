@@ -509,6 +509,25 @@ class TestASilentCleanBase:
         assert reload == ["e3"]
 
     @pytest.mark.asyncio
+    async def test_a_map_reported_late_every_time_reloads_once(self, hass, monkeypatch):
+        """4.9.2: after the reload the robot reports it late again; it
+        would be reloaded every 15 minutes."""
+        reload = []
+        monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)
+        later = 0.0
+        for _start in range(3):
+            reported = {"cap": {"pmaps": 6}, "cleanMissionStatus": self.ON_THE_DOCK}
+            entry = self._entry(hass, reported)
+            entry.options = {}
+            listener = caps_mod.make_classic_listener(entry, hass)
+            reported["pmaps"] = [{"MAP-A": "260918T160000"}]
+            listener({"state": {"reported": {"pmaps": reported["pmaps"]}}})
+            later += caps_mod.CLEAN_BASE_RELOAD_QUIET_SEC + 1
+            _later(hass, later)
+            await hass.async_block_till_done()
+        assert reload == ["e3"]
+
+    @pytest.mark.asyncio
     async def test_no_reload_when_setup_had_the_clean_base(self, hass, monkeypatch):
         reload = []
         monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reload.append)

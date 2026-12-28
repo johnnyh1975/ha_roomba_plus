@@ -2311,6 +2311,10 @@
     "account_without_map": {
       "title": "{name} : Le compte iRobot n'a aucune carte de ce robot",
       "description": "**{name}** signale une Smart Map enregistrée, mais le compte iRobot associé n'en renvoie aucune. Sans elle, les pièces n'ont pas de nom et les cartes restent vides.\n\nVérifiez qu'il s'agit du compte auquel {name} est enregistré dans l'application iRobot et que l'application affiche la carte. Un autre compte se saisit sous Configurer → Identifiants cloud iRobot."
+    },
+    "no_saved_map": {
+      "title": "{name} : Aucune carte enregistrée sur le robot",
+      "description": "**{name}** peut conserver une Smart Map, mais n'en signale aucune. Sans elle, il n'y a ni entités de carte, ni pièces à choisir, ni entrée de menu pour le compte iRobot.\n\nLaissez le robot apprendre le logement dans l'application iRobot et enregistrez-y la carte. Roomba+ reconfigure ensuite le robot de lui-même, environ 15 minutes après son retour à la base. Ajoutez ensuite votre compte iRobot sous Configurer → Identifiants cloud iRobot : le plan et les noms des pièces en proviennent."
     }
   },
   "device_automation": {

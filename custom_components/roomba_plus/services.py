@@ -2286,8 +2286,9 @@ def _on_the_missions_map(
 
     A NAME MEANS THE ACTIVE MAP'S ROOM there (4.9.1, I39), so a "Bathroom"
     left out upstairs was cleaned downstairs. Where the robot has several
-    maps and the mission's is known, the rooms go by `<map>/<id>`; a room
-    that map does not have is refused. Otherwise by name, as before.
+    maps, the rooms go by `<map>/<id>`; a room the mission's map does not
+    have is refused, and so are all of them when the record names no map
+    and its rooms do not tell which one it was (Classic: 4.9.2).
     """
     data = config_entry.runtime_data
     on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
@@ -2312,7 +2313,8 @@ def _on_the_missions_map(
         return [
             f"{on_map}/{'zid_' if rid in zones else ''}{rid}" for rid in ids
         ] if by_id else rooms
-    return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms)
+    seen = {*rooms, *(record.get("zones") or []), *(record.get("last_cleaned_rooms") or [])}
+    return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms, seen)
 
 
 def _retry_not_here(entity_id: str, rooms: list[str]) -> ServiceValidationError:
@@ -2324,14 +2326,24 @@ def _retry_not_here(entity_id: str, rooms: list[str]) -> ServiceValidationError:
 
 
 def _classic_rooms_on_map(
-    cloud: Any, entity_id: str, on_map: str | None, rooms: list[str],
+    cloud: Any, entity_id: str, on_map: str | None, rooms: list[str], seen: set[str],
 ) -> list[str]:
-    """A Classic mission's rooms, recorded by name, as ids on its map."""
+    """A Classic mission's rooms, recorded by name, as ids on its map.
+    `seen`: every room the mission names."""
     maps = getattr(cloud, "region_names_by_type", None)
-    if (
-        not on_map or not isinstance(maps, dict) or len(maps) < 2
-        or on_map == getattr(cloud, "active_pmap_id", None)
-    ):
+    if not isinstance(maps, dict) or len(maps) < 2:
+        return rooms
+    if not on_map:
+        # The one map that has every room of the mission, or none (4.9.2):
+        # by name alone, a "Bathroom" was the active map's.
+        homes = [
+            mid for mid, kinds in maps.items()
+            if seen <= {name for names in kinds.values() for name in names.values()}
+        ]
+        if len(homes) != 1:
+            raise _retry_not_here(entity_id, rooms)
+        on_map = homes[0]
+    if on_map == getattr(cloud, "active_pmap_id", None):
         return rooms
     by_name: dict[str, str] = {}
     for kind, prefix in (("rid", ""), ("zid", "zid_")):

@@ -1481,8 +1481,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X164', 'the Clean Base reload can start again after it fired (review of 4.8.7)',
         'capabilities.py',
-        '        cancel_reload = None\n        reload_waiting = False\n',
-        '        cancel_reload = None\n',
+        '        reason, reload_waiting = reload_waiting, None\n',
+        '        reason = reload_waiting\n',
         ('tests/test_capabilities.py',),
     ),
     Mutation(

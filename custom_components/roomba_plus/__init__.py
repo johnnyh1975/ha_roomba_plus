@@ -163,7 +163,9 @@ from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .services import async_register_services
 from .setup_hints import (
     async_check_room_names,
+    async_watch_for_a_map,
     make_refused_room_clean_callback,
+    no_map_issue_id,
     refused_issue_id,
     room_names_issue_id,
 )
@@ -1429,6 +1431,8 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
             hass, async_check_observed_zones(hass, config_entry), name=f'roomba_plus_observed_zones_check_{config_entry.entry_id}'
         )
 
+    async_watch_for_a_map(hass, config_entry, roomba)
+
     # MQTT callbacks
     if ctx.map_capability == MapCapability.SMART:
         roomba.register_on_message_callback(
@@ -2666,6 +2670,7 @@ def _async_clear_repair_issues(
         f"classic_robot_on_cloud_{entry_id}",
         refused_issue_id(entry_id),
         room_names_issue_id(entry_id),
+        no_map_issue_id(entry_id),
         f"dock_contact_health_{entry_id}",
         f"battery_contact_suspect_{entry_id}",
         f"map_retrain_workflow_{entry_id}",

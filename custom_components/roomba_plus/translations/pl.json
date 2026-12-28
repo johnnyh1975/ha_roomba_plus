@@ -2311,6 +2311,10 @@
     "account_without_map": {
       "title": "{name}: Konto iRobot nie ma mapy tego robota",
       "description": "**{name}** zgłasza zapisaną Smart Map, ale połączone konto iRobot nie zwraca żadnej. Bez niej pomieszczenia nie mają nazw, a mapy pozostają puste.\n\nSprawdź, czy to konto, w którym {name} jest zarejestrowany w aplikacji iRobot, i czy aplikacja pokazuje mapę. Inne konto wpiszesz w Konfiguruj → Dane logowania do chmury iRobot."
+    },
+    "no_saved_map": {
+      "title": "{name}: Brak mapy zapisanej w robocie",
+      "description": "**{name}** może przechowywać Smart Map, ale nie zgłasza żadnej. Bez niej nie ma encji mapy, pomieszczeń do wyboru ani pozycji menu dla konta iRobot.\n\nPozwól robotowi nauczyć się domu w aplikacji iRobot i zapisz tam mapę. Roomba+ sam skonfiguruje wtedy robota ponownie, około 15 minut po jego powrocie na stację. Następnie dodaj swoje konto iRobot w Konfiguruj → Dane logowania do chmury iRobot: plan i nazwy pomieszczeń pochodzą stamtąd."
     }
   },
   "device_automation": {

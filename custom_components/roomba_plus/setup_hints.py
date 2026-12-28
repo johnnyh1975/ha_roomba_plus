@@ -1,14 +1,16 @@
 """Repair notices for a setup that works, but not the way it was meant (4.9.2).
 
-Two of the setups that most often ended in an issue on GitHub:
+The setups that most often ended in an issue on GitHub:
 
 - the robot refuses every room clean with error 224 ("Smart Map
   localization failed"): the log says why, and nobody looks there;
 - an iRobot account is linked, and the rooms still have no names: the
   naming form is not offered to a robot with an account (4.3.3), so
-  nothing said where a name can be given.
+  nothing said where a name can be given;
+- a robot that can keep a Smart Map has none saved: there is no map
+  entity, and nothing said why (#332).
 
-The third, a Classic robot set up over the cloud, has had its notice
+A Classic robot set up over the cloud, has had its notice
 since 4.6.8 (repairs.async_note_classic_on_cloud).
 
 Nothing here changes what the robot does.
@@ -20,13 +22,18 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .capabilities import keeps_persistent_maps
+from .const import CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED, DOMAIN
+from .models import MapCapability
 from .reported_state import roomba_reported_state
 from .room_cleaning import _ERROR_LOCALIZATION_FAILED, smart_rooms_to_name
 
 if TYPE_CHECKING:
+    from roombapy import RoombaClient
+
     from .models import RoombaConfigEntry
 
 LOCALIZATION_HELP_URL = (
@@ -37,6 +44,13 @@ ROOM_NAMES_HELP_URL = (
     "https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/troubleshooting/"
     "map-and-rooms.md#rooms-have-no-names-although-an-account-is-linked"
 )
+NO_MAP_HELP_URL = (
+    "https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/troubleshooting/"
+    "map-and-rooms.md#no-map-entities-on-a-smart-map-robot"
+)
+
+#: A robot may report its map some time after it connected.
+NO_MAP_AFTER_SEC = 600.0
 
 #: This many room cleans in a row refused with 224 are a setup problem,
 #: not one start from a spot the robot did not recognise.
@@ -53,6 +67,51 @@ def refused_issue_id(entry_id: str) -> str:
 
 def room_names_issue_id(entry_id: str) -> str:
     return f"rooms_without_names_{entry_id}"
+
+
+def no_map_issue_id(entry_id: str) -> str:
+    return f"no_saved_map_{entry_id}"
+
+
+@callback
+def async_watch_for_a_map(
+    hass: HomeAssistant, entry: RoombaConfigEntry, roomba: RoombaClient
+) -> None:
+    """Say why a robot that can keep a Smart Map shows none (#332).
+
+    An i3 without a saved map got no map entity, no account menu and no
+    word about it. A robot with a live path of its own has a map without
+    a saved one, and is not asked. The notice goes when the map arrives;
+    capabilities.make_classic_listener reloads the entry then."""
+    data = entry.runtime_data
+    if (
+        data.capabilities is None
+        or data.capabilities.map_tier is not MapCapability.NONE
+        or not entry.options.get(CONF_MAP_ENABLED, DEFAULT_MAP_ENABLED)
+    ):
+        return
+
+    @callback
+    def _check(_now: Any) -> None:
+        reported = roomba_reported_state(roomba)
+        if reported.get("pmaps") or not keeps_persistent_maps(reported.get("cap")):
+            return
+        ir.async_create_issue(
+            hass, DOMAIN, no_map_issue_id(entry.entry_id),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="no_saved_map",
+            translation_placeholders={"name": entry.title},
+            learn_more_url=NO_MAP_HELP_URL,
+        )
+
+    @callback
+    def _on_message(_decoded: Any) -> None:
+        if roomba_reported_state(roomba).get("pmaps"):
+            ir.async_delete_issue(hass, DOMAIN, no_map_issue_id(entry.entry_id))
+
+    entry.async_on_unload(async_call_later(hass, NO_MAP_AFTER_SEC, _check))
+    entry.async_on_unload(roomba.register_on_message_callback(_on_message))
 
 
 def make_refused_room_clean_callback(

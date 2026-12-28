@@ -2311,6 +2311,10 @@
     "account_without_map": {
       "title": "{name}: Het iRobot-account heeft geen kaart van deze robot",
       "description": "**{name}** meldt een opgeslagen Smart Map, maar het gekoppelde iRobot-account geeft er geen terug. Zonder die kaart hebben de kamers geen namen en blijven de kaarten leeg.\n\nControleer of dit het account is waarbij {name} in de iRobot-app is geregistreerd en of de app de kaart toont. Een ander account vul je in onder Configureren → iRobot cloud-inloggegevens."
+    },
+    "no_saved_map": {
+      "title": "{name}: Geen kaart opgeslagen op de robot",
+      "description": "**{name}** kan een Smart Map bewaren, maar meldt er geen. Zonder kaart zijn er geen kaartentiteiten, geen kamers om te kiezen en geen menu-item voor het iRobot-account.\n\nLaat de robot het huis leren in de iRobot-app en sla de kaart daar op. Roomba+ stelt de robot daarna zelf opnieuw in, ongeveer 15 minuten nadat hij weer op zijn dock staat. Voeg daarna je iRobot-account toe onder Configureren → iRobot cloud-inloggegevens: de plattegrond en de kamernamen komen daarvandaan."
     }
   },
   "device_automation": {

@@ -2311,6 +2311,10 @@
     "account_without_map": {
       "title": "{name}: A conta iRobot não tem nenhum mapa deste robô",
       "description": "**{name}** indica um Smart Map guardado, mas a conta iRobot associada não devolve nenhum. Sem ele, as divisões não têm nomes e os mapas ficam vazios.\n\nVerifique se é a conta em que {name} está registado na app iRobot e se a app mostra o mapa. Outra conta introduz-se em Configurar → Credenciais cloud iRobot."
+    },
+    "no_saved_map": {
+      "title": "{name}: Nenhum mapa guardado no robô",
+      "description": "**{name}** pode guardar um Smart Map, mas não indica nenhum. Sem ele não há entidades de mapa, nem divisões para escolher, nem entrada de menu para a conta iRobot.\n\nDeixe o robô aprender a casa na app iRobot e guarde lá o mapa. O Roomba+ volta então a configurar o robô sozinho, cerca de 15 minutos depois de ele regressar à base. Depois, adicione a sua conta iRobot em Configurar → Credenciais cloud iRobot: a planta e os nomes das divisões vêm de lá."
     }
   },
   "device_automation": {

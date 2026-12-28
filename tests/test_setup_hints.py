@@ -14,8 +14,10 @@ from custom_components.roomba_plus import _async_clear_repair_issues
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_ALIASES, DOMAIN
 from custom_components.roomba_plus.models import RoombaData
 from custom_components.roomba_plus.setup_hints import (
+    NO_MAP_AFTER_SEC,
     async_check_room_names,
     make_refused_room_clean_callback,
+    no_map_issue_id,
     refused_issue_id,
     room_names_issue_id,
 )
@@ -191,3 +193,73 @@ async def test_a_set_up_robot_raises_both(
         assert _issue(hass, refused_issue_id(entry.entry_id)) is not None
     finally:
         await replay.unload()
+
+
+class TestNoSavedMap:
+    """#332: an i3 without a saved map had no map entity and no word why."""
+
+    I3 = {
+        "cap": {"maps": 3, "pmaps": 6}, "batPct": 100,
+        "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                               "notReady": 0, "mssnStrtTm": 0, "initiator": "none"},
+    }
+
+    async def _set_up(self, hass, monkeypatch, state, freezer, **options):
+        from tests.replay import Replay
+
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(state, options=options)
+        await replay.run_timers_until(NO_MAP_AFTER_SEC + 1, freezer)
+        return replay, entry, no_map_issue_id(entry.entry_id)
+
+    @pytest.mark.asyncio
+    async def test_it_is_said_and_the_first_map_reloads_once(
+        self, hass, monkeypatch, enable_custom_integrations, freezer,
+    ):
+        replay, entry, issue_id = await self._set_up(hass, monkeypatch, self.I3, freezer)
+        try:
+            assert _issue(hass, issue_id).translation_key == "no_saved_map"
+            runtime = entry.runtime_data
+            assert not runtime.capabilities.has_smart_map
+            replay.send({"pmaps": [{"MAP-A": "260918T160000"}]})
+            assert _issue(hass, issue_id) is None
+            await replay.run_timers_until(NO_MAP_AFTER_SEC + 600, freezer)
+            assert entry.runtime_data is runtime, "not before it has been docked for 15 minutes"
+            await replay.run_timers_until(NO_MAP_AFTER_SEC + 1000, freezer)
+            assert entry.runtime_data is not runtime
+            assert entry.runtime_data.map_capability.value == "smart"
+            assert _issue(hass, issue_id) is None
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_reload_without_the_map_option_takes_it_away(
+        self, hass, monkeypatch, enable_custom_integrations, freezer,
+    ):
+        replay, entry, issue_id = await self._set_up(hass, monkeypatch, self.I3, freezer)
+        try:
+            assert _issue(hass, issue_id) is not None
+            hass.config_entries.async_update_entry(entry, options={"map_enabled": False})
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert _issue(hass, issue_id) is None
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("state", "options"), [
+        ({"cap": {"pose": 1, "pmaps": 4}}, {}),     # has a live map without one
+        ({"cap": {"maps": 1, "pmaps": 0}}, {}),     # cannot keep a map
+        ({"cap": {"pmaps": None}}, {}),
+        ({}, {"map_enabled": False}),               # switched off by the user
+        ({"pmaps": [{"MAP-A": "260918T160000"}]}, {}),
+    ])
+    async def test_others_are_not_asked(
+        self, hass, monkeypatch, enable_custom_integrations, freezer, state, options,
+    ):
+        replay, _entry_, issue_id = await self._set_up(
+            hass, monkeypatch, {**self.I3, **state}, freezer, **options)
+        try:
+            assert _issue(hass, issue_id) is None
+        finally:
+            await replay.unload()

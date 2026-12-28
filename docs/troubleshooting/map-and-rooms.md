@@ -8,10 +8,10 @@ The live map, room detection, room names, and cleaning by room or area.
 
 **Applies to:** Smart Map robots (i, s, j series)
 
-**Cause:** The robot reported no saved map when Roomba+ started, or *Enable live map* is off under Configure → Map.  
-**Fix:** Save the map in the iRobot app, reload Roomba+, then add the iRobot account under Configure → *iRobot cloud credentials*.
+**Cause:** The robot reports no saved map, or *Enable live map* is off under Configure → Map.  
+**Fix:** Save the map in the iRobot app and wait until Roomba+ has reloaded, then add the iRobot account under Configure → *iRobot cloud credentials*.
 
-Roomba+ looks for a saved map when it starts. An i3 without one gets no map images, and Configure does not offer the iRobot account. A map saved later shows up after a reload: Settings → Devices & services → Roomba+ → ⋮ → *Reload*.
+An i3 without a saved map gets no map images, and Configure does not offer the iRobot account; a notice under Settings → System → Repairs says so. Once the robot reports its first map, Roomba+ reloads by itself after the robot has been on its dock for 15 minutes without a mission, once per start of Home Assistant. To have it at once: Settings → Devices & services → Roomba+ → ⋮ → *Reload*.
 
 With a saved map but without the account, *Room map* and *Coverage heatmap* exist and can stay empty: their floor plan comes from iRobot's cloud, which the robot has to be able to reach. An i3, i4 or i5 on `daredevil` firmware has no live path either way: [Robots that do not report their position](../guides/dashboards-and-maps.md#robots-that-do-not-report-their-position).
 
