@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Opciones por habitación",
-          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Ejemplo: [{\"name\": \"Cocina\", \"two_pass\": true}]."
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Opciones por habitación",
-          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Ejemplo: [{\"name\": \"Cocina\", \"two_pass\": true}]."
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa)."
         }
       }
     },

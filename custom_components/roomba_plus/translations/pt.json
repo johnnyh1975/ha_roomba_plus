@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Exemplo: [{\"name\": \"Cozinha\", \"two_pass\": true}]."
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Exemplo: [{\"name\": \"Cozinha\", \"two_pass\": true}]."
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa)."
         }
       }
     },

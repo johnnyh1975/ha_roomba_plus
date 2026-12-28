@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Options par pièce",
-          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente). Exemple : [{\"name\": \"Cuisine\", \"two_pass\": true}]."
+          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Options par pièce",
-          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente). Exemple : [{\"name\": \"Cuisine\", \"two_pass\": true}]."
+          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente)."
         }
       }
     },

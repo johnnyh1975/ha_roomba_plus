@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Voorbeeld: [{\"name\": \"Keuken\", \"two_pass\": true}]."
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Voorbeeld: [{\"name\": \"Keuken\", \"two_pass\": true}]."
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden)."
         }
       }
     },

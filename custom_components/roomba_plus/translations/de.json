@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Beispiel: [{\"name\": \"Küche\", \"two_pass\": true}]."
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Beispiel: [{\"name\": \"Küche\", \"two_pass\": true}]."
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren)."
         }
       }
     },

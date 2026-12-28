@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Esempio: [{\"name\": \"Cucina\", \"two_pass\": true}]."
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Esempio: [{\"name\": \"Cucina\", \"two_pass\": true}]."
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente)."
         }
       }
     },

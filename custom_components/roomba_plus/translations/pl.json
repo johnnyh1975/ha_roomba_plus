@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda). Przykład: [{\"name\": \"Kuchnia\", \"two_pass\": true}]."
+          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda). Przykład: [{\"name\": \"Kuchnia\", \"two_pass\": true}]."
+          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda)."
         }
       }
     },

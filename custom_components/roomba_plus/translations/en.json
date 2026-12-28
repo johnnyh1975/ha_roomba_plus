@@ -2737,7 +2737,7 @@
         },
         "room_passes": {
           "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Example: [{\"name\": \"Kitchen\", \"two_pass\": true}]."
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive)."
         }
       }
     },
@@ -2787,7 +2787,7 @@
         },
         "room_passes": {
           "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Example: [{\"name\": \"Kitchen\", \"two_pass\": true}]."
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive)."
         }
       }
     },
