@@ -78,6 +78,7 @@ from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
 from .robot_log import robot_logger
+from .setup_hints import async_check_room_names
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -4248,6 +4249,8 @@ async def _async_realign(
         "Roomba+ UmfAligner: re-aligned confidence=%.2f aligned=%s for %s",
         conf, aligner.aligned, entry.data[CONF_BLID],
     )
+    # The new map version may have named the rooms, or added one.
+    async_check_room_names(hass, entry)
 
 
 def _extract_traversal_umf_positions(
@@ -4885,6 +4888,7 @@ def make_cloud_refresh_callback(
         )
         if not cloud_coordinator.last_update_success:
             return
+        async_check_room_names(hass, config_entry)
         ms = config_entry.runtime_data.mission_store
         if ms is None:
             return

@@ -59,6 +59,9 @@ to when the two differ.
 localise: it may have been moved while docked, or the map may need
 re-learning in the iRobot app.
 
+After three refused room cleans in a row, a notice under Settings → System →
+Repairs says so on a Classic robot. It goes once a room clean runs again.
+
 ## `smart_start` queues forever / never starts
 
 **Applies to:** Every robot with blocking sensors
@@ -66,7 +69,7 @@ re-learning in the iRobot app.
 **Cause:** A blocking sensor is still on.  
 **Fix:** Check the sensors in `binary_sensor.<robot>_start_blocked`'s `blocking_entities`; react to `roomba_plus_start_timeout` to alert or retry.
 
-Check that the blocking sensors are reporting correctly. Unavailable or unknown sensors are treated as non-blocking. If the queue expires, `roomba_plus_start_timeout` is fired — automate on this event to alert or retry.
+Check that the blocking sensors are reporting correctly. Unavailable or unknown sensors do not block; `unreadable_entities` on the same sensor names them. If the queue expires, `roomba_plus_start_timeout` is fired — automate on this event to alert or retry.
 
 ## The robot accepts a command and does nothing
 

@@ -145,6 +145,7 @@ What differs for Roomba+:
 
 - The card type is `custom:better-xiaomi-vacuum-map-card`. A dashboard that keeps `custom:xiaomi-vacuum-map-card` also works with it, as long as the original card is not installed as well.
 - It numbers the selected rooms in the order they will be cleaned. Roomba+ cleans them in that order (`ordered: true`).
+- Its `live_path` draws the robot and its path from the `vacuum_position` attribute of the rooms map. On Classic, Roomba+ sets that attribute while it knows the robot's position on this map: [The rooms map](guides/dashboards-and-maps.md#the-rooms-map).
 
 Install one of the two cards, not both side by side under the same card type.
 

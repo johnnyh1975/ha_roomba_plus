@@ -241,10 +241,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "R2", "the tracker swaps a requested position like the robot's own pose (card #38)",
-        "device_tracker.py",
-        "        x, y = requested_position_mm(live.latest, turn)\n",
-        "        y, x = requested_position_mm(live.latest, turn)\n",
-        ("tests/test_device_tracker.py",),
+        "robot_on_map.py",
+        "    x, y = requested_position_mm(position, turn)\n",
+        "    y, x = requested_position_mm(position, turn)\n",
+        ("tests/test_robot_on_map.py", "tests/test_device_tracker.py"),
     ),
     Mutation(
         "O2", "the obstacle review waits for a mission number the cloud brings later (#271)",
@@ -1481,8 +1481,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X164', 'the Clean Base reload can start again after it fired (review of 4.8.7)',
         'capabilities.py',
-        '        cancel_reload = None\n        reload_waiting = False\n',
-        '        cancel_reload = None\n',
+        '        reason, reload_waiting = reload_waiting, None\n',
+        '        reason = reload_waiting\n',
         ('tests/test_capabilities.py',),
     ),
     Mutation(

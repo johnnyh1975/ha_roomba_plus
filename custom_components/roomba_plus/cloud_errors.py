@@ -65,6 +65,13 @@ def reason_of(exc: BaseException) -> CloudErrorReason:
     return CloudErrorReason.UNKNOWN
 
 
+def is_locked(exc: BaseException) -> bool:
+    """iRobot has locked the account for a while. The library raises the
+    same class as for a wrong password; this one clears by itself, and
+    entering the password again extends it."""
+    return reason_of(exc) is CloudErrorReason.ACCOUNT_LOCKED
+
+
 def translation_key(exc: BaseException) -> str:
     """`exceptions.<key>` for this error."""
     return f"cloud_{reason_of(exc).value}"

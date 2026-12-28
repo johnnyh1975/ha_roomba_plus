@@ -808,6 +808,7 @@ class RoombaStartBlocked(IRobotEntity, BinarySensorEntity):
             return {}
         return {
             "blocking_entities": bm.blocking_entities,
+            "unreadable_entities": bm.unreadable_entities,
             "queued_since": bm.queued_since,
             "timeout_at": bm.timeout_at,
         }

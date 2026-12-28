@@ -79,6 +79,11 @@ Both map images carry `calibration_points` and `rooms`. Each entry of `rooms` is
 
 Each room's `x`/`y` is a point inside it for its label, also in an L-shaped room. From a 900 series' own layout, a room is named as the naming form names its area (its name, else its number); `room_id` and `region_id` are the area's id, the smallest one where several areas share the name, all of them in `region_ids`, and `area_m2` is its floor area.
 
+The rooms map of a Classic robot also carries, neither of them recorded in the history:
+
+- `vacuum_position`: where the robot is, `{"x", "y", "a"}` in the coordinates of `calibration_points` (millimetres) with `a` the direction it faces in degrees, counted from the x axis towards the y axis. `a` is left out when the robot sends no direction. The attribute is there only while the position belongs to the map shown: not before the lining up, and not when the robot is on another saved map. It is written at most every 2 seconds. Better Xiaomi Vacuum Map Card draws it with `live_path`.
+- `rooms_read_at`: when the rooms and the floor plan were last read from the iRobot account. They are kept on your Home Assistant, so after a restart without the cloud the map shows this last state.
+
 Once the positions are lined up with the floor plan, both also carry:
 
 - `zones`: keep-out zones and the obstacles the robot observed, as vectors (`{"type": "keepout", "polygon": [[x,y],...]}` or `{"type": "observed", "x": ..., "y": ...}`, millimetres), so a card can draw its own overlay. Observed zones are read from a centre point per zone; the one real map with them seen so far described them as outlines, so the list may be empty although your map has them. The diagnostics say how many the map holds and in what shape (`umf_zone_shapes`).

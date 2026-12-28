@@ -502,6 +502,12 @@ jobs:
       - name: Check repair issue ids carry the entry id
         run: python3 scripts/check_issue_ids.py
 
+      # An error text that asks for a value the code does not pass shows
+      # its braces, and a menu path that does not exist sends a user the
+      # wrong way (#293, #294). Found seven such paths on its first run.
+      - name: Check error and repair texts match the code
+        run: python3 scripts/check_text_code_match.py
+
       # A delayed save the unload does not flush can land after a reload
       # and overwrite fresh state with stale.
       - name: Check delayed saves are flushed
