@@ -2718,7 +2718,7 @@ class TestCleanZoneDoesNotAcceptRoomNames:
         source = inspect.getsource(services.async_handle_clean_zone)
 
         assert "discovered_zone_ids" in source
-        assert "str(zid) in _zone_only" in source
+        assert 'str(zid).rsplit("/", 1)[-1] in _zone_only' in source
 
     def test_an_entry_without_recorded_zones_is_not_crippled(self) -> None:
         """Filtering on an empty set would reject every name, which is
@@ -4022,7 +4022,9 @@ class TestTheResponseActions:
                 patch.object(svc.mission_queries, "find_mission", return_value={"id": "m"}), \
                 patch.object(svc.mission_queries, "mission_detail", return_value={"id": "m", "x": 1}), \
                 patch.object(svc.mission_queries, "plan_clean", return_value={"total_sec": 1}) as plan:
-            assert await svc.async_handle_get_rooms(self._call()) == {"rooms": [{"id": "1"}]}
+            assert await svc.async_handle_get_rooms(self._call()) == {
+                "rooms": [{"id": "1"}], "read_at": None,
+            }
             assert await svc.async_handle_get_missions(self._call(limit=5, days=3)) == {
                 "missions": [{"id": "m"}],
             }
@@ -4755,3 +4757,216 @@ class TestAZoneTakesNothingSetForARoom:
 
         with pytest.raises(ServiceValidationError):
             _classic_zone_ids(self._entry(smart_zone_aliases={"4": "Küche"}), ["Küche"])
+
+
+@pytest.mark.parametrize(("on_map", "names", "sent"), [
+    # Both floors have a zone "Rug": the one on the robot's floor.
+    ("M2", ["Rug"], ["M2/zid_101"]),
+    ("M1", ["Rug"], ["M1/zid_100"]),
+    # The other floor's by its name, and one no map is known for.
+    ("M1", ["Mat"], ["M2/zid_100"]),
+    ("M1", ["Sofa"], ["M1/zid_102"]),
+    # The robot says nothing, one zone's map is unknown: left to clean_rooms.
+    (None, ["Mat", "Sofa"], ["zid_100", "zid_102"]),
+])
+async def test_a_zone_is_sent_with_its_map(on_map, names, sent):
+    """#321: zone 100 is another zone on the other floor."""
+    from custom_components.roomba_plus.models import ConnectionType, RoombaData
+    from custom_components.roomba_plus.services import async_handle_clean_zone
+
+    data = RoombaData(blid="0123456789ABCDEF", connection_type=ConnectionType.CLOUD_ONLY)
+    data.last_known_map_id = on_map
+    data.prime_room_names_by_map = {"M1": {"100": "Rug"}, "M2": {"100": "Mat", "101": "Rug"}}
+    data.prime_room_names = {"100": "Rug", "101": "Rug", "102": "Sofa"}
+    entry = entry_mock(options={"discovered_zone_ids": ["100", "101", "102"]})
+    entry.runtime_data = data
+    hass = hass_mock()
+    hass.config_entries.async_get_entry.return_value = entry
+    backend = MagicMock(clean_rooms=AsyncMock())
+    call = MagicMock(hass=hass, data={"entity_id": ["vacuum.x"], "zone_name": names})
+    with patch(
+        "custom_components.roomba_plus.services.async_get_room_cleaning_backend",
+        return_value=backend,
+    ), patch("custom_components.roomba_plus.services.er.async_get"):
+        await async_handle_clean_zone(call)
+    assert backend.clean_rooms.await_args.args[0] == sent
+
+
+class TestRetryOnTheMissionsMap:
+    """4.9.1 (I39): a "Bath" left out upstairs was cleaned downstairs."""
+
+    @staticmethod
+    def _classic():
+        from custom_components.roomba_plus.models import RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF")
+        data.cloud_coordinator = MagicMock(active_pmap_id="DOWN", region_names_by_type={
+            "DOWN": {"rid": {"1": "Bath"}, "zid": {}},
+            "UP": {"rid": {"4": "Bath", "5": "Office"}, "zid": {"4": "Litter"}},
+        })
+        return data
+
+    @staticmethod
+    async def _asked(data, **record):
+        record = {"id": "m", "result": "completed", "scope": "rooms", **record}
+        call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
+        data.mission_store = MagicMock(latest=MagicMock(return_value=record))
+        call.hass.config_entries.async_get_entry.return_value.runtime_data = data
+        await TestRetryMissedRooms()._run(call, reg_entry)
+        return call.hass.services.async_call.await_args.args[2]["room_name"]
+
+    @pytest.mark.parametrize(("where", "asked"), [
+        ({"requested_map_id": "UP"}, ["UP/4", "UP/zid_4"]),
+        # A record from before 4.9.1, with the map the cloud gave it.
+        ({"pmaps_info": [{"pmap_id": "UP"}]}, ["UP/4", "UP/zid_4"]),
+        # No map in the record: only one has all the mission's rooms (4.9.2).
+        ({}, ["UP/4", "UP/zid_4"]),
+        ({"requested_map_id": "DOWN"}, ["Bath", "Litter"]),
+    ])
+    async def test_classic(self, where, asked):
+        assert await self._asked(
+            self._classic(), zones=["Office", "Bath", "Litter"],
+            last_cleaned_rooms=["Office"], **where) == asked
+
+    @pytest.mark.parametrize(("rooms", "asked"), [
+        (["Hall", "Bath"], None),          # on both maps: which was it?
+        (["Hall", "Attic"], None),         # on neither
+        (["Hall", "Kitchen", "Bath"], ["Kitchen", "Bath"]),   # only on the active one
+    ])
+    async def test_classic_without_a_map_is_asked_not_guessed(self, rooms, asked):
+        """4.9.2: a "Bath" left out upstairs was cleaned downstairs when
+        the record did not say where the mission ran."""
+        data = self._classic()
+        maps = data.cloud_coordinator.region_names_by_type
+        maps["DOWN"]["rid"] |= {"2": "Kitchen", "3": "Hall"}
+        maps["UP"]["rid"]["6"] = "Hall"
+        cleaned = ["Hall"]
+        if asked:
+            assert await self._asked(data, zones=rooms, last_cleaned_rooms=cleaned) == asked
+            return
+        with pytest.raises(HAServiceValidationError) as err:
+            await self._asked(data, zones=rooms, last_cleaned_rooms=cleaned)
+        assert err.value.translation_key == "retry_other_map"
+
+    async def test_a_room_its_map_no_longer_has_is_refused(self):
+        with pytest.raises(HAServiceValidationError) as err:
+            await self._asked(
+                self._classic(), zones=["Office", "Den"],
+                last_cleaned_rooms=["Office"], requested_map_id="UP")
+        assert err.value.translation_key == "unknown_rooms"
+        assert err.value.translation_placeholders["rooms"] == "Den"
+
+    @pytest.mark.parametrize(("by_map", "asked"), [
+        ({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath", "3": "Rug"}}, ["M2/10", "M2/zid_3"]),
+        ({"M2": {"10": "Bath", "3": "Rug"}}, ["Bath", "Rug"]),
+        # Two rooms of one name: the name says only the first.
+        ({"M2": {"9": "Bath", "10": "Bath", "3": "Rug"}}, ["M2/10", "M2/zid_3"]),
+    ])
+    async def test_prime(self, by_map, asked):
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF", connection_type=ConnectionType.CLOUD_ONLY)
+        data.prime_room_names_by_map = by_map
+        assert await self._asked(
+            data, requested_region_ids=["10", "3"], requested_zone_ids=["3"],
+            requested_map_id="M2", rooms_cleaned=[]) == asked
+
+    @staticmethod
+    def _prime(by_map):
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+
+        data = RoombaData(blid="0123456789ABCDEF", connection_type=ConnectionType.CLOUD_ONLY)
+        data.prime_room_names_by_map = by_map
+        return data
+
+    WHOLE_HOME = {
+        "scope": "whole_home",
+        "rooms_cleaned": ["11"],
+        "skipped_rooms": ["10"],
+    }
+
+    @pytest.mark.parametrize(("by_map", "asked"), [
+        # Only one of the maps has the room.
+        ({"M1": {"11": "Hall"}, "M2": {"10": "Bath", "11": "Hall"}}, ["M2/10"]),
+        ({"M1": {"10": "Den"}, "M2": {"10": "Bath", "11": "Hall"}}, ["M2/10"]),
+        # The mission's floor does not name the room it skipped.
+        ({"M1": {"10": "Den"}, "M2": {"11": "Hall"}}, None),
+        ({"M2": {"10": "Bath", "11": "Hall"}}, ["Bath"]),
+        ({}, ["10"]),
+        ({"M1": {"10": "Kitchen", "11": "Den"}, "M2": {"10": "Bath", "11": "Hall"}}, None),
+    ])
+    async def test_a_prime_whole_home_mission_names_no_map(self, by_map, asked):
+        """Review of 4.9.1b8: the room of that number on either floor."""
+        if asked:
+            data = self._prime(by_map)
+            data.prime_room_names = by_map.get("M2", {})
+            assert await self._asked(data, **self.WHOLE_HOME) == asked
+            return
+        with pytest.raises(HAServiceValidationError) as err:
+            await self._asked(self._prime(by_map), **self.WHOLE_HOME)
+        assert err.value.translation_key == "retry_other_map"
+
+    async def test_a_twin_before_its_map_was_read_goes_by_its_id(self):
+        """Names kept from before 4.9.1b7, per number only."""
+        data = self._prime({})
+        data.prime_room_names = {"10": "Bath", "13": "Bath"}
+        data.prime_room_map_ids = {"10": "M", "13": "M"}
+        assert await self._asked(
+            data, requested_region_ids=["13"], requested_map_id="M", rooms_cleaned=[],
+        ) == ["M/13"]
+
+    @pytest.mark.parametrize(("key", "told"), [
+        ("unknown_rooms", "retry_other_map"), ("rooms_different_floors", "rooms_different_floors"),
+    ])
+    async def test_a_room_of_a_map_not_offered_is_told_by_name(self, key, told):
+        """The error said "M2/10"."""
+        record = {"id": "m", "result": "completed", "scope": "rooms", "rooms_cleaned": [],
+                  "requested_region_ids": ["10"], "requested_map_id": "M2"}
+        call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
+        data = self._prime({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath"}})
+        data.mission_store = MagicMock(latest=MagicMock(return_value=record))
+        call.hass.config_entries.async_get_entry.return_value.runtime_data = data
+        call.hass.services.async_call.side_effect = HAServiceValidationError(
+            translation_domain="roomba_plus", translation_key=key)
+        with pytest.raises(HAServiceValidationError) as err:
+            await TestRetryMissedRooms()._run(call, reg_entry)
+        assert err.value.translation_key == told
+        if told == "retry_other_map":
+            assert err.value.translation_placeholders == {"rooms": "Bath"}
+
+    async def test_the_robot_is_sent_to_the_mission_map(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """Through the real room list and roombapy: downstairs is the
+        active map, the mission was upstairs."""
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay, smart_map
+
+        robot = FakeClassicRobot("0123456789ABCDEF")
+        replay = Replay(hass, monkeypatch, blid="0123456789ABCDEF")
+        maps = [
+            *smart_map("DOWN", [("1", "Bath", 300), ("2", "Kitchen", 300)]),
+            *smart_map("UP", [("4", "Bath", 300), ("5", "Office", 300)]),
+        ]
+        entry = await replay.setup({
+            "cap": {"pmaps": 5}, "pmaps": [{"DOWN": "260918T160000"}, {"UP": "260918T160000"}],
+            "batPct": 100,
+            "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                                   "notReady": 0, "mssnStrtTm": 0, "initiator": "none"},
+            "lastCommand": {"command": "start", "pmap_id": "UP", "time": 1},
+        }, cloud_pmaps=maps, robot=robot)
+        try:
+            data = entry.runtime_data
+            assert data.cloud_coordinator.active_pmap_id == "DOWN"
+            data.mission_store._records.append({
+                "id": "m", "result": "completed", "scope": "rooms", "zones": ["Office", "Bath"],
+                "last_cleaned_rooms": ["Office"], "requested_map_id": "UP"})
+            await hass.services.async_call(
+                "roomba_plus", "retry_missed_rooms",
+                {"entity_id": replay.vacuum_entity_id}, blocking=True)
+            await hass.async_block_till_done()
+            sent = replay.client.master_state["state"]["reported"]["lastCommand"]
+            assert sent["pmap_id"] == "UP"
+            assert [r["region_id"] for r in sent["regions"]] == ["4"]
+        finally:
+            await replay.unload()

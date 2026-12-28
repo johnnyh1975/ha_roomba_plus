@@ -104,7 +104,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `sensor.<robot>_mop_tank_level` | Mop – Tank level | Classic |  | Diagnostic |
 | `sensor.<robot>_mop_tank_status` | Mop – Tank status | Classic |  | Diagnostic |
 | `sensor.<robot>_nav_good_landmarks` | Navigation – Good landmarks | Classic | Off | Diagnostic |
-| `sensor.<robot>_nav_landmark_quality` | Navigation – Landmark quality | Classic | Off | Diagnostic |
+| `sensor.<robot>_nav_landmark_quality` | Navigation – Tracking quality | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_orientations` | Navigation – Orientations | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_panics` | Navigation – Panic events | Classic | Off | Diagnostic |
 | `sensor.<robot>_nav_quality` | Navigation – Quality | Classic | Off | Diagnostic |
@@ -257,7 +257,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `button.<robot>_reset_side_brush` | Maintenance – Confirm side brush replacement | Classic |  | Configuration |
 | `button.<robot>_reset_side_brush_cleaning` | Side brush cleaned | Classic |  | Configuration |
 | `button.<robot>_reset_wheel_cleaning` | Wheels cleaned | Classic | Off | Configuration |
-| `button.<robot>_skip_room` | Skip current room | Classic |  |  |
+| `button.<robot>_skip_room` | Skip current room | Both |  |  |
 | `button.<robot>_sleep` | Sleep (experimental) | Classic | Off | Configuration |
 | `button.<robot>_spot` | Spot clean (experimental) | Classic | Off | Configuration |
 
@@ -269,6 +269,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `select.<robot>_cleaning_passes` | Setting – Cleaning passes | Classic |  | Configuration |
 | `select.<robot>_cloud_zone_<map id>` | Select zone (cloud) | Classic |  |  |
 | `select.<robot>_disposable_pad_wetness` | Disposable pad wetness | Classic |  | Configuration |
+| `select.<robot>_obstacle_detection` | Setting – Obstacle detection | Classic |  | Configuration |
 | `select.<robot>_prime_autoevac_frequency` | Auto-empty frequency | Prime |  | Configuration |
 | `select.<robot>_prime_cleaning_mode` | Cleaning mode | Both |  | Configuration |
 | `select.<robot>_prime_map` | Map | Prime |  | Configuration |
@@ -282,6 +283,7 @@ An entity whose id ends in `<…>` exists once per room, area, part, favorite or
 | `select.<robot>_prime_zone_select` | Select room or zone | Prime |  |  |
 | `select.<robot>_reusable_pad_wetness` | Reusable pad wetness | Classic |  | Configuration |
 | `select.<robot>_smart_zone_select` | Select Smart Map zone | Classic |  |  |
+| `select.<robot>_status_light` | Setting – Status light | Classic |  | Configuration |
 
 ## Switches
 

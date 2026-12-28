@@ -1091,7 +1091,7 @@
         "name": "Missions – Par charge"
       },
       "nav_landmark_quality": {
-        "name": "Navigation – Qualité des repères"
+        "name": "Navigation – Qualité du suivi"
       },
       "nav_good_landmarks": {
         "name": "Navigation – Bons repères"
@@ -1890,6 +1890,22 @@
           "two_passes": "Deux passages"
         }
       },
+      "obstacle_detection": {
+        "name": "Paramètre – Détection d'obstacles",
+        "state": {
+          "automatic": "Automatique",
+          "dock_only": "Uniquement la base",
+          "off": "Désactivé"
+        }
+      },
+      "status_light": {
+        "name": "Paramètre – Voyant d'état",
+        "state": {
+          "dock_and_charge": "État d'accueil et de charge",
+          "dock_only": "État d'accueil",
+          "none": "Aucun voyant d'état"
+        }
+      },
       "smart_zone_select": {
         "name": "Sélectionner une zone Smart Map"
       },
@@ -2175,7 +2191,7 @@
         "step": {
           "init": {
             "title": "Nommer les zones Smart Map",
-            "description": "{robot} : {zone_count} zone(s) sans nom : {zone_ids}. Saisissez un nom dans le champ de chaque zone à nommer ; le nombre devant le champ est l'ID de la zone. Les champs vides sont ignorés.\n\nCes noms vous appartiennent et restent dans Home Assistant — rien n'est renommé dans l'application iRobot, rien n'est envoyé au robot.\n\nVous ne savez pas quelle zone est laquelle ? Lancez une seule pièce ou zone depuis l'application iRobot : le robot indique alors son ID, et le téléchargement de diagnostic l'affiche sous `smart_map` → `last_command_summary` → `region_ids`. Ou ajoutez votre compte iRobot à ce robot (Configurer → identifiants cloud iRobot) : Roomba+ reprend alors tous les noms depuis le compte, et cet avis disparaît.",
+            "description": "{robot} : {zone_count} zone(s) sans nom : {zone_ids}. Saisissez un nom dans le champ de chaque zone à nommer ; le nombre devant le champ est l'ID de la zone. Les champs vides sont ignorés.\n\nCes noms vous appartiennent et restent dans Home Assistant — rien n'est renommé dans l'application iRobot, rien n'est envoyé au robot.\n\nVous ne savez pas quelle zone est laquelle ? Lancez une seule pièce ou zone depuis l'application iRobot : le robot indique alors son ID, et le téléchargement de diagnostic l'affiche sous `smart_map` → `last_command_summary` → `region_ids`. Ou ajoutez votre compte iRobot à ce robot (Configurer → Identifiants cloud iRobot) : Roomba+ reprend alors tous les noms depuis le compte, et cet avis disparaît.",
             "data": {
               "zones": "Assignation des zones"
             },
@@ -2283,6 +2299,22 @@
     "classic_robot_cloud_refused": {
       "title": "{name} : Robot Classic : le cloud n'envoie pas d'état",
       "description": "**{name}** fonctionne via le cloud iRobot, et le cloud a refusé ses abonnements d'état. Les commandes atteignent toujours le robot, mais ce qu'affiche Home Assistant reste à sa première lecture.\n\nBasculez-le sur la connexion locale : dans le menu de cette entrée, choisissez Reconfigurer et saisissez l'adresse IP du robot ; laissez le mot de passe vide pour le reprendre de votre compte iRobot."
+    },
+    "room_cleans_refused": {
+      "title": "{name} : Les nettoyages de pièces sont refusés",
+      "description": "**{name}** a refusé les {count} derniers nettoyages de pièces d'affilée avec l'erreur 224 (*échec de la localisation sur la Smart Map*) : il n'a pas trouvé sa place sur la carte à laquelle appartiennent les pièces.\n\n- **Plusieurs cartes :** un robot ne nettoie que la carte sur laquelle il se trouve. Portez-le d'abord à la base de cet étage, ou choisissez des pièces de la carte où il est.\n- **Une seule carte :** lancez une fois un nettoyage de tout le logement, ou laissez le robot réapprendre la carte dans l'application iRobot.\n\nCet avis disparaît dès qu'un nettoyage de pièces fonctionne à nouveau."
+    },
+    "rooms_without_names": {
+      "title": "{name} : {count} pièces sans nom",
+      "description": "Un compte iRobot est associé à **{name}**, mais ces pièces de sa carte n'y ont pas de nom : {rooms}. Les actions et les commandes vocales ne peuvent les désigner que par leur numéro.\n\nNommez-les dans l'application iRobot ou ici : Configurer → Pièces et zones → Nommer les pièces et zones affiche la carte avec les numéros. Cet avis disparaît dès que chaque pièce a un nom."
+    },
+    "account_without_map": {
+      "title": "{name} : Le compte iRobot n'a aucune carte de ce robot",
+      "description": "**{name}** signale une Smart Map enregistrée, mais le compte iRobot associé n'en renvoie aucune. Sans elle, les pièces n'ont pas de nom et les cartes restent vides.\n\nVérifiez qu'il s'agit du compte auquel {name} est enregistré dans l'application iRobot et que l'application affiche la carte. Un autre compte se saisit sous Configurer → Identifiants cloud iRobot."
+    },
+    "no_saved_map": {
+      "title": "{name} : Aucune carte enregistrée sur le robot",
+      "description": "**{name}** peut conserver une Smart Map, mais n'en signale aucune. Sans elle, il n'y a ni entités de carte, ni pièces à choisir, ni entrée de menu pour le compte iRobot.\n\nLaissez le robot apprendre le logement dans l'application iRobot et enregistrez-y la carte. Roomba+ reconfigure ensuite le robot de lui-même, environ 15 minutes après son retour à la base. Ajoutez ensuite votre compte iRobot sous Configurer → Identifiants cloud iRobot : le plan et les noms des pièces en proviennent."
     }
   },
   "device_automation": {
@@ -2577,7 +2609,7 @@
     },
     "get_rooms": {
       "name": "Obtenir les pièces",
-      "description": "Renvoie les pièces et zones que le robot connaît, chacune avec son id, sa carte, sa zone Home Assistant, son estimation de durée et la qualité de cette estimation."
+      "description": "Renvoie les pièces et zones que le robot connaît, chacune avec son id, sa carte, sa zone Home Assistant, son estimation de durée et la qualité de cette estimation. Renvoie aussi la date de la dernière lecture de la liste depuis le compte iRobot ; tant que le compte est injoignable, la dernière liste est conservée."
     },
     "get_missions": {
       "name": "Obtenir les missions",
@@ -2714,6 +2746,10 @@
         "replace_day": {
           "name": "Remplacer le jour",
           "description": "Sur un robot Classic, reprendre un jour où un autre programme nettoie déjà. Sans cela, ce jour est refusé."
+        },
+        "allow_same_day": {
+          "name": "Autoriser le même jour",
+          "description": "Sur un robot des séries i, s ou j, ajoute un nettoyage un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
         }
       }
     },
@@ -2756,6 +2792,10 @@
         "replace_day": {
           "name": "Remplacer le jour",
           "description": "Sur un robot Classic, reprendre un jour où un autre programme nettoie déjà. Sans cela, ce jour est refusé."
+        },
+        "allow_same_day": {
+          "name": "Autoriser le même jour",
+          "description": "Sur un robot des séries i, s ou j, laisse le programme gagner un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
         }
       }
     },
@@ -2876,6 +2916,9 @@
     },
     "cannot_connect_local": {
       "message": "Impossible de se connecter au robot à l'adresse {host}."
+    },
+    "local_password_rejected": {
+      "message": "Le robot à l'adresse {host} a refusé son mot de passe. Il en reçoit un nouveau lorsqu'il est réinitialisé ou ajouté de nouveau à un compte iRobot. Choisissez Reconfigurer sur cette entrée (⋮) : laissez le mot de passe vide pour le reprendre du compte iRobot associé, ou saisissez celui que le robot donne quand vous maintenez son bouton HOME."
     },
     "start_time_required": {
       "message": "Une heure de début est requise."
@@ -3120,6 +3163,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot a accepté la réinitialisation de {item} mais ne l'a appliquée à aucune pièce. Le compteur est inchangé ; confirmez plutôt la pièce dans l'application iRobot."
     },
+    "retry_other_map": {
+      "message": "Impossible de nettoyer à nouveau {rooms} : la mission s'est déroulée sur une autre carte que l'actuelle, ou son enregistrement n'indique pas laquelle. Choisissez cette carte ou lancez les pièces avec clean_room."
+    },
     "nothing_to_retry": {
       "message": "La mission n’a laissé aucune pièce de côté sur {entity_id}."
     },
@@ -3148,7 +3194,10 @@
       "message": "Le robot a plusieurs composants de ce type ({items}). Marquez celui que vous avez changé avec maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Un autre programme nettoie déjà ces jours : {days}. Utilisez replace_day pour les reprendre."
+      "message": "Un autre programme nettoie déjà ces jours : {days}. Utilisez replace_day pour les reprendre, ou allow_same_day pour ajouter un nettoyage à côté."
+    },
+    "schedule_too_close": {
+      "message": "Un autre nettoyage est à moins de {hours} h ces jours : {days}. Les nettoyages du même jour doivent être espacés d'au moins autant."
     },
     "schedule_too_many": {
       "message": "Ce robot garde au plus {max} programmes."

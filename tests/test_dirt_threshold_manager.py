@@ -763,6 +763,19 @@ class TestDirtThresholdGate:
         coordinator.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_a_start_names_the_blocking_sensors_it_could_not_read(self, hass, monkeypatch):
+        """L5, 4.9.2."""
+        blocking = MagicMock()
+        m = _dtm(hass, _enabled(), blocking_manager=blocking)
+        monkeypatch.setattr(m, "should_trigger", lambda *_a, **_k: (True, "dirty"))
+        monkeypatch.setattr(m, "gate_blocked", lambda: (True, "a sensor is on"))
+        await m.async_evaluate(MagicMock(), "e1")
+        blocking.warn_of_unreadable.assert_not_called()
+        monkeypatch.setattr(m, "gate_blocked", lambda: (False, ""))
+        await m.async_evaluate(MagicMock(), "e1")
+        blocking.warn_of_unreadable.assert_called_once_with()
+
+    @pytest.mark.asyncio
     async def test_an_error_inside_the_evaluation_is_logged_not_raised(self, hass, caplog):
         m = _dtm(hass)
         m._async_evaluate_inner = AsyncMock(side_effect=RuntimeError("bad record"))

@@ -2117,6 +2117,7 @@ class TestTheCurrentRoomFromThePosition:
     @staticmethod
     def _state(
         monkeypatch, rooms, visited, idx, estimates, *, in_room=100.0, tracker=None,
+        by_position=None,
     ):
         from types import SimpleNamespace
 
@@ -2126,6 +2127,7 @@ class TestTheCurrentRoomFromThePosition:
         mts = MissionTimerStore()
         mts.set_mission_plan("m1", list(rooms), None, MagicMock(), "e")
         mts.visited_rooms = list(visited)
+        mts.room_from_position = bool(visited) if by_position is None else by_position
         mts.current_room_idx = idx
         mts.run_sec = 1000.0
         mts.room_entered_run_sec = 1000.0 - in_room
@@ -2179,6 +2181,19 @@ class TestTheCurrentRoomFromThePosition:
         )
         assert state["current_room"] == "Hall"
         assert state["current_room_source"] == "position"
+
+    @pytest.mark.parametrize(("in_room", "room", "left"), [
+        (100.0, "Hall", 10), (400.0, "Bath", 5), (9000.0, "Bath", 0),
+    ])
+    def test_after_a_skip_the_clock_counts_on(self, monkeypatch, in_room, room, left):
+        """4.9.1, Card I38: a skip moves on without a position. The room
+        is an estimate then, and does not stand still until the end."""
+        state = self._state(
+            monkeypatch, ["Kitchen", "Hall", "Bath"], visited=[0, 1], idx=1,
+            estimates=[600.0, 300.0, 400.0], in_room=in_room, by_position=False,
+        )
+        assert (state["current_room"], state["current_room_source"]) == (room, "estimate")
+        assert state["estimated_remaining_min"] == left
 
     def test_no_position_no_change(self, monkeypatch):
         state = self._state(
@@ -2236,6 +2251,46 @@ class TestLastMissionSummaryOnPrime:
         assert sensor.native_value == "completed"
         assert sensor.extra_state_attributes["cleaned_rooms"] == ["Kitchen"]
         assert store.latest_cleaned_rooms.call_args.args[0] == {"10": "Kitchen", "11": "Hall"}
+
+
+class TestTheRoomsLeftOutInTheSummary:
+    """4.9.1, Card I35: the last mission says which rooms a retry cleans."""
+
+    @staticmethod
+    def _sensor(*records):
+        from unittest.mock import MagicMock
+
+        from custom_components.roomba_plus.mission_store import MissionStore
+
+        store = MissionStore()
+        for record in records:
+            assert store.append_validated(record)
+        entry = MagicMock()
+        entry.runtime_data.has_cloud = False
+        entry.runtime_data.umf_aligner = None
+        entry.runtime_data.prime_room_names = {}
+        entry.runtime_data.mission_store = store
+        return RoombaLastMissionSummarySensor(None, "BLID", entry), store
+
+    def test_no_mission_yet(self):
+        sensor, _store = self._sensor()
+        attrs = sensor.extra_state_attributes
+        assert (attrs["mission_id"], attrs["rooms_to_retry"]) == (None, None)
+
+    def test_not_known_until_the_cloud_reports_the_rooms(self):
+        sensor, store = self._sensor({
+            "id": "m_1", "result": "completed", "scope": "rooms",
+            "started_at": "2026-12-25T08:00:00+00:00", "ended_at": "2026-12-25T08:40:00+00:00",
+            "zones": ["Kitchen", "Hall"], "last_cleaned_rooms": [],
+            "tracked_rooms": ["Kitchen", "Hall"], "rooms_source": "awaiting_cloud",
+        })
+        attrs = sensor.extra_state_attributes
+        assert (attrs["mission_id"], attrs["rooms_to_retry"]) == ("m_1", None)
+        store.records[0]["timeline"] = {"finEvents": [
+            {"type": "room", "room": {"rid": "1", "status": 0, "area": 100, "passArea": 90}},
+        ]}
+        assert store.store_rooms_from_timelines({"1": "Kitchen", "2": "Hall"}) == 1
+        assert sensor.extra_state_attributes["rooms_to_retry"] == ["Hall"]
 
 
 class TestTheRunningMissionAsStates:
@@ -2302,6 +2357,39 @@ class TestTheRunningMissionAsStates:
         sensor = sr.RoombaCurrentRoomSensor(None, "BLID", self._entry())
         sensor.hass = MagicMock()
         assert sensor.extra_state_attributes["area_id"] == "kitchen"
+
+    @pytest.mark.asyncio
+    async def test_on_prime_a_timeline_report_is_shown_at_once(self, monkeypatch):
+        """Not at the next 30 s tick: automations follow the robot by it."""
+        sr = self._state(monkeypatch, {"current_room": "Kitchen"})
+        monkeypatch.setattr(sr.IRobotEntity, "async_added_to_hass", AsyncMock())
+        monkeypatch.setattr(sr, "async_track_time_interval", MagicMock())
+        entry = self._entry()
+        entry.runtime_data.prime_coordinator = MagicMock()
+        sensor = sr.RoombaCurrentRoomSensor(None, "BLID", entry)
+        sensor.async_on_remove = MagicMock()
+        await sensor.async_added_to_hass()
+        entry.runtime_data.prime_coordinator.async_add_listener.assert_called_once_with(
+            sensor.async_write_ha_state)
+
+    @pytest.mark.asyncio
+    async def test_a_room_change_is_written_at_once(self, monkeypatch):
+        """4.9.1 (I39): *Skip current room* takes the room tracked now, and
+        the bedroom was still shown while the robot was in the bathroom."""
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
+
+        sr = self._state(monkeypatch, {"current_room": "Bath"})
+        monkeypatch.setattr(sr.IRobotEntity, "async_added_to_hass", AsyncMock())
+        monkeypatch.setattr(sr, "async_track_time_interval", MagicMock())
+        entry = self._entry()
+        store = entry.runtime_data.mission_timer_store = MissionTimerStore()
+        store.mission_id, store.planned_rooms = "m", ["Bedroom", "Bath"]
+        monkeypatch.setattr(store, "_schedule_save", MagicMock())
+        sensor = sr.RoombaCurrentRoomSensor(None, "BLID", entry)
+        sensor.async_write_ha_state = MagicMock()
+        await sensor.async_added_to_hass()
+        store.enter_room("Bath", MagicMock(), "E")
+        sensor.async_write_ha_state.assert_called_once_with()
 
     def test_no_mission_no_room(self, monkeypatch):
         sr = self._state(monkeypatch, {})

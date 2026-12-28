@@ -417,3 +417,28 @@ class TestMappingEdges:
             "last_seen_segments": [{"name": "Hall"}, "junk", {"id": "P1_3", "name": "Hall"}],
         })
         assert ar._area_for_segment_name(MagicMock(), MagicMock(), "Hall") == "hall"
+
+
+@pytest.mark.parametrize(("on_map", "given", "area"), [
+    ("A", None, "hall"), ("B", None, "attic"), ("A", "B", "attic"), (None, None, None),
+])
+def test_a_region_on_two_maps_has_the_area_of_the_map_the_robot_is_on(
+    monkeypatch, on_map, given, area,
+):
+    """#321: said nothing where the map would have told."""
+    from types import SimpleNamespace
+
+    from custom_components.roomba_plus import area_resolver as ar
+    from custom_components.roomba_plus.models import RoombaData
+
+    data = RoombaData(blid="0123456789ABCDEF")
+    data.last_known_map_id = on_map
+    data.prime_room_names_by_map = {"A": {"7": "Flur"}, "B": {"7": "Dachboden"}}
+    vacuum = SimpleNamespace(domain="vacuum", options={
+        "vacuum": {"area_mapping": {"hall": ["rid_A/7"], "attic": ["rid_B/7"]}}})
+    monkeypatch.setattr(ar.er, "async_get", lambda _h: MagicMock())
+    monkeypatch.setattr(ar.er, "async_entries_for_config_entry", lambda _r, _e: [vacuum])
+    monkeypatch.setattr(ar, "async_area_name", lambda _h, area_id: area_id)
+    entry = SimpleNamespace(runtime_data=data, entry_id="E")
+    assert ar.async_room_area_fields(
+        MagicMock(), entry, None, "7", map_id=given)["area_id"] == area

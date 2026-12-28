@@ -157,6 +157,73 @@ class TestCreate:
         assert result["ids"] == ["wed"]
 
     @pytest.mark.asyncio
+    async def test_allow_same_day_keeps_both_cleans_three_hours_apart(self, hass: Any) -> None:
+        """A second clean on a taken day stays beside the first when it is
+        at least the minimum gap away (the firmware spaces them out)."""
+        robot = _rooms_robot()
+        result = await csa.async_create(hass, _entry(robot), {
+            "days": ["mon"], "time": dt.time(13, 0), "allow_same_day": True,
+        })
+        _key, sent = robot.sent[0]
+        assert len(sent) == 3, "the Monday 9:30 entry is kept, not replaced"
+        assert sent[0]["start"]["day"] == [1, 3], "the first Monday entry is untouched"
+        assert sent[2]["start"] == {"day": [1], "hour": 13, "min": 0}
+        assert result["id"] == "mon"
+
+    @pytest.mark.asyncio
+    async def test_allow_same_day_refuses_a_clean_too_close(self, hass: Any) -> None:
+        """Under the minimum gap from the day's other clean is refused,
+        with nothing sent."""
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["mon"], "time": dt.time(11, 0), "allow_same_day": True,
+            })
+        assert err.value.translation_key == "schedule_too_close"
+        assert err.value.translation_placeholders["days"] == "mon"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_allow_same_day_reads_a_time_with_no_minute(self, hass: Any) -> None:
+        """An entry whose start leaves `min` out (a zero) is still read
+        for the gap, as GET /schedules reads it (review S6)."""
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [1], "hour": 9}, "cmd": {"command": "start"}},
+        ]})
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["mon"], "time": dt.time(10, 0), "allow_same_day": True,
+            })
+        assert err.value.translation_key == "schedule_too_close"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_the_three_hours_count_the_minutes(self, hass: Any) -> None:
+        """Monday has 9:30: 12:15 is 2 h 45 min away, 12:30 just three hours."""
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_create(hass, _entry(robot), {
+                "days": ["mon"], "time": dt.time(12, 15), "allow_same_day": True,
+            })
+        assert err.value.translation_placeholders == {"days": "mon", "hours": "3"}
+        assert robot.sent == []
+        await csa.async_create(hass, _entry(robot), {
+            "days": ["mon"], "time": dt.time(12, 30), "allow_same_day": True,
+        })
+        assert len(robot.sent) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_free_day_ignores_allow_same_day(self, hass: Any) -> None:
+        """The flag changes nothing when the day is free."""
+        robot = _rooms_robot()
+        result = await csa.async_create(hass, _entry(robot), {
+            "days": ["tue"], "time": dt.time(8, 0), "allow_same_day": True,
+        })
+        _key, sent = robot.sent[0]
+        assert len(sent) == 3
+        assert result["id"] == "tue"
+
+    @pytest.mark.asyncio
     async def test_the_robot_holds_21_entries_at_most(self, hass: Any) -> None:
         full = [{"enabled": True, "start": {"day": [1], "hour": h, "min": 0}} for h in range(21)]
         robot = _Robot({"cleanSchedule2": full})
@@ -375,6 +442,123 @@ class TestUpdate:
         })
         _key, sent = robot.sent[0]
         assert [e["start"]["day"] for e in sent] == [[6]], "Saturday's own entry is gone"
+
+    @pytest.mark.asyncio
+    async def test_replace_day_keeps_the_gap_on_a_day_already_shared(self, hass: Any) -> None:
+        """4.9.2: the flag takes over the days gained; a new time beside
+        the clean already there was written without a word."""
+        robot = _rooms_robot()
+        entry = _entry(robot)
+        await csa.async_update(hass, entry, {
+            "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(14, 0),
+            "allow_same_day": True,
+        })
+        written = len(robot.sent)
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_update(hass, entry, {
+                "schedule_id": "mon-sat", "time": dt.time(10, 0), "replace_day": True})
+        assert err.value.translation_key == "schedule_too_close"
+        assert len(robot.sent) == written
+        # Far enough, and a call that leaves the time alone, go through.
+        await csa.async_update(hass, entry, {
+            "schedule_id": "mon-sat", "time": dt.time(15, 0), "replace_day": True})
+        await csa.async_update(hass, entry, {
+            "schedule_id": "mon-sat", "time": dt.time(15, 0), "enabled": False, "replace_day": True})
+        assert [e["start"]["day"] for e in robot.sent[-1][1]] == [[1, 3], [1, 6]]
+
+    @pytest.mark.asyncio
+    async def test_replace_day_takes_a_day_over_at_any_time(self, hass: Any) -> None:
+        """The clean it is too close to is the one it replaces."""
+        robot = _rooms_robot()
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(8, 0),
+            "replace_day": True})
+        assert [e["start"]["day"] for e in robot.sent[-1][1]] == [[3], [1, 6]]
+
+    @pytest.mark.asyncio
+    async def test_replace_day_without_a_new_time_asks_for_no_gap(self, hass: Any) -> None:
+        """Two cleans an hour apart, made elsewhere: one can be switched off."""
+        robot = _rooms_robot()
+        entries = robot.master_state["state"]["reported"]["cleanSchedule2"]
+        entries[1]["start"] = {"day": [1, 6], "hour": 10, "min": 0}
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-sat", "enabled": False, "replace_day": True})
+        assert robot.sent[-1][1][1]["enabled"] is False
+
+    @pytest.mark.asyncio
+    async def test_allow_same_day_adds_a_day_beside_another_entry(self, hass: Any) -> None:
+        """With the flag, a schedule can gain a day another holds, when
+        its time is far enough from that day's other clean."""
+        robot = _rooms_robot()
+        result = await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(14, 0),
+            "allow_same_day": True,
+        })
+        _key, sent = robot.sent[0]
+        assert len(sent) == 2, "the Monday 9:30 entry is kept"
+        assert sent[0]["start"]["day"] == [1, 3], "it keeps Monday and Wednesday"
+        assert result["id"] == "mon-sat"
+
+    @pytest.mark.asyncio
+    async def test_allow_same_day_will_not_move_a_clean_too_close(self, hass: Any) -> None:
+        """The flag still refuses a time under the minimum gap."""
+        robot = _rooms_robot()
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_update(hass, _entry(robot), {
+                "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(11, 0),
+                "allow_same_day": True,
+            })
+        assert err.value.translation_key == "schedule_too_close"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    async def test_moving_only_the_time_next_to_a_same_day_clean_is_refused(self, hass: Any) -> None:
+        """Gap fix: the three-hour check runs on a shared day even when no
+        day is gained. Moving one of two Monday cleans next to the other is
+        refused, even with allow_same_day."""
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [1], "hour": 9, "min": 0}},
+            {"enabled": True, "type": 0, "start": {"day": [1], "hour": 18, "min": 0}},
+        ]})
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_update(hass, _entry(robot), {
+                "schedule_id": "mon~2", "time": dt.time(10, 0), "allow_same_day": True,
+            })
+        assert err.value.translation_key == "schedule_too_close"
+        assert robot.sent == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("change", "days"), [
+        ({"days": ["mon"]}, [1]),
+        ({"days": ["mon", "tue", "thu"]}, [1, 2, 4]),
+        ({"enabled": False}, [1, 2]),
+    ])
+    async def test_a_pair_the_app_put_close_can_change_its_days(
+        self, hass: Any, change: dict[str, Any], days: list[int]
+    ) -> None:
+        """Card I36: the call brings nothing closer, so nothing is refused."""
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [1, 2], "hour": 9, "min": 0}},
+            {"enabled": True, "type": 0, "start": {"day": [1, 2], "hour": 10, "min": 0}},
+        ]})
+        await csa.async_update(hass, _entry(robot), {"schedule_id": "mon-tue~2", **change})
+        _key, sent = robot.sent[0]
+        assert [e["start"]["day"] for e in sent] == [[1, 2], days]
+
+    @pytest.mark.asyncio
+    async def test_moving_the_time_far_enough_keeps_both_same_day_cleans(self, hass: Any) -> None:
+        """The same move is allowed when it stays at least three hours away,
+        and the day's other clean is kept."""
+        robot = _Robot({"cleanSchedule2": [
+            {"enabled": True, "type": 0, "start": {"day": [1], "hour": 9, "min": 0}},
+            {"enabled": True, "type": 0, "start": {"day": [1], "hour": 18, "min": 0}},
+        ]})
+        result = await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon~2", "time": dt.time(13, 0), "allow_same_day": True,
+        })
+        _key, sent = robot.sent[0]
+        assert [(e["start"]["day"], e["start"]["hour"]) for e in sent] == [([1], 9), ([1], 13)]
+        assert result["confirmed"]
 
     @pytest.mark.asyncio
     async def test_legacy_moves_a_day(self, hass: Any) -> None:

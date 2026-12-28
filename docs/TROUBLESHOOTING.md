@@ -39,6 +39,7 @@ with a [diagnostics download](#sending-a-diagnostics-download).
 
 <a id="map-and-rooms"></a>**[Map and rooms](troubleshooting/map-and-rooms.md)**
 
+- <a id="no-map-entities-on-a-smart-map-robot"></a>[No map entities on a Smart Map robot](troubleshooting/map-and-rooms.md#no-map-entities-on-a-smart-map-robot)
 - <a id="smart-map-zones-not-appearing-isj-series"></a>[Smart Map zones not appearing (i/s/j-series)](troubleshooting/map-and-rooms.md#smart-map-zones-not-appearing-isj-series)
 - <a id="zone-management--changes-not-reflected-in-dropdown-immediately"></a>[Zone management — changes not reflected in dropdown immediately](troubleshooting/map-and-rooms.md#zone-management--changes-not-reflected-in-dropdown-immediately)
 - <a id="clean_room-says-rooms-from-different-maps-after-deleting-the-old-map"></a>[clean_room says "rooms from different maps" after deleting the old map](troubleshooting/map-and-rooms.md#clean_room-says-rooms-from-different-maps-after-deleting-the-old-map)

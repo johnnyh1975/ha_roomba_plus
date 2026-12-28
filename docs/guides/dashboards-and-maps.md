@@ -32,7 +32,7 @@ calibration_source:
 
 ## The cleaning map
 
-**Applies to:** robots with position sensing (900, i, s, j, Braava m) · Prime (`image.{name}_prime_cleaning_map`) · Configure → Map → *Enable live map*
+**Applies to:** robots with position sensing (900, i, s, j, Braava m; an i3, i4 or i5 on `daredevil` firmware shows [the last finished run](#robots-that-do-not-report-their-position) instead) · Prime (`image.{name}_prime_cleaning_map`) · Configure → Map → *Enable live map*
 
 <img src="../images/live-map.png" alt="The live map during a clean: room outlines with names, the robot's path in blue over the floor it has covered, and the robot's position" width="360">
 
@@ -49,7 +49,7 @@ show_name: false
 show_state: false
 ```
 
-**Robots that do not report their position.** Some Smart Map robots never send their position over the local connection (an i3 on `daredevil` firmware, for one). Roomba+ goes by what the robot reports, not by a model list:
+<a id="robots-that-do-not-report-their-position"></a>**Robots that do not report their position.** Some Smart Map robots never send their position over the local connection (an i3, i4 or i5 on `daredevil` firmware, for one; these did not answer when asked either). Roomba+ goes by what the robot reports, not by a model list:
 
 - **It asks the robot where it is** while it cleans, about once a second, and draws the path live; the iRobot app asks the same way. Configure → *Map* → *Ask the robot for its position* (on by default, offered only to such robots). The robot's tracker carries the same position (`x_mm`/`y_mm`, `map_x_mm`/`map_y_mm`, `position_source: request`). Details: [the path of a robot that is asked for its position](../explanations/maps.md#the-path-of-a-robot-that-is-asked-for-its-position).
 - **Without that, or when the robot does not answer**, and with the iRobot account added, the map shows **the last mission's coverage as iRobot's cloud recorded it**, the data the app draws its after-clean map from. It is fetched per mission, checked against that mission's number, and kept until a newer mission arrives. Keep-out and clean-zone outlines are not drawn on it: they are placed in a different frame from the cloud's picture.
@@ -79,6 +79,11 @@ show_state: false
 Both map images carry `calibration_points` and `rooms`. Each entry of `rooms` is named as the room select names it (your alias from Zone management, then the account's name, then a name typed into the naming notice, then `Zone N`) and carries `region_id`, the robot's own id for the room; `room_id` is the ASCII slug of the name and is the id xiaomi-vacuum-map-card uses.
 
 Each room's `x`/`y` is a point inside it for its label, also in an L-shaped room. From a 900 series' own layout, a room is named as the naming form names its area (its name, else its number); `room_id` and `region_id` are the area's id, the smallest one where several areas share the name, all of them in `region_ids`, and `area_m2` is its floor area.
+
+The rooms map of a Classic robot also carries, neither of them recorded in the history:
+
+- `vacuum_position`: where the robot is, `{"x", "y", "a"}` in the coordinates of `calibration_points` (millimetres) with `a` the direction it faces in degrees, counted from the x axis towards the y axis. `a` is left out when the robot sends no direction. The attribute is there only while the position belongs to the map shown: not before the lining up, and not when the robot is on another saved map. It is written at most every 2 seconds. Better Xiaomi Vacuum Map Card draws it with `live_path`.
+- `rooms_read_at`: when the rooms and the floor plan were last read from the iRobot account. They are kept on your Home Assistant, so after a restart without the cloud the map shows this last state.
 
 Once the positions are lined up with the floor plan, both also carry:
 

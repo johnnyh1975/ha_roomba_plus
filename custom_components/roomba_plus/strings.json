@@ -1091,7 +1091,7 @@
         "name": "Missions – Per charge"
       },
       "nav_landmark_quality": {
-        "name": "Navigation – Landmark quality"
+        "name": "Navigation – Tracking quality"
       },
       "nav_good_landmarks": {
         "name": "Navigation – Good landmarks"
@@ -1890,6 +1890,22 @@
           "two_passes": "Two passes"
         }
       },
+      "obstacle_detection": {
+        "name": "Setting – Obstacle detection",
+        "state": {
+          "automatic": "Automatic",
+          "dock_only": "Docks only",
+          "off": "Off"
+        }
+      },
+      "status_light": {
+        "name": "Setting – Status light",
+        "state": {
+          "dock_and_charge": "Docking & charging status",
+          "dock_only": "Docking status",
+          "none": "No status light"
+        }
+      },
       "smart_zone_select": {
         "name": "Select Smart Map zone"
       },
@@ -2283,6 +2299,22 @@
     "classic_robot_cloud_refused": {
       "title": "{name}: Classic robot: the cloud sends no status",
       "description": "**{name}** runs over the iRobot cloud, and the cloud refused its status subscriptions. Commands still reach the robot, but what Home Assistant shows stays at its first reading.\n\nMove it to the local connection: open this entry's menu, choose Reconfigure and enter the robot's IP address; leave the password empty to take it from your iRobot account."
+    },
+    "room_cleans_refused": {
+      "title": "{name}: Room cleans are refused",
+      "description": "**{name}** refused the last {count} room cleans in a row with error 224, *Smart Map localization failed*: it did not find its place on the map the rooms belong to.\n\n- **Several maps:** a robot cleans only the map it stands on. Carry it to that floor's dock first, or choose rooms of the map it is on.\n- **One map:** start a clean of the whole home once, or let the robot learn the map again in the iRobot app.\n\nThis notice goes once a room clean runs again."
+    },
+    "rooms_without_names": {
+      "title": "{name}: {count} rooms without a name",
+      "description": "An iRobot account is linked to **{name}**, but these rooms on its map have no name there: {rooms}. Actions and voice commands can only call them by number.\n\nName them in the iRobot app, or here: Configure → Rooms & zones → Name rooms and zones shows the map with the numbers. This notice goes once every room has a name."
+    },
+    "account_without_map": {
+      "title": "{name}: The iRobot account has no map of this robot",
+      "description": "**{name}** reports a saved Smart Map, but the linked iRobot account returns none. Without it the rooms have no names and the maps stay empty.\n\nCheck that it is the account {name} is registered with in the iRobot app, and that the app shows the map. Another account goes in under Configure → iRobot cloud credentials."
+    },
+    "no_saved_map": {
+      "title": "{name}: No map saved on the robot",
+      "description": "**{name}** can keep a Smart Map, but reports none. Without one there are no map entities, no rooms to choose and no menu entry for the iRobot account.\n\nLet the robot learn the home in the iRobot app and save the map there. Roomba+ then sets the robot up again by itself, about 15 minutes after it is back on its dock. Afterwards, add your iRobot account under Configure → iRobot cloud credentials: the floor plan and the room names come from there."
     }
   },
   "device_automation": {
@@ -2577,7 +2609,7 @@
     },
     "get_rooms": {
       "name": "Get rooms",
-      "description": "Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is."
+      "description": "Returns the rooms and zones the robot knows, each with its id, map, Home Assistant area, time estimate and how good that estimate is. Also returns when the list was last read from the iRobot account; while the account cannot be reached, the last list stays."
     },
     "get_missions": {
       "name": "Get missions",
@@ -2714,6 +2746,10 @@
         "replace_day": {
           "name": "Replace day",
           "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
+        },
+        "allow_same_day": {
+          "name": "Allow same day",
+          "description": "On an i-, s- or j-series robot, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         }
       }
     },
@@ -2756,6 +2792,10 @@
         "replace_day": {
           "name": "Replace day",
           "description": "On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused."
+        },
+        "allow_same_day": {
+          "name": "Allow same day",
+          "description": "On an i-, s- or j-series robot, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         }
       }
     },
@@ -2876,6 +2916,9 @@
     },
     "cannot_connect_local": {
       "message": "Cannot connect to the robot at {host}."
+    },
+    "local_password_rejected": {
+      "message": "The robot at {host} rejected its password. It gets a new one when it is reset or added to an iRobot account again. Choose Reconfigure on this entry (⋮): leave the password empty to take it from the linked iRobot account, or enter the one the robot gives when you hold its HOME button."
     },
     "start_time_required": {
       "message": "A start time is required."
@@ -3120,6 +3163,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot accepted the reset of {item} but applied it to no part. The counter is unchanged; confirm the part in the iRobot app instead."
     },
+    "retry_other_map": {
+      "message": "{rooms} cannot be cleaned again: the mission ran on another map than the current one, or its record does not say on which. Choose that map, or start the rooms with clean_room."
+    },
     "nothing_to_retry": {
       "message": "The mission left no room out on {entity_id}."
     },
@@ -3148,7 +3194,10 @@
       "message": "The robot has several parts of this kind ({items}). Mark the one you changed with maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over."
+      "message": "Another schedule already cleans on these days: {days}. Set replace_day to take them over, or allow_same_day to add a clean beside them."
+    },
+    "schedule_too_close": {
+      "message": "Another clean is within {hours} h on these days: {days}. Same-day cleans must be at least that far apart."
     },
     "schedule_too_many": {
       "message": "This robot holds at most {max} schedules."

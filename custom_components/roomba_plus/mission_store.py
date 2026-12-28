@@ -529,7 +529,7 @@ class MissionStore:
     #: The room fields a Prime record carries (4.2.21); see
     #: prime_mission_sync.prime_entry_to_record.
     ROOM_DATA_KEYS: tuple[str, ...] = (
-        "rooms_cleaned", "room_ended_at", "room_durations_sec",
+        "rooms_cleaned", "room_ended_at", "room_durations_sec", "skipped_rooms",
     )
 
     def add_missing_room_data(self, record: dict[str, Any]) -> bool:
@@ -1251,13 +1251,13 @@ class MissionStore:
         caller falls back to the active map, the behaviour that was
         there before.
         """
-        pmap_id = MissionStore._record_pmap_id(rec)
+        pmap_id = MissionStore.record_pmap_id(rec)
         if not by_pmap or pmap_id is None:
             return None
         return by_pmap.get(pmap_id)
 
     @staticmethod
-    def _record_pmap_id(rec: dict[str, Any]) -> str | None:
+    def record_pmap_id(rec: dict[str, Any]) -> str | None:
         """The map this mission ran on, from its `pmaps_info`, or None."""
         pmaps_info = rec.get("pmaps_info")
         if not isinstance(pmaps_info, list) or not pmaps_info:
@@ -1379,7 +1379,7 @@ class MissionStore:
                         rec["rooms_source"] = ROOMS_FROM_CLOUD
                     changed += 1
                 continue
-            if self._record_pmap_id(rec) is not None:
+            if self.record_pmap_id(rec) is not None:
                 lookup = self._record_region_map(rec, by_pmap) or {}
             else:
                 lookup = effective_map
@@ -1424,7 +1424,7 @@ class MissionStore:
         record's rooms: its own map's where the record names one (none if
         that map is unknown), else the active map's. One method, so the
         runs seeded are named as the times were learned."""
-        if self._record_pmap_id(rec) is not None:
+        if self.record_pmap_id(rec) is not None:
             return self._record_region_map(rec, by_pmap) or {}
         return effective_map
 

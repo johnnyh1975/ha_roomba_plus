@@ -76,3 +76,17 @@ class TestFireMissionStarted:
         assert (payload["initiator"], payload["scope"], payload["rooms"], payload["areas"]) == (
             None, None, [], [],
         )
+
+
+def test_a_start_names_the_rooms_of_the_map_it_cleans(monkeypatch):
+    """#321: region 10 is a room of each floor."""
+    from custom_components.roomba_plus import prime_coordinator as pc
+    from custom_components.roomba_plus.mission_started import prime_start_details
+    from custom_components.roomba_plus.models import RoombaData
+
+    data = RoombaData(blid="0123456789ABCDEF")
+    data.prime_room_names_by_map = {"M1": {"10": "Dining Room"}, "M2": {"10": "Master Bedroom"}}
+    data.prime_room_names = {"10": "Dining Room"}
+    monkeypatch.setattr(pc, "prime_last_command", lambda _d: {
+        "time": 100, "p2map_id": "M2", "regions": [{"region_id": "10"}]})
+    assert prime_start_details(data, now=100.0)[2] == ["Master Bedroom"]

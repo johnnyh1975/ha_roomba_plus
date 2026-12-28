@@ -76,7 +76,7 @@ _PRIVATE_KEYS: frozenset[str] = frozenset({
 _KEY = re.compile(r"""(?P<q>["']?)(?P<key>[A-Za-z_][\w-]{0,40})(?P=q)\s*(?P<sep>[:=])\s*""")
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}\b")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_EMAIL = re.compile(r"[\w.+-]+(?:@|%40)[\w-]+\.[\w.-]+")
 _JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}\b")
 _AWS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
 #: Token-shaped: 40+ characters of base64 or hex with no spaces.
@@ -156,6 +156,19 @@ def redact_text(text: str, robot_ids: Iterable[str] = ()) -> str:
     return text
 
 
+def format_record(record: logging.LogRecord) -> str:
+    """One log record as a line, with its traceback; not redacted yet."""
+    message = record.getMessage()
+    if record.exc_info and not record.exc_text:
+        record.exc_text = logging.Formatter().formatException(record.exc_info)
+    if record.exc_text:
+        message = f"{message}\n{record.exc_text}"
+    return (
+        f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(record.created))}"
+        f".{int(record.msecs):03d} {record.levelname} [{record.name}] {message}"
+    )
+
+
 class _Handler(logging.Handler):
     def __init__(self, capture: DebugCapture) -> None:
         super().__init__(logging.DEBUG)
@@ -187,15 +200,7 @@ class DebugCapture:
         return self._handler is not None
 
     def add(self, record: logging.LogRecord) -> None:
-        message = record.getMessage()
-        if record.exc_info and not record.exc_text:
-            record.exc_text = logging.Formatter().formatException(record.exc_info)
-        if record.exc_text:
-            message = f"{message}\n{record.exc_text}"
-        line = (
-            f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(record.created))}"
-            f".{int(record.msecs):03d} {record.levelname} [{record.name}] {message}"
-        )
+        line = format_record(record)
         line = redact_text(line[:MAX_LINE_CHARS * 2], self._ids)[:MAX_LINE_CHARS]
         if len(self.lines) == self.lines.maxlen:
             self.dropped += 1

@@ -474,6 +474,20 @@ class TestSlugStability:
         assert not bad, "Slug stability issues:\n" + "\n".join(bad)
 
 
+class TestGermanSpelling:
+    """4.9.2: "Bursten" and "Verschleissrate" stood in the wear sensors.
+    The entity ids keep their spelling: Home Assistant writes ü as u and
+    ß as ss."""
+
+    def test_wear_rates(self):
+        sensors = _load_translations()["de"]["entity"]["sensor"]
+        assert sensors["brush_wear_rate"]["name"] == "Wartung – Bürsten Verschleißrate"
+
+    def test_no_word_lost_its_umlaut_or_eszett(self):
+        text = (_TRANSLATIONS / "de.json").read_text(encoding="utf-8")
+        assert re.findall(r"Bursten|[Vv]erschleiss", text) == []
+
+
 class TestNoHardcodedNonEnglishNames:
     """No translation file for a non-English language should use the
     English string verbatim (except known-neutral abbreviations).

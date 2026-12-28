@@ -515,6 +515,21 @@ def test_prime_cleaning_map_does_not_advertise_card_rooms():
     assert entity.extra_state_attributes == {}
 
 
+def test_the_last_settings_name_only_rooms_the_map_has():
+    """@tmendo, 4.9.1b5: iRobot keeps the settings of rooms merged away,
+    and they were listed beside the rooms of the map."""
+    from custom_components.roomba_plus.image_prime import PrimeRoomsImage
+
+    entity = PrimeRoomsImage("0123456789ABCDEF", MagicMock(), MagicMock(), include_live=False)
+    entity._renderer = MagicMock()
+    entity._renderer._mm_to_px_fit.side_effect = lambda x, y: (x, y)
+    entity._polygons = {"10": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
+    entity._last_settings = {"10": {"suction_level": 1}, "5": {"suction_level": 2}}
+    assert entity.extra_state_attributes["room_last_settings"] == {"10": {"suction_level": 1}}
+    entity._last_settings = {"5": {"suction_level": 2}}
+    assert "room_last_settings" not in entity.extra_state_attributes
+
+
 def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
     """The card generator uses the rooms mapping key as its selection ID."""
     from custom_components.roomba_plus.image_prime import PrimeRoomsImage
@@ -523,7 +538,7 @@ def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
     entity._include_live = False
     entity._polygons = {"10": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
     entity._names = {"10": "Kitchen"}
-    entity._preferences = {}
+    entity._last_settings = {}
     entity._renderer = MagicMock()
     entity._renderer._mm_to_px_fit.side_effect = lambda x, y: (x, y)
 
@@ -1766,3 +1781,106 @@ class TestTheRoomsMapHandsItsOutlinesOn:
         await hass.async_block_till_done()
         assert heard == [1, 1]
         assert r._config_entry.runtime_data.prime_room_outlines_map == "m2"
+
+
+class TestTheChosenMapIsShownAtOnce:
+    """#321 (@arielgr on 4.9.1b8): after the map select changed, the rooms
+    map stayed on the old floor until something asked for its picture."""
+
+    ROOMS = {"MAP-1": {"10": "Kitchen"}, "MAP-2": {"10": "Bedroom", "14": "Office"}}
+
+    async def _setup(self, hass, monkeypatch, *, listed=("MAP-1", "MAP-2")):
+        from custom_components.roomba_plus import image_prime as ip
+        from custom_components.roomba_plus.models import ConnectionType, RoombaData
+        from custom_components.roomba_plus.select_prime import PrimeMapSelect
+
+        rest = SimpleNamespace(
+            get_active_map_versions=AsyncMock(return_value=[
+                {"p2map_id": m, "name": f"Floor {m[-1]}", "active_p2mapv_id": "V1"}
+                for m in self.ROOMS]),
+            get_map_region_names=AsyncMock(side_effect=lambda m, _v: self.ROOMS[m]),
+            get_map_region_ids=AsyncMock(side_effect=lambda m, _v: list(self.ROOMS[m])),
+        )
+        data = RoombaData(
+            blid="0123456789ABCDEF", prime_robot=MagicMock(), prime_rest=rest,
+            connection_type=ConnectionType.CLOUD_ONLY)
+        data.prime_status_coordinator = SimpleNamespace(
+            async_add_listener=lambda _cb: lambda: None,
+            data={"ro-currentstate": {
+                "cleanMissionStatus": {"p2mapId": "MAP-1"},
+                "p2maps": [{"p2map_id": m, "p2mapv_id": "V1"} for m in listed]}})
+        entry = SimpleNamespace(
+            entry_id="E", title="P", runtime_data=data, options={}, data={},
+            add_update_listener=lambda _cb: lambda: None)
+        self.drawn = []
+        self.gate = asyncio.Event()
+        self.gate.set()
+        ring = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]
+
+        async def polygons(_entry, map_id):
+            self.drawn.append(map_id)
+            await self.gate.wait()
+            return dict.fromkeys(self.ROOMS[map_id], ring), dict(self.ROOMS[map_id]), {}
+
+        async def plan(_entry, map_id, _version):
+            return PrimeFloorPlan(
+                room_names={}, room_polygons={}, floor_plan=[], borders=[], carpet=[],
+                furniture=[], dock=None, p2map_id=map_id)
+
+        monkeypatch.setattr(ip, "async_build_prime_room_polygons", polygons)
+        monkeypatch.setattr(ip, "async_build_prime_floor_plan", plan)
+        monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
+        image = ip.PrimeRoomsImage(data.blid, entry, hass)
+        select = PrimeMapSelect(data.blid, entry)
+        written = []
+        for entity in (image, select):
+            entity.hass = hass
+        monkeypatch.setattr(select, "async_write_ha_state", lambda: None)
+        monkeypatch.setattr(image, "async_write_ha_state", lambda: written.append(
+            (sorted(image.extra_state_attributes["rooms"]), image.image_last_updated)))
+        return image, select, written
+
+    # The robot's own list may not name the map that was chosen.
+    @pytest.mark.parametrize("listed", [("MAP-1", "MAP-2"), ("MAP-1",)])
+    async def test_nobody_has_to_ask_for_the_picture(self, hass, monkeypatch, listed):
+        image, select, written = await self._setup(hass, monkeypatch, listed=listed)
+        await image.async_added_to_hass()
+        await select._async_load_names()
+        before = image.image_last_updated
+
+        await select.async_select_option("Floor 2")
+        await hass.async_block_till_done()
+        rooms, updated = written[-1]
+        assert rooms == ["10", "14"]
+        assert updated > before
+        # The dashboard fetches the picture now: nothing is read again.
+        reads = list(self.drawn)
+        await image.async_image()
+        assert self.drawn == reads == ["MAP-1", "MAP-2"]
+
+        await select.async_select_option(select.FOLLOW_ROBOT)
+        await hass.async_block_till_done()
+        assert written[-1][0] == ["10"]
+
+    async def test_a_choice_during_a_refresh_is_drawn_after_it(self, hass, monkeypatch):
+        image, select, written = await self._setup(hass, monkeypatch)
+        await image.async_added_to_hass()
+        await select._async_load_names()
+        self.gate.clear()
+        asked = hass.async_create_task(image.async_image())
+        await asyncio.sleep(0)
+        await select.async_select_option("Floor 2")
+        self.gate.set()
+        await asked
+        await hass.async_block_till_done()
+        assert self.drawn[-1] == "MAP-2"
+        assert written[-1][0] == ["10", "14"]
+
+    async def test_the_choice_restored_at_start_is_drawn(self, hass, monkeypatch):
+        """The select may load after the picture was drawn."""
+        image, select, written = await self._setup(hass, monkeypatch)
+        await image.async_added_to_hass()
+        select._restore = "Floor 2"
+        await select._async_load_names()
+        await hass.async_block_till_done()
+        assert written[-1][0] == ["10", "14"]

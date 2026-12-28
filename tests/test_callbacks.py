@@ -5827,8 +5827,13 @@ class TestRealign:
         fake = MagicMock(align=MagicMock(return_value=0.9), aligned=True)
         monkeypatch.setattr(umf_aligner, "UmfAligner", lambda **_k: fake)
         entry, coordinator = _align_env(hass)
+        # And the notice about unnamed rooms asks the new map (4.9.2).
+        asked = []
+        monkeypatch.setattr(
+            cb, "async_check_room_names", lambda _h, e: asked.append(e.runtime_data.umf_aligner))
         await cb._async_realign(hass, entry, coordinator)
         assert entry.runtime_data.umf_aligner is fake
+        assert asked == [fake]
 
     @pytest.mark.asyncio
     async def test_the_room_outlines_survive_a_new_map_version(self, hass):
@@ -8536,6 +8541,22 @@ class TestHowAMissionEnds:
             phase="charge", reported={"bbrun": {"nStuck": nstuck, "nPicks": 0}},
         )
         return captured
+
+    @pytest.mark.parametrize(("case", "done"), [
+        ({"nstuck": 0}, [1]),
+        ({"stuck": True}, [1]),
+        # Counted only after the end, with no stuck seen on the way: the
+        # record says `stuck` (@msva17's j7+, #286).
+        ({}, []),
+    ], ids=["plain", "resumed", "counted-at-the-end"])
+    def test_the_last_room_is_done_only_where_the_mission_is(self, monkeypatch, case, done):
+        from custom_components.roomba_plus import callbacks
+
+        completed: list[int] = []
+        monkeypatch.setattr(callbacks, "_complete_the_last_room",
+                            lambda _hass, _entry, _ms: completed.append(1))
+        self._end(monkeypatch, finished=True, **case)
+        assert completed == done
 
     @pytest.mark.parametrize(("case", "result"), [
         ({}, None),

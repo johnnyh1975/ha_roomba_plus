@@ -49,12 +49,13 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .models import RoombaConfigEntry
 
-from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, mission_store_changed_signal
+from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, ROOM_EVENT_PASS_DONE_STATUSES, ROOM_EVENT_SKIPPED_STATUSES, mission_store_changed_signal
 from .mission_result import note_last_error
 from . import correlation, mission_battery, mission_recorder
 from .room_times import region_visits, visit_learning
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
+from .models import prime_names_here
 from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
@@ -412,6 +413,13 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     events = _timeline_as_events(getattr(entry, "timeline", None))
     visits = region_visits(events, _epoch(getattr(entry, "timestamp", None)))
     if visits:
+        # SKIPPED IS NOT CLEANED (4.9.1), as on Classic: the robot says so
+        # itself (status 7 on @tmendo's Mini), whatever floor it had done.
+        skipped = _skipped_rooms(events)
+        for rid in skipped:
+            visits[rid]["cleaned"] = False
+        if skipped:
+            record["skipped_rooms"] = skipped
         # CLEANED REGIONS ONLY, and not under half a minute -- the rule
         # Classic's learned room times use (room_times.MIN_ROOM_SECONDS).
         # A skipped room or a doorway strip leaves a few seconds, and the
@@ -448,6 +456,23 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         record["nMssn"] = number
 
     return record
+
+
+def _skipped_rooms(events: list[dict[str, Any]]) -> list[str]:
+    """The rooms and zones the robot reports as skipped and never finished
+    a pass in, in the order of the events."""
+    skipped: list[str] = []
+    done: set[str] = set()
+    for ev in events:
+        payload = ev.get("room") or ev.get("zone")
+        if not isinstance(payload, dict):
+            continue
+        rid = str(payload.get("rid") or payload.get("zid") or "")
+        if payload.get("status") in ROOM_EVENT_PASS_DONE_STATUSES:
+            done.add(rid)
+        elif rid and payload.get("status") in ROOM_EVENT_SKIPPED_STATUSES:
+            skipped.append(rid)
+    return [rid for rid in dict.fromkeys(skipped) if rid not in done]
 
 
 def _room_visits(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -922,23 +947,23 @@ async def _async_update_profile(
 
 
 def prime_mission_plan(
-    data: Any, region_ids: list[str]
+    data: Any, region_ids: list[str], map_id: str | None = None
 ) -> tuple[list[str], float | None, list[float | None]]:
     """A Prime mission's plan from its region ids: (names, total, per room).
 
     NAMES, NOT IDS (#259). The plan is what the current room shows and
     what the timeline's room reports are matched against, by name
-    (PrimeCoordinator._advance_display_if_next). A plan of ids showed
+    (PrimeCoordinator._show_room). A plan of ids showed
     @woopstar's `12` for his office and never moved on. A region the
     cloud has no name for keeps its id rather than being dropped, so the
     plan still has one entry per region the robot was sent to.
 
+    `map_id` is the map the regions are on, else the robot's (#321).
+
     The total only when every room has a measured time: a partial sum
     would read as the whole mission.
     """
-    known_names = getattr(data, "prime_room_names", None)
-    if not isinstance(known_names, dict):
-        known_names = {}
+    known_names = prime_names_here(data, map_id)
     ids = [str(r) for r in region_ids]
     names = [str(known_names.get(r) or r) for r in ids]
     per_room = estimate_room_seconds(getattr(data, "mission_store", None), ids)

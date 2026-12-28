@@ -973,7 +973,10 @@ CLOSED_AT_END = {
 #: finished after the stuck (0, 1); a 5 or 6 closed at mission end does not.
 #: Since 4.4.0 the rule lives in mission_rules.recovered_after_stuck(), which both
 #: the mission end and the cloud merge call (test_mission_rules.py).
-PASS_DONE: set[tuple[str, str]] = set()
+PASS_DONE: set[tuple[str, str]] = {
+    # Skipped, unless a pass was finished there before (4.9.1, Card I35).
+    ("prime_mission_sync.py", "_skipped_rooms"),
+}
 
 
 CLEANED = {

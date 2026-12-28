@@ -459,10 +459,9 @@ async def async_setup_entry(
                     new.append(
                         PrimeRegionLastCleanedSensor(
                             data.blid, config_entry,
-                            # No pmap here: `prime_room_names` is flat,
-                            # and a Prime robot's regions are unique
-                            # across its maps -- the ids in a command
-                            # carry no map either.
+                            # No pmap here: a Prime mission record does
+                            # not say which map it ran on, so an id two
+                            # maps share has one sensor (#321).
                             None, region_id, region_name,
                         )
                     )

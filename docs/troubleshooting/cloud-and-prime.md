@@ -14,7 +14,7 @@ Signing in, the cloud data, and what is particular to Prime robots.
 The message says which of these it is, in your language:
 
 - **The login was rejected:** check the email address and password of your iRobot account.
-- **The account is temporarily locked:** do *not* re-enter your password. The lock clears by itself, usually within minutes, and every new attempt can extend it. Disable the Roomba+ entries of that account, wait about ten minutes, then enable them again.
+- **The account is temporarily locked:** do *not* re-enter your password. The lock clears by itself, usually within minutes, and every new attempt can extend it. A Classic robot goes on without the account, and Roomba+ asks it again after an hour. For a Prime robot, disable the Roomba+ entries of that account, wait about ten minutes, then enable them again.
 - **Too many active sessions:** close the iRobot app on all devices and wait a few minutes before retrying.
 - **Home Assistant cannot check iRobot's certificate:** the certificate store of the system Home Assistant runs on is missing or out of date. Waiting does not fix this one; updating the system's CA certificates does.
 - **iRobot's certificate has expired**, or **iRobot's cloud has a problem of its own:** on iRobot's side, usually fixed within hours.
@@ -22,6 +22,24 @@ The message says which of these it is, in your language:
 All robots on one iRobot account share one cloud login, so a failed login is tried once for all of them, not once per robot.
 
 **After changing the iRobot password**, every robot of the account asks for the new one. Enter it for any one of them: the others that had the same old password take the new one and restart by themselves.
+
+## iRobot's cloud is down, or the account is rejected
+
+**Applies to:** Classic robots with the iRobot account
+
+**Cause:** iRobot's cloud cannot be reached, or no longer takes the login.  
+**Fix:** Nothing for the robot: it keeps running over the local connection, also after a restart. For a rejected login, enter it again where Home Assistant asks for it.
+
+Roomba+ keeps the account's rooms, zones and maps as it last read them and
+starts with them when the cloud does not answer: room cleans, room names,
+favorites and the rooms map stay. `rooms_read_at` on the rooms map and
+`read_at` of [`get_rooms`](../guides/scripts-and-assist.md) say how old they are. What only the cloud has,
+such as new missions in the history, waits until it is back; Roomba+ tries
+again after ten minutes, after an hour while the account is locked, later once
+a day and after each mission.
+
+A robot set up for the first time while the cloud is down has nothing stored
+yet, and gets its rooms with the first successful read.
 
 ## The iRobot account lists no robots
 

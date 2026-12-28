@@ -750,7 +750,8 @@ class TestTheEventsNameTheRobot:
         await hass.async_block_till_done()
         assert fired[0].data == {
             "entry_id": "E1", "name": "Upstairs",
-            "blocking_entities": ["binary_sensor.door"], "rooms": ["Kitchen"],
+            "blocking_entities": ["binary_sensor.door"], "unreadable_entities": [],
+            "rooms": ["Kitchen"],
         }
 
     @pytest.mark.asyncio
@@ -806,3 +807,56 @@ class TestAQueuedStartCanBeCancelled:
         bm = BlockingManager(hass, _make_entry([], behavior="queue"))
         assert bm.cancel_by_request() is False
         assert hass._fired_events == []
+
+
+class TestAnUnreadableSensorIsNamed:
+    """L5, 4.9.2: a sensor that says nothing does not block, as before,
+    but the start past it says which one it was."""
+
+    SENSORS = ["binary_sensor.door", "binary_sensor.window", "binary_sensor.renamed"]
+
+    def _manager(self, hass, **options):
+        m = _bm(hass)
+        m._entry.options = {CONF_BLOCKING_SENSORS: self.SENSORS, **options}
+        m._do_start = AsyncMock()
+        hass.states.async_set("binary_sensor.door", "off")
+        hass.states.async_set("binary_sensor.window", "unavailable")
+        return m
+
+    @pytest.mark.asyncio
+    async def test_the_start_goes_ahead_and_names_them(self, hass, caplog):
+        m = self._manager(hass)
+        assert m.unreadable_entities == ["binary_sensor.window", "binary_sensor.renamed"]
+        await m.check_and_start(None, override=False)
+        m._do_start.assert_awaited_once()
+        assert "cannot be read: binary_sensor.window, binary_sensor.renamed" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_an_override_asked_for_none_of_them(self, hass, caplog):
+        await self._manager(hass).check_and_start(None, override=True)
+        assert "cannot be read" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_a_waiting_start_names_them_when_it_goes(self, hass, caplog):
+        """The door sensor that held it back going offline releases it."""
+        m = self._manager(hass)
+        m._cancel_listeners = [MagicMock()]
+        await m._trigger_queued_start()
+        m._do_start.assert_awaited_once()
+        assert "binary_sensor.window" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_the_event_and_the_sensor_carry_them(self, hass):
+        from custom_components.roomba_plus.binary_sensor import RoombaStartBlocked
+        from custom_components.roomba_plus.const import EVENT_START_BLOCKED
+
+        m = self._manager(hass, **{CONF_BLOCKING_BEHAVIOR: "abort"})
+        hass.states.async_set("binary_sensor.door", "on")
+        fired = []
+        hass.bus.async_listen(EVENT_START_BLOCKED, callback(lambda e: fired.append(e)))
+        await m.check_and_start(None, override=False)
+        await hass.async_block_till_done()
+        assert fired[0].data["unreadable_entities"] == m.unreadable_entities
+        m._entry.runtime_data.blocking_manager = m
+        sensor = RoombaStartBlocked(MagicMock(), "B", m._entry)
+        assert sensor.extra_state_attributes["unreadable_entities"] == m.unreadable_entities

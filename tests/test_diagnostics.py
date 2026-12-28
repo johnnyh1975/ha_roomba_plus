@@ -1142,11 +1142,11 @@ class TestTheMissionStoreBlockShowsARecord:
 
 
 class TestNothingReadsHassOffTheConfigEntry:
-    """`ConfigEntry` does not define `hass`. `_prime_room_preferences`
+    """`ConfigEntry` does not define `hass`. `_prime_room_last_settings`
     read `config_entry.hass`, got None, and returned
     `{"note": "no hass on this entry"}` from every download ever taken.
 
-    That is why `room_preferences` sat in the tester notes as "never
+    That is why `room_last_settings` sat in the tester notes as "never
     confirmed" for weeks — the block meant to show it never ran.
     Surfaced by @chairstacker's download, not by a report about it.
     """

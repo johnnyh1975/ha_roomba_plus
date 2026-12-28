@@ -63,14 +63,16 @@ from .map_renderer import (
     RendererConfig,
     label_font,
 )
-from .models import RoombaConfigEntry
+from .models import RoombaConfigEntry, prime_names_on_map
 from .prime_coordinator import note_stream
 from .prime_room_map import (
     METRES_TO_MM,
+    SIGNAL_PRIME_MAP_CHOSEN,
     SIGNAL_PRIME_ROOM_NAMES,
     PrimeFloorPlan,
     async_build_prime_floor_plan,
     async_build_prime_room_polygons,
+    async_read_prime_map_names,
     prime_calibration_points,
 )
 from .room_layout import (
@@ -1260,7 +1262,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._live_bundle: Any = None
         self._live_bundle_received_at: float | None = None
         self._prefer_closed_bundle = False
-        self._preferences: dict[str, Any] = {}
+        self._last_settings: dict[str, Any] = {}
         self._renderer: Any = None
         self._image_bytes: bytes | None = None
         self._live_dirty = False
@@ -1308,7 +1310,17 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             stored = await self._live_bundle_store.async_load()
             if isinstance(stored, dict):
                 self._stored_live_bundle = stored
-        await self._async_refresh_rooms()
+        # BEFORE THE FIRST READ: the map select restores its choice while
+        # the entities are being added.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_PRIME_MAP_CHOSEN.format(self._config_entry.entry_id),
+                self._async_show_chosen_map,
+            )
+        )
+        async with self._refresh_lock:
+            await self._async_refresh_rooms()
 
         # A MAP OPTION SAVED IS A MAP REDRAWN. "Draw room names" is read
         # when the image is rendered, and this image is rendered when the
@@ -1391,7 +1403,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         """
         data = self._config_entry.runtime_data
         zone_names = {
-            **(getattr(data, "prime_room_names", None) or {}),
+            **prime_names_on_map(data, p2map_id),
             **(getattr(floor_plan, "room_names", None) or {}),
         }
         found: dict[str, str] = {}
@@ -1481,6 +1493,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 if entry.get("p2map_id") == p2map_id:
                     version = entry.get("active_p2mapv_id") or ""
                     break
+            await async_read_prime_map_names(self._config_entry, versions)
         except Exception:  # noqa: BLE001
             record_failure("map version read", "listing active map versions")
             _LOGGER.debug("Prime map: could not read map versions", exc_info=True)
@@ -1555,7 +1568,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._note_zone_rooms(p2map_id, polygons, names, floor_plan)
         self._names = names
         self._publish_room_outlines(polygons, names, p2map_id)
-        self._preferences = preferences
+        self._last_settings = preferences
         self._floor_plan = floor_plan
         if self._polygons:
             self._image_bytes = await self.hass.async_add_executor_job(self._render_image)
@@ -2268,6 +2281,21 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 return
             await self._async_refresh_if_map_changed_locked()
 
+    async def _async_show_chosen_map(self) -> None:
+        """Draw the map just chosen in the map select, and say so (#321).
+
+        Always read, not compared with the last version: a choice made
+        during a refresh must not count as drawn by it, and the shadow may
+        not list the chosen map.
+        """
+        before = self._attr_image_last_updated
+        async with self._refresh_lock:
+            self._rendered_for_map_version = None
+            self._undrawn = (None, None)
+            await self._async_refresh_if_map_changed_locked()
+        if self._attr_image_last_updated != before:
+            self.async_write_ha_state()
+
     async def _async_refresh_if_map_changed_locked(self) -> None:
         """Re-reads the rooms when the map ON SCREEN has changed.
 
@@ -2343,6 +2371,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             and _time_mod.monotonic() < self._retry_undrawn_at
         ):
             return
+        published = self.extra_state_attributes
         drawn = await self._async_refresh_rooms()
         # Counted once the refresh is over: a request that waited for it
         # read the count before, and so sees that one ran.
@@ -2359,6 +2388,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._undrawn = (None, None)
         self._rendered_for_map_version = version
         self._rendered_map_id = map_id
+        # THE OUTLINES GO WITH THE PICTURE (#321, @arielgr). They are this
+        # entity's attributes, and only the picture was new after the map
+        # select changed: a card drew the other floor's rooms over it until
+        # something else wrote the state. Only when they changed -- a write
+        # makes the browser fetch the picture again.
+        if self.hass is not None and self.extra_state_attributes != published:
+            self.async_write_ha_state()
 
     def _live_position_belongs_here(self) -> bool:
         """Whether the robot's live position describes the map on screen.
@@ -2417,10 +2453,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             }
 
         attrs: dict[str, Any] = {"rooms": rooms}
-        # Per-room preferences set in the iRobot app, so an automation
-        # can honour them rather than override them.
-        if self._preferences:
-            attrs["room_preferences"] = self._preferences
+        # What each room was last cleaned with. Only rooms the map has:
+        # iRobot keeps the entries of rooms merged away (@tmendo).
+        settings = {
+            room_id: values for room_id, values in self._last_settings.items()
+            if room_id in rooms
+        }
+        if settings:
+            attrs["room_last_settings"] = settings
         if cal:
             attrs["calibration_points"] = cal
         return attrs

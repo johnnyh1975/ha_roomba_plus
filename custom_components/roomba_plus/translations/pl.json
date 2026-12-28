@@ -1091,7 +1091,7 @@
         "name": "Misje – Na ładowanie"
       },
       "nav_landmark_quality": {
-        "name": "Nawigacja – Jakość punktów orientacyjnych"
+        "name": "Nawigacja – Jakość śledzenia pozycji"
       },
       "nav_good_landmarks": {
         "name": "Nawigacja – Dobre punkty orientacyjne"
@@ -1890,6 +1890,22 @@
           "two_passes": "Dwa przejazdy"
         }
       },
+      "obstacle_detection": {
+        "name": "Ustawienie – Wykrywanie przeszkód",
+        "state": {
+          "automatic": "Automatyczne",
+          "dock_only": "Tylko stacja dokująca",
+          "off": "Wyłączone"
+        }
+      },
+      "status_light": {
+        "name": "Ustawienie – Wskaźnik stanu",
+        "state": {
+          "dock_and_charge": "Stan dokowania i ładowania",
+          "dock_only": "Stan dokowania",
+          "none": "Brak wskaźnika stanu"
+        }
+      },
       "smart_zone_select": {
         "name": "Wybierz strefę Smart Map"
       },
@@ -2175,7 +2191,7 @@
         "step": {
           "init": {
             "title": "Nazwij strefy Smart Map",
-            "description": "{robot}: {zone_count} stref(y) bez nazwy: {zone_ids}. Wpisz nazwę w polu każdej strefy, którą chcesz nazwać; liczba przed polem to ID strefy. Puste pola są pomijane.\n\nNazwy należą do Ciebie i pozostają w Home Assistant — nic nie jest zmieniane w aplikacji iRobot ani wysyłane do robota.\n\nNie wiesz, która jest która? Uruchom pojedynczy pokój lub strefę z aplikacji iRobot: robot zgłosi wtedy jej ID, a pobrana diagnostyka pokaże je w `smart_map` → `last_command_summary` → `region_ids`. Albo dodaj swoje konto iRobot do tego robota (Konfiguruj → dane logowania chmury iRobot): Roomba+ pobierze wtedy wszystkie nazwy z konta, a to powiadomienie zniknie.",
+            "description": "{robot}: {zone_count} stref(y) bez nazwy: {zone_ids}. Wpisz nazwę w polu każdej strefy, którą chcesz nazwać; liczba przed polem to ID strefy. Puste pola są pomijane.\n\nNazwy należą do Ciebie i pozostają w Home Assistant — nic nie jest zmieniane w aplikacji iRobot ani wysyłane do robota.\n\nNie wiesz, która jest która? Uruchom pojedynczy pokój lub strefę z aplikacji iRobot: robot zgłosi wtedy jej ID, a pobrana diagnostyka pokaże je w `smart_map` → `last_command_summary` → `region_ids`. Albo dodaj swoje konto iRobot do tego robota (Konfiguruj → Dane logowania do chmury iRobot): Roomba+ pobierze wtedy wszystkie nazwy z konta, a to powiadomienie zniknie.",
             "data": {
               "zones": "Przypisania stref"
             },
@@ -2283,6 +2299,22 @@
     "classic_robot_cloud_refused": {
       "title": "{name}: Robot Classic: chmura nie wysyła stanu",
       "description": "**{name}** działa przez chmurę iRobot, a chmura odrzuciła jego subskrypcje stanu. Polecenia nadal docierają do robota, ale to, co pokazuje Home Assistant, pozostaje przy pierwszym odczycie.\n\nPrzełącz go na połączenie lokalne: w menu tego wpisu wybierz Zmień konfigurację i wpisz adres IP robota; pozostaw hasło puste, aby pobrać je z konta iRobot."
+    },
+    "room_cleans_refused": {
+      "title": "{name}: Sprzątanie pomieszczeń jest odrzucane",
+      "description": "**{name}** odrzucił ostatnie sprzątania pomieszczeń z błędem 224 (*lokalizacja na Smart Map nie powiodła się*), z rzędu: {count}. Nie znalazł swojego miejsca na mapie, do której należą pomieszczenia.\n\n- **Kilka map:** robot sprząta tylko mapę, na której stoi. Najpierw zanieś go do stacji na tym piętrze albo wybierz pomieszczenia z mapy, na której jest.\n- **Jedna mapa:** uruchom raz sprzątanie całego domu albo pozwól robotowi nauczyć się mapy od nowa w aplikacji iRobot.\n\nTo powiadomienie zniknie, gdy sprzątanie pomieszczeń znów zadziała."
+    },
+    "rooms_without_names": {
+      "title": "{name}: pomieszczenia bez nazwy ({count})",
+      "description": "Z robotem **{name}** połączone jest konto iRobot, ale te pomieszczenia na jego mapie nie mają tam nazwy: {rooms}. Akcje i polecenia głosowe mogą wskazać je tylko po numerze.\n\nNazwij je w aplikacji iRobot albo tutaj: Konfiguruj → Pomieszczenia i strefy → Nazwij pomieszczenia i strefy pokazuje mapę z numerami. To powiadomienie zniknie, gdy każde pomieszczenie będzie miało nazwę."
+    },
+    "account_without_map": {
+      "title": "{name}: Konto iRobot nie ma mapy tego robota",
+      "description": "**{name}** zgłasza zapisaną Smart Map, ale połączone konto iRobot nie zwraca żadnej. Bez niej pomieszczenia nie mają nazw, a mapy pozostają puste.\n\nSprawdź, czy to konto, w którym {name} jest zarejestrowany w aplikacji iRobot, i czy aplikacja pokazuje mapę. Inne konto wpiszesz w Konfiguruj → Dane logowania do chmury iRobot."
+    },
+    "no_saved_map": {
+      "title": "{name}: Brak mapy zapisanej w robocie",
+      "description": "**{name}** może przechowywać Smart Map, ale nie zgłasza żadnej. Bez niej nie ma encji mapy, pomieszczeń do wyboru ani pozycji menu dla konta iRobot.\n\nPozwól robotowi nauczyć się domu w aplikacji iRobot i zapisz tam mapę. Roomba+ sam skonfiguruje wtedy robota ponownie, około 15 minut po jego powrocie na stację. Następnie dodaj swoje konto iRobot w Konfiguruj → Dane logowania do chmury iRobot: plan i nazwy pomieszczeń pochodzą stamtąd."
     }
   },
   "device_automation": {
@@ -2577,7 +2609,7 @@
     },
     "get_rooms": {
       "name": "Pobierz pomieszczenia",
-      "description": "Zwraca pomieszczenia i strefy znane robotowi, każde z identyfikatorem, mapą, obszarem Home Assistant, szacowanym czasem i jakością tego szacunku."
+      "description": "Zwraca pomieszczenia i strefy znane robotowi, każde z identyfikatorem, mapą, obszarem Home Assistant, szacowanym czasem i jakością tego szacunku. Zwraca też, kiedy lista została ostatnio odczytana z konta iRobot; dopóki konto jest nieosiągalne, pozostaje ostatnia lista."
     },
     "get_missions": {
       "name": "Pobierz misje",
@@ -2714,6 +2746,10 @@
         "replace_day": {
           "name": "Zastąp dzień",
           "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+        },
+        "allow_same_day": {
+          "name": "Zezwól na ten sam dzień",
+          "description": "Na robocie serii i, s lub j dodaj sprzątanie w dniu, w którym sprząta już inny harmonogram, zamiast je odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         }
       }
     },
@@ -2756,6 +2792,10 @@
         "replace_day": {
           "name": "Zastąp dzień",
           "description": "Na robocie Classic przejmij dzień, w którym sprząta już inny harmonogram. Bez tego taki dzień jest odrzucany."
+        },
+        "allow_same_day": {
+          "name": "Zezwól na ten sam dzień",
+          "description": "Na robocie serii i, s lub j pozwól harmonogramowi przejąć dzień, w którym sprząta już inny, zamiast go odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         }
       }
     },
@@ -2876,6 +2916,9 @@
     },
     "cannot_connect_local": {
       "message": "Nie można połączyć się z robotem pod adresem {host}."
+    },
+    "local_password_rejected": {
+      "message": "Robot pod adresem {host} odrzucił swoje hasło. Dostaje nowe, gdy zostanie zresetowany lub ponownie dodany do konta iRobot. Wybierz Zmień konfigurację przy tym wpisie (⋮): pozostaw hasło puste, aby pobrać je z połączonego konta iRobot, albo wpisz to, które robot podaje po przytrzymaniu przycisku HOME."
     },
     "start_time_required": {
       "message": "Wymagana jest godzina rozpoczęcia."
@@ -3120,6 +3163,9 @@
     "maintenance_reset_not_applied": {
       "message": "iRobot przyjął zresetowanie {item}, ale nie zastosował go do żadnej części. Licznik się nie zmienił; potwierdź część w aplikacji iRobot."
     },
+    "retry_other_map": {
+      "message": "Nie można ponownie posprzątać: {rooms}. Misja odbyła się na innej mapie niż bieżąca albo jej zapis nie mówi, na której. Wybierz tę mapę lub uruchom pokoje przez clean_room."
+    },
     "nothing_to_retry": {
       "message": "Misja nie pominęła żadnego pokoju na {entity_id}."
     },
@@ -3148,7 +3194,10 @@
       "message": "Robot ma kilka części tego rodzaju ({items}). Oznacz wymienioną przez maintenance_done."
     },
     "schedule_day_taken": {
-      "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć."
+      "message": "W te dni sprząta już inny harmonogram: {days}. Użyj replace_day, aby je przejąć, lub allow_same_day, aby dodać obok nich sprzątanie."
+    },
+    "schedule_too_close": {
+      "message": "W te dni inne sprzątanie jest w ciągu {hours} h: {days}. Sprzątania tego samego dnia muszą dzielić co najmniej tyle."
     },
     "schedule_too_many": {
       "message": "Ten robot przechowuje najwyżej {max} harmonogramów."

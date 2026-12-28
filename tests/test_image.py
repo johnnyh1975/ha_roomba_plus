@@ -383,8 +383,9 @@ class TestRoombaMapImageAttrs:
 class TestRoombaRoomsImage:
     def _entity(self, aligner=None):
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        entity = object.__new__(RoombaRoomsImage)
-        entity._config_entry = entry_mock()
+        roomba = robot_mock()
+        roomba.master_state = {"state": {"reported": {}}}
+        entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry_mock())
         entity._config_entry.runtime_data.umf_aligner = aligner
         entity._last_x_min = 0.0
         entity._last_x_max = 5000.0
@@ -630,8 +631,9 @@ class TestZoneOverlayAndFurnitureRoombaRoomsImage:
 
     def _entity(self, aligner=None, aligned_render=True):
         from custom_components.roomba_plus.image import RoombaRoomsImage
-        entity = object.__new__(RoombaRoomsImage)
-        entity._config_entry = entry_mock()
+        roomba = robot_mock()
+        roomba.master_state = {"state": {"reported": {}}}
+        entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry_mock())
         entity._config_entry.runtime_data.umf_aligner = aligner
         entity._config_entry.runtime_data.cloud_coordinator.regions = []
         entity._config_entry.runtime_data.cloud_coordinator.observed_zone_centroids = []
@@ -3309,7 +3311,7 @@ def _build_all(hass):
 
 
 def _rooms_attrs(hass, *, aligned=True, rendered=True, polygons=None, aligner=True, options=None,
-                 regions=None, umf_names=None):
+                 regions=None, umf_names=None, maps_read_at=None):
     entry = _real_entry(hass)
     if options is not None:
         entry.options = options
@@ -3327,6 +3329,7 @@ def _rooms_attrs(hass, *, aligned=True, rendered=True, polygons=None, aligner=Tr
     else:
         data.umf_aligner = None
     data.cloud_coordinator = SimpleNamespace(
+        maps_read_at=maps_read_at,
         regions=regions if regions is not None else [{"id": "3", "region_type": "kitchen"}],
         zones=[],
         observed_zone_centroids=[{"x": 2.0, "y": 2.0}, {"x": -3.0, "y": 0.0}],
@@ -3354,6 +3357,13 @@ class TestMapAttributesStayOutOfTheRecorder:
         assert {"rooms", "calibration_points", "door_markers"} <= set(attrs)
         recorded = set(attrs) - img.RoombaRoomsImage._unrecorded_attributes
         assert recorded == {"alignment_pending", "frame", "layout_source"}
+
+    def test_it_says_when_the_account_named_the_rooms(self, hass):
+        """L1, 4.9.2: without the cloud they are the last ones it did."""
+        read_at = dt.datetime(2026, 12, 27, 5, 30, tzinfo=dt.UTC)
+        attrs = _rooms_attrs(hass, maps_read_at=read_at)
+        assert attrs["rooms_read_at"] == "2026-12-27T05:30:00+00:00"
+        assert "rooms_read_at" in img.RoombaRoomsImage._unrecorded_attributes
 
     @pytest.mark.parametrize("cls", ["RoombaMapImage", "RoombaRoomsImage", "PrimeRoomsImage"])
     def test_every_map_with_rooms_leaves_them_out(self, cls):
@@ -3587,6 +3597,8 @@ class TestEveryImageClass:
         for e in _build_all(hass)[:3]:
             e.vacuum.master_state = {"state": {"reported": state}}
             e.on_message({"state": {"reported": state}})   # must not raise
+            if isinstance(e, img.RoombaRoomsImage):
+                e._forget_position_write()
 
 
 class TestRoomsImage:
@@ -6702,6 +6714,45 @@ class TestTheRoomsMapOfA900WithoutCloud:
             entity.async_on_remove = MagicMock()
             await entity.async_added_to_hass()
         entity._refresh_local_attributes.assert_called_once()
+
+    def test_the_robot_is_on_it_in_the_calibrations_coordinates(self):
+        """L15, 4.9.2, for Better Xiaomi Vacuum Map Card's live_path: the
+        pair the tracker gives as map_x_mm and map_y_mm, with a heading."""
+        entity, _seg = self._entity()
+        assert "vacuum_position" not in entity.extra_state_attributes
+        entity.vacuum.master_state = {"state": {"reported": {
+            "pose": {"theta": 0, "point": {"x": 37, "y": 38}}}}}
+        attrs = entity.extra_state_attributes
+        assert attrs["vacuum_position"] == {"x": 380.0, "y": 370.0, "a": 90.0}
+        assert "vacuum_position" in entity._unrecorded_attributes
+        px, py = self._pixel_of(attrs, 380.0, 370.0)
+        assert 0 <= px < 600 and 0 <= py < 600
+
+    @pytest.mark.asyncio
+    async def test_it_follows_the_robot_every_two_seconds(self, hass):
+        """The whole map is in the attributes: not one write per message,
+        and none for a message without a position."""
+        from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+        entity, _seg = self._entity()
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+
+        async def _after(seconds):
+            async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=seconds))
+            await hass.async_block_till_done()
+
+        entity.on_message({"state": {"reported": {"batPct": 90}}})
+        await _after(3)
+        entity.async_write_ha_state.assert_not_called()
+        for x in range(5):
+            entity.on_message({"state": {"reported": {"pose": {"point": {"x": x, "y": 0}}}}})
+        await _after(6)
+        entity.async_write_ha_state.assert_called_once()
+        entity.on_message({"state": {"reported": {"pose": {"point": {"x": 9, "y": 0}}}}})
+        entity._forget_position_write()   # what removing the entity does
+        await _after(9)
+        entity.async_write_ha_state.assert_called_once()
 
     def test_the_cleaning_path_shares_its_extent(self):
         entity, _seg = self._entity()

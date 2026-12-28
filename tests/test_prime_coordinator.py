@@ -24,7 +24,7 @@ from custom_components.roomba_plus.prime_coordinator import (
     _deep_merge_reported,
 )
 from roombapy_prime import ShadowConnectionError, ShadowError, ShadowSSLError
-from roombapy_prime.mqtt_client import ShadowResponse
+from roombapy_prime.mqtt_client import ShadowResponse, SubscriptionRejectedError
 from types import SimpleNamespace
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus import prime_coordinator as pc
@@ -914,6 +914,25 @@ class TestPrimeFiresRoomCompleted:
         assert (payload["room_id"], payload["room_name"]) == ("10", "Kitchen")
         assert (payload["mission_id"], payload["duration_sec"]) == ("M1", 600)
 
+    def test_the_event_has_the_area_of_the_room_on_the_map_being_cleaned(self, monkeypatch):
+        """Region 10 of two maps lies in two areas (#321)."""
+        from custom_components.roomba_plus import area_resolver as ar
+        from custom_components.roomba_plus.models import RoombaData
+
+        c = self._coordinator()
+        c.entry.runtime_data = data = RoombaData(blid="0123456789ABCDEF")
+        data.last_known_map_id = "B"
+        data.prime_room_names_by_map = {"A": {"10": "Kitchen"}, "B": {"10": "Bath"}}
+        vacuum = SimpleNamespace(domain="vacuum", options={
+            "vacuum": {"area_mapping": {"kitchen": ["rid_A/10"], "bath": ["rid_B/10"]}}})
+        monkeypatch.setattr(ar.er, "async_get", lambda _h: MagicMock())
+        monkeypatch.setattr(ar.er, "async_entries_for_config_entry", lambda _r, _e: [vacuum])
+        monkeypatch.setattr(ar, "async_area_name", lambda _h, area_id: area_id)
+        c._note_timeline(self._report("10"))
+
+        payload = c.hass.bus.async_fire.call_args[0][1]
+        assert (payload["room_name"], payload["area_id"]) == ("Bath", "bath")
+
     def test_an_unknown_id_still_fires_with_no_name(self):
         """A region the cloud has no name for is still a room that was
         cleaned -- dropping the event would lose real information."""
@@ -1040,127 +1059,6 @@ class TestTheRoomNameInItsOwnEvent:
 
     def test_an_unknown_id_is_none(self):
         assert self._coordinator({"10": "Kitchen"})._room_name("99") is None
-
-
-class TestPrimeAdvancesFromItsOwnTimeline:
-    """Prime reports where it is going more precisely than Classic does
-    -- a region id in the mission timeline, against Classic's bare "am I
-    driving" bit -- and every bit of that was being spent on firing an
-    automation event.
-
-    `advance_room()` had exactly one caller, in the Classic MQTT
-    callback. So a Prime robot's room display could only move via the
-    phase route, and that route requires a per-room time estimate. A
-    robot in auto pass mode never gets one: it decides its passes while
-    running, so there is nothing to estimate in advance, and the
-    fallback is a whole-house average divided by the mission's room
-    count.
-
-    Same principle as the Classic fix: an observation may be acted on
-    without a forecast agreeing.
-    """
-
-    @staticmethod
-    def _coordinator(planned, index, names):
-        from types import SimpleNamespace
-        from unittest.mock import MagicMock
-
-        from custom_components.roomba_plus.prime_coordinator import (
-            PrimeCoordinator,
-        )
-
-        store = MagicMock()
-        store.planned_rooms = planned
-        store.current_room_idx = index
-        store.advance_room.return_value = True
-
-        coordinator = PrimeCoordinator.__new__(PrimeCoordinator)
-        coordinator.hass = MagicMock()
-        coordinator.entry = SimpleNamespace(
-            entry_id="e1",
-            runtime_data=SimpleNamespace(mission_timer_store=store),
-        )
-        coordinator._room_name = lambda rid: names.get(rid)
-        return coordinator, store
-
-    def test_leaving_the_displayed_room_advances_it(self) -> None:
-        coordinator, store = self._coordinator(
-            ["Guest Bathroom", "Hallway"], 0, {"15": "Guest Bathroom"}
-        )
-
-        coordinator._advance_display_if_next("15")
-
-        assert store.advance_room.called
-
-    def test_a_report_for_another_room_is_ignored(self) -> None:
-        """Missions revisit, and reports arrive late. Anything but an
-        exact match on the room being shown is left alone rather than
-        guessed at."""
-        coordinator, store = self._coordinator(
-            ["Guest Bathroom", "Hallway"], 0, {"99": "Kitchen"}
-        )
-
-        coordinator._advance_display_if_next("99")
-
-        assert not store.advance_room.called
-
-    def test_it_does_not_advance_out_of_the_last_room(self) -> None:
-        coordinator, store = self._coordinator(
-            ["Guest Bathroom", "Hallway"], 1, {"14": "Hallway"}
-        )
-
-        coordinator._advance_display_if_next("14")
-
-        assert not store.advance_room.called
-
-    def test_no_region_id_does_nothing(self) -> None:
-        coordinator, store = self._coordinator(["A", "B"], 0, {})
-
-        coordinator._advance_display_if_next(None)
-
-        assert not store.advance_room.called
-
-    def test_no_estimate_is_consulted(self) -> None:
-        """The whole point: this route acts on an observation. If it
-        grew an estimate check it would inherit the fault it exists to
-        route around."""
-        import inspect
-
-        from custom_components.roomba_plus.prime_coordinator import (
-            PrimeCoordinator,
-        )
-
-        # THE CODE, NOT THE COMMENTARY. The docstring explains what this
-        # route avoids, so a plain substring search over the source
-        # matches the explanation and fails on its own reasoning.
-        import ast
-
-        tree = ast.parse(
-            inspect.getsource(PrimeCoordinator._advance_display_if_next).strip()
-        )
-        # (The docstring's words are no problem below: only names are
-        # compared, and a docstring holds none. The tree is not changed,
-        # because conftest.py shares it with every other parse of this
-        # source.)
-
-        # NAMES READ, not words appearing. The debug line says "no
-        # estimate consulted", so a substring search finds the word in
-        # the message announcing its own absence.
-        read = {
-            node.attr for node in ast.walk(tree)
-            if isinstance(node, ast.Attribute)
-        } | {
-            node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
-        } | {
-            node.func.id for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-        }
-
-        for forbidden in (
-            "expected_room_sec", "room_estimate_cache",
-            "_room_transition_confidence_ok", "cached_room_seconds",
-        ):
-            assert forbidden not in read, forbidden
 
 
 # ── formerly tests/test_coverage_prime_coordinator.py ───────────────────────────
@@ -1819,13 +1717,25 @@ class TestPlanFromTheTimeline:
         assert store.rooms_from_positions is True
         assert store.visited_rooms == [0, 1]
 
-    def test_a_plan_from_home_assistant_is_left_alone(self):
+    def test_a_plan_stays_and_the_room_follows_the_robot(self):
+        """In the robot's order, by a drive to a room as by the room; a
+        room outside the plan changes nothing."""
         store = self._store(planned=["Hall", "Kitchen"])
         c = self._coordinator(store)
         c._note_timeline(self._report("10"))
-        assert store.planned_rooms == ["Hall", "Kitchen"]
+        assert (store.current_room, store.room_from_position) == ("Kitchen", True)
+        c._note_timeline(self._report("11", room=False))
         assert store.current_room == "Hall"
+        c.entry.runtime_data.prime_room_names["12"] = "Bath"
+        c._note_timeline(self._report("12"))
+        assert store.current_room == "Hall"
+        assert store.planned_rooms == ["Hall", "Kitchen"]
         assert store.rooms_from_positions is False
+
+    def test_a_planned_region_without_a_name_is_followed_by_its_id(self):
+        store = self._store(planned=["Hall", "99"])
+        self._coordinator(store)._note_timeline(self._report("99"))
+        assert store.current_room == "99"
 
     def test_an_unnamed_region_or_no_mission_changes_nothing(self):
         store = self._store()
@@ -2244,7 +2154,7 @@ class TestADriveThroughARegionIsNoRoomChange:
             self._feed(c, entries)
 
         assert store.current_room_idx == 0
-        assert store.room_progress_observed is False
+        assert store.visited_rooms == [0]
         c.hass.bus.async_fire.assert_not_called()
 
     def test_the_next_room_still_moves_it_on(self):
@@ -2284,6 +2194,16 @@ class TestADriveThroughARegionIsNoRoomChange:
 
         assert store.current_room_idx == 0
 
+    def test_the_drive_home_keeps_the_last_room(self):
+        """Home to recharge or sent there: no other room was reached."""
+        c, store = self._coordinator()
+        for entries in self._sequence():
+            self._feed(c, entries)
+        self._feed(c, [{"travel": {"dest": "dock", "reason": 2}, "ts": 1796309668,
+                        "type": "travel"}])
+
+        assert store.current_room_idx == 0
+
 
 @pytest.mark.asyncio
 async def test_a_prime_start_keeps_the_correlation_snapshot():
@@ -2295,3 +2215,73 @@ async def test_a_prime_start_keeps_the_correlation_snapshot():
     ), patch.object(pc, "capture_snapshot") as capture:
         await TestMissionStartForPresence()._run(["none", "clean", "none", "clean"])
     assert capture.call_count == 2
+
+
+class TestReReadingTheShadows:
+    """What is pushed while our own connection is down never comes
+    again, so an unavailable robot's shadows are read again."""
+
+    def _coordinator(self, answers: dict):
+        coordinator, _entry_, robot = _make_status_coordinator()
+        asked: list[str] = []
+
+        async def read(name):
+            asked.append(name)
+            answer = answers.get(name, {})
+            if callable(answer):
+                answer = answer(coordinator)
+            if isinstance(answer, Exception):
+                raise answer
+            return SimpleNamespace(payload={"state": {"reported": answer}})
+
+        robot.get_named_shadow = read
+        coordinator.data = {"rw-constatus": {"connected": False}}
+        coordinator.async_set_updated_data = lambda data: setattr(coordinator, "data", data)
+        return coordinator, asked
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("answer", [{"connected": False}, ShadowError("no answer")])
+    async def test_a_robot_still_away_costs_one_request(self, answer):
+        coordinator, asked = self._coordinator({"rw-constatus": answer})
+        assert await coordinator.async_reread() is False
+        assert asked == ["rw-constatus"]
+        assert coordinator.data == {"rw-constatus": {"connected": False}}
+
+    @pytest.mark.asyncio
+    async def test_one_shadow_the_robot_lacks_does_not_stop_the_rest(self):
+        coordinator, _asked = self._coordinator({
+            "rw-constatus": {"connected": True},
+            "rw-schedule": SubscriptionRejectedError("refused"),
+            "ro-currentstate": {"batPct": 55},
+        })
+        assert await coordinator.async_reread() is True
+        assert coordinator.data["rw-constatus"] == {"connected": True}
+        assert coordinator.data["ro-currentstate"] == {"batPct": 55}
+
+    @pytest.mark.asyncio
+    async def test_a_push_during_the_read_is_newer(self):
+        def pushed(coordinator):
+            coordinator._take_shadow("rw-constatus", {"connected": False, "n": 2})
+            return {"batPct": 55}
+
+        coordinator, _asked = self._coordinator({
+            "rw-constatus": {"connected": True}, "ro-currentstate": pushed,
+        })
+        await coordinator.async_reread()
+        assert coordinator.data["rw-constatus"] == {"connected": False, "n": 2}
+
+
+class TestAWatchErrorEndsWhenTheConnectionWorks:
+    @pytest.mark.parametrize(("running_for", "ends"), [(None, False), (5.0, False), (60.0, True)])
+    def test_only_for_a_watch_that_runs_again(self, monkeypatch, running_for, ends):
+        coordinator, _robot, _entry_ = _make_coordinator()
+        coordinator.last_update_success = False
+        coordinator.last_exception = RuntimeError("ended")
+        coordinator.async_update_listeners = MagicMock()
+        monkeypatch.setattr(pc._time, "monotonic", lambda: 1000.0)
+        coordinator._watching_since = None if running_for is None else 1000.0 - running_for
+
+        coordinator.note_connection_works()
+
+        assert coordinator.last_update_success is ends
+        assert coordinator.async_update_listeners.called is ends

@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from custom_components.roomba_plus.mission_result import mission_outcome, rooms_left_out
 from tests.replay import PrimeReplay, Replay, shared_clock
 
 RECORDINGS = Path(__file__).parent / "fixtures" / "recordings"
@@ -504,6 +505,85 @@ class TestAJ9AndABraavaTakingTurns:
         assert abs(played.records[2]["stuck_at_ts"] - (start + 15449)) < 60
 
 
+class TestARoomItCouldNotReach:
+    """@msva17's j7+ on 4.9.1b4 (#286), six rooms one per mission. To room
+    2 it drove, turned back after 47 s, tried again and went home: it never
+    vacuumed (`operatingMode` 0 and 1, never 2), noted pause 48 (path
+    blocked) and counted the mission in `nStuck`, 164 to 165. Room 0
+    recharged in the middle."""
+
+    RECORDING = "classic_j7_clean_base_rooms_path_blocked_recharge_b4.json"
+
+    async def _records(self, hass, monkeypatch, freezer):
+        played = await _play(hass, monkeypatch, self.RECORDING, freezer=freezer)
+        assert len(played.started) == len(played.completed) == 6
+        return played, {r["zones"][0]: r for r in played.records}
+
+    @pytest.mark.asyncio
+    async def test_it_is_abandoned_and_teaches_auto_nothing(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.battery_wait import Room, room_use
+        from custom_components.roomba_plus.mission_result import mission_outcome
+
+        played, by_room = await self._records(hass, monkeypatch, freezer)
+        assert mission_outcome(by_room["Room 2"])["type"] == "stuck_abandoned"
+        assert by_room["Room 2"]["duration_min"] == 5
+        assert by_room["Room 2"]["battery_used_pct"] > 0
+        assert room_use(played.records, Room("2", "Room 2")) is None
+
+    @pytest.mark.asyncio
+    async def test_it_is_not_reported_as_completed(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """`room_completed` fired for it and the record listed it as
+        cleaned: backing off the dock counted as working in the room."""
+        played, by_room = await self._records(hass, monkeypatch, freezer)
+        assert "Room 2" not in played.rooms
+        assert len(played.rooms) == 5
+        assert by_room["Room 2"]["last_cleaned_rooms"] == []
+        assert by_room["Room 0"]["last_cleaned_rooms"] == ["Room 0"]
+
+    @pytest.mark.asyncio
+    async def test_the_recharged_room_teaches_auto_both_legs(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Left at 46, docked at about 13, out again at about 62, done at
+        about 52: @msva17's Home Assistant said 44 %."""
+        from custom_components.roomba_plus.battery_wait import Room, room_use
+
+        played, by_room = await self._records(hass, monkeypatch, freezer)
+        room_0 = by_room["Room 0"]
+        assert (room_0["result"], room_0["battery_recharged"]) == ("completed", True)
+        assert room_0["duration_min"] == pytest.approx(84, abs=1)
+        assert room_0["recharge_min"] == pytest.approx(46, abs=1)
+        assert room_0["battery_used_pct"] == pytest.approx(44, abs=4)
+        assert room_use(played.records, Room("0", "Room 0")) == room_0["battery_used_pct"]
+
+
+class TestABraavaWithItsLidOpened:
+    """@msva17's Braava jet m6 on 4.9.1b4 (#286), four rooms one per
+    mission. In the fourth its lid was opened after 85 s (error 45);
+    46 s later it was closed and resumed, and it finished the room."""
+
+    @pytest.mark.asyncio
+    async def test_it_resumed_and_its_battery_counts_for_auto(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.battery_wait import Room, room_use
+
+        played = await _play(hass, monkeypatch, "classic_braava_m6_rooms_lid_opened_b4.json",
+                             freezer=freezer)
+        assert [r for _t, r in played.completed] == ["completed"] * 3 + ["stuck_and_resumed"]
+        assert [r["duration_min"] for r in played.records] == [45, 21, 55, 61]
+        # What @msva17's Home Assistant recorded, with a clock learned before.
+        for record, used in zip(played.records, (25, 7, 24, 26), strict=True):
+            assert record["battery_used_pct"] == pytest.approx(used, abs=4)
+        kitchen = played.records[3]
+        assert (kitchen["error_code"], kitchen["self_recovered"]) == (45, True)
+        assert room_use(played.records, Room("10", "Room 10")) == kitchen["battery_used_pct"]
+
+
 class TestAPlainDock:
     """@azeiop's i7 on a plain dock, both missions from an app favorite
     that names no map."""
@@ -580,6 +660,8 @@ class TestACleanBase:
         record = _one_mission(played, "schedule", "completed")
         assert record["last_cleaned_rooms"] == ["Room 13", "Room 9", "Room 12", "Room 2"]
         assert played.rooms[:3] == ["Room 13", "Room 9", "Room 12"]
+        # The map its rooms were asked for on, for `retry_missed_rooms` (I39).
+        assert record["requested_map_id"] == "map-1"
 
     @pytest.mark.asyncio
     async def test_every_room_completes(self, hass, monkeypatch, freezer, enable_custom_integrations):
@@ -955,6 +1037,7 @@ class TestARoombaMini:
     is the mission's running total (107, 247 ... 775)."""
 
     NAME = "prime_mini_ha_whole_home_evac.json"
+    SKIPS = "prime_mini_ha_rooms_first_and_last_skipped.json"
     SKU = "F150000"   # placeholder: the recording names the prefix only
 
     @pytest.mark.asyncio
@@ -1066,6 +1149,80 @@ class TestARoombaMini:
             hass, monkeypatch, freezer,
             "prime_mini_ha_room_skipped_then_two_passes.json", self.SKU)
         assert played.rooms == ["10"]
+        record = _record(played, 171)
+        assert (record["skipped_rooms"], record["rooms_cleaned"]) == (["4"], ["10"])
+        assert mission_outcome(record)["type"] == "completed_with_skips"
+        assert rooms_left_out(None, record) == ["4"]
+
+    @pytest.mark.asyncio
+    async def test_the_first_and_the_last_room_skipped(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """Mission 172, four rooms: 4 and 8 skipped by the button, 3 and 1
+        finished. After the last skip the robot drove home by itself."""
+        played = await _play_prime(hass, monkeypatch, freezer, self.SKIPS, self.SKU)
+        assert [n for _t, n in played.started] == [172]
+        record = _record(played, 172)
+        assert [m for _t, m in played.completed] == [record["id"]]
+        assert played.rooms == ["3", "1"]
+        assert sorted(record["skipped_rooms"]) == ["4", "8"]
+        assert mission_outcome(record)["type"] == "completed_with_skips"
+
+    @pytest.mark.asyncio
+    async def test_the_current_room_is_the_robots_not_the_clocks(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        """@tmendo on 4.9.1b6, 26 December 2026, mission 172: the display
+        had moved to the bedroom while the robot was still in the hallway,
+        and he skipped the wrong room by it (at 367 s). With 300 s as the
+        estimate for each room, the clock is ahead of the robot in all of
+        them; the display follows its drives, and stays on the way home."""
+        from custom_components.roomba_plus.sensor_rooms import (
+            _resolve_smart_tier_room_state,
+        )
+
+        recording = json.loads((RECORDINGS / self.SKIPS).read_text(encoding="utf-8"))
+        rooms = {"4": "Hallway", "3": "Bedroom", "1": "Office", "8": "Kitchen"}
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup_from(recording, sku=self.SKU)
+        data = entry.runtime_data
+        data.prime_room_names = dict(rooms)
+        data.prime_time_estimates = None   # so the measured times count
+        data.robot_profile_store.room_estimate_cache = {
+            f"{name}|x": 300.0 for name in rooms.values()}
+        store = data.mission_timer_store
+        seen: list[tuple[int, str, str]] = []
+
+        def _look() -> None:
+            state = _resolve_smart_tier_room_state(entry)
+            now = (state.get("current_room"), state.get("current_room_source"))
+            if now[0] and (not seen or seen[-1][1:] != now):
+                seen.append((round(replay.elapsed), *now))
+
+        try:
+            for message in recording["messages"]:
+                t = float(message["t"])
+                if store.mission_id is not None and not store.planned_rooms:
+                    # The plan of a start from Home Assistant.
+                    store.set_mission_plan(
+                        store.mission_id, list(rooms.values()), 1200.0, hass,
+                        entry.entry_id, room_estimates_sec=[300.0] * 4)
+                while replay.elapsed + 15 < t:
+                    await replay.run_timers_until(replay.elapsed + 15, freezer)
+                    _look()
+                await replay.run_timers_until(t, freezer)
+                if message["source"] == "shadow":
+                    await replay.shadow(t, message["shadow"], message["reported"])
+                elif message["source"] == "timeline":
+                    await replay.timeline(t, message["payload"])
+                _look()
+        finally:
+            await replay.unload()
+        assert seen == [
+            (14, "Hallway", "estimate"),   # the plan, before the robot named a room
+            (26, "Hallway", "position"), (372, "Bedroom", "position"),
+            (882, "Office", "position"), (1774, "Kitchen", "position"),
+        ]
 
     @pytest.mark.asyncio
     async def test_a_restart_in_a_room_keeps_its_event(

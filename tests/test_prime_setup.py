@@ -1360,7 +1360,7 @@ class TestRoomPreferencesReachTheDiagnostics:
         end = source.find("\n    # ", start + 100)
         keys = set(re.findall(r'^\s{12}"([a-z_]+)":', source[start:end], re.M))
 
-        assert "room_preferences" in keys
+        assert "room_last_settings" in keys
 
     def test_it_reads_the_entity_rather_than_recomputing(self):
         """A recomputation could succeed where the entity fails and hide
@@ -1369,10 +1369,10 @@ class TestRoomPreferencesReachTheDiagnostics:
 
         from custom_components.roomba_plus import diagnostics
 
-        source = inspect.getsource(diagnostics._prime_room_preferences)
+        source = inspect.getsource(diagnostics._prime_room_last_settings)
 
         assert "hass.states.get" in source
-        assert "room_preferences" in source
+        assert "room_last_settings" in source
 
     def test_an_empty_attribute_says_why(self):
         """"Empty" has two causes and they need different follow-ups:
@@ -1382,7 +1382,7 @@ class TestRoomPreferencesReachTheDiagnostics:
 
         from custom_components.roomba_plus import diagnostics
 
-        source = inspect.getsource(diagnostics._prime_room_preferences)
+        source = inspect.getsource(diagnostics._prime_room_last_settings)
 
         assert "last_operating_mode" in source
         assert "no rooms map entity" in source

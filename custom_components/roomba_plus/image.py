@@ -42,7 +42,7 @@ from typing import Any
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.dispatcher import (
@@ -56,6 +56,7 @@ from homeassistant.util import dt as dt_util
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
 from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
+from .mission_queries import rooms_read_at
 from .const import (
     ANY_MISSION_END_PHASES,
     CHARGING_PHASES,
@@ -109,6 +110,7 @@ from .room_layout import (
 )
 from .geometry_utils import label_point
 from .live_position import LivePositionStream, requested_position_mm
+from .robot_on_map import vacuum_position
 from .room_cleaning import region_names_across_maps
 from .segment_anchoring import anchor_segment
 from .trajectory_segments import split_into_segments
@@ -3966,6 +3968,10 @@ class RoombaFloorPlanImage(IRobotEntity, ImageEntity):
 
 
 
+#: Seconds between two writes of the rooms map for a new robot position.
+POSITION_WRITE_SEC = 2.0
+
+
 class RoombaRoomsImage(IRobotEntity, ImageEntity):
     """Static room-layout image for xiaomi-vacuum-map-card room selection.
 
@@ -4020,6 +4026,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         self._room_render_cache: dict[str, Any] | None = None
         #: A 900-series' own layout as attributes (_refresh_local_attributes).
         self._local_attrs: dict[str, Any] | None = None
+        #: The pending write of a new robot position (_robot_moved).
+        self._position_write: CALLBACK_TYPE | None = None
 
     async def async_added_to_hass(self) -> None:
         await IRobotEntity.async_added_to_hass(self)
@@ -4065,8 +4073,42 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             )
         )
 
+        # The robot's position for cards that draw it here (4.9.2): asked
+        # for on a Smart Map robot, published by the others (on_message).
+        live = getattr(data, "live_position", None)
+        if isinstance(live, LivePositionStream):
+            self.async_on_remove(live.add_listener(lambda _position: self._robot_moved()))
+        self.async_on_remove(self._forget_position_write)
+
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return False  # Cloud entity — no MQTT updates
+        return False  # The picture follows the cloud, not the messages
+
+    def on_message(self, json_data: dict[str, Any]) -> None:
+        """Nothing but the robot's own position matters here."""
+        reported = (json_data.get("state") or {}).get("reported") or {}
+        if self.enabled and "pose" in reported:
+            self._robot_moved()
+
+    @callback
+    def _robot_moved(self) -> None:
+        """Write the new position, at most every POSITION_WRITE_SEC: the
+        attributes carry the whole map, and a robot moves all the time.
+        The last position is written in any case."""
+        if self._position_write is None:
+            self._position_write = async_call_later(
+                self.hass, POSITION_WRITE_SEC, self._write_position
+            )
+
+    @callback
+    def _write_position(self, _now: Any) -> None:
+        self._position_write = None
+        self.async_write_ha_state()
+
+    @callback
+    def _forget_position_write(self) -> None:
+        if self._position_write is not None:
+            self._position_write()
+            self._position_write = None
 
     def _refresh_local_attributes(self) -> None:
         """The 900-series' layout and its attributes, worked out here, in
@@ -4464,6 +4506,21 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose calibration and room polygon data for xiaomi-vacuum-map-card.
 
+        With `vacuum_position`, the robot on this map (robot_on_map.py),
+        when its position is known in the frame the map is drawn in.
+        """
+        attrs = self._map_attributes()
+        if attrs.get("calibration_points"):
+            position = vacuum_position(
+                self._config_entry, roomba_reported_state(self.vacuum), attrs.get("frame"),
+            )
+            if position is not None:
+                attrs["vacuum_position"] = position
+        return attrs
+
+    def _map_attributes(self) -> dict[str, Any]:
+        """The map itself: calibration, rooms, zones, doors, furniture.
+
         Uses the same local to_px() as _render_rooms_png() so pixel coordinates
         in attributes match the rendered image exactly.
 
@@ -4498,6 +4555,11 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return attrs
 
         attrs["layout_source"] = LAYOUT_SOURCE_CLOUD
+        # When the account named these rooms (4.9.2): without the cloud
+        # they are the last ones it did.
+        read_at = rooms_read_at(data)
+        if read_at is not None:
+            attrs["rooms_read_at"] = read_at
         if aligned:
             attrs["alignment_pending"] = False
             attrs["frame"] = FRAME_POSE

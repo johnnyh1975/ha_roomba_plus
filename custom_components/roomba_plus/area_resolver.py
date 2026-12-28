@@ -50,7 +50,12 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import entity_registry as er
 
-from .models import ConnectionType
+from .models import (
+    ConnectionType,
+    prime_names_by_map,
+    prime_names_here,
+    prime_region_map,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -136,7 +141,8 @@ def async_area_for_segment(
 
 
 def _area_for_prime_region(
-    hass: HomeAssistant, config_entry: RoombaConfigEntry, region_id: str
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, region_id: str,
+    map_id: str | None = None,
 ) -> str | None:
     """The area of a Prime room known by its region id alone.
 
@@ -144,16 +150,22 @@ def _area_for_prime_region(
     the map was known). Without the map, a segment of any map with that
     region id counts, as long as they all name one area: two maps' rooms
     with the same id in different areas say nothing about which is meant.
+    With several maps, `map_id` or the one the robot is on says it (#321).
     """
     if not region_id:
         return None
+    data = config_entry.runtime_data
+    region_map = prime_region_map(data, region_id)
+    if map_id and len(prime_names_by_map(data)) > 1:
+        region_map = map_id
     suffix = f"/{region_id}"
     bare = f"rid_{region_id}"
     areas: set[str] = set()
     for entry in _vacuum_entries(hass, config_entry):
         for segment_id, area in _mapping_from_options(entry.options).items():
             if segment_id == bare or (
-                segment_id.startswith("rid_") and segment_id.endswith(suffix)
+                segment_id == f"rid_{region_map}{suffix}" if region_map
+                else segment_id.startswith("rid_") and segment_id.endswith(suffix)
             ):
                 areas.add(area)
     return areas.pop() if len(areas) == 1 else None
@@ -268,7 +280,7 @@ def _area_for_room(
         if qualified and "/" in str(qualified):
             area = async_area_for_segment(hass, config_entry, f"rid_{qualified}")
         else:
-            names = getattr(data, "prime_room_names", None) or {}
+            names = prime_names_here(data)
             rid = next(
                 (str(k) for k, v in names.items() if str(v) == room), None
             )
@@ -310,6 +322,8 @@ def async_room_area_fields(
     config_entry: RoombaConfigEntry,
     room: Any,
     region_id: Any = None,
+    *,
+    map_id: Any = None,
 ) -> dict[str, str | None]:
     """`area_id` and `area_name` of a room, for an event's payload (4.6.0, B4).
 
@@ -321,7 +335,9 @@ def async_room_area_fields(
     area_id: str | None = None
     if region_id:
         try:
-            area_id = _area_for_prime_region(hass, config_entry, str(region_id))
+            area_id = _area_for_prime_region(
+                hass, config_entry, str(region_id), str(map_id) if map_id else None
+            )
         except Exception:  # noqa: BLE001
             area_id = None
     if area_id is None and room:

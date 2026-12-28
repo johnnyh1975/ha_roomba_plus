@@ -75,7 +75,7 @@ def _make_mts(
     current_room_idx: int = 0,
     mission_id: str | None = "mission_42",
 ) -> MissionTimerStore:
-    mts = object.__new__(MissionTimerStore)
+    mts = MissionTimerStore()
     mts.mission_id = mission_id
     mts.run_sec = 120.0
     mts.total_estimated_sec = 2700.0
@@ -3718,6 +3718,38 @@ class TestEnterRoom:
         mts.enter_room("Kitchen", hass, "e")
         assert mts.enter_room("Kitchen", hass, "e") is None
 
+    def test_a_room_is_from_a_position_only_while_one_put_it_there(self):
+        """4.9.1, Card I38: a skip and a drive move the room as well."""
+        mts, hass = self._mts(["Kitchen", "Hall", "Bath"]), _make_hass()
+        mts.mark_skipped(0, hass, "e")
+        assert mts.room_from_position is False
+        mts.enter_room("Kitchen", hass, "e")
+        assert mts.room_from_position is True, "the same room, now seen"
+        assert mts._payload()["room_from_position"] is True
+        mts.move_to_room(1, hass, "e")
+        assert mts.room_from_position is False
+        mts.enter_room("Hall", hass, "e")
+        mts.advance_room(hass, "e")
+        assert mts.room_from_position is False
+
+    @pytest.mark.asyncio
+    async def test_a_restart_keeps_whether_a_position_put_it_there(self):
+        """Room 1 was seen, then room 2 only assumed after a skip: read back
+        as seen, the estimate would stand still."""
+        mts, hass = self._mts(["Kitchen", "Hall"]), _make_hass()
+        mts.enter_room("Kitchen", hass, "e")
+        seen = mts._payload()
+        mts.move_to_room(1, hass, "e")
+        for payload, by_position in ((seen, True), (mts._payload(), False)):
+            restored = MissionTimerStore()
+            with patch(
+                "custom_components.roomba_plus.mission_timer_store.Store",
+                return_value=MagicMock(async_load=AsyncMock(return_value=payload)),
+            ):
+                await restored.async_load(hass, "e")
+            assert restored.visited_rooms, "the older sign of a position"
+            assert restored.room_from_position is by_position
+
     def test_a_room_outside_the_plan_is_passed_through(self):
         mts = self._mts(["Kitchen", "Hall"])
         assert mts.enter_room("Corridor", _make_hass(), "e") is None
@@ -3839,3 +3871,35 @@ class TestLearnedRoomsOfTheMission:
         with patch.object(MissionTimerStore, "_schedule_save"):
             mts.clear(hass, "e")
         assert mts.learned_rooms == []
+
+
+class TestRoomListeners:
+    """4.9.1 (I39): whatever moves room tracking is shown at once."""
+
+    @pytest.mark.parametrize("move", [
+        lambda m, h: m.enter_room("Hall", h, "E"),
+        lambda m, h: m.move_to_room(1, h, "E"),
+        lambda m, h: m.advance_room(h, "E"),
+    ])
+    def test_a_listener_hears_of_the_move_once_it_is_made(self, move):
+        mts = _make_mts()
+        seen = []
+        remove = mts.async_add_room_listener(lambda: seen.append(mts.current_room))
+        with patch.object(mts, "_schedule_save"):
+            move(mts, MagicMock())
+            assert seen == ["Hall"]
+            remove()
+            remove()
+            mts.move_to_room(2, MagicMock(), "E")
+        assert seen == ["Hall"]
+
+    def test_a_position_that_confirms_the_room_is_heard_once(self):
+        """The clock may have shown the next room already."""
+        mts = _make_mts()
+        mts.visited_rooms = [0]
+        listener = MagicMock()
+        mts.async_add_room_listener(listener)
+        with patch.object(mts, "_schedule_save"):
+            mts.enter_room("Kitchen", MagicMock(), "E")
+            mts.enter_room("Kitchen", MagicMock(), "E")
+        listener.assert_called_once_with()

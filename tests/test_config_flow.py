@@ -970,6 +970,7 @@ class TestLinkStep:
         from custom_components.roomba_plus import config_flow
 
         flow = self._flow(name="Already Known")
+        flow.hass.async_add_executor_job = AsyncMock()
         pw_class = MagicMock()
         pw_class.return_value.get_password = AsyncMock(return_value="pw")
 
@@ -2922,6 +2923,22 @@ class TestLinking:
         with patch.object(cf, "RoombaPassword", return_value=pw):
             result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
         assert result["step_id"] == "link_manual"
+
+    @pytest.mark.asyncio
+    async def test_the_button_does_not_load_certificates_in_the_loop(self, hass):
+        """#319: asking the robot for its password builds the TLS context,
+        which reads the system certificates."""
+        import threading
+
+        result = await _at_link_step(hass)
+        order = []
+        pw = MagicMock()
+        pw.get_password = AsyncMock(return_value=None)
+        with patch.object(cf, "_warm_tls_context", lambda: order.append(threading.current_thread())), \
+             patch.object(cf, "RoombaPassword", side_effect=lambda _h: order.append("client") or pw):
+            await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        assert order[0] is not threading.current_thread()
+        assert order[1:] == ["client"]
 
     @pytest.mark.asyncio
     async def test_an_empty_password_falls_back_too(self, hass):

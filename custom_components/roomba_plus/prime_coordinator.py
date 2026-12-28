@@ -66,6 +66,7 @@ from .mission_started import fire_mission_started, prime_start_details
 from .const import DOMAIN, EVENT_ROOM_COMPLETED, EVENT_STUCK
 
 from roombapy_prime import (
+    CloudError,
     PrimeRobot,
     ShadowConnectionError,
     ShadowError,
@@ -78,6 +79,7 @@ from .repairs import async_note_classic_on_cloud
 from .structural_failures import record_failure, record_success
 from .prime_favorites import async_favorites_attribute
 from .prime_finished_rooms import FinishedRoom, FinishedRooms
+from .models import prime_names_here
 from .prime_rest import prime_rest
 
 _LOGGER = logging.getLogger(__name__)
@@ -131,6 +133,29 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         #: Which mission the collected trail positions belong to. A new
         #: id clears them; the same id surviving a pause does not.
         self._trail_mission_id: str | None = None
+        #: Since when the timeline watch runs without an error (monotonic).
+        self._watching_since: float | None = None
+
+    #: How long a restarted timeline watch must have run before it counts
+    #: as working: a refused or failed subscribe ends it well within this.
+    WATCH_SETTLED_SEC = 30.0
+
+    @callback
+    def note_connection_works(self) -> None:
+        """The robot's shadows were just read: end a past watch error.
+
+        Up to 4.9.1 only a timeline report did that, and the robot sends
+        none before its next mission: one failed watch kept the robot
+        unavailable until then on a working connection. A watch that has
+        not restarted, or only just did, keeps its error."""
+        since = self._watching_since
+        if self.last_update_success or since is None:
+            return
+        if _time.monotonic() - since < self.WATCH_SETTLED_SEC:
+            return
+        self.last_update_success = True
+        self.last_exception = None
+        self.async_update_listeners()
 
     async def async_start(self) -> None:
         """Connects and starts the background watch_mission_timeline() consumer.
@@ -305,6 +330,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         backoff = 5.0
         while True:
             try:
+                self._watching_since = _time.monotonic()
                 async for delta in self.prime_robot.watch_mission_timeline():
                     # Feeds the same freshness signal Classic robots use.
                     #
@@ -351,6 +377,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                     self.async_set_updated_data(report)
                     self._request_parts_refresh_on_mission_end(report)
                     backoff = 5.0  # a live update means things are healthy again
+                self._watching_since = None
                 _LOGGER.warning(
                     # NOT INSTRUMENTED: a watcher ending is the normal
                 # shape of a disconnect, and the reconnect
@@ -362,6 +389,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
+                self._watching_since = None
                 _LOGGER.exception(
                     # NOT INSTRUMENTED: a watcher ending is the normal
                 # shape of a disconnect, and the reconnect
@@ -422,21 +450,9 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         room = getattr(newest, "room", None)
         region_id = getattr(room or getattr(newest, "travel", None), "region_id", None)
         current_id = str(region_id) if region_id is not None else None
-        previous, self._last_room_id = self._last_room_id, current_id
-        # A MISSION HOME ASSISTANT DID NOT START (4.6.0, C78): no plan,
-        # so the rooms the timeline names become one, in the order the
-        # robot enters them -- current room, rooms visited, time per room.
-        if room is not None and current_id is not None:
-            self._note_room_without_plan(current_id)
-        if previous is None or previous == current_id:
-            return
-        # Prime reports where it is going more precisely than Classic
-        # does: a region id, against Classic's bare "am I driving" bit.
-        # An observation may move the display without a forecast agreeing
-        # -- a robot in auto pass mode never gets one -- but ONLY WHEN IT
-        # MATCHES THE PLANNED ROOM, so two sources cannot push the index
-        # past each other.
-        self._advance_display_if_next(previous)
+        self._last_room_id = current_id
+        if current_id is not None:
+            self._show_room(current_id, entered=room is not None)
 
     def _fire_room_completed(self, room: FinishedRoom) -> None:
         """`roomba_plus_room_completed` for a room the robot finished."""
@@ -458,65 +474,38 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             },
         )
 
-    def _note_room_without_plan(self, region_id: str) -> None:
-        """The room the timeline reports, for a mission without a plan.
+    def _show_room(self, region_id: str, *, entered: bool) -> None:
+        """Show the room the timeline names, in it or on the way there.
 
-        Started in the app, by a schedule or on the robot, a mission has
-        no plan here: only a start from Home Assistant writes one
-        (room_cleaning._note_mission_plan). The timeline names each room
-        as the robot enters it, which is what `enter_room` takes -- the
-        whole-home form Classic uses for positions (4.4.0): the list is
-        the rooms entered, in that order, not a forecast.
+        THE ROBOT SAYS WHICH ROOM, so the clock does not guess it (4.9.1,
+        @tmendo). Until then a mission with a plan moved on only once the
+        robot had left the room shown, and the room estimates ran ahead of
+        that: his Mini was still in the hallway while the display, and the
+        automation that skips by it, had gone on to the bedroom.
+        `enter_room` is what a Classic robot's position calls: the display
+        follows the robot in its own order, and a room that is not in the
+        plan changes nothing.
 
-        A mission with a plan from Home Assistant is left alone; its
-        display moves by `_advance_display_if_next`. A region without a
-        name is left out rather than shown as a number.
+        A MISSION WITHOUT A PLAN (4.6.0, C78) -- a whole-home clean, one
+        started on the robot -- gets its list this way, room by room as
+        the robot enters them. Only then: a drive may still end elsewhere.
+        The drive to the dock names no room, and the last one stays.
+
+        A region without a name is left out rather than shown as a number.
         """
         try:
             store = getattr(self.entry.runtime_data, "mission_timer_store", None)
             if store is None or getattr(store, "mission_id", None) is None:
                 return
-            if store.planned_rooms and not store.rooms_from_positions:
-                return
             name = self._room_name(region_id)
-            if not name:
+            if name is None and region_id in store.planned_rooms:
+                # A plan keeps the id of a region the cloud has no name for.
+                name = region_id
+            if name is None or not (entered or name in store.planned_rooms):
                 return
             store.enter_room(name, self.hass, self.entry.entry_id)
         except Exception:  # noqa: BLE001 -- room progress must not stop the stream
             _LOGGER.debug("Prime timeline: could not note the room", exc_info=True)
-
-    def _advance_display_if_next(self, finished_id: str | None) -> None:
-        """Move the room display on, when the robot confirms the move.
-
-        Called with the region the robot has just LEFT. If that is the
-        room the display is currently showing, the robot has moved on
-        and the display should follow.
-
-        Deliberately narrow: anything other than an exact match on the
-        current room is ignored. A mission can revisit, a report can
-        arrive late, and the Classic path may also be advancing on the
-        same entry -- none of which should move the index twice.
-        """
-        try:
-            if not finished_id:
-                return
-            store = getattr(self.entry.runtime_data, "mission_timer_store", None)
-            if store is None or not store.planned_rooms:
-                return
-            index = store.current_room_idx
-            if not 0 <= index < len(store.planned_rooms) - 1:
-                return
-            if self._room_name(finished_id) != store.planned_rooms[index]:
-                return
-            if store.advance_room(self.hass, self.entry.entry_id):
-                _LOGGER.debug(
-                    "AUTO-ADVANCE-ROOM: Prime timeline reports %s finished "
-                    "-- display advanced to %s (no estimate consulted)",
-                    store.planned_rooms[index],
-                    store.planned_rooms[index + 1],
-                )
-        except Exception:  # noqa: BLE001
-            return
 
     def _room_name(self, region_id: str) -> str | None:
         """The display name for a region id, if the cloud knows one."""
@@ -529,11 +518,8 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         #
         # `prime_room_names` is flat and holds rooms and zones together,
         # which also makes this work for a zone clean.
-        data = getattr(self.entry, "runtime_data", None)
-        names = getattr(data, "prime_room_names", None)
-        if not isinstance(names, dict):
-            return None
-        name = names.get(str(region_id))
+        # The names of the map the robot is on (#321).
+        name = prime_names_here(getattr(self.entry, "runtime_data", None)).get(str(region_id))
         return str(name) if name else None
 
     def _request_parts_refresh_on_mission_end(self, report: Any) -> None:
@@ -1017,20 +1003,9 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                     reported = (response.payload if isinstance(response.payload, dict) else {}).get("state", {}).get("reported", {})
                     if not reported:
                         continue
-                    mission_recorder.note(
-                        self.hass, self.entry.entry_id, "shadow", reported, shadow=shadow_name,
-                    )
-                    updated = dict(self.data or {})
-                    updated[shadow_name] = _deep_merge_reported(updated.get(shadow_name) or {}, reported)
                     self.entry.runtime_data.last_mqtt_message_ts = _time.time()
                     note_stream(self.entry.runtime_data, "shadows")
-                    self._note_phase_for_timer(updated)
-                    self._note_stuck(updated)
-                    self._note_mission_start(updated)
-                    # "Running" while the battery charges (4.6.0).
-                    with contextlib.suppress(Exception):
-                        note_prime_shadows(self.hass, self.entry, updated)
-                    self.async_set_updated_data(updated)
+                    self._take_shadow(shadow_name, reported)
                     backoff = 5.0  # a live update means things are healthy again
                 _LOGGER.warning(
                     # NOT INSTRUMENTED: a watcher ending is the normal
@@ -1057,6 +1032,67 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 self.async_set_update_error(exc)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
+
+    def _take_shadow(self, shadow_name: str, reported: dict[str, Any]) -> None:
+        """What one shadow says, pushed or read, into the data."""
+        mission_recorder.note(
+            self.hass, self.entry.entry_id, "shadow", reported, shadow=shadow_name,
+        )
+        updated = dict(self.data or {})
+        updated[shadow_name] = _deep_merge_reported(updated.get(shadow_name) or {}, reported)
+        self._note_phase_for_timer(updated)
+        self._note_stuck(updated)
+        self._note_mission_start(updated)
+        # "Running" while the battery charges (4.6.0).
+        with contextlib.suppress(Exception):
+            note_prime_shadows(self.hass, self.entry, updated)
+        self.async_set_updated_data(updated)
+
+    async def _async_read_shadow(self, name: str) -> dict[str, Any] | None:
+        """One named shadow as the cloud has it now, None if it can't be
+        read."""
+        try:
+            response = await self.prime_robot.get_named_shadow(name)
+        except CloudError as exc:
+            _LOGGER.debug("roomba_plus: could not re-read %r for %s: %s", name, self.blid, exc)
+            return None
+        payload = response.payload if isinstance(response.payload, dict) else {}
+        return (payload.get("state") or {}).get("reported") or {}
+
+    async def async_reread(self) -> bool:
+        """Read the shadows again; whether the robot answers as connected.
+
+        A SHADOW ONLY SAYS WHAT CHANGES WHILE WE LISTEN. Up to
+        4.9.1 the shadows were read once, at setup. When the cloud lost
+        the robot and our own connection was down as it came back, that
+        update was gone for good: the robot stayed unavailable until the
+        entry was reloaded.
+
+        `rw-constatus` is read first, so a robot that is still away costs
+        one request, and applied last, so the entities come back with the
+        current state rather than the one from before the outage.
+        """
+        known = (self.data or {}).get("rw-constatus")
+        constatus = await self._async_read_shadow("rw-constatus")
+        if constatus is None and known is not None:
+            return False
+        if constatus and constatus.get("connected") is False:
+            return False
+        answered = constatus is not None
+        for name in self.NAMED_SHADOWS:
+            if name == "rw-constatus":
+                continue
+            reported = await self._async_read_shadow(name)
+            if reported is None:
+                continue
+            answered = True
+            if reported:
+                self._take_shadow(name, reported)
+        # A push that came meanwhile is newer than what was read.
+        if constatus and (self.data or {}).get("rw-constatus") is known:
+            self._take_shadow("rw-constatus", constatus)
+        return answered
+
     def _schedule_mission_history_sync(self) -> None:
         """Fetch the mission history now that a mission has ended.
 
@@ -1272,22 +1308,22 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         room index but kept the planned rooms, so his app run showed the
         `12` of an earlier mission as its current room for hours. With no
         usable command the plan is the whole home, which the timeline
-        fills room by room (`_note_room_without_plan`).
+        fills room by room (`_show_room`).
 
         `keep`: Home Assistant wrote a plan for this start moments ago,
         and the command it sent may not have reached the shadow yet.
         That plan stays unless the command says otherwise.
         """
         try:
-            region_ids = _regions_of_start(
-                prime_last_command(self.entry.runtime_data), status
-            )
+            last = prime_last_command(self.entry.runtime_data)
+            region_ids = _regions_of_start(last, status)
             if region_ids is None and keep:
                 return
             from .prime_mission_sync import prime_mission_plan  # noqa: PLC0415
 
             names, total, per_room = prime_mission_plan(
-                self.entry.runtime_data, region_ids or []
+                self.entry.runtime_data, region_ids or [],
+                last.get("p2map_id") or last.get("pmap_id"),
             )
             store.set_mission_plan(
                 mission_id, names, total, self.hass, self.entry.entry_id,

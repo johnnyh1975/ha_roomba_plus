@@ -241,10 +241,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "R2", "the tracker swaps a requested position like the robot's own pose (card #38)",
-        "device_tracker.py",
-        "        x, y = requested_position_mm(live.latest, turn)\n",
-        "        y, x = requested_position_mm(live.latest, turn)\n",
-        ("tests/test_device_tracker.py",),
+        "robot_on_map.py",
+        "    x, y = requested_position_mm(position, turn)\n",
+        "    y, x = requested_position_mm(position, turn)\n",
+        ("tests/test_robot_on_map.py", "tests/test_device_tracker.py"),
     ),
     Mutation(
         "O2", "the obstacle review waits for a mission number the cloud brings later (#271)",
@@ -662,8 +662,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X46', 'taken days are named Sunday first (review 4.9.0b1, W10)',
         'classic_schedule_actions.py',
-        '    names = ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))\n',
-        '    names = ", ".join(DAY_KEYS[d] for d in sorted(days))\n',
+        '    return ", ".join(DAY_KEYS[d] for d in day_numbers(list(days)))\n',
+        '    return ", ".join(DAY_KEYS[d] for d in sorted(days))\n',
         ('tests/test_classic_schedule_actions.py',),
     ),
     Mutation(
@@ -1481,8 +1481,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X164', 'the Clean Base reload can start again after it fired (review of 4.8.7)',
         'capabilities.py',
-        '        cancel_reload = None\n        reload_waiting = False\n',
-        '        cancel_reload = None\n',
+        '        reason, reload_waiting = reload_waiting, None\n',
+        '        reason = reload_waiting\n',
         ('tests/test_capabilities.py',),
     ),
     Mutation(
@@ -2923,8 +2923,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X370', 'runs seeded from a record are named from the wrong map (mutmut, mission_store)',
         'mission_store.py',
-        '        if self._record_pmap_id(rec) is not None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
-        '        if self._record_pmap_id(rec) is None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
+        '        if self.record_pmap_id(rec) is not None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
+        '        if self.record_pmap_id(rec) is None:\n            return self._record_region_map(rec, by_pmap) or {}\n        return effective_map\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -3593,15 +3593,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA5", "a second merge on Prime forgets the name of the first lost room (4.9.0, #300)",
         "prime_room_map.py",
-        "        former = dict(_former_before)\n",
-        "        former = {}\n",
+        "    former = dict(_former_before)\n",
+        "    former = {}\n",
         ("tests/test_prime_room_map.py",),
     ),
     Mutation(
         "AA6", "a room merged away in the app stays in the lists (4.9.0, #300)",
         "prime_room_map.py",
-        "            if _name := existing.pop(_region_id, None):\n",
-        "            if _name := existing.get(_region_id):\n",
+        "            lost.append((p2map_id, rid, own.pop(rid)))\n",
+        "            lost.append((p2map_id, rid, own[rid]))\n",
         ("tests/test_prime_room_map.py",),
     ),
     Mutation(
@@ -3689,11 +3689,97 @@ MUTATIONS: tuple[Mutation, ...] = (
         ("tests/test_prime_coordinator.py",),
     ),
     Mutation(
-        "AA19", "room_preferences leaves out a setting that is off (4.9.1)",
+        "AA19", "room_last_settings leaves out a setting that is off (4.9.1)",
         "prime_room_map.py",
         '            value = getattr(settings, attr)\n            if value is not None:\n',
         '            value = getattr(settings, attr)\n            if value:\n',
         ("tests/test_prime_room_map.py",),
+    ),
+    Mutation(
+        "AA20", "a mission stopped in its last room says that no room is missing (4.9.1, I35)",
+        "mission_result.py",
+        '        and outcome["type"] == "completed"\n        and record.get("scope")',
+        '        and record.get("scope")',
+        ("tests/test_mission_result.py",),
+    ),
+    Mutation(
+        "AA21", "a room skipped on Prime with floor done counts as cleaned (4.9.1, I35)",
+        "prime_mission_sync.py",
+        '            visits[rid]["cleaned"] = False\n',
+        '            pass\n',
+        ("tests/test_prime_mission_sync.py",),
+    ),
+    Mutation(
+        "AA22", "the cloud's mission rows do not get the rooms left out (4.9.1, I35)",
+        "api_views.py",
+        '        _add_rooms_left_out(data, records)\n',
+        '',
+        ("tests/test_api_views.py",),
+    ),
+    Mutation(
+        "AA23", "the skip button on Prime can be pressed on a mapping run (4.9.1, I37)",
+        "button_prime.py",
+        ' and status.get("cycle") == "clean"',
+        '',
+        ("tests/test_button_prime.py",),
+    ),
+    Mutation(
+        "AA24", "a mission stopped in its first room left nothing out (4.9.1, I35)",
+        "mission_result.py",
+        '    return {str(r) for r in cleaned} if cleaned or from_events else None',
+        '    return {str(r) for r in cleaned} if cleaned else None',
+        ("tests/test_mission_result.py",),
+    ),
+    Mutation(
+        "AA27", "room_last_settings lists rooms merged away (4.9.1, @tmendo)",
+        "image_prime.py",
+        '            if room_id in rooms\n        }\n        if settings:',
+        '        }\n        if settings:',
+        ("tests/test_image_prime.py",),
+    ),
+    Mutation(
+        "AA28", "the skip button skips the tracked room, not the one shown (4.9.0, I38)",
+        "sensor_rooms.py",
+        "    return rooms.index(shown) if rooms.count(shown) == 1 else None\n",
+        "    return index\n",
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AA29", "the last room by the clock sends the robot home (4.9.0, I38)",
+        "vacuum.py",
+        ' or getattr(mts, "current_room_idx", None) == index):',
+        ' or True):',
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AA30", "a skipped room's name is looked up on the active map (4.9.0, I38)",
+        "vacuum.py",
+        "            names = CommandRegionNames(cloud, pmap_id)\n",
+        "            names = CommandRegionNames(cloud, None)\n",
+        ("tests/test_vacuum.py",),
+    ),
+    Mutation(
+        "AA31", "after a skip an estimate reads `position` (4.9.0, I38)",
+        "sensor_rooms.py",
+        '        _by_position = getattr(mts, "room_from_position", False) is True\n',
+        "        _by_position = True\n",
+        ("tests/test_vacuum.py", "tests/test_sensor_rooms.py"),
+    ),
+    Mutation(
+        "AA32", "on Prime the clock moves a planned mission's room (4.9.1b6, @tmendo)",
+        "prime_coordinator.py",
+        "        if current_id is not None:\n            self._show_room(",
+        "        _mts = self.entry.runtime_data.mission_timer_store\n"
+        "        if current_id is not None and (not _mts.planned_rooms or _mts.rooms_from_positions):\n"
+        "            self._show_room(",
+        ("tests/test_prime_coordinator.py", "tests/test_recorded_missions.py"),
+    ),
+    Mutation(
+        "AA33", "a drive adds its target to a mission without a plan (4.9.1)",
+        "prime_coordinator.py",
+        "            if name is None or not (entered or name in store.planned_rooms):\n",
+        "            if name is None:\n",
+        ("tests/test_prime_coordinator.py",),
     ),
 )
 

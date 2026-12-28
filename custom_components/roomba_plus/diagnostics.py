@@ -41,10 +41,10 @@ from .battery_estimate import BatteryClock
 from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
-from . import capabilities
+from . import capabilities, log_ring
 from .const import DIAG_REDACT_KEYS, DOMAIN, error_label, ROOM_EVENT_DONE_STATUSES
 from .mission_rules import fin_events_in_order, room_event_was_cleaned
-from .models import ConnectionType, RoombaConfigEntry
+from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .binary_sensor import _prime_reports_tank
 from .cloud_account import async_diagnostics as cloud_account_diagnostics
 from .cloud_coordinator import (
@@ -166,6 +166,15 @@ def _cloud_diag(data: Any) -> dict[str, Any]:
         "last_exception": str(cc.last_exception) if cc.last_exception else None,
     }
     if cc.data:
+        # HOW OLD THE ROOMS ARE (4.9.2): read by this session's last good
+        # refresh, or by an earlier session's and stored
+        # (cloud_map_store); the second when nothing was fetched since
+        # the start.
+        read_at = getattr(cc, "maps_read_at", None)
+        result["maps_read_at"] = read_at.isoformat() if read_at else None
+        result["maps_from_storage"] = (
+            read_at is not None and getattr(cc, "last_success_time", None) is None
+        )
         result["pmap_count_total"] = len(cc.data.get("pmaps", []))   # all pmaps from API
         result["favorite_count"] = len(cc.data.get("favorites", []))
         result["active_pmap_id"] = cc.active_pmap_id
@@ -434,10 +443,10 @@ def _redact_values(value: Any, blid: str | None) -> Any:
     return value
 
 
-def _prime_room_preferences(
+def _prime_room_last_settings(
     config_entry: RoombaConfigEntry, hass: HomeAssistant
 ) -> dict[str, Any]:
-    """The Rooms Map's `room_preferences`, or why there are none.
+    """The Rooms Map's `room_last_settings`, or why there are none.
 
     Read from the entity rather than recomputed, so a download reports
     what a consumer would actually see. A recomputation could succeed
@@ -452,7 +461,7 @@ def _prime_room_preferences(
     # `{"note": "no hass on this entry"}` and nothing else.
     #
     # @chairstacker's download is what surfaced it, and it explains why
-    # `room_preferences` has sat in the tester notes as "never
+    # `room_last_settings` has sat in the tester notes as "never
     # confirmed" for weeks: nobody could confirm it, because the block
     # meant to show it never ran.
     #
@@ -476,7 +485,7 @@ def _prime_room_preferences(
     state = hass.states.get(entity_id)
     if state is None:
         return {"note": "rooms map has no state yet"}
-    prefs = state.attributes.get("room_preferences")
+    prefs = state.attributes.get("room_last_settings")
     if not prefs:
         return {
             "note": (
@@ -1859,6 +1868,9 @@ async def async_get_config_entry_diagnostics(
     later is covered without its author having to remember.
     """
     payload = await _build_diagnostics(hass, config_entry)
+    # The last log lines (4.9.2), for an entry that failed its setup too:
+    # they say why.
+    payload["recent_log"] = log_ring.report(hass)
     # KEY-BASED REDACTION IS NOT ENOUGH, and this is the second time.
     #
     # `_redact_values` already replaces the blid wherever it appears in
@@ -2248,31 +2260,18 @@ async def _build_diagnostics(
             # anything, instead of prompting another round.
             "region_names": {
                 "merged": dict(getattr(data, "prime_room_names", None) or {}),
+                # Each map's own (#321): region ids repeat across maps.
+                # Numbered, as a map id holds the robot's.
+                "by_map": dict(enumerate(prime_names_by_map(data).values(), 1)),
                 "from_last_command": _safe_region_names_from_command(data),
                 # Regions their map has lost (#300), kept for the history.
                 "former": dict(getattr(data, "prime_former_room_names", None) or {}),
             },
 
-            # PER-ROOM PREFERENCES, WHICH NOTHING HAS EVER CONFIRMED.
-            #
-            # `prime_room_map` reads `profile`, `suctionLevel`, `twoPass`,
-            # `carpetBoost` and `swScrub` per room from
-            # `operating_mode_defaults`, and `image.py` publishes them as
-            # the `room_preferences` attribute on the Rooms Map so an
-            # automation can honour a room's own settings rather than
-            # override them.
-            #
-            # The version plan has carried this as "a29, unverified"
-            # since it was built. It stayed unverified because nothing
-            # here could answer it: the data lives on an entity
-            # attribute, and asking a tester to expand one is a worse
-            # question than reading it from a download they already
-            # send.
-            #
-            # Same fix as the favourites block, which sat in the Classic
-            # path while the question was about Prime: put the
-            # instrument where the question is.
-            "room_preferences": _prime_room_preferences(config_entry, hass),
+            # WHAT EACH ROOM WAS LAST CLEANED WITH, as the Rooms Map
+            # publishes it: a download answers what a tester would have
+            # to expand an attribute for.
+            "room_last_settings": _prime_room_last_settings(config_entry, hass),
             # THE LIST THE ROBOT MARKER IS DRAWN FROM, and the one thing
             # the counters above cannot tell you.
             #

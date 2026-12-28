@@ -176,6 +176,9 @@ Per-mission unified records. Source is cloud when credentials are configured and
     "initiator": "schedule",
     "zones": ["Kitchen", "Hallway"],
     "error_code": null,
+    "rooms_to_retry": [],
+    "skipped_rooms": [],
+    "missed_rooms": [],
     "recharges": 0,
     "evacuations": 1,
     "dirt_events": 14,
@@ -199,6 +202,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `zones` | array | Injected from local MissionStore | `zones` |
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |
 | `ended_by` | string / null | Always null | `low_battery` when a Classic robot drove home to recharge and ended the mission there instead of cleaning on (result `cancelled`); else null (4.9) |
+| `rooms_to_retry`, `skipped_rooms`, `missed_rooms` | array / null | From the mission stored in Roomba+, matched by its start | As for the cloud source |
 | `recharges` | int / null | `chrgs` | Always null |
 | `evacuations` | int / null | `evacs` | Always null |
 | `dirt_events` | int / null | `dirt` | null (populated from merge if credentials configured) |
@@ -206,6 +210,8 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `room_coverage` | object / null | Per-room fraction from timeline | null |
 | `alignment_confidence` | float / null | UmfAligner confidence 0.0–1.0 | null |
 | `source` | string | `"cloud"` | `"local"` |
+
+**`rooms_to_retry`** (4.9.1): the rooms the mission skipped or did not reach, by name, as `roomba_plus.retry_missed_rooms` would clean them; `skipped_rooms` and `missed_rooms` say which of the two each room is. `[]` when it is known that no room is missing; `null` when it is not: a whole-home mission without a skip, rooms the cloud has not reported yet, a mission ended early in its last room, or no matching mission in Roomba+. Then all three are `null`.
 
 **`result` values:** `completed` · `cancelled` · `error` · `stuck` · `stuck_and_resumed` · `stuck_and_abandoned` · `blocked_timeout` · `cancelled_by_user` · `unknown`
 
@@ -456,7 +462,8 @@ GET /api/roomba_plus/{entry_id}/schedules
   "cannot_create_reason": null,
   "limits": {"one_per_day": false, "rooms": true,
              "frequency": ["weekly", "bi_weekly", "monthly", "once"],
-             "name": true, "pad_wetness": true, "enabled": true},
+             "name": true, "pad_wetness": true, "enabled": true,
+             "same_day_gap_h": null},
   "hold": {"on": false, "source": null, "entity_id": null},
   "quiet_hours": [{"start": "22:00", "end": "07:00", "enabled": null,
                    "frequency": null, "schedule_id": null}],
@@ -477,7 +484,7 @@ GET /api/roomba_plus/{entry_id}/schedules
 |---|---|
 | `format` | `classic_legacy` (`cleanSchedule`, 900-series and older), `classic_rooms` (`cleanSchedule2`), `prime`, or `none` when the robot reports no schedule |
 | `can_create`, `cannot_create_reason` | Whether `create_schedule` can add one here; the reason is a key: `no_robot_schedule`, or on Prime `no_template` (the household has no schedule to derive one from) |
-| `limits` | What this format stores. `one_per_day`: a day holds one cleaning, and a day another schedule holds is refused unless the action says `replace_day`. `enabled`: a schedule can be off and kept; a legacy day is on or absent |
+| `limits` | What this format stores. `one_per_day`: a day holds one cleaning, and a day another schedule holds is refused unless the action says `replace_day` or, where `same_day_gap_h` is a number, `allow_same_day`. `same_day_gap_h`: the hours two cleanings on one day must be apart for `allow_same_day` (`3` on `classic_rooms`); `null`: the flag does nothing here. `enabled`: a schedule can be off and kept; a legacy day is on or absent |
 | `hold` | The pause of all schedules. Classic: the robot's `schedHold`, `source` `presence_manager` or `manual` while it is on, `entity_id` the *Schedule hold* switch. Prime: on while presence-aware scheduling has switched the schedules off (the robot ignores `schedHold`), `entity_id` `null`; after a restart of Home Assistant it shows off until presence-aware scheduling switches them again |
 | `quiet_hours` | Prime: the windows of the quiet-hours sensor. Classic: `[]` |
 | `schedules[].id` | Prime: the schedule id. `classic_legacy`: the weekday (`mon`), one schedule per day. `classic_rooms`: the entry's days, Monday first (`mon-wed-fri`); a second entry on the same days gets `~2`. A Classic id stays when the time changes; it changes with the days, and an entry that loses a day to `replace_day` or a deleted twin changes too: read the list again after a change |

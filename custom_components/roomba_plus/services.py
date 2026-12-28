@@ -118,9 +118,18 @@ from . import command_watch, mission_queries, mission_recorder
 from .debug_capture import DEFAULT_MINUTES as DEBUG_DEFAULT_MINUTES
 from .debug_capture import MAX_MINUTES as DEBUG_MAX_MINUTES
 from .debug_capture import get_capture as get_debug_capture
-from .mission_result import named_rooms, rooms_to_retry
+from .mission_result import rooms_left_out, rooms_to_retry
+from .mission_store import MissionStore
 from .room_times import mission_keys, set_excluded
-from .models import ConnectionType, RoombaConfigEntry, RoombaData, prime_rooms_gone
+from .models import (
+    ConnectionType,
+    RoombaConfigEntry,
+    RoombaData,
+    prime_map_here,
+    prime_names_by_map,
+    prime_names_on_map,
+    prime_rooms_gone,
+)
 from .prime_coordinator import prime_current_state
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
@@ -206,6 +215,8 @@ _NOT_BACKED_UP: frozenset[str] = frozenset({
     "roomba_plus_prime_map",
     "roomba_plus_prime_live_bundle",
     "roomba_plus_prime_room_names",
+    # The account's rooms and maps, read again with the account.
+    "roomba_plus_cloud_maps",
     "roomba_plus_zones",  # legacy, migrated into the room segmentation
     # Which events have fired: restored onto another install, it would
     # hold back events that install has not raised.
@@ -1176,6 +1187,21 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                     prime_region_names_from_command(config_entry.runtime_data)
                 )
             names_by_id.update(config_entry.runtime_data.prime_room_names or {})
+            # ON SEVERAL MAPS A ZONE IS NAMED WITH ITS MAP (#321): the same
+            # number is another zone or a room on the other floor. The map
+            # the robot is on comes last and so wins a shared name.
+            by_map = prime_names_by_map(config_entry.runtime_data)
+            if len(by_map) > 1:
+                here = prime_map_here(config_entry.runtime_data)
+                on_a_map = {rid for names in by_map.values() for rid in names}
+                names_by_id = {
+                    (f"{here}/{rid}" if here else rid): name
+                    for rid, name in names_by_id.items() if rid not in on_a_map
+                }
+                for map_id in sorted(by_map, key=lambda m: m == here):
+                    names_by_id.update({
+                        f"{map_id}/{rid}": name for rid, name in by_map[map_id].items()
+                    })
 
             # ROOMS ARE NOT ZONES, and this map holds both.
             #
@@ -1201,7 +1227,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
                 names_by_id = {
                     zid: name
                     for zid, name in names_by_id.items()
-                    if str(zid) in _zone_only
+                    if str(zid).rsplit("/", 1)[-1] in _zone_only
                 }
 
             names_to_ids = {name: zid for zid, name in names_by_id.items()}
@@ -1225,7 +1251,15 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
         if backend is None:
             continue
 
-        prefixed = [f"{ZID_PREFIX}{zid}" for zid in zone_ids]
+        if any("/" in zid for zid in zone_ids) and not all("/" in zid for zid in zone_ids):
+            # One zone's map is not known: `clean_rooms` finds the map of
+            # all of them, or refuses.
+            zone_ids = [zid.rsplit("/", 1)[-1] for zid in zone_ids]
+        # `<map>/zid_<zone>`: the map first, then the type (clean_rooms).
+        prefixed = [
+            "/".join([*zid.split("/")[:-1], f"{ZID_PREFIX}{zid.split('/')[-1]}"])
+            for zid in zone_ids
+        ]
 
         # THE SAME MODE OPTION clean_room HAS HAD ALL ALONG.
         #
@@ -2245,6 +2279,88 @@ async def async_handle_mission_recording_get(call: ServiceCall) -> dict[str, Any
     return {entity_id: recording.report() for entity_id, recording in _recordings_of(call)}
 
 
+def _on_the_missions_map(
+    config_entry: Any, entity_id: str, record: dict[str, Any], rooms: list[str],
+) -> list[str]:
+    """The rooms as `clean_room` takes them, on the map of their mission.
+
+    A NAME MEANS THE ACTIVE MAP'S ROOM there (4.9.1, I39), so a "Bathroom"
+    left out upstairs was cleaned downstairs. Where the robot has several
+    maps, the rooms go by `<map>/<id>`; a room the mission's map does not
+    have is refused, and so are all of them when the record names no map
+    and its rooms do not tell which one it was (Classic: 4.9.2).
+    """
+    data = config_entry.runtime_data
+    on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
+    if data.connection_type is ConnectionType.CLOUD_ONLY:
+        # Its records hold the ids themselves.
+        ids = rooms_to_retry(record)
+        by_map = prime_names_by_map(data)
+        if not on_map:
+            # A whole-home record names no map; its rooms often do.
+            seen = {*ids, *map(str, record.get("rooms_cleaned") or [])}
+            homes = [mid for mid, names in by_map.items() if seen <= set(names)]
+            if len(homes) == 1:
+                on_map = homes[0]
+            elif len(by_map) > 1:
+                raise _retry_not_here(entity_id, rooms)
+            else:
+                return rooms
+        zones = set(record.get("requested_zone_ids") or [])
+        named = list(prime_names_on_map(data, on_map).values())
+        # By name only where the name says which: one map, no twin.
+        by_id = len(by_map) > 1 or any(named.count(room) > 1 for room in rooms)
+        return [
+            f"{on_map}/{'zid_' if rid in zones else ''}{rid}" for rid in ids
+        ] if by_id else rooms
+    seen = {*rooms, *(record.get("zones") or []), *(record.get("last_cleaned_rooms") or [])}
+    return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms, seen)
+
+
+def _retry_not_here(entity_id: str, rooms: list[str]) -> ServiceValidationError:
+    return ServiceValidationError(
+        f"retry_missed_rooms: {', '.join(rooms)} not on the current map ({entity_id})",
+        translation_domain=DOMAIN, translation_key="retry_other_map",
+        translation_placeholders={"rooms": ", ".join(rooms)},
+    )
+
+
+def _classic_rooms_on_map(
+    cloud: Any, entity_id: str, on_map: str | None, rooms: list[str], seen: set[str],
+) -> list[str]:
+    """A Classic mission's rooms, recorded by name, as ids on its map.
+    `seen`: every room the mission names."""
+    maps = getattr(cloud, "region_names_by_type", None)
+    if not isinstance(maps, dict) or len(maps) < 2:
+        return rooms
+    if not on_map:
+        # The one map that has every room of the mission, or none (4.9.2):
+        # by name alone, a "Bathroom" was the active map's.
+        homes = [
+            mid for mid, kinds in maps.items()
+            if seen <= {name for names in kinds.values() for name in names.values()}
+        ]
+        if len(homes) != 1:
+            raise _retry_not_here(entity_id, rooms)
+        on_map = homes[0]
+    if on_map == getattr(cloud, "active_pmap_id", None):
+        return rooms
+    by_name: dict[str, str] = {}
+    for kind, prefix in (("rid", ""), ("zid", "zid_")):
+        for rid, name in maps.get(on_map, {}).get(kind, {}).items():
+            by_name.setdefault(name, f"{on_map}/{prefix}{rid}")
+    if unknown := [room for room in rooms if room not in by_name]:
+        raise ServiceValidationError(
+            f"retry_missed_rooms: not on the mission's map: {', '.join(unknown)}",
+            translation_domain=DOMAIN, translation_key="unknown_rooms",
+            translation_placeholders={
+                "entity_id": entity_id, "rooms": ", ".join(unknown),
+                "known": ", ".join(sorted(by_name)) or "-",
+            },
+        )
+    return [by_name[room] for room in rooms]
+
+
 async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
     """Handle roomba_plus.retry_missed_rooms (4.6.0, A5).
 
@@ -2281,20 +2397,25 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
                 "entity_id": str(entity_id), "mission_id": str(mission_id or "-"),
             },
         )
-    rooms = named_rooms(
-        getattr(config_entry, "runtime_data", None), record, rooms_to_retry(record)
-    )
+    rooms = rooms_left_out(getattr(config_entry, "runtime_data", None), record)
     if not rooms:
         raise ServiceValidationError(
             f"retry_missed_rooms: the mission left no room out ({entity_id})",
             translation_domain=DOMAIN, translation_key="nothing_to_retry",
             translation_placeholders={"entity_id": str(entity_id)},
         )
-    await call.hass.services.async_call(
-        DOMAIN, SERVICE_CLEAN_ROOM,
-        {"entity_id": entity_id, ATTR_ROOM_NAME: rooms, ATTR_ORDERED: True},
-        blocking=True,
-    )
+    wanted = _on_the_missions_map(config_entry, entity_id, record, rooms)
+    try:
+        await call.hass.services.async_call(
+            DOMAIN, SERVICE_CLEAN_ROOM,
+            {"entity_id": entity_id, ATTR_ROOM_NAME: wanted, ATTR_ORDERED: True},
+            blocking=True,
+        )
+    except ServiceValidationError as err:
+        if wanted == rooms or err.translation_key != "unknown_rooms":
+            raise
+        # The map chosen, or the one the robot was last on, is another.
+        raise _retry_not_here(entity_id, rooms) from err
 
 
 async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[str, Any]:
@@ -2419,9 +2540,13 @@ def _query_entry(call: ServiceCall, service: str) -> Any:
 
 
 async def async_handle_get_rooms(call: ServiceCall) -> dict[str, Any]:
-    """roomba_plus.get_rooms: the rooms the robot knows (B6)."""
+    """roomba_plus.get_rooms: the rooms the robot knows (B6), and when
+    the account's were read (4.9.2)."""
     entry = _query_entry(call, SERVICE_GET_ROOMS)
-    return {"rooms": mission_queries.rooms_of(call.hass, entry)}
+    return {
+        "rooms": mission_queries.rooms_of(call.hass, entry),
+        "read_at": mission_queries.rooms_read_at(entry.runtime_data),
+    }
 
 
 async def async_handle_get_missions(call: ServiceCall) -> dict[str, Any]:

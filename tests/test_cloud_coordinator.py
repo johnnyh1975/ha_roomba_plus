@@ -100,13 +100,9 @@ def _make_coordinator(umf_data=None, raw_records=None):
 
 
 def _make_coordinator_v240_coordinator() -> IrobotCloudCoordinator:
-    """Create a coordinator instance without HA infrastructure."""
-    coord = object.__new__(IrobotCloudCoordinator)
-    coord.data = None
-    coord.blid = "TEST_BLID"
-    coord._has_pmaps = False
-    coord._mission_store = None
-    coord._last_success_time = None
+    """A coordinator on a mock Home Assistant."""
+    coord = IrobotCloudCoordinator(
+        hass_mock(), MagicMock(), "TEST_BLID", "user@example.com", "secret")
     coord._api = AsyncMock()
     coord.api.get_mission_history = AsyncMock(return_value=[])
     coord.api.get_automations = AsyncMock(return_value={})
@@ -2143,14 +2139,13 @@ class TestCloudSetup:
 
     @pytest.mark.asyncio
     async def test_a_locked_account_says_so(self, hass):
-        """Still a reauthentication (no retry loop against a lock), but
-        the text is the lockout's, which starts with "do not re-enter
-        your password"."""
+        """No reauthentication (4.9.2): the password is right. The text is
+        the lockout's."""
         from roombapy_prime import CloudErrorReason
 
         locked = AuthenticationError("locked", reason=CloudErrorReason.ACCOUNT_LOCKED)
         c, acquire = _not_logged_in(hass, AsyncMock(side_effect=locked))
-        with acquire, pytest.raises(ConfigEntryAuthFailed) as excinfo:
+        with acquire, pytest.raises(UpdateFailed) as excinfo:
             await c._async_setup()
         assert excinfo.value.translation_key == "cloud_account_locked"
 
@@ -3125,13 +3120,9 @@ class TestWhereTheRobotsFrameSitsInTheMap:
 
 
 def _make_grace_coordinator() -> IrobotCloudCoordinator:
-    """Create a coordinator instance without HA infrastructure."""
-    coord = object.__new__(IrobotCloudCoordinator)
-    coord.data = None
-    coord.blid = "TEST_BLID"
-    coord._has_pmaps = False
-    coord._mission_store = None
-    coord._last_success_time = None
+    """A coordinator on a mock Home Assistant."""
+    coord = IrobotCloudCoordinator(
+        hass_mock(), MagicMock(), "TEST_BLID", "user@example.com", "secret")
     coord._api = AsyncMock()
     coord.api.get_mission_history = AsyncMock(return_value=[])
     coord.api.get_automations = AsyncMock(return_value={})
@@ -3504,14 +3495,179 @@ class TestAgainstTheFakeCloud:
     ):
         from homeassistant.config_entries import ConfigEntryState
 
+        from custom_components.roomba_plus import cloud_account
+
         cloud = self._cloud()
         replay, entry = await self._set_up(
-            hass, monkeypatch, aioclient_mock, cloud, password="another", loads=False)
-        assert cloud.rejected_logins == 1
-        assert cloud.calls(r"/pmaps$") == 0
-        assert entry.state is ConfigEntryState.SETUP_ERROR
-        flows = hass.config_entries.flow.async_progress_by_handler("roomba_plus")
-        assert [f["context"]["source"] for f in flows] == ["reauth"]
+            hass, monkeypatch, aioclient_mock, cloud, password="another")
+        try:
+            # 4.9.2: the robot on the network stays; until then the whole
+            # entry stopped here.
+            assert entry.state is ConfigEntryState.LOADED
+            assert cloud.rejected_logins == 1
+            assert cloud.calls(r"/pmaps$") == 0
+            flows = hass.config_entries.flow.async_progress_by_handler("roomba_plus")
+            assert [f["context"]["source"] for f in flows] == ["reauth"]
+            # Its missions ask for refreshes; none is another wrong
+            # password for an account iRobot locks after too many.
+            coordinator = entry.runtime_data.cloud_coordinator
+            # Later than the 30 s for which a failed login answers.
+            monkeypatch.setattr(cloud_account, "FAILURE_REUSE_SECONDS", 0.0)
+            await coordinator.async_refresh()
+            assert cloud.rejected_logins == 1
+            assert not coordinator.last_update_success
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_locked_account_is_asked_again_after_an_hour(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations, freezer, caplog,
+    ):
+        """Review of 4.9.2: a lock clears within minutes. It was taken for
+        a wrong password: a login dialog, and no rooms for a day."""
+        from custom_components.roomba_plus import cloud_account
+
+        monkeypatch.setattr(cloud_account, "FAILURE_REUSE_SECONDS", 0.0)
+        cloud = self._cloud()
+        cloud.locked = True
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, cloud)
+        coordinator = entry.runtime_data.cloud_coordinator
+        try:
+            said = next(m for m in caplog.messages if "initial fetch failed" in m)
+            assert "temporarily locked" in said
+            assert "Next attempt in 60 minutes" in said
+            assert coordinator.update_interval == timedelta(hours=1)
+            # A mission's refresh does not extend the lock.
+            await coordinator.async_refresh()
+            assert cloud.locked_logins == 1
+            cloud.locked = False
+            # By itself, and then the entry is set up with its rooms.
+            await replay.run_timers_until(3700, freezer)
+            coordinator = entry.runtime_data.cloud_coordinator
+            assert coordinator.last_update_success
+            assert coordinator.data["pmaps"]
+            assert coordinator.update_interval != timedelta(hours=1)
+            assert hass.config_entries.flow.async_progress_by_handler("roomba_plus") == []
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_lock_found_while_running_holds_the_next_refreshes(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations, freezer,
+    ):
+        from roombapy_prime import AuthCredentialsError, CloudErrorReason
+
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, self._cloud())
+        coordinator = entry.runtime_data.cloud_coordinator
+        asked = AsyncMock(side_effect=AuthCredentialsError(
+            "locked", reason=CloudErrorReason.ACCOUNT_LOCKED))
+        real = coordinator.api.get_mission_history
+        # The fake has no outlines, and asks again sooner for them.
+        monkeypatch.setattr(coordinator, "_note_room_outlines", lambda loaded: None)
+        try:
+            monkeypatch.setattr(coordinator.api, "get_mission_history", asked)
+            for _mission in range(3):
+                await coordinator.async_refresh()
+            assert asked.await_count == 1
+            assert not coordinator.last_update_success
+            assert hass.config_entries.flow.async_progress_by_handler("roomba_plus") == []
+            monkeypatch.setattr(coordinator.api, "get_mission_history", real)
+            await replay.run_timers_until(3700, freezer)
+            assert coordinator.last_update_success
+            assert coordinator.update_interval == timedelta(hours=24)
+        finally:
+            await replay.unload()
+
+    async def _restart_without_the_cloud(self, hass, monkeypatch, aioclient_mock, cloud):
+        """Read everything once, then start again with iRobot unreachable."""
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, cloud)
+        read_at = entry.runtime_data.cloud_coordinator.maps_read_at
+        assert read_at is not None
+        cloud.unreachable = True
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        return replay, entry, read_at
+
+    @pytest.mark.asyncio
+    async def test_a_start_without_the_cloud_keeps_the_rooms(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """L1, 4.9.2 (@ScenicSystemsLLC, @liblit): a restart while iRobot
+        was unreachable left the robot without rooms."""
+        from custom_components.roomba_plus.diagnostics import _cloud_diag
+
+        cloud = self._cloud()
+        replay, entry, read_at = await self._restart_without_the_cloud(
+            hass, monkeypatch, aioclient_mock, cloud)
+        try:
+            coordinator = entry.runtime_data.cloud_coordinator
+            assert cloud.failed_connections
+            assert not coordinator.last_update_success
+            assert entry.runtime_data.has_cloud
+            assert coordinator.regions
+            assert coordinator.active_user_pmapv_id == "251229T165154"
+            assert coordinator.maps_read_at == read_at
+            diag = _cloud_diag(entry.runtime_data)
+            assert diag["maps_from_storage"] is True
+            assert diag["maps_read_at"] == read_at.isoformat()
+            rooms = await hass.services.async_call(
+                "roomba_plus", "get_rooms", {"entity_id": replay.vacuum_entity_id},
+                blocking=True, return_response=True)
+            assert rooms["rooms"]
+            assert rooms["read_at"] == read_at.isoformat()
+            # And asked again in minutes, not in a day.
+            assert coordinator.update_interval == timedelta(minutes=10)
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_the_cloud_back_replaces_them_without_a_reload(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus import cloud_account
+
+        cloud = self._cloud()
+        replay, entry, read_at = await self._restart_without_the_cloud(
+            hass, monkeypatch, aioclient_mock, cloud)
+        try:
+            runtime = entry.runtime_data
+            cloud.unreachable = False
+            # A failed login answers for 30 s; this refresh is a later one.
+            monkeypatch.setattr(cloud_account, "FAILURE_REUSE_SECONDS", 0.0)
+            cloud.pmaps[entry.data["blid"]][0]["active_pmapv_details"]["regions"][0]["name"] = "New name"
+            await runtime.cloud_coordinator.async_refresh()
+            await hass.async_block_till_done()
+            assert entry.runtime_data is runtime   # not set up again
+            assert runtime.cloud_coordinator.last_update_success
+            assert "New name" in [r.get("name") for r in runtime.cloud_coordinator.regions]
+            assert runtime.cloud_coordinator.maps_read_at > read_at
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_first_fetch_that_fails_is_retried_soon(self, hass):
+        """Logged in, then a timeout: the login's retry did not cover it
+        and the next try was a day away (4.9.2)."""
+        c = _full(hass, get_pmaps={"side_effect": [TimeoutError, []]})
+        with pytest.raises(UpdateFailed):
+            await c._async_update_data()
+        assert c.update_interval == timedelta(minutes=10)
+        await c._async_update_data()
+        assert c.update_interval == _CLOUD_POLL_IDLE
+
+    @pytest.mark.asyncio
+    async def test_a_failed_outline_request_keeps_the_plan_of_the_same_version(self, hass):
+        """4.9.2: a map version never changes, so its plan stays good; a
+        new version's old plan does not."""
+        umf = {"maps": [{"points2d": [{"id": "1", "coordinates": [0, 0]}]}]}
+        c = _full(hass, get_pmaps={"side_effect": [[_pmap()], [_pmap()], [_pmap(vid="v8")]]})
+        c.api.get_pmap_umf = AsyncMock(side_effect=[umf, TimeoutError, TimeoutError])
+        c.data = await c._async_update_data()
+        assert c.umf_data["points2d"]
+        c.data = await c._async_update_data()
+        assert c.umf_data["points2d"]
+        c.data = await c._async_update_data()
+        assert not c.umf_data
 
 
 class TestUserMapVersions:

@@ -78,6 +78,7 @@ from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
 from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
 from .robot_log import robot_logger
+from .setup_hints import async_check_room_names
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -791,6 +792,19 @@ def _capture_zone_names(
     return []  # NONE (600-series) or SMART without cloud
 
 
+def _capture_map(entry: Any, reported: dict[str, Any]) -> str | None:
+    """The map the running mission's rooms were asked for on, or None."""
+    last_cmd = _merged_top_level(entry, reported, "lastCommand")
+    held = getattr(entry.runtime_data, "mission_command", None)
+    if not mission_command_regions(
+        _merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
+    ):
+        return None
+    command = mission_command(last_cmd, held)
+    pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
+    return str(pmap_id) if pmap_id else None
+
+
 def _command_summary(command: Any) -> dict[str, Any]:
     """A command as evidence: what, who, when, how many regions."""
     command = command if isinstance(command, dict) else {}
@@ -954,8 +968,12 @@ async def async_record_mission(
     travel_room_changes: int | None = None,
     ended_at_ts: float | None = None,
     ended_by: str | None = None,
+    map_id: str | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
+
+    `map_id`: the map a room mission was sent to. A room's name can be on
+    two maps, and `retry_missed_rooms` has to clean the one meant (I39).
 
     `ended_by`: why a mission ended before it was done, when the robot
     says so without an error -- `low_battery`. Stored only then.
@@ -1177,6 +1195,8 @@ async def async_record_mission(
         record["travel_room_changes"] = int(travel_room_changes)
     if ended_by:
         record["ended_by"] = ended_by
+    if map_id and scope == "rooms":
+        record["requested_map_id"] = map_id
     if ended_at_ts:
         # Its end was not seen: the cloud's copy, if there is one, gives
         # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
@@ -1667,6 +1687,7 @@ def _handle_mission_start(
     ):
         ms.had_cleaning_phase = True
         ms.current_mission_zones = _capture_zone_names(entry, reported)
+        ms.current_mission_map = _capture_map(entry, reported)
         _start_position_rooms(entry)
         ms.current_mission_scope = _capture_scope(entry, reported)
         _note_mission_start_command(entry, reported, ms.current_mission_scope)
@@ -1960,6 +1981,7 @@ def _update_room_progress(
                 # start left @msva17's j7+ recording "Office" as asked
                 # for and "Charlie Bedroom" as cleaned instead.
                 ms.current_mission_zones = _capture_zone_names(entry, {})
+                ms.current_mission_map = _capture_map(entry, {})
                 ms.current_mission_scope = _capture_scope(entry, {})
             if _is_new_mission or _replanned:
                 _position_room = getattr(entry.runtime_data, "position_room", None)
@@ -2400,6 +2422,11 @@ def _confirm_mission_end(
             ms.finished_by_robot
             and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
             and result_override not in ("error", "stuck_and_abandoned")
+            # COUNTED ONLY AFTER THE END, in a message without a mission
+            # status (@msva17's j7+, #286): no stuck was seen on the way, so
+            # there is no override, and the record says `stuck`. The room
+            # must not be done where the mission is not.
+            and not (result_override is None and nstuck_delta > 0)
         )
         if _last_room_finished:
             try:
@@ -2418,7 +2445,7 @@ def _confirm_mission_end(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
         entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, map_id=ms.current_mission_map, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
         )
         if _last_room_finished and not ms.ended_while_away_at:
             try:
@@ -2434,6 +2461,7 @@ def _confirm_mission_end(
             _mts.clear(hass, entry.entry_id)
 
         ms.current_mission_zones = []
+        ms.current_mission_map = None
         ms.current_mission_scope = None
         ms.start_initiator = None
         ms.ended_while_away_at = 0.0
@@ -3509,6 +3537,11 @@ def make_mission_callback(
         if _travelling is True and not ms.was_travelling and _is_drive_off_the_dock(ms):
             # What the robot did before this drive was backing off the dock.
             ms.cleaned_in_room = False
+            # Nor has it worked in the first room yet. @msva17's j7+ (#286)
+            # said `run` without the travel bit while it backed off the
+            # dock, then drove to a room it could not reach and went home:
+            # the room was recorded as cleaned and reported completed.
+            ms.ran_in_room = False
         # NOT ON THE MESSAGE THAT ENDS A DRIVE (#257). That message is
         # `run` and not travelling, so it set the flag just before the
         # advance read it: every drive ending in `run` counted as leaving
@@ -4216,6 +4249,8 @@ async def _async_realign(
         "Roomba+ UmfAligner: re-aligned confidence=%.2f aligned=%s for %s",
         conf, aligner.aligned, entry.data[CONF_BLID],
     )
+    # The new map version may have named the rooms, or added one.
+    async_check_room_names(hass, entry)
 
 
 def _extract_traversal_umf_positions(
@@ -4853,6 +4888,7 @@ def make_cloud_refresh_callback(
         )
         if not cloud_coordinator.last_update_success:
             return
+        async_check_room_names(hass, config_entry)
         ms = config_entry.runtime_data.mission_store
         if ms is None:
             return

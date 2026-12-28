@@ -44,7 +44,8 @@ The diagnostics show the rooms seen by position (`rooms.tracking.visited_rooms`,
 
 **From the cloud's room events.** On Smart Map robots with the account and on Prime, the robot's own timeline says when it moves to the next room, and that moves the display too. On Prime:
 
-- Only a room, a drive to a room or the dock, and the mission's end move it; a drive through another room on the way, relocalising or a pad wash do not.
+- The room shown is the one the robot reports: the room it is in, or the one it is driving to. The estimates decide only until its first report, and after that only the remaining time.
+- A drive through another room on the way, relocalising, a pad wash and the drive to the dock do not move it.
 - `room_completed` does not follow the display: it fires when the robot reports the room as done and has left it.
 - A room clean started in the iRobot app gets its plan when it starts, from the rooms of the command that started it, as on Classic.
 - A run with no rooms in its command, such as a whole-home clean or one started on the robot, has no plan. The rooms the timeline names become the list, in the order the robot enters them, without a forecast of the rooms still to come and so without a remaining time.
@@ -63,9 +64,9 @@ A new start command while a mission runs replaces its room plan. If the progress
 
 | Value | Meaning |
 |---|---|
-| `position` | the room the robot's position puts it in |
+| `position` | the room the robot's position puts it in; on Prime the room the robot reports being in or driving to |
 | `last_position` | the last room a position confirmed; positions have not arrived for a minute, so the room no longer follows the robot |
-| `estimate` | elapsed time against the room estimates |
+| `estimate` | elapsed time against the room estimates, also after a skip or a drive moved the room on without a position |
 | `mission_timer` | the mission timer's own value, when no estimates exist: the first planned room, or the room a report moved it to (`room_progress_observed: true`) |
 
 An automation that should act only on a verified room can check the source.
