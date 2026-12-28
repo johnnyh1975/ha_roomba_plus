@@ -58,7 +58,7 @@ show_state: false
 
 **Applies to:** Smart Map robots with the iRobot account · 900 series · Prime (there `image.{name}_prime_cleaning_map` is the rooms map with the live path on it)
 
-`image.{name}_rooms_map` shows the rooms of the robot's floor plan, each in its own colour, with names. On a Classic robot it appears once the robot's positions have been lined up with the floor plan, usually after two missions that went through doors; on a robot that reports no position of its own the lining up starts from the cloud's room events. It is drawn once per map version. Outside the rooms the picture is transparent, so it sits on your dashboard's own background, light or dark.
+`image.{name}_rooms_map` shows the rooms of the robot's floor plan, each in its own colour, with names. On a Smart Map robot it is there as soon as Roomba+ has the floor plan from the account. Until the robot's positions have been lined up with the floor plan, usually after two missions that went through doors, it may be turned or mirrored compared with the cleaning map (`alignment_pending` is `true`); on a robot that reports no position of its own the lining up starts from the cloud's room events. It is drawn once per map version. Outside the rooms the picture is transparent, so it sits on your dashboard's own background, light or dark.
 
 | Smart Map robot | Prime, after a run | 900 series, from its own areas |
 |---|---|---|
@@ -75,7 +75,7 @@ show_state: false
 
 ### Attributes for map cards
 
-Both map images carry `calibration_points` and `rooms`. Each entry of `rooms` is named as the room select names it (your alias from Zone management, then the account's name, then a name typed into the naming notice, then `Zone N`) and carries `region_id`, the robot's own id for the room; `room_id` is the ASCII slug of the name and is the id xiaomi-vacuum-map-card uses.
+Both map images carry `calibration_points` and `rooms`. The rooms map has them as soon as it is drawn, the cleaning map once the positions are lined up with the floor plan. Each entry of `rooms` is named as the room select names it (your alias from Zone management, then the account's name, then a name typed into the naming notice, then `Zone N`) and carries `region_id`, the robot's own id for the room; `room_id` is the ASCII slug of the name and is the id xiaomi-vacuum-map-card uses.
 
 Each room's `x`/`y` is a point inside it for its label, also in an L-shaped room. From a 900 series' own layout, a room is named as the naming form names its area (its name, else its number); `room_id` and `region_id` are the area's id, the smallest one where several areas share the name, all of them in `region_ids`, and `area_m2` is its floor area.
 

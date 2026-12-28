@@ -6,7 +6,7 @@
 
 [lovelace-xiaomi-vacuum-map-card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card) (XVMC) by PiotrMachowski shows the robot's map on a dashboard. With Roomba+ you tap one or more rooms on it and the robot cleans them.
 
-> **You need:** the iRobot account added to Roomba+ (Configure → iRobot cloud credentials), and the card installed from the Marketplace (HACS before Home Assistant 2026.11). The room outlines appear once the robot's positions have been lined up with the floor plan, usually after two to four missions that pass through doors.
+> **You need:** the iRobot account added to Roomba+ (Configure → iRobot cloud credentials), and the card installed from the Marketplace (HACS before Home Assistant 2026.11). The rooms are there as soon as Roomba+ has the floor plan from the account; no mission is needed first.
 
 ---
 
@@ -97,13 +97,17 @@ On a Prime robot, renaming a room in the iRobot app does not break a saved card:
 
 ## Is the map lined up yet?
 
-**Applies to:** Smart Map robots with the iRobot account · Prime
+**Applies to:** Smart Map robots with the iRobot account
 
 ```yaml
 {{ state_attr('image.roomba_rooms_map', 'alignment_pending') }}
 ```
 
-`true` means Roomba+ has not yet lined up the robot's positions with the floor plan: the outlines may be turned or missing, and `calibration_points` is not there yet. It usually takes two to four missions that pass through doors. On i robots with firmware 22 or newer the positions come from the iRobot account, so no mission of your own is needed for it. How the map comes together: [maps](explanations/maps.md).
+`true` means Roomba+ has not yet lined up the robot's positions with the floor plan. The map, `rooms` and `calibration_points` are there all the same and fit each other, in the floor plan's own coordinates, so you can already select and clean rooms. The map may be turned or mirrored compared with the cleaning map, and `zones`, `door_markers` and `furniture_candidates` are missing.
+
+Once lined up, all coordinates change to the robot's own. Rooms that were written into the card before then no longer fit: select **Generate Room Configs** again.
+
+Lining up usually takes two to four missions that pass through doors. On i robots with firmware 22 or newer the positions come from the iRobot account, so no mission of your own is needed for it. How the map comes together: [maps](explanations/maps.md).
 
 ## Troubleshooting
 
@@ -111,12 +115,12 @@ On a Prime robot, renaming a room in the iRobot app does not break a saved card:
 
 **The card shows no rooms**
 - The card's `vacuum_platform` must be `johnnyh1975/ha_roomba_plus`, and you must have selected **Generate Room Configs**. With `roomba_plus` or another name the card does not know, it offers the Xiaomi modes instead.
-- Check that the map has calibration: `{{ state_attr('image.roomba_rooms_map', 'calibration_points') }}` should not be empty. If it is, see [Is the map lined up yet?](#is-the-map-lined-up-yet).
+- Check that the map has calibration: `{{ state_attr('image.roomba_rooms_map', 'calibration_points') }}` should not be empty. If it is, Roomba+ has no floor plan from the account yet.
 - Check that the iRobot account is added (Configure → iRobot cloud credentials).
 - On Classic robots, the **Map learning** sensor shows how far the map has come; more missions through doors raise it.
 
 **The outlines sit in the wrong place or are turned**
-- The map is not lined up yet (`alignment_pending` is `true`). Wait for a few more missions.
+- The rooms were written into the card before the map was [lined up](#is-the-map-lined-up-yet), and its coordinates have changed since. Select **Generate Room Configs** again, or copy the outlines again if you wrote them by hand.
 
 **Tapping a room does nothing or shows an error**
 - Run the action on its own to see the real message: Developer Tools → Actions → `roomba_plus.clean_room` with `room_name: <your room>`.
@@ -159,7 +163,7 @@ For a card older than 2.4.1, or to get past the five-room limit, write the rooms
 <details>
 <summary>The <code>rooms</code> attribute and a matching card configuration</summary>
 
-Under Developer Tools → States, open `image.roomba_rooms_map`. Its `rooms` attribute looks like this (coordinates in millimetres from the dock, the same space as `calibration_points`):
+Under Developer Tools → States, open `image.roomba_rooms_map`. Its `rooms` attribute looks like this (the same coordinates as `calibration_points`: millimetres from the dock once the map is [lined up](#is-the-map-lined-up-yet), the floor plan's own before):
 
 ```json
 {
@@ -222,11 +226,11 @@ Selecting several rooms sends them all as a list. To check your blocking sensors
 
 **Applies to:** Smart Map robots with the iRobot account · Prime
 
-The Room map carries these attributes once the map is lined up. The card uses the first two; the others are for cards that draw their own layers.
+The Room map carries these attributes. The card uses the first two, which are there as soon as the map is drawn. The others are for cards that draw their own layers. Only Smart Map robots have them, once the map is [lined up](#is-the-map-lined-up-yet).
 
 | Attribute | What it holds |
 |---|---|
-| `calibration_points` | Three pairs of points matching robot millimetres to image pixels |
+| `calibration_points` | Three pairs of points matching the map's coordinates to image pixels |
 | `rooms` | Each room's outline, centre, name, `room_id`, `region_id` and icon |
 | `zones` | Keep-out zones and obstacles the robot met, in robot millimetres |
 | `door_markers` | Where the robot passed through doors |
