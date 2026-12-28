@@ -387,9 +387,10 @@ async def _async_connect_client(
 ) -> RoombaClient | None:
     """A client connected to the robot; None when it reported nothing.
 
-    A PASSWORD THE ROBOT REJECTS IS REPLACED ONCE by the one the iRobot
-    account names (4.9.2, local_password.py). It is stored unless the
-    robot rejects that one too: the old one is known to be wrong.
+    A PASSWORD THE ROBOT REJECTS IS REPLACED by the one the iRobot
+    account names (4.9.2, local_password.py), and once more when that
+    came from an older login and is rejected too. It is stored unless the
+    robot rejects it: the old one is known to be wrong.
 
     Raises CannotConnect; its cause is a RoombaAuthError when the robot
     rejected the password."""
@@ -398,36 +399,39 @@ async def _async_connect_client(
             config_entry.data[CONF_HOST], config_entry.data[CONF_BLID], password,
         )
 
-    stored = config_entry.data[CONF_PASSWORD]
-    roomba = _client(stored)
-    try:
-        connected = await async_connect_or_timeout(hass, roomba)
-        local_password.async_forget(hass, config_entry.entry_id)
-        return roomba if connected else None
-    except CannotConnect as err:
-        if not isinstance(err.__cause__, RoombaAuthError):
-            raise
-        current = await local_password.async_password_from_account(hass, config_entry, stored)
-        if current is None:
-            raise
+    stored = password = config_entry.data[CONF_PASSWORD]
+    refused: set[str] = set()
 
     def _keep() -> None:
+        if password == stored:
+            return
         robot_logger(_LOGGER, config_entry).info(
             "the robot has a new password; took it from the iRobot account"
         )
         hass.config_entries.async_update_entry(
-            config_entry, data={**config_entry.data, CONF_PASSWORD: current},
+            config_entry, data={**config_entry.data, CONF_PASSWORD: password},
         )
 
-    roomba = _client(current)
-    try:
-        connected = await async_connect_or_timeout(hass, roomba)
-    except CannotConnect as err:
-        if not isinstance(err.__cause__, RoombaAuthError):
-            _keep()
-        raise
-    _keep()
-    return roomba if connected else None
+    while True:
+        roomba = _client(password)
+        try:
+            connected = await async_connect_or_timeout(hass, roomba)
+        except CannotConnect as err:
+            if not isinstance(err.__cause__, RoombaAuthError):
+                _keep()
+                raise
+            refused.add(password)
+            other = await local_password.async_password_from_account(
+                hass, config_entry, refused
+            )
+            if other is None:
+                raise
+            password = other
+            continue
+        if password == stored:
+            local_password.async_forget(hass, config_entry.entry_id)
+        _keep()
+        return roomba if connected else None
 
 
 async def _phase_connect(ctx: _SetupContext) -> bool:
@@ -1031,10 +1035,10 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                     )
         except exceptions.ConfigEntryAuthFailed:
             # THE ROBOT IS LOCAL, THE ACCOUNT IS AN EXTRA (4.9.2). Until
-            # then this stopped the whole entry: a changed iRobot password,
-            # or an account iRobot had locked for a while, took away a
-            # robot that answered on the network. Home Assistant asks for
-            # the new credentials all the same; they reload the entry.
+            # then this stopped the whole entry: a changed iRobot password
+            # took away a robot that answered on the network. Home
+            # Assistant asks for the new credentials all the same; they
+            # reload the entry. A locked account comes below instead.
             robot_logger(_LOGGER, config_entry).warning(
                 "Roomba+ cloud: iRobot rejected the credentials for %s — "
                 "Home Assistant asks for new ones. Local operation "
@@ -1064,13 +1068,19 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
             # polls every 24 hours, so the retry it promised was a day
             # away -- he rechecked after ten minutes and reasonably
             # concluded it never retried at all.
+            #
+            # THE CAUSE, where Home Assistant raises its own error around
+            # it: that one is empty on 2025.5.
+            cause = exc.__cause__ or exc
+            retry = cloud_coordinator.update_interval
             _LOGGER.warning(
                 "Roomba+ cloud: initial fetch failed for %s: %s: %s — "
-                "local operation continues%s. Retried every 10 minutes",
+                "local operation continues%s. Next attempt in %d minutes",
                 config_entry.data[CONF_BLID],
-                type(exc).__name__,
-                exc,
+                type(cause).__name__,
+                cause,
                 _stored_rooms_note(cloud_coordinator),
+                retry.total_seconds() // 60 if retry else 0,
             )
             _LOGGER.debug(
                 "Roomba+ cloud: initial fetch traceback for %s",

@@ -6,6 +6,7 @@ refusal on the wire, roombapy's RoombaAuthError is what it makes of one.
 """
 from __future__ import annotations
 
+import time
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -17,7 +18,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from roombapy import RoombaAuthError, RoombaClient, RoombaConnectionError
 
 import custom_components.roomba_plus as integration
-from custom_components.roomba_plus import _SetupContext, local_password
+from custom_components.roomba_plus import _SetupContext, cloud_account, local_password
 from tests.fake_irobot_cloud import I3PLUS_BLID, FakeIRobotCloud
 
 OLD, NEW = "stored-password", "fake-robot-password"
@@ -143,6 +144,40 @@ async def test_rejected_credentials_ask_for_new_ones_and_are_not_tried_again(has
                 await _connect(hass, entry, _Robot(NEW))
     assert account.rejected_logins == 1
     reauth.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_a_locked_account_asks_nobody_for_a_password(hass, account, caplog):
+    """It clears by itself (review of 4.9.2); a wrong one waits a day."""
+    account.locked = True
+    entry = _entry(hass, password=account.password)
+    robot = _Robot(NEW)
+    with patch.object(MockConfigEntry, "async_start_reauth") as reauth:
+        for _retry in range(3):
+            with pytest.raises(ConfigEntryNotReady):
+                await _connect(hass, entry, robot)
+        assert account.locked_logins == 1
+        assert "locked the account" in caplog.text
+        account.locked = False
+        later = time.monotonic() + local_password.LOGIN_INTERVAL_SEC + 1
+        with patch.object(local_password.time, "monotonic", return_value=later):
+            await _connect(hass, entry, robot)
+    reauth.assert_not_called()
+    assert entry.data["password"] == NEW
+
+
+@pytest.mark.asyncio
+async def test_a_login_from_before_the_last_reset_is_not_the_last_word(hass, account):
+    """Another entry's login names the password before this one: it was
+    offered forever, and no new login made (review of 4.9.2)."""
+    account.robots[I3PLUS_BLID]["password"] = "older still"
+    await cloud_account.async_acquire(hass, "other", "user@example.com", account.password)
+    account.robots[I3PLUS_BLID]["password"] = NEW
+    entry = _entry(hass, password=account.password)
+    robot = _Robot(NEW)
+    await _connect(hass, entry, robot)
+    assert robot.offered == [OLD, "older still", NEW]
+    assert entry.data["password"] == NEW
 
 
 @pytest.mark.asyncio

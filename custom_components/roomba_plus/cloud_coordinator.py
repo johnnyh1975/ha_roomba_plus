@@ -59,6 +59,10 @@ _CLOUD_POLL_IDLE = timedelta(hours=24)
 # not cost a day of room features.
 _CLOUD_LOGIN_RETRY = timedelta(minutes=10)
 
+# A LOCKED ACCOUNT clears within minutes, and every attempt before that
+# can extend it: neither ten minutes nor a day (4.9.2).
+_CLOUD_LOCKED_RETRY = timedelta(hours=1)
+
 # THE ROOM OUTLINES GET THE SAME (4.5.0b5, @pk-1966). A Smart Map robot's
 # map is read once at setup; if that request fails, or the answer has no
 # outlines, the rooms under the cleaning path, room tracking and the room
@@ -914,8 +918,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         #: The poll interval was shortened because nothing has been
         #: fetched since the start.
         self._waiting_for_first_fetch = False
-        #: iRobot rejected the credentials at this time (see
-        #: _async_ensure_api).
+        #: iRobot rejected the credentials or has locked the account: no
+        #: login before this time (see _async_ensure_api).
         self._rejected: tuple[datetime, AuthCredentialsError] | None = None
         _LOGGER.debug(
             "iRobot cloud: using country_code=%s, has_pmaps=%s for %s",
@@ -940,6 +944,11 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 reason=CloudErrorReason.CONNECTION_FAILED,
             )
         return self._api
+
+    @property
+    def asks_for_maps(self) -> bool:
+        """Whether a refresh reads the account's maps. Decided at setup."""
+        return self._has_pmaps
 
     @property
     def logged_in(self) -> bool:
@@ -1002,25 +1011,25 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         then the entry runs on with the local robot when iRobot rejects
         them, and each of its missions asks for a refresh: every one
         would be another wrong password for an account iRobot locks after
-        too many. New credentials reload the entry, which starts afresh."""
+        too many. New credentials reload the entry, which starts afresh.
+        A LOCKED ACCOUNT is asked again after an hour."""
+        if self._rejected is not None:
+            until, rejection = self._rejected
+            if dt_util.utcnow() < until:
+                raise rejection.with_traceback(None)
+            self._rejected = None
         if self._api is not None:
             return
-        if self._rejected is not None:
-            when, rejection = self._rejected
-            if dt_util.utcnow() - when < _CLOUD_POLL_IDLE - _CLOUD_LOGIN_RETRY:
-                raise rejection.with_traceback(None)
         try:
             account = await async_acquire(
                 self.hass, self._entry_id, self._username, self._password
             )
         except AuthCredentialsError as exc:
-            self._rejected = (dt_util.utcnow(), exc)
-            self.update_interval = _CLOUD_POLL_IDLE
+            self._hold_logins(exc)
             raise
         except Exception:
             self.update_interval = _CLOUD_LOGIN_RETRY
             raise
-        self._rejected = None
         if getattr(self, "_unloaded", False):
             # The entry unloaded while this waited for the account's
             # login. A refresh requested by a button runs outside the
@@ -1033,6 +1042,12 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         self._api = account.classic_rest()
         self.update_interval = _CLOUD_POLL_IDLE
+
+    def _hold_logins(self, exc: AuthCredentialsError) -> None:
+        """No login until shortly before the next refresh is due."""
+        wait = _CLOUD_LOCKED_RETRY if cloud_errors.is_locked(exc) else _CLOUD_POLL_IDLE
+        self._rejected = (dt_util.utcnow() + wait - _CLOUD_LOGIN_RETRY, exc)
+        self.update_interval = wait
 
     def _note_room_outlines(self, loaded: bool) -> None:
         """Ask again soon when a Smart Map robot's map came without its
@@ -1078,13 +1093,14 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _raise_for(self, exc: BaseException, what: str) -> NoReturn:
         """A cloud failure as Home Assistant expects it: rejected
-        credentials (or a locked account) ask for reauthentication,
-        everything else is a failed update that the next refresh
-        retries.
+        credentials ask for reauthentication, everything else is a
+        failed update that the next refresh retries. A locked account
+        too: the password is right, and entering it again extends the
+        lock.
 
         The translated text comes from the error's reason
         (cloud_errors.py); the English message stays for the log."""
-        if isinstance(exc, AuthCredentialsError):
+        if isinstance(exc, AuthCredentialsError) and not cloud_errors.is_locked(exc):
             raise ConfigEntryAuthFailed(
                 f"iRobot cloud {what}: {exc}",
                 translation_domain=DOMAIN,
@@ -1198,6 +1214,9 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     result["parts"] = {}
         except AuthCredentialsError as exc:
+            if self._rejected is None and cloud_errors.is_locked(exc):
+                # Locked while running: a client's new login found out.
+                self._hold_logins(exc)
             self._raise_for(exc, "authentication failed")
         except (CloudError, aiohttp.ClientError, TimeoutError) as exc:
             # v3.3.0 REVIEW-REMAINDER — transient network errors
@@ -1229,7 +1248,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # F-RB-4 — stamp last success time for future failure-suppression checks.
         self._last_success_time = datetime.now(UTC)
-        if self._waiting_for_first_fetch:
+        if self._waiting_for_first_fetch or self.update_interval == _CLOUD_LOCKED_RETRY:
             self._waiting_for_first_fetch = False
             self.update_interval = _CLOUD_POLL_IDLE
 

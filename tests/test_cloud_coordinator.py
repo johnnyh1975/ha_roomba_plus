@@ -2139,14 +2139,13 @@ class TestCloudSetup:
 
     @pytest.mark.asyncio
     async def test_a_locked_account_says_so(self, hass):
-        """Still a reauthentication (no retry loop against a lock), but
-        the text is the lockout's, which starts with "do not re-enter
-        your password"."""
+        """No reauthentication (4.9.2): the password is right. The text is
+        the lockout's."""
         from roombapy_prime import CloudErrorReason
 
         locked = AuthenticationError("locked", reason=CloudErrorReason.ACCOUNT_LOCKED)
         c, acquire = _not_logged_in(hass, AsyncMock(side_effect=locked))
-        with acquire, pytest.raises(ConfigEntryAuthFailed) as excinfo:
+        with acquire, pytest.raises(UpdateFailed) as excinfo:
             await c._async_setup()
         assert excinfo.value.translation_key == "cloud_account_locked"
 
@@ -3517,6 +3516,65 @@ class TestAgainstTheFakeCloud:
             await coordinator.async_refresh()
             assert cloud.rejected_logins == 1
             assert not coordinator.last_update_success
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_locked_account_is_asked_again_after_an_hour(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations, freezer, caplog,
+    ):
+        """Review of 4.9.2: a lock clears within minutes. It was taken for
+        a wrong password: a login dialog, and no rooms for a day."""
+        from custom_components.roomba_plus import cloud_account
+
+        monkeypatch.setattr(cloud_account, "FAILURE_REUSE_SECONDS", 0.0)
+        cloud = self._cloud()
+        cloud.locked = True
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, cloud)
+        coordinator = entry.runtime_data.cloud_coordinator
+        try:
+            said = next(m for m in caplog.messages if "initial fetch failed" in m)
+            assert "temporarily locked" in said
+            assert "Next attempt in 60 minutes" in said
+            assert coordinator.update_interval == timedelta(hours=1)
+            # A mission's refresh does not extend the lock.
+            await coordinator.async_refresh()
+            assert cloud.locked_logins == 1
+            cloud.locked = False
+            # By itself, and then the entry is set up with its rooms.
+            await replay.run_timers_until(3700, freezer)
+            coordinator = entry.runtime_data.cloud_coordinator
+            assert coordinator.last_update_success
+            assert coordinator.data["pmaps"]
+            assert coordinator.update_interval != timedelta(hours=1)
+            assert hass.config_entries.flow.async_progress_by_handler("roomba_plus") == []
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_lock_found_while_running_holds_the_next_refreshes(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations, freezer,
+    ):
+        from roombapy_prime import AuthCredentialsError, CloudErrorReason
+
+        replay, entry = await self._set_up(hass, monkeypatch, aioclient_mock, self._cloud())
+        coordinator = entry.runtime_data.cloud_coordinator
+        asked = AsyncMock(side_effect=AuthCredentialsError(
+            "locked", reason=CloudErrorReason.ACCOUNT_LOCKED))
+        real = coordinator.api.get_mission_history
+        # The fake has no outlines, and asks again sooner for them.
+        monkeypatch.setattr(coordinator, "_note_room_outlines", lambda loaded: None)
+        try:
+            monkeypatch.setattr(coordinator.api, "get_mission_history", asked)
+            for _mission in range(3):
+                await coordinator.async_refresh()
+            assert asked.await_count == 1
+            assert not coordinator.last_update_success
+            assert hass.config_entries.flow.async_progress_by_handler("roomba_plus") == []
+            monkeypatch.setattr(coordinator.api, "get_mission_history", real)
+            await replay.run_timers_until(3700, freezer)
+            assert coordinator.last_update_success
+            assert coordinator.update_interval == timedelta(hours=24)
         finally:
             await replay.unload()
 

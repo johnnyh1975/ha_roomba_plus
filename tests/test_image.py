@@ -3363,6 +3363,7 @@ class TestMapAttributesStayOutOfTheRecorder:
         read_at = dt.datetime(2026, 12, 27, 5, 30, tzinfo=dt.UTC)
         attrs = _rooms_attrs(hass, maps_read_at=read_at)
         assert attrs["rooms_read_at"] == "2026-12-27T05:30:00+00:00"
+        assert "rooms_read_at" in img.RoombaRoomsImage._unrecorded_attributes
 
     @pytest.mark.parametrize("cls", ["RoombaMapImage", "RoombaRoomsImage", "PrimeRoomsImage"])
     def test_every_map_with_rooms_leaves_them_out(self, cls):

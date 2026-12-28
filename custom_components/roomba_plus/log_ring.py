@@ -23,11 +23,13 @@ then every entry's robot id, address and account are known.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 from homeassistant.core import HomeAssistant, callback
 
@@ -56,6 +58,15 @@ class _Problem:
 
 def _is_ours(name: str) -> bool:
     return any(name == own or name.startswith(f"{own}.") for own in _OURS)
+
+
+def _as_logged(value: str) -> set[str]:
+    """A value as a line may have it: itself, in a URL, and inside a
+    printed dict or JSON, where quotes and backslashes are escaped."""
+    return {
+        value, quote(value, safe=""), quote_plus(value),
+        repr(value)[1:-1], json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1],
+    }
 
 
 class LogRing(logging.Handler):
@@ -106,8 +117,9 @@ class LogRing(logging.Handler):
             if isinstance(blid, str):
                 robot_ids.append(blid)
             private.update(
-                value for key in _ENTRY_VALUES
+                form for key in _ENTRY_VALUES
                 if isinstance(value := entry.data.get(key), str) and len(value) > 3
+                for form in _as_logged(value)
             )
         values = re.compile(
             "|".join(

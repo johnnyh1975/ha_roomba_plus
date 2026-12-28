@@ -1,6 +1,7 @@
 """setup_hints.py: notices for a setup that does not work as meant (4.9.2)."""
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -13,6 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.roomba_plus import _async_clear_repair_issues
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_ALIASES, DOMAIN
 from custom_components.roomba_plus.models import RoombaData
+from tests.fake_irobot_cloud import load_fixture
 from custom_components.roomba_plus.setup_hints import (
     NO_MAP_AFTER_SEC,
     async_check_room_names,
@@ -21,6 +23,9 @@ from custom_components.roomba_plus.setup_hints import (
     refused_issue_id,
     room_names_issue_id,
 )
+
+CLASSIC_RECORDINGS = sorted(
+    path.name for path in (Path(__file__).parent / "fixtures/recordings").glob("classic_*.json"))
 
 
 def _entry(hass: Any, *, pmaps: list[Any] | None = None, options: Any = None,
@@ -33,7 +38,7 @@ def _entry(hass: Any, *, pmaps: list[Any] | None = None, options: Any = None,
         roomba=SimpleNamespace(master_state={"state": {"reported": reported}}),
     )
     entry.runtime_data.cloud_coordinator = SimpleNamespace(
-        last_update_success=True, data={"pmaps": pmaps or []},
+        last_update_success=True, asks_for_maps=True, data={"pmaps": pmaps or []},
         regions=[], zones=[], active_pmap_id="MAP-A",
         regions_by_pmap={"MAP-A": {"1": "Kitchen"}},
     )
@@ -251,6 +256,7 @@ class TestNoSavedMap:
         ({"cap": {"pose": 1, "pmaps": 4}}, {}),     # has a live map without one
         ({"cap": {"maps": 1, "pmaps": 0}}, {}),     # cannot keep a map
         ({"cap": {"pmaps": None}}, {}),
+        ({"cap": {"maps": 4}}, {}),                 # Combo Essential
         ({}, {"map_enabled": False}),               # switched off by the user
         ({"pmaps": [{"MAP-A": "260918T160000"}]}, {}),
     ])
@@ -261,5 +267,45 @@ class TestNoSavedMap:
             hass, monkeypatch, {**self.I3, **state}, freezer, **options)
         try:
             assert _issue(hass, issue_id) is None
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", CLASSIC_RECORDINGS)
+    async def test_no_recorded_robot_is_told_to_save_a_map(
+        self, hass, monkeypatch, enable_custom_integrations, freezer, name,
+    ):
+        """They have one, or keep none: the Combo Essential was asked
+        (review of 4.9.2)."""
+        state = load_fixture(f"recordings/{name}")["initial"]
+        replay, _entry_, issue_id = await self._set_up(hass, monkeypatch, state, freezer)
+        try:
+            assert _issue(hass, issue_id) is None
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_the_account_is_not_blamed_for_maps_it_was_not_asked_for(
+        self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
+    ):
+        """A first map saved after setup: until the reload the coordinator
+        asks for none (review of 4.9.2)."""
+        from tests.fake_irobot_cloud import i3plus_cloud, idle_on_the_i3plus_map
+        from tests.replay import Replay
+
+        cloud = i3plus_cloud()
+        cloud.install(aioclient_mock)
+        state = idle_on_the_i3plus_map()
+        first_map = state.pop("pmaps")
+        state["cap"] = {**state["cap"], "pose": 1}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(state, cloud=cloud)
+        try:
+            replay.send({"pmaps": first_map})
+            await entry.runtime_data.cloud_coordinator.async_refresh()
+            await hass.async_block_till_done()
+            assert entry.runtime_data.cloud_coordinator.last_update_success
+            assert cloud.calls(r"/pmaps$") == 0
+            assert _issue(hass, room_names_issue_id(entry.entry_id)) is None
         finally:
             await replay.unload()

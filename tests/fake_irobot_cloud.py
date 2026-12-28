@@ -120,6 +120,10 @@ class FakeIRobotCloud:
         self.unanswered: list[str] = []
         #: Logins the password was wrong for.
         self.rejected_logins = 0
+        #: The account is locked after too many attempts.
+        self.locked = False
+        #: Logins refused so.
+        self.locked_logins = 0
         #: The network to iRobot is down: every request fails to connect.
         self.unreachable = False
         #: Requests that failed so.
@@ -229,6 +233,10 @@ class FakeIRobotCloud:
         """SYNTHETIC shape (the keys `_login_gigya` reads). A wrong
         password answers Gigya's error code for an invalid login, which
         roombapy-prime reports as rejected credentials."""
+        if self.locked:
+            # SYNTHETIC too: the code and words auth.py knows a lock by.
+            self.locked_logins += 1
+            return {"errorCode": 403120, "errorMessage": "Account temporarily locked out"}
         form = urllib.parse.parse_qs(data if isinstance(data, str) else "")
         login_id = (form.get("loginID") or [""])[0]
         password = (form.get("password") or [""])[0]

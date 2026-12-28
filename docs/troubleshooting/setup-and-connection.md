@@ -63,7 +63,7 @@ connected to it.
 
 With the account linked, Roomba+ asks it for the robot's password after a
 refusal, at most once an hour, and once a day after the account itself
-turned the login down, so that the account does not get locked. Without the
+rejected the login, so that the account does not get locked. Without the
 account, or when the account holds the same old password, the entry stays in
 "Failed setup, will retry" and names the reason.
 

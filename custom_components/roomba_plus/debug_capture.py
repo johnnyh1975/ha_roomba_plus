@@ -76,7 +76,7 @@ _PRIVATE_KEYS: frozenset[str] = frozenset({
 _KEY = re.compile(r"""(?P<q>["']?)(?P<key>[A-Za-z_][\w-]{0,40})(?P=q)\s*(?P<sep>[:=])\s*""")
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}\b")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_EMAIL = re.compile(r"[\w.+-]+(?:@|%40)[\w-]+\.[\w.-]+")
 _JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}\b")
 _AWS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
 #: Token-shaped: 40+ characters of base64 or hex with no spaces.

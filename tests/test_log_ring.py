@@ -1,6 +1,7 @@
 """log_ring.py: the last log lines in the diagnostics download (L14, 4.9.2)."""
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -114,3 +115,19 @@ async def test_the_download_has_them_redacted_even_after_a_failed_setup(
     assert "refused" in text
     for secret in ("robbie.lan", "192.0.2.7", BLID, "hunter2", "user@example.com", "correct horse"):
         assert secret not in text
+
+
+def test_a_value_is_known_in_a_url_and_in_a_printed_dict(hass, ring):
+    """Review of 4.9.2: `user%40example.com` stayed, and a password with
+    quotes, as Python and JSON print it."""
+    password = "pa'ss\"w\\rd"
+    entry = _entry(hass)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "password": password, "irobot_password": "a b&c/d"})
+    logging.getLogger(OURS).warning(
+        "%r %s https://x/?email=user%%40example.com&p=a+b%%26c%%2Fd&q=a%%20b%%26c%%2Fd other%%40example.org",
+        {"m": password}, json.dumps({"m": password}))
+    line = ring.report(hass)["lines"][-1]
+    assert "https://x/?email=" in line
+    for left in ("example", "w\\", "ss", "b%26c"):
+        assert left not in line, line

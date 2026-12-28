@@ -7,8 +7,8 @@ robot that is switched off. The iRobot account names every robot's
 current password in its login, and Reconfigure has taken it from there
 since 4.4.4 -- for a user who knew that this was the cause.
 
-AT SETUP the refused password is replaced by the account's, once, and
-the connection tried again. Without an account, or when the account has
+AT SETUP the refused password is replaced by the account's and the
+connection tried again. Without an account, or when the account has
 the same password, the entry says what is wrong and what to do.
 
 WHILE RUNNING roombapy does not try again after a refusal: it would not
@@ -17,8 +17,9 @@ The entry is set up again after a minute, which leads to the step above.
 
 FEW LOGINS. The login an entry holds anyway is asked first. A new one is
 made at most once an hour per entry, and once a day after iRobot
-rejected the credentials: iRobot locks an account after too many
-attempts, and Home Assistant retries a failed setup every minute or so.
+rejected the credentials (an hour when it has locked the account, and
+nobody is asked for a password then): iRobot locks an account after too
+many attempts, and Home Assistant retries a failed setup every minute or so.
 
 The password is never logged.
 """
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
@@ -33,6 +35,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from roombapy_prime import AuthCredentialsError, CloudError
 
+from . import cloud_errors
 from .cloud_account import async_login, async_offer, async_peek, robot_password_of
 from .const import CONF_BLID, CONF_IROBOT_PASSWORD, CONF_IROBOT_USERNAME, DOMAIN
 from .robot_log import robot_logger
@@ -58,16 +61,19 @@ RELOAD_DELAY_SEC = 60.0
 
 
 async def async_password_from_account(
-    hass: HomeAssistant, entry: RoombaConfigEntry, refused: str
+    hass: HomeAssistant, entry: RoombaConfigEntry, refused: Collection[str]
 ) -> str | None:
-    """The account's password for this robot, when it is not `refused`."""
+    """The account's password for this robot, when it is none of `refused`.
+
+    The login held anyway may be from before the robot's last reset: once
+    its password is among them, a new login is asked."""
     username = entry.data.get(CONF_IROBOT_USERNAME)
     password = entry.data.get(CONF_IROBOT_PASSWORD)
     blid = str(entry.data.get(CONF_BLID) or "")
     if not (username and password and blid):
         return None
     known = robot_password_of(async_peek(hass, username, password), blid)
-    if known and known != refused:
+    if known and known not in refused:
         return known
 
     log = robot_logger(_LOGGER, entry)
@@ -79,6 +85,12 @@ async def async_password_from_account(
     try:
         account = await async_login(hass, username, password)
     except AuthCredentialsError as exc:
+        if cloud_errors.is_locked(exc):
+            log.warning(
+                "the robot rejected its stored password, and iRobot has "
+                "locked the account for a while; asking it again in an hour",
+            )
+            return None
         next_login[entry.entry_id] = now + REJECTED_INTERVAL_SEC
         log.warning(
             "the robot rejected its stored password, and iRobot rejected the "
@@ -96,7 +108,7 @@ async def async_password_from_account(
     # The entry's setup takes this login instead of making another.
     async_offer(hass, account, username, password)
     current = robot_password_of(account, blid)
-    return current if current != refused else None
+    return current if current not in refused else None
 
 
 @callback
