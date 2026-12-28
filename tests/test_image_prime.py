@@ -40,7 +40,7 @@ def _square(x0, y0, size=2000.0):
     return [(x0, y0), (x0 + size, y0), (x0 + size, y0 + size), (x0, y0 + size)]
 
 
-def _rooms_image(*, live=None, positions=(), floor=True):
+def _rooms_image(*, live=None, positions=(), floor=True, include_live=True):
     r = img.PrimeRoomsImage.__new__(img.PrimeRoomsImage)
     r._renderer = None
     r._polygons = {"3": _square(0, 0), "5": _square(2500, 0)}
@@ -54,7 +54,7 @@ def _rooms_image(*, live=None, positions=(), floor=True):
         zone_polygons={}, p2map_id="m1")
     r._live_bundle = live
     r._show_live_overlay = True
-    r._include_live = True
+    r._include_live = include_live
     r._dock_position = lambda: (100.0, 100.0)   # a method on the real class
     r._live_position_belongs_here = lambda: True
     r._config_entry = MagicMock()
@@ -844,6 +844,30 @@ class TestPrimeLiveMap:
 
 
 class TestPrimeRoomsRender:
+
+    def test_svg_cleaning_map_keeps_a_png_rooms_map_for_notifications(self, hass):
+        entry = _real_entry(hass)
+        rooms_map = img.PrimeRoomsImage("0123456789ABCDEF", entry, hass)
+        cleaning_map = img.PrimeRoomsImage(
+            "0123456789ABCDEF", entry, hass, include_live=True
+        )
+
+        assert rooms_map.content_type == "image/png"
+        assert cleaning_map.content_type == "image/svg+xml"
+
+    def test_png_rooms_map_keeps_the_outlined_robot_marker(self):
+        entity = _rooms_image(
+            live={"manifest": {}},
+            positions=[(100.0, 100.0, 0.0)],
+            include_live=False,
+        )
+        png = Image.open(io.BytesIO(entity._render_image())).convert("RGB")
+        px, py = entity._renderer._mm_to_px_fit(100.0, 100.0)
+        body = (round(px - 7), round(py))
+        ring = (round(px), round(py - 10))
+
+        assert png.getpixel(body) == (0, 0, 0)
+        assert png.getpixel(ring) == (255, 255, 255)
 
     async def test_cleaning_map_serves_svg_without_allocating_a_raster(self, hass, monkeypatch):
         entry = _real_entry(hass)
