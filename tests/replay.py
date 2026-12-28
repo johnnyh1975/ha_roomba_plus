@@ -704,6 +704,8 @@ class PrimeReplay:
         """Move the clock, then one named shadow update."""
         assert self.robot is not None
         self.clock.move_to(self._start + seconds)
+        # The cloud keeps what it pushed: a later read answers with it.
+        self.robot.shadows[name] = {**self.robot.shadows.get(name, {}), **reported}
         self.robot.named.queue.put_nowait(SimpleNamespace(
             topic=f"$aws/things/{self.blid}/shadow/name/{name}/update/accepted",
             payload={"state": {"reported": reported}},

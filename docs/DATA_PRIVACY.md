@@ -103,6 +103,9 @@ The robot itself stays on the local connection either way.
 | Consumable parts | Every 6 hours |
 | Schedules, room names, quiet hours, favorites | Every 15 minutes |
 
+While a robot is unavailable, Roomba+ also asks for its status itself: at once,
+then after 1, 2, 4 and 8 minutes, then every 15 minutes, until it is back.
+
 A command from Home Assistant goes out at once; the state change it causes
 arrives by push. A Classic robot without an account generates no traffic beyond
 its own local connection.
