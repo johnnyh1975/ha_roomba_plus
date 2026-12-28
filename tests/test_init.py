@@ -216,7 +216,7 @@ class TestTheTlsContextIsBuiltOffTheLoop:
         source = inspect.getsource(integration._phase_connect)
 
         warm = source.index("_warm_tls_context")
-        build = source.index("roomba = RoombaClient(")
+        build = source.index("_async_connect_client(")
 
         assert warm < build, "the context must be cached before construction"
 

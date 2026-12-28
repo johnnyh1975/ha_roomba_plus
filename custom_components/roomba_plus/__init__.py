@@ -29,11 +29,12 @@ from typing import Any, Final
 # traceback. Guarding it lets setup below say what is wrong and raise
 # the repair that names the conflict.
 try:
-    from roombapy import RoombaClient, RoombaConnectionError
+    from roombapy import RoombaAuthError, RoombaClient, RoombaConnectionError
 
     ROOMBAPY_IMPORT_ERROR: str | None = None
 except ImportError as _roombapy_exc:  # pragma: no cover - environment
     RoombaClient = None  # type: ignore[assignment,misc]
+    RoombaAuthError = Exception  # type: ignore[assignment,misc]
     RoombaConnectionError = Exception  # type: ignore[assignment,misc]
     ROOMBAPY_IMPORT_ERROR = str(_roombapy_exc)
 
@@ -168,7 +169,7 @@ from .prime_coordinator import (
     PrimeStatusCoordinator,
     note_prime_firmware,
 )
-from . import capabilities, cloud_errors, cloud_map_store, log_ring, mission_recorder, mqtt_session
+from . import capabilities, cloud_errors, cloud_map_store, local_password, log_ring, mission_recorder, mqtt_session
 from .reported_state import roomba_reported_state  # re-exported, see the module
 from .cloud_account import async_acquire, async_release
 from .robot_log import robot_logger
@@ -373,6 +374,54 @@ def _warm_tls_context() -> None:
             exc_info=True,
         )
 
+async def _async_connect_client(
+    hass: HomeAssistant, config_entry: RoombaConfigEntry
+) -> RoombaClient | None:
+    """A client connected to the robot; None when it reported nothing.
+
+    A PASSWORD THE ROBOT REJECTS IS REPLACED ONCE by the one the iRobot
+    account names (4.9.2, local_password.py). It is stored unless the
+    robot rejects that one too: the old one is known to be wrong.
+
+    Raises CannotConnect; its cause is a RoombaAuthError when the robot
+    rejected the password."""
+    def _client(password: str) -> RoombaClient:
+        return RoombaClient(
+            config_entry.data[CONF_HOST], config_entry.data[CONF_BLID], password,
+        )
+
+    stored = config_entry.data[CONF_PASSWORD]
+    roomba = _client(stored)
+    try:
+        connected = await async_connect_or_timeout(hass, roomba)
+        local_password.async_forget(hass, config_entry.entry_id)
+        return roomba if connected else None
+    except CannotConnect as err:
+        if not isinstance(err.__cause__, RoombaAuthError):
+            raise
+        current = await local_password.async_password_from_account(hass, config_entry, stored)
+        if current is None:
+            raise
+
+    def _keep() -> None:
+        robot_logger(_LOGGER, config_entry).info(
+            "the robot has a new password; took it from the iRobot account"
+        )
+        hass.config_entries.async_update_entry(
+            config_entry, data={**config_entry.data, CONF_PASSWORD: current},
+        )
+
+    roomba = _client(current)
+    try:
+        connected = await async_connect_or_timeout(hass, roomba)
+    except CannotConnect as err:
+        if not isinstance(err.__cause__, RoombaAuthError):
+            _keep()
+        raise
+    _keep()
+    return roomba if connected else None
+
+
 async def _phase_connect(ctx: _SetupContext) -> bool:
     """Phase 1 — Migrate options, create the client, connect, register stop listener.
 
@@ -457,19 +506,20 @@ async def _phase_connect(ctx: _SetupContext) -> bool:
             "has been removed from the settings form"
         )
 
-    roomba = RoombaClient(
-        config_entry.data[CONF_HOST],
-        config_entry.data[CONF_BLID],
-        config_entry.data[CONF_PASSWORD],
-    )
-
     try:
-        if not await async_connect_or_timeout(hass, roomba):
-            return False
+        roomba = await _async_connect_client(hass, config_entry)
     except CannotConnect as err:
+        rejected = isinstance(err.__cause__, RoombaAuthError)
+        host = str(config_entry.data[CONF_HOST])
         raise exceptions.ConfigEntryNotReady(
-            f"Cannot connect to Roomba at {config_entry.data[CONF_HOST]}", translation_domain=DOMAIN, translation_key="cannot_connect_local", translation_placeholders={"host": str(config_entry.data[CONF_HOST])}
+            f"The robot at {host} rejected its password" if rejected
+            else f"Cannot connect to Roomba at {host}",
+            translation_domain=DOMAIN,
+            translation_key="local_password_rejected" if rejected else "cannot_connect_local",
+            translation_placeholders={"host": host},
         ) from err
+    if roomba is None:
+        return False
 
     async def _async_disconnect_on_stop(event: Any) -> None:
         await async_disconnect_or_timeout(hass, roomba)
@@ -1291,6 +1341,8 @@ async def _phase_finalize(ctx: _SetupContext) -> None:
     _watcher = LocalAvailabilityWatcher(hass, roomba, config_entry.data[CONF_BLID])
     _watcher.start()
     config_entry.async_on_unload(_watcher.stop)
+    # And a password the robot rejects while running (4.9.2).
+    local_password.async_watch(hass, config_entry, roomba)
 
     # LIVE POSITION FOR ROBOTS THAT DO NOT PUBLISH ONE (4.3). Created
     # before the platforms so the map image and the tracker find it when
@@ -3104,6 +3156,7 @@ async def async_remove_entry(
 
     entry_id = config_entry.entry_id
     hass.data.get(_PRIME_PREFIX_RELOADS, {}).pop(entry_id, None)
+    local_password.async_forget(hass, entry_id)
     removed = 0
     for label, key_template in _STORAGE_KEYS_TO_REMOVE:
         key = key_template.format(entry_id=entry_id)

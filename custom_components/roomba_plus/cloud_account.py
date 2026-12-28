@@ -357,6 +357,17 @@ def async_diagnostics(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
     return {"shares_login": False}
 
 
+def robot_password_of(account: CloudAccount | None, blid: str) -> str | None:
+    """The local password of one robot, as the login names it. None when
+    the login does not list the robot or has none for it."""
+    if account is None:
+        return None
+    robots: Any = account.login_result.raw.get("robots")
+    info = robots.get(blid) if isinstance(robots, dict) else None
+    password = info.get("password") if isinstance(info, dict) else None
+    return password if isinstance(password, str) and password else None
+
+
 def _robot_count(account: CloudAccount | None) -> int | None:
     if account is None:
         return None

@@ -2901,6 +2901,9 @@
     "cannot_connect_local": {
       "message": "Cannot connect to the robot at {host}."
     },
+    "local_password_rejected": {
+      "message": "The robot at {host} rejected its password. It gets a new one when it is reset or added to an iRobot account again. Choose Reconfigure on this entry (⋮): leave the password empty to take it from the linked iRobot account, or enter the one the robot gives when you hold its HOME button."
+    },
     "start_time_required": {
       "message": "A start time is required."
     },
