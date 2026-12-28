@@ -37,6 +37,7 @@ from typing import Any, Final
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from . import commands, room_cleaning
 from .classic_schedule_write import (
     LEGACY_KEY,
     MODERN_KEY,
@@ -405,15 +406,7 @@ async def _room_cmd(
     rooms = call.get("rooms")
     if not rooms:
         return None
-    # Late imports: room_cleaning is a large module, and keeping the
-    # import here avoids any load-order cycle with it.
-    from .commands import CAREFUL_PARAM_KEY  # noqa: PLC0415
-    from .room_cleaning import (  # noqa: PLC0415
-        async_get_room_cleaning_backend,
-        match_room_names,
-    )
-
-    if _careful_requested(call) and CAREFUL_PARAM_KEY is None:
+    if _careful_requested(call) and commands.CAREFUL_PARAM_KEY is None:
         # Careful Drive is a per-room param whose robot field name is not
         # confirmed yet (commands.CAREFUL_PARAM_KEY). Refusing beats
         # writing a schedule that silently drops what the user asked for.
@@ -425,7 +418,7 @@ async def _room_cmd(
             translation_key="schedule_careful_unverified",
         )
 
-    backend = async_get_room_cleaning_backend(config_entry, hass)
+    backend = room_cleaning.async_get_room_cleaning_backend(config_entry, hass)
     if backend is None:
         raise ServiceValidationError(
             "This robot cannot target rooms, so a room schedule cannot be "
@@ -442,7 +435,7 @@ async def _room_cmd(
     bare_map = getattr(backend, "bare_map", None)
     bare_map = bare_map if isinstance(bare_map, str) else None
     names = [str(room) for room in rooms]
-    room_ids, unknown = match_room_names(available, names, bare_map)
+    room_ids, unknown = room_cleaning.match_room_names(available, names, bare_map)
     if unknown:
         # A scheduled room may be a clean zone; type it as one, as
         # clean_room does (zones_by_name()).
@@ -451,7 +444,7 @@ async def _room_cmd(
         except Exception:  # noqa: BLE001
             zones = {}
         if zones:
-            room_ids, unknown = match_room_names(
+            room_ids, unknown = room_cleaning.match_room_names(
                 {**zones, **available}, names, bare_map
             )
     if unknown:
