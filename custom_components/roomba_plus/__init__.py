@@ -2003,7 +2003,6 @@ class _PrimeSetupContext:
     config_entry: RoombaConfigEntry
     # ── Phase 1: connection ───────────────────────────────────────────────────
     blid: str = ""
-    username: str = ""
     prime_robot: Any = None
     prime_rest: Any = None
     coordinator: PrimeCoordinator = dataclasses.field(init=False)
@@ -2120,7 +2119,7 @@ async def _prime_phase_connect(ctx: _PrimeSetupContext) -> None:
     )
     await status_coordinator.async_start()
 
-    ctx.blid, ctx.username = blid, username
+    ctx.blid = blid
     ctx.prime_robot = prime_robot
     ctx.prime_rest = PrimeRest(account.prime_rest(), blid)
     ctx.coordinator, ctx.status_coordinator = coordinator, status_coordinator
@@ -2391,7 +2390,7 @@ def _build_prime_runtime_data(ctx: _PrimeSetupContext) -> RoombaData:
 async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     """Capabilities, restored state, listeners, platforms, first sync."""
     hass, config_entry = ctx.hass, ctx.config_entry
-    blid, username, prime_robot = ctx.blid, ctx.username, ctx.prime_robot
+    blid, prime_robot = ctx.blid, ctx.prime_robot
     coordinator, status_coordinator = ctx.coordinator, ctx.status_coordinator
     prime_mission_store, serial_info = ctx.mission_store, ctx.serial_info
     prime_favorites = ctx.favorites
@@ -2623,7 +2622,7 @@ async def _prime_phase_finalize(ctx: _PrimeSetupContext) -> None:
     #
 
     _LOGGER.info(
-        "Roomba+ (V4/Prime) connected to cloud for %s (blid=%s)", username, blid
+        "Roomba+ (V4/Prime) connected to the cloud (blid=%s)", blid
     )
     _reload_on_prime_prefix_change(hass, config_entry, prime_robot)
 

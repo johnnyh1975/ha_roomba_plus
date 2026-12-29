@@ -639,6 +639,11 @@ class MissionArchive:
         record = replace(mission)       # `_replace` completes it from the stored one
         if record.number is None or record.number < 0:
             return False
+        # By number and start, whatever the counter did since: after a reset
+        # the cloud still lists the missions from before it.
+        for index, known in enumerate(self._records):
+            if known.number == record.number and known.start_ts == record.start_ts:
+                return self._replace(index, record)
 
         # THE ROBOT'S COUNTER CAN START AGAIN (a factory reset, a replacement
         # unit). Its numbers are then all stored already, so this comes
@@ -664,24 +669,22 @@ class MissionArchive:
             self._last_nMssn = 0
             self._last_nMssn_start_ts = 0
         elif stored:
-            return self._replace(record)
+            return False
 
         self._add(record)
         return True
 
-    def _replace(self, record: MissionRecord) -> bool:
+    def _replace(self, index: int, record: MissionRecord) -> bool:
         """Put the cloud's record in place of the stored one of the same
         mission. What an older version did not keep comes back this way;
         what the cloud no longer says stays."""
-        for index, stored in enumerate(self._records):
-            if stored.number == record.number and stored.start_ts == record.start_ts:
-                record.fill_from(stored)
-                if record == stored:
-                    return False
-                self._records[index] = record
-                self._cumulative_sqft += (record.sqft or 0.0) - (stored.sqft or 0.0)
-                return True
-        return False
+        stored = self._records[index]
+        record.fill_from(stored)
+        if record == stored:
+            return False
+        self._records[index] = record
+        self._cumulative_sqft += (record.sqft or 0.0) - (stored.sqft or 0.0)
+        return True
 
     # ── Internal append ───────────────────────────────────────────────────
 

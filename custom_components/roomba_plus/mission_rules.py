@@ -56,7 +56,10 @@ def classify_mission_result(record: dict[str, Any]) -> str:
     """
     done: str = record.get("done", "") or ""
     done_raw: str = record.get("done_raw", "") or ""
-    pause_id: int = int(record.get("pauseId", 0) or 0)
+    try:
+        pause_id = int(record.get("pauseId", 0) or 0)
+    except (OverflowError, TypeError, ValueError):
+        pause_id = 0
 
     if done == "done":
         return "completed"
