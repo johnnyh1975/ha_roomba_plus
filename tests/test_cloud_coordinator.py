@@ -465,7 +465,7 @@ class TestTheMissionsOfTheCloud:
     async def test_without_a_history_the_stored_missions_stand_in(self, hass):
         """They were handed over under the store's names, which no sensor
         read: the completion rate said 0 % and no error was found."""
-        from custom_components.roomba_plus import sensor_cloud as sc
+        from custom_components.roomba_plus import mission_statistics
 
         now = int(datetime.now(UTC).timestamp())
         c = self._with_store(
@@ -480,8 +480,8 @@ class TestTheMissionsOfTheCloud:
 
         assert c.cloud_missions == []
         assert [m.id for m in c.missions] == ["m_3", "m_2", "m_1"]
-        assert sc._raw_completion_rate(c.missions) == 66.7
-        assert sc._raw_cloud_last_error_code(c.missions) == 17
+        assert mission_statistics.completion_rate(c.missions) == 66.7
+        assert mission_statistics.last_error(c.missions).error_code == 17
         assert list(c.daily_dirt_density.values()) == [pytest.approx(4 / (100 * 0.09290304))]
         # The store's own records keep their results.
         assert [r.result for r in c._mission_store.records][1:3] == ["stuck_and_resumed", "error"]

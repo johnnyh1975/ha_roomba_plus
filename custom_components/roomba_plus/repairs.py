@@ -39,6 +39,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import capabilities
+from .mission_statistics import usual_daily_dirt
 from .const import (
     DOMAIN,
     EVENT_CANCELLATION_RECURRENCE,
@@ -1251,14 +1252,11 @@ async def async_check_schedule_optimisation(
     if data.mission_store is None:
         return
 
-    import statistics as _stat
     from datetime import timedelta
 
     # P4: per-day dirt density now cached on coordinator; read directly.
     daily_density = data.cloud_coordinator.daily_dirt_density
-    if len(daily_density) < 5:
-        return
-    baseline = _stat.median(daily_density.values())
+    baseline = usual_daily_dirt(daily_density)
     if not baseline:
         return
 

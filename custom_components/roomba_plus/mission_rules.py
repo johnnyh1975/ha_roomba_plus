@@ -129,16 +129,11 @@ def mission_counts(record: MissionRecord) -> dict[str, Any]:
     """How often a stored mission recharged, found dirt and emptied its
     bin, by the names Home Assistant shows. None where nothing is known; a
     0 stays a 0.
-
-    A stored record keeps the cloud's names (`chrgs`, `dirt`, `evacs`,
-    MissionStore._merge_cloud_fields); the Prime sync writes `evacuations`.
-    The last mission summary read names no record has (#350).
     """
-    evacs = record.evac_count
     return {
         "recharges": record.recharge_count,
         "dirt_events": record.dirt,
-        "evacuations": evacs if evacs is not None else record.evac_count,
+        "evacuations": record.evac_count,
     }
 
 

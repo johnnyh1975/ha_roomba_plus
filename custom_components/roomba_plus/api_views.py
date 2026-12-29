@@ -44,6 +44,7 @@ from .mission_record import MissionRecord
 from .const import DOMAIN, SQFT_TO_M2
 from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
+from .mission_statistics import usual_daily_dirt
 from .mission_store import room_coverage
 from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
@@ -439,11 +440,7 @@ class MissionHistoryView(RoombaPlusView):
             _daily_density: dict[str, float] = {}
             if data.has_cloud and data.cloud_coordinator is not None:
                 _daily_density = data.cloud_coordinator.daily_dirt_density
-                # 30-day baseline: median of all cached per-day medians
-                all_densities = list(_daily_density.values())
-                if len(all_densities) >= 5:
-                    import statistics as _stat
-                    _p30d_baseline = _stat.median(all_densities)
+                _p30d_baseline = usual_daily_dirt(_daily_density)
 
             # L5: per-room relative dirtiness from RobotProfileStore
             _room_dirt_relative: dict[str, float] | None = None

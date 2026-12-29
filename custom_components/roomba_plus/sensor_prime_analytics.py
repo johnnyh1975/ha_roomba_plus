@@ -3,8 +3,8 @@
 Classic computes these four sensors from the records of its cloud
 mission history. A Prime robot has no such history, but every mission
 it ran is in the mission store. `window_records` works out the figures
-Prime does not report by itself, so the formulas in sensor_cloud are the
-ones both generations use, and the entities keep Classic's keys, names
+Prime does not report by itself, so the functions of mission_statistics are
+the ones both generations use, and the entities keep Classic's keys, names
 and attributes.
 
 What Prime does not report is left out instead of guessed:
@@ -20,7 +20,6 @@ other mission sensors.
 from __future__ import annotations
 
 from dataclasses import replace
-import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
@@ -33,20 +32,11 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.helpers.typing import StateType
 
 from .mission_record import MissionRecord
-from .const import SQFT_TO_M2, get_localized_error_entry
+from . import mission_statistics
+from .const import SQFT_TO_M2
 from .entity import IRobotEntity
 from .mission_rules import in_cloud_words
-from .sensor_cloud import (
-    _classify_dirt_cause,
-    _raw_cleaning_speed,
-    _raw_cleaning_speed_trend,
-    _raw_completion_rate,
-    _raw_dirt_density,
-    _raw_dirt_density_trend,
-    _raw_dirt_events,
-    _raw_evacuations,
-    _raw_recharge_fraction,
-)
+from .sensor_cloud import error_attributes, per_charge_attributes, performance_attributes
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -105,37 +95,15 @@ class PrimeCleaningPerformanceSensor(_PrimeAnalyticsSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_completion_rate(self._records)
+        return mission_statistics.completion_rate(self._records)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         records = self._records
-        attrs: dict[str, Any] = {}
-        if not records:
-            return attrs
-        speed = _raw_cleaning_speed(records)
-        if speed is not None:
-            attrs["speed_m2_per_min"] = speed
-        trend = _raw_cleaning_speed_trend(records)
-        if trend is not None:
-            attrs["trend"] = trend
-        # The robot health score reads it (4.8-8), as on Classic.
-        self._config_entry.runtime_data.cleaning_speed_trend_value = (
-            str(trend) if trend is not None else None
-        )
-        dirt_trend = _raw_dirt_density_trend(records)
-        if dirt_trend is not None:
-            attrs["dirt_trend"] = dirt_trend
-            if dirt_trend == "rising" and trend is not None:
-                attrs["dirt_cause"] = _classify_dirt_cause(str(dirt_trend), str(trend))
-        store = self._store
-        recent_sqft = next((r.sqft for r in records if r.sqft), None)
-        p75 = store.p75_area(60)
-        if recent_sqft is not None and p75:
-            attrs["coverage_pct"] = round(float(recent_sqft) / p75 * 100, 1)
-        streak = store.clean_streak()
-        if streak is not None:
-            attrs["clean_streak"] = streak
+        attrs = performance_attributes(records, self._store)
+        if records:
+            # The robot health score reads it (4.8-8), as on Classic.
+            self._config_entry.runtime_data.cleaning_speed_trend_value = attrs["trend"]
         return attrs
 
 
@@ -163,10 +131,10 @@ class PrimeCleaningAnalytics30dSensor(_PrimeAnalyticsSensor):
         minutes = [r.duration_min for r in records if r.duration_min is not None]
         if minutes:
             attrs["time_h"] = round(sum(minutes) / 60, 1)
-        density = _raw_dirt_density(records)
+        density = mission_statistics.dirt_density(records)
         if density is not None:
             attrs["dirt_density"] = density
-        recharge = _raw_recharge_fraction(records)
+        recharge = mission_statistics.recharge_share(records)
         if recharge is not None:
             attrs["recharge_pct"] = recharge
         return attrs
@@ -197,19 +165,10 @@ class PrimeEventCounts30dSensor(_PrimeAnalyticsSensor):
         if not records:
             return attrs
         if any(r.evac_count is not None for r in records):
-            attrs["evacuations"] = _raw_evacuations(records)
+            attrs["evacuations"] = mission_statistics.evacuations(records)
         if any(r.dirt is not None for r in records):
-            attrs["dirt_events"] = _raw_dirt_events(records)
-        last = self._last_error()
-        if last is not None and last.error_code:
-            if last.end_ts:
-                attrs["error_time"] = datetime.datetime.fromtimestamp(
-                    last.end_ts, tz=datetime.UTC
-                ).isoformat()
-            label = get_localized_error_entry(last.error_code, "en", prime=True).get("label")
-            if label:
-                attrs["error_label"] = label
-        return attrs
+            attrs["dirt_events"] = mission_statistics.dirt_events(records)
+        return {**attrs, **error_attributes(self._last_error(), prime=True)}
 
 
 class PrimeMissionsPerChargeSensor(_PrimeAnalyticsSensor):
@@ -225,26 +184,11 @@ class PrimeMissionsPerChargeSensor(_PrimeAnalyticsSensor):
     )
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def _counts(self) -> tuple[int, int]:
-        records = self._records
-        recharged = sum(1 for r in records if (r.recharge_min or 0) > 0)
-        return len(records), recharged
-
     @property
     def native_value(self) -> StateType:
-        total, recharged = self._counts()
-        if not total:
-            return None
-        return round(total / (1 + recharged), 2)
+        figures = mission_statistics.per_charge(self._records)
+        return figures.missions_per_charge if figures is not None else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        total, recharged = self._counts()
-        if not total:
-            return {}
-        return {
-            "missions_30d": total,
-            "mid_mission_recharges_30d": recharged,
-            "single_charge_pct": round((total - recharged) / total * 100, 1),
-        }
-
+        return per_charge_attributes(self._records)

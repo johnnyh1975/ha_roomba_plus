@@ -35,10 +35,6 @@ import asyncio
 from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 from unittest.mock import patch
-from custom_components.roomba_plus.sensor import _raw_cleaning_speed
-from custom_components.roomba_plus.sensor import _raw_dirt_density
-from custom_components.roomba_plus.sensor import _raw_recharge_fraction
-from custom_components.roomba_plus.sensor import _raw_cleaning_speed_trend
 from custom_components.roomba_plus.sensor import _battery_capacity_retention
 from custom_components.roomba_plus.sensor import _estimated_battery_eol
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore

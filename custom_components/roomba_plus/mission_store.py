@@ -26,7 +26,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .mission_record import MissionRecord, read_records
+from . import mission_statistics
+from .mission_record import FINISHED_RESULTS, MissionRecord, read_records
 from .const import (
     RESULT_EVAC_ONLY,
     ROOMS_AWAITING_CLOUD,
@@ -428,7 +429,7 @@ class MissionStore:
         return sum(
             1
             for r in self.records
-            if r.result in ("completed", "stuck_and_resumed")
+            if r.finished
         )
 
     @property
@@ -954,8 +955,6 @@ class MissionStore:
             ),
         }
 
-    #: The robot finished the mission, on its own or after getting stuck.
-    FINISHED_RESULTS: frozenset[str] = frozenset({"completed", "stuck_and_resumed"})
     # All result values that represent a stuck/failure event.
     STUCK_RESULTS: frozenset[str] = frozenset({
         "stuck", "stuck_and_resumed", "stuck_and_abandoned"
@@ -1070,7 +1069,7 @@ class MissionStore:
             # F6c: blocked_timeout counts as total but not completed.
             completed = sum(
                 1 for r in records
-                if r.result in ("completed", "stuck_and_resumed")
+                if r.finished
             )
             stuck = sum(
                 1 for r in records
@@ -1101,7 +1100,7 @@ class MissionStore:
             dominant = (
                 "stuck" if results & {"stuck", "stuck_and_abandoned"} else
                 "error" if has_error else
-                "completed" if results & {"completed", "stuck_and_resumed"} else
+                "completed" if results & FINISHED_RESULTS else
                 "cancelled" if results & {"cancelled", "cancelled_by_user"} else
                 "none"
             )
@@ -2094,7 +2093,7 @@ class MissionStore:
         windows: list[MissionWindow] = []
         completed_starts: set[str] = {
             r.started_at for r in records
-            if r.started_at and r.result in ("completed", "stuck_and_resumed")
+            if r.started_at and r.finished
         }
 
         for i in range(len(records) - 1):
@@ -2126,7 +2125,7 @@ class MissionStore:
         today = dt_util.now().date()
         completed_dates: set[date] = set()
         for r in self._records:
-            if r.result in ("completed", "stuck_and_resumed"):
+            if r.finished:
                 dt = dt_util.parse_datetime(r.started_at or "")
                 if dt:
                     completed_dates.add(dt_util.as_local(dt).date())
@@ -2169,14 +2168,13 @@ class MissionStore:
         so the sensor activates within a week of first install.
         """
         areas = [
-            r.area_sqft
+            float(r.area_sqft)
             for r in self.query(days)
             if r.area_sqft is not None and r.area_sqft > 0
         ]
         if len(areas) < 5:
             return None
-        areas.sort()
-        return float(areas[int(len(areas) * 0.75)])
+        return mission_statistics.upper_quartile(areas)
 
     def wear_data(self, days: int) -> list[dict[str, Any]]:
         """Return daily bbrun.hr snapshots for the last `days` days.
@@ -2309,7 +2307,7 @@ class MissionStore:
         )
 
         if rewrite_allowed and cloud.result == "error_battery" and (
-            by_count or local_result in ("completed", "stuck_and_resumed")
+            by_count or local_result in FINISHED_RESULTS
         ):
             local.result = "error"
             local.result_corrected_from_cloud = True
@@ -2330,7 +2328,7 @@ class MissionStore:
 
         elif (
             rewrite_allowed
-            and local_result in ("completed", "stuck_and_resumed")
+            and local_result in FINISHED_RESULTS
             # NOT ONLY THE USER'S STOP (#339): the same words the mission
             # archive calls cancelled, so the two do not disagree.
             and _adopted_result(cloud)[0] == "cancelled"
@@ -2404,39 +2402,12 @@ class MissionStore:
           dirt_p75            (75th-percentile dirt_events from cloud-merged records)
         """
         records = self.query(days)
-        if len(records) < 20:
-            return None
-
-        durations = [r.duration_min for r in records if r.duration_min is not None]
-        areas = [r.area_sqft for r in records
-                 if r.area_sqft is not None and r.area_sqft > 0]
-        recharges = [r.recharge_min for r in records
-                     if r.recharge_min is not None]
-        dirts = [r.dirt for r in records if r.dirt is not None]
-
-        if len(durations) < 20:
-            return None
-
-        dur_mean = statistics.mean(durations)
-        dur_std  = statistics.stdev(durations) if len(durations) > 1 else 0.0
-        area_mean = statistics.mean(areas) if areas else None
-        area_std  = statistics.stdev(areas) if len(areas) > 1 else 0.0
-        rch_mean  = statistics.mean(recharges) if recharges else 0.0
-
-        # 75th-percentile dirt events
-        dirt_p75: float | None = None
-        if dirts:
-            dirts.sort()
-            dirt_p75 = dirts[int(len(dirts) * 0.75)]
-
-        return {
-            "duration_mean": dur_mean,
-            "duration_std":  dur_std,
-            "area_mean":     area_mean,
-            "area_std":      area_std,
-            "recharge_mean": rch_mean,
-            "dirt_p75":      dirt_p75,
-        }
+        return mission_statistics.usual_mission(
+            [r.duration_min for r in records if r.duration_min is not None],
+            [r.area_sqft for r in records if r.area_sqft is not None],
+            [r.recharge_min for r in records if r.recharge_min is not None],
+            [r.dirt for r in records if r.dirt is not None],
+        )
 
     @staticmethod
     def compute_archive_stats(records: list[MissionRecord]) -> dict[str, Any] | None:
@@ -2449,31 +2420,12 @@ class MissionStore:
         completed = [
             r for r in records if r.result in ("completed", "cancelled_by_user")
         ]
-        durations = [r.duration_min for r in completed if r.duration_min is not None]
-        areas = [r.sqft for r in completed if r.sqft is not None and r.sqft > 0]
-        dirts = [r.dirt for r in completed if r.dirt is not None]
-
-        if len(durations) < 20:
-            return None
-
-        dur_mean = statistics.mean(durations)
-        dur_std  = statistics.stdev(durations) if len(durations) > 1 else 0.0
-        area_mean = statistics.mean(areas) if areas else None
-        area_std  = statistics.stdev(areas) if len(areas) > 1 else 0.0
-
-        dirt_p75: float | None = None
-        if dirts:
-            dirts_sorted = sorted(dirts)
-            dirt_p75 = dirts_sorted[int(len(dirts_sorted) * 0.75)]
-
-        return {
-            "duration_mean": dur_mean,
-            "duration_std":  dur_std,
-            "area_mean":     area_mean,
-            "area_std":      area_std,
-            "recharge_mean": 0.0,   # not known in the archive
-            "dirt_p75":      dirt_p75,
-        }
+        return mission_statistics.usual_mission(
+            [r.duration_min for r in completed if r.duration_min is not None],
+            [r.sqft for r in completed if r.sqft is not None],
+            [],
+            [r.dirt for r in completed if r.dirt is not None],
+        )
 
     def anomaly_reason(
         self,
@@ -3054,7 +3006,7 @@ class MissionStore:
                 slot[0] += round(float(area_sqft) * SQFT_TO_M2, 2)
                 slot[3] = 1.0
             slot[1] += float(r.duration_min or 0)
-            slot[2] += 1.0 if r.result in ("completed", "stuck_and_resumed") else 0.0
+            slot[2] += 1.0 if r.finished else 0.0
 
         area_stats: list[StatisticData] = []
         duration_stats: list[StatisticData] = []
