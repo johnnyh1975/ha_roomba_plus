@@ -84,6 +84,10 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    passed before. The fakes answer only what a recording or capture
    shows, and say where it comes from; what none shows is not answered,
    and a test that needs it sends it itself.
+   What an entity shows for a mission is tested from the recording to
+   the state machine (`tests/test_entity_values.py`). Its snapshots show
+   every value a change moves: a restructuring moves none, and a fix
+   names the ones it moves in the pull request.
 12. **Properties for what takes many inputs.** A resolver, a parser or a
    rule over mission records gets a Hypothesis property beside its
    example tests, in the module's test file. Pushes run 200 examples,

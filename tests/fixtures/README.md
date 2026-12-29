@@ -89,3 +89,11 @@ it over hours later, so the two records share their start and not their
 end. Fifteen of the 79 records are such cloud copies; eight more are
 cloud records of missions with no local record, which stay.
 Tests: `TestTheCloudsCopyOfAnErrorMission` in `test_mission_store.py`.
+
+## entity_values/ — written by a test, not a capture
+
+What every entity shows halfway through each recording and after it, one
+line per entity, and `unfilled.json`, the entities no recording gives a
+value. `tests/test_entity_values.py` compares and, with
+`UPDATE_ENTITY_VALUES=1`, writes them. A line here is what the code does
+today, not proof that it is right.
