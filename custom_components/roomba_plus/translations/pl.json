@@ -2184,8 +2184,11 @@
         "step": {
           "init": {
             "title": "Nazwij wykryte pomieszczenia",
-            "description": "Roomba+ wykrył nowe pomieszczenia. Otwórz ustawienia, aby je nazwać."
+            "description": "{map}\n\n{robot}: te pomieszczenia z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc pomieszczenia pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każde pomieszczenie to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje pomieszczeniu nazwę.\n\nWpisz nazwę w polu każdego pomieszczenia, które chcesz nazwać, a pozostałe zostaw puste. Nazwane pomieszczenia pojawiają się na liście „Wybierz strefę” i w historii misji."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Do nadawania nazw potrzebna jest mapa robota, aby było widać, który numer jest którym pomieszczeniem, a Roomba+ nie ma jeszcze mapy do pokazania. W robocie ze Smart Map jest to Mapa pomieszczeń z Twojego konta iRobot. W robocie bez Smart Map jest to mapa „Trasa sprzątania”: włącz „Włącz mapę na żywo” w Konfiguruj → Mapa i pozwól robotowi raz posprzątać. W obu przypadkach encja obrazu mapy musi być włączona."
         }
       }
     },

@@ -39,6 +39,7 @@ from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -55,6 +56,7 @@ from .const import (
     EVENT_STUCK_PATTERN,
     MAP_RETRAIN_STUCK_MINUTES,
     MAP_RETRAIN_WARN_MINUTES,
+    SIGNAL_MAP_IMAGES_UPDATED,
     get_localized_error_entry,
 )
 from .care_guides import (
@@ -72,6 +74,7 @@ from .maintenance_store import MaintenanceStore
 from .parts_catalog import help_url_for
 from .robot_log import robot_logger
 from .reported_state import roomba_reported_state
+from .room_seg_store import area_field, area_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -192,8 +195,16 @@ async def async_create_fix_flow(
         entry = entries[0] if entries else None
         return SmartZoneNamingRepairFlow(entry)
 
+    if issue_id.startswith(_AREA_NAMING_PREFIX):
+        entry = hass.config_entries.async_get_entry(issue_id[len(_AREA_NAMING_PREFIX):])
+        return AreaNamingRepairFlow(entry)
+
     # Generic fallback for unknown issues.
     return ConfirmRepairFlow()
+
+
+#: "New rooms detected" on a robot without a map of its own (image.py).
+_AREA_NAMING_PREFIX = "zones_need_naming_"
 
 
 #: Above this many zones, a field each is a worse form than one box.
@@ -472,6 +483,68 @@ class SmartZoneNamingRepairFlow(RepairsFlow):
     def _dismiss(self) -> None:
         """Delete the repair issue."""
         ir.async_delete_issue(self.hass, DOMAIN, "smart_zones_need_naming")
+
+
+class AreaNamingRepairFlow(RepairsFlow):
+    """Name the new rooms of a robot without a map of its own.
+
+    The same form as Configure -> Rooms & zones: the map with the numbers
+    and a field per room. The notice said "open the settings", and its
+    button only closed it.
+    """
+
+    def __init__(self, config_entry: Any) -> None:
+        self._config_entry = config_entry
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Show the map and the fields, or save the names."""
+        entry = self._config_entry
+        store = getattr(getattr(entry, "runtime_data", None), "room_seg_store", None)
+        if entry is None:
+            # The robot was removed.
+            return self.async_create_entry(data={})
+        if store is None:
+            # Not loaded: the rooms are not known, so the notice stays.
+            return self.async_abort(reason="naming_needs_map")
+        unnamed = store.unconfirmed_rooms
+        if not unnamed:
+            # Named meanwhile: nothing left to do.
+            return self.async_create_entry(data={})
+
+        if user_input is not None:
+            for room in unnamed:
+                if name := str(user_input.get(area_field(room.id), "")).strip():
+                    store.rename_room(room.id, name)
+            await store.async_save(self.hass, entry.entry_id)
+            async_dispatcher_send(
+                self.hass, SIGNAL_MAP_IMAGES_UPDATED.format(entry.entry_id)
+            )
+            return self.async_create_entry(data={})
+
+        # Late: naming_map imports the API views, which import the
+        # coordinators, which import this module.
+        from .naming_map import naming_map_markdown
+
+        picture = naming_map_markdown(self.hass, entry)
+        if picture is None:
+            # An abort keeps the notice.
+            return self.async_abort(reason="naming_needs_map")
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(area_field(room.id), default=room.name or vol.UNDEFINED): str
+                    for room in unnamed
+                }
+            ),
+            description_placeholders={
+                "map": picture,
+                "robot": entry.title or "this robot",
+                "zone_ids": ", ".join(area_number(room.id) for room in unnamed),
+            },
+        )
 
 
 class ConfirmRepairFlow(RepairsFlow):

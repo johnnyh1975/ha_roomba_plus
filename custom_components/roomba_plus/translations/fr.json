@@ -2184,8 +2184,11 @@
         "step": {
           "init": {
             "title": "Nommer les pièces détectées",
-            "description": "Roomba+ a détecté de nouvelles pièces. Ouvrez les paramètres pour les nommer."
+            "description": "{map}\n\n{robot} : ces pièces issues des passages de nettoyage du robot n'ont pas encore de nom : {zone_ids}. Ce robot ne conserve pas de carte, ces pièces sont donc celles de Roomba+ : il découpe la surface parcourue par le robot à ses passages étroits.\n\nSur la carte ci-dessus, chaque pièce est une surface colorée avec son numéro, ou son nom dès qu'elle en a un ; le point vert est la base. La carte est dessinée à partir de la base et peut donc apparaître tournée par rapport à votre plan. Le champ portant le même numéro nomme la pièce.\n\nSaisissez un nom dans le champ de chaque pièce à nommer et laissez les autres vides. Les pièces nommées apparaissent dans la liste « Sélectionner une zone » et dans l'historique des missions."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Pour nommer, il faut la carte du robot, afin de voir quel numéro correspond à quelle pièce, et Roomba+ n'a encore aucune carte à afficher. Sur un robot avec Smart Map, c'est la Carte des pièces, issue de votre compte iRobot. Sur un robot sans Smart Map, c'est la carte « Trajet de nettoyage » : activez « Activer la carte en direct » sous Configurer → Carte et laissez le robot nettoyer une fois. Dans les deux cas, l'entité image de la carte doit être activée."
         }
       }
     },

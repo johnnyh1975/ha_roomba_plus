@@ -2184,8 +2184,11 @@
         "step": {
           "init": {
             "title": "Nomear divisões detetadas",
-            "description": "O Roomba+ detetou novas divisões. Abre as definições para as nomear."
+            "description": "{map}\n\n{robot}: estas divisões dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as divisões são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada divisão é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada divisão que pretende nomear e deixe as restantes vazias. As divisões com nome aparecem na lista «Selecionar zona» e no histórico de missões."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Para nomear é preciso o mapa do robô, para ver que número é cada divisão, e o Roomba+ ainda não tem um mapa para mostrar. Num robô com Smart Map é o Mapa de divisões, obtido da sua conta iRobot. Num robô sem Smart Map é o mapa «Percurso de limpeza»: ative «Ativar mapa em tempo real» em Configurar → Mapa e deixe o robô limpar uma vez. Em ambos os casos, a entidade de imagem do mapa tem de estar ativada."
         }
       }
     },

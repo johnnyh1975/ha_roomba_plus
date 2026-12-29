@@ -2183,9 +2183,12 @@
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Räume benennen",
-            "description": "Roomba+ hat nach der letzten Mission neue Räume erkannt. Öffne die Einstellungen um sie zu benennen."
+            "title": "Erkannte Räume benennen",
+            "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Benannte Räume erscheinen in der Liste „Zone auswählen“ und im Reinigungsverlauf."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Zum Benennen braucht es die Karte des Roboters, damit du siehst, welche Nummer welcher Raum ist – und Roomba+ hat noch keine Karte zum Anzeigen. Bei einem Smart-Map-Roboter ist das die Raumkarte aus deinem iRobot-Konto. Bei einem Roboter ohne Smart Map ist es die Karte „Reinigungspfad“: Schalte „Live-Karte aktivieren“ unter Konfigurieren → Karte ein und lass den Roboter einmal reinigen. In beiden Fällen muss die Bild-Entity der Karte aktiviert sein."
         }
       }
     },

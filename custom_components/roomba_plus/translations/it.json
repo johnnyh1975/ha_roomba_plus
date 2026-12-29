@@ -2183,9 +2183,12 @@
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Nomina le stanze rilevate",
-            "description": "Roomba+ ha rilevato nuove stanze. Apri le impostazioni per nominarle."
+            "title": "Assegna un nome alle stanze rilevate",
+            "description": "{map}\n\n{robot}: queste stanze dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le stanze sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni stanza è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. Le stanze con nome compaiono nell'elenco «Seleziona zona» e nella cronologia delle missioni."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Per assegnare i nomi serve la mappa del robot, per vedere quale numero è quale stanza, e Roomba+ non ha ancora una mappa da mostrare. Su un robot con Smart Map è la Mappa delle stanze, ricavata dal tuo account iRobot. Su un robot senza Smart Map è la mappa «Percorso di pulizia»: attiva «Abilita mappa in tempo reale» in Configura → Mappa e lascia che il robot pulisca una volta. In entrambi i casi l'entità immagine della mappa deve essere abilitata."
         }
       }
     },

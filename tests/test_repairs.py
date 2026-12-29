@@ -3673,6 +3673,65 @@ class TestFixFlowRouting:
         assert (await flow.async_step_init({}))["type"] == "create_entry"
 
 
+class TestNewRoomsNotice:
+    """"New rooms detected" on a robot without a map of its own: its
+    button names them. It opened a bare confirmation that closed the
+    notice and named nothing."""
+
+    async def _flow(self, hass, *rooms):
+        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
+
+        store = RoomSegStore()
+        store.rooms = {r: SegRoom(id=r) for r in rooms}
+        entry = MockConfigEntry(domain=DOMAIN, title="Upstairs", data={"blid": "B"})
+        entry.add_to_hass(hass)
+        entry.runtime_data = SimpleNamespace(room_seg_store=store)
+        flow = await rp.async_create_fix_flow(hass, f"zones_need_naming_{entry.entry_id}", None)
+        flow.hass = hass
+        return flow, store
+
+    @pytest.mark.asyncio
+    async def test_it_shows_the_map_and_saves_the_names(self, hass, hass_storage):
+        flow, store = await self._flow(hass, "room_1", "room_4")
+        with patch(
+            "custom_components.roomba_plus.naming_map.naming_map_markdown",
+            return_value="![map](/x)",
+        ):
+            form = await flow.async_step_init()
+        assert form["type"] == "form"
+        assert {str(k) for k in form["data_schema"].schema} == {"Area 1", "Area 4"}
+        assert form["description_placeholders"] == {
+            "map": "![map](/x)", "robot": "Upstairs", "zone_ids": "1, 4",
+        }
+        done = await flow.async_step_init({"Area 1": " Kitchen ", "Area 4": ""})
+        await hass.async_block_till_done()
+        assert done["type"] == "create_entry"
+        assert store.rooms["room_1"].name == "Kitchen"
+        assert [r.id for r in store.unconfirmed_rooms] == ["room_4"]
+        assert "Kitchen" in str(hass_storage)
+
+    @pytest.mark.asyncio
+    async def test_without_a_map_the_notice_stays(self, hass):
+        """An abort does not remove the issue; Home Assistant removes it
+        only when the flow finishes."""
+        flow, _store = await self._flow(hass, "room_1")
+        result = await flow.async_step_init()
+        assert (result["type"], result["reason"]) == ("abort", "naming_needs_map")
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_is_not_loaded_keeps_the_notice(self, hass):
+        flow, _store = await self._flow(hass, "room_1")
+        flow._config_entry.runtime_data = None
+        assert (await flow.async_step_init())["type"] == "abort"
+
+    @pytest.mark.asyncio
+    async def test_named_meanwhile_or_robot_removed_closes_it(self, hass):
+        flow, _store = await self._flow(hass)
+        assert (await flow.async_step_init())["type"] == "create_entry"
+        gone = await rp.async_create_fix_flow(hass, "zones_need_naming_gone", None)
+        assert (await gone.async_step_init())["type"] == "create_entry"
+
+
 class TestCounterReset:
     """The robot's runtime counter below a stored baseline means the robot
     was reset or its board replaced; the maintenance baselines are wrong."""
