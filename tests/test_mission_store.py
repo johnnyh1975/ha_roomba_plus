@@ -55,6 +55,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.const import SQFT_TO_M2
+from custom_components.roomba_plus.mission_record import ERROR_RESULTS
 from custom_components.roomba_plus.mission_record import ATTRIBUTES
 from tests.mission_records import archive_of, archived, cloud_mission, cloud_missions, iso, record_of, records_of
 
@@ -2433,7 +2434,7 @@ class TestErrorRestoreLogic:
         last_error_zone = None
         for _rec in reversed(records):
             _res = _rec.result
-            if _res in MissionStore.ERROR_RESULTS and _rec.error_code:
+            if _res in ERROR_RESULTS and _rec.error_code:
                 last_error_code = _rec.error_code
                 last_error_at   = _rec.ended_at
                 last_error_zone = (_rec.zones or [None])[0]
@@ -3680,86 +3681,6 @@ class TestLatestRoomCoverage:
         assert result is not None
         assert "Bathroom" in result
         assert "19" not in result  # raw ID not in output when map resolves it
-
-
-class TestQueryByError:
-
-    def _ms_with_records(self, records):
-        from custom_components.roomba_plus.mission_store import MissionStore
-        ms = MissionStore()
-        ms._records = records
-        return ms
-
-    def _rec(self, id_, days_ago, error_code, zones=None, result="error"):
-        # v3.2.0 bug-hunt fix: was hardcoded to fixed dates like
-        # "2026-06-01T08:00:00+00:00" — a query_by_error(days=30) window
-        # is relative to wall-clock "now", so a fixed date eventually
-        # drifts outside it purely from real time passing, not from any
-        # code bug (same class of issue found and fixed in
-        # test_init_wiring.py's TestUpdateRobotProfileStoreMissionStats).
-        # days_ago is relative to "now" so this can't happen again.
-        from homeassistant.util import dt as dt_util
-        import datetime
-        started = dt_util.now() - datetime.timedelta(days=days_ago)
-        ended = started + datetime.timedelta(minutes=30)
-        return record_of({
-            "id": id_,
-            "started_at": started.isoformat(),
-            "ended_at": ended.isoformat(),
-            "result": result,
-            "error_code": error_code,
-            "zones": zones or [],
-            "duration_min": 30,
-            "initiator": "schedule",
-            "bbrun_hr": 0,
-        })
-
-    def test_returns_matching_error_code(self):
-        ms = self._ms_with_records([
-            self._rec("m_1", 5, 17, ["Kitchen"]),
-            self._rec("m_2", 4, None, [], "completed"),
-        ])
-        result = ms.query_by_error(17, days=30)
-        assert len(result) == 1
-        assert result[0].id == "m_1"
-
-    def test_different_error_code_not_returned(self):
-        ms = self._ms_with_records([
-            self._rec("m_1", 5, 15),
-        ])
-        assert ms.query_by_error(17, days=30) == []
-
-    def test_zone_filter_applied(self):
-        ms = self._ms_with_records([
-            self._rec("m_1", 5, 17, ["Kitchen"]),
-            self._rec("m_2", 4, 17, ["Hallway"]),
-        ])
-        result = ms.query_by_error(17, days=30, zone="Kitchen")
-        assert len(result) == 1
-        assert result[0].id == "m_1"
-
-    def test_zone_none_returns_all_matching_code(self):
-        ms = self._ms_with_records([
-            self._rec("m_1", 5, 17, ["A"]),
-            self._rec("m_2", 4, 17, ["B"]),
-        ])
-        assert len(ms.query_by_error(17, days=30, zone=None)) == 2
-
-    def test_returns_empty_when_no_records(self):
-        ms = self._ms_with_records([])
-        assert ms.query_by_error(17, days=30) == []
-
-    def test_zone_filter_no_match_returns_empty(self):
-        ms = self._ms_with_records([
-            self._rec("m_1", 5, 17, ["Kitchen"]),
-        ])
-        assert ms.query_by_error(17, days=30, zone="Bedroom") == []
-
-    def test_record_with_empty_zones_excluded_by_zone_filter(self):
-        ms = self._ms_with_records([
-            self._rec("m_1", 5, 17, []),
-        ])
-        assert ms.query_by_error(17, days=30, zone="Kitchen") == []
 
 
 class TestCR3Fallback:
@@ -5060,14 +4981,6 @@ class TestMissionStoreRegionsAndWindows:
         ])
         windows = s.presence_windows(days=3)
         assert [w.duration_min for w in windows] == [150]
-
-
-class TestMissionStoreCompletedCount:
-
-    def test_counts_only_completed_missions(self):
-        s = MissionStore()
-        s._records.extend(records_of([{"result": "completed"}, {"result": "cancelled"}, {"result": "completed"}]))
-        assert s.completed_count == 2
 
 
 class TestPlannedOrderWithoutMissions:

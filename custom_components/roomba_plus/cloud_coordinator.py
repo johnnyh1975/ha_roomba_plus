@@ -91,18 +91,14 @@ def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
     names that differ from the local MQTT state:
 
       durationM  — mission duration in minutes (cleaning + recharge time)
-      done       — True if mission completed successfully
+      done       — how the mission ended, as a word ("ok", "stuck", …)
       chrgs      — number of mid-mission recharges
       chrgM      — minutes spent recharging during this mission
       dirt       — dirt detection events (scrub count)
       sqft       — area cleaned this mission in sq ft (may be present)
 
-    This function is called with the FIRST record from the list. For aggregate
-    lifetime stats, the coordinator passes the full list to _aggregate_history()
-    and stores those results instead.
-
-    This single-record normalizer is kept for backward compatibility and for
-    cases where the API may return a summary dict rather than a list.
+    This function is for an account that answers with a summary dict instead of
+    a list; the totals of a list come from _aggregate_history().
 
     Canonical output shape:
       {

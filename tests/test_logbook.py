@@ -162,7 +162,6 @@ class TestRegistersAllEvents:
             EVENT_MISSION_ANOMALY,
             EVENT_MISSION_REASSESSED,
             EVENT_MIXED_SCHEDULE,
-            EVENT_SCHEDULE_SUBOPTIMAL,
             EVENT_STUCK_PATTERN,
         )
         described = _collect_describers()
@@ -175,13 +174,12 @@ class TestRegistersAllEvents:
         assert EVENT_STUCK_PATTERN in described
         assert EVENT_MISSION_ANOMALY in described
         assert EVENT_MIXED_SCHEDULE in described
-        assert EVENT_SCHEDULE_SUBOPTIMAL in described
         assert EVENT_MAP_DRIFT_DETECTED in described
         assert EVENT_MAP_RETRAIN_IN_PROGRESS in described
         assert EVENT_CLOUD_STALE in described
         # 4.5.0 -- a Classic mission's second verdict from the cloud's numbers
         assert EVENT_MISSION_REASSESSED in described
-        assert len(described) == 13
+        assert len(described) == 12
 
 
 # ── formerly tests/test_coverage_mid_gaps.py ────────────────────────────────────
@@ -214,7 +212,6 @@ class TestLogbookDescribers:
         "describe_mission_reassessed": ({"recommended_action": "Check for a spill."},
                                         ["Check for a spill."]),
         "describe_mixed_schedule": ({}, []),
-        "describe_schedule_suboptimal": ({"days": ["Mon", "Thu"]}, ["Mon"]),
         "describe_map_drift_detected": ({}, []),
         "describe_map_retrain_in_progress": ({}, []),
         "describe_cloud_stale": ({"hours": 30}, []),

@@ -39,7 +39,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import capabilities
-from .mission_statistics import usual_daily_dirt
 from .const import (
     DOMAIN,
     EVENT_CANCELLATION_RECURRENCE,
@@ -48,7 +47,6 @@ from .const import (
     EVENT_MAP_RETRAIN_IN_PROGRESS,
     EVENT_MISSION_ANOMALY,
     EVENT_MIXED_SCHEDULE,
-    EVENT_SCHEDULE_SUBOPTIMAL,
     EVENT_STUCK_PATTERN,
     MAP_RETRAIN_STUCK_MINUTES,
     MAP_RETRAIN_WARN_MINUTES,
@@ -1226,88 +1224,6 @@ async def async_check_cancellation_recurrence(
             "other_count": other,
         },
     )
-
-
-async def async_check_schedule_optimisation(
-    hass: HomeAssistant,
-    config_entry: "RoombaConfigEntry",
-) -> None:
-    """F12c — fire schedule_suboptimal event when high-dirt days lack a
-    scheduled clean.
-
-    v3.5.0 Repairs redesign: demoted from Repair Issue to event — a
-    scheduling nudge, not something broken.
-
-    Fires once per sustained occurrence via _fire_once() when ≥ 2
-    consecutive weekdays have relative_to_baseline > 1.8 and no clean was
-    recorded on those days by the schedule.
-
-    Gate: PresenceManager active + cloud records + baseline established.
-    """
-    data: RoombaData = config_entry.runtime_data
-    if data.presence_manager is None:
-        return
-    if not data.has_cloud or data.cloud_coordinator is None:
-        return
-    if data.mission_store is None:
-        return
-
-    from datetime import timedelta
-
-    # P4: per-day dirt density now cached on coordinator; read directly.
-    daily_density = data.cloud_coordinator.daily_dirt_density
-    baseline = usual_daily_dirt(daily_density)
-    if not baseline:
-        return
-
-    THRESHOLD = 1.8   # relative_to_baseline trigger level
-    MIN_CONSECUTIVE = 2
-
-    # Build set of days with a completed clean in last 30 days
-    by_day = data.mission_store.query_by_day(30)
-    clean_days: set[Any] = {
-        day for day, summary in by_day.items()
-        if summary.completed > 0
-    }
-
-    # Bug B fix: use HA timezone so day strings match daily_density keys
-    # (which use dt_util.as_local after the P4 fix) and clean_days
-    # (which use dt_util.as_local via query_by_day).
-    today = dt_util.now().date()
-    consecutive_high_no_clean = 0
-    trigger_days: list[str] = []
-
-    for offset in range(1, 31):
-        day = today - timedelta(days=offset)
-        # P4: use cached coordinator density, not summary.dirt_density
-        day_density = daily_density.get(day.isoformat())
-        if day_density is None:
-            consecutive_high_no_clean = 0
-            trigger_days = []
-            continue
-        relative = day_density / baseline
-        if relative > THRESHOLD and day not in clean_days:
-            consecutive_high_no_clean += 1
-            trigger_days.append(day.isoformat())
-        else:
-            consecutive_high_no_clean = 0
-            trigger_days = []
-
-        if consecutive_high_no_clean >= MIN_CONSECUTIVE:
-            _fire_once(
-                hass, config_entry.entry_id, "schedule_suboptimal",
-                EVENT_SCHEDULE_SUBOPTIMAL,
-                {
-                    "entry_id": config_entry.entry_id,
-                    "name": config_entry.title,
-                    "days": list(reversed(trigger_days[:MIN_CONSECUTIVE])),
-                    "threshold": THRESHOLD,
-                },
-            )
-            return
-
-    # No trigger — re-arm for the next occurrence
-    _disarm(config_entry.entry_id, "schedule_suboptimal")
 
 
 # ── L7 (v2.7.0) — Stuck pattern time-correlation ─────────────────────────────

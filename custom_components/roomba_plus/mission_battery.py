@@ -31,9 +31,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .const import SQFT_TO_M2
 from .mission_record import MissionRecord
-
-SQFT_TO_M2 = 0.09290304
 
 #: How many finished Prime missions keep their figures until the history
 #: sync stores them. The sync runs after every mission end.

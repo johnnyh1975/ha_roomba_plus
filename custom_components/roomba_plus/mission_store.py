@@ -414,30 +414,11 @@ class MissionStore:
     # ── Public read API (v3.3.0 STORE-ENCAP) ────────────────────────────────
 
     @property
-    def completed_count(self) -> int:
-        """Missions that ran to a proper finish.
-
-        `stuck_and_resumed` counts: the robot recovered and carried on,
-        so the run has a perimeter pass like any other. A cancelled or
-        errored run does not, which is why RoomSegStore waits on this
-        number rather than on the raw mission count -- a mask edge from
-        an aborted run is rougher and further from the real walls.
-
-        Same result values the wear and history aggregations already
-        treat as complete, so one definition serves all of them.
-        """
-        return sum(
-            1
-            for r in self.records
-            if r.finished
-        )
-
-    @property
     def records(self) -> Sequence[MissionRecord]:
         """Read-only view of all mission records, oldest first.
 
         v3.3.0 STORE-ENCAP — the canonical cross-module read access.
-        Do NOT mutate the returned sequence or its dicts; use
+        Do NOT mutate the returned sequence or its records; use
         async_append (MQTT path) or append_validated (import path)
         so the MAX_RECORDS/dedup invariants stay in one place.
         Zero-copy by design (hot path in sensor filter_fns); the
@@ -882,10 +863,8 @@ class MissionStore:
         This is how callers resolve a cloud-only synthetic id (e.g.
         "c_{ts}", which never exists in this store's _records) without
         MissionStore needing any knowledge of cloud_coordinator — the
-        caller (api_views.py) does that resolution and hands over a
-        plain record dict shaped for this method's field expectations
-        (duration_min, area_sqft, dirt, error_code — see
-        _cloud_record_to_explain_input() in api_views.py). recharge_min
+        caller does that resolution and hands over the cloud's
+        MissionRecord. recharge_min
         and npicks_delta are local-only telemetry and are legitimately
         absent on such records — anomaly_reason()/robot_lifted below
         already treat both as optional, so this isn't a special case.
@@ -959,9 +938,6 @@ class MissionStore:
     STUCK_RESULTS: frozenset[str] = frozenset({
         "stuck", "stuck_and_resumed", "stuck_and_abandoned"
     })
-    ERROR_RESULTS: frozenset[str] = frozenset({
-        "error", "stuck", "stuck_and_resumed", "stuck_and_abandoned"
-    })
 
     @staticmethod
     def is_terminal_result(result: Any) -> bool:
@@ -1020,34 +996,6 @@ class MissionStore:
                 continue
             out.append(r)
         return sorted(out, key=lambda r: r.started_at or "")
-
-    def query_by_error(
-        self,
-        error_code: int,
-        days: int,
-        zone: str | None = None,
-    ) -> list[MissionRecord]:
-        """Return records for a specific error code in the last `days` days.
-
-        F8b — used by the error-recurrence Repair Issue to detect ≥3 occurrences
-        of the same error code in the same zone within a lookback window.
-
-        Args:
-            error_code: The integer error code to match (cleanMissionStatus.error).
-            days:       Lookback window in days.
-            zone:       When set, additionally filter by the first zone name.
-                        Pass None to return all records regardless of zone.
-        """
-        results = []
-        for r in self.query(days):
-            if r.error_code != error_code:
-                continue
-            if zone is not None:
-                zones = r.zones or []
-                if not zones or zones[0] != zone:
-                    continue
-            results.append(r)
-        return results
 
     def query_by_day(self, days: int) -> dict[date, DaySummary]:
         """Group query(days) results by local calendar date.
@@ -2175,29 +2123,6 @@ class MissionStore:
         if len(areas) < 5:
             return None
         return mission_statistics.upper_quartile(areas)
-
-    def wear_data(self, days: int) -> list[dict[str, Any]]:
-        """Return daily bbrun.hr snapshots for the last `days` days.
-
-        Returns one entry per calendar day — the highest recorded bbrun_hr
-        value for that day — sorted ascending by date. Used by L4 wear
-        intelligence to compute daily wear rates without needing consecutive-
-        record arithmetic in the sensor layer.
-
-        Returns an empty list when fewer than 2 days of data exist (not enough
-        to compute a meaningful rate).
-        """
-        buckets: dict[date, float] = {}
-        for r in self.query(days):
-            dt = dt_util.parse_datetime(r.started_at or "")
-            if dt and r.bbrun_hr is not None:
-                day = dt_util.as_local(dt).date()
-                if day not in buckets or r.bbrun_hr > buckets[day]:
-                    buckets[day] = r.bbrun_hr
-        return sorted(
-            [{"date": d.isoformat(), "bbrun_hr": hr} for d, hr in buckets.items()],
-            key=lambda x: x["date"],
-        )
 
     def wear_rate_since_reset(
         self,

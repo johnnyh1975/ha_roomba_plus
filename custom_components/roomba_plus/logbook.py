@@ -36,7 +36,6 @@ from .const import (
     EVENT_MISSION_COMPLETED,
     EVENT_MISSION_REASSESSED,
     EVENT_MIXED_SCHEDULE,
-    EVENT_SCHEDULE_SUBOPTIMAL,
     EVENT_STUCK,
     EVENT_STUCK_PATTERN,
 )
@@ -218,17 +217,6 @@ def async_describe_events(
         }
 
     @callback
-    def describe_schedule_suboptimal(event: Event) -> dict[str, str]:
-        data = event.data
-        days = data.get("days") or []
-        return {
-            LOGBOOK_ENTRY_NAME: data.get("name") or "Roomba+",
-            LOGBOOK_ENTRY_MESSAGE: (
-                f"high-dirt days without a scheduled clean: {', '.join(days)}"
-            ),
-        }
-
-    @callback
     def describe_map_drift_detected(event: Event) -> dict[str, str]:
         data = event.data
         return {
@@ -285,9 +273,6 @@ def async_describe_events(
     )
     async_describe_event(
         DOMAIN, EVENT_MIXED_SCHEDULE, describe_mixed_schedule
-    )
-    async_describe_event(
-        DOMAIN, EVENT_SCHEDULE_SUBOPTIMAL, describe_schedule_suboptimal
     )
     async_describe_event(
         DOMAIN, EVENT_MAP_DRIFT_DETECTED, describe_map_drift_detected

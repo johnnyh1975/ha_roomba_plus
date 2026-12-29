@@ -2472,11 +2472,12 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         """The Classic path, moved here verbatim from services.py.
 
         `gentle` is gentle mode per room (commands.GENTLE_PARAM_KEY).
-        `build_only` builds the region command and RETURNS it instead of sending -- the room-targeted schedule
-        writer stores that command in a `cleanSchedule2` entry, so a
-        scheduled clean reaches the same rooms a `clean_room` start does,
-        resolved through this one tested path. `build_only` sends nothing
-        and records nothing; the normal call still returns None.
+        `build_only` builds the region command and RETURNS it instead of
+        sending -- the room-targeted schedule writer stores that command in
+        a `cleanSchedule2` entry, so a scheduled clean reaches the same
+        rooms a `clean_room` start does, resolved through this one tested
+        path. It sends, records and logs nothing; the normal call still
+        returns None.
 
         MOVED, NOT REWRITTEN. An earlier draft copied it and lost four
         things in the process -- the cross-map conflict rules, the
@@ -2610,7 +2611,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         # would have.
         with contextlib.suppress(Exception):
             _on_map, _is_live = await self.where_the_robot_is()
-            if _on_map and pmap_id and _on_map != pmap_id:
+            # A schedule only stores the command: nothing starts now.
+            if not build_only and _on_map and pmap_id and _on_map != pmap_id:
                 _LOGGER.warning(
                     "roomba_plus: cleaning map %s, but %s was last sent to "
                     "map %s and should be standing there. Sending anyway -- "
@@ -2676,17 +2678,17 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             pad_wetness=pad_wetness,
             gentle=gentle,
         )
+        if build_only:
+            # Built for the schedule writer: hand the command back rather
+            # than send or record it (room-targeted schedule). The caller
+            # drops it, with "command": "start" in front, into the entry.
+            return params
         user_pmapv_id = params.get("user_pmapv_id", "")
         _LOGGER.info(
             "clean_room: %s → regions=%s pmap=%s pmapv=%s",
             self._data.blid, room_ids, pmap_id[:12],
             user_pmapv_id[:12] if user_pmapv_id else "none",
         )
-        if build_only:
-            # Built for the schedule writer: hand the command back rather
-            # than send or record it (room-targeted schedule). The caller
-            # drops it, with "command": "start" in front, into the entry.
-            return params
         # OUR SIDE OF THE WIRE, on Classic too.
         #
         # The Prime region command records what it sent; these two

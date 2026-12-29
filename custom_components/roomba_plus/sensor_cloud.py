@@ -540,7 +540,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
             gs.edge_coverage_ratio() if gs is not None else None
         )
 
-        # Signal 3: cleaning speed trend (cached by _cache_and_check_f6a)
+        # Signal 3: cleaning speed trend (kept by RoombaCleaningPerformanceSensor)
         trend = data.cleaning_speed_trend_value
 
         # Signal 4: consecutive anomalous missions (L3)
