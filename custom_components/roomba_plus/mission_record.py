@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
 import logging
-from typing import Any
+from typing import Any, Final
 
 from .const import SQFT_TO_M2
 from .mission_timeline import TimelineEvent, read_timeline
@@ -27,6 +27,10 @@ _LOGGER = logging.getLogger(__name__)
 
 #: The id prefix of a Prime mission (prime_mission_sync).
 PRIME_ID_PREFIX = "p_"
+
+
+#: The robot finished the mission, on its own or after getting stuck.
+FINISHED_RESULTS: Final = frozenset({"completed", "stuck_and_resumed"})
 
 
 @dataclass(slots=True, kw_only=True)
@@ -137,6 +141,11 @@ class MissionRecord:
         if self._read[0] is not self.timeline:
             self._read = (self.timeline, read_timeline(self.timeline))
         return self._read[1]
+
+    @property
+    def finished(self) -> bool:
+        """Whether the robot finished it, on its own or after getting stuck."""
+        return self.result in FINISHED_RESULTS
 
     @property
     def cleaning_min(self) -> float | None:

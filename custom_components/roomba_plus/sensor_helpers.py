@@ -19,7 +19,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
-from . import capabilities
+from . import capabilities, mission_statistics
 from .const import (
     lifetime_hours,
     CARPET_BOOST_LABELS,
@@ -513,15 +513,7 @@ def _mission_store_value(
 
 
 def _completion_rate_30d(store: MissionStore) -> StateType:
-    records = store.query(30)
-    if not records:
-        return None
-    # Per MISSIONSTORE_FIELD_REGISTRY: completed = "completed" OR "stuck_and_resumed"
-    completed = sum(
-        1 for r in records
-        if r.result in ("completed", "stuck_and_resumed")
-    )
-    return round(completed / len(records) * 100, 1)
+    return mission_statistics.completion_rate(store.query(30))
 
 
 def _last_mission_team_id(store: MissionStore) -> StateType:

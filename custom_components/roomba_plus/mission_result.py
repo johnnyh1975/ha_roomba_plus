@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 
-from .mission_record import MissionRecord
+from .mission_record import FINISHED_RESULTS, MissionRecord
 from .const import (
     EVENT_MISSION_COMPLETED,
     EVENT_MISSION_RESULT,
@@ -104,7 +104,7 @@ def mission_outcome(record: MissionRecord | None) -> dict[str, Any] | None:
         kind = "stuck_abandoned"
     elif result in ("cancelled", "blocked_timeout"):
         kind = "cancelled"
-    elif result in ("completed", "stuck_and_resumed"):
+    elif result in FINISHED_RESULTS:
         kind = "completed_with_skips" if skipped or missed else "completed"
     else:
         return None

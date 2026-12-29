@@ -37,6 +37,7 @@ from homeassistant.util import dt as dt_util
 from .parts_catalog import guide_url_for, help_url_for
 from .maintenance_model import MaintenanceItem
 from . import capabilities
+from .mission_record import FINISHED_RESULTS
 from .const import (
     MAINTENANCE_DIAGNOSTIC_KEYS,
     lifetime_hours,
@@ -1279,7 +1280,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         value_fn=lambda e: _mission_store_value(
             e,
             lambda s: len(
-                {s.base_mission_id(r.id) for r in s.query(30, result=s.FINISHED_RESULTS)}
+                {s.base_mission_id(r.id) for r in s.query(30, result=FINISHED_RESULTS)}
             ),
         ),
     ),

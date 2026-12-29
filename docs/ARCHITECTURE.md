@@ -244,6 +244,10 @@ that nothing is known, never zero.
   they mean. A `RegionReport` answers what a reader asks of a room: `finished` (learned and measured
   figures), `cleaned` (the room history), `closed` (is the mission over), `pass_done`, `skipped`.
   `visits()` says from when to when the robot was in a room, by one rule, `visit_end()`.
+- **A figure over many missions is worked out in one place**, `mission_statistics.py`: rates, totals,
+  speed, dirt, trends, the last error, missions per charge, what is usual. Classic hands it the missions
+  of the cloud's history, Prime those of the mission store. `MissionRecord.finished` says whether the
+  robot finished a mission; a mission that got stuck and went on did.
 
 ---
 

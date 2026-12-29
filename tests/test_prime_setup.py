@@ -714,7 +714,7 @@ class TestNothingWasFetchingTheTimeEstimates:
                 if counts[name] <= 1:
                     orphans.append(f"{path.name}:{name}")
 
-        # FOUR KNOWN, EACH A FEATURE NOTHING REACHES. Listed rather
+        # THREE KNOWN, EACH A FEATURE NOTHING REACHES. Listed rather
         # than fixed in one pass: they are separate features and each
         # needs its own reasoning about where the call belongs.
         #
@@ -724,7 +724,6 @@ class TestNothingWasFetchingTheTimeEstimates:
         #       unreachable in the frozen-shadow state, and it is
         #       unreachable in every state.
         #   vacuum.py:_get_two_pass       reads twoPass from live state
-        #   sensor_cloud.py:_classify_dirt_cause
         #   room_seg_store.py:_boundary_stability
         #
         # **Nothing may be added to this list.** It shrinks or the guard
@@ -732,7 +731,6 @@ class TestNothingWasFetchingTheTimeEstimates:
         known = {
             "image.py:_dock_position",
             "vacuum.py:_get_two_pass",
-            "sensor_cloud.py:_classify_dirt_cause",
             "room_seg_store.py:_boundary_stability",
         }
         new = sorted(set(orphans) - known)

@@ -81,7 +81,7 @@ def _usable(record: MissionRecord, *, recharged: bool = False) -> bool:
         and (recharged or not record.battery_recharged)
         and (recharged or not record.recharge_min)
         and not record.skipped_rooms
-        and record.result in ("completed", "stuck_and_resumed")
+        and record.finished
     )
 
 
