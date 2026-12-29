@@ -199,6 +199,7 @@ async def _async_seed_l5_from_archive(
     entry_id: str,
     mission_archive: "MissionArchive",
     robot_profile_store: "RobotProfileStore",
+    cloud_coordinator: IrobotCloudCoordinator | None,
 ) -> None:
     """Seed per-room dirt index (L5) from full ARC1 archive history.
 
@@ -225,6 +226,10 @@ async def _async_seed_l5_from_archive(
 
     seeded_count = 0
     for record in mission_archive.records:
+        # The index has one figure per region id, read with the active
+        # map's room names.
+        if cloud_coordinator is not None and not cloud_coordinator.ran_on_map(record):
+            continue
         for rid, data in (record.rooms_completed or {}).items():
             # Bug-hunt (v2.8.0): this function is awaited directly inside
             # async_setup_entry (not via hass.async_create_task) — an
@@ -1162,7 +1167,8 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
     if ctx.mission_archive is not None and ctx.mission_archive.initial_load_done:
         try:
             await _async_seed_l5_from_archive(
-                hass, config_entry.entry_id, ctx.mission_archive, robot_profile_store
+                hass, config_entry.entry_id, ctx.mission_archive, robot_profile_store,
+                cloud_coordinator,
             )
             if ctx.mission_store is not None:
                 await _async_seed_l3_from_archive(

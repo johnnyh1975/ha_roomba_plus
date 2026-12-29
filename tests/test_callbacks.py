@@ -28,7 +28,7 @@ from custom_components.roomba_plus.const import CLEANING_PHASES
 from custom_components.roomba_plus.const import MISSION_END_PHASES
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.conftest import TEST_CONFIG_DIR, hass_mock, entry_mock
-from tests.mission_records import record_of, records_of
+from tests.mission_records import cloud_with_maps, record_of, records_of
 
 
 def _started(seconds_ago: int) -> int:
@@ -3365,6 +3365,27 @@ class TestL5CorrelationFinalizeGlue:
         rps.finalize_correlation.assert_called_once_with(
             "2026-07-04T10:00:00+00:00", 7.0
         )
+
+    @pytest.mark.parametrize(("pmap_id", "learned"), [("down", 1), ("up", 0)])
+    def test_the_dirt_index_learns_from_the_active_map_only(self, pmap_id, learned):
+        from custom_components.roomba_plus.callbacks import (
+            _async_update_robot_profile_store,
+        )
+        hass, entry, _recorded, mission_store = _make_callback_env()
+        entry.runtime_data.cloud_coordinator = cloud_with_maps("up", "down")
+        rps = MagicMock()
+        rps.async_save = AsyncMock()
+        mission_store.query.return_value = [record_of({
+            "id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
+            "pmaps_info": [{"pmap_id": pmap_id}],
+            "timeline": {"finEvents": [
+                {"type": "room", "room": {"rid": "1", "status": 0, "passCount": 2, "area": 100}},
+            ]},
+        })]
+        hass.loop.run_until_complete(
+            _async_update_robot_profile_store(hass, entry, mission_store, rps)
+        )
+        assert rps.update_room_dirt_index.call_count == learned
 
     def test_missing_dirt_field_does_not_call_finalize(self):
         """Pre-enrichment records (dirt not yet merged) must not call
