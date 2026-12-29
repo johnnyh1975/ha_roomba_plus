@@ -140,5 +140,17 @@ async def test_a_staying_room_carries_its_whole_stored_params(
         assert foyer["params"]["operatingMode"] == 2, "the app setting is kept"
         assert foyer["params"]["twoPass"] is True, "the newly named passes win"
         assert "operatingMode" not in bedroom["params"], "a new room is built fresh"
+        # Beside automatic passes the number would not count.
+        assert foyer["params"]["noAutoPasses"] is True
+        assert bedroom["params"]["noAutoPasses"] is False, "nothing named: the robot's own"
+        one = await csa._room_cmd(
+            hass, entry,
+            {"rooms": ["Foyer"], "room_passes": [{"name": "Foyer", "two_pass": False}]},
+            stored, pmap,
+        )
+        assert one is not None
+        assert one["regions"][0]["params"] == {
+            "noAutoPasses": True, "twoPass": False, "operatingMode": 2,
+        }, "one pass is not automatic"
     finally:
         await replay.unload()

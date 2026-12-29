@@ -24,8 +24,8 @@ _WEIGHT: Final = 0.2
 #: Closer together than this, two cleans say nothing about how fast the
 #: room gets dirty.
 _MIN_GAP_DAYS: Final = 0.25
-#: The archive and the mission store date the end of one mission up to two
-#: minutes apart. Closer than this it is the same clean.
+#: The archive and the mission store date the end of one mission differently,
+#: mostly by up to two minutes. Closer than this it is the same clean.
 _SAME_MISSION_SEC: Final = 600
 #: What suggested_days() stays within.
 _SUGGESTED_DAYS: Final = (1.0, 14.0)
@@ -84,12 +84,18 @@ class RoomDirt:
             ended, map_id = record.end_ts or record.start_ts, map_of(record)
             if ended is None or map_id is None:
                 continue
+            started = record.start_ts or ended
             for rid, passes in _passes_per_m2(record).items():
                 rooms = self._maps.setdefault(map_id, {})
                 room = rooms.get(rid)
                 if room is None:
                     rooms[rid] = _Room(passes, ended)
-                elif ended - room.counted_until < _SAME_MISSION_SEC:
+                elif (
+                    # Begun before the last one counted was over: the same
+                    # mission, or an older one.
+                    started < room.counted_until
+                    or ended - room.counted_until < _SAME_MISSION_SEC
+                ):
                     continue
                 else:
                     days = (ended - room.counted_until) / 86400

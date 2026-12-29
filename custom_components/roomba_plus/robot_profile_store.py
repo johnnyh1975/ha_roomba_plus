@@ -221,6 +221,8 @@ class RobotProfileStore:
 
     #: How dirty each room gets, by map (room_dirt.py).
     room_dirt: RoomDirt = field(default_factory=RoomDirt)
+    #: Whether the archive's whole history is in it.
+    room_dirt_from_archive: bool = False
     # v3.3.0 CROSS-CORR — one pending mission-start snapshot
     # ({"ts": epoch, "values": {entity_id: float}}); persisted so an HA
     # restart mid-mission does not lose the pair. Only one mission runs
@@ -384,6 +386,7 @@ class RobotProfileStore:
             # read: they counted a mission at every refresh, without its
             # map. The archive and the last 30 days teach it anew.
             self.room_dirt = RoomDirt.from_dict(data.get("room_dirt"))
+            self.room_dirt_from_archive = data.get("room_dirt_from_archive") is True
             raw_cache = data.get("room_estimate_cache") or {}
             self.room_estimate_cache = {
                 str(k): float(v)
@@ -498,6 +501,7 @@ class RobotProfileStore:
             "room_runs_seeded": self.room_runs_seeded,
             "travel_checks": self.travel_checks,
             "room_dirt": self.room_dirt.to_dict(),
+            "room_dirt_from_archive": self.room_dirt_from_archive,
             "correlation_pending": self.correlation_pending,
             "correlation_samples": self.correlation_samples,
             "mission_duration_mean": self.mission_duration_mean,
@@ -536,6 +540,8 @@ class RobotProfileStore:
         self.learned_brush_hours = None
         self.baseline_by_weekday = {}
         self.room_dirt.clear()
+        # Forgotten on purpose: the old history does not come back.
+        self.room_dirt_from_archive = True
         self.correlation_pending = None
         self.correlation_samples = {}
         self.mission_duration_mean = None

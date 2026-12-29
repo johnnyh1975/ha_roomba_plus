@@ -774,6 +774,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.daily_dirt_density: dict[str, float] = {}
         # IA74-PMAP: pmap_id seeded from local MQTT before first cloud fetch
         self._seeded_pmap_id: str | None = None
+        #: How many maps the robot itself reported at setup (map_count).
+        self._seeded_map_count = 0
         #: lastCommand and cleanMissionStatus as the robot reported them at
         #: setup, for displayed_pmap() before runtime data exists (4.5.4).
         self._seeded_state: dict[str, Any] = {}
@@ -1423,19 +1425,24 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         A mission whose map is unknown counts for a robot with one map,
         and for none of several: its room 1 could be any of theirs.
         """
-        wanted = pmap_id or self.active_pmap_id
-        if record.map_id is None or wanted is None:
-            return len(self.regions_by_pmap) < 2
-        return record.map_id == wanted
+        ran_on = self.map_id_of(record)
+        return ran_on is not None and ran_on == (pmap_id or self.active_pmap_id or ran_on)
+
+    @property
+    def map_count(self) -> int:
+        """How many maps with rooms the robot has. While the cloud has not
+        said it, what the robot reported at setup; 0 where neither did."""
+        return len(self.regions_by_pmap) or self._seeded_map_count
 
     def map_id_of(self, record: MissionRecord) -> str | None:
         """The map whose rooms the mission's region ids name.
 
         Where the mission does not say it, the active one of a robot with
-        one map ("" while that has no id), and None for one with several."""
+        one map ("" while that has no id). None for one with several, and
+        while it is not known how many there are."""
         if record.map_id is not None:
             return record.map_id
-        return (self.active_pmap_id or "") if len(self.regions_by_pmap) < 2 else None
+        return (self.active_pmap_id or "") if self.map_count == 1 else None
 
     @property
     def active_user_pmapv_id(self) -> str | None:
@@ -1500,9 +1507,12 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for key in ("lastCommand", "cleanMissionStatus")
             if isinstance(reported_state.get(key), dict)
         }
+        pmaps: list[dict[str, Any]] = reported_state.get("pmaps") or []
+        self._seeded_map_count = len({
+            pmap_id for pmap in pmaps if isinstance(pmap, dict) for pmap_id in pmap
+        })
         if self.data is not None:
             return   # cloud data already present — don't override
-        pmaps: list[dict[str, Any]] = reported_state.get("pmaps", [])
         if not pmaps:
             return
         best_pid: str | None = None

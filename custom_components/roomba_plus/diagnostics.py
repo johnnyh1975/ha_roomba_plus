@@ -12,6 +12,7 @@ import math
 import time as _time_mod
 
 import dataclasses
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -440,10 +441,13 @@ def _redact_values(value: Any, blid: str | None) -> Any:
             value = value.replace(blid, "**REDACTED_BLID**")
         return _MAC_PATTERN.sub("**REDACTED_MAC**", value)
     if isinstance(value, dict):
-        return {k: _redact_values(v, blid) for k, v in value.items()}
-    if isinstance(value, list):
+        return {_redact_values(k, blid): _redact_values(v, blid) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [_redact_values(v, blid) for v in value]
-    return value
+    if value is None or isinstance(value, (bool, int, float, date, datetime)):
+        return value
+    # Home Assistant writes any other object as its text.
+    return _redact_values(str(value), blid)
 
 
 def _prime_room_last_settings(
@@ -1363,7 +1367,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                     1 for r in records if not isinstance(r.rooms_cleaned, list)
                 ),
                 "latest_id": latest.id if latest else None,
-                "latest_record": latest,
+                "latest_record": latest.to_dict() if latest else None,
                 # THE LAST TEN, in summary. One full record shows what a
                 # record looks like; it cannot show whether two of them
                 # describe the same run.
@@ -1408,7 +1412,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                 "records_with_result": sum(
                     1 for r in records if r.result not in (None, "unknown")
                 ),
-                "latest_record_with_area": with_area,
+                "latest_record_with_area": with_area.to_dict() if with_area else None,
                 "result_values": sorted(
                     {str(r.result) for r in records}
                 )[:12],
@@ -1876,12 +1880,14 @@ async def async_get_config_entry_diagnostics(
 
 def _redact_secrets_everywhere(value: Any) -> Any:
     """Removes secret-shaped keys at every depth of the payload."""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        value = dataclasses.asdict(value)
     if isinstance(value, dict):
         return {
             k: ("**REDACTED**" if _is_secret_key(k) else _redact_secrets_everywhere(v))
             for k, v in value.items()
         }
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [_redact_secrets_everywhere(v) for v in value]
     return value
 

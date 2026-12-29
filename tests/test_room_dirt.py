@@ -54,6 +54,13 @@ def test_both_records_of_one_mission_are_one_clean():
     assert dirt.learn([clean(1 + 120 / 86400, r1=1)], lambda record: record.map_id) is False
 
 
+def test_a_mission_whose_two_ends_lie_far_apart_is_one_clean():
+    """A failed one: the robot reports its end, the cloud a later one."""
+    first, again = clean(1, r1=1), clean(1 + 1800 / 86400, r1=1)
+    first.started_at = again.started_at = iso(86400 - 3600)
+    assert learned(first, again).to_dict() == learned(first).to_dict()
+
+
 def test_a_mission_between_two_refreshes_counts_too():
     assert learned(clean(1, r1=1), clean(2, r1=2), clean(3, r1=1)).to_dict()["up"]["1"][
         "index"] == pytest.approx(0.2 * 0.1 + 0.8 * (0.2 * 0.2 + 0.8 * 0.1))
@@ -77,6 +84,12 @@ def test_a_mission_with_an_unknown_map_counts_for_a_robot_with_one():
     mission.pmaps_info = None
     for maps, known in ((("up",), "up"), (("up", "down"), None)):
         assert cloud_with_maps(*maps).map_id_of(mission) == known
+    # The cloud was never reached: what the robot reports decides.
+    for reported, known in (((), None), (("up",), "up"), (("up", "down"), None)):
+        cloud = cloud_with_maps()
+        cloud.data = None
+        cloud.seed_pmap_id_from_local({"pmaps": [{m: "260101T000000"} for m in reported]})
+        assert cloud.map_id_of(mission) == known
     assert not learned(mission)
 
 
