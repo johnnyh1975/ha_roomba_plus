@@ -3795,6 +3795,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            left_out.update(range(i, i + _CATCH_UP_CLEANS))\n",
         ("tests/test_sensor_cloud.py",),
     ),
+    Mutation(
+        "AA36", "the archive stores a recorded zero as missing (4.9.2, #352)",
+        "mission_archive.py",
+        '_known_int(raw.get("dirt")),',
+        '_known_int(raw.get("dirt")) or None,',
+        ("tests/test_mission_archive.py",),
+    ),
 )
 
 

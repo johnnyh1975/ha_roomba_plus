@@ -140,6 +140,22 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return default
 
 
+def _known_int(val: Any) -> int | None:
+    """`val` as int, a 0 included; None when missing or not a number."""
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        return None
+
+
+def _known_float(val: Any) -> float | None:
+    """`val` as float, a 0 included; None when missing or not a number."""
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return None
+
+
 def _safe_float(val: Any, default: float = 0.0) -> float:
     """Convert val to float, returning default on TypeError/ValueError."""
     if val is None:
@@ -882,10 +898,10 @@ class MissionArchive:
             "end_ts":             _ts_to_iso(raw.get("timestamp")),
             # Duration
             "duration_min":       _safe_int(raw.get("durationM") or raw.get("doneM")) or None,
-            "run_min":            _safe_int(raw.get("runM")) or None,
+            "run_min":            _known_int(raw.get("runM")),
             # Area / dirt
-            "sqft":               _safe_float(raw.get("sqft")) or None,
-            "dirt":               _safe_int(raw.get("dirt")) or None,
+            "sqft":               _known_float(raw.get("sqft")),
+            "dirt":               _known_int(raw.get("dirt")),
             # WiFi
             "wl_floor":           _wl_floor(wl_bars),
             "wl_stability":       _wl_stability(wl_bars),

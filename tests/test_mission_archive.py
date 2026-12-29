@@ -266,6 +266,20 @@ class TestParseDerived:
             bare = {k: v for k, v in record.items() if k != "chrgs"}
             assert self.archive._parse_derived(bare)["recharge_count"] == record["chrgs"]
 
+    def test_a_recorded_zero_is_kept_and_a_missing_figure_stays_unknown(self):
+        """#352 (@BookCatKid, j7): 0 was stored as if it were missing."""
+        keys = {"dirt": "dirt", "runM": "run_min", "sqft": "sqft"}
+        zeros = self.archive._parse_derived({**_raw(), **dict.fromkeys(keys, 0)})
+        assert [zeros[k] for k in keys.values()] == [0, 0, 0]
+        absent = {k: v for k, v in _raw().items() if k not in keys}
+        unknown = self.archive._parse_derived(absent)
+        assert [unknown[k] for k in keys.values()] == [None, None, None]
+
+    def test_missions_without_dirt_count_towards_the_dirt_baseline(self):
+        clean = [self.archive._parse_derived(_raw(n, dirt=0)) for n in range(1, 20)]
+        dirty = [self.archive._parse_derived(_raw(n, dirt=40)) for n in range(20, 23)]
+        assert MissionStore.compute_archive_stats(clean + dirty)["dirt_p75"] == 0
+
     def test_the_robots_own_recharge_count_wins(self):
         raw = {**_raw(fin_events=[{"type": "charge"}]), "chrgs": 0}
         assert self.archive._parse_derived(raw)["recharge_count"] == 0
