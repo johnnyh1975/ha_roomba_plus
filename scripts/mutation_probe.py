@@ -3784,8 +3784,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA34", "the archive counts recharges under a name no history has (4.9.2)",
         "mission_archive.py",
-        '_count(raw, "chrgs", fin_events, "charge")',
-        '_count(raw, "chrgs", fin_events, "recharge")',
+        '_count(entry.number_of_recharges, fin_events, "charge")',
+        '_count(entry.number_of_recharges, fin_events, "recharge")',
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3798,8 +3798,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA36", "the archive stores a recorded zero as missing (4.9.2, #352)",
         "mission_archive.py",
-        '_known_int(raw.get("dirt")),',
-        '_known_int(raw.get("dirt")) or None,',
+        '_known_int(entry.number_of_dirt_detects),',
+        '_known_int(entry.number_of_dirt_detects) or None,',
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3889,7 +3889,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA49", "the archive loses the timeline of a mission (4.9.3, #348)",
         "mission_archive.py",
-        '        timeline=_of_type(raw.get("timeline"), dict),\n',
+        '        timeline=timeline,\n',
         "",
         ("tests/test_mission_archive.py",),
     ),
@@ -3938,8 +3938,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA56", "a robot that sends no evacuation count is shown with 0 (4.9.3)",
         "mission_archive.py",
-        "    if not fin_events:\n        return None\n",
-        "",
+        "    if reported is not None or not fin_events:\n",
+        "    if reported is not None:\n",
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3955,6 +3955,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        if isinstance(backend, PrimeRoomCleaning) and any(\n",
         "        if False and any(\n",
         ("tests/test_services.py",),
+    ),
+    Mutation(
+        "AA59", "the Wi-Fi of a mission is stored weakest first (4.9.3)",
+        "mission_archive.py",
+        "sorted(bars, reverse=True)",
+        "sorted(bars)",
+        ("tests/test_mission_archive.py",),
     ),
 )
 

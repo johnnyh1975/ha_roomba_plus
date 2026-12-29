@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "A tua conta iRobot tem demasiadas sessões ativas. Fecha a app iRobot no telemóvel e tenta novamente.",
       "cloud_no_robots": "A tua conta iRobot não tem robôs.",
       "cloud_robot_ambiguous": "A tua conta iRobot tem vários robôs e nenhum foi escolhido.",
+      "cloud_robot_unknown": "A sua conta iRobot não tem este robô. Verifique na aplicação iRobot se o robô está associado a esta conta.",
       "cloud_request_refused": "A nuvem da iRobot recusou o pedido de início de sessão.",
       "cloud_rate_limited": "A nuvem da iRobot recebeu demasiados pedidos. Tenta novamente mais tarde.",
       "cloud_server_error": "A nuvem da iRobot tem um problema próprio. O problema é da iRobot e costuma ser temporário; tenta novamente mais tarde.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "A tua conta iRobot tem demasiadas sessões ativas. Fecha a app iRobot no telemóvel e tenta novamente.",
       "cloud_no_robots": "A tua conta iRobot não tem robôs.",
       "cloud_robot_ambiguous": "A tua conta iRobot tem vários robôs e nenhum foi escolhido.",
+      "cloud_robot_unknown": "A sua conta iRobot não tem este robô. Verifique na aplicação iRobot se o robô está associado a esta conta.",
       "cloud_request_refused": "A nuvem da iRobot recusou o pedido de início de sessão.",
       "cloud_rate_limited": "A nuvem da iRobot recebeu demasiados pedidos. Tenta novamente mais tarde.",
       "cloud_server_error": "A nuvem da iRobot tem um problema próprio. O problema é da iRobot e costuma ser temporário; tenta novamente mais tarde.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "A tua conta iRobot tem vários robôs e nenhum foi escolhido."
+    },
+    "cloud_robot_unknown": {
+      "message": "A sua conta iRobot não tem este robô. Verifique na aplicação iRobot se o robô está associado a esta conta."
     },
     "cloud_request_refused": {
       "message": "A nuvem da iRobot recusou o pedido."

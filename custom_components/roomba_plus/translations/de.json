@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Ihr iRobot-Konto hat zu viele aktive Sitzungen. Schließen Sie die iRobot-App auf Ihrem Smartphone und versuchen Sie es erneut.",
       "cloud_no_robots": "Ihr iRobot-Konto enthält keine Roboter.",
       "cloud_robot_ambiguous": "Ihr iRobot-Konto enthält mehrere Roboter, und keiner wurde ausgewählt.",
+      "cloud_robot_unknown": "In Ihrem iRobot-Konto gibt es diesen Roboter nicht. Prüfen Sie in der iRobot-App, ob der Roboter zu diesem Konto gehört.",
       "cloud_request_refused": "Die iRobot-Cloud hat die Anmeldeanfrage abgelehnt.",
       "cloud_rate_limited": "Die iRobot-Cloud hat zu viele Anfragen erhalten. Versuchen Sie es später erneut.",
       "cloud_server_error": "Die iRobot-Cloud hat ein eigenes Problem. Das liegt bei iRobot und ist meist vorübergehend; versuchen Sie es später erneut.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Ihr iRobot-Konto hat zu viele aktive Sitzungen. Schließen Sie die iRobot-App auf Ihrem Smartphone und versuchen Sie es erneut.",
       "cloud_no_robots": "Ihr iRobot-Konto enthält keine Roboter.",
       "cloud_robot_ambiguous": "Ihr iRobot-Konto enthält mehrere Roboter, und keiner wurde ausgewählt.",
+      "cloud_robot_unknown": "In Ihrem iRobot-Konto gibt es diesen Roboter nicht. Prüfen Sie in der iRobot-App, ob der Roboter zu diesem Konto gehört.",
       "cloud_request_refused": "Die iRobot-Cloud hat die Anmeldeanfrage abgelehnt.",
       "cloud_rate_limited": "Die iRobot-Cloud hat zu viele Anfragen erhalten. Versuchen Sie es später erneut.",
       "cloud_server_error": "Die iRobot-Cloud hat ein eigenes Problem. Das liegt bei iRobot und ist meist vorübergehend; versuchen Sie es später erneut.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Ihr iRobot-Konto enthält mehrere Roboter, und keiner wurde ausgewählt."
+    },
+    "cloud_robot_unknown": {
+      "message": "In Ihrem iRobot-Konto gibt es diesen Roboter nicht. Prüfen Sie in der iRobot-App, ob der Roboter zu diesem Konto gehört."
     },
     "cloud_request_refused": {
       "message": "Die iRobot-Cloud hat die Anfrage abgelehnt."

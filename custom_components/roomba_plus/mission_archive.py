@@ -33,6 +33,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from roombapy_prime import RestClientError
+from roombapy_prime.models.mission_history import MissionHistoryEntry
 
 from .const import ROOM_EVENT_DONE_STATUSES
 from .mission_record import MissionRecord
@@ -202,65 +203,58 @@ def _rooms_completed(fin_events: list[dict[str, Any]]) -> dict[str, dict[str, An
     }
 
 
-def _count(
-    raw: dict[str, Any], key: str, fin_events: list[dict[str, Any]], event: str
-) -> int | None:
-    """The robot's own count under `key`; without one, its events, and
-    without those nothing is known."""
-    if raw.get(key) is not None:
-        return _safe_int(raw[key])
-    if not fin_events:
-        return None
+def _count(reported: int | None, fin_events: list[dict[str, Any]], event: str) -> int | None:
+    """The robot's own count; without one, its events, and without those
+    nothing is known."""
+    if reported is not None or not fin_events:
+        return reported
     return sum(1 for ev in fin_events if ev.get("type") == event)
-
-
-def _maps(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    """The maps of the mission with their versions. Region ids are only
-    unique within one map."""
-    named = [
-        {"pmap_id": entry["pmap_id"], "pmapv_id": entry.get("pmapv_id")}
-        for entry in raw.get("pmaps_info") or []
-        if isinstance(entry, dict) and entry.get("pmap_id")
-    ]
-    return named or [
-        {"pmap_id": map_id, "pmapv_id": version}
-        for entry in raw.get("pmaps") or [] if isinstance(entry, dict)
-        for map_id, version in entry.items()
-    ]
 
 
 def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
     """A record of the cloud's Classic `/missionhistory`, as a mission.
 
-    The only place that knows the names iRobot gives the fields. A figure
-    that is missing or no number stays unknown; a 0 is a 0."""
-    lasted, done_after = _known_int(raw.get("durationM")), _known_int(raw.get("doneM"))
-    fin_events = fin_events_in_order(raw.get("timeline") or {})
+    roombapy-prime knows the names iRobot gives the fields. The timeline
+    and the start command are stored as the cloud sends them, so they
+    come from the entry's `raw`. A figure that is missing or no number
+    stays unknown; a 0 is a 0."""
+    entry = MissionHistoryEntry.from_json(raw)
+    lasted, done_after = _known_int(entry.duration_m), _known_int(entry.minutes_done)
+    timeline = _of_type(entry.raw.get("timeline"), dict)
+    fin_events = fin_events_in_order(timeline)
+    bars = entry.wifi_bars_percent
     return MissionRecord(
-        id=f"c_{_safe_int(raw.get('startTime')) or _safe_int(raw.get('timestamp'))}",
-        number=_safe_int(raw.get("nMssn")) or None,
-        started_at=_ts_to_iso(raw.get("startTime")),
-        ended_at=_ts_to_iso(raw.get("timestamp")),
+        id=f"c_{_safe_int(entry.start_time) or _safe_int(entry.timestamp)}",
+        # Read as the archive's own checks for a known mission read it.
+        number=_safe_int(entry.raw.get("nMssn")) or None,
+        started_at=_ts_to_iso(entry.start_time),
+        ended_at=_ts_to_iso(entry.timestamp),
         duration_min=lasted if done_after is None else lasted or done_after,
-        run_min=_known_int(raw.get("runM")),
-        sqft=_known_float(raw.get("sqft")),
-        dirt=_known_int(raw.get("dirt")),
-        wifi_channel=_safe_int(raw.get("wifiChannel")) or None,
-        result=classify_mission_result(raw),
-        error_code=_safe_int(raw.get("pauseId")) or None,
-        initiator=str(raw.get("initiator") or "none"),
+        run_min=_known_int(entry.minutes_running),
+        sqft=_known_float(entry.square_feet_covered),
+        dirt=_known_int(entry.number_of_dirt_detects),
+        wifi_channel=entry.wifi_channel,
+        result=classify_mission_result(entry.raw),
+        error_code=entry.end_error_code or None,
+        initiator=entry.initiator or "none",
         room_visits=_room_visits(fin_events),
         rooms_completed=_rooms_completed(fin_events),
-        recharge_count=_count(raw, "chrgs", fin_events, "charge"),
-        evac_count=_count(raw, "evacs", fin_events, "evac"),
-        cloud_id=raw.get("missionId") or None,
-        paused_min=_known_int(raw.get("pauseM")),
-        cloud_recharge_min=_known_int(raw.get("chrgM")),
-        wifi_bars=_of_type(raw.get("wlBars"), list),
-        pmaps_info=_maps(raw) or None,
-        timeline=_of_type(raw.get("timeline"), dict),
-        docked_at_start=raw["dockedAtStart"] if isinstance(raw.get("dockedAtStart"), bool) else None,
-        command=_of_type(raw.get("cmd"), dict),
+        recharge_count=_count(entry.number_of_recharges, fin_events, "charge"),
+        evac_count=_count(_known_int(entry.number_of_evacuations), fin_events, "evac"),
+        cloud_id=entry.mission_id or None,
+        paused_min=_known_int(entry.minutes_paused),
+        cloud_recharge_min=_known_int(entry.minutes_charging),
+        # Stored strongest first, as the robot sends them (WL_BARS_MAX).
+        wifi_bars=[bars[n] for n in sorted(bars, reverse=True)] if bars else None,
+        # Region ids are only unique within one map.
+        pmaps_info=[
+            {"pmap_id": m.map_id, "pmapv_id": m.map_version} for m in entry.maps
+        ] or None,
+        timeline=timeline,
+        docked_at_start=(
+            entry.docked_at_start if isinstance(entry.docked_at_start, bool) else None
+        ),
+        command=_of_type(entry.raw.get("cmd"), dict),
     )
 
 

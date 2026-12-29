@@ -1494,7 +1494,7 @@ class TestBackfillCloudMerge:
             "durationM": 40,
             "chrgs": 0,
             "evacs": 1,
-            "wlBars": [3, 3, 4],
+            "wlBars": [70, 20, 10, 0, 0],
         }
         r.update(kwargs)
         return r
@@ -1506,7 +1506,7 @@ class TestBackfillCloudMerge:
         r = store._records[0]
         assert r.dirt == 14
         assert r.cloud_recharge_min == 0
-        assert r.wifi_bars == [3, 3, 4]
+        assert r.wifi_bars == [70, 20, 10, 0, 0]
         assert result.enriched == 1
 
     def test_existing_local_value_not_overwritten(self):
@@ -1543,7 +1543,7 @@ class TestBackfillCloudMerge:
         store = MissionStore()
         store._records = [self._local()]
         store.backfill_from_cloud(cloud_missions([self._cloud()]))
-        assert store._records[0].wifi_bars == [3, 3, 4]
+        assert store._records[0].wifi_bars == [70, 20, 10, 0, 0]
 
     def test_backfill_result_namedtuple(self):
         from custom_components.roomba_plus.mission_store import BackfillResult

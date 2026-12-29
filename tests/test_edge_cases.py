@@ -405,10 +405,9 @@ class TestParseDerivedTypeSafety:
         d = self._parse(wifiChannel="channel_6")
         assert d.wifi_channel is None
 
-    def test_wifi_channel_str_int_works(self):
-        """'6' as string still parses correctly."""
-        d = self._parse(wifiChannel="6")
-        assert d.wifi_channel == 6
+    def test_a_channel_as_text_is_not_known(self):
+        """The cloud sends a number; roombapy-prime takes nothing else."""
+        assert self._parse(wifiChannel="6").wifi_channel is None
 
     def test_wifi_channel_int_works(self):
         d = self._parse(wifiChannel=36)

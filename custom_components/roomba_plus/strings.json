@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Your iRobot account has too many active sessions. Close the iRobot app on your phone, then try again.",
       "cloud_no_robots": "Your iRobot account has no robots.",
       "cloud_robot_ambiguous": "Your iRobot account has several robots and none was chosen.",
+      "cloud_robot_unknown": "Your iRobot account does not have this robot. Check in the iRobot app that the robot is on this account.",
       "cloud_request_refused": "iRobot's cloud refused the login request.",
       "cloud_rate_limited": "iRobot's cloud has received too many requests. Try again later.",
       "cloud_server_error": "iRobot's cloud has a problem of its own. This is on iRobot's side and usually temporary; try again later.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Your iRobot account has too many active sessions. Close the iRobot app on your phone, then try again.",
       "cloud_no_robots": "Your iRobot account has no robots.",
       "cloud_robot_ambiguous": "Your iRobot account has several robots and none was chosen.",
+      "cloud_robot_unknown": "Your iRobot account does not have this robot. Check in the iRobot app that the robot is on this account.",
       "cloud_request_refused": "iRobot's cloud refused the login request.",
       "cloud_rate_limited": "iRobot's cloud has received too many requests. Try again later.",
       "cloud_server_error": "iRobot's cloud has a problem of its own. This is on iRobot's side and usually temporary; try again later.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Your iRobot account has several robots and none was chosen."
+    },
+    "cloud_robot_unknown": {
+      "message": "Your iRobot account does not have this robot. Check in the iRobot app that the robot is on this account."
     },
     "cloud_request_refused": {
       "message": "iRobot's cloud refused the request."

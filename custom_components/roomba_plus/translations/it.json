@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Il tuo account iRobot ha troppe sessioni attive. Chiudi l'app iRobot sul telefono e riprova.",
       "cloud_no_robots": "Il tuo account iRobot non contiene robot.",
       "cloud_robot_ambiguous": "Il tuo account iRobot contiene più robot e non ne è stato scelto nessuno.",
+      "cloud_robot_unknown": "Il tuo account iRobot non contiene questo robot. Controlla nell'app iRobot che il robot sia associato a questo account.",
       "cloud_request_refused": "Il cloud iRobot ha rifiutato la richiesta di accesso.",
       "cloud_rate_limited": "Il cloud iRobot ha ricevuto troppe richieste. Riprova più tardi.",
       "cloud_server_error": "Il cloud iRobot ha un problema proprio. Il problema è di iRobot e di solito è temporaneo; riprova più tardi.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Il tuo account iRobot ha troppe sessioni attive. Chiudi l'app iRobot sul telefono e riprova.",
       "cloud_no_robots": "Il tuo account iRobot non contiene robot.",
       "cloud_robot_ambiguous": "Il tuo account iRobot contiene più robot e non ne è stato scelto nessuno.",
+      "cloud_robot_unknown": "Il tuo account iRobot non contiene questo robot. Controlla nell'app iRobot che il robot sia associato a questo account.",
       "cloud_request_refused": "Il cloud iRobot ha rifiutato la richiesta di accesso.",
       "cloud_rate_limited": "Il cloud iRobot ha ricevuto troppe richieste. Riprova più tardi.",
       "cloud_server_error": "Il cloud iRobot ha un problema proprio. Il problema è di iRobot e di solito è temporaneo; riprova più tardi.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Il tuo account iRobot contiene più robot e non ne è stato scelto nessuno."
+    },
+    "cloud_robot_unknown": {
+      "message": "Il tuo account iRobot non contiene questo robot. Controlla nell'app iRobot che il robot sia associato a questo account."
     },
     "cloud_request_refused": {
       "message": "Il cloud iRobot ha rifiutato la richiesta."
