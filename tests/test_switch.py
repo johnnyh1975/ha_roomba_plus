@@ -1119,38 +1119,48 @@ class TestGentleModeAnswersToTwoNames:
     Accepting both is the only reading that works everywhere.
     """
 
-    def test_both_names_create_the_switch(self) -> None:
-        import inspect
+    @pytest.mark.parametrize(("key", "off", "on"), [
+        ("gentle", False, True), ("gentleMode", False, True), ("gentleMode", 0, 1),
+    ])
+    async def test_the_robot_gets_the_name_it_reports(
+        self, hass, monkeypatch, enable_custom_integrations, key, off, on,
+    ):
+        """#354 (@paschaef, j9+): the switch went back to off by itself. It
+        wrote `gentle` whatever the robot reports, and a message with
+        `gentleMode` did not update it."""
+        import json
 
-        from custom_components.roomba_plus import switch as switch_mod
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay
 
-        source = inspect.getsource(switch_mod)
+        written = []
 
-        assert '"gentle" in state or "gentleMode" in state' in source
+        class Robot(FakeClassicRobot):
+            async def publish(self, topic, payload):
+                if topic == "delta":
+                    written.append(json.loads(payload)["state"])
+                await super().publish(topic, payload)
 
-    def test_both_names_are_read_back(self) -> None:
-        """Creating the entity is half of it -- reading the wrong key
-        would leave it permanently off."""
-        import inspect
-
-        from custom_components.roomba_plus.switch import GentleModeSwitch
-
-        source = inspect.getsource(GentleModeSwitch)
-
-        assert '"gentleMode" in state' in source
-        assert 'state.get("gentle", False)' in source
-
-    def test_the_s9_key_is_not_the_only_one_handled(self) -> None:
-        """The i7 firmware this was originally written for still uses
-        `gentle`; dropping it to fix the S9 would trade one silent gap
-        for another."""
-        import inspect
-
-        from custom_components.roomba_plus.switch import GentleModeSwitch
-
-        source = inspect.getsource(GentleModeSwitch)
-
-        assert source.count("gentle") >= 2
+        replay = Replay(hass, monkeypatch, blid="0123456789ABCDEF")
+        await replay.setup(
+            {"batPct": 100, key: off, "cleanMissionStatus": {
+                "cycle": "none", "phase": "charge", "nMssn": 4, "error": 0, "notReady": 0}},
+            robot=Robot("0123456789ABCDEF"), platforms=("switch",),
+        )
+        try:
+            (entity_id,) = [e for e in hass.states.async_entity_ids("switch")
+                            if e.endswith("gentle_mode")]
+            assert hass.states.get(entity_id).state == "off"
+            for action, value, state in (("turn_on", on, "on"), ("turn_off", off, "off")):
+                await hass.services.async_call(
+                    "switch", action, {"entity_id": entity_id}, blocking=True)
+                assert written[-1] == {key: value}
+                assert type(written[-1][key]) is type(off)
+                replay.send(written[-1])
+                await hass.async_block_till_done()
+                assert hass.states.get(entity_id).state == state
+        finally:
+            await replay.unload()
 
 
 # ── formerly tests/test_coverage_mid_gaps_4.py ──────────────────────────────────

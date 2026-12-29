@@ -548,9 +548,9 @@ class EcoChargeSwitch(IRobotEntity, SwitchEntity):
 class GentleModeSwitch(IRobotEntity, SwitchEntity):
     """Switch that enables/disables the robot's gentle cleaning mode.
 
-    The Roomba preference is called 'gentle':
-      gentle=True  -> gentle mode active (reduced vacuum/brush aggressiveness)
-      gentle=False -> normal cleaning (default)
+    On is gentle mode (reduced vacuum/brush aggressiveness), off is normal
+    cleaning (default). The firmware calls it `gentle` or `gentleMode`, and
+    the switch reads, writes and listens to the name this robot reports.
 
     v3.4.3 GENTLE-MODE — confirmed stable across multiple i7 firmware
     generations in real field data (see CLASSIC_APK_ANALYSIS_FINDINGS.md),
@@ -569,27 +569,38 @@ class GentleModeSwitch(IRobotEntity, SwitchEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_gentle_mode"
 
     @property
+    def _key(self) -> str:
+        """The name this robot's firmware uses for the setting."""
+        return "gentleMode" if "gentleMode" in self.vacuum_state else "gentle"
+
+    @property
     def is_on(self) -> bool:
         """Return True when gentle mode is active."""
-        # Whichever name this firmware uses -- see the note at the
-        # platform's setup for why there are two.
-        state = self.vacuum_state
-        if "gentleMode" in state:
-            return bool(state.get("gentleMode", False))
-        return bool(state.get("gentle", False))
+        return bool(self.vacuum_state.get(self._key, False))
+
+    async def _async_set(self, on: bool) -> None:
+        """Write the setting under the name the robot reports (#354).
+
+        It went out as `gentle` always, so a robot that knows only
+        `gentleMode` kept its value and the switch went back to off. A
+        robot that reports the value as a number gets a number.
+        """
+        key = self._key
+        reported = self.vacuum_state.get(key)
+        as_number = isinstance(reported, int) and not isinstance(reported, bool)
+        _LOGGER.debug("GentleMode: setting %s to %s", key, on)
+        await self.vacuum.set_preference(key, int(on) if as_number else on)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable gentle mode."""
-        _LOGGER.debug("GentleMode: turning ON (gentle=True)")
-        await self.vacuum.set_preference("gentle", True)
+        await self._async_set(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable gentle mode."""
-        _LOGGER.debug("GentleMode: turning OFF (gentle=False)")
-        await self.vacuum.set_preference("gentle", False)
+        await self._async_set(False)
 
     def new_state_filter(self, new_state: dict[str, Any]) -> bool:
-        return "gentle" in new_state
+        return "gentle" in new_state or "gentleMode" in new_state
 
 
 class PrimeCarpetBoostSwitch(IRobotEntity, SwitchEntity):
