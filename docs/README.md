@@ -67,6 +67,7 @@ Everything about Roomba+ beyond the [start page](../README.md), by what you want
 
 | | |
 |---|---|
+| [Contributing](../CONTRIBUTING.md) | How to take part, and the UX standard for everything people see |
 | [Working on Roomba+](../AGENTS.md) | The rules and the checks to run before a pull request |
 | [Architecture](ARCHITECTURE.md) | How the integration is put together |
 | [Documentation demo](../scripts/docs_demo/README.md) | Regenerating the screenshots |

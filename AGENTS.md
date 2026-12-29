@@ -4,6 +4,11 @@ For people and coding agents alike. Roomba+ is a Home Assistant custom
 integration for iRobot robots: Classic models over the local connection
 (roombapy 2.x) and Prime models over the iRobot cloud (roombapy-prime).
 
+**Read the [UX standard in CONTRIBUTING.md](CONTRIBUTING.md#ux-standard)
+before you change anything people see**: dialogs, options, repairs,
+entity names, actions, messages, docs. It is as binding as the rules
+here. The full text is there; change it only there.
+
 ## Layout
 
 | What | Where |
@@ -95,6 +100,8 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    A failing example becomes an example test before the fix. Before a
    release, the changed modules go through mutmut
    (`docs/MUTATION_TESTING.md`).
+13. **What people see follows the UX standard**
+   ([CONTRIBUTING.md](CONTRIBUTING.md#ux-standard)).
 
 ## Pull requests
 

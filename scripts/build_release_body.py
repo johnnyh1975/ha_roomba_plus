@@ -51,7 +51,8 @@ AREAS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("🧩 Integration", ("custom_components/",)),
     ("🧪 Tests", ("tests/",)),
     ("⚙️ CI", (".github/", "scripts/")),
-    ("📖 Docs", ("docs/", "release-notes/", "README.md", "AGENTS.md")),
+    ("📖 Docs", ("docs/", "release-notes/", "README.md", "AGENTS.md",
+                "CONTRIBUTING.md")),
     ("🗂️ Blueprints", ("blueprints/",)),
 )
 
