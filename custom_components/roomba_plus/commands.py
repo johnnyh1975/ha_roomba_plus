@@ -118,15 +118,11 @@ def region_modes(
 # ── Classic ──────────────────────────────────────────────────────────────
 
 
-#: The region param that carries "Careful Drive" -- the per-room option
-#: (iRobot app: a room's cleaning sheet) that has the robot clean as
-#: close to walls and furniture as it can without touching them. It is a
-#: per-REGION flag, not a whole-robot setting (it is absent from
-#: `probe_settings`). `gentleMode` was read from a real careful-on
-#: schedule on a j7+ (amethyst firmware) and confirmed accepted in a live
-#: region start: 1 on, 0 off, like `swScrub`. None here disables it (the
-#: schedule action then refuses `careful` rather than guess a field).
-CAREFUL_PARAM_KEY: str | None = "gentleMode"
+#: The region param for gentle mode in one room, "Careful Drive" in the
+#: iRobot app: 1 on, 0 off, like `swScrub`. Read from a schedule of a j7+
+#: that has it on, and accepted there in a start. The whole robot has a
+#: setting of its own (GentleModeSwitch); this one leaves it alone.
+GENTLE_PARAM_KEY = "gentleMode"
 
 
 def classic_region_start(
@@ -142,7 +138,7 @@ def classic_region_start(
     two_pass: Sequence[bool | None] | None = None,
     smart_scrub: Sequence[bool | None] | None = None,
     pad_wetness: Sequence[int | None] | None = None,
-    careful: Sequence[bool | None] | None = None,
+    gentle: Sequence[bool | None] | None = None,
     send_version: bool = True,
 ) -> dict[str, Any]:
     """The Classic `start` payload for `regions`, each `(id, "rid"|"zid")`.
@@ -160,8 +156,7 @@ def classic_region_start(
       - `padWetness`: Classic `{"disposable": N, "reusable": N}`
         (1 light, 2 standard, 3 hard); Prime sends `{"padPlate": N}`,
         the same name with another shape.
-      - careful drive (`CAREFUL_PARAM_KEY`): only when `careful` names it
-        and the robot's field name is known; see CAREFUL_PARAM_KEY.
+      - `gentleMode`: see GENTLE_PARAM_KEY.
     """
     modes = region_modes(len(regions), operating_mode, selected_mode)
     payload: dict[str, Any] = {
@@ -181,12 +176,9 @@ def classic_region_start(
             params["padWetness"] = {"disposable": wetness, "reusable": wetness}
         passes = per_region(two_pass, index)
         params["twoPass"] = passes if passes is not None else robot_two_pass
-        # CAREFUL DRIVE, per region, only when the caller asked and the
-        # robot's field name is known (CAREFUL_PARAM_KEY). Omitted
-        # otherwise, so the robot keeps whatever it had.
-        care = per_region(careful, index)
-        if care is not None and CAREFUL_PARAM_KEY:
-            params[CAREFUL_PARAM_KEY] = 1 if care else 0
+        soft = per_region(gentle, index)
+        if soft is not None:
+            params[GENTLE_PARAM_KEY] = 1 if soft else 0
         payload["regions"].append({"region_id": region_id, "type": kind, "params": params})
     zones_only = bool(regions) and all(kind == "zid" for _id, kind in regions)
     if send_version and version and not zones_only:

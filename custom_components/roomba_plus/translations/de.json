@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
-          "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub und pad_wetness."
+          "description": "Statt Raumname: die Räume der Reihe nach, jeder mit eigenem two_pass, cleaning_mode, smart_scrub, pad_wetness und gentle (Classic)."
         },
         "min_battery": {
           "name": "Mindestakku",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und careful (Vorsichtiges Fahren). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
+          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Dieser Roboter nimmt keine Saugstufe pro Lauf an; das können nur Prime-Roboter."
     },
+    "gentle_classic_only": {
+      "message": "Dieser Roboter nimmt den sanften Modus nicht pro Raum an; das können nur Classic-Roboter. Lassen Sie gentle weg und starten Sie erneut."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} ist keine Saugstufe dieses Roboters."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
     },
-    "schedule_careful_unverified": {
-      "message": "Vorsichtiges Fahren in einem Zeitplan wird noch nicht unterstützt: das Feld des Roboters muss noch bestätigt werden. Planen Sie die Räume vorerst ohne diese Option."
-    },
     "schedule_no_rooms_configured": {
       "message": "Für diesen Roboter wurden keine benannten Räume gefunden. Benennen Sie die Räume in der iRobot-App und planen Sie sie dann."
     },
@@ -3260,7 +3260,7 @@
       "message": "Optionen pro Raum nennen einen Raum, der nicht im Zeitplan ist: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Optionen pro Raum (room_passes: two_pass / careful) werden nur bei einem lokal verbundenen (Classic-)Roboter unterstützt; dieser Roboter plant über die Cloud, die kein Feld dafür hat."
+      "message": "Optionen pro Raum (room_passes: two_pass / gentle) werden nur bei einem lokal verbundenen (Classic-)Roboter unterstützt; dieser Roboter plant über die Cloud, die kein Feld dafür hat."
     }
   },
   "selector": {

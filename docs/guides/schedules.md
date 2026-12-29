@@ -22,7 +22,7 @@ The robot's schedule as a calendar, schedules that wait until everyone is out, c
 
 | Action | What it does |
 |---|---|
-| `roomba_plus.create_schedule` | adds a schedule: days, time, optional rooms (both generations, with per-room passes and Careful Drive on Classic), and on Prime also frequency, name and pad wetness |
+| `roomba_plus.create_schedule` | adds a schedule: days, time, optional rooms (both generations, with per-room passes and gentle mode on Classic), and on Prime also frequency, name and pad wetness |
 | `roomba_plus.update_schedule` | changes one; only the fields you fill in change |
 | `roomba_plus.delete_schedule` | removes one |
 
@@ -34,7 +34,7 @@ On Prime, each schedule has a switch to turn it on and off, and it is the target
 
 **Applies to:** Prime and Classic
 
-**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Per-room options go in `room_passes`, each `{name, two_pass, careful}` — a room's own two passes and Careful Drive — matched to the scheduled rooms by their resolved id, so a duplicate name, an id or a misspelling can no longer land an option on the wrong room; an option naming a room the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean. Careful Drive needs the robot's field for it to be confirmed first, or the schedule is refused rather than written without it.
+**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Per-room options go in `room_passes`, each `{name, two_pass, gentle}` — a room's own two passes and gentle mode ("Careful Drive" in the iRobot app) — named like the rooms themselves; an option for a room that the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean.
 
 The rest of this section describes a Prime schedule.
 

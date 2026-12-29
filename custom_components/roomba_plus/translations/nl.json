@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Ruimtes met eigen instellingen",
-          "description": "In plaats van ruimtenaam: de ruimtes op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub en pad_wetness."
+          "description": "In plaats van ruimtenaam: de ruimtes op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub, pad_wetness en gentle (Classic)."
         },
         "min_battery": {
           "name": "Minimale accu",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en careful (Voorzichtig rijden). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
+          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Deze robot neemt geen zuigniveau per run aan; alleen Prime-robots doen dat."
     },
+    "gentle_classic_only": {
+      "message": "Deze robot neemt de zachte modus niet per ruimte aan; alleen Classic-robots doen dat. Laat gentle weg en start opnieuw."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} is geen zuigniveau van deze robot."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} heeft geen afgeronde missies waaruit blijkt wat deze ruimtes nodig hebben, en geen tijdschatting ervoor; geef min_battery als percentage op."
     },
-    "schedule_careful_unverified": {
-      "message": "Voorzichtig rijden in een schema wordt nog niet ondersteund: het veld van de robot moet nog worden bevestigd. Plan de kamers voorlopig zonder deze optie."
-    },
     "schedule_no_rooms_configured": {
       "message": "Er zijn geen benoemde kamers gevonden voor deze robot. Geef de kamers een naam in de iRobot-app en plan ze daarna."
     },
@@ -3260,7 +3260,7 @@
       "message": "Opties per kamer noemen een kamer die niet in het schema staat: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Opties per kamer (room_passes: two_pass / careful) worden alleen ondersteund bij een lokaal verbonden (Classic-)robot; deze robot plant via de cloud, die daar geen veld voor heeft."
+      "message": "Opties per kamer (room_passes: two_pass / gentle) worden alleen ondersteund bij een lokaal verbonden (Classic-)robot; deze robot plant via de cloud, die daar geen veld voor heeft."
     }
   },
   "selector": {

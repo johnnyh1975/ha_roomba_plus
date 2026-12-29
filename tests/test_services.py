@@ -4337,6 +4337,66 @@ class TestASuctionLevelForOneRun:
         assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None
 
 
+class TestGentleModePerRoom:
+    """`gentle` in `room_passes` (#354), from the action to the robot."""
+
+    @pytest.mark.asyncio
+    async def test_a_classic_robot_gets_it_for_the_rooms_that_name_it(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay, smart_map
+
+        replay = Replay(hass, monkeypatch)
+        robot = FakeClassicRobot(replay.blid)
+        await replay.setup(
+            {"cap": {"pmaps": 5}, "pmaps": [{"P": "260920T080000"}], "batPct": 100,
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                                    "notReady": 0, "mssnStrtTm": 0, "initiator": "none"}},
+            cloud_pmaps=smart_map("P", [("2", "Kitchen", 300), ("3", "Playroom", 300),
+                                        ("4", "Hall", 300)]),
+            robot=robot,
+        )
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call("roomba_plus", "clean_room", {
+                "entity_id": replay.vacuum_entity_id,
+                "room_passes": [{"name": "Playroom", "gentle": True}, {"name": "Hall"},
+                                {"name": "Kitchen", "gentle": False}],
+            }, blocking=True)
+            await hass.async_block_till_done()
+            # The fake does not start, so the start goes out once more.
+            sent = robot.commands[before:]
+            assert len(sent) == 2
+            for command in sent:
+                assert [(r["region_id"], r["params"].get("gentleMode"))
+                        for r in command["regions"]] == [("3", 1), ("4", None), ("2", 0)]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("extra", [{}, {"min_battery": 50}])
+    @pytest.mark.parametrize("gentle", [True, False])
+    async def test_a_prime_robot_refuses_it_at_once(
+        self, hass, monkeypatch, enable_custom_integrations, gentle, extra,
+    ):
+        """Also a start that would wait for the battery first."""
+        from homeassistant.exceptions import ServiceValidationError
+        from tests.replay import PrimeReplay
+
+        replay = PrimeReplay(hass, monkeypatch)
+        await replay.setup({"ro-currentstate": {"batPct": 20}})
+        try:
+            with pytest.raises(ServiceValidationError) as err:
+                await hass.services.async_call("roomba_plus", "clean_room", {
+                    "entity_id": replay.vacuum_entity_id,
+                    "room_passes": [{"name": "Kitchen", "gentle": gentle}], **extra,
+                }, blocking=True)
+            assert err.value.translation_key == "gentle_classic_only"
+        finally:
+            await replay.unload()
+
+
 class TestAStartWaitsForTheBattery:
     """C11: `min_battery` on clean_room and smart_start. The waiting
     itself is BatteryWait's (test_battery_wait); here, what reaches it."""

@@ -39,7 +39,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .classic_schedule_write import LEGACY_KEY, MODERN_KEY, schedule_key
-from .commands import CAREFUL_PARAM_KEY
+from .commands import GENTLE_PARAM_KEY
 from .const import (
     CONF_BLID,
     DOMAIN,
@@ -80,7 +80,7 @@ SAME_DAY_GAP_H: Final = 3
 #: What each format can store (Card I27 `limits`). `enabled`: whether a
 #: schedule can be switched off and kept; a legacy day is on or absent.
 #: Rooms on classic_rooms: entries made in the app carry them and are
-#: shown; writing them (ordered, with per-room passes and Careful Drive)
+#: shown; writing them (ordered, with per-room passes and gentle mode)
 #: is supported and has been confirmed on a j7+ robot.
 #: `same_day_gap_h` (Card I36): the hours `allow_same_day` asks for
 #: between two cleans on a day, None where the action does not know it.
@@ -271,7 +271,7 @@ def schedule2_schedules(entries: Any, room_name: Any = None) -> list[dict[str, A
 
 
 def _region_options(region: Any) -> tuple[bool | None, bool | None]:
-    """A region's stored per-room passes (True = two) and Careful Drive.
+    """A region's stored per-room passes (True = two) and gentle mode.
 
     Both are None when the region does not carry them (an older entry, or
     one left on the robot's own setting). Mirrors what create/update write,
@@ -285,10 +285,10 @@ def _region_options(region: Any) -> tuple[bool | None, bool | None]:
         two_pass = False
     else:
         two_pass = None
-    careful: bool | None = None
-    if CAREFUL_PARAM_KEY and CAREFUL_PARAM_KEY in params:
-        careful = bool(params[CAREFUL_PARAM_KEY])
-    return two_pass, careful
+    gentle: bool | None = None
+    if GENTLE_PARAM_KEY in params:
+        gentle = bool(params[GENTLE_PARAM_KEY])
+    return two_pass, gentle
 
 
 def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]]:
@@ -305,13 +305,13 @@ def _classic_rooms(entry: dict[str, Any], room_name: Any) -> list[dict[str, Any]
         # A ZONE CARRIES `zid_` IN ITS ID, as on Prime and in `clean_room`
         # (review K14, U1): rooms and zones are numbered apart.
         local = f"zid_{rid}" if kind == "zone" else rid
-        two_pass, careful = _region_options(region)
+        two_pass, gentle = _region_options(region)
         rooms.append({
             "id": f"{pmap}/{local}" if pmap else local,
             "name": room_name(rid, kind, pmap) if callable(room_name) else None,
             "kind": kind,
             "two_pass": two_pass,
-            "careful": careful,
+            "gentle": gentle,
         })
     return rooms
 

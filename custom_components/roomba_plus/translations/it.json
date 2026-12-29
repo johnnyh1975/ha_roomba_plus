@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
-          "description": "Al posto del nome della stanza: le stanze in ordine, ognuna con i propri two_pass, cleaning_mode, smart_scrub e pad_wetness."
+          "description": "Al posto del nome della stanza: le stanze in ordine, ognuna con i propri two_pass, cleaning_mode, smart_scrub, pad_wetness e gentle (Classic)."
         },
         "min_battery": {
           "name": "Batteria minima",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e careful (Guida prudente). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
+          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Questo robot non accetta un livello di aspirazione per singola pulizia; solo i robot Prime lo fanno."
     },
+    "gentle_classic_only": {
+      "message": "Questo robot non accetta la modalità delicata per stanza; solo i robot Classic lo fanno. Togli gentle e riprova."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} non è uno dei livelli di aspirazione di questo robot."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} non ha missioni concluse che indichino di cosa hanno bisogno queste stanze, né una stima dei tempi; indica min_battery come percentuale."
     },
-    "schedule_careful_unverified": {
-      "message": "La guida prudente in una pianificazione non è ancora supportata: il campo del robot deve ancora essere confermato. Per ora pianifica le stanze senza di essa."
-    },
     "schedule_no_rooms_configured": {
       "message": "Nessuna stanza con nome trovata per questo robot. Assegna un nome alle stanze nell'app iRobot, poi pianificale."
     },
@@ -3260,7 +3260,7 @@
       "message": "Le opzioni per stanza indicano una stanza che non è nella pianificazione: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Le opzioni per stanza (room_passes: two_pass / careful) sono supportate solo su un robot con connessione locale (Classic); questo robot si pianifica tramite cloud, che non ha un campo per esse."
+      "message": "Le opzioni per stanza (room_passes: two_pass / gentle) sono supportate solo su un robot con connessione locale (Classic); questo robot si pianifica tramite cloud, che non ha un campo per esse."
     }
   },
   "selector": {

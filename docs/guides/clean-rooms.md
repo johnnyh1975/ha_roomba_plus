@@ -30,7 +30,7 @@ data:
   two_pass: true  # optional: overrides the robot's current setting for this job
 ```
 
-**Settings per room.** Use `room_passes` instead of `room_name` when the rooms of one job need different treatment. Each room can carry its own `two_pass`, `cleaning_mode`, `smart_scrub` and `pad_wetness`:
+**Settings per room.** Use `room_passes` instead of `room_name` when the rooms of one job need different treatment. Each room can carry its own `two_pass`, `cleaning_mode`, `smart_scrub`, `pad_wetness` and, on Classic robots, `gentle`:
 
 ```yaml
 action: roomba_plus.clean_room
@@ -43,11 +43,15 @@ data:
     - name: Bathroom
       cleaning_mode: mop
       pad_wetness: 3
+    - name: Playroom
+      gentle: true    # Classic only
     - name: Hallway   # nothing of its own: the call-level field, then the robot's current setting
   ordered: true
 ```
 
 On Prime robots `two_pass`, `cleaning_mode`, `smart_scrub` and `pad_wetness` go out per room. A Prime robot takes `pad_wetness` from 1 up to the levels it offers, shown in the vacuum's attribute `pad_wetness_levels` (0: no choice), and only for a room it mops: a room cleaned with a mode that only vacuums goes without it. A wetness the robot does not offer, or one for a job in which no room mops, is refused. `room_name` and `room_passes` are mutually exclusive.
+
+**Gentle mode per room** (Classic). `gentle: true` has the robot clean up to walls and furniture without bumping into them; the iRobot app calls it *Careful Drive*. `gentle: false` turns it off for that room, and without `gentle` nothing about it is sent. The *Setting – Gentle mode* switch is for the whole robot and is not changed. On a Prime robot the call is refused. So far a j7+ is known to accept it per room; other models are untested.
 
 **Suction level for one run** (Prime, new in 4.9): `suction_level` on `clean_room` and `clean_zone` (`low`, `light`, `normal`, `deep`, only the levels the robot offers, as the *Suction level* select lists them) goes out with the start for every room or zone that vacuums (a room that only mops gets none, as in the app) and leaves the select's own choice as it is, so a start that is refused leaves nothing behind for the next one. A level the robot does not offer is refused, as is the field on a Classic robot.
 

@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
-          "description": "Au lieu du nom de pièce : les pièces dans l'ordre, chacune avec ses propres two_pass, cleaning_mode, smart_scrub et pad_wetness."
+          "description": "Au lieu du nom de pièce : les pièces dans l'ordre, chacune avec ses propres two_pass, cleaning_mode, smart_scrub, pad_wetness et gentle (Classic)."
         },
         "min_battery": {
           "name": "Batterie minimale",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Options par pièce",
-          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
+          "description": "Options par pièce, associées par nom : two_pass (deux passages) et gentle (mode doux). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Options par pièce",
-          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
+          "description": "Options par pièce, associées par nom : two_pass (deux passages) et gentle (mode doux). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Ce robot n'accepte pas de niveau d'aspiration par passage ; seuls les robots Prime le font."
     },
+    "gentle_classic_only": {
+      "message": "Ce robot n'accepte pas le mode doux par pièce ; seuls les robots Classic le font. Retirez gentle et relancez."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} ne fait pas partie des niveaux d'aspiration de ce robot."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} n'a pas de missions terminées indiquant ce dont ces pièces ont besoin, ni d'estimation de durée pour elles ; indiquez min_battery en pourcentage."
     },
-    "schedule_careful_unverified": {
-      "message": "La conduite prudente dans une programmation n'est pas encore prise en charge : le champ du robot doit encore être confirmé. Pour l'instant, programmez les pièces sans elle."
-    },
     "schedule_no_rooms_configured": {
       "message": "Aucune pièce nommée n'a été trouvée pour ce robot. Nommez les pièces dans l'application iRobot, puis programmez-les."
     },
@@ -3260,7 +3260,7 @@
       "message": "Les options par pièce désignent une pièce qui n'est pas dans la programmation : {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Les options par pièce (room_passes : two_pass / careful) ne sont prises en charge que sur un robot connecté en local (Classic) ; ce robot se programme via le cloud, qui n'a aucun champ pour elles."
+      "message": "Les options par pièce (room_passes : two_pass / gentle) ne sont prises en charge que sur un robot connecté en local (Classic) ; ce robot se programme via le cloud, qui n'a aucun champ pour elles."
     }
   },
   "selector": {
