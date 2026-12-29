@@ -863,13 +863,30 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._maps_read_at = stored.read_at
         return True
 
+    def _read_missions(self, raw_history: list[Any]) -> list[MissionRecord]:
+        """The missions of a fetch. One that cannot be read is left out: it
+        must not cost the others, nor the maps of the same refresh."""
+        missions = []
+        for raw in raw_history:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                missions.append(mission_from_history(raw))
+            except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as exc:
+                _LOGGER.warning(
+                    "iRobot cloud: a mission of the history cannot be read and is "
+                    "left out (%s) for %s", type(exc).__name__, self.blid,
+                )
+        return missions
+
     def _stored_missions(self) -> list[MissionRecord]:
-        """The mission store's records that carry the cloud's numbers,
-        newest first, with their results in the cloud's words."""
+        """The mission store's records of the last 30 days that carry the
+        cloud's numbers, newest first, with their results in the cloud's
+        words. The store goes back a year, the figures are of 30 days."""
         if self._mission_store is None:
             return []
         return [
-            in_cloud_words(r) for r in reversed(self._mission_store.records)
+            in_cloud_words(r) for r in reversed(self._mission_store.query(days=30))
             if r.has_cloud_figures
         ]
 
@@ -1140,14 +1157,10 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         #   - Some firmware: a single dict directly
         # We log the raw structure at DEBUG level so users can report issues.
         if isinstance(raw_history, list) and raw_history:
-            _first  = raw_history[0] if isinstance(raw_history[0], dict) else {}
-            _second = (
-                raw_history[1] if len(raw_history) > 1 and isinstance(raw_history[1], dict)
-                else {}
-            )
-
+            # NAMES OF FIELDS, NEVER THEIR VALUES: a record carries the robot's
+            # id and the names of rooms.
             # field_coverage: count of records containing each key.
-            # array_stats: min/max element count + first-element shape per array key.
+            # array_stats: min/max element count per array key.
             # nested_keys: sub-keys one level deep for dict-valued fields.
             _all_keys: set[str] = set()
             _field_coverage: dict[str, int] = {}
@@ -1164,8 +1177,6 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         _s = _array_stats.setdefault(_k, {"min": len(_v), "max": 0})
                         _s["min"] = min(_s["min"], len(_v))
                         _s["max"] = max(_s["max"], len(_v))
-                        if "first_element" not in _s:
-                            _s["first_element"] = _v[0]
                     elif isinstance(_v, dict) and _v:
                         _nested_keys.setdefault(_k, set()).update(_v.keys())
 
@@ -1180,32 +1191,26 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "  field_coverage: %s\n"
                 "  array_stats: %s\n"
                 "  nested_keys: %s\n"
-                "  first_record: %s\n"
-                "  second_record: %s\n"
                 "  for %s",
                 len(raw_history),
                 _coverage_summary,
                 _array_stats,
                 {_k: sorted(_v) for _k, _v in _nested_keys.items()},
-                _first,
-                _second,
                 self.blid,
             )
         elif isinstance(raw_history, dict):
-            _first = raw_history
             _LOGGER.debug(
-                "iRobot cloud: raw_history dict_record=%s for %s",
-                raw_history, self.blid,
+                "iRobot cloud: raw_history is one record with %s for %s",
+                sorted(raw_history), self.blid,
             )
         else:
-            _first = {}
             _LOGGER.debug(
                 "iRobot cloud: raw_history unexpected type=%s for %s",
                 type(raw_history).__name__, self.blid,
             )
 
         if isinstance(raw_history, list):
-            missions = [mission_from_history(r) for r in raw_history if isinstance(r, dict)]
+            missions = self._read_missions(raw_history)
             result["missions"] = missions
             result["mission_history"] = _aggregate_history(missions)
             if missions and self._mission_archive is not None:

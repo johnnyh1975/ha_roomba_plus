@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 import datetime
 import logging
+import statistics
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -2585,16 +2586,18 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
         # were added up into one time per m². A record without a map (a
         # whole-home run, or one from before 4.8) still counts.
         outlines_map = getattr(self._entry.runtime_data, "prime_room_outlines_map", None)
-        seconds: dict[str, float] = {}
+        seconds: dict[str, list[float]] = {}
         for record in store.records:
             on_map = record.requested_map_id
             if outlines_map and on_map and str(on_map) != outlines_map:
                 continue
             for rid, value in (record.room_durations_sec or {}).items():
                 if isinstance(value, (int, float)) and value > 0:
-                    seconds[str(rid)] = seconds.get(str(rid), 0.0) + value
+                    seconds.setdefault(str(rid), []).append(value)
         time_per_area = {
-            rid: total / areas[rid] for rid, total in seconds.items() if areas.get(rid)
+            # Per mission: a room cleaned often is not a slow one.
+            rid: statistics.mean(times) / areas[rid]
+            for rid, times in seconds.items() if areas.get(rid)
         }
         raw = RobotProfileStore.room_accessibility_scores({}, {}, time_per_area)
         outlines = self._outlines
