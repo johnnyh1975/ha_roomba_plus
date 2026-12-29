@@ -8,6 +8,7 @@ import pytest
 
 from custom_components.roomba_plus import sensor_areas as sa
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.mission_records import record_of
 
 _AREAS = {"Kitchen": "kitchen", "Küche": "kitchen", "Hall": "hall"}
 
@@ -36,11 +37,11 @@ def _areas(monkeypatch):
 
 
 ROOMBA = [
-    {"id": "m_1", "ended_at": "2026-11-11T10:00:00+00:00", "last_cleaned_rooms": ["Kitchen", "Hall"],
-     "cmd": {"operatingMode": 2}},
+    record_of({"id": "m_1", "ended_at": "2026-11-11T10:00:00+00:00", "last_cleaned_rooms": ["Kitchen", "Hall"],
+     "cmd": {"operatingMode": 2}}),
 ]
 BRAAVA = [
-    {"id": "m_2", "ended_at": "2026-11-12T09:00:00+00:00", "last_cleaned_rooms": ["Küche"]},
+    record_of({"id": "m_2", "ended_at": "2026-11-12T09:00:00+00:00", "last_cleaned_rooms": ["Küche"]}),
 ]
 
 
@@ -61,8 +62,8 @@ class TestTheHousehold:
         }}
 
     def test_the_newest_wins_across_robots(self):
-        newer = [{"id": "m_3", "ended_at": "2026-11-13T10:00:00+00:00",
-                  "last_cleaned_rooms": ["Hall"], "cmd": {"operatingMode": 2}}]
+        newer = [record_of({"id": "m_3", "ended_at": "2026-11-13T10:00:00+00:00",
+                  "last_cleaned_rooms": ["Hall"], "cmd": {"operatingMode": 2}})]
         hass = _hass(_entry("r", "Roomba", ROOMBA), _entry("s", "S9", newer))
         assert sa.household_area_history(hass)["hall"]["vacuum"]["robot"] == "S9"
 
@@ -78,7 +79,7 @@ class TestTheHousehold:
 
     def test_a_room_without_area_is_no_area(self):
         hass = _hass(_entry("r", "Roomba", [
-            {"id": "m", "ended_at": "2026-11-11T10:00:00+00:00", "last_cleaned_rooms": ["Attic"]},
+            record_of({"id": "m", "ended_at": "2026-11-11T10:00:00+00:00", "last_cleaned_rooms": ["Attic"]}),
         ]))
         assert sa.household_area_history(hass) == {}
 

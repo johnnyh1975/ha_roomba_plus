@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .mission_record import MissionRecord
+
 #: Travel changes beyond the timeline's that still count as agreeing: a
 #: room re-entered after a recharge, or one the timeline merged.
 TOLERANCE = 1
@@ -32,10 +34,10 @@ STREAK = 2
 KEPT = 6
 
 
-def room_changes_in_timeline(rec: dict[str, Any]) -> int | None:
+def room_changes_in_timeline(rec: MissionRecord) -> int | None:
     """How often the robot moved to another room, by the cloud's
     timeline; None without room events."""
-    timeline = rec.get("timeline")
+    timeline = rec.timeline
     if not isinstance(timeline, dict):
         return None
     rooms: list[tuple[float, str]] = []
@@ -55,18 +57,18 @@ def room_changes_in_timeline(rec: dict[str, Any]) -> int | None:
     return sum(1 for (_, a), (_, b) in zip(rooms, rooms[1:], strict=False) if a != b)
 
 
-def _key(rec: dict[str, Any]) -> str | None:
-    key = rec.get("id")
+def _key(rec: MissionRecord) -> str | None:
+    key = rec.id
     return str(key) if key else None
 
 
-def check(records: list[dict[str, Any]], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     """`checks` with every mission not checked yet whose record has both
     counts; None when there is none."""
     seen = {c["mission"] for c in checks}
     added: list[dict[str, Any]] = []
     for rec in records:
-        travel = rec.get("travel_room_changes")
+        travel = rec.travel_room_changes
         key = _key(rec)
         if key is None or key in seen or isinstance(travel, bool) or not isinstance(travel, int):
             continue

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from custom_components.roomba_plus import mission_battery as mb
+from tests.mission_records import record_of
 
 
 def _data():
@@ -92,42 +93,42 @@ class TestStartAndEnd:
 
 class TestPerSquareMetre:
     def test_per_m2(self):
-        record = {"area_sqft": 215.278, "battery_used_pct": 20}
+        record = record_of({"area_sqft": 215.278, "battery_used_pct": 20})
         assert mb.per_m2(record) == round(20 / (215.278 * mb.SQFT_TO_M2), 3)
 
     def test_without_area_or_use_none(self):
-        assert mb.per_m2({"battery_used_pct": 20}) is None
-        assert mb.per_m2({"area_sqft": 0, "battery_used_pct": 20}) is None
-        assert mb.per_m2({"area_sqft": 100, "battery_used_pct": None}) is None
+        assert mb.per_m2(record_of({"battery_used_pct": 20})) is None
+        assert mb.per_m2(record_of({"area_sqft": 0, "battery_used_pct": 20})) is None
+        assert mb.per_m2(record_of({"area_sqft": 100, "battery_used_pct": None})) is None
 
     def test_apply(self):
-        record = {"area_sqft": 107.639}
+        record = record_of({"area_sqft": 107.639})
         mb.apply(record, {"battery_used_pct": 10})
-        assert record["battery_used_pct_per_m2"] == round(10 / (107.639 * mb.SQFT_TO_M2), 3)
+        assert record.battery_used_pct_per_m2 == round(10 / (107.639 * mb.SQFT_TO_M2), 3)
 
 
 class TestPrimeHandOver:
     def test_the_sync_takes_what_the_coordinator_kept(self):
         data = _data()
         mb.keep_prime(data, 77, {"battery_used_pct": 12, "estimated_duration_min": 30.0})
-        record = {"nMssn": 77, "area_sqft": None}
+        record = record_of({"nMssn": 77})
         mb.take_prime(data, record)
-        assert record["battery_used_pct"] == 12
-        assert record["estimated_duration_min"] == 30.0
+        assert record.battery_used_pct == 12
+        assert record.estimated_duration_min == 30.0
         assert data.prime_mission_end_figures == {}
 
     def test_another_mission_takes_nothing(self):
         data = _data()
         mb.keep_prime(data, 77, {"battery_used_pct": 12})
         record = {"nMssn": 78}
-        mb.take_prime(data, record)
+        mb.take_prime(data, record_of(record))
         assert "battery_used_pct" not in record
 
     def test_no_number_nothing_kept(self):
         data = _data()
         mb.keep_prime(data, None, {"battery_used_pct": 12})
         assert data.prime_mission_end_figures == {}
-        mb.take_prime(data, {})
+        mb.take_prime(data, record_of({}))
 
     def test_only_the_newest_are_kept(self):
         data = SimpleNamespace()

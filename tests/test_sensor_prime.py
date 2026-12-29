@@ -27,6 +27,7 @@ from types import SimpleNamespace
 from homeassistant.components.sensor import SensorEntity
 from custom_components.roomba_plus import sensor_prime as sp
 from custom_components.roomba_plus.entity import IRobotEntity
+from tests.mission_records import record_of
 
 
 def _make_settings_config_entry(rw_settings: dict | None = None) -> MagicMock:
@@ -2927,12 +2928,12 @@ class TestTheRegionSensorSaysHowLongItTook:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore.__new__(MissionStore)
-        store._records = [{
+        store._records = [record_of({
             "id": "p_M1", "ended_at": "2026-08-21T10:00:00+00:00",
             "rooms_cleaned": ["11"],
             "room_ended_at": {"11": "2026-08-21T09:40:00+00:00"},
             "room_durations_sec": {"11": 600.0},
-        }]
+        })]
         s = self._sensor({})
         s._config_entry.runtime_data.mission_store = store
 

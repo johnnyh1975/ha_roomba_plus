@@ -8,6 +8,7 @@ from custom_components.roomba_plus.mission_store import MissionStore
 import ast
 from custom_components.roomba_plus.mission_rules import classify_mission_result, room_event_was_cleaned
 from pathlib import Path
+from tests.mission_records import record_of
 
 
 def _room(rid, status, pass_area=None):
@@ -162,19 +163,19 @@ class TestARoomOnlyReachedIntoIsNotCleaned:
 
     def test_room_history_and_the_stored_list_leave_it_out(self):
 
-        rec = {
+        rec = record_of({
             "id": "m_1", "ended_at": "2026-09-26T08:00:00+00:00",
             "last_cleaned_rooms": ["Bathroom", "Office"],
             "timeline": {"finEvents": [
                 {"type": "room", "room": self.OFFICE},
                 {"type": "room", "room": self.BATHROOM},
             ]},
-        }
+        })
         store = MissionStore()
         store._records = [rec]
         names = {"6": "Office", "3": "Bathroom"}
         assert store.store_rooms_from_timelines(names) == 1
-        assert rec["last_cleaned_rooms"] == ["Office"]
+        assert rec.last_cleaned_rooms == ["Office"]
         assert set(store.room_cleaning_history(names)) == {"Office"}
 
     def test_a_mission_to_the_closed_room_alone_cleaned_nothing(self):
@@ -182,30 +183,30 @@ class TestARoomOnlyReachedIntoIsNotCleaned:
         counted -- and the tracker's "Bathroom" came back as the answer.
         Room events present means the cloud's answer stands, even empty."""
 
-        rec = {
+        rec = record_of({
             "id": "m_2", "ended_at": "2026-09-26T09:00:00+00:00",
             "last_cleaned_rooms": ["Bathroom"],
             "timeline": {"finEvents": [{"type": "room", "room": self.BATHROOM}]},
-        }
+        })
         store = MissionStore()
         store._records = [rec]
         names = {"3": "Bathroom"}
         assert store.store_rooms_from_timelines(names) == 1
-        assert rec["last_cleaned_rooms"] == []
+        assert rec.last_cleaned_rooms == []
         assert store.room_cleaning_history(names) == {}
         assert store.latest_cleaned_rooms(names) == []
 
     def test_a_whole_home_mission_keeps_the_tracked_rooms(self):
 
-        rec = {
+        rec = record_of({
             "id": "m_3", "ended_at": "2026-09-26T10:00:00+00:00",
             "last_cleaned_rooms": ["Office"],
             "timeline": {"finEvents": [{"type": "evac"}]},
-        }
+        })
         store = MissionStore()
         store._records = [rec]
         assert store.store_rooms_from_timelines({"6": "Office"}) == 0
-        assert rec["last_cleaned_rooms"] == ["Office"]
+        assert rec.last_cleaned_rooms == ["Office"]
 
 
 class TestMissionCommandRegions:

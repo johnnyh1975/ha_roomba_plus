@@ -64,6 +64,7 @@ from custom_components.roomba_plus.sensor import _channel_to_band
 import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
+from tests.mission_records import record_of
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -89,7 +90,7 @@ def _make_unique_id(days_ago):
 def _make_record(days_ago=0, result="completed", area_sqft=200.0, bbrun_hr=100):
     started = _iso(days_ago, hour=8)
     ended   = _iso(days_ago, hour=9)
-    return {
+    return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": started,
         "ended_at": ended,
@@ -100,13 +101,13 @@ def _make_record(days_ago=0, result="completed", area_sqft=200.0, bbrun_hr=100):
         "zones": [],
         "error_code": None,
         "bbrun_hr": bbrun_hr,
-    }
+    })
 
 
 def _store_with(*records) -> MissionStore:
     store = MissionStore()
     for r in records:
-        store._records.append(r)
+        store._records.append(record_of(r))
     return store
 
 
@@ -953,7 +954,7 @@ class TestCompletionRateStuckAndResumed:
 
         class _FakeStore:
             def query(self, days):
-                return [{"result": r, "duration_min": 30} for r in results]
+                return [record_of({"result": r, "duration_min": 30}) for r in results]
 
         return _completion_rate_30d(_FakeStore())
 
@@ -1342,7 +1343,7 @@ class TestConsecutiveMissionAnomalies:
         from custom_components.roomba_plus.sensor import SENSORS
         desc = next(d for d in SENSORS if d.key == "consecutive_mission_anomalies")
         ms = MagicMock()
-        ms.latest.return_value = {"id": "m_123"}
+        ms.latest.return_value = record_of({"id": "m_123"})
         entry = _make_config_entry()
         entry.runtime_data.mission_store = ms
         e = _entity({})
@@ -2305,11 +2306,11 @@ class TestDayScopedSensorsRollOver:
         today = dt_util.now()
         store = MagicMock()
         store.query.return_value = [
-            {"area_sqft": 100.0, "started_at": today.isoformat()},
-            {
+            record_of({"area_sqft": 100.0, "started_at": today.isoformat()}),
+            record_of({
                 "area_sqft": 999.0,
                 "started_at": (today - datetime.timedelta(days=1)).isoformat(),
-            },
+            }),
         ]
 
         # Yesterday's 999 must not appear in today's figure.
@@ -2534,7 +2535,7 @@ class TestLastMissionArea:
         )
 
         store = MagicMock()
-        store.latest.return_value = record
+        store.latest.return_value = record_of(record)
         entity = MagicMock()
         entity._config_entry.runtime_data = SimpleNamespace(
             mission_store=store

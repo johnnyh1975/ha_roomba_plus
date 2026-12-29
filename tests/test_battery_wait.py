@@ -8,6 +8,7 @@ his recordings (tests/fixtures/recordings/classic_j9_rooms_one_by_one_*).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -36,6 +37,7 @@ from custom_components.roomba_plus.const import (
     EVENT_START_TIMEOUT,
     EVENT_START_WAITING,
 )
+from tests.mission_records import record_of, records_of
 
 
 def _mission(rooms: list[str] | None, minutes: float, used: float, **extra: Any) -> dict[str, Any]:
@@ -50,7 +52,7 @@ def _mission(rooms: list[str] | None, minutes: float, used: float, **extra: Any)
         "result": "completed",
     }
     record.update(extra)
-    return record
+    return record_of(record)
 
 
 #: msva17's J9+, room by room (minutes, battery used), oldest first.
@@ -117,13 +119,13 @@ class TestWhatARoomNeeds:
 
     def test_without_its_own_missions_or_an_estimate_a_room_is_unknown(self):
         assert needed_battery(J9, [R("Room 25")], _no_estimate) is None
-        assert needed_battery([], [R("Room 1")], lambda room: 30.0) is None
+        assert needed_battery(records_of([]), [R("Room 1")], lambda room: 30.0) is None
 
     def test_a_prime_room_is_found_by_its_region(self):
         """Prime records list region ids, not names (review, B2)."""
         prime = [
-            {**_mission(None, 30, 20), "scope": "rooms", "requested_region_ids": ["7"]},
-            {**_mission(None, 30, 60), "scope": "rooms", "requested_region_ids": ["7", "8"]},
+            replace(_mission(None, 30, 20), scope="rooms", requested_region_ids=["7"]),
+            replace(_mission(None, 30, 60), scope="rooms", requested_region_ids=["7", "8"]),
         ]
         assert room_use(prime, R("Flur", "7")) == 20
         assert room_use(prime, R("Flur", "8")) is None
@@ -541,7 +543,7 @@ def _record(draw):
             record["requested_region_ids"] = [r.region_id for r in rooms]
         else:
             record["zones"] = [r.name for r in rooms]
-    return record
+    return record_of(record)
 
 
 _records = st.lists(_record(), max_size=25)
@@ -571,8 +573,8 @@ def test_one_more_room_never_needs_less(records, rooms, extra, minutes):
 def test_unusable_missions_change_nothing(records, rooms):
     """A mission that recharged, was cancelled or was too short is
     not read: adding one leaves the answer as it was."""
-    noise = {"scope": "rooms", "zones": [rooms[0].name], "battery_used_pct": 90,
-             "duration_min": 60, "result": "cancelled"}
+    noise = record_of({"scope": "rooms", "zones": [rooms[0].name], "battery_used_pct": 90,
+             "duration_min": 60, "result": "cancelled"})
     estimate = lambda _room: 10.0  # noqa: E731
 
     assert needed_battery([*records, noise], rooms, estimate) == \

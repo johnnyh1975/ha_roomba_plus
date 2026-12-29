@@ -838,16 +838,16 @@ async def _phase_data(ctx: _SetupContext) -> None:
         "error", "stuck", "stuck_and_resumed", "stuck_and_abandoned"
     })
     for _rec in reversed(mission_store.records):
-        _res = _rec.get("result")
-        if _res in _ERROR_RESULTS and _rec.get("error_code"):
-            last_error_code = _rec["error_code"]
-            last_error_at   = _rec.get("ended_at")
-            last_error_zone = (_rec.get("zones") or [None])[0]
+        _res = _rec.result
+        if _res in _ERROR_RESULTS and _rec.error_code:
+            last_error_code = _rec.error_code
+            last_error_at   = _rec.ended_at
+            last_error_zone = next(iter(_rec.zones or []), None)
             break
         elif _res in MissionStore.STUCK_RESULTS:
             last_error_code = None
-            last_error_at   = _rec.get("ended_at")
-            last_error_zone = (_rec.get("zones") or [None])[0]
+            last_error_at   = _rec.ended_at
+            last_error_zone = next(iter(_rec.zones or []), None)
             break
 
     # MissionArchive (same cloud-credentials gate as coordinator)

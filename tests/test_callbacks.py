@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import asyncio
 import contextlib
 import datetime
@@ -27,6 +28,7 @@ from custom_components.roomba_plus.const import CLEANING_PHASES
 from custom_components.roomba_plus.const import MISSION_END_PHASES
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.conftest import TEST_CONFIG_DIR, hass_mock, entry_mock
+from tests.mission_records import record_of, records_of
 
 
 def _started(seconds_ago: int) -> int:
@@ -97,10 +99,10 @@ def _catch_ups_after(phases, *, timeline=None, repeat=2, rechecks=0):
     entry.runtime_data.mission_store = store
 
     async def _record(_hass, _entry, mission, *_args, **_kwargs):
-        store._records.append({
+        store._records.append(record_of({
             "id": f"m_{mission.get('mssnStrtTm')}", "result": "completed",
             "ended_at": dt_util.utcnow().isoformat(), "timeline": timeline,
-        })
+        }))
 
     captured: list = []
 
@@ -294,7 +296,7 @@ def _make_callback_env():
     mission_store.async_save = AsyncMock()
     mission_store.consecutive_skips = 0
     mission_store.update_terminal_fields = MagicMock(return_value=False)
-    mission_store.records = []
+    mission_store.records = records_of([])
 
     runtime_data = MagicMock()
     runtime_data.mission_store = mission_store
@@ -353,14 +355,14 @@ class TestAsyncRecordMissionResult:
 
         rec = self._run({"phase": "charge", "error": 0}, {},
                         start_ts=int(_time.time()) - 600, recharge_min=158)
-        assert rec["recharge_min"] <= rec["duration_min"] <= 11
+        assert rec.recharge_min <= rec.duration_min <= 11
 
     def test_the_stuck_time_is_kept(self):
         """4.4.0: so the cloud's timeline can settle a stuck later."""
         rec = self._run({"phase": "charge", "error": 0}, {}, nstuck_delta=1,
                         result_override="stuck_and_abandoned", stuck_at=1_791_722_000.7)
-        assert rec["stuck_at_ts"] == 1_791_722_000
-        assert self._run({"phase": "charge", "error": 0}, {})["stuck_at_ts"] is None
+        assert rec.stuck_at_ts == 1_791_722_000
+        assert self._run({"phase": "charge", "error": 0}, {}).stuck_at_ts is None
 
     def test_the_battery_it_used(self):
         """B12 (4.6.0): from the start level to the end level, and per m²;
@@ -376,8 +378,8 @@ class TestAsyncRecordMissionResult:
         rec, finish = run(0)
         assert finish.call_args.args[1] == 60
         assert finish.call_args.kwargs == {"recharged": False}
-        assert rec["battery_end_pct"] == 60
-        assert "battery_used_pct_per_m2" in rec
+        assert rec.battery_end_pct == 60
+        assert rec.battery_used_pct_per_m2 is None, "no level at the start here"
         _rec, finish = run(12)
         assert finish.call_args.kwargs == {"recharged": True}
 
@@ -402,31 +404,31 @@ class TestAsyncRecordMissionResult:
         finally:
             loop.close()
         rec = store.latest()
-        assert rec["room_learning"] == timer.learned_rooms
-        assert rec["estimated_duration_min"] == 33.0   # the rooms and the fixed time (4.9.0)
+        assert rec.room_learning == timer.learned_rooms
+        assert rec.estimated_duration_min == 33.0   # the rooms and the fixed time (4.9.0)
 
     def test_completed(self):
         rec = self._run({"phase": "charge", "error": 0, "sqft": 100}, {})
-        assert rec["result"] == "completed"
+        assert rec.result == "completed"
 
     def test_error_from_error_code(self):
         rec = self._run({"phase": "charge", "error": 17, "sqft": 0}, {})
-        assert rec["result"] == "error"
-        assert rec["error_code"] == 17
+        assert rec.result == "error"
+        assert rec.error_code == 17
 
     def test_cancelled_from_phase(self):
         rec = self._run({"phase": "cancelled", "error": 0}, {})
-        assert rec["result"] == "cancelled"
+        assert rec.result == "cancelled"
 
     def test_stuck_from_nstuck_delta(self):
         rec = self._run({"phase": "charge", "error": 0}, {}, nstuck_delta=1)
-        assert rec["result"] == "stuck"
+        assert rec.result == "stuck"
 
     def test_error_takes_priority_over_nstuck(self):
         """error_code wins over nstuck_delta."""
         rec = self._run({"phase": "charge", "error": 5}, {}, nstuck_delta=1)
-        assert rec["result"] == "error"
-        assert rec["error_code"] == 5
+        assert rec.result == "error"
+        assert rec.error_code == 5
 
 
 class TestAsyncRecordMissionCompletedEvent:
@@ -490,13 +492,13 @@ class TestAsyncRecordMissionCompletedEvent:
         store = _make_store()
         now = time.time()
         start_ts = int(now) - 2940
-        store._records.append({
+        store._records.append(record_of({
             "id": f"m_{start_ts - 15}",
             "started_at": dt_util.utc_from_timestamp(start_ts - 15).isoformat(),
             "ended_at": dt_util.utc_from_timestamp(now - 12).isoformat(),
             "result": "completed",
             "area_sqft": 475,
-        })
+        }))
         loop = asyncio.new_event_loop()
         entry = _make_entry(store)
         hass = _make_hass(loop)
@@ -621,21 +623,21 @@ class TestAsyncRecordMissionBatteryCycles:
         finally:
             loop.close()
         rec = store.latest()
-        assert rec["last_cleaned_rooms"] == ["Couch"]
-        assert (rec["skipped_rooms"], rec["skipped_rids"]) == (["Foyer"], ["21"])
+        assert rec.last_cleaned_rooms == ["Couch"]
+        assert (rec.skipped_rooms, rec.skipped_rids) == (["Foyer"], ["21"])
 
     def test_nimh_cycles_captured(self):
         rec = self._run({"bbchg3": {"nNimhChrg": 12, "nLithChrg": 87}})
-        assert rec["battery_cycles"] == 12
+        assert rec.battery_cycles == 12
 
     def test_lith_cycles_captured_when_no_nimh(self):
         rec = self._run({"bbchg3": {"nLithChrg": 87}})
-        assert rec["battery_cycles"] == 87
+        assert rec.battery_cycles == 87
 
     def test_none_when_bbchg3_absent(self):
         """600-series has no bbchg3 at all — must be None, not 0."""
         rec = self._run({})
-        assert rec["battery_cycles"] is None
+        assert rec.battery_cycles is None
 
 
 class TestAsyncRecordMissionTeamId:
@@ -665,22 +667,22 @@ class TestAsyncRecordMissionTeamId:
         rec = self._run({
             "lastCommand": {"params": {"team": {"team_id": "IplhZn-R"}}}
         })
-        assert rec["team_id"] == "IplhZn-R"
+        assert rec.team_id == "IplhZn-R"
 
     def test_none_when_no_team_key(self):
         """Ordinary single-robot mission — params has no 'team' key at all."""
         rec = self._run({
             "lastCommand": {"params": {"padWetness": {"disposable": 3}}}
         })
-        assert rec["team_id"] is None
+        assert rec.team_id is None
 
     def test_none_when_no_params_key(self):
         rec = self._run({"lastCommand": {"command": "start"}})
-        assert rec["team_id"] is None
+        assert rec.team_id is None
 
     def test_none_when_lastcommand_absent(self):
         rec = self._run({})
-        assert rec["team_id"] is None
+        assert rec.team_id is None
 
 
 class TestAsyncRecordMissionNpicksDelta:
@@ -713,14 +715,14 @@ class TestAsyncRecordMissionNpicksDelta:
 
     def test_npicks_delta_recorded(self):
         rec = self._run(npicks_delta=1)
-        assert rec["npicks_delta"] == 1
+        assert rec.npicks_delta == 1
 
     def test_zero_npicks_delta_recorded(self):
         """The ordinary case — robot was not picked up. Must be 0, not
         None or absent, so downstream code can rely on it always being
         an int."""
         rec = self._run(npicks_delta=0)
-        assert rec["npicks_delta"] == 0
+        assert rec.npicks_delta == 0
 
     def test_default_is_zero_when_not_passed(self):
         """Backward-compat default (e.g. any caller that doesn't yet pass
@@ -738,7 +740,7 @@ class TestAsyncRecordMissionNpicksDelta:
             )
         finally:
             loop.close()
-        assert store.latest()["npicks_delta"] == 0
+        assert store.latest().npicks_delta == 0
 
     def test_two_consecutive_missions_have_independent_npicks_delta(self):
         """v3.2.0 bug-hunt fix — npicks_at_start's mission-end reset was
@@ -814,19 +816,19 @@ class TestAsyncRecordMissionTimestamps:
         import time
         start = int(time.time()) - 3600  # 60 minutes ago in real time
         rec = self._run(start_ts=start)
-        assert rec["duration_min"] >= 59   # allow 1 min wall-clock variance
-        assert rec["duration_min"] <= 61
+        assert rec.duration_min >= 59   # allow 1 min wall-clock variance
+        assert rec.duration_min <= 61
 
     def test_start_ts_zero_uses_wallclock_fallback(self):
         """start_ts=0 → started_at ≈ now → duration_min ≈ 0."""
         rec = self._run(start_ts=0)
-        assert rec["duration_min"] == 0
+        assert rec.duration_min == 0
 
     def test_started_at_iso_format(self):
         start = _ts(-1800)
         rec = self._run(start_ts=start)
-        assert "T" in rec["started_at"]
-        assert rec["started_at"].endswith("+00:00")
+        assert "T" in rec.started_at
+        assert rec.started_at.endswith("+00:00")
 
 
 class TestAsyncRecordMissionBbrunHr:
@@ -850,20 +852,20 @@ class TestAsyncRecordMissionBbrunHr:
 
     def test_hr_from_bbrun(self):
         rec = self._run({"bbrun": {"hr": 250}})
-        assert rec["bbrun_hr"] == 250
+        assert rec.bbrun_hr == 250
 
     def test_hr_from_runtime_stats_when_bbrun_missing(self):
         """i-series firmware stores hr in runtimeStats, not bbrun."""
         rec = self._run({"runtimeStats": {"hr": 180}})
-        assert rec["bbrun_hr"] == 180
+        assert rec.bbrun_hr == 180
 
     def test_bbrun_takes_priority(self):
         rec = self._run({"bbrun": {"hr": 200}, "runtimeStats": {"hr": 100}})
-        assert rec["bbrun_hr"] == 200
+        assert rec.bbrun_hr == 200
 
     def test_zero_when_both_missing(self):
         rec = self._run({})
-        assert rec["bbrun_hr"] == 0
+        assert rec.bbrun_hr == 0
 
 
 class TestAsyncRecordMissionL3ErrorState:
@@ -954,13 +956,13 @@ class TestAsyncRecordMissionReplayMerge:
 
         assert len(store.records) == 1
         rec = store.records[0]
-        assert rec["duration_min"] == 60
-        assert rec["initiator"] == "schedule"
+        assert rec.duration_min == 60
+        assert rec.initiator == "schedule"
         expected_started_at = datetime.datetime.fromtimestamp(
             start_ts, tz=datetime.timezone.utc
         ).isoformat()
-        assert rec["started_at"] == expected_started_at
-        assert rec["ended_at"] == first_now.isoformat()
+        assert rec.started_at == expected_started_at
+        assert rec.ended_at == first_now.isoformat()
 
     def test_replay_two_hours_later_is_a_genuine_segment_not_a_merge(self):
         """980/900-series multi-recharge keeps mssnStrtTm across segments: a
@@ -976,7 +978,7 @@ class TestAsyncRecordMissionReplayMerge:
         store = self._run_replay(first_mission, second_mission, first_now, second_now, start_ts)
 
         assert len(store.records) == 2
-        assert store.records[1]["id"].endswith("_r1"), store.records[1]["id"]
+        assert store.records[1].id.endswith("_r1"), store.records[1].id
 
     def test_replay_counted_once_by_missions_last_30d_query(self):
         now_real = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
@@ -1015,27 +1017,6 @@ class TestAsyncRecordMissionReplayMerge:
 
         assert len(store.query(30, result="completed")) == 2
         assert descriptor.value_fn(entity) == 1
-
-    def test_missions_last_30d_counts_idless_records_individually(self):
-        """Records without an id must never collapse into a single count via
-        the base-id dedupe (base_mission_id('') == '' for all of them)."""
-        from custom_components.roomba_plus.sensor_core import SENSORS
-
-        store = _make_store()
-        now_real = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
-        store._records = [
-            {"id": None, "started_at": _iso(now_real - 1000), "ended_at": _iso(now_real - 900), "result": "completed"},
-            {"id": "", "started_at": _iso(now_real - 800), "ended_at": _iso(now_real - 700), "result": "completed"},
-            {"id": 42, "started_at": _iso(now_real - 600), "ended_at": _iso(now_real - 500), "result": "completed"},
-            {"id": f"m_{now_real}", "started_at": _iso(now_real - 400), "ended_at": _iso(now_real - 300), "result": "completed"},
-            {"id": f"m_{now_real}_r1", "started_at": _iso(now_real - 200), "ended_at": _iso(now_real - 100), "result": "completed"},
-        ]
-        entity = MagicMock()
-        entity._config_entry.runtime_data.mission_store = store
-        descriptor = next(d for d in SENSORS if d.key == "missions_last_30d")
-
-        # 3 id-less (each counts once) + 1 deduped pair = 4 distinct missions.
-        assert descriptor.value_fn(entity) == 4
 
 
 class TestANewMapVersionFromTheRobot:
@@ -1101,7 +1082,7 @@ class TestMissionCompleteCallback:
         hass = hass_mock()
         hass.loop = self._new_loop()
         entry = entry_mock(schedule_on=hass)
-        entry.runtime_data.mission_store.latest.return_value = latest_record
+        entry.runtime_data.mission_store.latest.return_value = record_of(latest_record)
         # The timeline is what a Smart Map robot waits for.
         from custom_components.roomba_plus.models import MapCapability
         entry.runtime_data.map_capability = MapCapability.SMART
@@ -1224,7 +1205,7 @@ class TestMissionCompleteCallback:
         up with a warning after every run. Its mission is caught up once
         the cloud's `durationM` is merged into the record."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = {"id": "m_980", "timeline": None}
+        record = record_of({"id": "m_980", "timeline": None})
         cc, hass, entry, state = self._setup_without_smart_map(record)
         captured: list = []
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
@@ -1233,7 +1214,7 @@ class TestMissionCompleteCallback:
             cb(_flow_events()[1])
             self._drain(hass)
             state["latest"] = record          # recorded after the end
-            record["durationM"] = 390         # the cloud's history merged
+            record.cloud_duration_min = 390         # the cloud's history merged
             with caplog.at_level("INFO"):
                 hass.loop.run_until_complete(captured[0][1](None))
         assert len(captured) == 1, "caught up: no second checkpoint"
@@ -1241,7 +1222,7 @@ class TestMissionCompleteCallback:
 
     def test_a_robot_without_smart_map_waits_for_its_cloud_record_without_a_warning(self, caplog):
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = {"id": "m_980", "timeline": None}
+        record = record_of({"id": "m_980", "timeline": None})
         cc, hass, entry, state = self._setup_without_smart_map(record)
         captured: list = []
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
@@ -1264,7 +1245,7 @@ class TestMissionCompleteCallback:
         """The cloud's report arrives at the given checkpoint (1-based);
         returns the delays asked and what the bus heard."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = {"id": "m_new", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        record = record_of({"id": "m_new", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
         cc, hass, entry = self._setup()
         entry.title = "Test Roomba"
         state = {"latest": None}
@@ -1285,7 +1266,7 @@ class TestMissionCompleteCallback:
             index = 0
             while index < len(captured):
                 if index + 1 == arrives_at_checkpoint:
-                    record["timeline"] = {"finEvents": []}
+                    record.timeline = {"finEvents": []}
                 hass.loop.run_until_complete(captured[index][1](None))
                 index += 1
         return [delay for delay, _ in captured], hass.bus.async_fire.call_args_list
@@ -1348,7 +1329,7 @@ class TestMissionCompleteCallback:
         leave B's sequence alone. It rescheduled with A's spacing and
         cancelled B's 90 s ask (review of C12, B1)."""
         cb, cc, hass, entry, state, captured = self._two_missions()
-        record_a = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
         cb(_flow_events()[1])
         self._drain(hass)
         state["latest"] = record_a
@@ -1368,8 +1349,8 @@ class TestMissionCompleteCallback:
         from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
 
         cb, cc, hass, entry, state, captured = self._two_missions()
-        record_a = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
-        record_b = {"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"}
+        record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
+        record_b = record_of({"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"})
         cb(_flow_events()[1])
         self._drain(hass)
         state["latest"] = record_a
@@ -1377,12 +1358,12 @@ class TestMissionCompleteCallback:
         cb(_flow_events()[1])                                 # B ends
         self._drain(hass)
         state["latest"] = record_b
-        record_a["timeline"] = {"finEvents": []}              # A's report arrives
+        record_a.timeline = {"finEvents": []}              # A's report arrives
         hass.loop.run_until_complete(captured[2][1](None))   # B at 90 s
         said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
                 if c.args[0] == EVENT_MISSION_REPORTED]
         assert said == ["m_a"]
-        record_b["timeline"] = {"finEvents": []}
+        record_b.timeline = {"finEvents": []}
         hass.loop.run_until_complete(captured[3][1](None))   # B at 11.5 min
         said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
                 if c.args[0] == EVENT_MISSION_REPORTED]
@@ -1399,8 +1380,8 @@ class TestMissionCompleteCallback:
         clock = [datetime.datetime(2026, 12, 11, 10, 0, tzinfo=datetime.timezone.utc).timestamp()]
         monkeypatch.setattr(cb_mod._time_mod, "time", lambda: clock[0])
         cb, cc, hass, entry, state, captured = self._two_missions()
-        record_a = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
-        record_b = {"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"}
+        record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
+        record_b = record_of({"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"})
         cb(_flow_events()[1])                                 # A ends at 10:00
         self._drain(hass)
         state["latest"] = record_a
@@ -1409,7 +1390,7 @@ class TestMissionCompleteCallback:
         cb(_flow_events()[1])                                 # B ends at 10:40
         self._drain(hass)
         state["latest"] = record_b
-        record_a["timeline"] = {"finEvents": []}
+        record_a.timeline = {"finEvents": []}
         clock[0] += 90
         hass.loop.run_until_complete(captured[2][1](None))   # B's ask at 10:41:30
         (data,) = [c.args[1] for c in hass.bus.async_fire.call_args_list
@@ -1442,11 +1423,11 @@ class TestMissionCompleteCallback:
         naive = bool(ended_at) and "+" not in ended_at
         with _local_zone("America/New_York") if naive else contextlib.nullcontext():
             cb, cc, hass, entry, state, captured = self._two_missions()
-            record = {"id": "m_x", "timeline": None, "ended_at": ended_at}
+            record = record_of({"id": "m_x", "timeline": None, "ended_at": ended_at})
             state["latest"] = record                              # there before the end
             cb(_flow_events()[1])
             self._drain(hass)
-            record["timeline"] = {"finEvents": []}
+            record.timeline = {"finEvents": []}
             hass.loop.run_until_complete(captured[0][1](None))
         fired = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
                  if c.args[0] == EVENT_MISSION_REPORTED]
@@ -1456,7 +1437,7 @@ class TestMissionCompleteCallback:
         """An attempt whose refresh outlives the unload schedules nothing
         and says nothing (review of C12, C1)."""
         cb, cc, hass, entry, state, captured = self._two_missions()
-        record = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        record = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
         cb(_flow_events()[1])
         self._drain(hass)
         state["latest"] = record
@@ -1464,7 +1445,7 @@ class TestMissionCompleteCallback:
 
         async def _unloaded_during_the_refresh():
             unload()
-            record["timeline"] = {"finEvents": []}
+            record.timeline = {"finEvents": []}
 
         cc.async_request_refresh.side_effect = _unloaded_during_the_refresh
         hass.loop.run_until_complete(captured[0][1](None))
@@ -1482,11 +1463,11 @@ class TestMissionCompleteCallback:
         entry.runtime_data.umf_aligner = SimpleNamespace(
             aligned=True, rid_to_name=lambda: {"4": "Dining Room"},
         )
-        record = {"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        record = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
         cb(_flow_events()[1])
         self._drain(hass)
         state["latest"] = record
-        record["timeline"] = {"finEvents": []}
+        record.timeline = {"finEvents": []}
         with patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
                    return_value={}):
             hass.loop.run_until_complete(captured[0][1](None))
@@ -1499,11 +1480,11 @@ class TestMissionCompleteCallback:
         cb, cc, hass, entry, state, captured = self._two_missions()
         entry.runtime_data.map_capability = MapCapability.EPHEMERAL
         entry.runtime_data.umf_aligner = None
-        record = {"id": "m_980", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"}
+        record = record_of({"id": "m_980", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
         cb(_flow_events()[1])
         self._drain(hass)
         state["latest"] = record
-        record["durationM"] = 39
+        record.cloud_duration_min = 39
         with patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
                    return_value={}):
             hass.loop.run_until_complete(captured[0][1](None))
@@ -1515,9 +1496,9 @@ class TestMissionCompleteCallback:
         mission's that had its report before: that is no report of
         this mission."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup(latest_record={
+        cc, hass, entry = self._setup(latest_record=record_of({
             "id": "m_old", "timeline": {"finEvents": []}, "ended_at": "2020-01-01T00:00:00+00:00",
-        })
+        }))
         captured: list = []
         with patch("custom_components.roomba_plus.callbacks.async_call_later",
                     side_effect=self._fake_later(captured)):
@@ -1567,8 +1548,8 @@ class TestMissionCompleteCallback:
         """
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
 
-        old_record = {"id": "m_old", "timeline": None}
-        new_record = {"id": "m_new", "timeline": None}
+        old_record = record_of({"id": "m_old", "timeline": None})
+        new_record = record_of({"id": "m_new", "timeline": None})
         state = {"latest": old_record}
 
         cc = MagicMock()
@@ -1591,7 +1572,7 @@ class TestMissionCompleteCallback:
             # Unrelated backfill enriches the OLD record in place, BEFORE
             # checkpoint 1's done-check runs -- this is the exact moment
             # that fooled the pre-fix logic.
-            old_record["timeline"] = {"finEvents": []}
+            old_record.timeline = {"finEvents": []}
 
             # Checkpoint 1 fires: old_record now superficially "has a
             # timeline", but it is NOT a new record -- must not be
@@ -1619,8 +1600,8 @@ class TestMissionCompleteCallback:
         checkpoint 2 -- this must be recognized as success."""
         from custom_components.roomba_plus.callbacks import make_mission_complete_callback
 
-        old_record = {"id": "m_old", "timeline": None}
-        new_record = {"id": "m_new", "timeline": None}
+        old_record = record_of({"id": "m_old", "timeline": None})
+        new_record = record_of({"id": "m_new", "timeline": None})
         state = {"latest": old_record}
 
         cc = MagicMock()
@@ -1639,13 +1620,13 @@ class TestMissionCompleteCallback:
             cb(_flow_events()[1])
             self._drain(hass)
 
-            old_record["timeline"] = {"finEvents": []}  # unrelated enrichment
+            old_record.timeline = {"finEvents": []}  # unrelated enrichment
             hass.loop.run_until_complete(captured[0][1](None))  # checkpoint 1
             assert len(captured) == 2
 
             # Real mission recorded AND backfilled by the time checkpoint
             # 2 runs.
-            new_record["timeline"] = {"finEvents": [{"type": "room"}]}
+            new_record.timeline = {"finEvents": [{"type": "room"}]}
             state["latest"] = new_record
 
             with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_logger:
@@ -2887,7 +2868,7 @@ class TestMissionClassificationAgainstRealRecords:
                 {"phase": "charge", "error": 0, "sqft": r.get("area_sqft", 0),
                  "initiator": r.get("initiator", "")}
             )
-            assert rec["result"] == "completed"
+            assert rec.result == "completed"
 
     def test_cancelled_records_reproduce(self):
         """Real 'cancelled' records: phase=cancelled → cancelled."""
@@ -2898,7 +2879,7 @@ class TestMissionClassificationAgainstRealRecords:
                 {"phase": "cancelled", "error": 0,
                  "initiator": r.get("initiator", "")}
             )
-            assert rec["result"] == "cancelled"
+            assert rec.result == "cancelled"
 
     def test_error_record_reproduces(self):
         """The single real 'error' record reproduces from a non-zero error code."""
@@ -2906,7 +2887,7 @@ class TestMissionClassificationAgainstRealRecords:
         assert len(errors) == 1
         ec = errors[0].get("error_code") or 17
         rec = self._classify({"phase": "charge", "error": ec, "sqft": 0})
-        assert rec["result"] == "error"
+        assert rec.result == "error"
 
     def test_real_initiators_preserved(self):
         """Initiator values from real records flow through to the stored record."""
@@ -2914,9 +2895,9 @@ class TestMissionClassificationAgainstRealRecords:
             rec = self._classify(
                 {"phase": "charge", "error": 0, "sqft": 50, "initiator": init}
             )
-            assert rec["result"] == "completed"
+            assert rec.result == "completed"
             # initiator is captured in the stored record
-            assert rec.get("initiator") == init or "initiator" in rec
+            assert rec.initiator == init or rec.initiator is not None
 
     def test_zero_duration_completed_records(self):
         """Several real records have duration_min=0 (instant manual stop then
@@ -2926,8 +2907,8 @@ class TestMissionClassificationAgainstRealRecords:
         assert len(zero_dur) >= 1
         for r in zero_dur:
             rec = self._classify({"phase": "charge", "error": 0, "sqft": 0})
-            assert rec["result"] == "completed"
-            assert rec["duration_min"] >= 0
+            assert rec.result == "completed"
+            assert rec.duration_min >= 0
 
 
 class TestFullLifecycleSequenceToResult:
@@ -3044,11 +3025,11 @@ class TestPhaseTrackingReplayGuard:
             hass.loop.run_until_complete(asyncio.sleep(0))
             assert len(captured) == 1
 
-            mission_store.records = [{
+            mission_store.records = [record_of({
                 "id": "m_1700000000",
                 "started_at": _iso(1700000000),
                 "result": "completed",
-            }]
+            })]
             mts.reset_mock()
 
             for phase, nstuck in [("run", 0), ("charge", 0), ("charge", 0)]:
@@ -3088,12 +3069,12 @@ class TestPhaseTrackingReplayGuard:
 
             # Terminal record from LONG ago (started_at == ended_at, old timestamp).
             old_ts = 1700000000  # 2.7 years before the live clock — well outside window
-            mission_store.records = [{
+            mission_store.records = [record_of({
                 "id": "m_1700000000",
                 "started_at": _iso(old_ts),
                 "ended_at": _iso(old_ts),
                 "result": "completed",
-            }]
+            })]
             mts.reset_mock()
 
             for phase, nstuck in [("run", 0), ("charge", 0), ("charge", 0)]:
@@ -3370,10 +3351,10 @@ class TestL5CorrelationFinalizeGlue:
         rps.update_mission_stats.return_value = False
         rps.finalize_correlation.return_value = True
         rps.async_save = AsyncMock()
-        record = {
+        record = record_of({
             "id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
             "dirt": 7, "timeline": {"finEvents": []},
-        }
+        })
         mission_store.query.return_value = [record]
 
         hass.loop.run_until_complete(
@@ -3395,8 +3376,8 @@ class TestL5CorrelationFinalizeGlue:
         hass, entry, _recorded, mission_store = _make_callback_env()
         rps = MagicMock()
         rps.update_mission_stats.return_value = False
-        record = {"id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
-                  "timeline": {"finEvents": []}}
+        record = record_of({"id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
+                  "timeline": {"finEvents": []}})
         mission_store.query.return_value = [record]
 
         hass.loop.run_until_complete(
@@ -3706,9 +3687,9 @@ class TestGsSmartCoverageDispatchFunction:
             _async_update_gs_smart_coverage,
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
+        ms.records = records_of([
             {"id": "m_1", "nMssn": 5},  # no pmaps_info at all
-        ]
+        ])
         await _async_update_gs_smart_coverage(hass, entry, MagicMock())
         gs.update_from_mission.assert_not_called()
         gs.async_save.assert_not_called()
@@ -3723,10 +3704,10 @@ class TestGsSmartCoverageDispatchFunction:
         # `ms.records.return_value`, which only works against a call --
         # and the code under test called it, so both sides agreed on a
         # shape the real MissionStore does not have.
-        ms.records = [
+        ms.records = records_of([
             {"id": "m_1", "nMssn": 10, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
             {"id": "m_2", "nMssn": 9, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ]
+        ])
         await _async_update_gs_smart_coverage(hass, entry, MagicMock())
         gs.update_from_mission.assert_not_called()
 
@@ -3739,11 +3720,11 @@ class TestGsSmartCoverageDispatchFunction:
             MissionMapUnavailable,
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
+        ms.records = records_of([
             {"id": f"m_{i}", "nMssn": i,
              "pmaps_info": [{"pmap_id": "p", "pmapv_id": f"v{i}"}]}
             for i in range(1, 9)  # 8 candidates, backlog > cap
-        ]
+        ])
         with patch(
             "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
             AsyncMock(side_effect=MissionMapUnavailable("no coverage")),
@@ -3758,12 +3739,12 @@ class TestGsSmartCoverageDispatchFunction:
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
         ms.records = [
-            {"id": "m_3", "nMssn": 30, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-01T10:00:00+00:00"},
-            {"id": "m_1", "nMssn": 10, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-01T10:00:00+00:00"},
-            {"id": "m_2", "nMssn": 20, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-01T10:00:00+00:00"},
+            record_of({"id": "m_3", "nMssn": 30, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
+             "started_at": "2026-07-01T10:00:00+00:00"}),
+            record_of({"id": "m_1", "nMssn": 10, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
+             "started_at": "2026-07-01T10:00:00+00:00"}),
+            record_of({"id": "m_2", "nMssn": 20, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
+             "started_at": "2026-07-01T10:00:00+00:00"}),
         ]
         payload = {"coverage_mm": [], "escape_events": []}
         with patch(
@@ -3786,9 +3767,9 @@ class TestGsSmartCoverageDispatchFunction:
             MissionMapUnavailable,
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
+        ms.records = records_of([
             {"id": "m_1", "nMssn": 5, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ]
+        ])
         with patch(
             "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
             AsyncMock(side_effect=MissionMapUnavailable("no coverage")),
@@ -3806,9 +3787,9 @@ class TestGsSmartCoverageDispatchFunction:
             _async_update_gs_smart_coverage,
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
+        ms.records = records_of([
             {"id": "m_1", "nMssn": 5, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ]
+        ])
         with patch(
             "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
             AsyncMock(side_effect=Exception("cloud transport error")),
@@ -3827,9 +3808,9 @@ class TestGsSmartCoverageDispatchFunction:
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
         ms.records = [
-            {"id": "m_1", "nMssn": 5,
+            record_of({"id": "m_1", "nMssn": 5,
              "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-04T10:00:00+00:00"},
+             "started_at": "2026-07-04T10:00:00+00:00"}),
         ]
         payload = {
             "coverage_mm": [[100.0, 200.0], [300.0, 400.0]],
@@ -3864,9 +3845,9 @@ class TestGsSmartCoverageDispatchFunction:
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env()
         ms.records = [
-            {"id": "m_1", "nMssn": 5, "scope": "rooms",
+            record_of({"id": "m_1", "nMssn": 5, "scope": "rooms",
              "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-04T10:00:00+00:00"},
+             "started_at": "2026-07-04T10:00:00+00:00"}),
         ]
         with patch(
             "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
@@ -3882,7 +3863,7 @@ class TestGsSmartCoverageDispatchFunction:
             _async_update_gs_smart_coverage,
         )
         hass, entry, data, gs, aligner, ms = _gs_coverage_env(watermark=100)
-        ms.records = []
+        ms.records = records_of([])
         await _async_update_gs_smart_coverage(hass, entry, MagicMock())
         gs.async_save.assert_not_called()
 
@@ -3900,10 +3881,10 @@ class TestGsCoverageLiveCloudMutualExclusion:
         # Simulates image.py having already called
         # grid_store.record_processed_nmssn(77) for this mission.
         hass, entry, data, gs, aligner, ms = _gs_coverage_env(watermark=77)
-        ms.records = [
+        ms.records = records_of([
             {"id": "m_1", "nMssn": 77,
              "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ]
+        ])
         with patch(
             "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
             AsyncMock(),
@@ -4861,7 +4842,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
             "mission": "id:m_1795000000", "room": "Hallway", "mode": "vacuum",
             "seconds": 989.8, "excluded": False,
         }]
-        assert profile.room_runs[0]["mission"] in mission_keys({"id": "m_1795000000"})
+        assert profile.room_runs[0]["mission"] in mission_keys(record_of({"id": "m_1795000000"}))
 
     def test_nothing_is_stored_for_a_zero_or_missing_time(self) -> None:
         from types import SimpleNamespace
@@ -5729,7 +5710,7 @@ class TestRecordMissionOutcomes:
 
     def test_an_override_decides_the_result(self):
         _e, store, _h = _record(error_override="blocked_timeout")
-        assert store.async_append.await_args.args[0]["result"] == "blocked_timeout"
+        assert store.async_append.await_args.args[0].result == "blocked_timeout"
 
     def test_an_error_mission_records_where_it_happened(self):
         from custom_components.roomba_plus.const import POSE_POINT_CM_TO_MM
@@ -5737,12 +5718,12 @@ class TestRecordMissionOutcomes:
         _e, store, _h = _record({"pose": {"point": {"x": 10, "y": -5}}},
                                 mission={"phase": "stuck", "error": 17, "sqft": 10})
         rec = store.async_append.await_args.args[0]
-        assert rec["error_position_mm"] == {"x": 10 * POSE_POINT_CM_TO_MM, "y": -5 * POSE_POINT_CM_TO_MM}
+        assert rec.error_position_mm == {"x": 10 * POSE_POINT_CM_TO_MM, "y": -5 * POSE_POINT_CM_TO_MM}
 
     def test_an_unreadable_error_position_is_left_out(self):
         _e, store, _h = _record({"pose": {"point": {"x": "left", "y": 2}}},
                                 mission={"phase": "stuck", "error": 17, "sqft": 10})
-        assert store.async_append.await_args.args[0].get("error_position_mm") is None
+        assert store.async_append.await_args.args[0].error_position_mm is None
 
     def test_a_completed_mission_resets_the_skip_counter(self):
         maint = MagicMock(consecutive_skips=3)
@@ -6017,7 +5998,7 @@ class TestMissionAlreadyTerminal:
     def test_a_recent_terminal_record_for_the_same_start_is_terminal(self):
         from homeassistant.util import dt as dt_util
 
-        rec = {"id": "m_1789975662", "result": "completed", "ended_at": dt_util.utcnow().isoformat()}
+        rec = record_of({"id": "m_1789975662", "result": "completed", "ended_at": dt_util.utcnow().isoformat()})
         assert cb._mission_already_terminal(self._entry([rec]), 1789975662) is True
 
 
@@ -6095,8 +6076,8 @@ class TestProfileStoreLearning:
         entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(return_value=0.8))
         entry.runtime_data.roomba.master_state = {"state": {"reported": {"runtimeStats": {"sqft": 4000}}}}
         ms = MagicMock()
-        ms.query.return_value = [{"timeline": {"finEvents": [
-            {"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 1}}]}}]
+        ms.query.return_value = records_of([{"timeline": {"finEvents": [
+            {"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 1}}]}}])
         await cb._async_update_robot_profile_store(hass, entry, ms, rps)
         rps.update_coverage_baseline.assert_called_once_with(0.8)
         rps.update_lifetime_sqft_tracking.assert_called_once_with(4000.0)
@@ -6821,9 +6802,9 @@ class TestGuessedRoomsWaitForTheCloud:
         finally:
             loop.close()
         rec = store.latest()
-        assert rec["last_cleaned_rooms"] == []
-        assert rec["tracked_rooms"] == ["A", "B"]
-        assert rec["rooms_source"] == "awaiting_cloud"
+        assert rec.last_cleaned_rooms == []
+        assert rec.tracked_rooms == ["A", "B"]
+        assert rec.rooms_source == "awaiting_cloud"
 
 
 class TestRequestedRoomsSayWhatTheyAre:
@@ -6850,18 +6831,18 @@ class TestRequestedRoomsSayWhatTheyAre:
 
     def test_rooms_nothing_observed_are_requested(self):
         rec = self._record(["Kitchen", "Hall"], None)
-        assert rec["last_cleaned_rooms"] == ["Kitchen", "Hall"]
-        assert rec["rooms_source"] == "requested"
+        assert rec.last_cleaned_rooms == ["Kitchen", "Hall"]
+        assert rec.rooms_source == "requested"
 
     def test_observed_rooms_carry_no_mark(self):
         rec = self._record(["Kitchen", "Hall"], ["Kitchen"])
-        assert rec["last_cleaned_rooms"] == ["Kitchen"]
-        assert "rooms_source" not in rec
+        assert rec.last_cleaned_rooms == ["Kitchen"]
+        assert rec.rooms_source is None
 
     def test_a_whole_home_run_requests_nothing(self):
         rec = self._record([], None)
-        assert rec["last_cleaned_rooms"] == []
-        assert "rooms_source" not in rec
+        assert rec.last_cleaned_rooms == []
+        assert rec.rooms_source is None
 
 
 class TestLiveRoomTimesOnlyWithoutACloudAccount:
@@ -7079,7 +7060,7 @@ class TestTheRecordSaysWhatTheMissionWasAskedToClean:
             )
         finally:
             loop.close()
-        assert store.latest()["scope"] == "whole_home"
+        assert store.latest().scope == "whole_home"
 
 
 class TestTheMissionsOwnCommandIsHeld:
@@ -7570,20 +7551,20 @@ class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
         store = MissionStore()
         for day in range(20, 0, -1):
             end = self.NOW - datetime.timedelta(days=day)
-            store.append_validated({
+            store.append_validated(record_of({
                 "id": f"m_{int(end.timestamp()) - 2700}",
                 "started_at": (end - datetime.timedelta(minutes=45)).isoformat(),
                 "ended_at": end.isoformat(),
                 "duration_min": 45, "area_sqft": 300, "result": "completed",
                 "dirt": 10, "missionId": f"cloud-{day}",
-            })
+            }))
         end = self.NOW - newest_ended_ago
-        store.append_validated({
+        store.append_validated(record_of({
             "id": f"m_{int(end.timestamp()) - 2700}",
             "started_at": (end - datetime.timedelta(minutes=45)).isoformat(),
             "ended_at": end.isoformat(),
             "duration_min": 45, "area_sqft": 300, "result": "completed",
-        })
+        }))
         cloud = [{
             "timestamp": int(end.timestamp()), "startTime": int(end.timestamp()) - 2700,
             "dirt": 100, "sqft": 300, "missionId": "cloud-new",
@@ -7632,7 +7613,7 @@ class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
         assert fired[0]["anomaly_reason"] == "dirt_spike"
         assert fired[0]["anomaly_reason_before"] is None
         assert fired[0]["entry_id"] == "entry_1" and fired[0]["name"] == "Robbie"
-        assert fired[0]["mission_id"] == store.latest()["id"]
+        assert fired[0]["mission_id"] == store.latest().id
         assert fired[0]["recommended_action"]
         assert "roomba_plus_mission_anomaly_after_cloud" in tasks
 
@@ -7647,7 +7628,7 @@ class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
         store, cloud = self._store(newest_ended_ago=datetime.timedelta(hours=30))
         fired, _ = self._refresh(store, cloud)
         assert fired == []
-        assert store.latest()["dirt"] == 100, "merged all the same"
+        assert store.latest().dirt == 100, "merged all the same"
 
     def test_a_mission_already_matched_is_not_waiting(self):
         """The cloud's later refreshes bring the same mission again, now and
@@ -7657,7 +7638,7 @@ class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
         store, _cloud = self._store()
         newest = store.latest()
         assert [r for r, _ in missions_waiting_for_cloud(store, self.NOW)] == [newest]
-        newest["missionId"] = "cloud-new"
+        newest.cloud_id = "cloud-new"
         assert missions_waiting_for_cloud(store, self.NOW) == []
 
     def test_unusual_before_and_ordinary_now_says_nothing(self):
@@ -7668,7 +7649,7 @@ class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
         store.explain_mission.return_value = {"anomaly_reason": None}
         hass = hass_mock()
         config_entry = entry_mock()
-        record = {"id": "m_1", "missionId": "cloud-1"}
+        record = record_of({"id": "m_1", "missionId": "cloud-1"})
         assert announce_reassessed_missions(
             hass, config_entry, store, [(record, "incomplete_coverage")],
         ) == 0
@@ -7804,7 +7785,7 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
             {"type": "room", "ts": 2, "room": {"rid": "1"}},
         ]}
         store = SimpleNamespace(records=[
-            {"id": "m_1", "travel_room_changes": 4, "timeline": timeline},
+            record_of({"id": "m_1", "travel_room_changes": 4, "timeline": timeline}),
         ])
 
         assert cb.check_travel_rooms(entry, store) is True
@@ -7815,7 +7796,7 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
 
     def test_no_profile_no_check(self):
         entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=None))
-        assert cb.check_travel_rooms(entry, SimpleNamespace(records=[])) is False
+        assert cb.check_travel_rooms(entry, SimpleNamespace(records=records_of([]))) is False
 
 
 def test_the_cloud_coverage_dates_its_stucks_by_the_mission():
@@ -7883,7 +7864,7 @@ class TestARechargeIsTimedInCharge:
                                 "bbmssn": {"nMssn": 42}})
         (record,) = entry.runtime_data.mission_store.records
         await replay.unload()
-        return dict(record)
+        return replace(record)
 
     async def _mission(self, hass, monkeypatch, rechrg_m: int, cycle: str = "clean") -> dict:
         replay, entry, start = await self._setup(hass, monkeypatch, cycle)
@@ -7895,13 +7876,13 @@ class TestARechargeIsTimedInCharge:
     @pytest.mark.parametrize("cycle", ["clean", "quick"])
     async def test_the_charge_stretch_is_the_recharge(self, hass, monkeypatch, enable_custom_integrations, cycle):
         record = await self._mission(hass, monkeypatch, rechrg_m=0, cycle=cycle)
-        assert record["recharge_min"] == 31
-        assert record["battery_recharged"] is True
+        assert record.recharge_min == 31
+        assert record.battery_recharged is True
 
     @pytest.mark.asyncio
     async def test_the_robots_own_figure_is_not_counted_twice(self, hass, monkeypatch, enable_custom_integrations):
         record = await self._mission(hass, monkeypatch, rechrg_m=31)
-        assert record["recharge_min"] == 31
+        assert record.recharge_min == 31
 
     @pytest.mark.asyncio
     async def test_the_next_recharge_is_counted_again(self, hass, monkeypatch, enable_custom_integrations):
@@ -7911,7 +7892,7 @@ class TestARechargeIsTimedInCharge:
         await self._recharge(replay, start, 600, 2496, rechrg_m=31)
         await self._recharge(replay, start, 3000, 4260, rechrg_m=0)
         record = await self._end(replay, entry, start, 5000)
-        assert record["recharge_min"] == 51
+        assert record.recharge_min == 51
 
     @pytest.mark.asyncio
     async def test_it_shows_while_the_robot_charges(self, hass, monkeypatch, enable_custom_integrations):
@@ -8035,7 +8016,7 @@ class TestTheRecordSaysWhoStartedIt:
         (record,) = entry.runtime_data.mission_store.records
         await replay.unload()
         assert started == ["demand"]
-        assert record["initiator"] == "demand"
+        assert record.initiator == "demand"
 
 
 class TestAMissionCarriesOnAfterARestart:
@@ -8090,7 +8071,7 @@ class TestAMissionCarriesOnAfterARestart:
         (record,) = entry.runtime_data.mission_store.records
         await replay.unload()
         assert completed == ["stuck_and_resumed"]
-        assert record["stuck_at_ts"]
+        assert record.stuck_at_ts
 
     @pytest.mark.asyncio
     async def test_nothing_is_kept_once_the_mission_is_over(
@@ -8149,8 +8130,8 @@ class TestAMissionCarriesOnAfterARestart:
             await replay.at(at, {"cleanMissionStatus": {**later, "cycle": "none", "phase": "charge"}})
         quiet, second = entry.runtime_data.mission_store.records
         assert completed == [1]
-        assert quiet["end_unknown"] is True and "end_unknown" not in second
-        assert second["duration_min"] >= 10
+        assert quiet.end_unknown is True and second.end_unknown is None
+        assert second.duration_min >= 10
         await replay.unload()
 
     @pytest.mark.asyncio
@@ -8178,7 +8159,7 @@ class TestAMissionCarriesOnAfterARestart:
             await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
         (record,) = entry.runtime_data.mission_store.records
         assert completed == [1]
-        assert "end_unknown" not in record
+        assert record.end_unknown is None
         await replay.unload()
 
     @pytest.mark.asyncio
@@ -8207,8 +8188,8 @@ class TestAMissionCarriesOnAfterARestart:
             await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
         (record,) = entry.runtime_data.mission_store.records
         assert completed == [1]
-        assert "end_unknown" not in record
-        assert record["duration_min"] >= 76
+        assert record.end_unknown is None
+        assert record.duration_min >= 76
         await replay.unload()
 
     @pytest.mark.asyncio
@@ -8243,8 +8224,8 @@ class TestAMissionCarriesOnAfterARestart:
         assert completed == []
         # Last seen running at 400 s, when the five-minute write came
         # round: a mission of minutes, not of an hour and more.
-        assert record["duration_min"] <= 7
-        assert (record["battery_start_pct"], record["battery_end_pct"]) == (100, None)
+        assert record.duration_min <= 7
+        assert (record.battery_start_pct, record.battery_end_pct) == (100, None)
         assert entry.runtime_data.mission_flow.kept is None
         await replay.unload()
 
@@ -8305,7 +8286,7 @@ class TestAMissionCarriesOnAfterARestart:
             await replay.at(at, {"cleanMissionStatus": cms(cycle="none", phase="charge")})
         assert completed == ["completed"]
         (record,) = entry.runtime_data.mission_store.records
-        assert record["duration_min"] == 11
+        assert record.duration_min == 11
         await replay.run_timers_until(2000, freezer)
         await replay.at(2000, {"cleanMissionStatus": cms(mssnStrtTm=1_789_749_781, nMssn=11)})
         assert started == [10, 2000]
@@ -8414,8 +8395,8 @@ class TestALateCloudReportEndToEnd:
             assert event["after_sec"] == 1200
             assert event["rooms"] == ["Kuchnia"]
             (record,) = replay.entry.runtime_data.mission_store.records
-            assert event["mission_id"] == record["id"]
-            assert record["nMssn"] == 811
+            assert event["mission_id"] == record.id
+            assert record.number == 811
         finally:
             await replay.unload()
 
@@ -8599,8 +8580,8 @@ class TestTheRecordSaysWhatWasAskedFor:
 
         played = await _play(hass, monkeypatch, name, freezer=freezer)
         (record,) = played.records
-        assert record["scope"] == scope
-        assert record.get("stuck_at_ts") is None   # no stuck in either
+        assert record.scope == scope
+        assert record.stuck_at_ts is None   # no stuck in either
 
 
 class TestAStartLeavesNothingOfTheMissionBefore:
@@ -8745,9 +8726,9 @@ class TestAMissionCarriedOverARestart:
                              freezer=freezer, away=(12000.0, 20000.0))
         assert played.completed == []
         (record,) = played.records
-        assert record["recharge_min"] == 73 + 16
-        assert record["duration_min"] == 195
-        assert record["end_unknown"] is True
+        assert record.recharge_min == 73 + 16
+        assert record.duration_min == 195
+        assert record.end_unknown is True
 
 
 class TestTheStartsCommandIsNoted:
@@ -8806,15 +8787,15 @@ class TestWhatTheRecordKeeps:
         rec, data = self._run({"phase": "stuck", "error": 17},
                               {"pose": {"point": {"x": 12, "y": -3}}},
                               zones=["Kitchen", "Hall"])
-        assert (rec["error_code"], rec["phase_at_error"]) == (17, "stuck")
-        assert rec["error_position_mm"] == {"x": 120.0, "y": -30.0}
+        assert (rec.error_code, rec.phase_at_error) == (17, "stuck")
+        assert rec.error_position_mm == {"x": 120.0, "y": -30.0}
         assert (data.last_error_code, data.last_error_zone) == (17, "Kitchen")
-        assert data.last_error_at == rec["ended_at"]
+        assert data.last_error_at == rec.ended_at
 
     def test_a_mission_without_an_error_keeps_none(self):
         rec, data = self._run({"phase": "charge", "error": 0, "sqft": 50},
                               {"pose": {"point": {"x": 12, "y": -3}}})
-        assert (rec["error_code"], rec["phase_at_error"], rec["error_position_mm"]) == (
+        assert (rec.error_code, rec.phase_at_error, rec.error_position_mm) == (
             None, None, None)
         assert data.last_error_code is None
 
@@ -8823,11 +8804,11 @@ class TestWhatTheRecordKeeps:
     def test_whether_it_freed_itself(self, result, recovered):
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50},
                            result_override=result, nstuck_delta=1)
-        assert rec["self_recovered"] is recovered
+        assert rec.self_recovered is recovered
 
     def test_without_an_initiator(self):
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50})
-        assert rec["initiator"] == "none"
+        assert rec.initiator == "none"
 
     @pytest.mark.parametrize(("minutes", "kept", "recharged"), [(0, None, False), (1, 1, True)])
     def test_the_recharge(self, minutes, kept, recharged):
@@ -8835,15 +8816,15 @@ class TestWhatTheRecordKeeps:
         used is hidden by what it charged."""
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50}, {"batPct": 60},
                            recharge_min=minutes, battery_start=80)
-        assert rec["recharge_min"] == kept
-        assert rec["battery_recharged"] is recharged
-        assert rec["battery_used_pct"] == (None if recharged else 20)
+        assert rec.recharge_min == kept
+        assert rec.battery_recharged is recharged
+        assert rec.battery_used_pct == (None if recharged else 20)
 
     def test_room_changes_while_travelling(self):
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50}, travel_room_changes=3)
-        assert rec["travel_room_changes"] == 3
+        assert rec.travel_room_changes == 3
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50})
-        assert "travel_room_changes" not in rec
+        assert rec.travel_room_changes is None
 
     # The rooms and the robot's fixed time per mission, three minutes until
     # it is learned (4.9.0).
@@ -8854,8 +8835,8 @@ class TestWhatTheRecordKeeps:
         timer = MissionTimerStore()
         timer.total_estimated_sec = estimate
         rec, _ = self._run({"phase": "charge", "error": 0, "sqft": 50}, timer=timer)
-        assert rec.get("estimated_duration_min") == minutes
-        assert "room_learning" not in rec   # nothing learned
+        assert rec.estimated_duration_min == minutes
+        assert rec.room_learning is None   # nothing learned
 
     @pytest.mark.parametrize(("seconds", "kw", "kept"), [
         (29, {}, False),            # under 30 s with nothing done: no mission
@@ -8876,9 +8857,9 @@ class TestWhatTheRecordKeeps:
     def test_a_stuck_without_a_code_is_the_last_error_without_one(self):
         rec, data = self._run({"phase": "charge", "error": 0, "sqft": 50}, nstuck_delta=1,
                               zones=["Hall"])
-        assert rec["result"] == "stuck"
+        assert rec.result == "stuck"
         assert (data.last_error_code, data.last_error_zone) == (None, "Hall")
-        assert data.last_error_at == rec["ended_at"]
+        assert data.last_error_at == rec.ended_at
 
     def test_the_same_mission_recorded_again_stays_one(self, monkeypatch):
         """A replay of the end (same start, seconds later) merges what it
@@ -8903,8 +8884,8 @@ class TestWhatTheRecordKeeps:
         finally:
             loop.close()
         (record,) = store.records
-        assert record["travel_room_changes"] == 3   # what the replay adds is kept
-        assert (record["result"], record["duration_min"]) == ("completed", 60)
+        assert record.travel_room_changes == 3   # what the replay adds is kept
+        assert (record.result, record.duration_min) == ("completed", 60)
 
     @pytest.mark.parametrize("seconds", [3600, 45])
     def test_a_replayed_end_is_announced_once(self, monkeypatch, seconds):

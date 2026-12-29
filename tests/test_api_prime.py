@@ -15,6 +15,7 @@ test (I2).
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import datetime
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -25,6 +26,7 @@ from custom_components.roomba_plus import api_views
 from custom_components.roomba_plus.const import DOMAIN
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.models import ConnectionType, RoombaData
+from tests.mission_records import record_of
 
 ENTRY_ID = "prime_entry"
 
@@ -38,7 +40,7 @@ DAY_0, DAY_1, DAY_2 = (
 
 
 def _prime_record(mission_id="M1", day=DAY_1):
-    return {
+    return record_of({
         "id": f"p_{mission_id}",
         "started_at": f"{day}T09:00:00+00:00",
         "ended_at": f"{day}T09:42:00+00:00",
@@ -49,7 +51,7 @@ def _prime_record(mission_id="M1", day=DAY_1):
         "initiator": "schedule",
         "evacuations": 1,
         "room_durations_sec": {"7": 600.0, "9": 900.0, "12": 300.0},
-    }
+    })
 
 
 def _prime_entry(records=()):
@@ -137,7 +139,7 @@ class TestEveryViewAnswersOnAPrimeEntry:
         """4.2.21: `rooms_cleaned` decides, as for the room history. A
         region with time but no cleaning is not one of the mission's
         rooms."""
-        rec = {**_prime_record("M3"), "rooms_cleaned": ["9", "7"]}
+        rec = replace(_prime_record("M3"), rooms_cleaned=["9", "7"])
         entry = _prime_entry([rec])
         resp = await api_views.MissionHistoryView().get(
             _req(_hass(entry), format="records", days="90"), ENTRY_ID
@@ -204,7 +206,7 @@ class TestEveryViewAnswersOnAPrimeEntry:
     async def test_import(self, entry):
         request = _req(_hass(entry))
         request.json = AsyncMock(return_value={
-            "export_version": 1, "records": [_prime_record("M3", DAY_0)],
+            "export_version": 1, "records": [_prime_record("M3", DAY_0).to_dict()],
         })
         resp = await api_views.MissionHistoryImportView().post(request, ENTRY_ID)
         assert _body(resp)["imported"] == 1

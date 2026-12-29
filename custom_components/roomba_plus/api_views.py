@@ -39,10 +39,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 
+from .mission_record import MissionRecord
 from .const import DOMAIN, SQFT_TO_M2
 from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
-from .mission_store import MissionStore
+from .mission_store import timeline_room_coverage
 from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
@@ -107,10 +108,10 @@ class RoombaPlusView(HomeAssistantView):
         return super().json(result, status_code, merged)
 
 
-def _start_ts(record: dict[str, Any]) -> int | None:
+def _start_ts(started_at: str | None, ended_at: str | None) -> int | None:
     """A mission's start as Unix time, its end where it has no start; None
     without either."""
-    value = record.get("started_at") or record.get("ended_at")
+    value = started_at or ended_at
     if not isinstance(value, str) or not value:
         return None
     try:
@@ -124,7 +125,7 @@ def _start_ts(record: dict[str, Any]) -> int | None:
 
 def _nearest[T](index: dict[int, T], record: dict[str, Any], tolerance_sec: int) -> T | None:
     """The entry of the local mission that started when `record` did."""
-    started = _start_ts(record)
+    started = _start_ts(record.get("started_at"), record.get("ended_at"))
     if started is None or not index:
         return None
     best = min(index, key=lambda ts: abs(ts - started))
@@ -137,7 +138,7 @@ _LEFT_OUT_UNKNOWN: dict[str, list[str] | None] = {
 }
 
 
-def _left_out(data: RoombaData, record: dict[str, Any]) -> dict[str, list[str] | None]:
+def _left_out(data: RoombaData, record: MissionRecord) -> dict[str, list[str] | None]:
     """The rooms a mission left out: all of them, the skipped ones and the
     ones it did not reach. All three None where that is not known."""
     rooms = rooms_left_out(data, record)
@@ -160,7 +161,7 @@ def _add_rooms_left_out(
     index = {
         started: _left_out(data, record)
         for record in (data.mission_store.records if data.mission_store else [])
-        if (started := _start_ts(record)) is not None
+        if (started := _start_ts(record.started_at, record.ended_at)) is not None
     }
     for row in rows:
         found = _nearest(index, row, tolerance_sec)
@@ -168,7 +169,7 @@ def _add_rooms_left_out(
             row.update(found)
 
 
-def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dict[int, list[str]]:
+def _build_local_zones_index(mission_store_records: list[MissionRecord]) -> dict[int, list[str]]:
     """Build a ts -> zone-names index from local MissionStore records.
 
     F4a -- used to inject zone names into cloud records which carry zones=[].
@@ -201,8 +202,8 @@ def _build_local_zones_index(mission_store_records: list[dict[str, Any]]) -> dic
         # with only an end is still worth matching -- just on the weaker
         # key. Skipping it would trade one failure mode for another and
         # lose zones that used to be injected correctly.
-        started = _start_ts(r)
-        zones = r.get("zones") or []
+        started = _start_ts(r.started_at, r.ended_at)
+        zones = r.zones or []
         if started is None or not zones:
             continue
         index[started] = list(zones)
@@ -246,7 +247,8 @@ def _safe_int(value: Any) -> int | None:
 
 
 def _room_coverage(
-    record: dict[str, Any],
+    timeline: Any,
+    pmaps_info: Any,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, float] | None:
@@ -257,11 +259,10 @@ def _room_coverage(
     own room events now -- the same rule as the last mission summary --
     named from the mission's own map where the record says which.
     """
-    coverage = MissionStore.record_room_coverage(record)
+    coverage = timeline_room_coverage(timeline)
     if not coverage:
         return None
     lookup = dict(names or {})
-    pmaps_info = record.get("pmaps_info")
     if by_pmap and isinstance(pmaps_info, list) and pmaps_info and isinstance(pmaps_info[0], dict):
         lookup.update(by_pmap.get(str(pmaps_info[0].get("pmap_id")), {}) or {})
     return {lookup.get(rid, rid): round(share, 3) for rid, share in coverage.items()}
@@ -313,7 +314,7 @@ def _cloud_record_to_unified(
         "wifi_signal":  record.get("wlBars"),
         "source":       "cloud",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence injected in get()
-        "room_coverage":        _room_coverage(record, names, by_pmap),
+        "room_coverage":        _room_coverage(record.get("timeline"), record.get("pmaps_info"), names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — lifetime mission counter, the key of MissionPathView
         # (/mission/{n_mssn}/path).  Unblocks card F4 (path replay): the
@@ -323,7 +324,7 @@ def _cloud_record_to_unified(
     }
 
 
-def _cloud_record_to_explain_input(record: dict[str, Any]) -> dict[str, Any]:
+def _cloud_record_to_explain_input(record: dict[str, Any]) -> MissionRecord:
     """v3.3.1 EXPLAIN-CLOUD — convert a raw cloud /missionhistory record
     to the minimal internal shape MissionStore.anomaly_reason()/
     explain_mission() expect (duration_min, area_sqft, dirt, error_code).
@@ -350,18 +351,18 @@ def _cloud_record_to_explain_input(record: dict[str, Any]) -> dict[str, Any]:
         pause_id_int = int(pause_id) if pause_id is not None else 0
     except (TypeError, ValueError):
         pause_id_int = 0
-    return {
-        "id":           f"c_{start_ts}" if start_ts else f"c_{end_ts}",
-        "duration_min": int(record.get("durationM") or record.get("doneM") or 0),
-        "area_sqft":    record.get("sqft"),
-        "dirt":         record.get("dirt"),
-        "error_code":   pause_id_int if pause_id_int > 0 else None,
-    }
+    return MissionRecord(
+        id=f"c_{start_ts}" if start_ts else f"c_{end_ts}",
+        duration_min=int(record.get("durationM") or record.get("doneM") or 0),
+        area_sqft=record.get("sqft"),
+        dirt=record.get("dirt"),
+        error_code=pause_id_int if pause_id_int > 0 else None,
+    )
 
 
 def _resolve_cloud_explain_record(
     data: "RoombaData", mission_id: str
-) -> dict[str, Any] | None:
+) -> MissionRecord | None:
     """v3.3.1 EXPLAIN-CLOUD — resolve a synthetic "c_{ts}" id (minted by
     _cloud_record_to_unified() for cloud-only mission rows that never
     made it into MissionStore._records) against the cloud coordinator's
@@ -395,7 +396,7 @@ def _resolve_cloud_explain_record(
 
 def _resolve_cloud_mission_map_record(
     data: "RoombaData", mission_id: str
-) -> dict[str, Any] | None:
+) -> MissionRecord | None:
     """MISSION-MAP-CLOUD-ROWS — resolve a synthetic "c_{ts}" id (minted by
     _cloud_record_to_unified() for cloud-only mission rows that never made
     it into MissionStore._records) against the cloud coordinator's raw
@@ -429,17 +430,17 @@ def _resolve_cloud_mission_map_record(
         candidate_ts = start_ts if start_ts else end_ts
         try:
             if candidate_ts is not None and int(candidate_ts) == target_ts:
-                return {
+                return MissionRecord.from_dict({
                     "id":         mission_id,
                     "pmaps_info": raw.get("pmaps_info"),
                     "nMssn":      raw.get("nMssn"),
-                }
+                })
         except (TypeError, ValueError):
             continue
     return None
 
 
-def _prime_rooms(record: dict[str, Any], names: dict[str, str] | None) -> list[str]:
+def _prime_rooms(record: MissionRecord, names: dict[str, str] | None) -> list[str]:
     """The rooms of a Prime mission, by name where one is known.
 
     A Prime record has no `zones`; the sync writes the time spent per
@@ -448,17 +449,17 @@ def _prime_rooms(record: dict[str, Any], names: dict[str, str] | None) -> list[s
     """
     # The cleaned regions since 4.2.21, by the room history's rule; the
     # regions with recorded time for a record that has only those.
-    cleaned = record.get("rooms_cleaned")
+    cleaned = record.rooms_cleaned
     if isinstance(cleaned, list):
         return [(names or {}).get(str(rid), str(rid)) for rid in cleaned if str(rid)]
-    per_room = record.get("room_durations_sec")
+    per_room = record.room_durations_sec
     if not isinstance(per_room, dict):
         return []
     return [(names or {}).get(str(rid), str(rid)) for rid in per_room]
 
 
 def _local_record_to_unified(
-    record: dict[str, Any],
+    record: MissionRecord,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
@@ -470,34 +471,34 @@ def _local_record_to_unified(
     source remains "local" — reflects origin, not field provenance.
     """
     return {
-        "id":           record.get("id", ""),
-        "started_at":   record.get("started_at"),
-        "ended_at":     record.get("ended_at"),
-        "duration_min": record.get("duration_min"),
+        "id":           record.id,
+        "started_at":   record.started_at,
+        "ended_at":     record.ended_at,
+        "duration_min": record.duration_min,
         "run_min":      None,                        # local source never has runM
-        "area_sqft":    record.get("area_sqft"),
-        "result":       record.get("result", "unknown"),
-        "initiator":    record.get("initiator", "none"),
-        "zones":        record.get("zones") or _prime_rooms(record, names),
-        "error_code":   record.get("error_code"),
-        "ended_by":     record.get("ended_by"),      # low_battery (4.9)
+        "area_sqft":    record.area_sqft,
+        "result":       record.result or "unknown",
+        "initiator":    record.initiator or "none",
+        "zones":        record.zones or _prime_rooms(record, names),
+        "error_code":   record.error_code,
+        "ended_by":     record.ended_by,      # low_battery (4.9)
         **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
         # From the cloud merge, or the Prime sync.
         **mission_counts(record),
-        "wifi_signal":  record.get("wlBars"),        # from CR1 merge
+        "wifi_signal":  record.wifi_bars,        # from CR1 merge
         "source":       "local",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence always null for local
-        "room_coverage":        _room_coverage(record, names, by_pmap),
+        "room_coverage":        _room_coverage(record.timeline, record.pmaps_info, names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — card F4 (path replay), see _cloud_record_to_unified.
         # Local records never get nMssn at creation (callbacks.py); it
         # arrives via backfill_from_cloud() (_CLOUD_MERGE_SCALAR) — null
         # until enriched, which the card treats as "replay unavailable".
-        "n_mssn":       _safe_int(record.get("nMssn")),
+        "n_mssn":       _safe_int(record.number),
     }
 
 
-def _local_record_has_cloud_merge_signal(record: dict[str, Any]) -> bool:
+def _local_record_has_cloud_merge_signal(record: MissionRecord) -> bool:
     """True if this local MissionStore record was ever successfully
     matched against a cloud record by backfill_from_cloud() (or, before
     4.9, merge_latest_from_cloud()) — i.e. at least one cloud-only analytics
@@ -511,7 +512,7 @@ def _local_record_has_cloud_merge_signal(record: dict[str, Any]) -> bool:
     call), so this is a reliable proxy for "cloud never knew about
     this mission" without needing new matching logic.
     """
-    return any(record.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
+    return record.has_cloud_figures
 
 
 class MissionHistoryView(RoombaPlusView):
@@ -739,7 +740,7 @@ class MissionHistoryView(RoombaPlusView):
         if fmt == "export":
             records_out: list[dict[str, Any]] = []
             if data.mission_store is not None:
-                records_out = list(data.mission_store.records)
+                records_out = [r.to_dict() for r in data.mission_store.records]
             blid = entry.data.get("blid", "")
             return self.json({
                 "export_version": 1,
@@ -946,7 +947,7 @@ class MissionPathView(RoombaPlusView):
             record = next(
                 (
                     rec for rec in (prime_store.records if prime_store is not None else [])
-                    if rec.get("nMssn") == n_mssn_int
+                    if rec.number == n_mssn_int
                 ),
                 None,
             )
@@ -954,7 +955,9 @@ class MissionPathView(RoombaPlusView):
             return self.json_message("Mission not found", status_code=404)
 
         from .mission_archive import MissionArchive, _ts_to_iso
-        room_visits = record.get("room_visits") or []
+        room_visits = (
+            record.room_visits if isinstance(record, MissionRecord) else record.get("room_visits")
+        ) or []
         path = MissionArchive.mission_path(room_visits)
 
         id_to_name: dict[str, str] = {}
@@ -1091,7 +1094,7 @@ class MissionHistoryImportView(RoombaPlusView):
                 errors.append(f"Record {rec_id!r}: {type_error} — skipped")
                 skipped += 1
                 continue
-            if not data.mission_store.append_validated(rec):
+            if not data.mission_store.append_validated(MissionRecord.from_dict(rec)):
                 skipped += 1  # duplicate id anywhere in the full history
                 continue
             imported += 1
@@ -1389,15 +1392,15 @@ class DailyDigestView(RoombaPlusView):
         day_records = [
             r for r in all_records
             if (lambda dt: dt is not None and dt_util.as_local(dt).date() == target_date)
-            (dt_util.parse_datetime(r.get("started_at", "")))
+            (dt_util.parse_datetime(r.started_at or ""))
         ]
 
-        areas = [r["area_sqft"] for r in day_records if r.get("area_sqft") is not None]
+        areas = [r.area_sqft for r in day_records if r.area_sqft is not None]
         stuck_events = sum(
             1 for r in day_records
-            if r.get("result") in ("stuck", "stuck_and_abandoned")
+            if r.result in ("stuck", "stuck_and_abandoned")
         )
-        demand_cleans = sum(1 for r in day_records if r.get("initiator") == "demand")
+        demand_cleans = sum(1 for r in day_records if r.initiator == "demand")
 
         filter_hours_today = self._lifetime_delta_for_day(
             all_records, target_date, "bbrun_hr",
@@ -1423,7 +1426,7 @@ class DailyDigestView(RoombaPlusView):
 
     @staticmethod
     def _lifetime_delta_for_day(
-        all_records: list[dict[str, Any]],
+        all_records: list[MissionRecord],
         target_date: datetime.date,
         field: str,
     ) -> float | None:
@@ -1444,11 +1447,11 @@ class DailyDigestView(RoombaPlusView):
         on_day: float | None = None
         before_day: float | None = None
         for r in all_records:
-            dt = dt_util.parse_datetime(r.get("started_at", ""))
+            dt = dt_util.parse_datetime(r.started_at or "")
             if dt is None:
                 continue
             r_date = dt_util.as_local(dt).date()
-            value = r.get(field)
+            value = getattr(r, field)
             if value is None:
                 continue
             if r_date == target_date:
@@ -1584,7 +1587,7 @@ async def _mission_map_payload(
         record = _resolve_cloud_mission_map_record(data, record_id)
     else:
         record = next(
-            (r for r in ms.records if str(r.get("id")) == record_id), None
+            (r for r in ms.records if str(r.id) == record_id), None
         )
     if record is None:
         return None, None, (404, "Mission not found")

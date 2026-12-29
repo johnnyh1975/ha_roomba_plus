@@ -18,7 +18,7 @@ import re
 import statistics
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, NamedTuple
 
@@ -26,6 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .mission_record import ATTRIBUTES, MissionRecord, read_records
 from .const import (
     RESULT_EVAC_ONLY,
     ROOM_EVENT_DONE_STATUSES,
@@ -104,10 +105,10 @@ _TERMINAL_REPLAY_IMMUTABLE_FIELDS = frozenset({
 
 
 
-def _began_after(local: dict[str, Any], cloud: dict[str, Any]) -> bool:
+def _began_after(local: MissionRecord, cloud: dict[str, Any]) -> bool:
     """Whether the local mission began only after the cloud's had ended:
     the one before it, paired by an end less than two minutes away."""
-    started = dt_util.parse_datetime(str(local.get("started_at") or ""))
+    started = dt_util.parse_datetime(str(local.started_at or ""))
     try:
         ended = float(cloud.get("timestamp") or 0)
     except (TypeError, ValueError):
@@ -179,16 +180,16 @@ class MissionWindow:
     resulted_in_clean: bool   # True if a completed mission started within this window
 
 
-def _without_duplicate_ids(records: list[Any]) -> tuple[list[Any], int]:
+def _without_duplicate_ids(records: list[MissionRecord]) -> tuple[list[MissionRecord], int]:
     """Drop records whose id was already seen, keeping the first and the order.
 
     Records without an id are kept: without one there is nothing to compare.
     """
     seen: set[Any] = set()
-    kept: list[Any] = []
+    kept: list[MissionRecord] = []
     dropped = 0
     for record in records:
-        rid = record.get("id") if isinstance(record, dict) else None
+        rid = record.id
         if rid is not None:
             if rid in seen:
                 dropped += 1
@@ -212,12 +213,10 @@ SAME_MISSION_TOLERANCE_SEC = 120
 LATE_CLOUD_END_SEC = 30 * 60
 
 
-def _span(record: Any) -> tuple[float, float] | None:
+def _span(record: MissionRecord) -> tuple[float, float] | None:
     """A record's (start, end) in epoch seconds, or None."""
-    if not isinstance(record, dict):
-        return None
-    start = dt_util.parse_datetime(str(record.get("started_at") or ""))
-    end = dt_util.parse_datetime(str(record.get("ended_at") or ""))
+    start = dt_util.parse_datetime(str(record.started_at or ""))
+    end = dt_util.parse_datetime(str(record.ended_at or ""))
     if start is None or end is None:
         return None
     if start.tzinfo is None:
@@ -227,7 +226,7 @@ def _span(record: Any) -> tuple[float, float] | None:
     return start.timestamp(), end.timestamp()
 
 
-def _same_mission(a: Any, b: Any) -> bool:
+def _same_mission(a: MissionRecord, b: MissionRecord) -> bool:
     """Whether two records are one mission recorded twice.
 
     A tester's 980 stored mission 119 twice: started 15 s apart, ended 12 s
@@ -250,16 +249,9 @@ def _same_mission(a: Any, b: Any) -> bool:
     )
 
 
-def _fill_from(kept: dict[str, Any], other: dict[str, Any]) -> None:
-    """Take from `other` only what `kept` does not have."""
-    for key, value in other.items():
-        if value is not None and kept.get(key) is None:
-            kept[key] = value
-
-
-def _is_cloud_record(record: Any) -> bool:
+def _is_cloud_record(record: MissionRecord) -> bool:
     """Whether a record was taken from the cloud (adopt_missing_from_cloud)."""
-    return isinstance(record, dict) and record.get("source") == "cloud"
+    return record.source == "cloud"
 
 
 def _local_has_cloud_twin(
@@ -300,7 +292,7 @@ def _local_has_cloud_twin(
     )
 
 
-def _cloud_twin(local: Any, cloud: Any) -> bool:
+def _cloud_twin(local: MissionRecord, cloud: MissionRecord) -> bool:
     """Whether a cloud-taken record is the same mission as a local one."""
     if _is_cloud_record(local) or not _is_cloud_record(cloud):
         return False
@@ -309,7 +301,7 @@ def _cloud_twin(local: Any, cloud: Any) -> bool:
         return False
     return _local_has_cloud_twin(
         local_span, cloud_span[0], cloud_span[1],
-        end_unknown=bool(local.get("end_unknown")),
+        end_unknown=bool(local.end_unknown),
     )
 
 
@@ -320,34 +312,30 @@ _TWIN_KEEPS_LOCAL: frozenset[str] = frozenset(
 )
 
 
-def _take_cloud_end(local: dict[str, Any], end_ts: float) -> bool:
+def _take_cloud_end(local: MissionRecord, end_ts: float) -> bool:
     """A record whose end Home Assistant did not see (C8) takes the
     cloud's: its end and its duration (review of 4.9.0b5, B1). Returns
     whether it did."""
-    if not local.get("end_unknown"):
+    if not local.end_unknown:
         return False
     span = _span(local)
     if span is None or end_ts < span[1]:
         return False
-    local["ended_at"] = datetime.fromtimestamp(end_ts, tz=timezone.utc).isoformat()
-    local["duration_min"] = max(0, round((end_ts - span[0]) / 60))
-    local.pop("end_unknown", None)
+    local.ended_at = datetime.fromtimestamp(end_ts, tz=timezone.utc).isoformat()
+    local.duration_min = max(0, round((end_ts - span[0]) / 60))
+    local.end_unknown = None
     return True
 
 
-def _fill_from_cloud_twin(local: dict[str, Any], cloud: dict[str, Any]) -> None:
+def _fill_from_cloud_twin(local: MissionRecord, cloud: MissionRecord) -> None:
     """Fold a cloud-taken record into the local record of the same mission."""
     cloud_span = _span(cloud)
     if cloud_span is not None:
         _take_cloud_end(local, cloud_span[1])
-    for key, value in cloud.items():
-        if key in _TWIN_KEEPS_LOCAL:
-            continue
-        if value is not None and local.get(key) is None:
-            local[key] = value
+    local.fill_from(cloud, keep=_TWIN_KEEPS_LOCAL)
 
 
-def _without_same_mission_twice(records: list[Any]) -> tuple[list[Any], int]:
+def _without_same_mission_twice(records: list[MissionRecord]) -> tuple[list[MissionRecord], int]:
     """Fold records of one mission recorded twice into the first one.
 
     A cloud-taken record and the local record of the same mission
@@ -361,22 +349,22 @@ def _without_same_mission_twice(records: list[Any]) -> tuple[list[Any], int]:
     full store of 365 on every start of Home Assistant, on the event
     loop (4.3.3).
     """
-    kept: list[Any] = []
+    kept: list[MissionRecord] = []
     dropped = 0
-    buckets: dict[int, list[Any]] = {}
+    buckets: dict[int, list[MissionRecord]] = {}
 
-    def _bucket(record: Any) -> int | None:
+    def _bucket(record: MissionRecord) -> int | None:
         span = _span(record)
         return None if span is None else int(span[0] // SAME_MISSION_TOLERANCE_SEC)
 
-    def _near(bucket: int | None) -> list[Any]:
+    def _near(bucket: int | None) -> list[MissionRecord]:
         if bucket is None:
             return []
         return [
             k for b in (bucket - 1, bucket, bucket + 1) for k in buckets.get(b, ())
         ]
 
-    def _forget(record: Any, bucket: int | None) -> None:
+    def _forget(record: MissionRecord, bucket: int | None) -> None:
         for i, k in enumerate(kept):
             if k is record:
                 del kept[i]
@@ -389,7 +377,7 @@ def _without_same_mission_twice(records: list[Any]) -> tuple[list[Any], int]:
         near = _near(bucket)
         twin = next((k for k in near if _same_mission(k, record)), None)
         if twin is not None:
-            _fill_from(twin, record)
+            twin.fill_from(record)
             dropped += 1
             continue
         local = next((k for k in near if _cloud_twin(k, record)), None)
@@ -409,6 +397,35 @@ def _without_same_mission_twice(records: list[Any]) -> tuple[list[Any], int]:
             buckets.setdefault(bucket, []).append(record)
     return kept, dropped
 
+def timeline_room_coverage(timeline: Any) -> dict[str, float]:
+    """{region id: covered share 0.0-1.0} for one mission, from the
+    cloud's room events; rooms with a finished pass (status 0 and 6)
+    only. Empty without a timeline or without such events.
+
+    One rule for the last mission summary and the REST mission list
+    (4.2.15), which read a `room_coverage` field nothing ever wrote
+    and so was always null. Where a room has several events, the
+    largest share counts.
+    """
+    if not isinstance(timeline, dict):
+        return {}
+    coverage: dict[str, float] = {}
+    for ev in timeline.get("finEvents") or []:
+        if not isinstance(ev, dict) or ev.get("type") != "room":
+            continue
+        room = ev.get("room") or {}
+        if not isinstance(room, dict):
+            continue
+        if room.get("status") not in ROOM_EVENT_DONE_STATUSES:   # 0=complete, 6=complete-after-recovery
+            continue
+        rid = str(room.get("rid", ""))
+        share = room_event_covered_share(room)
+        if not rid or share is None:
+            continue
+        coverage[rid] = max(share, coverage.get(rid, 0.0))
+    return coverage
+
+
 class MissionStore:
     """Append-only mission log — max 365 records FIFO.
 
@@ -420,7 +437,7 @@ class MissionStore:
     """
 
     def __init__(self) -> None:
-        self._records: list[dict[str, Any]] = []
+        self._records: list[MissionRecord] = []
         # v2.8.0 L3-ARC — archive-computed stats dict injected at startup.
         # Provides a stable baseline for consecutive_anomalous when local
         # records are insufficient (< 20 missions).  Not persisted — computed
@@ -452,11 +469,11 @@ class MissionStore:
         return sum(
             1
             for r in self.records
-            if r.get("result") in ("completed", "stuck_and_resumed")
+            if r.result in ("completed", "stuck_and_resumed")
         )
 
     @property
-    def records(self) -> Sequence[dict[str, Any]]:
+    def records(self) -> Sequence[MissionRecord]:
         """Read-only view of all mission records, oldest first.
 
         v3.3.0 STORE-ENCAP — the canonical cross-module read access.
@@ -490,7 +507,7 @@ class MissionStore:
             )
             return
         try:
-            self._records = list(data.get("records", []))
+            self._records = read_records(data.get("records"))
             self._region_index_cache = None
             # DUPLICATES FROM 4.2.10 AND EARLIER. The Prime history sync
             # re-stored older missions whose ids it failed to recognise, and
@@ -533,18 +550,18 @@ class MissionStore:
             return
         store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY_PREFIX}_{entry_id}")
         await store.async_save(
-            {"payload_version": PAYLOAD_VERSION, "records": self._records}
+            {"payload_version": PAYLOAD_VERSION, "records": [r.to_dict() for r in self._records]}
         )
 
     # ── Write ─────────────────────────────────────────────────────────────────
 
     #: The room fields a Prime record carries (4.2.21); see
     #: prime_mission_sync.prime_entry_to_record.
-    ROOM_DATA_KEYS: tuple[str, ...] = (
+    ROOM_DATA: tuple[str, ...] = (
         "rooms_cleaned", "room_ended_at", "room_durations_sec", "skipped_rooms",
     )
 
-    def add_missing_room_data(self, record: dict[str, Any]) -> bool:
+    def add_missing_room_data(self, record: MissionRecord) -> bool:
         """Give a stored record the room fields it was written without.
 
         PRIME RECORDS BEFORE 4.2.21 HAVE NONE: the timeline's Unix-second
@@ -557,24 +574,24 @@ class MissionStore:
         Fills only a record that has no `rooms_cleaned` yet, from a
         re-read of the same mission (same id). Returns whether it did.
         """
-        if "rooms_cleaned" not in record:
+        if record.rooms_cleaned is None:
             return False
-        record_id = record.get("id")
+        record_id = record.id
         if not record_id:
             return False
         for existing in self._records:
-            if existing.get("id") != record_id:
+            if existing.id != record_id:
                 continue
-            if "rooms_cleaned" in existing:
+            if existing.rooms_cleaned is not None:
                 return False
-            for key in self.ROOM_DATA_KEYS:
-                if key in record:
-                    existing[key] = record[key]
+            for name in self.ROOM_DATA:
+                if (value := getattr(record, name)) is not None:
+                    setattr(existing, name, value)
             self._region_index_cache = None
             return True
         return False
 
-    def refile_unknown_result(self, record: dict[str, Any]) -> bool:
+    def refile_unknown_result(self, record: MissionRecord) -> bool:
         """Give a stored record filed "unknown" the result of the same
         mission read again (id match), when that one is known.
 
@@ -585,29 +602,29 @@ class MissionStore:
         "unknown" is replaced: a result anything else settled stays.
         Returns whether it changed.
         """
-        result = record.get("result")
-        record_id = record.get("id")
+        result = record.result
+        record_id = record.id
         if not record_id or not result or result == "unknown":
             return False
         for existing in self._records:
-            if existing.get("id") != record_id:
+            if existing.id != record_id:
                 continue
-            if existing.get("result") != "unknown":
+            if existing.result != "unknown":
                 return False
-            existing["result"] = result
+            existing.result = result
             return True
         return False
 
-    def drop_evac_only(self, record: dict[str, Any]) -> bool:
+    def drop_evac_only(self, record: MissionRecord) -> bool:
         """Take out the stored mission `record` says only emptied the bin
         (`evac_only`, id match). Before, such a Prime mission was stored
         as "completed", and a record is never read again once stored.
         Returns whether one was taken out.
         """
-        record_id = record.get("id")
-        if not record_id or record.get("result") != RESULT_EVAC_ONLY:
+        record_id = record.id
+        if not record_id or record.result != RESULT_EVAC_ONLY:
             return False
-        kept = [r for r in self._records if r.get("id") != record_id]
+        kept = [r for r in self._records if r.id != record_id]
         if len(kept) == len(self._records):
             return False
         self._records = kept
@@ -615,12 +632,12 @@ class MissionStore:
 
     #: The command fields a Prime record gained in 4.6.0, and in 4.8 what
     #: repeating it needs: which ids were zones, and the map.
-    COMMAND_KEYS: tuple[str, ...] = (
-        "initiator", "requested_region_ids", "scope", "cmd",
+    COMMAND_DATA: tuple[str, ...] = (
+        "initiator", "requested_region_ids", "scope", "command",
         "requested_zone_ids", "requested_map_id",
     )
 
-    def add_missing_command_data(self, record: dict[str, Any]) -> bool:
+    def add_missing_command_data(self, record: MissionRecord) -> bool:
         """Give a stored Prime record the command fields of 4.6.0.
 
         Before, the initiator held the repr of the whole command record
@@ -629,29 +646,30 @@ class MissionStore:
         `scope`, takes the fields of the same mission read again. Returns
         whether it changed.
         """
-        record_id = record.get("id")
+        record_id = record.id
         if not record_id:
             return False
         for existing in self._records:
-            if existing.get("id") != record_id:
+            if existing.id != record_id:
                 continue
-            broken = str(existing.get("initiator") or "").startswith("MissionCommandRecord(")
+            broken = str(existing.initiator or "").startswith("MissionCommandRecord(")
             # A record of rooms stored before 4.8 has no map (review 4.8, C6).
-            no_map = "requested_map_id" in record and "requested_map_id" not in existing
-            if not broken and "scope" in existing and not no_map:
+            no_map = record.requested_map_id is not None and existing.requested_map_id is None
+            if not broken and existing.scope is not None and not no_map:
                 return False
             changed = False
             if broken:
-                existing.pop("initiator", None)
+                existing.initiator = None
                 changed = True
-            for key in self.COMMAND_KEYS:
-                if key in record and existing.get(key) != record[key]:
-                    existing[key] = record[key]
+            for name in self.COMMAND_DATA:
+                value = getattr(record, name)
+                if value is not None and getattr(existing, name) != value:
+                    setattr(existing, name, value)
                     changed = True
             return changed
         return False
 
-    async def async_append(self, record: dict[str, Any]) -> bool:
+    async def async_append(self, record: MissionRecord) -> bool:
         """Append a record and trim to MAX_RECORDS FIFO.
 
         F4c — duplicate guard: drops records whose id matches a recent record
@@ -671,11 +689,11 @@ class MissionStore:
         saved, backfilled statistics and fired EVENT_MISSION_COMPLETED —
         "finished cleaning" in the Activity log every hour, robot idle.
         """
-        record_id = record.get("id")
+        record_id = record.id
         if record_id:
             for existing in self._records[-5:]:
-                if existing.get("id") == record_id:
-                    if existing.get("ended_at") == record.get("ended_at"):
+                if existing.id == record_id:
+                    if existing.ended_at == record.ended_at:
                         # True MQTT re-delivery — same start AND same end
                         _LOGGER.debug(
                             "MissionStore: duplicate record %s dropped (MQTT re-delivery)",
@@ -690,12 +708,12 @@ class MissionStore:
                     # Give it a unique id so it is stored alongside segment 1.
                     seg_n = sum(
                         1 for r in self._records
-                        if r.get("id", "").startswith(record_id)
+                        if r.id.startswith(record_id)
                     )
-                    record = {**record, "id": f"{record_id}_r{seg_n}"}
+                    record = replace(record, id=f"{record_id}_r{seg_n}")
                     _LOGGER.debug(
                         "MissionStore: multi-recharge segment stored as %s",
-                        record["id"],
+                        record.id,
                     )
                     break
         # ONE MISSION, A SECOND ID: folded into the record already there
@@ -703,11 +721,11 @@ class MissionStore:
         # within minutes of the first.
         for existing in self._records[-5:]:
             if _same_mission(existing, record):
-                _fill_from(existing, record)
+                existing.fill_from(record)
                 self._region_index_cache = None
                 _LOGGER.info(
                     "MissionStore: %s covers the same time as %s; recorded once",
-                    record.get("id"), existing.get("id"),
+                    record.id, existing.id,
                 )
                 return False
             if _cloud_twin(existing, record):
@@ -727,26 +745,26 @@ class MissionStore:
             cloud_copy = self._records.pop(len(self._records) - len(recent) + twin_at)
             _fill_from_cloud_twin(record, cloud_copy)
             if self._record_ids is not None:
-                self._record_ids.discard(cloud_copy.get("id"))
+                self._record_ids.discard(cloud_copy.id)
             _LOGGER.info(
                 "MissionStore: %s replaces %s, the cloud's copy of the same mission",
-                record.get("id"), cloud_copy.get("id"),
+                record.id, cloud_copy.id,
             )
         self._records.append(record)
-        if record.get("end_unknown") and len(self._records) > 1 and str(
-            self._records[-2].get("ended_at") or ""
-        ) > str(record.get("ended_at") or ""):
+        if record.end_unknown and len(self._records) > 1 and str(
+            self._records[-2].ended_at or ""
+        ) > str(record.ended_at or ""):
             # IN END ORDER: a mission recorded after a long absence (C8)
             # can end before one recorded already; latest() is the last
             # (fixes review of 4.9.0b5, note).
-            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))
+            self._records.sort(key=lambda r: str(r.ended_at or ""))
         self._region_index_cache = None
-        if self._record_ids is not None and record.get("id"):
-            self._record_ids.add(record["id"])
+        if self._record_ids is not None and record.id:
+            self._record_ids.add(record.id)
         self._trim()
         return True
 
-    def update_terminal_fields(self, mission_id: str, incoming: dict[str, Any]) -> bool:
+    def update_terminal_fields(self, mission_id: str, incoming: MissionRecord) -> bool:
         """Merge a replay/enrichment pulse into mission_id's existing
         terminal record, in place.
 
@@ -767,50 +785,40 @@ class MissionStore:
         this is a genuine later recharge segment rather than a replay.
         """
         for existing in reversed(self._records):
-            if self.base_mission_id(existing.get("id")) != mission_id:
+            if self.base_mission_id(existing.id) != mission_id:
                 continue
-            if not self.is_terminal_result(existing.get("result")):
+            if not self.is_terminal_result(existing.result):
                 continue
             if not self._is_replay_window(existing, incoming):
                 continue
-            for field, value in incoming.items():
-                if (
-                    field in _TERMINAL_REPLAY_IMMUTABLE_FIELDS
-                    or field == "npicks_delta"
-                    or value is None
-                ):
-                    continue
+            keep = {*_TERMINAL_REPLAY_IMMUTABLE_FIELDS, "npicks_delta"}
+            if existing.last_cleaned_rooms:
                 # A REPLAY DOES NOT TURN RECORDED ROOMS INTO A GUESS
                 # (4.2.15): after a restart mid-mission the replay has
                 # seen no travel and would mark the rooms as awaiting the
                 # cloud, hiding rooms already recorded.
-                if field in ("rooms_source", "tracked_rooms") and existing.get(
-                    "last_cleaned_rooms"
-                ):
-                    continue
-                if existing.get(field) is None or (
-                    field == "zones" and not existing.get(field)
-                ):
-                    existing[field] = value
-            incoming_npicks = incoming.get("npicks_delta") or 0
-            if incoming_npicks > (existing.get("npicks_delta") or 0):
-                existing["npicks_delta"] = incoming_npicks
+                keep |= {"rooms_source", "tracked_rooms"}
+            if not existing.zones:
+                existing.zones = incoming.zones or existing.zones
+            existing.fill_from(incoming, keep=keep)
+            if (incoming.npicks_delta or 0) > (existing.npicks_delta or 0):
+                existing.npicks_delta = incoming.npicks_delta
             return True
         return False
 
     @staticmethod
-    def _is_replay_window(existing: dict[str, Any], incoming: dict[str, Any]) -> bool:
+    def _is_replay_window(existing: MissionRecord, incoming: MissionRecord) -> bool:
         """True when incoming is a re-delivery of existing's terminal event
         rather than a genuine later recharge segment: a replay arrives
         within MQTT re-delivery latency of the terminal record, while a
         real segment resume happens after minutes of charging.
         """
-        if not isinstance(incoming.get("ended_at"), str):
+        if not isinstance(incoming.ended_at, str):
             return False
-        if not isinstance(existing.get("ended_at"), str):
+        if not isinstance(existing.ended_at, str):
             return False
-        existing_dt = dt_util.parse_datetime(existing["ended_at"])
-        incoming_dt = dt_util.parse_datetime(incoming["ended_at"])
+        existing_dt = dt_util.parse_datetime(existing.ended_at)
+        incoming_dt = dt_util.parse_datetime(incoming.ended_at)
         if existing_dt is None or incoming_dt is None:
             return False
         return (
@@ -818,7 +826,7 @@ class MissionStore:
             <= _MISSION_REPLAY_MATCH_SEC
         )
 
-    def append_validated(self, record: dict[str, Any]) -> bool:
+    def append_validated(self, record: MissionRecord) -> bool:
         """Append with FULL-history id dedup + MAX_RECORDS trim.
 
         v3.3.0 STORE-ENCAP — the import path (REST mission-history
@@ -828,23 +836,16 @@ class MissionStore:
         - no recharge-segment "_r<N>" id splitting (imported records
           are final, not live MQTT segments)
 
-        Returns False (and stores nothing) when the record has no
-        string id or the id already exists. Does NOT save — callers
+        Returns False (and stores nothing) when the id already exists. Does NOT save — callers
         batch a single async_save after the import loop.
         """
-        record_id = record.get("id")
-        if not record_id or not isinstance(record_id, str):
-            return False
         if self._record_ids is None:
-            self._record_ids = {
-                r["id"] for r in self._records
-                if isinstance(r.get("id"), str)
-            }
-        if record_id in self._record_ids:
+            self._record_ids = {r.id for r in self._records}
+        if record.id in self._record_ids:
             return False
         self._records.append(record)
         self._region_index_cache = None
-        self._record_ids.add(record_id)
+        self._record_ids.add(record.id)
         self._trim()
         return True
 
@@ -860,11 +861,11 @@ class MissionStore:
 
     # ── Read ──────────────────────────────────────────────────────────────────
 
-    def latest(self) -> dict[str, Any] | None:
+    def latest(self) -> MissionRecord | None:
         """Return the most recent record, or None."""
         return self._records[-1] if self._records else None
 
-    def find_by_id(self, mission_id: str) -> dict[str, Any] | None:
+    def find_by_id(self, mission_id: str) -> MissionRecord | None:
         """v3.2.0 ANOMALY-EXPLAIN — look up a specific record by its
         `id` field (the "m_{unix_start_ts}" format used throughout this
         store) OR its `missionId` field (the cloud ULID, present on
@@ -876,7 +877,7 @@ class MissionStore:
         are bounded (MAX_RECORDS), so this is not a hot path worth
         indexing."""
         for record in self._records:
-            if record.get("id") == mission_id or record.get("missionId") == mission_id:
+            if record.id == mission_id or record.cloud_id == mission_id:
                 return record
         return None
 
@@ -903,7 +904,7 @@ class MissionStore:
     def explain_mission(
         self,
         mission_id: str | None = None,
-        record_override: dict[str, Any] | None = None,
+        record_override: MissionRecord | None = None,
     ) -> dict[str, Any] | None:
         """v3.2.0 ANOMALY-EXPLAIN — shared explanation-assembly logic used
         by both the explain_mission service (services.py) and its REST
@@ -938,7 +939,7 @@ class MissionStore:
         # override is a plain dict, the two lookups below both return
         # `dict | None`, and the `is None` check two lines down is what
         # actually handles it.
-        record: dict[str, Any] | None
+        record: MissionRecord | None
         if record_override is not None:
             record = record_override
         elif mission_id is not None:
@@ -953,10 +954,10 @@ class MissionStore:
             stats = self.archive_baseline   # L3-ARC fallback, same as consecutive_anomalous
 
         reason = self.anomaly_reason(record, stats) if stats is not None else None
-        npicks_delta = record.get("npicks_delta") or 0
+        npicks_delta = record.npicks_delta or 0
 
         return {
-            "mission_id": record.get("id"),
+            "mission_id": record.id,
             "is_anomalous": reason is not None,
             "anomaly_reason": reason,
             # RENAMED FROM WHAT IT MEASURES, not from what it means.
@@ -981,7 +982,7 @@ class MissionStore:
             # this project believes.
             "pick_events": npicks_delta > 0,
             "robot_lifted": npicks_delta > 0,
-            "error_code": record.get("error_code"),
+            "error_code": record.error_code,
             # `reason` may be None -- one line above records exactly
             # that as `is_anomalous`. A dict lookup with None is a miss,
             # which is the right answer for a mission that was not
@@ -1032,7 +1033,7 @@ class MissionStore:
         self,
         days: int,
         result: str | frozenset[str] | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[MissionRecord]:
         """Return records from the last `days` days, optionally filtered by result.
 
         ``result`` may be a single string for exact match or a frozenset of
@@ -1049,7 +1050,7 @@ class MissionStore:
         cutoff = dt_util.now() - timedelta(days=days)
         out = []
         for r in self._records:
-            started = dt_util.parse_datetime(r.get("started_at", ""))
+            started = dt_util.parse_datetime(r.started_at or "")
             if started is None:
                 continue
             # Make started timezone-aware for comparison if needed
@@ -1057,17 +1058,17 @@ class MissionStore:
                 started = started.replace(tzinfo=timezone.utc)
             if started < cutoff:
                 continue
-            if result_set is not None and r.get("result") not in result_set:
+            if result_set is not None and r.result not in result_set:
                 continue
             out.append(r)
-        return sorted(out, key=lambda r: r.get("started_at", ""))
+        return sorted(out, key=lambda r: r.started_at or "")
 
     def query_by_error(
         self,
         error_code: int,
         days: int,
         zone: str | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[MissionRecord]:
         """Return records for a specific error code in the last `days` days.
 
         F8b — used by the error-recurrence Repair Issue to detect ≥3 occurrences
@@ -1081,10 +1082,10 @@ class MissionStore:
         """
         results = []
         for r in self.query(days):
-            if r.get("error_code") != error_code:
+            if r.error_code != error_code:
                 continue
             if zone is not None:
-                zones = r.get("zones") or []
+                zones = r.zones or []
                 if not zones or zones[0] != zone:
                     continue
             results.append(r)
@@ -1096,9 +1097,9 @@ class MissionStore:
         Returns a dict keyed by date. Days with no missions are omitted.
         """
         from collections import defaultdict
-        buckets: dict[date, list[dict[str, Any]]] = defaultdict(list)
+        buckets: dict[date, list[MissionRecord]] = defaultdict(list)
         for r in self.query(days):
-            dt = dt_util.parse_datetime(r.get("started_at", ""))
+            dt = dt_util.parse_datetime(r.started_at or "")
             if dt:
                 buckets[dt_util.as_local(dt).date()].append(r)
 
@@ -1110,13 +1111,13 @@ class MissionStore:
             # F6c: blocked_timeout counts as total but not completed.
             completed = sum(
                 1 for r in records
-                if r.get("result") in ("completed", "stuck_and_resumed")
+                if r.result in ("completed", "stuck_and_resumed")
             )
             stuck = sum(
                 1 for r in records
-                if r.get("result") in ("stuck", "stuck_and_abandoned")
+                if r.result in ("stuck", "stuck_and_abandoned")
             )
-            areas = [r["area_sqft"] for r in records if r.get("area_sqft") is not None]
+            areas = [r.area_sqft for r in records if r.area_sqft is not None]
             area_sqft: float | None = float(sum(areas)) if areas else None
             # Dominant result: stuck > error > completed > cancelled > none
             #
@@ -1132,7 +1133,7 @@ class MissionStore:
             #      missed them, so an error_battery-only day ranked "none".
             #      Prefix-match error_*, and count cancelled_by_user under
             #      cancelled (same fall-through class of bug).
-            results = {r.get("result") for r in records}
+            results = {r.result for r in records}
             has_error = any(
                 isinstance(res, str)
                 and (res == "error" or res.startswith("error_"))
@@ -1243,15 +1244,15 @@ class MissionStore:
         if (
             self._timeline_cleaned_rids(latest)
             or self._timeline_has_room_events(latest)
-            or isinstance(latest.get("rooms_cleaned"), list)
+            or isinstance(latest.rooms_cleaned, list)
         ):
             return ROOMS_FROM_CLOUD
-        source = latest.get("rooms_source")
+        source = latest.rooms_source
         return source if isinstance(source, str) else None
 
     @staticmethod
     def _record_region_map(
-        rec: dict[str, Any],
+        rec: MissionRecord,
         by_pmap: dict[str, dict[str, str]] | None,
     ) -> dict[str, str] | None:
         """{region_id: name} for the map THIS mission ran on, or None.
@@ -1271,9 +1272,9 @@ class MissionStore:
         return by_pmap.get(pmap_id)
 
     @staticmethod
-    def record_pmap_id(rec: dict[str, Any]) -> str | None:
+    def record_pmap_id(rec: MissionRecord) -> str | None:
         """The map this mission ran on, from its `pmaps_info`, or None."""
-        pmaps_info = rec.get("pmaps_info")
+        pmaps_info = rec.pmaps_info
         if not isinstance(pmaps_info, list) or not pmaps_info:
             return None
         first = pmaps_info[0] if isinstance(pmaps_info[0], dict) else {}
@@ -1281,14 +1282,14 @@ class MissionStore:
         return str(pmap_id) if pmap_id else None
 
     @staticmethod
-    def _timeline_has_room_events(rec: dict[str, Any]) -> bool:
+    def _timeline_has_room_events(rec: MissionRecord) -> bool:
         """Whether the cloud's timeline for this mission lists any room
         event. If it does, its cleaned rooms are the answer even when
         there are none (4.2.15): a mission sent only to a room behind a
         closed door has one event, below the cleaned share, and nothing
         cleaned is what happened. A whole-home mission without room
         events has no answer here, and the tracked rooms stand."""
-        timeline = rec.get("timeline")
+        timeline = rec.timeline
         if not isinstance(timeline, dict):
             return False
         return any(
@@ -1297,22 +1298,22 @@ class MissionStore:
         )
 
     @staticmethod
-    def _skipped_rids(rec: dict[str, Any]) -> set[str]:
+    def _skipped_rids(rec: MissionRecord) -> set[str]:
         """Region ids this mission skipped by command (4.4.2).
 
         Not cleaned, whatever their room event says: on lewis a skipped
         room ends on status 3 and a last room sent home on 5, both with
         some floor done, which room_event_was_cleaned() counts.
         """
-        rids = rec.get("skipped_rids")
+        rids = rec.skipped_rids
         return {str(r) for r in rids} if isinstance(rids, list) else set()
 
     @staticmethod
-    def _timeline_cleaned_rids(rec: dict[str, Any]) -> list[str]:
+    def _timeline_cleaned_rids(rec: MissionRecord) -> list[str]:
         """Region ids the cloud's room events count as cleaned, in
         completion order, each once. Empty without a timeline. Rooms
         skipped by command are left out (_skipped_rids)."""
-        timeline = rec.get("timeline")
+        timeline = rec.timeline
         if not isinstance(timeline, dict):
             return []
         skipped = MissionStore._skipped_rids(rec)
@@ -1370,27 +1371,27 @@ class MissionStore:
         changed = 0
         for rec in self._records:
             rids = self._timeline_cleaned_rids(rec)
-            if not rids and rec.get("rooms_source") == ROOMS_AWAITING_CLOUD and isinstance(
-                rec.get("timeline"), dict
+            if not rids and rec.rooms_source == ROOMS_AWAITING_CLOUD and isinstance(
+                rec.timeline, dict
             ) and not self._timeline_has_room_events(rec):
                 # THE CLOUD HAS NO ROOMS FOR IT (4.2.15): the mission is
                 # known, its timeline lists no room events -- a robot
                 # whose timelines carry none. The guess is all there is.
-                tracked = rec.get("tracked_rooms")
-                rec["last_cleaned_rooms"] = list(tracked) if isinstance(tracked, list) else []
-                rec["rooms_source"] = ROOMS_TRACKED
+                tracked = rec.tracked_rooms
+                rec.last_cleaned_rooms = list(tracked) if isinstance(tracked, list) else []
+                rec.rooms_source = ROOMS_TRACKED
                 changed += 1
                 continue
             if not rids:
                 # No cleaned room: an answer only when the cloud listed
                 # room events (4.2.15), otherwise no answer yet.
                 if self._timeline_has_room_events(rec) and (
-                    rec.get("last_cleaned_rooms") != []
-                    or rec.get("rooms_source") == ROOMS_AWAITING_CLOUD
+                    rec.last_cleaned_rooms != []
+                    or rec.rooms_source == ROOMS_AWAITING_CLOUD
                 ):
-                    rec["last_cleaned_rooms"] = []
-                    if "rooms_source" in rec:
-                        rec["rooms_source"] = ROOMS_FROM_CLOUD
+                    rec.last_cleaned_rooms = []
+                    if rec.rooms_source is not None:
+                        rec.rooms_source = ROOMS_FROM_CLOUD
                     changed += 1
                 continue
             if self.record_pmap_id(rec) is not None:
@@ -1400,18 +1401,18 @@ class MissionStore:
             if any(rid not in lookup for rid in rids):
                 continue
             names = [lookup[rid] for rid in rids]
-            if rec.get("last_cleaned_rooms") != names or rec.get("rooms_source") == ROOMS_AWAITING_CLOUD:
-                rec["last_cleaned_rooms"] = names
-                if "rooms_source" in rec:
-                    rec["rooms_source"] = ROOMS_FROM_CLOUD
+            if rec.last_cleaned_rooms != names or rec.rooms_source == ROOMS_AWAITING_CLOUD:
+                rec.last_cleaned_rooms = names
+                if rec.rooms_source is not None:
+                    rec.rooms_source = ROOMS_FROM_CLOUD
                 changed += 1
         return changed
 
     @staticmethod
-    def _stale_guess(rec: dict[str, Any]) -> list[str] | None:
+    def _stale_guess(rec: MissionRecord) -> list[str] | None:
         """The tracked rooms of a record still waiting for the cloud,
         once it has waited ROOMS_AWAITING_CLOUD_MAX_SEC; None before."""
-        ended = rec.get("ended_at")
+        ended = rec.ended_at
         if not isinstance(ended, str):
             return None
         try:
@@ -1423,14 +1424,14 @@ class MissionStore:
         age = datetime.now(timezone.utc).timestamp() - parsed.timestamp()
         if age < ROOMS_AWAITING_CLOUD_MAX_SEC:
             return None
-        tracked = rec.get("tracked_rooms")
+        tracked = rec.tracked_rooms
         if not isinstance(tracked, list) or not tracked:
             return None
         return [str(r) for r in tracked if isinstance(r, str)]
 
     def _learning_names(
         self,
-        rec: dict[str, Any],
+        rec: MissionRecord,
         effective_map: dict[str, str],
         by_pmap: dict[str, dict[str, str]] | None,
     ) -> dict[str, str]:
@@ -1458,7 +1459,7 @@ class MissionStore:
         room_times_learned) says which missions are already in `cache`.
         Returns (figures learned, missions added); either non-zero means
         the profile store needs saving."""
-        def names_for(rec: dict[str, Any]) -> dict[str, str]:
+        def names_for(rec: MissionRecord) -> dict[str, str]:
             return self._learning_names(rec, effective_map, by_pmap)
 
         return learn_from_records(
@@ -1475,14 +1476,14 @@ class MissionStore:
     ) -> list[dict[str, Any]]:
         """The runs of already learned missions, from their records
         (room_times.seed_runs), named as learn_room_times() names them."""
-        def names_for(rec: dict[str, Any]) -> dict[str, str]:
+        def names_for(rec: MissionRecord) -> dict[str, str]:
             return self._learning_names(rec, effective_map, by_pmap)
 
         return seed_runs(self._records, cache, learned_keys, names_for, default_mode)
 
     def _record_room_names(
         self,
-        rec: dict[str, Any],
+        rec: MissionRecord,
         effective_map: dict[str, str],
         by_pmap: dict[str, dict[str, str]] | None = None,
     ) -> list[str] | None:
@@ -1538,27 +1539,27 @@ class MissionStore:
         # PRIME (4.2.21): the sync stores the cleaned regions, judged by
         # the same rule as source 1. An empty list is the timeline's
         # answer "none", like the line above.
-        prime_cleaned = rec.get("rooms_cleaned")
+        prime_cleaned = rec.rooms_cleaned
         if isinstance(prime_cleaned, list):
             return self._resolve_region_ids(
                 [str(r) for r in prime_cleaned if str(r)],
                 effective_map,
                 self._record_region_map(rec, by_pmap),
             )
-        if rec.get("rooms_source") == ROOMS_AWAITING_CLOUD:
+        if rec.rooms_source == ROOMS_AWAITING_CLOUD:
             # A GUESS WAITING FOR THE CLOUD (4.2.15): no answer yet --
             # unless the cloud never reported this mission, in which case
             # the guess is all there is.
             return self._stale_guess(rec)
         if (
-            rec.get("result") == "cancelled"
-            and rec.get("runM") == 0 and rec.get("sqft") == 0
+            rec.result == "cancelled"
+            and rec.run_min == 0 and rec.sqft == 0
         ):
             # CANCELLED BEFORE IT CLEANED ANYTHING, as the cloud tells it
             # (#339): room tracking saw the robot run in the room for ten
             # seconds, and the room read as cleaned that day.
             return []
-        imported = rec.get("last_cleaned_rooms")
+        imported = rec.last_cleaned_rooms
         if isinstance(imported, list) and imported:
             return [str(r) for r in imported if isinstance(r, str)]
         return None
@@ -1579,7 +1580,7 @@ class MissionStore:
         latest = self.latest()
         if latest is None:
             return None
-        timeline = latest.get("timeline")
+        timeline = latest.timeline
         if not isinstance(timeline, dict):
             return None
         upcoming = (timeline.get("plan") or {}).get("upcoming")
@@ -1607,36 +1608,6 @@ class MissionStore:
         """
         planned = self.latest_planned_order(region_map, umf_regions)
         return planned[-1] if planned else None
-
-    @staticmethod
-    def record_room_coverage(rec: dict[str, Any]) -> dict[str, float]:
-        """{region id: covered share 0.0-1.0} for one mission, from the
-        cloud's room events; rooms with a finished pass (status 0 and 6)
-        only. Empty without a timeline or without such events.
-
-        One rule for the last mission summary and the REST mission list
-        (4.2.15), which read a `room_coverage` field nothing ever wrote
-        and so was always null. Where a room has several events, the
-        largest share counts.
-        """
-        timeline = rec.get("timeline")
-        if not isinstance(timeline, dict):
-            return {}
-        coverage: dict[str, float] = {}
-        for ev in timeline.get("finEvents") or []:
-            if not isinstance(ev, dict) or ev.get("type") != "room":
-                continue
-            room = ev.get("room") or {}
-            if not isinstance(room, dict):
-                continue
-            if room.get("status") not in ROOM_EVENT_DONE_STATUSES:   # 0=complete, 6=complete-after-recovery
-                continue
-            rid = str(room.get("rid", ""))
-            share = room_event_covered_share(room)
-            if not rid or share is None:
-                continue
-            coverage[rid] = max(share, coverage.get(rid, 0.0))
-        return coverage
 
     def latest_room_coverage(
         self,
@@ -1669,7 +1640,7 @@ class MissionStore:
         latest = self.latest()
         if latest is None:
             return None
-        coverage = self.record_room_coverage(latest)
+        coverage = timeline_room_coverage(latest.timeline)
         if not coverage:
             return None
         return {effective_map.get(rid, rid): frac for rid, frac in coverage.items()}
@@ -1736,7 +1707,7 @@ class MissionStore:
         room histories above."""
         effective_map = region_map if region_map else (umf_regions or {})
         for rec in reversed(self._records):
-            ended_at = rec.get("ended_at")
+            ended_at = rec.ended_at
             # v3.2.0 full-review fix — same defence-in-depth guard as
             # room_coverage_health: a non-string ended_at (poisoned
             # import from before the api_views.py type gate) must be
@@ -1765,7 +1736,7 @@ class MissionStore:
                 yield room, own_end.get(room) or ended_at, rec
 
     @staticmethod
-    def record_region_ids(rec: dict[str, Any]) -> list[str]:
+    def record_region_ids(rec: MissionRecord) -> list[str]:
         """The raw region ids one record cleaned, completion order.
 
         THE ID-KEYED COUNTERPART TO _record_room_names, WHICH RESOLVES
@@ -1789,7 +1760,7 @@ class MissionStore:
         recorded time in a finished mission is a region that was
         cleaned, which is the same fact finEvents carries.
         """
-        timeline = rec.get("timeline")
+        timeline = rec.timeline
         if isinstance(timeline, dict):
             ordered: list[str] = []
             # Rooms skipped by command are not cleaned (4.4.2).
@@ -1809,19 +1780,19 @@ class MissionStore:
 
         # Prime (4.2.21): the regions the sync judged cleaned, by the
         # same rule as the finEvents read above.
-        cleaned = rec.get("rooms_cleaned")
+        cleaned = rec.rooms_cleaned
         if isinstance(cleaned, list):
             return [str(rid) for rid in cleaned if str(rid)]
         # Older shape: every region with recorded time. Never actually
         # written before 4.2.21 (see prime_mission_sync), kept for
         # records that carry it.
-        durations = rec.get("room_durations_sec")
+        durations = rec.room_durations_sec
         if isinstance(durations, dict):
             return [str(rid) for rid in durations if str(rid)]
         return []
 
     @staticmethod
-    def record_region_times(rec: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    def record_region_times(rec: MissionRecord) -> dict[str, dict[str, Any]]:
         """When each cleaned region of ONE record was done, and how long
         the robot spent there (4.2.21).
 
@@ -1835,8 +1806,8 @@ class MissionStore:
         rids = MissionStore.record_region_ids(rec)
         if not rids:
             return {}
-        ended = rec.get("room_ended_at")
-        durations = rec.get("room_durations_sec")
+        ended = rec.room_ended_at
+        durations = rec.room_durations_sec
         if isinstance(ended, dict) or isinstance(durations, dict):
             ended = ended if isinstance(ended, dict) else {}
             durations = durations if isinstance(durations, dict) else {}
@@ -1935,10 +1906,10 @@ class MissionStore:
         result: dict[str, dict[str, Any]] = {}
         samples: dict[str, list[float]] = {}
         for rec in reversed(self._records):
-            ended_at = rec.get("ended_at")
+            ended_at = rec.ended_at
             if not ended_at or not isinstance(ended_at, str):
                 continue
-            pmaps_info = rec.get("pmaps_info")
+            pmaps_info = rec.pmaps_info
             pmap_id = ""
             if isinstance(pmaps_info, list) and pmaps_info:
                 first = pmaps_info[0] if isinstance(pmaps_info[0], dict) else {}
@@ -2101,7 +2072,7 @@ class MissionStore:
         effective_map = region_map if region_map else (umf_regions or {})
         visits_by_room: dict[str, list[str]] = {}
         for rec in self._records:
-            ended_at = rec.get("ended_at")
+            ended_at = rec.ended_at
             # v3.3.0 ROOM-SCHED foundation fix — derive, don't read the
             # never-written stored field (see room_cleaning_history).
             # Per-map resolution, same as room_cleaning_history: a
@@ -2196,13 +2167,13 @@ class MissionStore:
 
         windows: list[MissionWindow] = []
         completed_starts: set[str] = {
-            r["started_at"] for r in records
-            if r.get("result") in ("completed", "stuck_and_resumed")
+            r.started_at for r in records
+            if r.started_at and r.result in ("completed", "stuck_and_resumed")
         }
 
         for i in range(len(records) - 1):
-            prev_end_str = records[i].get("ended_at", "")
-            next_start_str = records[i + 1].get("started_at", "")
+            prev_end_str = records[i].ended_at or ""
+            next_start_str = records[i + 1].started_at or ""
             prev_end = dt_util.parse_datetime(prev_end_str)
             next_start = dt_util.parse_datetime(next_start_str)
             if prev_end is None or next_start is None:
@@ -2229,8 +2200,8 @@ class MissionStore:
         today = dt_util.now().date()
         completed_dates: set[date] = set()
         for r in self._records:
-            if r.get("result") in ("completed", "stuck_and_resumed"):
-                dt = dt_util.parse_datetime(r.get("started_at", ""))
+            if r.result in ("completed", "stuck_and_resumed"):
+                dt = dt_util.parse_datetime(r.started_at or "")
                 if dt:
                     completed_dates.add(dt_util.as_local(dt).date())
         # THE STREAK MUST NOT RESET AT MIDNIGHT.
@@ -2272,9 +2243,9 @@ class MissionStore:
         so the sensor activates within a week of first install.
         """
         areas = [
-            r["area_sqft"]
+            r.area_sqft
             for r in self.query(days)
-            if r.get("area_sqft") is not None and r["area_sqft"] > 0
+            if r.area_sqft is not None and r.area_sqft > 0
         ]
         if len(areas) < 5:
             return None
@@ -2292,13 +2263,13 @@ class MissionStore:
         Returns an empty list when fewer than 2 days of data exist (not enough
         to compute a meaningful rate).
         """
-        buckets: dict[date, int] = {}
+        buckets: dict[date, float] = {}
         for r in self.query(days):
-            dt = dt_util.parse_datetime(r.get("started_at", ""))
-            if dt and r.get("bbrun_hr") is not None:
+            dt = dt_util.parse_datetime(r.started_at or "")
+            if dt and r.bbrun_hr is not None:
                 day = dt_util.as_local(dt).date()
-                if day not in buckets or r["bbrun_hr"] > buckets[day]:
-                    buckets[day] = r["bbrun_hr"]
+                if day not in buckets or r.bbrun_hr > buckets[day]:
+                    buckets[day] = r.bbrun_hr
         return sorted(
             [{"date": d.isoformat(), "bbrun_hr": hr} for d, hr in buckets.items()],
             key=lambda x: x["date"],
@@ -2338,7 +2309,7 @@ class MissionStore:
 
     @staticmethod
     def _merge_cloud_fields(
-        local: dict[str, Any],
+        local: MissionRecord,
         cloud: dict[str, Any],
         allow_result_rewrite: bool = True,
     ) -> bool:
@@ -2392,34 +2363,34 @@ class MissionStore:
         Returns True if any field was written.
         """
         wrote = False
-        already_corrected = bool(local.get("result_corrected_from_cloud"))
+        already_corrected = bool(local.result_corrected_from_cloud)
         rewrite_allowed = allow_result_rewrite and not already_corrected
 
         # B1 — error 224 result correction (before generic scalar merge).
         pause_id = int(cloud.get("pauseId", 0) or 0)
-        if rewrite_allowed and pause_id == 224 and local.get("result") == "stuck":
-            local["result"] = "error"
-            local["result_corrected_from_cloud"] = True
-            if local.get("error_code") is None:
-                local["error_code"] = 224
+        if rewrite_allowed and pause_id == 224 and local.result == "stuck":
+            local.result = "error"
+            local.result_corrected_from_cloud = True
+            if local.error_code is None:
+                local.error_code = 224
             wrote = True
 
         # B1-EXT — battery error / user cancellation result correction.
         done = (cloud.get("done") or "").strip()
-        local_result = local.get("result")
+        local_result = local.result
         by_count = (
             local_result == "cancelled"
-            and bool(local.get("result_from_counters"))
+            and bool(local.result_from_counters)
             and not _began_after(local, cloud)
         )
 
         if rewrite_allowed and done == "bat" and (
             by_count or local_result in ("completed", "stuck_and_resumed")
         ):
-            local["result"] = "error"
-            local["result_corrected_from_cloud"] = True
-            if local.get("error_code") is None and pause_id > 0:
-                local["error_code"] = pause_id
+            local.result = "error"
+            local.result_corrected_from_cloud = True
+            if local.error_code is None and pause_id > 0:
+                local.error_code = pause_id
             wrote = True
 
         elif (
@@ -2427,10 +2398,10 @@ class MissionStore:
             and by_count
             and (told := _adopted_result(cloud))[0] not in ("cancelled", "unknown")
         ):
-            local["result"], code = told
-            local["result_corrected_from_cloud"] = True
-            if local.get("error_code") is None and code is not None:
-                local["error_code"] = code
+            local.result, code = told
+            local.result_corrected_from_cloud = True
+            if local.error_code is None and code is not None:
+                local.error_code = code
             wrote = True
 
         elif (
@@ -2443,8 +2414,8 @@ class MissionStore:
                 or _adopted_result(cloud)[0] == "cancelled"
             )
         ):
-            local["result"] = "cancelled"
-            local["result_corrected_from_cloud"] = True
+            local.result = "cancelled"
+            local.result_corrected_from_cloud = True
             wrote = True
 
         # B1-RES (4.4.0) -- a stuck the robot got out of. At mission end
@@ -2462,26 +2433,24 @@ class MissionStore:
                 (cloud.get("timeline") or {}).get("finEvents")
                 if isinstance(cloud.get("timeline"), dict)
                 else None,
-                local.get("stuck_at_ts"),
+                local.stuck_at_ts,
             )
         ):
-            local["result"] = "stuck_and_resumed"
-            local["self_recovered"] = True
-            local["result_corrected_from_cloud"] = True
+            local.result = "stuck_and_resumed"
+            local.self_recovered = True
+            local.result_corrected_from_cloud = True
             wrote = True
 
         for field in _CLOUD_MERGE_SCALAR:
-            if local.get(field) is None and cloud.get(field) is not None:
-                local[field] = cloud[field]
-                wrote = True
+            if getattr(local, ATTRIBUTES[field]) is None and cloud.get(field) is not None:
+                wrote = local.take(field, cloud[field]) or wrote
         for field in _CLOUD_MERGE_ARRAY:
-            if not local.get(field) and cloud.get(field):
-                local[field] = cloud[field]
-                wrote = True
+            if not getattr(local, ATTRIBUTES[field]) and cloud.get(field):
+                wrote = local.take(field, cloud[field]) or wrote
         return wrote
 
     @staticmethod
-    def _backfill_area_sqft(local: dict[str, Any]) -> bool:
+    def _backfill_area_sqft(local: MissionRecord) -> bool:
         """Set local["area_sqft"] from local["sqft"] when the canonical
         field is still absent but the raw cloud field is present.
 
@@ -2502,10 +2471,10 @@ class MissionStore:
 
         Returns True if area_sqft was written.
         """
-        if local.get("area_sqft") is None and local.get("sqft") is not None:
-            local["area_sqft"] = local["sqft"]
-            if "battery_used_pct" in local:
-                local["battery_used_pct_per_m2"] = per_m2(local)
+        if local.area_sqft is None and local.sqft is not None:
+            local.area_sqft = local.sqft
+            if local.battery_used_pct is not None:
+                local.battery_used_pct_per_m2 = per_m2(local)
             return True
         return False
 
@@ -2527,12 +2496,12 @@ class MissionStore:
         if len(records) < 20:
             return None
 
-        durations = [r["duration_min"] for r in records if r.get("duration_min") is not None]
-        areas = [r["area_sqft"] for r in records
-                 if r.get("area_sqft") is not None and r["area_sqft"] > 0]
-        recharges = [r["recharge_min"] for r in records
-                     if r.get("recharge_min") is not None]
-        dirts = [r["dirt"] for r in records if r.get("dirt") is not None]
+        durations = [r.duration_min for r in records if r.duration_min is not None]
+        areas = [r.area_sqft for r in records
+                 if r.area_sqft is not None and r.area_sqft > 0]
+        recharges = [r.recharge_min for r in records
+                     if r.recharge_min is not None]
+        dirts = [r.dirt for r in records if r.dirt is not None]
 
         if len(durations) < 20:
             return None
@@ -2633,7 +2602,7 @@ class MissionStore:
 
     def anomaly_reason(
         self,
-        record: dict[str, Any],
+        record: MissionRecord,
         stats: dict[str, Any],
         profile: Any = None,
     ) -> str | None:
@@ -2659,10 +2628,10 @@ class MissionStore:
         them into this priority chain would misrepresent them as
         competing explanations rather than orthogonal ones.
         """
-        dur   = record.get("duration_min")
-        area  = record.get("area_sqft")
-        rch   = record.get("recharge_min")
-        dirt  = record.get("dirt")
+        dur   = record.duration_min
+        area  = record.area_sqft
+        rch   = record.recharge_min
+        dirt  = record.dirt
 
         # 1 — struggling: slow AND low coverage
         if (
@@ -2707,7 +2676,7 @@ class MissionStore:
 
     def is_anomalous(
         self,
-        record: dict[str, Any],
+        record: MissionRecord,
         stats: dict[str, Any],
         profile: Any = None,
     ) -> bool:
@@ -2790,7 +2759,7 @@ class MissionStore:
         corrected = 0
         enriched = 0
         for local in self._records:
-            ended_str = local.get("ended_at", "")
+            ended_str = local.ended_at or ""
             if not ended_str:
                 continue
             try:
@@ -2835,7 +2804,7 @@ class MissionStore:
             )
 
             # Only correct if timestamps differ meaningfully (>5 min)
-            old_started_str = local.get("started_at", "")
+            old_started_str = local.started_at or ""
             try:
                 old_started = datetime.fromisoformat(old_started_str)
                 if old_started.tzinfo is None:
@@ -2875,15 +2844,15 @@ class MissionStore:
             if twin_only:
                 continue
 
-            terminal = self.is_terminal_result(local.get("result"))
+            terminal = self.is_terminal_result(local.result)
             # 980/900-series firmware resets mssnStrtTm to 0 at mission end:
             # the local record may be stuck with started_at == ended_at and
             # duration_min == 0 forever. That degenerate signature is exactly
             # what the cloud correction below exists for, so it stays eligible
             # even once terminal.
             degenerate_980 = (
-                local.get("started_at") == local.get("ended_at")
-                or not local.get("duration_min")
+                local.started_at == local.ended_at
+                or not local.duration_min
             )
 
             # Only correct timestamps when they differ meaningfully (> 5 min).
@@ -2897,10 +2866,10 @@ class MissionStore:
             ))
             new_id = f"m_{int(new_started.timestamp())}"
 
-            local["started_at"]   = new_started.isoformat()
-            local["ended_at"]     = new_ended.isoformat()
-            local["duration_min"] = new_duration
-            local["id"]           = new_id
+            local.started_at   = new_started.isoformat()
+            local.ended_at     = new_ended.isoformat()
+            local.duration_min = new_duration
+            local.id           = new_id
 
             corrected += 1
             _LOGGER.debug(
@@ -2972,14 +2941,14 @@ class MissionStore:
         # (_local_has_cloud_twin).
         local_spans: list[tuple[tuple[float, float], bool]] = []
         for local in self._records:
-            parsed = dt_util.parse_datetime(str(local.get("ended_at") or ""))
+            parsed = dt_util.parse_datetime(str(local.ended_at or ""))
             if parsed is not None:
                 if parsed.tzinfo is None:
                     parsed = parsed.replace(tzinfo=timezone.utc)
                 local_ends.append(parsed.timestamp())
             span = _span(local)
             if span is not None and not _is_cloud_record(local):
-                local_spans.append((span, bool(local.get("end_unknown"))))
+                local_spans.append((span, bool(local.end_unknown)))
         floors = [min(local_ends)] if local_ends else []
         if since_ts is not None:
             floors.append(float(since_ts))
@@ -3007,17 +2976,16 @@ class MissionStore:
             ):
                 continue
             result, error_code = _adopted_result(cloud)
-            record: dict[str, Any] = {
-                "id": f"m_{start}",
-                "started_at": datetime.fromtimestamp(start, tz=timezone.utc).isoformat(),
-                "ended_at": datetime.fromtimestamp(end, tz=timezone.utc).isoformat(),
-                "duration_min": max(0, round((end - start) / 60)),
-                "area_sqft": None,
-                "result": result,
-                "initiator": cloud.get("initiator") or "none",
-                "error_code": error_code,
-                "source": "cloud",
-            }
+            record = MissionRecord(
+                id=f"m_{start}",
+                started_at=datetime.fromtimestamp(start, tz=timezone.utc).isoformat(),
+                ended_at=datetime.fromtimestamp(end, tz=timezone.utc).isoformat(),
+                duration_min=max(0, round((end - start) / 60)),
+                result=result,
+                initiator=cloud.get("initiator") or "none",
+                error_code=error_code,
+                source="cloud",
+            )
             self._merge_cloud_fields(record, cloud)
             self._backfill_area_sqft(record)
             if not self.append_validated(record):
@@ -3026,18 +2994,18 @@ class MissionStore:
             adopted += 1
             _LOGGER.info(
                 "MissionStore: recorded mission %s from the cloud -- it ended "
-                "without a local record", record["id"],
+                "without a local record", record.id,
             )
         if adopted:
             # IN TIME ORDER. latest() is the last element, and an adopted
             # mission can be older than one recorded since.
-            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))
+            self._records.sort(key=lambda r: str(r.ended_at or ""))
             self._region_index_cache = None
         return adopted
 
     def _cloud_twin_of(
         self,
-        local: dict[str, Any],
+        local: MissionRecord,
         cloud_records: list[dict[str, Any]],
         tolerance_sec: int,
     ) -> dict[str, Any] | None:
@@ -3072,7 +3040,7 @@ class MissionStore:
             except (KeyError, TypeError, ValueError):
                 continue
             if not _local_has_cloud_twin(
-                span, start, end, end_unknown=bool(local.get("end_unknown")),
+                span, start, end, end_unknown=bool(local.end_unknown),
             ):
                 continue
             if any(
@@ -3207,7 +3175,7 @@ class MissionStore:
         # series written wrongly before are corrected on the next run.
         per_hour: dict[Any, list[float]] = {}   # bucket -> [area, duration, completed, has_area]
         for r in self._records:
-            started_str = r.get("started_at", "")
+            started_str = r.started_at or ""
             if not started_str:
                 continue
             try:
@@ -3220,12 +3188,12 @@ class MissionStore:
             except (ValueError, TypeError):
                 continue
             slot = per_hour.setdefault(bucket, [0.0, 0.0, 0.0, 0.0])
-            area_sqft = r.get("area_sqft")
+            area_sqft = r.area_sqft
             if area_sqft is not None:
                 slot[0] += round(float(area_sqft) * SQFT_TO_M2, 2)
                 slot[3] = 1.0
-            slot[1] += float(r.get("duration_min") or 0)
-            slot[2] += 1.0 if r.get("result") in ("completed", "stuck_and_resumed") else 0.0
+            slot[1] += float(r.duration_min or 0)
+            slot[2] += 1.0 if r.result in ("completed", "stuck_and_resumed") else 0.0
 
         area_stats: list[StatisticData] = []
         duration_stats: list[StatisticData] = []

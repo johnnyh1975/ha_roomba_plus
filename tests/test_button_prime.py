@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from types import SimpleNamespace
 from homeassistant.exceptions import HomeAssistantError
+from tests.mission_records import record_of
 
 
 def _favorite(fav_id="f1", name="Evening", commands=None, deleted=False,
@@ -1430,7 +1431,7 @@ class TestRepeatLastMissionOnPrime:
 
         store = MissionStore()
         for n, record in enumerate(records):
-            assert store.append_validated({"id": f"p_{n}", "result": "completed", **record})
+            assert store.append_validated(record_of({"id": f"p_{n}", "result": "completed", **record}))
         entry = _entry()
         entry.runtime_data.mission_store = store
         button = PrimeRepeatMissionButton("BLID", entry)

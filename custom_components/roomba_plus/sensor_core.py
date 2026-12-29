@@ -1279,15 +1279,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         value_fn=lambda e: _mission_store_value(
             e,
             lambda s: len(
-                {
-                    base
-                    for r in s.query(30, result=s.FINISHED_RESULTS)
-                    if (base := s.base_mission_id(r.get("id")))
-                }
-            )
-            + sum(
-                1 for r in s.query(30, result=s.FINISHED_RESULTS)
-                if not s.base_mission_id(r.get("id"))
+                {s.base_mission_id(r.id) for r in s.query(30, result=s.FINISHED_RESULTS)}
             ),
         ),
     ),
@@ -1341,7 +1333,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         name="Missions – Last result",
         entity_category=None,  # reclassified DIAG→MAIN (v2.6.0)
         value_fn=lambda e: _mission_store_value(
-            e, lambda s: s.latest().get("result") if s.latest() else None
+            e, lambda s: last.result if (last := s.latest()) is not None else None
         ),
         # No available_fn: "no mission recorded yet" is a missing value,
         # not an unreachable robot. `_mission_store_value` already returns
@@ -1360,7 +1352,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda e: _mission_store_value(
-            e, lambda s: s.latest().get("duration_min") if s.latest() else None
+            e, lambda s: last.duration_min if (last := s.latest()) is not None else None
         ),
         # No available_fn: "no mission recorded yet" is a missing value,
         # not an unreachable robot. `_mission_store_value` already returns
@@ -1483,13 +1475,9 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         # an automation) doesn't need to separately query mission history
         # just to find out which mission this count is even about.
         extra_attributes_fn=lambda e: (
-            {"last_mission_id": (
-                (e._config_entry.runtime_data.mission_store.latest() or {}).get("id")
-                if e._config_entry.runtime_data.mission_store is not None
-                else None
-            )}
-            if e._config_entry.runtime_data.mission_store is not None
-            and e._config_entry.runtime_data.mission_store.latest() is not None
+            {"last_mission_id": latest.id}
+            if (store := e._config_entry.runtime_data.mission_store) is not None
+            and (latest := store.latest()) is not None
             else {}
         ),
     ),

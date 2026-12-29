@@ -10,7 +10,7 @@ change vs. v3.3.1.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import datetime
 import logging
 
@@ -28,6 +28,7 @@ from homeassistant.helpers.typing import StateType
 
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_estimate import overhead_sec
@@ -49,6 +50,9 @@ from .room_times import (
 )
 from .room_cleaning import CommandRegionNames, region_names_across_maps
 from .room_cleaning import region_maps_for, regions_by_pmap_for
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 _LOGGER = logging.getLogger("custom_components.roomba_plus.sensor")
 
@@ -2088,7 +2092,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
         return "last_mission_summary"
 
     @property
-    def _latest(self) -> dict[str, Any] | None:
+    def _latest(self) -> MissionRecord | None:
         """Return the most recent MissionStore record, or None."""
         store = self._entry.runtime_data.mission_store
         if store is None:
@@ -2099,7 +2103,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
     def native_value(self) -> str | None:
         """Return the result of the last mission, e.g. 'completed'."""
         rec = self._latest
-        return rec.get("result") if rec else None
+        return rec.result if rec else None
 
     @property
     def _region_map_and_umf(self) -> tuple[dict[str, str], dict[str, str] | None]:
@@ -2170,9 +2174,9 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 room_coverage = store.latest_room_coverage(region_map, umf_regions)
 
         return {
-            "result": rec.get("result"),
-            "duration_min": rec.get("duration_min"),
-            "area_sqft": rec.get("area_sqft"),
+            "result": rec.result,
+            "duration_min": rec.duration_min,
+            "area_sqft": rec.area_sqft,
             "cleaned_rooms": cleaned_rooms,
             # `requested` when nothing observed the rooms (4.5.0): they
             # are the rooms the mission was sent to. See
@@ -2183,24 +2187,24 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "room_coverage": room_coverage,
             # Read here since 3.1.0 and written since 4.6.0 (B12,
             # mission_battery.py): no record carried them before.
-            "battery_start_pct": rec.get("battery_start_pct"),
-            "battery_end_pct": rec.get("battery_end_pct"),
-            "battery_used_pct": rec.get("battery_used_pct"),
-            "battery_used_pct_per_m2": rec.get("battery_used_pct_per_m2"),
-            "battery_recharged": rec.get("battery_recharged"),
+            "battery_start_pct": rec.battery_start_pct,
+            "battery_end_pct": rec.battery_end_pct,
+            "battery_used_pct": rec.battery_used_pct,
+            "battery_used_pct_per_m2": rec.battery_used_pct_per_m2,
+            "battery_recharged": rec.battery_recharged,
             **mission_counts(rec),
-            "error_code": rec.get("error_code"),
+            "error_code": rec.error_code,
             # Why it ended before it was done, without an error
             # (`low_battery`, 4.9); None otherwise.
-            "ended_by": rec.get("ended_by"),
-            "initiator": rec.get("initiator"),
+            "ended_by": rec.ended_by,
+            "initiator": rec.initiator,
             # `rooms` or `whole_home` (4.3.4); None for older records.
-            "scope": rec.get("scope"),
-            "started_at": rec.get("started_at"),
-            "ended_at": rec.get("ended_at"),
+            "scope": rec.scope,
+            "started_at": rec.started_at,
+            "ended_at": rec.ended_at,
             # What `retry_missed_rooms` takes and would clean (4.9.1, Card
             # I35): [] when no room is missing, None when it is not known.
-            "mission_id": rec.get("id"),
+            "mission_id": rec.id,
             "rooms_to_retry": rooms_left_out(self._entry.runtime_data, rec),
         }
 
@@ -2578,7 +2582,7 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
     @property
     def _scores(self) -> dict[str, dict[str, Any]]:
         areas = self._areas_by_rid()
-        store = getattr(self._entry.runtime_data, "mission_store", None)
+        store: MissionStore | None = getattr(self._entry.runtime_data, "mission_store", None)
         if not areas or store is None:
             return {}
         # THE RECORDS OF THE OUTLINES' MAP (4.9.0, review 4.8 C10). Room
@@ -2588,10 +2592,10 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
         outlines_map = getattr(self._entry.runtime_data, "prime_room_outlines_map", None)
         seconds: dict[str, float] = {}
         for record in store.records:
-            on_map = record.get("requested_map_id")
+            on_map = record.requested_map_id
             if outlines_map and on_map and str(on_map) != outlines_map:
                 continue
-            for rid, value in (record.get("room_durations_sec") or {}).items():
+            for rid, value in (record.room_durations_sec or {}).items():
                 if isinstance(value, (int, float)) and value > 0:
                     seconds[str(rid)] = seconds.get(str(rid), 0.0) + value
         time_per_area = {

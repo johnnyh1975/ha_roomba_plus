@@ -30,6 +30,8 @@ from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.const import SQFT_TO_M2
 from types import SimpleNamespace
+from custom_components.roomba_plus.mission_record import MissionRecord
+from tests.mission_records import record_of
 
 
 def _make_record(dirt: float, sqft: float) -> dict:
@@ -77,10 +79,10 @@ def _mission_rec(
     dirt: int | None = None,
     recharge_min: int | None = None,
     bbrun_hr: int = 100,
-) -> dict:
+) -> MissionRecord:
     import time
     ts = int(time.time()) - 86400  # yesterday
-    return {
+    return record_of({
         "id":           f"m_{ts}",
         "started_at":   datetime.fromtimestamp(ts, tz=UTC).isoformat(),
         "ended_at":     datetime.fromtimestamp(ts + duration_min * 60, tz=UTC).isoformat(),
@@ -93,10 +95,10 @@ def _mission_rec(
         "bbrun_hr":     bbrun_hr,
         "dirt":         dirt,
         "recharge_min": recharge_min,
-    }
+    })
 
 
-def _make_store_with_records(records: list[dict]) -> MissionStore:
+def _make_store_with_records(records: list[MissionRecord]) -> MissionStore:
     store = MissionStore()
     store._records = records
     return store
@@ -114,7 +116,7 @@ def _recent_weekday_ts(weekday: int, weeks_back: int = 1) -> int:
     return int(target.timestamp())
 
 
-def _make_20_normal_records() -> list[dict]:
+def _make_20_normal_records() -> list[MissionRecord]:
     """Create 20 normal mission records with consistent duration and area."""
     return [_mission_rec(duration_min=60, area_sqft=200.0) for _ in range(20)]
 
@@ -594,26 +596,26 @@ class TestExplainMissionMethod:
 
     def test_defaults_to_latest(self):
         rec1 = _mission_rec()
-        rec2 = dict(_mission_rec())
-        rec2["id"] = rec1["id"] + "_later"   # distinct id, still "latest" by list order
+        rec2 = _mission_rec()
+        rec2.id = rec1.id + "_later"   # distinct id, still "latest" by list order
         store = _make_store_with_records([rec1, rec2])
         result = store.explain_mission()
-        assert result["mission_id"] == rec2["id"]
+        assert result["mission_id"] == rec2.id
 
     def test_explicit_mission_id(self):
         rec1 = _mission_rec()
-        rec2 = dict(_mission_rec())
-        rec2["id"] = rec1["id"] + "_later"
+        rec2 = _mission_rec()
+        rec2.id = rec1.id + "_later"
         store = _make_store_with_records([rec1, rec2])
-        result = store.explain_mission(rec1["id"])
-        assert result["mission_id"] == rec1["id"]
+        result = store.explain_mission(rec1.id)
+        assert result["mission_id"] == rec1.id
 
     def test_recommendation_matches_reason(self):
         normal = [_mission_rec(duration_min=60, area_sqft=200.0) for _ in range(20)]
-        anomalous = dict(_mission_rec(duration_min=200, area_sqft=30.0))
-        anomalous["id"] = "m_distinct_anomalous"   # avoid same-second id collision with `normal`
+        anomalous = _mission_rec(duration_min=200, area_sqft=30.0)
+        anomalous.id = "m_distinct_anomalous"   # avoid same-second id collision with `normal`
         store = _make_store_with_records(normal + [anomalous])
-        result = store.explain_mission(anomalous["id"])
+        result = store.explain_mission(anomalous.id)
         assert result["anomaly_reason"] == "obstacle_or_blockage"
         assert "cords" in result["recommended_action"] or "furniture" in result["recommended_action"]
 
@@ -633,18 +635,18 @@ class TestFindByIdMissionIdUlid:
     def test_matches_by_local_id(self):
         rec = _mission_rec()
         store = _make_store_with_records([rec])
-        assert store.find_by_id(rec["id"]) is rec
+        assert store.find_by_id(rec.id) is rec
 
     def test_matches_by_cloud_mission_id_ulid(self):
-        rec = dict(_mission_rec())
-        rec["missionId"] = "01HB240BER0YBZEERTM7D3QHT8"
+        rec = _mission_rec()
+        rec.cloud_id = "01HB240BER0YBZEERTM7D3QHT8"
         store = _make_store_with_records([rec])
         found = store.find_by_id("01HB240BER0YBZEERTM7D3QHT8")
         assert found is rec
 
     def test_no_match_returns_none(self):
-        rec = dict(_mission_rec())
-        rec["missionId"] = "01HB240BER0YBZEERTM7D3QHT8"
+        rec = _mission_rec()
+        rec.cloud_id = "01HB240BER0YBZEERTM7D3QHT8"
         store = _make_store_with_records([rec])
         assert store.find_by_id("nonexistent") is None
 
@@ -653,7 +655,7 @@ class TestFindByIdMissionIdUlid:
         lookup for mission_id=None-ish values (defensive: .get() default
         must not coincide with a falsy lookup key in practice)."""
         rec = _mission_rec()
-        assert "missionId" not in rec
+        assert rec.cloud_id is None
         store = _make_store_with_records([rec])
         assert store.find_by_id("") is None
 
@@ -665,10 +667,10 @@ class TestExplainMissionRecordOverride:
 
     def test_record_override_used_directly(self):
         store = _make_store_with_records([])  # empty local store
-        override = {
+        override = record_of({
             "id": "c_1700000000", "duration_min": 42, "area_sqft": 300.0,
             "dirt": 5, "error_code": None,
-        }
+        })
         result = store.explain_mission(record_override=override)
         assert result is not None
         assert result["mission_id"] == "c_1700000000"
@@ -678,17 +680,17 @@ class TestExplainMissionRecordOverride:
         has already done the resolution."""
         rec = _mission_rec()
         store = _make_store_with_records([rec])
-        override = {"id": "c_999", "duration_min": 10, "area_sqft": 50.0,
-                     "dirt": None, "error_code": None}
-        result = store.explain_mission(mission_id=rec["id"], record_override=override)
+        override = record_of({"id": "c_999", "duration_min": 10, "area_sqft": 50.0,
+                     "dirt": None, "error_code": None})
+        result = store.explain_mission(mission_id=rec.id, record_override=override)
         assert result["mission_id"] == "c_999"
 
     def test_record_override_missing_recharge_min_no_crash(self):
         """Cloud-only records never carry recharge_min/npicks_delta —
         explain_mission() must not crash and must treat robot_lifted as
         False (honest 'unknown', not a fabricated value)."""
-        override = {"id": "c_123", "duration_min": 60, "area_sqft": 200.0,
-                     "dirt": 3, "error_code": None}
+        override = record_of({"id": "c_123", "duration_min": 60, "area_sqft": 200.0,
+                     "dirt": 3, "error_code": None})
         store = _make_store_with_records([])
         result = store.explain_mission(record_override=override)
         assert result["robot_lifted"] is False

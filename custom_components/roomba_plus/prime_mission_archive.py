@@ -21,10 +21,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+
+from .mission_record import MissionRecord, read_records
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,7 +40,7 @@ class PrimeMissionArchive:
     """Up to `MAX_RECORDS` Prime mission records, oldest first."""
 
     def __init__(self) -> None:
-        self._records: list[dict[str, Any]] = []
+        self._records: list[MissionRecord] = []
         self._store: Store[dict[str, Any]] | None = None
 
     def _get_store(self, hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -49,13 +52,13 @@ class PrimeMissionArchive:
         """Read the archive; an unreadable or missing file is an empty one."""
         raw = await self._get_store(hass, entry_id).async_load()
         records = raw.get("records") if isinstance(raw, dict) else None
-        self._records = [r for r in records or [] if isinstance(r, dict) and r.get("id")]
+        self._records = read_records(records if isinstance(records, list) else None)
 
     async def async_save(self, hass: HomeAssistant, entry_id: str) -> None:
-        await self._get_store(hass, entry_id).async_save({"records": self._records})
+        await self._get_store(hass, entry_id).async_save({"records": [r.to_dict() for r in self._records]})
 
     @property
-    def records(self) -> list[dict[str, Any]]:
+    def records(self) -> list[MissionRecord]:
         """The records, oldest first. A copy of the list, not of each record."""
         return list(self._records)
 
@@ -63,38 +66,33 @@ class PrimeMissionArchive:
     def record_count(self) -> int:
         return len(self._records)
 
-    def add(self, records: Iterable[dict[str, Any]]) -> int:
+    def add(self, records: Iterable[MissionRecord]) -> int:
         """Add records not yet kept and complete kept ones; how many changed.
 
         A record already kept takes the fields it lacked (a mission read
         again after 4.6.0 has its command fields); its own fields are not
         overwritten. Ordered by end time, trimmed to `MAX_RECORDS`.
         """
-        by_id = {r["id"]: r for r in self._records}
+        by_id = {r.id: r for r in self._records}
         changed = 0
         for record in records:
-            if not isinstance(record, dict) or not record.get("id"):
-                continue
-            kept = by_id.get(record["id"])
+            kept = by_id.get(record.id)
             if kept is None:
-                copy = dict(record)
+                copy = replace(record)
                 self._records.append(copy)
-                by_id[copy["id"]] = copy
+                by_id[copy.id] = copy
                 changed += 1
-                continue
-            missing = {k: v for k, v in record.items() if k not in kept}
-            if missing:
-                kept.update(missing)
+            elif kept.fill_from(record):
                 changed += 1
         if changed:
-            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))
+            self._records.sort(key=lambda r: str(r.ended_at or ""))
             del self._records[: max(0, len(self._records) - MAX_RECORDS)]
         return changed
 
-    def find_by_nMssn(self, n_mssn: int) -> dict[str, Any] | None:  # noqa: N802 -- the robot's name
+    def find_by_nMssn(self, n_mssn: int) -> MissionRecord | None:  # noqa: N802 -- the robot's name
         """The record of mission number `n_mssn`, newest first."""
         for record in reversed(self._records):
-            if record.get("nMssn") == n_mssn:
-                found: dict[str, Any] = record
+            if record.number == n_mssn:
+                found: MissionRecord = record
                 return found
         return None

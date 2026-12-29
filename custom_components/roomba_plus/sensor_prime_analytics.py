@@ -20,7 +20,7 @@ other mission sensors.
 from __future__ import annotations
 
 import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -32,6 +32,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from .const import SQFT_TO_M2, get_localized_error_entry
 from .entity import IRobotEntity
 from .sensor_cloud import (
@@ -45,6 +46,9 @@ from .sensor_cloud import (
     _raw_evacuations,
     _raw_recharge_fraction,
 )
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 WINDOW_DAYS = 30
 
@@ -62,28 +66,28 @@ def _epoch(value: Any) -> float | None:
     return parsed.timestamp() if parsed is not None else None
 
 
-def raw_record(record: dict[str, Any]) -> dict[str, Any]:
+def raw_record(record: MissionRecord) -> dict[str, Any]:
     """One mission store record in the shape of a Classic cloud record."""
-    duration = record.get("duration_min")
-    recharge = record.get("recharge_min")
+    duration = record.duration_min
+    recharge = record.recharge_min
     run = None
     if duration is not None:
-        run = float(duration) - float(recharge or 0) - float(record.get("paused_min") or 0)
+        run = float(duration) - float(recharge or 0) - float(record.paused_min or 0)
     return {
-        "classified_result": _CLASSIFIED.get(str(record.get("result")), str(record.get("result"))),
-        "sqft": record.get("area_sqft"),
+        "classified_result": _CLASSIFIED.get(str(record.result), str(record.result)),
+        "sqft": record.area_sqft,
         "durationM": duration,
         "runM": run if run is not None and run >= 0 else None,
         "chrgM": recharge,
-        "dirt": record.get("dirt"),
-        "evacs": record.get("evacuations"),
-        "pauseId": record.get("error_code"),
-        "timestamp": _epoch(record.get("ended_at")),
-        "startTime": _epoch(record.get("started_at")),
+        "dirt": record.dirt,
+        "evacs": record.evac_count,
+        "pauseId": record.error_code,
+        "timestamp": _epoch(record.ended_at),
+        "startTime": _epoch(record.started_at),
     }
 
 
-def window_records(store: Any, days: int = WINDOW_DAYS) -> list[dict[str, Any]]:
+def window_records(store: MissionStore | None, days: int = WINDOW_DAYS) -> list[dict[str, Any]]:
     """The last `days` of missions, newest first, as the formulas want."""
     if store is None:
         return []

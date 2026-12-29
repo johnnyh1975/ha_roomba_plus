@@ -1,3 +1,4 @@
+from dataclasses import replace
 import asyncio
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -22,6 +23,7 @@ from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
+from tests.mission_records import record_of
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -794,9 +796,9 @@ class TestLastErrorAtStartup:
     read back from the stored missions, newest first."""
 
     @pytest.mark.parametrize("records,code,zone", [
-        ([{"result": "completed"}, {"result": "error", "error_code": 17, "ended_at": "t2", "zones": ["Hall"]}],
+        ([record_of({"result": "completed"}), record_of({"result": "error", "error_code": 17, "ended_at": "t2", "zones": ["Hall"]})],
          17, "Hall"),
-        ([{"result": "error", "error_code": 5, "ended_at": "t1"}, {"result": "stuck_and_abandoned", "ended_at": "t2"}],
+        ([record_of({"result": "error", "error_code": 5, "ended_at": "t1"}), record_of({"result": "stuck_and_abandoned", "ended_at": "t2"})],
          None, None),
     ])
     @pytest.mark.asyncio
@@ -810,12 +812,12 @@ class TestLastErrorAtStartup:
         await _phase_spatial(ctx)
 
         async def _load(self, _h, _e):
-            self._records = [dict(r) for r in records]
+            self._records = [replace(r) for r in records]
 
         monkeypatch.setattr(MissionStore, "async_load", _load)
         await _phase_data(ctx)
         assert ctx.last_error_code == code
-        assert ctx.last_error_at == records[-1]["ended_at"]
+        assert ctx.last_error_at == records[-1].ended_at
         assert ctx.last_error_zone == zone
 
 
@@ -1482,14 +1484,14 @@ class TestUpdateRobotProfileStoreMissionStats:
         ended = started + datetime.timedelta(minutes=30)
         ms = _make_ms()
         ms._records = [
-            {
+            record_of({
                 "id": f"m_{i}",
                 "started_at": started.isoformat(),
                 "ended_at": ended.isoformat(),
                 "duration_min": duration_min,
                 "area_sqft": area_sqft,
                 "result": "completed",
-            }
+            })
             for i in range(n)
         ]
         return ms

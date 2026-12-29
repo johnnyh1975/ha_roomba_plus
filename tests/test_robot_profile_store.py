@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import asyncio
 from collections import defaultdict
 from datetime import datetime
@@ -27,6 +28,7 @@ from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.mission_records import iso, record_of, records_of
 
 
 SQFT_TO_M2 = 0.092903  # from const.py
@@ -267,9 +269,9 @@ class TestTheMissionsFixedTime:
             {"type": "travel", "ts": 700, "travel": {"dest": "room"}},
             {"type": "room", "ts": 760, "room": {"rid": "2", "status": 0, "area": 100, "passArea": 80}},
         ]}
-        rooms = {"timestamp": 3000, "scope": "rooms", "result": "completed", "duration_min": 50,
+        rooms = {"ended_at": iso(3000), "scope": "rooms", "result": "completed", "duration_min": 50,
                  "timeline": timeline}
-        whole = [{"scope": "whole_home", "result": "completed", "duration_min": m, "recharge_min": r}
+        whole = [record_of({"scope": "whole_home", "result": "completed", "duration_min": m, "recharge_min": r})
                  for m, r in ((134, None), (219, 85), (140, None))]
         return [rooms, *whole]
 
@@ -284,7 +286,7 @@ class TestTheMissionsFixedTime:
             return dict(saved)
 
         rps = RobotProfileStore()
-        assert rps.update_mission_stats(self._records()) is True
+        assert rps.update_mission_stats(records_of(self._records())) is True
         assert (rps.mission_overhead_sec, rps.whole_home_mean_sec) == (160.0, 136 * 60)
         store_mock = MagicMock(async_save=save, async_load=load)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
@@ -318,8 +320,8 @@ class TestTheMissionsFixedTime:
 
     def test_a_month_without_a_timeline_unlearns_nothing(self):
         rps = RobotProfileStore()
-        rps.update_mission_stats(self._records())
-        assert rps.update_mission_stats([]) is False
+        rps.update_mission_stats(records_of(self._records()))
+        assert rps.update_mission_stats(records_of([])) is False
         assert rps.mission_overhead_sec == 160.0
 
 
@@ -1032,7 +1034,7 @@ def _make_unique_id(days_ago):
 def _make_record(days_ago: float = 0, bbrun_hr: int = 100) -> dict:
     started = _iso(days_ago, hour=8)
     ended = _iso(days_ago, hour=9)
-    return {
+    return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": started,
         "ended_at": ended,
@@ -1043,7 +1045,7 @@ def _make_record(days_ago: float = 0, bbrun_hr: int = 100) -> dict:
         "zones": [],
         "error_code": None,
         "bbrun_hr": bbrun_hr,
-    }
+    })
 
 
 def _store_with(*records) -> MissionStore:
@@ -1104,7 +1106,7 @@ class TestWearData:
     def test_record_without_bbrun_hr_excluded(self):
         store = MissionStore()
         r = _make_record(days_ago=1, bbrun_hr=50)
-        del r["bbrun_hr"]
+        r.bbrun_hr = None
         store._records.append(r)
         assert store.wear_data(30) == []
 

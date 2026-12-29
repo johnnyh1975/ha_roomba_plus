@@ -15,18 +15,19 @@ from custom_components.roomba_plus.sensor_prime_analytics import (
     raw_record,
     window_records,
 )
+from tests.mission_records import record_of
 
 
 def _record(n: int, days_ago: float, result: str = "completed", **fields) -> dict:
     end = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days_ago)
-    return {
+    return record_of({
         "id": f"p_{n}",
         "started_at": (end - datetime.timedelta(minutes=60)).isoformat(),
         "ended_at": end.isoformat(),
         "result": result,
         "duration_min": 60,
         **fields,
-    }
+    })
 
 
 PRIME_ANALYTICS_SENSORS = (

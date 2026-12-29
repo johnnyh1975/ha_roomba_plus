@@ -12,6 +12,7 @@ from the existing 4-phase pipeline.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -35,6 +36,7 @@ from roombapy_prime import (
     AuthCredentialsError,
     AuthRateLimitedError,
 )
+from tests.mission_records import record_of
 
 
 def _make_hass_and_entry() -> tuple[MagicMock, MagicMock]:
@@ -1535,7 +1537,7 @@ class TestThePrimeMissionArchiveAtSetup:
 
         fake_prime_robot.watch_named_shadows_updates = _empty
         hass.data = {}
-        stored = [{"id": "p_1", "nMssn": 1, "ended_at": "2026-01-01T00:00:00+00:00"}]
+        stored = [record_of({"id": "p_1", "nMssn": 1, "ended_at": "2026-01-01T00:00:00+00:00"})]
 
         async def _load(self, _hass, _entry_id):
             self._records = list(stored)
@@ -1553,7 +1555,7 @@ class TestThePrimeMissionArchiveAtSetup:
 
         archive = config_entry.runtime_data.prime_mission_archive
         assert archive is not None
-        assert [r["id"] for r in archive.records] == ["p_1"]
+        assert [r.id for r in archive.records] == ["p_1"]
 
 
 @pytest.mark.asyncio

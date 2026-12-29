@@ -75,6 +75,7 @@ class TestDirtCauseFinallyHasItsInput:
 
 
 from unittest.mock import MagicMock
+from tests.mission_records import record_of, records_of
 
 import pytest
 
@@ -1452,7 +1453,7 @@ class TestHealthScore:
         s._config_entry = MagicMock()
         data = s._config_entry.runtime_data
         store = MagicMock()
-        store.query.return_value = records
+        store.query.return_value = records_of(records)
         store.consecutive_anomalous = 0
         data.mission_store = store
         data.robot_profile_store = rps
@@ -1627,11 +1628,11 @@ class TestTheHealthScoreOnPrime:
         now = _dt.datetime.now(_dt.UTC)
         for n in range(24):
             end = now - _dt.timedelta(hours=n * 20 + 1)
-            store.append_validated({
+            store.append_validated(record_of({
                 "id": f"p_{n}", "started_at": (end - _dt.timedelta(minutes=50)).isoformat(),
                 "ended_at": end.isoformat(), "duration_min": 50, "area_sqft": 500,
                 "result": "stuck" if n % 6 == 0 else "completed",
-            })
+            }))
         entry = MagicMock()
         data = entry.runtime_data
         data.mission_store = store

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import json
 from pathlib import Path
 
 import pytest
+from tests.mission_records import record_of
 
 
 @pytest.fixture(autouse=True)
@@ -857,13 +859,13 @@ def _mission_record(
     npicks_delta=0, error_code=None,
 ):
     from datetime import datetime, timezone
-    return {
+    return record_of({
         "id": id, "duration_min": duration_min, "area_sqft": area_sqft,
         "recharge_min": recharge_min, "dirt": dirt,
         "npicks_delta": npicks_delta, "error_code": error_code,
         "started_at": datetime.now(timezone.utc).isoformat(),
         "result": "completed",
-    }
+    })
 
 
 def _make_mission_store(records):
@@ -1028,7 +1030,7 @@ class TestExplainMission:
         """Older records recorded before ANOMALY-EXPLAIN shipped won't have
         this field at all — must default safely to False, not crash."""
         record = _mission_record()
-        del record["npicks_delta"]
+        record.npicks_delta = None
         store = _make_mission_store([record])
         result = await self._run(store)
         assert result["robot_lifted"] is False
@@ -1105,10 +1107,10 @@ class TestCleanOverdueRooms:
 
     @staticmethod
     def _rec(i, ended, rids):
-        return {"id": f"m_{i}", "ended_at": ended,
+        return record_of({"id": f"m_{i}", "ended_at": ended,
                 "timeline": {"finEvents": [
                     {"type": "room", "room": {"rid": r, "status": 0}}
-                    for r in rids]}}
+                    for r in rids]}})
 
     @pytest.mark.asyncio
     async def test_ephemeral_raises_clear_error(self):
@@ -1186,8 +1188,8 @@ class TestCleanOverdueRooms:
         from custom_components.roomba_plus.services import async_handle_clean_overdue_rooms
 
         entry = self._entry(MapCapability.NONE, records=[
-            {"id": f"p_{i}", "ended_at": f"2026-06-{day}T10:00:00+00:00",
-             "timeline": {"finEvents": [{"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}}
+            record_of({"id": f"p_{i}", "ended_at": f"2026-06-{day}T10:00:00+00:00",
+             "timeline": {"finEvents": [{"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}})
             for i, day in enumerate((10, 12, 14, 16))
         ])
         data = entry.runtime_data
@@ -1285,9 +1287,9 @@ class TestAutoCleanDirtyRooms:
 
     @staticmethod
     def _recs(rid, n):
-        return [{"id": f"m_{rid}_{i}", "ended_at": f"2026-06-{10+i:02d}T10:00:00+00:00",
+        return [record_of({"id": f"m_{rid}_{i}", "ended_at": f"2026-06-{10+i:02d}T10:00:00+00:00",
                  "timeline": {"finEvents": [
-                     {"type": "room", "room": {"rid": rid, "status": 0}}]}}
+                     {"type": "room", "room": {"rid": rid, "status": 0}}]}})
                 for i in range(n)]
 
     def _call(self, hass, entry, **extra):
@@ -1526,9 +1528,9 @@ class TestSeamSensorService:
         ms = MissionStore()
         # Kitchen (rid 7): 4 visits, 5 days since last → overdue at daily
         ms._records = [
-            {"id": f"m_{i}", "ended_at": f"2026-06-{20+i*2:02d}T10:00:00+00:00",
+            record_of({"id": f"m_{i}", "ended_at": f"2026-06-{20+i*2:02d}T10:00:00+00:00",
              "timeline": {"finEvents": [
-                 {"type": "room", "room": {"rid": "7", "status": 0}}]}}
+                 {"type": "room", "room": {"rid": "7", "status": 0}}]}})
             for i in range(4)
         ]
         data.mission_store = ms
@@ -3757,7 +3759,7 @@ class TestRetryMissedRooms:
         store = MagicMock()
         store.latest.return_value = records[-1] if records else None
         store.find_by_id.side_effect = lambda mid: next(
-            (r for r in records if r["id"] == mid), None
+            (r for r in records if r.id == mid), None
         )
         config_entry = MagicMock()
         config_entry.runtime_data.mission_store = store
@@ -3773,7 +3775,7 @@ class TestRetryMissedRooms:
             "last_cleaned_rooms": ["Kitchen", "Hall", "Bath"], "skipped_rooms": [],
         }
         rec.update(fields)
-        return rec
+        return record_of(rec)
 
     async def _run(self, call, reg_entry):
         from unittest.mock import MagicMock, patch
@@ -3811,7 +3813,7 @@ class TestRetryMissedRooms:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("records", "data", "key"), [
         ([], {"entity_id": "vacuum.robo"}, "mission_not_found"),
-        ([{"id": "m_1", "result": "completed"}], {"entity_id": "vacuum.robo"}, "nothing_to_retry"),
+        ([record_of({"id": "m_1", "result": "completed"})], {"entity_id": "vacuum.robo"}, "nothing_to_retry"),
         ([], {"entity_id": "vacuum.robo", "mission_id": "m_9"}, "mission_not_found"),
     ])
     async def test_nothing_to_do_is_said(self, records, data, key):
@@ -4176,7 +4178,7 @@ class TestExcludeMissionFromLearning:
 
     @pytest.mark.asyncio
     async def test_the_mission_is_found_by_its_record_id_and_saved(self):
-        record = {**_mission_record(id="m_1795000000"), "missionId": "X"}
+        record = replace(_mission_record(id="m_1795000000"), cloud_id="X")
         result, profile = await self._run("m_1795000000", records=[record])
 
         assert result["rooms"] == [{"room": "Office", "mode": "mop", "before": 1800.0,
@@ -4350,11 +4352,11 @@ class TestAStartWaitsForTheBattery:
     @staticmethod
     def _records():
         def mission(room, minutes, used):
-            return {
+            return record_of({
                 "scope": "rooms", "zones": [room], "duration_min": minutes,
                 "battery_used_pct": used, "battery_recharged": False,
                 "recharge_min": None, "skipped_rooms": [], "result": "completed",
-            }
+            })
         # @msva17's J9+: Room 3 used 37 %.
         return [mission("Room 1", 37, 25), mission("Room 3", 48, 37)]
 
@@ -4477,11 +4479,11 @@ class TestAStartWaitsForTheBattery:
         backend.available_rooms = AsyncMock(return_value={"Flur": "7"})
         backend.zones_by_name = AsyncMock(return_value={})
         backend.bare_map = None
-        records = [{
+        records = [record_of({
             "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
             "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
         wait, _, _ = await self._run(
             "async_handle_smart_start", {"min_battery": "auto", "rooms": ["Flur"]},
             records=records, backend=backend,
@@ -4499,11 +4501,11 @@ class TestAStartWaitsForTheBattery:
         cloud = SimpleNamespace(
             region_names_by_type={"P1": {"zid": {"7": "Window"}}}, active_pmap_id="P1",
         )
-        records = [{
+        records = [record_of({
             "scope": "rooms", "zones": ["Window"], "duration_min": 20,
             "battery_used_pct": 37, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
         wait, _, _ = await self._run(
             "async_handle_clean_zone", {"zone_id": ["7"], "min_battery": "auto"},
             records=records, backend=backend, cloud=cloud,
@@ -4522,11 +4524,11 @@ class TestAStartWaitsForTheBattery:
 
         backend = MagicMock(spec=PrimeRoomCleaning)
         backend.clean_rooms = AsyncMock()
-        records = [{
+        records = [record_of({
             "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 20,
             "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
 
         def _names(entry):
             entry.runtime_data.prime_room_names = {"7": "Window"}
@@ -4808,7 +4810,7 @@ class TestRetryOnTheMissionsMap:
 
     @staticmethod
     async def _asked(data, **record):
-        record = {"id": "m", "result": "completed", "scope": "rooms", **record}
+        record = record_of({"id": "m", "result": "completed", "scope": "rooms", **record})
         call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
         data.mission_store = MagicMock(latest=MagicMock(return_value=record))
         call.hass.config_entries.async_get_entry.return_value.runtime_data = data
@@ -4920,8 +4922,8 @@ class TestRetryOnTheMissionsMap:
     ])
     async def test_a_room_of_a_map_not_offered_is_told_by_name(self, key, told):
         """The error said "M2/10"."""
-        record = {"id": "m", "result": "completed", "scope": "rooms", "rooms_cleaned": [],
-                  "requested_region_ids": ["10"], "requested_map_id": "M2"}
+        record = record_of({"id": "m", "result": "completed", "scope": "rooms", "rooms_cleaned": [],
+                  "requested_region_ids": ["10"], "requested_map_id": "M2"})
         call, reg_entry = TestRetryMissedRooms._call([record], {"entity_id": "vacuum.robo"})
         data = self._prime({"M1": {"10": "Kitchen"}, "M2": {"10": "Bath"}})
         data.mission_store = MagicMock(latest=MagicMock(return_value=record))
@@ -4958,9 +4960,9 @@ class TestRetryOnTheMissionsMap:
         try:
             data = entry.runtime_data
             assert data.cloud_coordinator.active_pmap_id == "DOWN"
-            data.mission_store._records.append({
+            data.mission_store._records.append(record_of({
                 "id": "m", "result": "completed", "scope": "rooms", "zones": ["Office", "Bath"],
-                "last_cleaned_rooms": ["Office"], "requested_map_id": "UP"})
+                "last_cleaned_rooms": ["Office"], "requested_map_id": "UP"}))
             await hass.services.async_call(
                 "roomba_plus", "retry_missed_rooms",
                 {"entity_id": replay.vacuum_entity_id}, blocking=True)

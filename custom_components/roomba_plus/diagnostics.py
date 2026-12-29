@@ -12,7 +12,7 @@ import math
 import time as _time_mod
 
 import dataclasses
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
@@ -58,6 +58,9 @@ from .cloud_coordinator import (
 from .room_cleaning import resolve_user_pmapv_id
 from .reported_state import roomba_reported_state
 from .prime_rest import prime_rest
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 _CLOUD_REDACT = DIAG_REDACT_KEYS | {"irobot_username", "irobot_password"}
 
@@ -862,15 +865,12 @@ def _missions_with_traversals(data: Any) -> int | str:
     when the robot publishes no pose of its own. Two are needed. A
     download showed neither the count nor whether any existed.
     """
-    store = getattr(data, "mission_store", None)
-    records = getattr(store, "records", None)
-    if not isinstance(records, list):
+    store: MissionStore | None = getattr(data, "mission_store", None)
+    if store is None:
         return "no mission store"
     count = 0
-    for record in records:
-        if not isinstance(record, dict):
-            continue
-        events = (record.get("timeline") or {}).get("finEvents") or []
+    for record in store.records:
+        events = (record.timeline or {}).get("finEvents") or []
         if any(
             isinstance(e, dict) and e.get("type") == "traversal"
             for e in events
@@ -1148,26 +1148,26 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
     Area figures and region ids only; room names appear in
     `last_cleaned_rooms`, which the tracking section already shows.
     """
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     try:
         rec = store.latest() if store is not None else None
     except Exception:  # noqa: BLE001
         rec = None
-    if not isinstance(rec, dict):
+    if rec is None:
         return {"available": False, "reason": "no mission record"}
 
     base = {
-        "record_id": rec.get("id"),
-        "ended_at": rec.get("ended_at"),
-        "result": rec.get("result"),
-        "last_cleaned_rooms": rec.get("last_cleaned_rooms"),
-        "zones": rec.get("zones"),
+        "record_id": rec.id,
+        "ended_at": rec.ended_at,
+        "result": rec.result,
+        "last_cleaned_rooms": rec.last_cleaned_rooms,
+        "zones": rec.zones,
         # 4.2.15: "awaiting_cloud" while the tracked rooms are a guess
         # held back for the cloud's room events, "cloud" once answered.
-        "rooms_source": rec.get("rooms_source"),
-        "tracked_rooms": rec.get("tracked_rooms"),
+        "rooms_source": rec.rooms_source,
+        "tracked_rooms": rec.tracked_rooms,
     }
-    timeline = rec.get("timeline")
+    timeline = rec.timeline
     if not isinstance(timeline, dict):
         return {
             "available": False,
@@ -1335,7 +1335,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
     """
     summary: dict[str, Any] = {}
 
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     if store is None:
         summary["mission_store"] = "not created"
     else:
@@ -1362,7 +1362,7 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
             # elsewhere in this file already.
             latest = records[-1] if records else None
             with_area = next(
-                (r for r in reversed(records) if r.get("area_sqft") is not None),
+                (r for r in reversed(records) if r.area_sqft is not None),
                 None,
             )
             summary["mission_store"] = {
@@ -1373,12 +1373,12 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                 # next sync re-reads, carry `rooms_cleaned`; the rest are
                 # older than the cloud's history window.
                 "records_with_room_data": sum(
-                    1 for r in records if isinstance(r.get("rooms_cleaned"), list)
+                    1 for r in records if isinstance(r.rooms_cleaned, list)
                 ),
                 "records_without_room_data": sum(
-                    1 for r in records if not isinstance(r.get("rooms_cleaned"), list)
+                    1 for r in records if not isinstance(r.rooms_cleaned, list)
                 ),
-                "latest_id": latest.get("id") if latest else None,
+                "latest_id": latest.id if latest else None,
                 "latest_record": latest,
                 # THE LAST TEN, in summary. One full record shows what a
                 # record looks like; it cannot show whether two of them
@@ -1395,12 +1395,12 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                 # payload and ten of those would swamp the file.
                 "recent": [
                     {
-                        "id": r.get("id"),
-                        "started_at": r.get("started_at"),
-                        "ended_at": r.get("ended_at"),
-                        "result": r.get("result"),
-                        "duration_min": r.get("duration_min"),
-                        "area_sqft": r.get("area_sqft"),
+                        "id": r.id,
+                        "started_at": r.started_at,
+                        "ended_at": r.ended_at,
+                        "result": r.result,
+                        "duration_min": r.duration_min,
+                        "area_sqft": r.area_sqft,
                         # WHETHER THE CLOUD MERGE LANDED. `cleaned_rooms`
                         # is derived from `timeline.finEvents`, so a null
                         # room list means the timeline never arrived --
@@ -1411,22 +1411,22 @@ def _prime_store_summary(data: Any) -> dict[str, Any]:
                         # other robot's, same model and same day. Without
                         # this flag the two cases are indistinguishable
                         # from outside.
-                        "has_timeline": isinstance(r.get("timeline"), dict),
+                        "has_timeline": isinstance(r.timeline, dict),
                         "room_event_count": len(
-                            (r.get("timeline") or {}).get("finEvents") or []
-                        ) if isinstance(r.get("timeline"), dict) else 0,
+                            (r.timeline or {}).get("finEvents") or []
+                        ) if isinstance(r.timeline, dict) else 0,
                     }
                     for r in records[-10:]
                 ],
                 "records_with_area": sum(
-                    1 for r in records if r.get("area_sqft") is not None
+                    1 for r in records if r.area_sqft is not None
                 ),
                 "records_with_result": sum(
-                    1 for r in records if r.get("result") not in (None, "unknown")
+                    1 for r in records if r.result not in (None, "unknown")
                 ),
                 "latest_record_with_area": with_area,
                 "result_values": sorted(
-                    {str(r.get("result")) for r in records}
+                    {str(r.result) for r in records}
                 )[:12],
             }
         except Exception:  # noqa: BLE001

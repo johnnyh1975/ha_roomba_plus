@@ -15,6 +15,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
+from .mission_record import MissionRecord
 from .const import CONF_CORRELATION_ENTITIES
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,16 +48,16 @@ def capture_snapshot(hass: HomeAssistant, entry: Any) -> None:
     )
 
 
-def pair_with_record(entry: Any, record: dict[str, Any]) -> bool:
+def pair_with_record(entry: Any, record: MissionRecord) -> bool:
     """Pair the snapshot with a stored mission's dirt detects.
 
     True when samples were added; the caller saves the profile store.
     """
     store = _profile_store(entry)
-    dirt = record.get("dirt")
-    if store is None or not isinstance(dirt, (int, float)) or isinstance(dirt, bool):
+    dirt = record.dirt
+    if store is None or dirt is None:
         return False
-    return bool(store.finalize_correlation(record.get("started_at"), float(dirt)))
+    return bool(store.finalize_correlation(record.started_at, float(dirt)))
 
 
 async def _async_save(hass: HomeAssistant, entry: Any, store: Any) -> None:

@@ -29,10 +29,12 @@ listing every requested room as missed would be a guess dressed as data.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 
+from .mission_record import MissionRecord
 from .const import (
     EVENT_MISSION_COMPLETED,
     EVENT_MISSION_RESULT,
@@ -41,6 +43,9 @@ from .const import (
     ROOMS_REQUESTED,
 )
 from .models import prime_names_for_history
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,7 +60,7 @@ RESULT_TYPES: tuple[str, ...] = (
 _GUESSED_ROOMS = frozenset({ROOMS_REQUESTED, ROOMS_AWAITING_CLOUD})
 
 
-def _cleaned_rooms(record: dict[str, Any]) -> set[str] | None:
+def _cleaned_rooms(record: MissionRecord) -> set[str] | None:
     """The rooms the mission cleaned, None where nothing observed them.
 
     AN EMPTY LIST IS AN ANSWER only where the robot's own room events gave
@@ -63,37 +68,37 @@ def _cleaned_rooms(record: dict[str, Any]) -> set[str] | None:
     room, a Classic one says `cloud`. A mission stopped in its first room
     cleaned none and left all of them out.
     """
-    if record.get("rooms_source") in _GUESSED_ROOMS:
+    if record.rooms_source in _GUESSED_ROOMS:
         return None
-    cleaned = record.get("last_cleaned_rooms") or record.get("rooms_cleaned") or []
+    cleaned = record.last_cleaned_rooms or record.rooms_cleaned or []
     from_events = (
-        isinstance(record.get("rooms_cleaned"), list)
-        or record.get("rooms_source") == ROOMS_FROM_CLOUD
+        isinstance(record.rooms_cleaned, list)
+        or record.rooms_source == ROOMS_FROM_CLOUD
     )
     return {str(r) for r in cleaned} if cleaned or from_events else None
 
 
-def mission_outcome(record: dict[str, Any] | None) -> dict[str, Any] | None:
+def mission_outcome(record: MissionRecord | None) -> dict[str, Any] | None:
     """The result type of a stored mission and the rooms it left out.
 
     None for a mission whose result is not settled (`in_progress`), or
     is `unknown` without an error code: no type would be honest there.
     """
-    if not isinstance(record, dict):
+    if record is None:
         return None
-    result = record.get("result")
-    skipped = [str(r) for r in record.get("skipped_rooms") or []]
+    result = record.result
+    skipped = [str(r) for r in record.skipped_rooms or []]
     # PRIME (4.6.0): the regions of the start and the regions the
     # timeline cleaned, both as region ids; Classic keeps room names.
     requested = [
-        str(r) for r in (record.get("zones") or record.get("requested_region_ids") or [])
+        str(r) for r in (record.zones or record.requested_region_ids or [])
     ]
     cleaned = _cleaned_rooms(record)
     missed: list[str] = []
-    if cleaned is not None and record.get("scope") == "rooms":
+    if cleaned is not None and record.scope == "rooms":
         missed = [r for r in requested if r not in cleaned and r not in skipped]
 
-    if result == "error" or (result == "unknown" and record.get("error_code")):
+    if result == "error" or (result == "unknown" and record.error_code):
         kind = "error"
     elif result in ("stuck", "stuck_and_abandoned"):
         kind = "stuck_abandoned"
@@ -109,11 +114,11 @@ def mission_outcome(record: dict[str, Any] | None) -> dict[str, Any] | None:
         "skipped_rooms": skipped,
         "missed_rooms": missed,
         "requested_rooms": requested,
-        "error_code": record.get("error_code"),
+        "error_code": record.error_code,
         # Why it ended before it was done, without an error: a cancel by
         # the robot's battery is not one by the user (review of 4.9.0b5,
         # C2). `low_battery` or None.
-        "ended_by": record.get("ended_by"),
+        "ended_by": record.ended_by,
     }
 
 
@@ -121,7 +126,7 @@ def mission_outcome(record: dict[str, Any] | None) -> dict[str, Any] | None:
 _ERROR_TYPES = frozenset({"error", "stuck_abandoned"})
 
 
-def last_error(records: Any) -> tuple[Any, str | None] | None:
+def last_error(records: Iterable[MissionRecord] | None) -> tuple[Any, str | None] | None:
     """(error code, end time) of the newest mission that ended in error.
 
     The Prime source of `last_error_code` and `last_error_at` (4.6.0).
@@ -133,7 +138,7 @@ def last_error(records: Any) -> tuple[Any, str | None] | None:
     for record in reversed(list(records or [])):
         outcome = mission_outcome(record)
         if outcome is not None and outcome["type"] in _ERROR_TYPES:
-            return outcome["error_code"], record.get("ended_at")
+            return outcome["error_code"], record.ended_at
     return None
 
 
@@ -143,8 +148,8 @@ def note_last_error(data: Any) -> None:
     Leaves them as they are when no stored mission ended in error: the
     last error stays until there is a newer one, as on Classic.
     """
-    store = getattr(data, "mission_store", None)
-    records = list(getattr(store, "records", None) or [])
+    store: MissionStore | None = getattr(data, "mission_store", None)
+    records = list(store.records) if store is not None else []
     found = last_error(records)
     if found is None:
         return
@@ -152,31 +157,31 @@ def note_last_error(data: Any) -> None:
     # THE ROOM, where the mission was sent to exactly one: then that is
     # where it failed. A mission sent to several says nothing about which.
     record = next(
-        (r for r in reversed(records) if r.get("ended_at") == found[1]), None
+        (r for r in reversed(records) if r.ended_at == found[1]), None
     )
-    requested = list((record or {}).get("requested_region_ids") or [])
+    requested = list(record.requested_region_ids or []) if record is not None else []
     data.last_error_zone = (
         named_rooms(data, record, requested)[0] if len(requested) == 1 else None
     )
 
 
-def named_rooms(data: Any, record: dict[str, Any] | None, rooms: list[str]) -> list[str]:
+def named_rooms(data: Any, record: MissionRecord | None, rooms: list[str]) -> list[str]:
     """Room names for the rooms of `record`, as Classic records carry them.
 
     A Prime record keeps region ids (4.6.0); they are named from the
     maps (`prime_names_for_history`), and an id without a name stays an id.
     Classic records are returned as they are.
     """
-    if not isinstance(record, dict) or record.get("zones") or not (
+    if record is None or record.zones or not (
         # A whole-home mission asked for no room and can still skip one.
-        record.get("requested_region_ids") or isinstance(record.get("rooms_cleaned"), list)
+        record.requested_region_ids or isinstance(record.rooms_cleaned, list)
     ):
         return list(rooms)
-    names = prime_names_for_history(data, record.get("requested_map_id"))
+    names = prime_names_for_history(data, record.requested_map_id)
     return [names.get(str(r)) or str(r) for r in rooms]
 
 
-def rooms_to_retry(record: dict[str, Any] | None) -> list[str]:
+def rooms_to_retry(record: MissionRecord | None) -> list[str]:
     """Rooms a mission skipped or did not reach, in the order requested."""
     outcome = mission_outcome(record)
     if outcome is None:
@@ -187,7 +192,7 @@ def rooms_to_retry(record: dict[str, Any] | None) -> list[str]:
     return ordered
 
 
-def rooms_left_out(data: Any, record: dict[str, Any] | None) -> list[str] | None:
+def rooms_left_out(data: Any, record: MissionRecord | None) -> list[str] | None:
     """The rooms `retry_missed_rooms` would clean, by name (Card I35).
 
     ONE ANSWER for the action, the last mission's sensor and the mission
@@ -200,13 +205,13 @@ def rooms_left_out(data: Any, record: dict[str, Any] | None) -> list[str] | None
     far as it got.
     """
     rooms = named_rooms(data, record, rooms_to_retry(record))
-    if rooms or not isinstance(record, dict):
+    if rooms or record is None:
         return rooms or None
     outcome = mission_outcome(record)
     all_done = (
         outcome is not None
         and outcome["type"] == "completed"
-        and record.get("scope") == "rooms"
+        and record.scope == "rooms"
         and bool(outcome["requested_rooms"])
         and _cleaned_rooms(record) is not None
     )
@@ -231,7 +236,7 @@ def async_setup_mission_result(hass: HomeAssistant, entry: Any) -> None:
             return
         if (data.get("missions_added") or 1) != 1:
             return
-        store = getattr(getattr(entry, "runtime_data", None), "mission_store", None)
+        store: MissionStore | None = getattr(getattr(entry, "runtime_data", None), "mission_store", None)
         mission_id = data.get("mission_id")
         record = store.find_by_id(mission_id) if store is not None and mission_id else None
         outcome = mission_outcome(record)

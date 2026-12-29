@@ -24,6 +24,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from .mission_record import MissionRecord
 from .position_room import PositionRoomTracker
 from .const import (
     door_width_mm,
@@ -72,6 +73,7 @@ from .mission_map import (
 import time as _time_mod
 
 if TYPE_CHECKING:
+    from .mission_store import MissionStore
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
 
@@ -712,9 +714,9 @@ def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     known one.
     """
     data = entry.runtime_data
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     estimate = estimated_level(
-        data, _time_mod.time(), robot_rate(getattr(store, "records", None) or []),
+        data, _time_mod.time(), robot_rate(store.records if store is not None else []),
     )
     if estimate is not None:
         return estimate
@@ -739,9 +741,9 @@ def _resume_level(entry: RoombaConfigEntry) -> int | None:
     clock = getattr(data, "battery_clock", None)
     if not isinstance(clock, BatteryClock) or not clock.regular or not clock.charge_per_min:
         return None
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     return estimated_level(
-        data, _time_mod.time(), robot_rate(getattr(store, "records", None) or []),
+        data, _time_mod.time(), robot_rate(store.records if store is not None else []),
     )
 
 
@@ -942,10 +944,10 @@ def _mission_already_terminal(entry: RoombaConfigEntry, mssn_strt_tm: int) -> bo
     now = dt_util.utcnow()
     for r in store.records:
         if (
-            MissionStore.base_mission_id(r.get("id")) == candidate_id
-            and MissionStore.is_terminal_result(r.get("result"))
+            MissionStore.base_mission_id(r.id) == candidate_id
+            and MissionStore.is_terminal_result(r.result)
         ):
-            ended = r.get("ended_at")
+            ended = r.ended_at
             ended_dt = dt_util.parse_datetime(ended) if ended else None
             if ended_dt is None or (now - ended_dt).total_seconds() <= _CLOUD_CATCHUP_MISSION_MATCH_SEC:
                 return True
@@ -1124,11 +1126,11 @@ async def async_record_mission(
         (last_cmd_for_team.get("params") or {}).get("team") or {}
     ).get("team_id")
 
-    record: dict[str, Any] = {
-        "id": f"m_{int(started_at.timestamp())}",
-        "started_at": started_at.isoformat(),
-        "ended_at": now.isoformat(),
-        "duration_min": duration_min,
+    record = MissionRecord(
+        id=f"m_{int(started_at.timestamp())}",
+        started_at=started_at.isoformat(),
+        ended_at=now.isoformat(),
+        duration_min=duration_min,
         # v2.8.2: "or None" added — some robots (confirmed: 980 9-series with
         # aftermarket NiMH battery) report cleanMissionStatus.sqft as a literal
         # 0 rather than omitting the field, even for missions lasting hours.
@@ -1137,14 +1139,14 @@ async def async_record_mission(
         # the cloud often has a real area value for the same mission. A
         # genuine 0-sqft mission is indistinguishable from "no data" anyway,
         # so this loses nothing and lets backfill work as intended.
-        "area_sqft": mission.get("sqft") or None,   # None for 600-series — correct
-        "result": result,
-        "initiator": mission.get("initiator", "none"),
-        "zones": zones,
+        area_sqft=mission.get("sqft") or None,   # None for 600-series — correct
+        result=result,
+        initiator=mission.get("initiator", "none"),
+        zones=zones,
         # WHAT IT WAS ASKED TO CLEAN (4.3.4): `rooms` or `whole_home`.
         # Empty `zones` alone read as missing data; None before 4.3.4 and
         # for a mission whose start was not seen.
-        "scope": scope,
+        scope=scope,
         # WHAT WAS ACTUALLY CLEANED, alongside what was asked for.
         #
         # `zones` is resolved at mission START -- the request. A room
@@ -1163,7 +1165,7 @@ async def async_record_mission(
         # falls back to, so no new source is needed -- the timeline
         # still wins where it exists, because it reports real
         # completions with a status.
-        "last_cleaned_rooms": [
+        last_cleaned_rooms=[
             room for room in (
                 [] if rooms_are_guesses and observed_rooms is not None
                 else observed_rooms if observed_rooms is not None else zones
@@ -1176,23 +1178,23 @@ async def async_record_mission(
         # region ids room history leaves out of the cloud's room events
         # (MissionStore). On lewis a skipped room ends on status 3 with
         # some floor done, which otherwise reads as cleaned.
-        "skipped_rooms": list(skipped[0]),
-        "skipped_rids": list(skipped[1]),
-        "error_code": error_code if error_code else None,
-        "bbrun_hr": bbrun_hr,
-        "battery_cycles": battery_cycles,   # v2.9.0 DAILY-DIGEST
-        "recharge_min": recharge_min if recharge_min > 0 else None,  # F4e
+        skipped_rooms=list(skipped[0]),
+        skipped_rids=list(skipped[1]),
+        error_code=error_code if error_code else None,
+        bbrun_hr=bbrun_hr,
+        battery_cycles=battery_cycles,   # v2.9.0 DAILY-DIGEST
+        recharge_min=recharge_min if recharge_min > 0 else None,  # F4e
         # F8b — error context fields (None when no error or no pose data)
-        "error_position_mm": error_position_mm,
-        "phase_at_error":    phase_at_error,
-        "self_recovered":    self_recovered,
+        error_position_mm=error_position_mm,
+        phase_at_error=phase_at_error,
+        self_recovered=self_recovered,
         # WHEN IT GOT STUCK (4.4.0), so the cloud's timeline can still
         # settle the outcome once it arrives (MissionStore
         # _merge_cloud_fields): at mission end it is almost never there.
-        "stuck_at_ts": int(stuck_at) if stuck_at else None,
-        "team_id": team_id,   # v3.2.0 TEAM-INDICATOR
-        "npicks_delta": npicks_delta,   # v3.2.0 ANOMALY-EXPLAIN
-    }
+        stuck_at_ts=int(stuck_at) if stuck_at else None,
+        team_id=team_id,   # v3.2.0 TEAM-INDICATOR
+        npicks_delta=npicks_delta,   # v3.2.0 ANOMALY-EXPLAIN
+    )
     # B12 (4.6.0): the battery the mission used; none for one that
     # recharged on the way (mission_battery.py).
     mission_battery.apply(record, mission_battery.finish(
@@ -1204,25 +1206,25 @@ async def async_record_mission(
     # #257: the travel route's room changes, for the check against the
     # cloud's timeline (travel_rooms); only where the robot sends it.
     if travel_room_changes is not None:
-        record["travel_room_changes"] = int(travel_room_changes)
+        record.travel_room_changes = int(travel_room_changes)
     if ended_by:
-        record["ended_by"] = ended_by
+        record.ended_by = ended_by
     if map_id and scope == "rooms":
-        record["requested_map_id"] = map_id
+        record.requested_map_id = map_id
     if ended_at_ts:
         # Its end was not seen: the cloud's copy, if there is one, gives
         # it (MissionStore._take_cloud_end; review of 4.9.0b5, B1).
-        record["end_unknown"] = True
+        record.end_unknown = True
     _learned = getattr(getattr(data, "mission_timer_store", None), "learned_rooms", None)
     if isinstance(_learned, list) and _learned:
-        record["room_learning"] = [dict(row) for row in _learned]
+        record.room_learning = [dict(row) for row in _learned]
     # B11 (4.6.0): what the run was estimated to take, to measure the
     # estimates against what missions took (estimate_quality.py).
     _estimate = getattr(getattr(data, "mission_timer_store", None), "total_estimated_sec", None)
     if isinstance(_estimate, (int, float)) and not isinstance(_estimate, bool) and _estimate > 0:
         # With the fixed time per mission (4.9.0): what the mission is
         # estimated to take, not only its rooms.
-        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60, 1)
+        record.estimated_duration_min = round((float(_estimate) + overhead_sec(data)) / 60, 1)
 
     # GUESSES WAIT FOR THE CLOUD (4.2.15). A robot that reports no room
     # change (no travel signal, no position) leaves room tracking to the
@@ -1234,16 +1236,16 @@ async def async_record_mission(
     # rooms, and the guess is kept beside it for a mission the cloud
     # never reports (MissionStore._record_room_names).
     if rooms_are_guesses and observed_rooms is not None:
-        record["tracked_rooms"] = list(observed_rooms)
-        record["rooms_source"] = ROOMS_AWAITING_CLOUD
-    elif observed_rooms is None and record["last_cleaned_rooms"]:
+        record.tracked_rooms = list(observed_rooms)
+        record.rooms_source = ROOMS_AWAITING_CLOUD
+    elif observed_rooms is None and record.last_cleaned_rooms:
         # ASKED FOR, NOT SEEN (4.5.0). Without room tracking the list
         # above is `zones`: the rooms the mission was sent to. They stay
         # -- nothing better is known until the cloud answers -- but the
         # record says what they are, and so do the vacuum and the last
         # mission sensor. A room the robot never reached was shown as
         # cleaned (#196 side note).
-        record["rooms_source"] = ROOMS_REQUESTED
+        record.rooms_source = ROOMS_REQUESTED
 
     # NOT A MISSION: "completed", nothing cleaned, nothing stuck or lifted,
     # and either under half a minute from a known start or no start at
@@ -1262,11 +1264,11 @@ async def async_record_mission(
     # when the mission ended. No other end is cancelled without a reason.
     _cancelled_by_count = result_override == "cancelled" and not ended_by
     if _cancelled_by_count:
-        record["result_from_counters"] = True
+        record.result_from_counters = True
     _nothing_happened = (
         # Counted as not done, it is no more a mission when it is this short.
         (result == "completed" or _cancelled_by_count)
-        and not record.get("area_sqft")
+        and not record.area_sqft
         and nstuck_delta <= 0
         and npicks_delta <= 0
     )
@@ -1296,22 +1298,22 @@ async def async_record_mission(
         try:
             await _store()
         finally:
-            waiting.discard(record["id"])
+            waiting.discard(record.id)
 
     def _counted() -> None:
         if counters.finished(number) is False:
-            record["result"] = "cancelled"
-            record["result_from_counters"] = True
+            record.result = "cancelled"
+            record.result_from_counters = True
         entry.async_create_task(hass, _store_counted())
 
-    waiting.add(record["id"])
+    waiting.add(record.id)
     counters.when_known(hass, number, _counted)
 
 
 async def _store_mission_record(
     hass: Any,
     entry: RoombaConfigEntry,
-    record: dict[str, Any],
+    record: MissionRecord,
     reported: dict[str, Any],
     *,
     zones: list[str],
@@ -1324,10 +1326,10 @@ async def _store_mission_record(
     data: RoombaData = entry.runtime_data
     if data.mission_store is None:
         return
-    result = record["result"]
-    error_code = record["error_code"]
+    result = record.result
+    error_code = record.error_code
 
-    if data.mission_store.update_terminal_fields(record["id"], record):
+    if data.mission_store.update_terminal_fields(record.id, record):
         # A REPLAY OF AN END ALREADY RECORDED (same start, within two
         # minutes): what it adds is merged, and that is all. It went on
         # as a new mission and fired roomba_plus_mission_completed a
@@ -1444,7 +1446,7 @@ async def _store_mission_record(
     # Payload shape is CONSTANT: the three explanation fields are always
     # present (null when not anomalous) so automation templates never
     # have to guard against missing keys depending on the mission.
-    explanation = data.mission_store.explain_mission(record["id"]) or {}
+    explanation = data.mission_store.explain_mission(record.id) or {}
     # Not for a mission that ended while Home Assistant was away (C8):
     # an automation must not act hours later on a mission long over.
     if not ended_while_away:
@@ -1454,19 +1456,19 @@ async def _store_mission_record(
                 "entry_id": entry.entry_id,
                 "name": entry.title,
                 "rooms_cleaned": len(zones),
-                "area_sqft": record["area_sqft"],
+                "area_sqft": record.area_sqft,
                 "stuck_count": nstuck_delta,
                 "result": result,
                 # Why it ended before it was done, without an error
                 # (`low_battery`), else None.
-                "ended_by": record.get("ended_by"),
+                "ended_by": record.ended_by,
                 "is_anomalous": bool(explanation.get("is_anomalous", False)),
                 "anomaly_reason": explanation.get("anomaly_reason"),
                 "recommended_action": explanation.get("recommended_action"),
                 "robot_lifted": bool(explanation.get("robot_lifted", False)),
                 # One schema on both generations (4.2.19): the Prime sync
                 # sends these two as well, and a card reads one shape.
-                "mission_id": record["id"],
+                "mission_id": record.id,
                 "missions_added": 1,
             },
         )
@@ -1501,7 +1503,7 @@ async def _store_mission_record(
 
     _LOGGER.debug(
         "MissionStore: recorded %s result=%s duration=%dmin zones=%s",
-        record["id"], result, record["duration_min"], zones,
+        record.id, result, record.duration_min, zones,
     )
 
 
@@ -3819,7 +3821,7 @@ def make_mission_complete_callback(
     """
     _cancel_checkpoint: Any = None
     # v2.10.1 CLOUD-CATCHUP fix — see _latest_has_timeline()'s docstring.
-    _baseline_latest_record: dict[str, Any] | None = None
+    _baseline_latest_record: MissionRecord | None = None
     _baseline_had_timeline: bool = False
     # Wall clock at the moment the checkpoint sequence started, i.e. mission
     # end. Used to tell "the baseline record IS the mission that just ended"
@@ -3837,7 +3839,7 @@ def make_mission_complete_callback(
     # in, with the time each ended. Their report usually arrives through
     # the next mission's asks; it is said for them then.
     _asking: bool = False
-    _cut_short: list[tuple[dict[str, Any], float]] = []
+    _cut_short: list[tuple[MissionRecord, float]] = []
 
     def _unload(*_args: Any) -> None:
         nonlocal _unloaded
@@ -3885,17 +3887,17 @@ def make_mission_complete_callback(
         also has to allow for, when the relevant record already existed
         with valid data before this checkpoint sequence even began).
         """
-        ms = getattr(entry.runtime_data, "mission_store", None)
+        ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
         if ms is None:
             return True
         # Annotated because the identity comparison below narrows this to
         # the DECLARED type of _baseline_latest_record (dict | None),
         # discarding the None guard directly above it. The annotation
         # keeps it a plain dict in both branches.
-        latest: dict[str, Any] | None = ms.latest()
+        latest: MissionRecord | None = ms.latest()
         if latest is None:
             return False
-        record: dict[str, Any] = latest
+        record: MissionRecord = latest
         if record is not _baseline_latest_record:
             return _caught_up(record)
         # SAME OBJECT AS THE BASELINE — two opposite situations look
@@ -3939,17 +3941,17 @@ def make_mission_complete_callback(
             == MapCapability.SMART
         )
 
-    def _caught_up(record: dict[str, Any]) -> bool:
+    def _caught_up(record: MissionRecord) -> bool:
         """The cloud's record of the mission is in `record`.
 
         The timeline on a Smart Map robot; on any other robot the mission's
         `durationM`, which only the cloud's history supplies.
         """
-        if isinstance(record.get("timeline"), dict):
+        if isinstance(record.timeline, dict):
             return True
-        return not _keeps_timeline() and record.get("durationM") is not None
+        return not _keeps_timeline() and record.cloud_duration_min is not None
 
-    def _baseline_is_this_mission(record: dict[str, Any]) -> bool:
+    def _baseline_is_this_mission(record: MissionRecord) -> bool:
         """True when `record` is the mission whose end started this sequence.
 
         Compared against the capture time rather than any id: at capture
@@ -3962,7 +3964,7 @@ def make_mission_complete_callback(
         """
         if not _baseline_captured_ts:
             return False
-        ended_str = record.get("ended_at") or ""
+        ended_str = record.ended_at or ""
         if not ended_str:
             return False
         try:
@@ -4021,13 +4023,13 @@ def make_mission_complete_callback(
         Not for a record that is an older mission's, already reported when
         this sequence started, nor for a robot without a mission store.
         """
-        ms = getattr(entry.runtime_data, "mission_store", None)
+        ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
         if ms is None:
             return
-        latest: dict[str, Any] | None = ms.latest()
+        latest: MissionRecord | None = ms.latest()
         if latest is None:
             return
-        record: dict[str, Any] = latest
+        record: MissionRecord = latest
         if record is _baseline_latest_record and not _baseline_is_this_mission(record):
             return
         _fire_reported(record, after_sec)
@@ -4041,8 +4043,8 @@ def make_mission_complete_callback(
                 _cut_short.remove(item)
                 _fire_reported(record, max(0, int(_time_mod.time() - ended_ts)))
 
-    def _fire_reported(record: dict[str, Any], after_sec: int) -> None:
-        ms = getattr(entry.runtime_data, "mission_store", None)
+    def _fire_reported(record: MissionRecord, after_sec: int) -> None:
+        ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
         names: dict[str, str] = {}
         umf: dict[str, str] | None = None
         if cloud_coordinator is not None:
@@ -4063,8 +4065,8 @@ def make_mission_complete_callback(
         hass.bus.async_fire(EVENT_MISSION_REPORTED, {
             "entry_id": entry.entry_id,
             "name": entry.title,
-            "mission_id": record.get("id"),
-            "ended_at": record.get("ended_at"),
+            "mission_id": record.id,
+            "ended_at": record.ended_at,
             "rooms": rooms,
             "room_coverage": coverage,
             "rooms_source": source,
@@ -4079,7 +4081,7 @@ def make_mission_complete_callback(
             # A NEW MISSION ENDED WHILE THE LAST ONE WAS STILL ASKED FOR
             # (C12, review S1). The newest record now is that mission's;
             # if its report is not in, it is said when it comes.
-            ms_now = getattr(entry.runtime_data, "mission_store", None)
+            ms_now: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
             previous = ms_now.latest() if ms_now is not None else None
             if (
                 _asking and previous is not None
@@ -4098,7 +4100,7 @@ def make_mission_complete_callback(
             # it would baseline against whatever is latest() at THAT
             # point, which could by then already be the very record this
             # whole mechanism exists to wait for.
-            ms = getattr(entry.runtime_data, "mission_store", None)
+            ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
             _baseline_latest_record = ms.latest() if ms is not None else None
             _baseline_had_timeline = bool(
                 _baseline_latest_record
@@ -4374,7 +4376,7 @@ def _extract_traversal_umf_positions(
 async def _async_update_robot_profile_store(
     hass: Any,
     entry: "RoombaConfigEntry",
-    mission_store: Any,
+    mission_store: MissionStore,
     robot_profile_store: Any,
 ) -> None:
     """Update RobotProfileStore from the latest MissionStore and GridStore data.
@@ -4393,7 +4395,7 @@ async def _async_update_robot_profile_store(
     records = mission_store.query(days=1)
     if records:
         latest = records[-1]
-        timeline = latest.get("timeline") or {}
+        timeline = latest.timeline or {}
         fin_events = timeline.get("finEvents", [])
         for event in fin_events:
             if event.get("type") != "room":
@@ -4417,9 +4419,9 @@ async def _async_update_robot_profile_store(
         # v3.3.0 CROSS-CORR — pair the pending mission-start snapshot with
         # this record's cloud-enriched dirt count (the dirt field only
         # exists post-enrichment, never at local MQTT mission end).
-        _dirt = latest.get("dirt")
+        _dirt = latest.dirt
         if isinstance(_dirt, (int, float)) and robot_profile_store.finalize_correlation(
-            latest.get("started_at"), float(_dirt)
+            latest.started_at, float(_dirt)
         ):
             changed = True
 
@@ -4737,10 +4739,10 @@ async def _async_update_gs_smart_coverage(
         # it ran. Four other call sites in the integration read it
         # correctly; this one did not, and nothing exercised it.
         r for r in ms.records
-        if r.get("pmaps_info")
-        and (_gs_coverage_safe_int(r.get("nMssn")) or 0) > watermark
+        if r.pmaps_info
+        and (_gs_coverage_safe_int(r.number) or 0) > watermark
     ]
-    candidates.sort(key=lambda r: _gs_coverage_safe_int(r.get("nMssn")) or 0)
+    candidates.sort(key=lambda r: _gs_coverage_safe_int(r.number) or 0)
     # Rate-cap (plan §4.2): a robot with a large backlog (first
     # activation, or HA offline for a while) catches up gradually over
     # several refresh cycles rather than bursting one cloud call per
@@ -4749,7 +4751,7 @@ async def _async_update_gs_smart_coverage(
 
     changed = False
     for record in candidates:
-        record_nmssn = _gs_coverage_safe_int(record.get("nMssn"))
+        record_nmssn = _gs_coverage_safe_int(record.number)
         try:
             payload = await async_fetch_mission_map(data, record)
         except (MissionMapUnavailable, MissionMapMismatch) as exc:
@@ -4777,17 +4779,17 @@ async def _async_update_gs_smart_coverage(
             payload.get("escape_events", []), aligner,
         )
         stuck_wh = _gs_coverage_mission_start_weekday_hour(
-            record.get("started_at")
+            record.started_at
         )
 
         gs.update_from_mission(
             pose_points, stuck_points,
             stuck_wh=stuck_wh,
-            stuck_day=_gs_coverage_mission_day(record.get("started_at")),
+            stuck_day=_gs_coverage_mission_day(record.started_at),
             robot_radius_mm=ROBOT_DIAMETER_MM_ISJ_SERIES / 2,
             # A room or zone mission is no evidence about the rest of the
             # house (4.5.4); the record says what it was sent to.
-            whole_home=record.get("scope") != MISSION_SCOPE_ROOMS,
+            whole_home=record.scope != MISSION_SCOPE_ROOMS,
         )
         gs.record_processed_nmssn(record_nmssn)
         changed = True
@@ -4815,16 +4817,15 @@ def entry_created_ts(config_entry: Any) -> float | None:
         return None
 
 
-def check_travel_rooms(config_entry: Any, store: Any) -> bool:
+def check_travel_rooms(config_entry: Any, store: MissionStore) -> bool:
     """Compare the travel route's room changes of the missions the cloud
     has a timeline for with the timeline's (#257, travel_rooms). True
     when the profile changed and needs saving."""
     profile = getattr(getattr(config_entry, "runtime_data", None), "robot_profile_store", None)
     checks = getattr(profile, "travel_checks", None)
-    records = getattr(store, "records", None)
-    if profile is None or not isinstance(checks, list) or not isinstance(records, list):
+    if profile is None or not isinstance(checks, list):
         return False
-    updated = travel_rooms.check(records, checks)
+    updated = travel_rooms.check(list(store.records), checks)
     if updated is None:
         return False
     was = travel_rooms.trusted(checks)
@@ -4842,7 +4843,7 @@ def check_travel_rooms(config_entry: Any, store: Any) -> bool:
 
 def learn_room_times_from_store(
     config_entry: Any,
-    store: Any,
+    store: MissionStore,
     names: dict[str, str],
     by_pmap: dict[str, dict[str, str]] | None,
 ) -> tuple[int, int]:
@@ -4877,8 +4878,8 @@ REASSESS_WINDOW = datetime.timedelta(hours=24)
 
 
 def missions_waiting_for_cloud(
-    store: Any, now: datetime.datetime | None = None,
-) -> list[tuple[dict[str, Any], str | None]]:
+    store: MissionStore, now: datetime.datetime | None = None,
+) -> list[tuple[MissionRecord, str | None]]:
     """The recent missions the cloud has not been matched with yet, each
     with its verdict without the cloud's numbers.
 
@@ -4890,16 +4891,16 @@ def missions_waiting_for_cloud(
     not their ids: the merge can correct a mission's start, and its id
     with it."""
     now = now or dt_util.utcnow()
-    waiting: list[tuple[dict[str, Any], str | None]] = []
+    waiting: list[tuple[MissionRecord, str | None]] = []
     for record in reversed(store.records):
-        ended = dt_util.parse_datetime(str(record.get("ended_at") or ""))
+        ended = dt_util.parse_datetime(str(record.ended_at or ""))
         if ended is not None:
             ended = dt_util.as_utc(ended)
         if ended is None or now - ended > REASSESS_WINDOW:
             break
-        if record.get("missionId") or not record.get("id"):
+        if record.cloud_id or not record.id:
             continue
-        explanation = store.explain_mission(record["id"]) or {}
+        explanation = store.explain_mission(record.id) or {}
         waiting.append((record, explanation.get("anomaly_reason")))
     return waiting
 
@@ -4907,8 +4908,8 @@ def missions_waiting_for_cloud(
 def announce_reassessed_missions(
     hass: HomeAssistant,
     config_entry: "RoombaConfigEntry",
-    store: Any,
-    waiting: list[tuple[dict[str, Any], str | None]],
+    store: MissionStore,
+    waiting: list[tuple[MissionRecord, str | None]],
 ) -> int:
     """Fire `roomba_plus_mission_reassessed` for each mission of
     `waiting` that the cloud has now been matched with and whose numbers
@@ -4916,9 +4917,9 @@ def announce_reassessed_missions(
     a matched mission is not waiting any more. Returns how many fired."""
     fired = 0
     for record, before in waiting:
-        if not record.get("missionId") or not record.get("id"):
+        if not record.cloud_id or not record.id:
             continue
-        explanation = store.explain_mission(record["id"]) or {}
+        explanation = store.explain_mission(record.id) or {}
         reason = explanation.get("anomaly_reason")
         if reason is None or reason == before:
             continue
@@ -4927,8 +4928,8 @@ def announce_reassessed_missions(
             {
                 "entry_id": config_entry.entry_id,
                 "name": config_entry.title,
-                "mission_id": record["id"],
-                "ended_at": record.get("ended_at"),
+                "mission_id": record.id,
+                "ended_at": record.ended_at,
                 "is_anomalous": True,
                 "anomaly_reason": reason,
                 "recommended_action": explanation.get("recommended_action"),
@@ -4949,7 +4950,7 @@ def announce_reassessed_missions(
 def backfill_and_reassess(
     hass: HomeAssistant,
     config_entry: "RoombaConfigEntry",
-    store: Any,
+    store: MissionStore,
     raw_records: Any,
 ) -> Any:
     """Merge the cloud's mission history into the store, then give the

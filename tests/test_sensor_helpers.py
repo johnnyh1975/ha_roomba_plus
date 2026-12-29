@@ -10,6 +10,7 @@ from custom_components.roomba_plus.sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_stability,
 )
+from tests.mission_records import record_of
 
 def _make_entity(mission_status: dict):
     class _FakeEntity:
@@ -690,10 +691,10 @@ class TestLastMissionTeamId:
         return _last_mission_team_id(_FakeStore())
 
     def test_returns_team_id_when_present(self):
-        assert self._team_id({"id": "m_1", "team_id": "IplhZn-R"}) == "IplhZn-R"
+        assert self._team_id(record_of({"id": "m_1", "team_id": "IplhZn-R"})) == "IplhZn-R"
 
     def test_returns_none_when_team_id_absent_from_record(self):
-        assert self._team_id({"id": "m_1"}) is None
+        assert self._team_id(record_of({"id": "m_1"})) is None
 
     def test_returns_none_when_no_mission_history(self):
         assert self._team_id(None) is None
@@ -1060,13 +1061,13 @@ class TestTimeHelpers:
 
     def test_a_naive_start_time_is_read_as_utc(self):
         store = MagicMock()
-        store.latest.return_value = {"started_at": "2026-09-21T07:00:00"}
+        store.latest.return_value = record_of({"started_at": "2026-09-21T07:00:00"})
         value = sh._mission_store_last_started_at(_ent(mission_store=store))
         assert value.tzinfo is not None and value.hour == 7
 
     def test_an_unparseable_start_time_is_none(self):
         store = MagicMock()
-        store.latest.return_value = {"started_at": object()}
+        store.latest.return_value = record_of({"started_at": object()})
         assert sh._mission_store_last_started_at(_ent(mission_store=store)) is None
 
     def test_no_last_error_time_is_none(self):
@@ -1259,12 +1260,12 @@ class TestAMissionTheArchiveHasNoRecordOf:
         ]
         mission_store = MissionStore()
         for n, (hours_ago, source) in enumerate(local):
-            record = {
+            record = record_of({
                 "id": f"m{n}",
                 "ended_at": (now - datetime.timedelta(hours=hours_ago)).isoformat(),
-            }
+            })
             if source:
-                record["source"] = source
+                record.source = source
             assert mission_store.append_validated(record)
         entry = MagicMock()
         entry.entry_id = "0123456789ABCDEF"
@@ -1324,7 +1325,7 @@ class TestAMissionTheArchiveHasNoRecordOf:
 
         store = MissionStore()
         ended = dt_util.utcnow() - datetime.timedelta(hours=60)
-        assert store.append_validated({"id": "m0", "ended_at": ended.isoformat()})
+        assert store.append_validated(record_of({"id": "m0", "ended_at": ended.isoformat()}))
         assert _first_unreported_end(store, None) == ended
 
     def test_the_status_names_the_mission_not_the_credentials(self):
