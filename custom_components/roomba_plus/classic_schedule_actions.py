@@ -362,14 +362,6 @@ def _clock(call: dict[str, Any], fallback: str | None = None) -> tuple[int, int,
 # ── Room-targeted schedules (modern cleanSchedule2) ──────────────────────
 
 
-def _careful_requested(call: dict[str, Any]) -> bool:
-    """True when any room's options ask for Careful Drive."""
-    return any(
-        isinstance(opt, dict) and opt.get("careful")
-        for opt in (call.get("room_passes") or [])
-    )
-
-
 def _stored_regions(
     entry: Any,
 ) -> tuple[dict[tuple[str, str], dict[str, Any]], str | None]:
@@ -377,7 +369,7 @@ def _stored_regions(
     `(type, id)`, with the entry's map (`pmap_id`).
 
     Updating the rooms carries a staying room's settings over as a whole
-    (review U2.2): not only its passes and Careful Drive but `noAutoPasses`
+    (review U2.2): not only its passes and gentle mode but `noAutoPasses`
     -- so a one-pass room does not fall back to automatic -- and
     `operatingMode`, `swScrub` and whatever else the app put there. The key
     is the type and id together, and the carry is gated on the same map
@@ -417,7 +409,7 @@ def _resolve_options(
     option whose room is not one of the scheduled rooms is refused.
 
     `room_passes` is the `clean_room` shape -- a list of
-    `{"name", "two_pass", "careful"}`.
+    `{"name", "two_pass", "gentle"}`.
     """
     by_id: dict[str, dict[str, Any]] = {}
     for opt in room_passes or []:
@@ -441,18 +433,18 @@ def _resolve_options(
 def _room_options(
     by_id: dict[str, dict[str, Any]], room_ids: list[str],
 ) -> tuple[list[bool | None] | None, list[bool | None] | None]:
-    """Per-room `two_pass` and `careful` from the resolved options, aligned
+    """Per-room `two_pass` and `gentle` from the resolved options, aligned
     to `room_ids`, or None for an option no room sets (the robot, or a
     kept region's stored params, keeps what it had)."""
     two_pass: list[bool | None] = []
-    careful: list[bool | None] = []
+    gentle: list[bool | None] = []
     for rid in room_ids:
         opt = by_id.get(rid, {})
         two_pass.append(bool(opt["two_pass"]) if "two_pass" in opt else None)
-        careful.append(bool(opt["careful"]) if "careful" in opt else None)
+        gentle.append(bool(opt["gentle"]) if "gentle" in opt else None)
     tp = two_pass if any(v is not None for v in two_pass) else None
-    cf = careful if any(v is not None for v in careful) else None
-    return (tp, cf)
+    gm = gentle if any(v is not None for v in gentle) else None
+    return (tp, gm)
 
 
 def _carry_stored_params(
@@ -463,7 +455,7 @@ def _carry_stored_params(
     inherit_pmap: str | None,
 ) -> None:
     """Carry a staying room's whole stored `params` into the freshly built
-    command, in place, overlaying only the passes or Careful Drive the call
+    command, in place, overlaying only the passes or gentle mode the call
     named for it (review U2.2).
 
     Matched by `(type, id)` within the same map, so `operatingMode`,
@@ -476,7 +468,7 @@ def _carry_stored_params(
         return
     if inherit_pmap is not None and cmd.get("pmap_id") != inherit_pmap:
         return  # the map changed: the stored settings are not this room's
-    care_key = commands.CAREFUL_PARAM_KEY
+    gentle_key = commands.GENTLE_PARAM_KEY
     for region, rid in zip(cmd.get("regions") or [], room_ids):
         if not isinstance(region, dict):
             continue
@@ -494,8 +486,8 @@ def _carry_stored_params(
             for field in ("noAutoPasses", "twoPass"):
                 if field in built:
                     merged[field] = built[field]
-        if "careful" in opt and care_key and care_key in built:
-            merged[care_key] = built[care_key]
+        if "gentle" in opt and gentle_key in built:
+            merged[gentle_key] = built[gentle_key]
         region["params"] = merged
 
 
@@ -521,17 +513,6 @@ async def _room_cmd(
     rooms = call.get("rooms")
     if not rooms:
         return None
-    if _careful_requested(call) and commands.CAREFUL_PARAM_KEY is None:
-        # Careful Drive is a per-room param whose robot field name is not
-        # confirmed yet (commands.CAREFUL_PARAM_KEY). Refusing beats
-        # writing a schedule that silently drops what the user asked for.
-        raise ServiceValidationError(
-            "Careful Drive in a schedule is not supported yet on this "
-            "integration: the robot's field for it still has to be "
-            "confirmed. Schedule the rooms without it for now.",
-            translation_domain=DOMAIN,
-            translation_key="schedule_careful_unverified",
-        )
 
     backend = room_cleaning.async_get_room_cleaning_backend(config_entry, hass)
     if backend is None:
@@ -582,9 +563,9 @@ async def _room_cmd(
             translation_domain=DOMAIN, translation_key="no_rooms_resolved",
         )
     by_id = _resolve_options(room_ids, lookup, bare_map, call.get("room_passes"))
-    two_pass, careful = _room_options(by_id, room_ids)
+    two_pass, gentle = _room_options(by_id, room_ids)
     cmd = await backend.clean_rooms(
-        room_ids, ordered=True, two_pass=two_pass, careful=careful,
+        room_ids, ordered=True, two_pass=two_pass, gentle=gentle,
         build_only=True,
     )
     # A staying room keeps its whole stored settings, the call's options on

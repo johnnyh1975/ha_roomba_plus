@@ -3942,6 +3942,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_mission_archive.py",),
     ),
+    Mutation(
+        "AA57", "gentle mode per room is accepted and never sent (4.9.3, #354)",
+        "services.py",
+        "            gentle=_per_room_or_global(ATTR_GENTLE, None),\n",
+        "",
+        ("tests/test_services.py",),
+    ),
+    Mutation(
+        "AA58", "a Prime robot drops gentle mode without a word (4.9.3, #354)",
+        "services.py",
+        "        if isinstance(backend, PrimeRoomCleaning) and any(\n",
+        "        if False and any(\n",
+        ("tests/test_services.py",),
+    ),
 )
 
 

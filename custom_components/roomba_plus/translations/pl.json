@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Pomieszczenia z własnymi ustawieniami",
-          "description": "Zamiast nazwy pomieszczenia: pomieszczenia po kolei, każde z własnymi two_pass, cleaning_mode, smart_scrub i pad_wetness."
+          "description": "Zamiast nazwy pomieszczenia: pomieszczenia po kolei, każde z własnymi two_pass, cleaning_mode, smart_scrub, pad_wetness i gentle (Classic)."
         },
         "min_battery": {
           "name": "Minimalny poziom baterii",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
+          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i gentle (tryb delikatny). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i careful (Ostrożna jazda). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
+          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i gentle (tryb delikatny). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Ten robot nie przyjmuje poziomu ssania dla pojedynczego przebiegu; robią to tylko roboty Prime."
     },
+    "gentle_classic_only": {
+      "message": "Ten robot nie przyjmuje trybu delikatnego dla pojedynczego pomieszczenia; robią to tylko roboty Classic. Usuń gentle i uruchom ponownie."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} nie jest jednym z poziomów ssania tego robota."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} nie ma zakończonych misji, z których wynika, czego potrzebują te pomieszczenia, ani szacunku czasu dla nich; podaj min_battery w procentach."
     },
-    "schedule_careful_unverified": {
-      "message": "Ostrożna jazda w harmonogramie nie jest jeszcze obsługiwana: pole robota wymaga jeszcze potwierdzenia. Na razie zaplanuj pokoje bez niej."
-    },
     "schedule_no_rooms_configured": {
       "message": "Nie znaleziono nazwanych pokoi dla tego robota. Nazwij pokoje w aplikacji iRobot, a następnie zaplanuj je."
     },
@@ -3260,7 +3260,7 @@
       "message": "Opcje dla pokoju wskazują pokój, którego nie ma w harmonogramie: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Opcje dla pokoju (room_passes: two_pass / careful) są obsługiwane tylko w robocie połączonym lokalnie (Classic); ten robot planuje przez chmurę, która nie ma dla nich pola."
+      "message": "Opcje dla pokoju (room_passes: two_pass / gentle) są obsługiwane tylko w robocie połączonym lokalnie (Classic); ten robot planuje przez chmurę, która nie ma dla nich pola."
     }
   },
   "selector": {

@@ -979,6 +979,9 @@ ATTR_SMART_SCRUB: Final = "smart_scrub"
 #: Distinct from `ATTR_PAD_WETNESS` below, which is the Braava spray
 #: amount and was never wired to anything.
 ATTR_RUN_PAD_WETNESS: Final = "pad_wetness"
+#: Gentle mode for a room of this run or of a schedule: a key of an entry
+#: in `room_passes`, Classic only (commands.GENTLE_PARAM_KEY).
+ATTR_GENTLE: Final = "gentle"
 #: The suction level for this run (Card I33), on `clean_room` and
 #: `clean_zone`: a level's name as the Prime suction select offers it.
 ATTR_RUN_SUCTION_LEVEL: Final = "suction_level"

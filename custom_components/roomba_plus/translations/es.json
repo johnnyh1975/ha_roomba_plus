@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Habitaciones con ajustes propios",
-          "description": "En lugar del nombre de habitación: las habitaciones en orden, cada una con sus propios two_pass, cleaning_mode, smart_scrub y pad_wetness."
+          "description": "En lugar del nombre de habitación: las habitaciones en orden, cada una con sus propios two_pass, cleaning_mode, smart_scrub, pad_wetness y gentle (Classic)."
         },
         "min_battery": {
           "name": "Batería mínima",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Opciones por habitación",
-          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y gentle (modo suave). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Opciones por habitación",
-          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y gentle (modo suave). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Este robot no admite un nivel de succión por ejecución; solo los robots Prime lo admiten."
     },
+    "gentle_classic_only": {
+      "message": "Este robot no admite el modo suave por habitación; solo los robots Classic lo admiten. Quita gentle e inténtalo de nuevo."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} no es uno de los niveles de succión de este robot."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} no tiene misiones terminadas que indiquen lo que necesitan estas habitaciones, ni una estimación de tiempo para ellas; indica min_battery como porcentaje."
     },
-    "schedule_careful_unverified": {
-      "message": "La conducción cuidadosa en un horario aún no es compatible: todavía hay que confirmar el campo del robot. Por ahora, programa las habitaciones sin ella."
-    },
     "schedule_no_rooms_configured": {
       "message": "No se encontraron habitaciones con nombre para este robot. Asigna nombres a las habitaciones en la app de iRobot y luego prográmalas."
     },
@@ -3260,7 +3260,7 @@
       "message": "Las opciones por habitación indican una habitación que no está en el horario: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Las opciones por habitación (room_passes: two_pass / careful) solo son compatibles con un robot con conexión local (Classic); este robot se programa a través de la nube, que no tiene ningún campo para ellas."
+      "message": "Las opciones por habitación (room_passes: two_pass / gentle) solo son compatibles con un robot con conexión local (Classic); este robot se programa a través de la nube, que no tiene ningún campo para ellas."
     }
   },
   "selector": {

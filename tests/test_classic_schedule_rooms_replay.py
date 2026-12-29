@@ -52,8 +52,8 @@ async def test_the_schedule_command_comes_from_the_real_room_list(
     hass, monkeypatch, enable_custom_integrations
 ):
     """The region command is built from the robot's actual cloud room
-    list through the real backend: the rooms keep their order and Careful
-    Drive lands on the Foyer, the room that asked for it."""
+    list through the real backend: the rooms keep their order and gentle
+    mode lands on the Foyer, the room that asked for it."""
     replay, entry = await _smart_classic(hass, monkeypatch)
     try:
         backend = async_get_room_cleaning_backend(entry, hass)
@@ -66,14 +66,14 @@ async def test_the_schedule_command_comes_from_the_real_room_list(
             entry,
             {
                 "rooms": ["Foyer", "Primary Bedroom"],
-                "room_passes": [{"name": "Foyer", "careful": True}],
+                "room_passes": [{"name": "Foyer", "gentle": True}],
             },
         )
         assert cmd is not None
         ids = [r["region_id"] for r in cmd["regions"]]
         assert ids == ["3", "2"], f"rooms keep the order given; got {ids}"
         foyer, bedroom = cmd["regions"]
-        assert foyer["params"].get("gentleMode") == 1, "Careful Drive on the Foyer"
+        assert foyer["params"].get("gentleMode") == 1, "gentle mode on the Foyer"
         assert "gentleMode" not in bedroom["params"], "none on the Primary Bedroom"
     finally:
         await replay.unload()

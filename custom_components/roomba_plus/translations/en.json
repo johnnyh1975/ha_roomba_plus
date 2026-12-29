@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Rooms with their own settings",
-          "description": "Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub and pad_wetness."
+          "description": "Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub, pad_wetness and gentle (Classic)."
         },
         "min_battery": {
           "name": "Minimum battery",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "This robot takes no suction level per run; only Prime robots do."
     },
+    "gentle_classic_only": {
+      "message": "This robot takes no gentle mode per room; only Classic robots do. Leave out gentle and start again."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} is not one of this robot's suction levels."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} has no finished missions that tell what these rooms need, and no time estimate for them; give min_battery as a percentage."
     },
-    "schedule_careful_unverified": {
-      "message": "Careful Drive in a schedule is not supported yet: the robot's field for it still has to be confirmed. Schedule the rooms without it for now."
-    },
     "schedule_no_rooms_configured": {
       "message": "No named rooms were found for this robot. Name the rooms in the iRobot app, then schedule them."
     },
@@ -3260,7 +3260,7 @@
       "message": "Per-room options name a room that is not in the schedule: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Per-room options (room_passes: two_pass / careful) are only supported on a locally-connected (Classic) robot; this robot schedules through the cloud, which has no field for them."
+      "message": "Per-room options (room_passes: two_pass / gentle) are only supported on a locally-connected (Classic) robot; this robot schedules through the cloud, which has no field for them."
     }
   },
   "selector": {
