@@ -226,6 +226,42 @@ class TestParseDerived:
             {"rid": "2", "ts": 1696660945},
         ]
 
+    def test_room_visits_retains_valid_ets(self):
+        """#349 — retain optional ets when numeric, finite, and >= ts."""
+        raw = _raw(fin_events=[
+            {"type": "room", "ts": 1797879669, "ets": 1797879919,
+             "room": {"rid": "15", "status": 0}},
+            {"type": "travel", "ts": 1797879919, "ets": 1797879924,
+             "travel": {"dest": "room", "rid": "3"}},
+            {"type": "room", "ts": 1797879924, "ets": 1797879951,
+             "room": {"rid": "3", "status": 0}},
+        ])
+        d = self.archive._parse_derived(raw)
+        assert d["room_visits"] == [
+            {"rid": "15", "ts": 1797879669, "ets": 1797879919},
+            {"rid": "3", "ts": 1797879924, "ets": 1797879951},
+        ]
+
+    def test_room_visits_drops_invalid_ets(self):
+        """#349 — keep legacy {rid, ts} shape when ets is absent or invalid."""
+        raw = _raw(fin_events=[
+            {"type": "room", "ts": 100, "ets": 99, "room": {"rid": "1", "status": 0}},
+            {"type": "room", "ts": 200, "ets": "bad", "room": {"rid": "2", "status": 0}},
+            {"type": "room", "ts": 300, "ets": True, "room": {"rid": "3", "status": 0}},
+            {"type": "room", "ts": 400, "ets": None, "room": {"rid": "4", "status": 0}},
+            {"type": "room", "ts": 500, "ets": float("inf"), "room": {"rid": "5", "status": 0}},
+            {"type": "room", "ts": 600, "ets": 600, "room": {"rid": "6", "status": 0}},
+        ])
+        d = self.archive._parse_derived(raw)
+        assert d["room_visits"] == [
+            {"rid": "1", "ts": 100},
+            {"rid": "2", "ts": 200},
+            {"rid": "3", "ts": 300},
+            {"rid": "4", "ts": 400},
+            {"rid": "5", "ts": 500},
+            {"rid": "6", "ts": 600, "ets": 600},
+        ]
+
     def test_room_visits_preserves_original_order(self):
         """Order matters — time-per-room is derived from consecutive
         entries' ts deltas, so this must NOT be deduplicated or sorted by
@@ -338,6 +374,50 @@ class TestTimePerRoom:
         dwell times."""
         visits = [{"rid": "1", "ts": 100}, {"rid": "2", "ts": 100}]
         assert MissionArchive.time_per_room(visits) == {}
+
+    def test_single_room_with_ets(self):
+        """#349 — single-room mission 945 (Kitchen rid 15) uses ets - ts."""
+        raw = _raw(n_mssn=945, fin_events=[
+            {"type": "room", "ts": 1798512335, "ets": 1798512951,
+             "room": {"rid": "15", "status": 0}},
+        ])
+        visits = MissionArchive()._parse_derived(raw)["room_visits"]
+        assert MissionArchive.time_per_room(visits) == {"15": 616}
+
+    def test_multi_room_with_travel_and_final_room_ets(self):
+        """#349 — mission 933 excludes 5s of travel and includes final room."""
+        raw = _raw(n_mssn=933, fin_events=[
+            {"type": "room", "ts": 1797879669, "ets": 1797879919,
+             "room": {"rid": "15", "status": 0}},
+            {"type": "travel", "ts": 1797879919, "ets": 1797879924,
+             "travel": {"dest": "room", "rid": "3"}},
+            {"type": "room", "ts": 1797879924, "ets": 1797879951,
+             "room": {"rid": "3", "status": 0}},
+        ])
+        visits = MissionArchive()._parse_derived(raw)["room_visits"]
+        assert MissionArchive.time_per_room(visits) == {"15": 250, "3": 27}
+
+    def test_invalid_or_malformed_ets_never_negative(self):
+        """#349 — invalid/malformed ets does not produce negative durations."""
+        for bad_ets in (50, "bad", None, True, float("nan"), float("inf")):
+            visits = [{"rid": "1", "ts": 100, "ets": bad_ets}]
+            assert MissionArchive.time_per_room(visits) == {}
+
+    def test_legacy_entries_fall_back_to_next_ts(self):
+        """#349 — entries without valid ets fall back to next_ts - ts."""
+        visits = [
+            {"rid": "1", "ts": 100},
+            {"rid": "2", "ts": 160, "ets": 210},
+        ]
+        assert MissionArchive.time_per_room(visits) == {"1": 60, "2": 50}
+
+    def test_zero_duration_ets_ignored_without_fallback(self):
+        """#349 — valid ets == ts yields 0s (ignored), not next_ts - ts."""
+        visits = [
+            {"rid": "1", "ts": 100, "ets": 100},
+            {"rid": "2", "ts": 160, "ets": 200},
+        ]
+        assert MissionArchive.time_per_room(visits) == {"2": 40}
 
 
 class TestFindByNMssn:

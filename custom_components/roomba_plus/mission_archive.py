@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -163,6 +164,16 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return int(val)
     except (ValueError, TypeError):
         return default
+
+
+def _valid_ets(val: Any, ts: int) -> int | None:
+    """Return val as int when it is a finite numeric timestamp >= ts."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    if not math.isfinite(val):
+        return None
+    ets = int(val)
+    return ets if ets >= ts else None
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -836,7 +847,11 @@ class MissionArchive:
                     continue
                 ev_ts = _safe_int(ev.get("ts"))
                 if ev_ts:
-                    room_visits.append({"rid": rid, "ts": ev_ts})
+                    visit: dict[str, Any] = {"rid": rid, "ts": ev_ts}
+                    ev_ets = _valid_ets(ev.get("ets"), ev_ts)
+                    if ev_ets is not None:
+                        visit["ets"] = ev_ets
+                    room_visits.append(visit)
                 if status in ROOM_EVENT_DONE_STATUSES:    # 0=complete, 6=complete after recovery
                     # "area" is the ROOM SIZE: this seeds the same dirt index
                     # the live path feeds, which divides passes by room area.
@@ -1122,30 +1137,33 @@ class MissionArchive:
     @staticmethod
     def time_per_room(room_visits: list[dict[str, Any]]) -> dict[str, int]:
         """v3.2.0 ROOM-ACCESS — derive seconds spent per room from a single
-        mission's room_visits list, via ts deltas between consecutive
-        entries.
+        mission's room_visits list.
 
-        The delta between visit[i].ts and visit[i+1].ts is attributed to
-        visit[i].rid — i.e. "how long until the NEXT room event fired" is
-        treated as time spent in the room that just finished/was being
-        cleaned. The final entry has no "next" to delta against and
-        contributes nothing (its dwell time isn't bounded by this mission's
-        own data). Multiple entries for the same rid (re-entry after being
-        interrupted) accumulate.
-
-        Returns {} for fewer than 2 entries — a single event has no delta
-        to compute at all.
+        When a visit has a valid end timestamp (`ets >= ts`), its own
+        duration (`ets - ts`) is used directly — covering single-room
+        missions, the final room of multi-room missions, and excluding
+        intervening travel events. For legacy entries lacking a valid
+        `ets`, fall back to `next_ts - ts`. Multiple entries for the same
+        rid (re-entry after being interrupted) accumulate, and
+        non-positive durations are ignored.
         """
-        if len(room_visits) < 2:
+        if not room_visits:
             return {}
         # Records archived before 4.2.16 kept the cloud's newest-first
         # order, which made every gap negative -- and every figure empty.
         room_visits = _visits_in_order(room_visits)
 
         totals: dict[str, int] = {}
-        for i in range(len(room_visits) - 1):
-            rid = room_visits[i]["rid"]
-            delta = room_visits[i + 1]["ts"] - room_visits[i]["ts"]
+        for i, visit in enumerate(room_visits):
+            rid = visit["rid"]
+            ts = _safe_int(visit.get("ts"))
+            ets = _valid_ets(visit.get("ets"), ts)
+            if ets is not None:
+                delta = ets - ts
+            elif i < len(room_visits) - 1:
+                delta = _safe_int(room_visits[i + 1].get("ts")) - ts
+            else:
+                continue
             if delta > 0:
                 totals[rid] = totals.get(rid, 0) + delta
         return totals
