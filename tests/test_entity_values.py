@@ -137,9 +137,6 @@ class TestWhatTheTestersSaw:
         assert _state(values, "last_mission_duration") == "15"
         assert float(_state(values, "last_mission_area")) == pytest.approx(74 * 0.092903, abs=0.05)
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "the sensor counts `completed` only; streak and completion rate also "
-        "count a mission that got stuck and finished"))
     async def test_a_mission_that_got_stuck_and_finished_counts(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):
@@ -148,9 +145,6 @@ class TestWhatTheTestersSaw:
             hass, monkeypatch, freezer, "classic_braava_m6_rooms_lid_opened_b4.json")
         assert _state(values, "missions_last_30d") == "4"
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "on Prime the progress attributes stay after the end and their "
-        "minutes run on"))
     async def test_the_elapsed_minutes_end_with_the_mission(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
     ):

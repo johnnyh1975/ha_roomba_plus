@@ -1281,12 +1281,12 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
             lambda s: len(
                 {
                     base
-                    for r in s.query(30, result="completed")
+                    for r in s.query(30, result=s.FINISHED_RESULTS)
                     if (base := s.base_mission_id(r.get("id")))
                 }
             )
             + sum(
-                1 for r in s.query(30, result="completed")
+                1 for r in s.query(30, result=s.FINISHED_RESULTS)
                 if not s.base_mission_id(r.get("id"))
             ),
         ),

@@ -73,7 +73,7 @@
     "sensor.mission_recharge_minutes": {"state": "unavailable"},
     "sensor.mission_recharge_time": {"state": "unknown"},
     "sensor.mission_start_time": {"state": "unknown"},
-    "sensor.missions_last_30d": {"state": "3"},
+    "sensor.missions_last_30d": {"state": "4"},
     "sensor.missions_per_charge": {"state": "unavailable"},
     "sensor.mop_ars_behavior": {"state": "deep"},
     "sensor.mop_behavior": {"state": "deep"},
