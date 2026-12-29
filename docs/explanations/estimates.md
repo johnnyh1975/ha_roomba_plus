@@ -54,7 +54,7 @@ The diagnostics show the rooms seen by position (`rooms.tracking.visited_rooms`,
 
 - The drive off the dock in the mission's first minute and a drive home (sent home, to recharge, after the mission) do not count.
 - A drive inside a room looks the same as one into the next, so the display can run ahead. With the iRobot account, the mission record takes its rooms from the cloud's room events afterwards.
-- With the account, Roomba+ also compares each mission's drives with the room changes in the cloud's timeline. When the drives clearly outnumber the room changes in two missions in a row, they stop moving the room, and the phase and the estimates decide; two missions in a row that agree again bring the drives back. The diagnostics show the decision and the missions behind it (`room_tracking.travel_route`).
+- With the account, Roomba+ also compares each mission's drives with the room changes in the cloud's timeline. When the drives clearly outnumber the room changes in two missions in a row, they stop moving the room, and the phase and the estimates decide; two missions in a row that agree again bring the drives back. A mission with a single room in the timeline, such as one cut short, counts only when the drives disagree with it. The diagnostics show the decision and the missions behind it (`rooms.tracking.travel_route`).
 
 On Classic, the room a mission ends in has no next room to move on to; its `room_completed` fires when the mission ends, if the robot cleaned there, the room was not skipped, and the robot finished the mission itself: not when it was stopped or sent home, ended with an error, or got stuck and gave up.
 
