@@ -222,6 +222,13 @@ class TestLearning:
         assert rt.learn_from_records(records_of([self._rec(**extra)]), cache, [], lambda _r: {"1": "O", "2": "B"}, None) == (0, 1)
         assert cache == {}
 
+    def test_a_pause_of_0_minutes_is_none(self):
+        """The i3+ sends `pauseM: 0` with every normal mission."""
+        cache: dict[str, float] = {}
+        learned = rt.learn_from_records(
+            records_of([self._rec(pauseM=0)]), cache, [], lambda _r: {"1": "O", "2": "B"}, None)
+        assert learned != (0, 1) and cache
+
     def test_a_broken_store_does_not_stop_a_refresh(self):
         assert rt.learn_via(SimpleNamespace()) == (0, 0)
         assert rt.learn_via(SimpleNamespace(learn_room_times=lambda *a: "junk")) == (0, 0)

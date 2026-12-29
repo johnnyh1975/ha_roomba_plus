@@ -524,6 +524,22 @@ class TestCleaningPerformanceSensor:
         assert "dirt_cause" not in after_a_holiday
         assert attributes(0)["dirt_cause"] == "brush_wear"
 
+    def test_the_trend_is_the_speed_and_the_coverage_the_newest_mission(self):
+        """Slower with the same dirt, and the newest mission half as large
+        as usual."""
+        from custom_components.roomba_plus.sensor_cloud import performance_attributes
+
+        records = cloud_missions([
+            {"done": "ok", "startTime": 1_700_000_000 - i * 86400, "dirt": 10,
+             "sqft": 150 if i == 0 else 300, "runM": 60 if i < 5 else 30}
+            for i in range(15)
+        ])
+        store = MagicMock()
+        store.p75_area.return_value = 300.0
+        attrs = performance_attributes(records, store)
+        assert attrs["trend"] == "declining" != attrs["dirt_trend"]
+        assert attrs["coverage_pct"] == 50.0
+
     # test_f6a_check_not_rescheduled_when_trend_unchanged removed in v3.5.0:
     # the performance_degradation Repair Issue it guarded was deleted (the
     # cleaning_speed_trend sensor already exposes this signal). The sensor no

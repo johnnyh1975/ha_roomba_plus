@@ -97,3 +97,11 @@ line per entity, and `unfilled.json`, the entities no recording gives a
 value. `tests/test_entity_values.py` compares and, with
 `UPDATE_ENTITY_VALUES=1`, writes them. A line here is what the code does
 today, not proof that it is right.
+
+## mission_archive_4_9_2.json — a store file 4.9.2 really wrote
+
+The Classic mission archive as the code of 4.9.2b4 stored it, made from
+`irobot_missionhistory_i3plus.json` (its first two missions, and a copy of
+the first turned into a stuck one with error 17). It has what later
+versions no longer write: extracts, `raw` events and a `pause_id` of 0.
+Test: `test_the_archive_of_4_9_2_is_read` in `test_mission_archive.py`.
