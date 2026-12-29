@@ -992,6 +992,18 @@ class TestMissionArchiveDedupV1:
         assert archive.record_count == 6
 
     @pytest.mark.asyncio
+    async def test_after_a_reset_the_missions_before_it_stay_stored_once(self):
+        """The cloud still lists them. Every refresh stored them again."""
+        old = [_raw(n_mssn=i, start_time=_NOW_TS + i * 86400) for i in range(1, 6)]
+        new = [_raw(n_mssn=i, start_time=_NOW_TS + (30 + i) * 86400) for i in (1, 2)]
+        archive = MissionArchive()
+        with patch.object(MissionArchive, "async_save", AsyncMock()):
+            for window in (old, [*old[1:], new[0]], [*old[2:], *new], [*old[2:], *new]):
+                await archive.async_delta_update(cloud_missions(window), _make_hass(), "e")
+        assert [r.number for r in archive.records] == [1, 2, 3, 4, 5, 1, 2]
+        assert archive.last_nMssn == 2
+
+    @pytest.mark.asyncio
     async def test_discontinuity_warning_does_not_repeat_every_mission(self):
         """The discontinuity check resets last_nMssn to the new (lower)
         value — without that, every subsequent mission in the new epoch

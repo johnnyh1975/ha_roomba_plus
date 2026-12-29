@@ -2733,6 +2733,19 @@ class TestPrimeRoomSensors:
         assert scores["Hall"]["limiting_factor"] == "narrow_passages"
         assert sensor.native_value == 2
 
+    def test_a_room_cleaned_often_is_not_a_slow_one(self):
+        """The times of all missions were added up."""
+        from custom_components.roomba_plus.sensor_rooms import (
+            PrimeRoomAccessibilityScoresSensor,
+        )
+
+        entry = self._entry(self.OUTLINES, *(
+            record_of({"id": f"p_{n}", "room_durations_sec": durations})
+            for n, durations in enumerate([{"1": 720, "2": 240}, {"1": 720}, {"1": 720}])
+        ))
+        scores = PrimeRoomAccessibilityScoresSensor("B", entry).extra_state_attributes
+        assert scores["Hall"]["score"] == scores["Kitchen"]["score"], "60 s/m² in both"
+
     def test_only_the_outlines_map_counts(self):
         """Review 4.8, C10: room ids are per map. Room 2 upstairs was added
         to room 2 of the map the outlines are of."""
@@ -2747,8 +2760,8 @@ class TestPrimeRoomSensors:
                 "room_durations_sec": durations, **extra,
             })
 
-        here = record(1, {"1": 720, "2": 120}, requested_map_id="MAP-1")
-        whole_home = record(2, {"2": 120})
+        here = record(1, {"1": 720, "2": 240}, requested_map_id="MAP-1")
+        whole_home = record(2, {"2": 240})
         upstairs = record(3, {"2": 6000}, requested_map_id="MAP-2")
         entry = self._entry(self.OUTLINES, here, whole_home, upstairs)
         entry.runtime_data.prime_room_outlines_map = "MAP-1"

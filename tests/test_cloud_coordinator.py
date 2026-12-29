@@ -480,11 +480,52 @@ class TestTheMissionsOfTheCloud:
 
         assert c.cloud_missions == []
         assert [m.id for m in c.missions] == ["m_3", "m_2", "m_1"]
+        assert c.missions[0].result == "error_17", "as the cloud says it"
         assert mission_statistics.completion_rate(c.missions) == 66.7
         assert mission_statistics.last_error(c.missions).error_code == 17
         assert list(c.daily_dirt_density.values()) == [pytest.approx(4 / (100 * 0.09290304))]
         # The store's own records keep their results.
         assert [r.result for r in c._mission_store.records][1:3] == ["stuck_and_resumed", "error"]
+
+    @pytest.mark.asyncio
+    async def test_the_stored_missions_are_those_of_30_days(self, hass):
+        """The store goes back a year; "30 days" counted all of it."""
+        now = int(datetime.now(UTC).timestamp())
+        c = self._with_store(hass, [], *(
+            {"id": f"m_{days}", "result": "completed", "dirt": 1,
+             "started_at": iso(now - days * 86400), "ended_at": iso(now - days * 86400 + 60)}
+            for days in (200, 40, 20, 1)
+        ))
+        c.data = await c._async_update_data()
+        assert [m.id for m in c.missions] == ["m_1", "m_20"]
+
+    @pytest.mark.asyncio
+    async def test_a_mission_that_cannot_be_read_costs_no_other(self, hass, monkeypatch):
+        from custom_components.roomba_plus import cloud_coordinator
+
+        read = cloud_coordinator.mission_from_history
+
+        def _odd(raw):
+            if raw["nMssn"] == 4:
+                raise ValueError("odd")
+            return read(raw)
+
+        monkeypatch.setattr(cloud_coordinator, "mission_from_history", _odd)
+        c = self._with_store(hass, [
+            {"nMssn": 5, "done": "stuck", "pauseId": "none"}, {"nMssn": 4}, {"nMssn": 3, "done": "ok"},
+        ])
+        c.data = await c._async_update_data()
+        assert [(m.number, m.result) for m in c.missions] == [(5, "stuck"), (3, "completed")]
+
+    @pytest.mark.parametrize("many", [True, False])
+    @pytest.mark.asyncio
+    async def test_the_log_shows_no_value_of_a_mission(self, hass, caplog, many):
+        raw = {"nMssn": 5, "done": "ok", "robot_id": "MARK-ID", "cmd": {"name": "MARK-ROOM"},
+               "pmaps": [{"MARK-MAP": "v"}]}
+        c = self._with_store(hass, [raw] if many else raw)
+        with caplog.at_level("DEBUG"):
+            c.data = await c._async_update_data()
+        assert "nMssn" in caplog.text and "MARK" not in caplog.text
 
     def test_none_before_the_first_fetch(self, hass):
         c = self._with_store(hass, [], {"id": "m_1", "dirt": 1})

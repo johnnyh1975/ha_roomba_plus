@@ -3747,3 +3747,20 @@ class TestTheCloudsPartCountersBecomeTheBaseline:
             assert store.filter_baseline_seeded
         finally:
             await replay.unload()
+
+
+@pytest.mark.asyncio
+async def test_the_log_of_a_prime_setup_does_not_name_the_account(
+    hass, monkeypatch, caplog, enable_custom_integrations
+):
+    """The log goes into issues; the e-mail address of the account stood in it."""
+    from custom_components.roomba_plus.const import CONF_IROBOT_USERNAME
+    from tests.replay import PrimeReplay
+
+    replay = PrimeReplay(hass, monkeypatch)
+    with caplog.at_level("INFO", logger="custom_components.roomba_plus"):
+        entry = await replay.setup({"ro-currentstate": {"batPct": 90}})
+        await replay.unload()
+    logged = [r.getMessage() for r in caplog.records if "roomba_plus" in r.name]
+    assert any("connected to the cloud" in line for line in logged)
+    assert not [line for line in logged if entry.data[CONF_IROBOT_USERNAME] in line]

@@ -57,6 +57,12 @@ class TestCheck:
         checks = tr.check(recs, [])
         assert len(checks) == tr.KEPT
         assert checks[-1]["mission"] == f"m_{tr.KEPT + 2}"
+        assert tr.check(recs, checks) is None, "a mission whose check was dropped is not new"
+
+    def test_a_check_stays_while_its_mission_is_no_longer_stored(self):
+        checks = [{"mission": "m_0", "travel": 9, "cloud": 1, "agrees": False}]
+        new = record_of({"id": "m_1", "travel_room_changes": 1, "timeline": _timeline("1", "2")})
+        assert [c["mission"] for c in tr.check([new], checks)] == ["m_0", "m_1"]
 
 
 def _c(*agrees):

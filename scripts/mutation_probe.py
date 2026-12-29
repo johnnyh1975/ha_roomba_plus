@@ -3882,8 +3882,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA48", "a stored mission never gets the timeline an older version left out (4.9.3, #348)",
         "mission_archive.py",
-        "            return self._replace(record)\n",
-        "            return False\n",
+        "                return self._replace(index, record)\n",
+        "                return False\n",
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3931,8 +3931,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA55", "without a cloud history the stored missions' results are unreadable (4.9.3)",
         "cloud_coordinator.py",
-        "            in_cloud_words(r) for r in reversed(self._mission_store.records)\n",
-        "            r for r in reversed(self._mission_store.records)\n",
+        "            in_cloud_words(r) for r in reversed(self._mission_store.query(days=30))\n",
+        "            r for r in reversed(self._mission_store.query(days=30))\n",
         ("tests/test_cloud_coordinator.py",),
     ),
     Mutation(
@@ -4088,6 +4088,55 @@ MUTATIONS: tuple[Mutation, ...] = (
         'region["params"]["noAutoPasses"] = True',
         'pass',
         ("tests/test_classic_schedule_rooms_replay.py",),
+    ),
+    Mutation(
+        "AA78", "the debug log prints a mission of the cloud (4.9.3)",
+        "cloud_coordinator.py",
+        '                sorted(raw_history), self.blid,',
+        '                raw_history, self.blid,',
+        ("tests/test_cloud_coordinator.py",),
+    ),
+    Mutation(
+        "AA79", "30 days count every stored mission (4.9.3)",
+        "cloud_coordinator.py",
+        'reversed(self._mission_store.query(days=30))',
+        'reversed(self._mission_store.records)',
+        ("tests/test_cloud_coordinator.py",),
+    ),
+    Mutation(
+        "AA80", "one odd mission stops the refresh of the cloud (4.9.3)",
+        "cloud_coordinator.py",
+        'except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as exc:',
+        'except ArithmeticError as exc:',
+        ("tests/test_cloud_coordinator.py",),
+    ),
+    Mutation(
+        "AA81", "after a counter reset the archive stores its missions again (4.9.3)",
+        "mission_archive.py",
+        'if known.number == record.number and known.start_ts == record.start_ts:',
+        'if False:',
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA82", "a Prime room cleaned often counts as hard to reach (4.9.3)",
+        "sensor_rooms.py",
+        'rid: statistics.mean(times) / areas[rid]',
+        'rid: sum(times) / areas[rid]',
+        ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
+        "AA83", "the oldest missions decide about the drives, not the newest (4.9.3)",
+        "travel_rooms.py",
+        "for rec in reversed(records):",
+        "for rec in records:",
+        ("tests/test_travel_rooms.py",),
+    ),
+    Mutation(
+        "AA84", "a drive check goes with its mission (4.9.3)",
+        "travel_rooms.py",
+        'if c["mission"] not in stored',
+        'if False',
+        ("tests/test_travel_rooms.py",),
     ),
 )
 

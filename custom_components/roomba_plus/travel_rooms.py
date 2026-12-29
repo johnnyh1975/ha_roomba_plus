@@ -52,11 +52,16 @@ def _key(rec: MissionRecord) -> str | None:
 
 
 def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-    """`checks` with every mission not checked yet whose record has both
-    counts and can tell; None when there is none."""
-    seen = {c["mission"] for c in checks}
-    added: list[dict[str, Any]] = []
-    for rec in records:
+    """The checks of the newest missions whose record has both counts and can
+    tell, oldest first; None when nothing is new.
+
+    `records` are all stored missions, oldest first. Only the newest KEPT
+    count: an older one is not news because its check was dropped."""
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for rec in reversed(records):
+        if len(found) == KEPT:
+            break
         travel = rec.travel_room_changes
         key = _key(rec)
         if key is None or key in seen or isinstance(travel, bool) or not isinstance(travel, int):
@@ -67,11 +72,13 @@ def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[di
         agrees = _agrees(travel, cloud)
         if agrees is None:
             continue
-        added.append({"mission": key, "travel": travel, "cloud": cloud, "agrees": agrees})
+        found.append({"mission": key, "travel": travel, "cloud": cloud, "agrees": agrees})
         seen.add(key)
-    if not added:
-        return None
-    return [*checks, *added][-KEPT:]
+    # A check whose mission the store no longer has is older than all of them.
+    stored = {_key(rec) for rec in records}
+    gone = [c for c in checks if c["mission"] not in stored]
+    newest = [*gone, *reversed(found)][-KEPT:]
+    return newest if newest != checks else None
 
 
 def trusted(checks: list[dict[str, Any]]) -> bool:
