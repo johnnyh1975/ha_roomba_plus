@@ -3860,9 +3860,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "AA45", "a drive that starts with the room gives the room no time (4.9.3, #351)",
-        "mission_archive.py",
-        '_valid_ets(later.get("ts"), start + 1)',
-        '_valid_ets(later.get("ts"), start)',
+        "mission_rules.py",
+        'bisect_right(boundaries, start)',
+        'bisect_right(boundaries, start - 1)',
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3962,6 +3962,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "sorted(bars, reverse=True)",
         "sorted(bars)",
         ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA60", "a visit goes on after the robot closed its room (4.9.3)",
+        "mission_rules.py",
+        "ends = [*boundaries[position:position + 1], _number(own_end), mission_end]",
+        "ends = [*boundaries[position:position + 1], mission_end]",
+        ("tests/test_mission_rules.py", "tests/test_room_times.py"),
+    ),
+    Mutation(
+        "AA61", "a visit goes on into the next room (4.9.3)",
+        "mission_rules.py",
+        "ends = [*boundaries[position:position + 1], _number(own_end), mission_end]",
+        "ends = [_number(own_end), mission_end]",
+        ("tests/test_mission_rules.py", "tests/test_room_times.py"),
     ),
 )
 

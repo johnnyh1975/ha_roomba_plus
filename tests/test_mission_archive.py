@@ -154,8 +154,8 @@ class TestParseDerived:
     def test_room_visits_captures_rid_and_ts(self):
         """v3.2.0 ROOM-ACCESS — every room finEvent's (rid, ts) is kept,
         confirmed against the real PyRoomba r.json schema (see
-        MISSIONSTORE_FIELD_REGISTRY.md). The next boundary event's ts
-        bounds an earlier room visit's optional ets."""
+        MISSIONSTORE_FIELD_REGISTRY.md). Without an ets a visit ends at the
+        next boundary event, the last one at the mission's end."""
         raw = _raw(fin_events=[
             {"type": "room", "ts": 1696660084,
              "room": {"rid": "1", "status": 0, "passCount": 1, "totalArea": 174}},
@@ -165,7 +165,7 @@ class TestParseDerived:
         d = mission_from_history(raw)
         assert d.room_visits == [
             {"rid": "1", "ts": 1696660084, "ets": 1696660945},
-            {"rid": "2", "ts": 1696660945},
+            {"rid": "2", "ts": 1696660945, "ets": raw["timestamp"]},
         ]
 
     def test_room_visits_retains_valid_ets(self):
@@ -185,21 +185,17 @@ class TestParseDerived:
         ]
 
     def test_room_visits_drops_invalid_ets(self):
-        """#349 — keep legacy {rid, ts} shape when ets is absent or invalid
-        and there is no later boundary event."""
-        for bad_ets in (99, "bad", True, None, float("inf")):
+        """#349 — an ets that is missing, no number or not after the start is
+        no end; with no later event either, the mission's end is."""
+        for bad_ets in (99, 100, "bad", True, None, float("inf")):
             raw = _raw(fin_events=[
                 {"type": "room", "ts": 100, "ets": bad_ets, "room": {"rid": "1", "status": 0}},
             ])
             assert mission_from_history(raw).room_visits == [
-                {"rid": "1", "ts": 100},
+                {"rid": "1", "ts": 100, "ets": raw["timestamp"]},
             ]
-        raw_eq = _raw(fin_events=[
-            {"type": "room", "ts": 600, "ets": 600, "room": {"rid": "6", "status": 0}},
-        ])
-        assert mission_from_history(raw_eq).room_visits == [
-            {"rid": "6", "ts": 600, "ets": 600},
-        ]
+            del raw["timestamp"]
+            assert mission_from_history(raw).room_visits == [{"rid": "1", "ts": 100}]
 
     def test_room_visits_caps_constant_mission_end_ets_at_next_boundary(self):
         """PR #351 — older captures repeat the mission-end ets on every event;

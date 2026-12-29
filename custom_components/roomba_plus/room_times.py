@@ -32,23 +32,23 @@ says nothing about the job).
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from datetime import datetime, timezone
 from typing import Any
 
 from .mission_record import MissionRecord
 from . import capabilities
 from .const import MIN_CLEANED_ROOM_SHARE, ROOM_EVENT_DONE_STATUSES
-from .mission_rules import room_event_covered_share, room_event_was_cleaned
+from .mission_rules import (
+    room_event_covered_share,
+    room_event_was_cleaned,
+    visit_boundaries,
+    visit_end,
+)
 
 #: A room taking less than this is not a room clean (a doorway strip, a
 #: skipped room); more than this is a stuck robot or a lost event.
 MIN_ROOM_SECONDS: float = 30.0
 MAX_ROOM_SECONDS: float = 3 * 3600.0
-
-#: Events that end the room before them: the next room, or a drive
-#: (to the next room, to the dock, to recharge or empty the bin).
-_BOUNDARY_TYPES: frozenset[str] = frozenset({"room", "travel", "charge", "evac"})
 
 #: How many learned missions are remembered, to never count one twice.
 #: Far more than the cloud's mission list ever returns at once.
@@ -340,11 +340,12 @@ def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
     events.sort(key=lambda pair: pair[0])
 
     mission_end = _record_end(rec)
+    boundaries = visit_boundaries([ev for _ts, ev in events])
 
     spent: dict[str, float] = {}
     finished: set[str] = set()
     cleaned: set[str] = set()
-    for index, (ts, ev) in enumerate(events):
+    for ts, ev in events:
         if ev.get("type") != "room":
             continue
         room = ev.get("room") or {}
@@ -363,12 +364,8 @@ def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
             finished.add(rid)
             if share is None or share >= MIN_CLEANED_ROOM_SHARE:
                 cleaned.add(rid)
-        until = next(
-            (t for t, later in events[index + 1:]
-             if later.get("type") in _BOUNDARY_TYPES and t > ts),
-            mission_end,
-        )
-        if until is not None and until > ts:
+        until = visit_end(ts, ev.get("ets"), boundaries, mission_end)
+        if until is not None:
             spent[rid] += until - ts
 
     skipped = {str(r) for r in rec.skipped_rids or []}
@@ -422,9 +419,8 @@ def room_learning(rec: MissionRecord) -> list[dict[str, Any]]:
 def timeline_room_seconds(rec: MissionRecord) -> dict[str, float]:
     """{region id: seconds} for one mission, from the cloud's room events.
 
-    A room runs from its event's `ts` to the next room, drive, recharge
-    or bin run -- or, for the last room, to the mission's end (`timestamp`
-    on a cloud record). Several passes over one room add up. Only rooms
+    A room runs from its event's `ts` to its end by
+    mission_rules.visit_end(). Several passes over one room add up. Only rooms
     with a finished pass (status 0 or 6) that covered at least
     MIN_CLEANED_ROOM_SHARE count; figures outside
     MIN_ROOM_SECONDS..MAX_ROOM_SECONDS are dropped (_timeline_rooms).
@@ -457,13 +453,6 @@ def visit_learning(visits: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-#: What ends a room or zone visit for the history below: the next room
-#: or zone, or a drive. Zones count here, unlike in timeline_room_seconds
-#: -- on Prime a saved clean zone has a "last cleaned" of its own.
-_REGION_BOUNDARY_TYPES: frozenset[str] = frozenset(
-    {"room", "zone", "travel", "charge", "evac"}
-)
-
 #: A single visit longer than this is a lost event, not a clean.
 MAX_REGION_VISIT_SECONDS: float = 4 * 3600.0
 
@@ -488,12 +477,7 @@ def region_visits(
     - **ended_at** -- the end of the last cleaned visit, as Unix time;
       None when no visit counts as cleaned.
 
-    A VISIT ENDS AT THE NEXT ROOM, ZONE OR DRIVE, for the same reason
-    timeline_room_seconds() does: one older capture carries a constant
-    mission-end `ets` on every event. Without a later event the visit
-    ends at its own `ets` when that is after its start, else at the
-    mission's end -- in newer captures the two agree with the next
-    event's start to the second.
+    A visit ends as mission_rules.visit_end() says.
 
     `events` in the cloud's shape: `{"type", "ts", "ets", "room": {"rid",
     "status", "passArea", ...}}` or `"zone": {"zid", ...}`. Order does
@@ -513,9 +497,7 @@ def region_visits(
             continue
         timed.append((float(ts), ev))
     timed.sort(key=lambda pair: pair[0])
-    # The next boundary strictly after a start, by bisection: linear in
-    # the events rather than a scan of the rest for every room.
-    boundaries = [t for t, ev in timed if ev.get("type") in _REGION_BOUNDARY_TYPES]
+    boundaries = visit_boundaries([ev for _ts, ev in timed])
 
     result: dict[str, dict[str, Any]] = {}
     for ts, ev in timed:
@@ -528,25 +510,15 @@ def region_visits(
         rid = str(payload.get("rid") or payload.get("zid") or "")
         if not rid:
             continue
-        position = bisect_right(boundaries, ts)
-        until = boundaries[position] if position < len(boundaries) else None
-        if until is None:
-            ets = ev.get("ets")
-            if (
-                isinstance(ets, (int, float)) and not isinstance(ets, bool)
-                and float(ets) > ts
-            ):
-                until = float(ets)
-            else:
-                until = mission_end
+        until = visit_end(ts, ev.get("ets"), boundaries, mission_end)
         entry = result.setdefault(
             rid, {"seconds": 0.0, "cleaned": False, "ended_at": None}
         )
-        if until is not None and 0 < until - ts <= MAX_REGION_VISIT_SECONDS:
+        if until is not None and until - ts <= MAX_REGION_VISIT_SECONDS:
             entry["seconds"] += until - ts
         if room_event_was_cleaned(payload):
             entry["cleaned"] = True
-            if until is not None and until > ts:
+            if until is not None:
                 entry["ended_at"] = max(entry["ended_at"] or 0.0, until)
     return result
 
