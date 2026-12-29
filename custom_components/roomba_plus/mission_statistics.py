@@ -47,11 +47,12 @@ def completion_rate(records: Sequence[MissionRecord]) -> float | None:
 
 
 def last_error(records: Iterable[MissionRecord], days: int = 30) -> MissionRecord | None:
-    """The newest mission that failed or got stuck in the last `days`. The
-    cloud's history is a number of missions and may reach further back."""
+    """The newest mission of the last `days` that ended with an error code.
+    The cloud's history is a number of missions and may reach further back."""
     cutoff = (dt_util.utcnow() - timedelta(days=days)).timestamp()
     for r in records:
-        if (r.result or "").startswith(("error", "stuck")) and (r.end_ts or cutoff) >= cutoff:
+        failed = (r.result or "").startswith(("error", "stuck"))
+        if failed and r.error_code and (r.end_ts or cutoff) >= cutoff:
             return r
     return None
 

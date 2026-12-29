@@ -107,7 +107,7 @@ class TestTheSensors:
         sensor = PrimeCleaningAnalytics30dSensor("B", entry)
         assert sensor.native_value == pytest.approx(185.8)
         attrs = sensor.extra_state_attributes
-        assert attrs["time_h"] == 2.0
+        assert attrs["time_h"] == 1.9, "without the 6 minutes of recharging, as on Classic"
         assert attrs["recharge_pct"] == 10.0
         assert "dirt_density" in attrs
 
@@ -123,6 +123,12 @@ class TestTheSensors:
         assert attrs["evacuations"] == 2 and attrs["dirt_events"] == 5
         assert "error_time" in attrs
         assert "recharges" not in attrs  # Prime says how long, not how often
+
+    def test_a_failed_mission_is_an_error_even_if_it_was_not_stuck(self):
+        sensor = PrimeEventCounts30dSensor("B", _entry(
+            _record(1, 3, "stuck", error_code=17), _record(2, 1, "error", error_code=48),
+        ))
+        assert sensor.native_value == 48
 
     def test_missions_per_charge_counts_a_recharged_mission_once(self):
         entry = _entry(

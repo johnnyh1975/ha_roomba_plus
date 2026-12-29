@@ -4019,6 +4019,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "r",
         ("tests/test_mission_statistics.py",),
     ),
+    Mutation(
+        "AA68", "a failure without a code hides the last error (4.9.3)",
+        "mission_statistics.py",
+        "if failed and r.error_code and",
+        "if failed and",
+        ("tests/test_mission_statistics.py",),
+    ),
+    Mutation(
+        "AA69", "the cleaning time of a Prime robot includes recharging (4.9.3)",
+        "sensor_prime_analytics.py",
+        "minutes = [r.run_min for r in records if r.run_min is not None]",
+        "minutes = [r.duration_min for r in records if r.duration_min is not None]",
+        ("tests/test_sensor_prime_analytics.py",),
+    ),
+    Mutation(
+        "AA70", "a clean that got stuck and went on does not say how long a clean takes (4.9.3)",
+        "sensor_helpers.py",
+        "store.query(30, result=FINISHED_RESULTS)",
+        'store.query(30, result="completed")',
+        ("tests/test_sensor_helpers.py",),
+    ),
 )
 
 

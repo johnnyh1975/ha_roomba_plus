@@ -42,6 +42,11 @@ def test_the_last_error_is_the_newest_failed_mission():
     assert stats.last_error(missions(done, cancelled)) is None
 
 
+def test_a_failure_without_a_code_does_not_hide_the_last_error():
+    """The sensor showed when it was and no error."""
+    assert stats.last_error(missions(failed(0, 1), failed(17, 2))).error_code == 17
+
+
 def test_an_error_of_last_month_is_no_recent_one():
     """The cloud sends a number of missions, not 30 days of them."""
     assert stats.last_error(missions({"done": "ok"}, failed(17, 31))) is None

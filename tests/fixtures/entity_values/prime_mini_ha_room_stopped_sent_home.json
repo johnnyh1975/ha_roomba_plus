@@ -13,7 +13,7 @@
     "sensor.battery_last_replaced": {"state": "unknown"},
     "sensor.brush_last_replaced": {"state": "unknown"},
     "sensor.clean_streak": {"state": "1"},
-    "sensor.cleaning_analytics_30d": {"recharge_pct": 36.5, "state": "68.8", "time_h": 6.9},
+    "sensor.cleaning_analytics_30d": {"recharge_pct": 36.5, "state": "68.8", "time_h": 1.8},
     "sensor.cleaning_performance": {"clean_streak": 1, "dirt_trend": "unknown", "speed_m2_per_min": 0.72, "state": "25.0", "trend": "unknown"},
     "sensor.completion_rate_30d": {"state": "25.0"},
     "sensor.consecutive_mission_anomalies": {"last_mission_id": "p_01M00000000000000000000103", "state": "0"},
@@ -79,7 +79,7 @@
   "halfway": {
     "binary_sensor.mission_active": {"state": "on"},
     "sensor.area_cleaned_today": {"state": "0.0"},
-    "sensor.cleaning_analytics_30d": {"recharge_pct": 72.9, "state": "67.9", "time_h": 6.9},
+    "sensor.cleaning_analytics_30d": {"recharge_pct": 72.9, "state": "67.9", "time_h": 1.8},
     "sensor.cleaning_performance": {"clean_streak": 1, "dirt_trend": "unknown", "speed_m2_per_min": 0.68, "state": "33.3", "trend": "unknown"},
     "sensor.completion_rate_30d": {"state": "33.3"},
     "sensor.consecutive_mission_anomalies": {"last_mission_id": "p_01M00000000000000000000100", "state": "0"},

@@ -38,7 +38,7 @@ from .const import (
     error_label,
     not_ready_entry,
 )
-from .mission_record import MissionRecord
+from .mission_record import FINISHED_RESULTS, MissionRecord
 from .mission_rules import error_is_stale
 from .entity import IRobotEntity, mission_in_progress
 from .parts_catalog import help_url_for, not_ready_help_url_for
@@ -605,6 +605,16 @@ def _problem_zone_value(entity: "IRobotEntity") -> StateType:
     return ranked[0][0]
 
 
+def _clean_minutes(store: MissionStore) -> float:
+    """How long a clean takes, from the finished ones of the last 30 days
+    whose duration is known."""
+    minutes = [
+        r.duration_min for r in store.query(30, result=FINISHED_RESULTS)
+        if r.duration_min is not None
+    ]
+    return sum(minutes) / len(minutes) if minutes else 45
+
+
 def _presence_opportunities(entity: "IRobotEntity", days: int) -> int | None:
     store = entity._config_entry.runtime_data.mission_store
     if store is None:
@@ -612,12 +622,8 @@ def _presence_opportunities(entity: "IRobotEntity", days: int) -> int | None:
     windows = store.presence_windows(days)
     if not windows:
         return None
-    recent = store.query(30, result="completed")
-    avg_duration = (
-        sum(r.duration_min or 0 for r in recent) / len(recent)
-        if recent else 45
-    )
-    return sum(1 for w in windows if w.duration_min >= avg_duration)
+    needed = _clean_minutes(store)
+    return sum(1 for w in windows if w.duration_min >= needed)
 
 
 def _presence_utilisation(entity: "IRobotEntity", days: int) -> StateType:
@@ -630,14 +636,10 @@ def _presence_utilisation(entity: "IRobotEntity", days: int) -> StateType:
     opportunities = _presence_opportunities(entity, days) or 0
     if opportunities == 0:
         return 0.0
-    recent = store.query(30, result="completed")
-    avg_duration = (
-        sum(r.duration_min or 0 for r in recent) / len(recent)
-        if recent else 45
-    )
+    needed = _clean_minutes(store)
     used = sum(
         1 for w in windows
-        if w.duration_min >= avg_duration and w.resulted_in_clean
+        if w.duration_min >= needed and w.resulted_in_clean
     )
     return round(min(used / opportunities * 100, 100.0), 1)
 
