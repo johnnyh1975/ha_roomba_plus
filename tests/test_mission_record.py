@@ -125,3 +125,12 @@ def test_the_archives_form_is_stable(stored: dict[str, Any]) -> None:
 
 def test_every_attribute_has_a_key_of_its_own():
     assert len(set(WIRE_KEYS.values())) == len(WIRE_KEYS)
+
+
+def test_the_events_are_those_of_the_timeline_it_has_now():
+    """The cloud's timeline arrives minutes after the mission."""
+    record = MissionRecord(id="m_1")
+    assert record.events == ()
+    for kind in ("room", "evac"):
+        record.timeline = {"finEvents": [{"type": kind, "ts": 1}]}
+        assert [event.kind for event in record.events] == [kind]

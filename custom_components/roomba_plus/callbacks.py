@@ -32,8 +32,6 @@ from .const import (
     lifetime_hours,
     IN_MISSION_COMMANDS,
     MISSION_SCOPE_ROOMS,
-    ROOM_EVENT_CLOSED_AT_END_STATUSES,
-    ROOM_EVENT_DONE_STATUSES,
     ROOMS_AWAITING_CLOUD,
     ROOMS_REQUESTED,
     mission_store_changed_signal,
@@ -42,7 +40,6 @@ from .mission_rules import (
     mission_command,
     mission_command_regions,
     mission_scope,
-    recovered_after_stuck,
 )
 from .area_resolver import async_room_area_fields
 from . import mission_battery
@@ -54,6 +51,7 @@ from .mission_started import fire_mission_started
 from .mission_counters import MissionCounters
 from .mission_flow import MissionEnded, MissionFlow, MissionStarted
 from .mission_flow import MissionState as _MissionState
+from .mission_timeline import ROOM, recovered_after_stuck, reports
 from .mission_timer_store import MissionTimerStore
 from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_MISSION_REPORTED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .grid_store import epoch_day
@@ -661,12 +659,11 @@ def _mission_recovered_after_stuck(
     for record in cc.missions:
         if record.cloud_id != mission_id:
             continue
-        timeline = record.timeline
-        if timeline is None:
+        if record.timeline is None:
             return None
         # EITHER is enough: a pass finished after being freed, or a drive
-        # home under its own power (mission_rules.recovered_after_stuck).
-        return recovered_after_stuck(timeline.get("finEvents") or [], stuck_at)
+        # home under its own power (mission_timeline.recovered_after_stuck).
+        return recovered_after_stuck(record.events, stuck_at)
 
     return None
 
@@ -2928,19 +2925,9 @@ def _cloud_confirms_all_rooms_done(
         r for r in cc.cloud_missions
         if r.start_ts is not None and abs(r.start_ts - ms.mission_start_ts) <= 120
     ), None)
-    if match is None or match.timeline is None:
+    if match is None:
         return False
-    fin_events = match.timeline.get("finEvents") or []
-    from .mission_store import MissionStore as _MS
-    done_rids: set[str] = set()
-    for ev in fin_events:
-        if ev.get("type") != "room":
-            continue
-        room = ev.get("room") or {}
-        if room.get("status") in ROOM_EVENT_CLOSED_AT_END_STATUSES:
-            rid = _MS.extract_rid(room)
-            if rid:
-                done_rids.add(rid)
+    done_rids = {room.region_id for room in reports(match.events, ROOM) if room.closed}
     confirmed = all(rid in done_rids for rid in planned_rids)
     if confirmed:
         # SAY WHAT THIS CHECKS. The wording here claimed the
@@ -4351,8 +4338,7 @@ def _extract_traversal_umf_positions(
         return []
     missions_with_traversals = 0
     for record in records:
-        fin_events = (record.timeline or {}).get("finEvents") or []
-        if any(e.get("type") == "traversal" for e in fin_events):
+        if any(ev.kind == "traversal" for ev in record.events):
             missions_with_traversals += 1
         if missions_with_traversals >= min_missions:
             return list(door_candidates)
@@ -4391,24 +4377,12 @@ async def _async_update_robot_profile_store(
         # read with that map's room names.
         cloud = entry.runtime_data.cloud_coordinator
         on_map = cloud is None or cloud.ran_on_map(latest)
-        fin_events = (latest.timeline or {}).get("finEvents", []) if on_map else []
-        for event in fin_events:
-            if event.get("type") != "room":
-                continue
-            room = event.get("room", {})
-            if room.get("status") not in ROOM_EVENT_DONE_STATUSES:
-                continue
-            rid = str(room.get("rid", ""))
-            pass_count = int(room.get("passCount", 0))
-            # ROOM SIZE, not covered area. `update_room_dirt_index` divides
-            # passes by the room's area. `totalArea or area` gave the room
-            # size for a one-pass room and the covered union for a two-pass
-            # one (totalArea only exists from the second pass on), so the
-            # same room's density jumped with its pass count.
-            area_sqft = room.get("area") or 0
-            area_m2 = float(area_sqft) * SQFT_TO_M2
-            if rid and pass_count > 0 and area_m2 > 0:
-                robot_profile_store.update_room_dirt_index(rid, pass_count, area_m2)
+        for room in reports(latest.events, ROOM) if on_map else ():
+            # The size of the room, not the floor of every pass: divided by
+            # that, a room cleaned twice would read less dirty.
+            area_m2 = (room.size or 0.0) * SQFT_TO_M2
+            if room.finished and room.passes and room.passes > 0 and area_m2 > 0:
+                robot_profile_store.update_room_dirt_index(room.region_id, room.passes, area_m2)
                 changed = True
 
         # v3.3.0 CROSS-CORR — pair the pending mission-start snapshot with

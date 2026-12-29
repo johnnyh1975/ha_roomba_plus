@@ -238,6 +238,12 @@ that nothing is known, never zero.
 - **The archives hold the same record.** The Classic one (`mission_archive.py`) keeps each cloud
   mission under the keys its file always had (`from_archive`, `to_archive`), with the cloud's timeline as
   it came. A new reader takes what it needs from the timeline; the archive stores no extracts of it.
+- **What happened in a mission is read in one place**, `mission_timeline.py`. `MissionRecord.events` is
+  the timeline as `TimelineEvent`s, oldest first; a Prime history and the live report of a Prime robot
+  go through the same `read_timeline()`. roombapy-prime knows the names of the fields, this module what
+  they mean. A `RegionReport` answers what a reader asks of a room: `finished` (learned and measured
+  figures), `cleaned` (the room history), `closed` (is the mission over), `pass_done`, `skipped`.
+  `visits()` says from when to when the robot was in a room, by one rule, `visit_end()`.
 
 ---
 

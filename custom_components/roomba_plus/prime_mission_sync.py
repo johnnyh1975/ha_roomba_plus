@@ -51,9 +51,10 @@ if TYPE_CHECKING:
     from .models import RoombaConfigEntry
 
 from .mission_record import MissionRecord
-from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, ROOM_EVENT_PASS_DONE_STATUSES, ROOM_EVENT_SKIPPED_STATUSES, mission_store_changed_signal
+from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, mission_store_changed_signal
 from .mission_result import note_last_error
 from . import correlation, mission_battery, mission_recorder
+from .mission_timeline import ROOM, ZONE, TimelineEvent, read_timeline, reports, visits
 from .room_times import region_visits, visit_learning
 from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
@@ -182,22 +183,11 @@ def _as_iso(value: Any) -> str | None:
     return None
 
 
-def _first_timeline_error(entry: Any) -> Any:
-    """The first error code in a mission's timeline, or None.
-
-    First rather than last: the error that ended a mission is the one
-    worth recording, and a robot that recovers from one obstacle and
-    fails on another is rarer than one that stops at the first.
-
-    Best-effort -- a timeline this cannot read leaves the field as it
-    was, which is what it would have been anyway.
-    """
-    for event in getattr(entry, "timeline", None) or []:
-        error = getattr(event, "error", None)
-        code = getattr(error, "value", None) if error is not None else None
-        if isinstance(code, int):
-            return code
-    return None
+def _first_error(events: tuple[TimelineEvent, ...]) -> int | None:
+    """The first error of a mission, the one worth recording: a robot that
+    recovers from one obstacle and fails on another is rarer than one that
+    stops at the first."""
+    return next((ev.error for ev in events if ev.error is not None), None)
 
 
 def prime_entry_to_record(entry: Any) -> MissionRecord | None:
@@ -207,6 +197,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     a record with no id would be re-appended on every poll, and one with
     no end time would corrupt the interval statistics it feeds.
     """
+    events = read_timeline(getattr(entry, "timeline", None))
     mission_id = getattr(entry, "mission_id", None)
     ended_at = _as_iso(getattr(entry, "timestamp", None))
     if not ended_at:
@@ -295,7 +286,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
             # So a mission that plainly failed reported no error at
             # mission level. Taking the first timeline error gives the
             # record the code the robot actually raised.
-            value = _first_timeline_error(entry)
+            value = _first_error(events)
         if value is not None:
             record.take(target, value)
 
@@ -407,19 +398,18 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     # - `room_durations_sec`: time per cleaned region, every visit added
     #   up -- what the room time estimates learn from.
     # - `rooms_cleaned`: the regions that count as cleaned, by Classic's
-    #   rule (room_event_was_cleaned), in the order entered. Present,
+    #   rule (RegionReport.cleaned), in the order entered. Present,
     #   possibly empty, whenever the timeline had a room or zone event,
     #   so "none" can be told from "unknown".
     # - `room_ended_at`: when the robot was done with each cleaned
     #   region, so a multi-room mission dates each room on its own.
-    events = _timeline_as_events(getattr(entry, "timeline", None))
-    visits = region_visits(events, _epoch(getattr(entry, "timestamp", None)))
-    if visits:
+    regions = region_visits(events, _epoch(getattr(entry, "timestamp", None)), ROOM, ZONE)
+    if regions:
         # SKIPPED IS NOT CLEANED (4.9.1), as on Classic: the robot says so
         # itself (status 7 on @tmendo's Mini), whatever floor it had done.
         skipped = _skipped_rooms(events)
-        for rid in skipped:
-            visits[rid]["cleaned"] = False
+        for rid in regions.keys() & skipped:
+            regions[rid]["cleaned"] = False
         if skipped:
             record.skipped_rooms = skipped
         # CLEANED REGIONS ONLY, and not under half a minute -- the rule
@@ -429,17 +419,17 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
         # done the moment the robot reached it.
         # B9 (4.6.0): each region and whether its time counts, with why
         # not; the durations are the ones that do (room_times).
-        learning = visit_learning(visits)
+        learning = visit_learning(regions)
         record.room_learning = learning
         durations = {
             row["room_id"]: row["seconds"] for row in learning if row["accepted"]
         }
         if durations:
             record.room_durations_sec = durations
-        record.rooms_cleaned = [rid for rid, v in visits.items() if v["cleaned"]]
+        record.rooms_cleaned = [rid for rid, v in regions.items() if v["cleaned"]]
         ended = {
             rid: _as_iso(v["ended_at"])
-            for rid, v in visits.items()
+            for rid, v in regions.items()
             if v["cleaned"] and v["ended_at"] is not None
         }
         if ended:
@@ -449,7 +439,10 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     # entered, in order, with when. The same shape as the Classic
     # archive's `room_visits`, so the mission-path view reads one shape;
     # it answered 404 on every Prime robot. Ids only, no positions.
-    path = _room_visits(events)
+    path = [
+        {"rid": visit.region_id, "ts": int(visit.start)}
+        for visit in visits(events, None, ROOM, ZONE)
+    ]
     if path:
         record.room_visits = path
     raw = getattr(entry, "raw", None)
@@ -460,38 +453,15 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     return record
 
 
-def _skipped_rooms(events: list[dict[str, Any]]) -> list[str]:
+def _skipped_rooms(events: tuple[TimelineEvent, ...]) -> list[str]:
     """The rooms and zones the robot reports as skipped and never finished
     a pass in, in the order of the events."""
-    skipped: list[str] = []
-    done: set[str] = set()
-    for ev in events:
-        payload = ev.get("room") or ev.get("zone")
-        if not isinstance(payload, dict):
-            continue
-        rid = str(payload.get("rid") or payload.get("zid") or "")
-        if payload.get("status") in ROOM_EVENT_PASS_DONE_STATUSES:
-            done.add(rid)
-        elif rid and payload.get("status") in ROOM_EVENT_SKIPPED_STATUSES:
-            skipped.append(rid)
-    return [rid for rid in dict.fromkeys(skipped) if rid not in done]
-
-
-def _room_visits(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """`[{"rid", "ts"}]` for every room or zone event, oldest first."""
-    visits: list[dict[str, Any]] = []
-    for ev in events:
-        ts = ev.get("ts")
-        if isinstance(ts, bool) or not isinstance(ts, (int, float)):
-            continue
-        region = ev.get("room") or ev.get("zone") or {}
-        rid = region.get("rid") if isinstance(region, dict) else None
-        rid = rid if rid is not None else (region.get("zid") if isinstance(region, dict) else None)
-        if rid is None:
-            continue
-        visits.append({"rid": str(rid), "ts": int(ts)})
-    visits.sort(key=lambda v: v["ts"])
-    return visits
+    regions = reports(events, ROOM, ZONE)
+    done = {region.region_id for region in regions if region.pass_done}
+    return [
+        rid for rid in dict.fromkeys(r.region_id for r in regions if r.skipped)
+        if rid not in done
+    ]
 
 
 def _epoch(value: Any) -> float | None:
@@ -503,61 +473,6 @@ def _epoch(value: Any) -> float | None:
     if isinstance(value, datetime):
         return value.timestamp()
     return None
-
-
-def _region_payload(event_part: Any, id_attr: str, id_key: str) -> dict[str, Any] | None:
-    """A RoomEvent or ZoneEvent as the cloud's dict, for the shared rules."""
-    if event_part is None:
-        return None
-    region_id = getattr(event_part, id_attr, None)
-    if not region_id:
-        return None
-    payload: dict[str, Any] = {id_key: str(region_id)}
-    for key, attr in (
-        ("status", "status"),
-        ("passArea", "pass_area"),
-        ("area", "area"),
-        ("totalArea", "total_area"),
-    ):
-        value = getattr(event_part, attr, None)
-        if value is not None:
-            payload[key] = value
-    return payload
-
-
-def _timeline_as_events(timeline: Any) -> list[dict[str, Any]]:
-    """roombapy-prime's timeline objects in the cloud's own shape.
-
-    The room rules (`room_event_was_cleaned`, `region_visits`) are
-    written against the cloud's dicts, which is what Classic stores.
-    Translating here keeps one rule for both generations instead of a
-    second copy written against the library's attribute names.
-
-    Times pass through as they are: Unix seconds in every capture, and
-    a datetime is turned into the same.
-    """
-    events: list[dict[str, Any]] = []
-    for event in timeline or []:
-        if isinstance(event, dict):
-            events.append(event)
-            continue
-        ev: dict[str, Any] = {"type": getattr(event, "event_type", None)}
-        ts = _epoch(getattr(event, "start_time", None))
-        ets = _epoch(getattr(event, "end_time", None))
-        if ts is not None:
-            ev["ts"] = ts
-        if ets is not None:
-            ev["ets"] = ets
-        room = _region_payload(getattr(event, "room", None), "region_id", "rid")
-        zone = _region_payload(getattr(event, "zone", None), "zone_id", "zid")
-        if room is not None:
-            ev["room"] = room
-            ev["type"] = ev["type"] or "room"
-        elif zone is not None:
-            ev["zone"] = zone
-            ev["type"] = ev["type"] or "zone"
-        events.append(ev)
-    return events
 
 
 def _parsed(history: Any) -> list[Any]:

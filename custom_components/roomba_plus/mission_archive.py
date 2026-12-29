@@ -35,14 +35,9 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import RestClientError
 from roombapy_prime.models.mission_history import MissionHistoryEntry
 
-from .const import ROOM_EVENT_DONE_STATUSES
 from .mission_record import MissionRecord
-from .mission_rules import (
-    classify_mission_result,
-    fin_events_in_order,
-    visit_boundaries,
-    visit_end,
-)
+from .mission_rules import classify_mission_result
+from .mission_timeline import ROOM, TimelineEvent, read_timeline, reports, visits
 
 if TYPE_CHECKING:
     from roombapy_prime import ClassicRestClient
@@ -76,8 +71,7 @@ def _ts_to_iso(unix_ts: Any) -> str | None:
 
 def _visits_in_order(room_visits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """room_visits oldest first. Records archived before 4.2.16 hold them
-    in the cloud's order, which is newest first (see
-    mission_rules.fin_events_in_order)."""
+    in the cloud's order, which is newest first."""
     return sorted(room_visits, key=lambda visit: _safe_int(visit.get("ts")))
 
 
@@ -155,50 +149,33 @@ def _without_repeats(records: list[MissionRecord]) -> list[MissionRecord]:
 
 
 def _room_visits(
-    fin_events: list[dict[str, Any]], mission_end: float | None
+    events: tuple[TimelineEvent, ...], mission_end: float | None
 ) -> list[dict[str, Any]]:
-    """Each room event's room and start, with its end where one is known
-    (mission_rules.visit_end)."""
-    boundaries = visit_boundaries(fin_events)
-    visits: list[dict[str, Any]] = []
-    for event in fin_events:
-        rid, start = _event_rid(event), _safe_int(event.get("ts"))
-        if not rid or not start:
-            continue
-        end = visit_end(start, event.get("ets"), boundaries, mission_end)
-        visits.append({"rid": rid, "ts": start, **({"ets": int(end)} if end else {})})
-    return visits
-
-
-def _event_rid(event: dict[str, Any]) -> str:
-    """The region id of a room event; empty for any other event."""
-    if event.get("type") != "room":
-        return ""
-    return str((event.get("room") or {}).get("rid") or "")
-
-
-def _rooms_completed(fin_events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The passes and the size of each finished room, by region id.
-
-    `area` is the size of the room, which the dirt index divides by;
-    `totalArea` counts the floor of every pass."""
-    return {
-        rid: {
-            "passes": _safe_int(event["room"].get("passCount")),
-            "area": _safe_float(event["room"].get("area")),
+    """Each room's id and start, with its end where one is known."""
+    return [
+        {
+            "rid": visit.region_id, "ts": int(visit.start),
+            **({} if visit.end is None else {"ets": int(visit.end)}),
         }
-        for event in fin_events
-        if (rid := _event_rid(event))
-        and event["room"].get("status") in ROOM_EVENT_DONE_STATUSES
+        for visit in visits(events, mission_end, ROOM)
+    ]
+
+
+def _rooms_completed(events: tuple[TimelineEvent, ...]) -> dict[str, dict[str, Any]]:
+    """The passes and the size of each finished room, by region id. The
+    dirt index divides by the size, not by the floor of every pass."""
+    return {
+        room.region_id: {"passes": room.passes or 0, "area": room.size or 0.0}
+        for room in reports(events, ROOM) if room.finished
     }
 
 
-def _count(reported: int | None, fin_events: list[dict[str, Any]], event: str) -> int | None:
+def _count(reported: int | None, events: tuple[TimelineEvent, ...], kind: str) -> int | None:
     """The robot's own count; without one, its events, and without those
     nothing is known."""
-    if reported is not None or not fin_events:
+    if reported is not None or not events:
         return reported
-    return sum(1 for ev in fin_events if ev.get("type") == event)
+    return sum(1 for ev in events if ev.kind == kind)
 
 
 def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
@@ -211,7 +188,7 @@ def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
     entry = MissionHistoryEntry.from_json(raw)
     lasted, done_after = _known_int(entry.duration_m), _known_int(entry.minutes_done)
     timeline = _of_type(entry.raw.get("timeline"), dict)
-    fin_events = fin_events_in_order(timeline)
+    events = read_timeline(timeline)
     bars = entry.wifi_bars_percent
     return MissionRecord(
         id=f"c_{_safe_int(entry.start_time) or _safe_int(entry.timestamp)}",
@@ -227,10 +204,10 @@ def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
         result=classify_mission_result(entry.raw),
         error_code=entry.end_error_code or None,
         initiator=entry.initiator or "none",
-        room_visits=_room_visits(fin_events, _known_float(entry.timestamp)),
-        rooms_completed=_rooms_completed(fin_events),
-        recharge_count=_count(entry.number_of_recharges, fin_events, "charge"),
-        evac_count=_count(_known_int(entry.number_of_evacuations), fin_events, "evac"),
+        room_visits=_room_visits(events, _known_float(entry.timestamp)),
+        rooms_completed=_rooms_completed(events),
+        recharge_count=_count(entry.number_of_recharges, events, "charge"),
+        evac_count=_count(_known_int(entry.number_of_evacuations), events, "evac"),
         cloud_id=entry.mission_id or None,
         paused_min=_known_int(entry.minutes_paused),
         cloud_recharge_min=_known_int(entry.minutes_charging),

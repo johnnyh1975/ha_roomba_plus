@@ -7,21 +7,17 @@ read. Phase sets stay in const (4.7-4).
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from dataclasses import replace
 import logging
-import math
 from typing import Any, Final
 
 from .mission_record import MissionRecord
 from .const import (
     IN_MISSION_COMMANDS,
-    MIN_CLEANED_ROOM_SHARE,
     MISSION_SCOPE_ROOMS,
     MISSION_SCOPE_WHOLE_HOME,
     PRIME_BLOCKING_FAULTS,
     ROBOT_SIDE_INITIATORS,
-    ROOM_EVENT_PASS_DONE_STATUSES,
 )
 
 
@@ -144,178 +140,6 @@ def mission_counts(record: MissionRecord) -> dict[str, Any]:
         "dirt_events": record.dirt,
         "evacuations": evacs if evacs is not None else record.evac_count,
     }
-
-
-def recovered_after_stuck(events: Any, stuck_at: Any) -> bool:
-    """Did a mission carry on after its stuck event, by its timeline?
-
-    Two signals, each counted only AFTER `stuck_at` (Unix seconds,
-    compared with the events' own timestamps): a pass the robot finished
-    (status 0 or 1), or a `travel` to the dock -- how a mission ends when
-    the robot drove home rather than being freed by hand or giving up.
-    Either is enough. Status 5 and 6 do not count: the firmware closes
-    them at mission end, which says the mission stopped, not that the
-    robot worked on. False for no stuck time or no events.
-    """
-    try:
-        stuck = float(stuck_at)
-    except (TypeError, ValueError):
-        return False
-    if not stuck or not isinstance(events, list):
-        return False
-
-    def _after(ev: dict[str, Any]) -> bool:
-        # A room event carries its start (`ts`) and its end (`ets`); the
-        # end is what must come after the stuck. A travel event has `ts`.
-        when = ev.get("ets") or ev.get("ts")
-        try:
-            return when is not None and float(when) > stuck
-        except (TypeError, ValueError):
-            return False
-
-    for ev in events:
-        if not isinstance(ev, dict) or not _after(ev):
-            continue
-        if ev.get("type") == "room" and (
-            (ev.get("room") or {}).get("status") in ROOM_EVENT_PASS_DONE_STATUSES
-        ):
-            return True
-        if ev.get("type") == "travel" and (ev.get("travel") or {}).get("dest") == "dock":
-            return True
-    return False
-
-
-def fin_events_in_order(timeline: object) -> list[dict[str, Any]]:
-    """A mission timeline's `finEvents`, OLDEST FIRST.
-
-    THE CLOUD SENDS THEM NEWEST FIRST. Both captures there are -- an i3+
-    (tests/fixtures/irobot_missionhistory_i3plus.json) and a Braava m6
-    (@ScenicSystemsLLC, 28 Sep 2026) -- list the last event first; the
-    Braava's are ordered by `ets`, so not even strictly by `ts`. Every
-    reader that walked the list as a sequence got the mission backwards:
-    rooms listed last-cleaned first, and time per room computed from
-    negative gaps, which it then threw away.
-
-    Sorted by `ts`, stably. Events without a numeric `ts` keep their
-    relative order after the rest; anything that is not an object is
-    dropped.
-    """
-    if not isinstance(timeline, dict):
-        return []
-    events = [ev for ev in timeline.get("finEvents") or [] if isinstance(ev, dict)]
-
-    def _key(ev: dict[str, Any]) -> tuple[int, float]:
-        ts = ev.get("ts")
-        if isinstance(ts, bool) or not isinstance(ts, (int, float)):
-            return (1, 0.0)
-        return (0, float(ts))
-
-    return sorted(events, key=_key)
-
-
-#: Events that end the visit to a room or zone before them: the next room
-#: or zone, or a drive (to the next one, to the dock, to recharge or to
-#: empty the bin).
-VISIT_BOUNDARY_TYPES: frozenset[str] = frozenset(
-    {"room", "zone", "travel", "charge", "evac"}
-)
-
-
-def visit_boundaries(events: list[dict[str, Any]]) -> list[float]:
-    """When the events that end a visit started, in order (visit_end)."""
-    return sorted(
-        ts for ev in events
-        if ev.get("type") in VISIT_BOUNDARY_TYPES
-        and (ts := _number(ev.get("ts"))) is not None
-    )
-
-
-def visit_end(
-    start: float, own_end: object, boundaries: list[float], mission_end: float | None
-) -> float | None:
-    """When the visit to a room or zone that began at `start` was over.
-
-    The earliest of the event's own end (`ets`), the next of `boundaries`
-    and the mission's end. None of them does alone: an older capture
-    repeats the mission's end as `ets` on every event, and a robot that is
-    stopped in a room stays there for a while after the visit. Only what
-    comes after the start ends the visit: a Prime robot sends an `ets`
-    equal to it for a pass it then spent minutes on.
-    """
-    position = bisect_right(boundaries, start)
-    ends = [*boundaries[position:position + 1], _number(own_end), mission_end]
-    return min((end for end in ends if end is not None and start < end < math.inf), default=None)
-
-
-def room_event_covered_share(room: object) -> float | None:
-    """The share of the room's floor this event covered, 0.0-1.0, or
-    None when the event carries no area figures.
-
-    `totalArea` (the union over all passes) when present -- the firmware
-    writes it only from the second pass on -- else `passArea`, which for
-    one pass is the same thing. `area` is the room's size.
-    """
-    if not isinstance(room, dict):
-        return None
-    covered = _number(room.get("totalArea"))
-    if covered is None:
-        covered = _number(room.get("passArea"))
-    area = _number(room.get("area"))
-    if covered is None or area is None or area <= 0:
-        return None
-    return min(1.0, max(0.0, covered / area))
-
-
-def _number(value: object) -> float | None:
-    """A JSON number as float; None for anything else, booleans included."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def room_event_was_cleaned(room: object) -> bool:
-    """Whether a `room` event says the robot cleaned in that room.
-
-    For ROOM HISTORY — "when was this room last cleaned". A completed
-    pass counts (status 0 or 1, ROOM_EVENT_PASS_DONE_STATUSES); so does
-    any event with cleaned floor (`passArea > 0`) — a room force-closed
-    at mission end (5, 6) or where the robot was picked up (4) was still
-    cleaned as far as it got, and the iRobot app shows it as cleaned.
-
-    One step stricter than the app, on purpose: an event with no cleaned
-    area and no finished status does not count. Skipped regions — the
-    user's `skip` command and the area clean's own "Skipping region" —
-    ARRIVE AS ROOM EVENTS, through `send_timeline_notification` with
-    their own status; the app has no "skip" event type. The firmware
-    writes `passArea` only when it has coverage data for the room
-    (`end_given_room_or_zone_event`); a region it never drove has none,
-    so all area fields are absent and it cannot slip in here. A pass is
-    done means it has coverage data, so a done pass on status 1 counts.
-    `status` is optional in the schema; an event without one counts by
-    its area.
-
-    NOT for the end gate or for learned figures — see
-    ROOM_EVENT_DONE_STATUSES.
-
-    AND NOT A ROOM THE ROBOT ONLY REACHED INTO (4.2.15). An event whose
-    covered share is below MIN_CLEANED_ROOM_SHARE does not count, even
-    with a finished status: the cloud reports a room behind a closed
-    door as finished when the robot cleaned its doorway strip. An event
-    without area figures is judged as before.
-    """
-    if not isinstance(room, dict):
-        return False
-    share = room_event_covered_share(room)
-    if share is not None and share < MIN_CLEANED_ROOM_SHARE:
-        return False
-    if room.get("status") in ROOM_EVENT_PASS_DONE_STATUSES:
-        return True
-    pass_area = room.get("passArea")
-    return (
-        isinstance(pass_area, (int, float))
-        and not isinstance(pass_area, bool)
-        and pass_area > 0
-    )
 
 
 def mission_command(last_command: Any, held: Any = None) -> Any:

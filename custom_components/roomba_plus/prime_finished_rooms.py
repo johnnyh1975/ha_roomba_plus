@@ -26,6 +26,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Final
 
+from .mission_timeline import ROOM, TimelineEvent, read_timeline
+
 #: A room event's `status`: the room is done, and a pass is done.
 _ROOM_DONE: Final = 0
 _PASS_DONE: Final = 1
@@ -45,13 +47,6 @@ class FinishedRoom:
     #: The time in the room over all its passes, from the robot's own
     #: times; None when one of them is missing.
     duration_sec: int | None
-
-
-def _number(value: object) -> float | None:
-    """A JSON number as float; None for anything else, booleans included."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 class FinishedRooms:
@@ -89,23 +84,18 @@ class FinishedRooms:
 
         newest = next(iter(getattr(report, "event", None) or []), None)
         ended = getattr(newest, "event_type", None) == "fin"
-        fin_events = getattr(report, "fin_events", None) or []
-        for event in sorted(
-            (e for e in fin_events if getattr(e, "room", None) is not None),
-            key=lambda e: _number(e.start_time) or 0.0,
-        ):
-            if event.room.region_id is None:
+        events = read_timeline(getattr(report, "fin_events", None))
+        for event in events:
+            if event.kind != ROOM or event.region is None:
                 continue
-            region_id = str(event.room.region_id)
-            status = event.room.status
-            start, end = _number(event.start_time), _number(event.end_time)
-            if status is None and ended and _ran_to_its_end(fin_events):
+            region_id, status = event.region.region_id, event.region.status
+            start, end = event.start, event.end
+            closed_at = end
+            if status is None and ended and _ran_to_its_end(events):
                 # LEFT OPEN: @LasseBSJ's robot cleaned room 12 for six
                 # minutes, went on to 14 and never closed 12. At the end
                 # of a mission it completed, that room is done too.
-                status, closed_at = _ROOM_DONE, _number(getattr(newest, "start_time", None))
-            else:
-                closed_at = end
+                status, closed_at = _ROOM_DONE, getattr(newest, "start_time", None)
             if status not in (_ROOM_DONE, _PASS_DONE) or (region_id, start) in read:
                 continue
             read.add((region_id, start))
@@ -139,9 +129,6 @@ class FinishedRooms:
         return finished
 
 
-def _ran_to_its_end(fin_events: list[Any]) -> bool:
+def _ran_to_its_end(events: tuple[TimelineEvent, ...]) -> bool:
     """Whether the robot drove home because the mission was done."""
-    return any(
-        getattr(getattr(e, "travel", None), "reason", None) == _DOCK_MISSION_DONE
-        for e in fin_events
-    )
+    return any(ev.reason == _DOCK_MISSION_DONE for ev in events)

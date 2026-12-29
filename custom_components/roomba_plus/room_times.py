@@ -37,13 +37,7 @@ from typing import Any
 
 from .mission_record import MissionRecord
 from . import capabilities
-from .const import MIN_CLEANED_ROOM_SHARE, ROOM_EVENT_DONE_STATUSES
-from .mission_rules import (
-    room_event_covered_share,
-    room_event_was_cleaned,
-    visit_boundaries,
-    visit_end,
-)
+from .mission_timeline import ROOM, TimelineEvent, visits
 
 #: A room taking less than this is not a room clean (a doorway strip, a
 #: skipped room); more than this is a stuck robot or a lost event.
@@ -325,48 +319,16 @@ def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
     in the order entered. The reason is the room's own (passage, not
     finished, too short or long, skipped), None for a room whose time
     counts; the mission-wide reason (_nothing_reason) is not applied."""
-    timeline = rec.timeline
-    if not isinstance(timeline, dict):
-        return []
-    events: list[tuple[float, dict[str, Any]]] = []
-    for ev in timeline.get("finEvents") or []:
-        if not isinstance(ev, dict):
-            continue
-        ts = ev.get("ts")
-        if isinstance(ts, bool) or not isinstance(ts, (int, float)):
-            continue
-        events.append((float(ts), ev))
-    # NOT ALWAYS IN ORDER: the i3+ fixture lists its events newest first.
-    events.sort(key=lambda pair: pair[0])
-
-    mission_end = _record_end(rec)
-    boundaries = visit_boundaries([ev for _ts, ev in events])
-
     spent: dict[str, float] = {}
     finished: set[str] = set()
     cleaned: set[str] = set()
-    for ts, ev in events:
-        if ev.get("type") != "room":
-            continue
-        room = ev.get("room") or {}
-        if not isinstance(room, dict):
-            continue
-        rid = str(room.get("rid", "") or "")
-        if not rid:
-            continue
-        spent.setdefault(rid, 0.0)
-        # A FINISHED PASS OVER A ROOM THE ROBOT REALLY CLEANED: the rule
-        # for learned figures (ROOM_EVENT_DONE_STATUSES), and not a room
-        # only reached into (MIN_CLEANED_ROOM_SHARE). A room closed at a
-        # cancelled mission's end would teach a fraction of a room.
-        share = room_event_covered_share(room)
-        if room.get("status") in ROOM_EVENT_DONE_STATUSES:
+    for visit in visits(rec.events, _record_end(rec), ROOM):
+        rid = visit.region_id
+        spent[rid] = spent.get(rid, 0.0) + (visit.seconds or 0.0)
+        if visit.report.finished:
             finished.add(rid)
-            if share is None or share >= MIN_CLEANED_ROOM_SHARE:
+            if not visit.report.only_reached_into:
                 cleaned.add(rid)
-        until = visit_end(ts, ev.get("ets"), boundaries, mission_end)
-        if until is not None:
-            spent[rid] += until - ts
 
     skipped = {str(r) for r in rec.skipped_rids or []}
     rows: list[tuple[str, float, str | None]] = []
@@ -420,7 +382,7 @@ def timeline_room_seconds(rec: MissionRecord) -> dict[str, float]:
     """{region id: seconds} for one mission, from the cloud's room events.
 
     A room runs from its event's `ts` to its end by
-    mission_rules.visit_end(). Several passes over one room add up. Only rooms
+    mission_timeline.visit_end(). Several passes over one room add up. Only rooms
     with a finished pass (status 0 or 6) that covered at least
     MIN_CLEANED_ROOM_SHARE count; figures outside
     MIN_ROOM_SECONDS..MAX_ROOM_SECONDS are dropped (_timeline_rooms).
@@ -458,12 +420,10 @@ MAX_REGION_VISIT_SECONDS: float = 4 * 3600.0
 
 
 def region_visits(
-    events: list[dict[str, Any]],
-    mission_end: float | None,
-    kinds: tuple[str, ...] = ("room", "zone"),
+    events: tuple[TimelineEvent, ...], mission_end: float | None, *kinds: str
 ) -> dict[str, dict[str, Any]]:
-    """Per room or zone of ONE mission: time spent, whether it was
-    cleaned, and when the robot was done with it (4.2.21).
+    """Per room or zone of one mission: the time spent there, whether it was
+    cleaned, and when the robot was done with it.
 
     `{region id: {"seconds": float, "cleaned": bool, "ended_at": float | None}}`,
     in the order the regions were first entered.
@@ -471,66 +431,29 @@ def region_visits(
     - **seconds** -- every visit added up, cleaned or not. A robot that
       leaves a room to empty its bin and comes back spent both visits
       there.
-    - **cleaned** -- by the same rule as Classic's room history,
-      `room_event_was_cleaned`: a finished pass, or cleaned floor in a
-      room closed at the mission's end, and not a doorway strip.
+    - **cleaned** -- by the rule of the room history (RegionReport.cleaned).
     - **ended_at** -- the end of the last cleaned visit, as Unix time;
       None when no visit counts as cleaned.
-
-    A visit ends as mission_rules.visit_end() says.
-
-    `events` in the cloud's shape: `{"type", "ts", "ets", "room": {"rid",
-    "status", "passArea", ...}}` or `"zone": {"zid", ...}`. Order does
-    not matter; they are sorted by `ts`.
-
-    `kinds` picks which visits are reported. Classic keeps room and zone
-    ids in separate ranges, so its rooms are read alone -- room 3 and
-    zone 3 are different places. Prime keys both by one flat id set.
-    Zones end a visit either way.
     """
-    timed: list[tuple[float, dict[str, Any]]] = []
-    for ev in events:
-        if not isinstance(ev, dict):
-            continue
-        ts = ev.get("ts")
-        if isinstance(ts, bool) or not isinstance(ts, (int, float)):
-            continue
-        timed.append((float(ts), ev))
-    timed.sort(key=lambda pair: pair[0])
-    boundaries = visit_boundaries([ev for _ts, ev in timed])
-
     result: dict[str, dict[str, Any]] = {}
-    for ts, ev in timed:
-        kind = ev.get("type")
-        if kind not in kinds:
-            continue
-        payload = ev.get(kind)
-        if not isinstance(payload, dict):
-            continue
-        rid = str(payload.get("rid") or payload.get("zid") or "")
-        if not rid:
-            continue
-        until = visit_end(ts, ev.get("ets"), boundaries, mission_end)
+    for visit in visits(events, mission_end, *kinds):
         entry = result.setdefault(
-            rid, {"seconds": 0.0, "cleaned": False, "ended_at": None}
+            visit.region_id, {"seconds": 0.0, "cleaned": False, "ended_at": None}
         )
-        if until is not None and until - ts <= MAX_REGION_VISIT_SECONDS:
-            entry["seconds"] += until - ts
-        if room_event_was_cleaned(payload):
+        seconds = visit.seconds or 0.0
+        if seconds <= MAX_REGION_VISIT_SECONDS:
+            entry["seconds"] += seconds
+        if visit.report.cleaned:
             entry["cleaned"] = True
-            if until is not None:
-                entry["ended_at"] = max(entry["ended_at"] or 0.0, until)
+            if visit.end is not None:
+                entry["ended_at"] = max(entry["ended_at"] or 0.0, visit.end)
     return result
 
 
 def record_region_visits(rec: MissionRecord) -> dict[str, dict[str, Any]]:
-    """region_visits() for a stored Classic record with the cloud's
+    """region_visits() for the rooms of a Classic record with the cloud's
     timeline; empty without one."""
-    timeline = rec.timeline
-    if not isinstance(timeline, dict):
-        return {}
-    events = [ev for ev in timeline.get("finEvents") or [] if isinstance(ev, dict)]
-    return region_visits(events, _record_end(rec), kinds=("room",))
+    return region_visits(rec.events, _record_end(rec), ROOM)
 
 
 def _mission_key(rec: MissionRecord) -> str | None:

@@ -949,64 +949,6 @@ def _room(rid, status, pass_area=None):
     return {"type": "room", "room": room}
 
 
-_PKG = pathlib.Path("custom_components/roomba_plus")
-
-
-#: Every function that reads a room event's status, and which question it
-#: asks. A new reader has to be placed here, which makes it a decision.
-FINISHED = {
-    ("callbacks.py", "_async_update_robot_profile_store"),  # learned area/time
-    ("mission_store.py", "timeline_room_coverage"),          # measurement
-    ("room_times.py", "_timeline_rooms"),                  # learned room times (4.6.0: with reasons)
-    ("mission_archive.py", "_rooms_completed"),             # passes and size, for the dirt index
-}
-
-
-#: The end gate asks "is the mission over?" -- a room event closed at
-#: mission end (5, 6) proves that as well as a finished room (0).
-CLOSED_AT_END = {
-    ("callbacks.py", "_cloud_confirms_all_rooms_done"),
-}
-
-
-#: Stuck recovery asks "did the robot work on after being stuck?" -- a pass
-#: finished after the stuck (0, 1); a 5 or 6 closed at mission end does not.
-#: Since 4.4.0 the rule lives in mission_rules.recovered_after_stuck(), which both
-#: the mission end and the cloud merge call (test_mission_rules.py).
-PASS_DONE: set[tuple[str, str]] = {
-    # Skipped, unless a pass was finished there before (4.9.1, Card I35).
-    ("prime_mission_sync.py", "_skipped_rooms"),
-}
-
-
-CLEANED = {
-    ("mission_store.py", "_timeline_cleaned_rids"),         # room history (the rids of it)
-    ("mission_store.py", "record_region_ids"),              # per-region last cleaned
-    ("diagnostics.py", "_last_mission_room_events"),        # shows both
-    ("room_times.py", "region_visits"),                     # room history: Prime rooms, per-room end (4.2.21)
-}
-
-
-def _users() -> dict[tuple[str, str], set[str]]:
-    found: dict[tuple[str, str], set[str]] = {}
-    for f in _PKG.glob("*.py"):
-        # The status sets live in const, the rules that read them in
-        # mission_rules; the question is where everything else reads them.
-        if f.name in ("const.py", "mission_rules.py"):
-            continue
-        tree = ast.parse(f.read_text(encoding="utf-8"))
-        for fn in ast.walk(tree):
-            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            namen = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name)}
-            genutzt = namen & {"ROOM_EVENT_DONE_STATUSES", "room_event_was_cleaned",
-                               "ROOM_EVENT_CLOSED_AT_END_STATUSES", "ROOM_EVENT_PASS_DONE_STATUSES"}
-            if genutzt:
-                # innermost function only
-                key = (f.name, fn.name)
-                found.setdefault(key, set()).update(genutzt)
-    # drop outer functions that merely contain a classified inner one
-    return found
 
 
 class TestThonnosKitchen:
@@ -1114,44 +1056,6 @@ class TestTheEndGateStillRequiresAFinishedPass:
         }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
-
-
-class TestEveryReaderIsDeliberatelyPlaced:
-
-    def test_finished_sites_use_the_finished_rule_only(self):
-        users = _users()
-        for key in FINISHED:
-            assert users.get(key) == {"ROOM_EVENT_DONE_STATUSES"}, (
-                f"{key} must count only a finished pass; it uses {users.get(key)}"
-            )
-
-    def test_the_end_gate_uses_the_closed_at_end_rule_only(self):
-        users = _users()
-        for key in CLOSED_AT_END:
-            assert users.get(key) == {"ROOM_EVENT_CLOSED_AT_END_STATUSES"}, users.get(key)
-
-    def test_stuck_recovery_uses_the_pass_done_rule_only(self):
-        users = _users()
-        for key in PASS_DONE:
-            assert users.get(key) == {"ROOM_EVENT_PASS_DONE_STATUSES"}, users.get(key)
-
-
-    def test_cleaned_sites_use_the_cleaned_rule(self):
-        users = _users()
-        for key in CLEANED:
-            assert "room_event_was_cleaned" in users.get(key, set()), (
-                f"{key} is room history and must use room_event_was_cleaned"
-            )
-
-    def test_no_reader_is_unclassified(self):
-        """A new place reading room status must choose a question."""
-        users = _users()
-        klassifiziert = FINISHED | CLEANED | CLOSED_AT_END | PASS_DONE
-        # Enclosing functions that only contain a classified inner function
-        # (make_mission_callback around the end-gate helpers) are not readers.
-        offen = sorted(k for k in users if k not in klassifiziert
-                       and not k[1].startswith("make_"))
-        assert not offen, f"unclassified readers of room status: {offen}"
 
 
 class TestTheDirtIndexDividesByRoomSize:

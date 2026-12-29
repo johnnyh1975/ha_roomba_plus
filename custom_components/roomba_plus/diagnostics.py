@@ -42,8 +42,8 @@ from .schedule_parser import schedule2_command
 from .room_layout import layout_diagnostics, polygon_walls
 from .withheld_features import withheld_features
 from . import capabilities, log_ring
-from .const import DIAG_REDACT_KEYS, DOMAIN, error_label, ROOM_EVENT_DONE_STATUSES
-from .mission_rules import fin_events_in_order, room_event_was_cleaned
+from .const import DIAG_REDACT_KEYS, DOMAIN, error_label
+from .mission_timeline import ROOM, reports
 from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map
 from .binary_sensor import _prime_reports_tank
 from .cloud_account import async_diagnostics as cloud_account_diagnostics
@@ -870,11 +870,7 @@ def _missions_with_traversals(data: Any) -> int | str:
         return "no mission store"
     count = 0
     for record in store.records:
-        events = (record.timeline or {}).get("finEvents") or []
-        if any(
-            isinstance(e, dict) and e.get("type") == "traversal"
-            for e in events
-        ):
+        if any(ev.kind == "traversal" for ev in record.events):
             count += 1
     return count
 
@@ -1167,8 +1163,7 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
         "rooms_source": rec.rooms_source,
         "tracked_rooms": rec.tracked_rooms,
     }
-    timeline = rec.timeline
-    if not isinstance(timeline, dict):
+    if rec.timeline is None:
         return {
             "available": False,
             **base,
@@ -1178,27 +1173,10 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
             ),
         }
 
-    events: list[dict[str, Any]] = []
-    rooms: list[dict[str, Any]] = []
-    for ev in fin_events_in_order(timeline):   # the cloud sends newest first
-        if ev.get("type") == "room":
-            room = ev.get("room") or {}
-            rooms.append(room)
-            events.append({
-                k: room.get(k)
-                for k in ("rid", "status", "reason", "passCount",
-                          "area", "passArea", "totalArea")
-            })
-
-    def _rids(pred: Any) -> set[str]:
-        return {
-            str(r.get("rid")) for r in rooms
-            if r.get("rid") not in (None, "") and pred(r)
-        }
-
-    seen = _rids(lambda _r: True)
-    cleaned = _rids(room_event_was_cleaned)
-    finished = _rids(lambda r: r.get("status") in ROOM_EVENT_DONE_STATUSES)
+    rooms = reports(rec.events, ROOM)
+    seen = {room.region_id for room in rooms}
+    cleaned = {room.region_id for room in rooms if room.cleaned}
+    finished = {room.region_id for room in rooms if room.finished}
     # BOTH ANSWERS, because they differ on purpose: room history counts a
     # room the robot cleaned floor in; the end gate and learned figures
     # count only a finished pass. A region in `cleaned` but not
@@ -1209,7 +1187,13 @@ def _last_mission_room_events(data: Any) -> dict[str, Any]:
         "rids_counted_as_cleaned": sorted(cleaned),
         "rids_finished": sorted(finished),
         "rids_seen_but_not_counted": sorted(seen - cleaned),
-        "room_events": events,
+        "room_events": [
+            {
+                "rid": room.region_id, "status": room.status, "passCount": room.passes,
+                "area": room.size, "passArea": room.pass_area, "totalArea": room.total_area,
+            }
+            for room in rooms
+        ],
     }
 
 
