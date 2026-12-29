@@ -122,3 +122,59 @@ class TestAPausedMissionGivenUp:
         await replay.unload()
         assert results == ["completed"]
         assert len(store.records) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("after", [None, _counts(944, 785, 77, 81)])
+    async def test_a_late_run_while_waiting_is_the_same_mission(
+        self, hass, monkeypatch, enable_custom_integrations, after,
+    ):
+        """The robot repeats `run` under the same start before its counters
+        are there: one mission and one event, not two."""
+        replay, results, entry = await self._play(hass, monkeypatch, None)
+        start = int(EPOCH)
+        for at, cycle, phase in ((5424, "clean", "run"), (5425, "none", "stop")):
+            await replay.at(at, {"cleanMissionStatus": {
+                "cycle": cycle, "phase": phase, "error": 0, "notReady": 0,
+                "mssnStrtTm": start, "nMssn": 944, "initiator": "schedule"}})
+        if after is not None:
+            await replay.at(5425.2, {"bbmssn": after})
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(days=365, seconds=COUNTERS_WAIT_SEC + 1))
+        await hass.async_block_till_done()
+        assert results == ["completed" if after is None else "cancelled"]
+        assert len(entry.runtime_data.mission_store.records) == 1
+        assert entry.runtime_data.ended_missions_waiting == set()
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("counted_first", [True, False])
+    async def test_the_cloud_corrects_what_the_count_decided(
+        self, hass, monkeypatch, enable_custom_integrations, counted_first,
+    ):
+        """The counters say not finished; the cloud then says why."""
+        start = int(EPOCH)
+
+        def status(cycle: str, phase: str, number: int = 944) -> dict[str, Any]:
+            return {"cleanMissionStatus": {
+                "cycle": cycle, "phase": phase, "error": 0, "notReady": 0, "sqft": 300,
+                "mssnStrtTm": start, "nMssn": number, "initiator": "schedule"}}
+
+        failed = {"bbmssn": _counts(944, 785, 77, 81)}
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup({
+            **status("none", "charge", 943), "bbmssn": BEFORE,
+            "bbrun": {"nStuck": 5, "nPicks": 5}, "batPct": 100, "sku": "j715020",
+            "softwareVer": "lewis+24.29.3", "pmaps": [{"map-1": "260918T160000"}],
+        }, cloud_pmaps=smart_map("map-1", [("1", "Kitchen", 600)]))
+        await replay.at(1, status("clean", "run"))
+        if counted_first:
+            await replay.at(3599, failed)
+        await replay.at(3600, status("none", "stop"))
+        await replay.at(3600.2, failed)
+        store = entry.runtime_data.mission_store
+        assert [r["result"] for r in store.records] == ["cancelled"]
+        store.backfill_from_cloud([{
+            "startTime": start, "timestamp": start + 3600, "done": "bat",
+            "done_raw": "bat", "pauseId": 0, "runM": 55, "sqft": 300, "durationM": 60}])
+        assert [r["result"] for r in store.records] == ["error"]
+        await replay.unload()

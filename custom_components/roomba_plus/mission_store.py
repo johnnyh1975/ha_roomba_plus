@@ -100,7 +100,20 @@ def _adopted_result(cloud: dict[str, Any]) -> tuple[str, int | None]:
 
 _TERMINAL_REPLAY_IMMUTABLE_FIELDS = frozenset({
     "id", "started_at", "ended_at", "duration_min", "initiator", "result",
+    "result_from_counters",
 })
+
+
+
+def _began_after(local: dict[str, Any], cloud: dict[str, Any]) -> bool:
+    """Whether the local mission began only after the cloud's had ended:
+    the one before it, paired by an end less than two minutes away."""
+    started = dt_util.parse_datetime(str(local.get("started_at") or ""))
+    try:
+        ended = float(cloud.get("timestamp") or 0)
+    except (TypeError, ValueError):
+        return False
+    return started is not None and ended > 0 and started.timestamp() >= ended
 
 
 class BackfillResult(NamedTuple):
@@ -2353,8 +2366,9 @@ class MissionStore:
             completed:3 / stuck:0 for a day that contained an error_battery
             mission, because done=='bat' was never corrected locally.
 
-          done_raw=='usrEnd' (user cancellation) or done=='cncl' with local 'completed'/
-          'stuck_and_resumed'
+          what the cloud's classification calls cancelled (`cncl`, `usrEnd`,
+          `full`, and `inc`/`schErr` without an error code), with local
+          'completed'/'stuck_and_resumed'
             → local result corrected to 'cancelled'. 'stuck_and_resumed' means
             "stuck, self-recovered, finished" — but if the user then cancelled
             before the mission actually finished, that reading is wrong. The
@@ -2362,6 +2376,11 @@ class MissionStore:
             only the final result changes. 'stuck_and_abandoned' is deliberately
             not touched: the robot stopped on its own, independently of any
             user action.
+
+        RESULT FROM THE COUNTERS (#339) -- `cancelled` because the robot did
+        not count the mission as done says that it was not finished, not why.
+        Such a record (`result_from_counters`) takes the cloud's result, an
+        error as well as a completed run.
 
         Both B1-EXT corrections use generic 'error'/'cancelled' (not granular
         'error_battery'/'cancelled_by_user') — those granular values only exist
@@ -2386,10 +2405,16 @@ class MissionStore:
 
         # B1-EXT — battery error / user cancellation result correction.
         done = (cloud.get("done") or "").strip()
-        done_raw = (cloud.get("done_raw") or "").strip()
         local_result = local.get("result")
+        by_count = (
+            local_result == "cancelled"
+            and bool(local.get("result_from_counters"))
+            and not _began_after(local, cloud)
+        )
 
-        if rewrite_allowed and done == "bat" and local_result in ("completed", "stuck_and_resumed"):
+        if rewrite_allowed and done == "bat" and (
+            by_count or local_result in ("completed", "stuck_and_resumed")
+        ):
             local["result"] = "error"
             local["result_corrected_from_cloud"] = True
             if local.get("error_code") is None and pause_id > 0:
@@ -2398,10 +2423,24 @@ class MissionStore:
 
         elif (
             rewrite_allowed
-            # OR WITHOUT ITS WORD (#339): a mission paused until the robot
-            # gave it up is `cncl` too, and was not finished either.
-            and (done_raw == "usrEnd" or done == "cncl")
+            and by_count
+            and (told := _adopted_result(cloud))[0] not in ("cancelled", "unknown")
+        ):
+            local["result"], code = told
+            local["result_corrected_from_cloud"] = True
+            if local.get("error_code") is None and code is not None:
+                local["error_code"] = code
+            wrote = True
+
+        elif (
+            rewrite_allowed
             and local_result in ("completed", "stuck_and_resumed")
+            # NOT ONLY THE USER'S STOP (#339): the same words the mission
+            # archive calls cancelled, so the two do not disagree.
+            and (
+                (cloud.get("done_raw") or "").strip() == "usrEnd"
+                or _adopted_result(cloud)[0] == "cancelled"
+            )
         ):
             local["result"] = "cancelled"
             local["result_corrected_from_cloud"] = True
