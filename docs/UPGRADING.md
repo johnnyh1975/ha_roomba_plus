@@ -67,6 +67,12 @@ What you may notice, on Classic robots:
   the completion rate and the streak can drop.
 - **The 30-day cleaning analytics sensor has a value**, and the mission
   progress leaves out the time a robot was paused or stuck.
+- **The trends for cleaning speed and dirt, and the health score, can
+  change** if the robot had a break of more than a week: the first three
+  cleans after it are left out now, not the three before it.
+- **The last mission summary has its recharges, dirt events and
+  evacuations**, a 0 included. Its attribute `cleaning_passes` is gone; it
+  was always empty.
 
 ---
 ## v4.9.1 — from v4.9.0
