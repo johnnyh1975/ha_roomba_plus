@@ -10,7 +10,7 @@ from custom_components.roomba_plus.sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_stability,
 )
-from tests.mission_records import record_of
+from tests.mission_records import archived, record_of
 
 def _make_entity(mission_status: dict):
     class _FakeEntity:
@@ -1255,9 +1255,9 @@ class TestAMissionTheArchiveHasNoRecordOf:
         now = dt_util.utcnow()
         archive = MagicMock()
         archive.record_count = 1
-        archive.all_derived_oldest_first.return_value = [
+        archive.latest = archived(
             {"end_ts": (now - datetime.timedelta(hours=archived_hours_ago)).isoformat()}
-        ]
+        )
         mission_store = MissionStore()
         for n, (hours_ago, source) in enumerate(local):
             record = record_of({

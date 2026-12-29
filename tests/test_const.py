@@ -958,8 +958,7 @@ FINISHED = {
     ("callbacks.py", "_async_update_robot_profile_store"),  # learned area/time
     ("mission_store.py", "timeline_room_coverage"),          # measurement
     ("room_times.py", "_timeline_rooms"),                  # learned room times (4.6.0: with reasons)
-    ("mission_archive.py", "_parse_derived"),               # completed/interrupted split
-    ("mission_archive.py", "_parse_timeline"),              # done/enter/interrupted split
+    ("mission_archive.py", "_rooms_completed"),             # passes and size, for the dirt index
 }
 
 
@@ -1197,15 +1196,14 @@ class TestTheDirtIndexDividesByRoomSize:
         assert area_m2 == pytest.approx(72 * SQFT_TO_M2)
 
     def test_the_archive_seeds_with_the_room_size(self):
-        from custom_components.roomba_plus.mission_archive import MissionArchive
+        from custom_components.roomba_plus.mission_archive import mission_from_history
 
-        arc = MissionArchive.__new__(MissionArchive)
-        derived = arc._parse_derived({
+        derived = mission_from_history({
             "nMssn": 1, "done": "ok",
             "timeline": {"finEvents": [{"type": "room", "room": dict(self.TWO_PASSES)}]},
         })
 
-        assert derived["rooms_completed"]["19"]["area"] == pytest.approx(72.0)
+        assert derived.rooms_completed["19"]["area"] == pytest.approx(72.0)
 
 
 # ── formerly tests/test_prime_platform_coverage.py ────────────────────

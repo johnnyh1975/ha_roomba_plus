@@ -21,15 +21,14 @@ from unittest.mock import patch
 import pytest
 from custom_components.roomba_plus.mission_archive import MAX_RECORDS
 from custom_components.roomba_plus.mission_archive import MissionArchive
-from custom_components.roomba_plus.mission_archive import _dedup_by_nmssn
-from custom_components.roomba_plus.mission_archive import _extract_rid
 from custom_components.roomba_plus.mission_archive import _ts_to_iso
-from custom_components.roomba_plus.mission_archive import _wl_floor
-from custom_components.roomba_plus.mission_archive import _wl_stability
+from custom_components.roomba_plus.mission_archive import mission_from_history
 from custom_components.roomba_plus import mission_archive as ma
 from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
+from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.mission_records import archive_of
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -115,41 +114,6 @@ def _make_hass() -> MagicMock:
     return hass
 
 
-class TestWlHelpers:
-    def test_floor_strong(self):
-        assert _wl_floor(_WL_BARS_STRONG) == 3
-
-    def test_floor_weak(self):
-        assert _wl_floor(_WL_BARS_WEAK) == 0
-
-    def test_floor_none(self):
-        assert _wl_floor(None) is None
-
-    def test_floor_zeros(self):
-        assert _wl_floor([0, 0, 0, 0, 0]) is None
-
-    def test_stability_strong(self):
-        # dominant bucket = 80/100 = 0.8
-        assert _wl_stability(_WL_BARS_STRONG) == 0.8
-
-    def test_stability_none(self):
-        assert _wl_stability(None) is None
-
-
-class TestExtractRid:
-    def test_string(self):
-        assert _extract_rid("19") == "19"
-
-    def test_dict_rid(self):
-        assert _extract_rid({"type": "rid", "rid": "21"}) == "21"
-
-    def test_dict_region_id(self):
-        assert _extract_rid({"region_id": "5"}) == "5"
-
-    def test_none(self):
-        assert _extract_rid(None) == ""
-
-
 class TestTsToIso:
     def test_valid(self):
         ts = int(datetime(2026, 6, 1, tzinfo=UTC).timestamp())
@@ -169,29 +133,23 @@ class TestParseDerived:
 
     def test_basic_fields(self):
         raw = _raw(n_mssn=42, sqft=350.0, dirt=8, wifi_channel=36)
-        d = self.archive._parse_derived(raw)
-        assert d["nMssn"] == 42
-        assert d["sqft"] == 350.0
-        assert d["dirt"] == 8
-        assert d["wifi_channel"] == 36
-        assert d["result"] == "completed"
-        assert d["initiator"] == "schedule"
-
-    def test_wl_signals(self):
-        raw = _raw(wl_bars=_WL_BARS_STRONG)
-        d = self.archive._parse_derived(raw)
-        assert d["wl_floor"] == 3
-        assert d["wl_stability"] == 0.8
+        d = mission_from_history(raw)
+        assert d.number == 42
+        assert d.sqft == 350.0
+        assert d.dirt == 8
+        assert d.wifi_channel == 36
+        assert d.result == "completed"
+        assert d.initiator == "schedule"
 
     def test_room_completion(self):
         raw = _raw(fin_events=[
             _room_done("19", passes=2, area=200.0),
             _room_done("21", passes=1, area=120.0),
         ])
-        d = self.archive._parse_derived(raw)
-        assert "19" in d["rooms_completed"]
-        assert d["rooms_completed"]["19"]["passes"] == 2
-        assert "21" in d["rooms_completed"]
+        d = mission_from_history(raw)
+        assert "19" in d.rooms_completed
+        assert d.rooms_completed["19"]["passes"] == 2
+        assert "21" in d.rooms_completed
 
     def test_room_visits_captures_rid_and_ts(self):
         """v3.2.0 ROOM-ACCESS — every room finEvent's (rid, ts) is kept,
@@ -204,8 +162,8 @@ class TestParseDerived:
             {"type": "room", "ts": 1696660945,
              "room": {"rid": "2", "status": 0, "passCount": 1, "totalArea": 90}},
         ])
-        d = self.archive._parse_derived(raw)
-        assert d["room_visits"] == [
+        d = mission_from_history(raw)
+        assert d.room_visits == [
             {"rid": "1", "ts": 1696660084, "ets": 1696660945},
             {"rid": "2", "ts": 1696660945},
         ]
@@ -220,8 +178,8 @@ class TestParseDerived:
             {"type": "room", "ts": 1797879924, "ets": 1797879951,
              "room": {"rid": "3", "status": 0}},
         ])
-        d = self.archive._parse_derived(raw)
-        assert d["room_visits"] == [
+        d = mission_from_history(raw)
+        assert d.room_visits == [
             {"rid": "15", "ts": 1797879669, "ets": 1797879919},
             {"rid": "3", "ts": 1797879924, "ets": 1797879951},
         ]
@@ -233,13 +191,13 @@ class TestParseDerived:
             raw = _raw(fin_events=[
                 {"type": "room", "ts": 100, "ets": bad_ets, "room": {"rid": "1", "status": 0}},
             ])
-            assert self.archive._parse_derived(raw)["room_visits"] == [
+            assert mission_from_history(raw).room_visits == [
                 {"rid": "1", "ts": 100},
             ]
         raw_eq = _raw(fin_events=[
             {"type": "room", "ts": 600, "ets": 600, "room": {"rid": "6", "status": 0}},
         ])
-        assert self.archive._parse_derived(raw_eq)["room_visits"] == [
+        assert mission_from_history(raw_eq).room_visits == [
             {"rid": "6", "ts": 600, "ets": 600},
         ]
 
@@ -263,7 +221,7 @@ class TestParseDerived:
             {"type": "room", "ts": 700, "ets": mission_end,
              "room": {"rid": "4", "status": 0}},
         ])
-        visits = self.archive._parse_derived(raw)["room_visits"]
+        visits = mission_from_history(raw).room_visits
         assert visits == [
             {"rid": "1", "ts": 100, "ets": 250},
             {"rid": "2", "ts": 270, "ets": 400},
@@ -274,6 +232,17 @@ class TestParseDerived:
             "1": 150, "2": 130, "3": 150, "4": 300,
         }
 
+    def test_an_event_of_the_same_second_does_not_end_a_visit(self):
+        """A drive that starts with the room gave it 0 seconds."""
+        raw = _raw(fin_events=[
+            {"type": "room", "ts": 100, "ets": 400, "room": {"rid": "1", "status": 0}},
+            {"type": "travel", "ts": 100, "ets": 105},
+            {"type": "travel", "ts": 400, "ets": 410},
+        ])
+        visits = mission_from_history(raw).room_visits
+        assert visits == [{"rid": "1", "ts": 100, "ets": 400}]
+        assert MissionArchive.time_per_room(visits) == {"1": 300}
+
     def test_room_visits_preserves_original_order(self):
         """Order matters — time-per-room is derived from consecutive
         entries' ts deltas, so this must NOT be deduplicated or sorted by
@@ -283,39 +252,20 @@ class TestParseDerived:
             {"type": "room", "ts": 200, "room": {"rid": "2", "status": 1}},
             {"type": "room", "ts": 300, "room": {"rid": "1", "status": 0}},
         ])
-        d = self.archive._parse_derived(raw)
-        assert [v["rid"] for v in d["room_visits"]] == ["1", "2", "1"]
+        d = mission_from_history(raw)
+        assert [v["rid"] for v in d.room_visits] == ["1", "2", "1"]
 
     def test_room_visits_skips_events_without_ts(self):
         raw = _raw(fin_events=[
             {"type": "room", "room": {"rid": "1", "status": 0}},  # no ts
         ])
-        d = self.archive._parse_derived(raw)
-        assert d["room_visits"] == []
+        d = mission_from_history(raw)
+        assert d.room_visits == []
 
     def test_room_visits_empty_when_no_room_events(self):
         raw = _raw(fin_events=[_traversal("19", "21")])
-        d = self.archive._parse_derived(raw)
-        assert d["room_visits"] == []
-
-    def test_traversal_rids_extracted(self):
-        raw = _raw(fin_events=[_traversal("19", "21")])
-        d = self.archive._parse_derived(raw)
-        assert "19" in d["traversal_rids"]
-        assert "21" in d["traversal_rids"]
-
-    def test_planned_room_order(self):
-        raw = _raw(upcoming=["19", "21", "5"])
-        d = self.archive._parse_derived(raw)
-        assert d["planned_room_order"] == ["19", "21", "5"]
-
-    def test_planned_room_order_lewis_format(self):
-        raw = _raw(upcoming=[
-            {"type": "rid", "rid": "19"},
-            {"type": "rid", "rid": "21"},
-        ])
-        d = self.archive._parse_derived(raw)
-        assert d["planned_room_order"] == ["19", "21"]
+        d = mission_from_history(raw)
+        assert d.room_visits == []
 
     @pytest.mark.parametrize("name", [
         "prime_x1_app_rooms_evac", "prime_mini_ha_room_stopped_sent_home",
@@ -327,50 +277,43 @@ class TestParseDerived:
         recharged = [r for r in _histories(json.loads(text)) if r["chrgs"]]
         assert recharged
         for record in recharged:
-            assert self.archive._parse_derived(record)["recharge_count"] == record["chrgs"]
+            assert mission_from_history(record).recharge_count == record["chrgs"]
             bare = {k: v for k, v in record.items() if k != "chrgs"}
-            assert self.archive._parse_derived(bare)["recharge_count"] == record["chrgs"]
+            assert mission_from_history(bare).recharge_count == record["chrgs"]
 
     def test_a_recorded_zero_is_kept_and_a_missing_figure_stays_unknown(self):
         """#352 (@BookCatKid, j7): 0 was stored as if it were missing."""
         keys = {"dirt": "dirt", "runM": "run_min", "sqft": "sqft"}
-        zeros = self.archive._parse_derived({**_raw(), **dict.fromkeys(keys, 0)})
-        assert [zeros[k] for k in keys.values()] == [0, 0, 0]
+        zeros = mission_from_history({**_raw(), **dict.fromkeys(keys, 0)})
+        assert [getattr(zeros, k) for k in keys.values()] == [0, 0, 0]
         absent = {k: v for k, v in _raw().items() if k not in keys}
-        unknown = self.archive._parse_derived(absent)
-        assert [unknown[k] for k in keys.values()] == [None, None, None]
+        unknown = mission_from_history(absent)
+        assert [getattr(unknown, k) for k in keys.values()] == [None, None, None]
 
     def test_missions_without_dirt_count_towards_the_dirt_baseline(self):
-        clean = [self.archive._parse_derived(_raw(n, dirt=0)) for n in range(1, 20)]
-        dirty = [self.archive._parse_derived(_raw(n, dirt=40)) for n in range(20, 23)]
+        clean = [mission_from_history(_raw(n, dirt=0)) for n in range(1, 20)]
+        dirty = [mission_from_history(_raw(n, dirt=40)) for n in range(20, 23)]
         assert MissionStore.compute_archive_stats(clean + dirty)["dirt_p75"] == 0
 
     def test_the_robots_own_recharge_count_wins(self):
         raw = {**_raw(fin_events=[{"type": "charge"}]), "chrgs": 0}
-        assert self.archive._parse_derived(raw)["recharge_count"] == 0
+        assert mission_from_history(raw).recharge_count == 0
 
-    def test_recharge_kidnap_count(self):
+    def test_recharges_and_emptyings_are_counted(self):
         raw = _raw(fin_events=[
             {"type": "charge"},
             {"type": "charge"},
-            {"type": "kidnap"},
+            {"type": "evac"},
         ])
-        d = self.archive._parse_derived(raw)
-        assert d["recharge_count"] == 2
-        assert d["kidnap_count"] == 1
-
-    def test_error_in_mission(self):
-        raw = _raw(fin_events=[
-            {"type": "error", "error": {"code": 224}},
-        ])
-        d = self.archive._parse_derived(raw)
-        assert 224 in d["error_in_mission"]
+        d = mission_from_history(raw)
+        assert d.recharge_count == 2
+        assert d.evac_count == 1
 
     def test_uses_classified_result(self):
         raw = _raw()
         raw["classified_result"] = "cancelled_by_user"
-        d = self.archive._parse_derived(raw)
-        assert d["result"] == "cancelled_by_user"
+        d = mission_from_history(raw)
+        assert d.result == "cancelled_by_user"
 
 
 class TestTimePerRoom:
@@ -425,7 +368,7 @@ class TestTimePerRoom:
             {"type": "room", "ts": 1798512335, "ets": 1798512951,
              "room": {"rid": "15", "status": 0}},
         ])
-        visits = MissionArchive()._parse_derived(raw)["room_visits"]
+        visits = mission_from_history(raw).room_visits
         assert MissionArchive.time_per_room(visits) == {"15": 616}
 
     def test_multi_room_with_travel_and_final_room_ets(self):
@@ -438,7 +381,7 @@ class TestTimePerRoom:
             {"type": "room", "ts": 1797879924, "ets": 1797879951,
              "room": {"rid": "3", "status": 0}},
         ])
-        visits = MissionArchive()._parse_derived(raw)["room_visits"]
+        visits = mission_from_history(raw).room_visits
         assert MissionArchive.time_per_room(visits) == {"15": 250, "3": 27}
 
     def test_invalid_or_malformed_ets_never_negative(self):
@@ -474,17 +417,13 @@ class TestFindByNMssn:
         assert self.archive.find_by_nMssn(102) is None
 
     def test_finds_matching_record(self):
-        self.archive._derived = [
-            {"nMssn": 101, "id": "a"},
-            {"nMssn": 102, "id": "b"},
-        ]
-        result = self.archive.find_by_nMssn(102)
-        assert result is not None
-        assert result["id"] == "b"
+        archive = archive_of([
+            {"nMssn": 101, "result": "a"}, {"nMssn": 102, "result": "b"},
+        ])
+        assert archive.find_by_nMssn(102).result == "b"
 
     def test_none_when_no_match(self):
-        self.archive._derived = [{"nMssn": 101, "id": "a"}]
-        assert self.archive.find_by_nMssn(999) is None
+        assert archive_of([{"nMssn": 101}]).find_by_nMssn(999) is None
 
 
 class TestMissionPath:
@@ -529,66 +468,6 @@ class TestMissionPath:
         assert [v["rid"] for v in result] == ["1", "2", "1"]
 
 
-class TestParseTimeline:
-    def setup_method(self):
-        self.archive = MissionArchive()
-
-    def test_plan_prepended(self):
-        raw = _raw(upcoming=["19", "21"])
-        tl = self.archive._parse_timeline(raw)
-        assert tl[0][0] == "plan"
-        assert tl[0][1]["rooms"] == ["19", "21"]
-
-    def test_room_done_entry(self):
-        raw = _raw(fin_events=[_room_done("19")])
-        tl = self.archive._parse_timeline(raw)
-        done_entries = [e for e in tl if e[0] == "room_done"]
-        assert len(done_entries) == 1
-        assert done_entries[0][1]["rid"] == "19"
-
-    def test_traversal_entry(self):
-        raw = _raw(fin_events=[_traversal("19", "21")])
-        tl = self.archive._parse_timeline(raw)
-        t_entries = [e for e in tl if e[0] == "traversal"]
-        assert len(t_entries) == 1
-        assert t_entries[0][1].get("srcRid") == "19"
-
-    def test_empty_finEvents(self):
-        raw = _raw()
-        tl = self.archive._parse_timeline(raw)
-        assert isinstance(tl, list)
-
-
-class TestIsAnomalous:
-    def _d(self, result="completed", kidnap=0, reloc=0, errors=None, disc=0):
-        return {
-            "result": result, "kidnap_count": kidnap,
-            "reloc_count": reloc, "error_in_mission": errors or [],
-            "disc_count": disc,
-        }
-
-    def test_completed_normal(self):
-        assert MissionArchive._is_anomalous(self._d()) is False
-
-    def test_error_result(self):
-        assert MissionArchive._is_anomalous(self._d(result="error_17")) is True
-
-    def test_kidnap(self):
-        assert MissionArchive._is_anomalous(self._d(kidnap=1)) is True
-
-    def test_high_reloc(self):
-        assert MissionArchive._is_anomalous(self._d(reloc=3)) is True
-
-    def test_reloc_below_threshold(self):
-        assert MissionArchive._is_anomalous(self._d(reloc=2)) is False
-
-    def test_error_code(self):
-        assert MissionArchive._is_anomalous(self._d(errors=[224])) is True
-
-    def test_cancelled_by_user(self):
-        assert MissionArchive._is_anomalous(self._d(result="cancelled_by_user")) is False
-
-
 class TestMissionArchiveAppend:
     def setup_method(self):
         self.archive = MissionArchive()
@@ -600,25 +479,8 @@ class TestMissionArchiveAppend:
     def test_derived_newest_first(self):
         self.archive._append(_raw(n_mssn=1))
         self.archive._append(_raw(n_mssn=2))
-        assert self.archive._derived[0]["nMssn"] == 2
-        assert self.archive._derived[1]["nMssn"] == 1
-
-    def test_timeline_co_indexed(self):
-        raw = _raw(n_mssn=5, upcoming=["19"])
-        self.archive._append(raw)
-        assert len(self.archive._derived) == len(self.archive._timeline)
-        assert self.archive._timeline[0][0][0] == "plan"
-
-    def test_layer3_stored_for_anomalous(self):
-        raw = _raw(n_mssn=7, done="stuck", pause_id=17,
-                   fin_events=[_room_done("19")])
-        self.archive._append(raw)
-        assert 7 in self.archive._raw
-
-    def test_layer3_not_stored_for_normal(self):
-        raw = _raw(n_mssn=8)
-        self.archive._append(raw)
-        assert 8 not in self.archive._raw
+        assert self.archive._records[0].number == 2
+        assert self.archive._records[1].number == 1
 
     def test_fifo_trim(self):
         # Fill to MAX_RECORDS + 1
@@ -626,11 +488,11 @@ class TestMissionArchiveAppend:
             self.archive._append(_raw(n_mssn=i))
         assert self.archive.record_count == MAX_RECORDS
         # Oldest (nMssn=1) should have been dropped
-        assert self.archive._derived[-1]["nMssn"] == 2
+        assert self.archive._records[-1].number == 2
 
     def test_cumulative_sqft_increments_per_mission(self):
         """v2.9.0 (J) — running total for total_cleaned_area, immune to
-        the FIFO eviction that summing _derived live would suffer from."""
+        the FIFO eviction that summing the records live would suffer from."""
         self.archive._append(_raw(n_mssn=1, sqft=300.0))
         self.archive._append(_raw(n_mssn=2, sqft=400.0))
         assert self.archive.cumulative_sqft == 700.0
@@ -638,14 +500,14 @@ class TestMissionArchiveAppend:
     def test_cumulative_sqft_survives_fifo_eviction(self):
         """The whole point of this field: once an old mission's record is
         evicted by the FIFO trim, its area must still count toward the
-        running total — unlike summing _derived (the currently-held list)
+        running total — unlike summing the records (the currently-held list)
         live, which would silently lose it.
         """
         for i in range(1, MAX_RECORDS + 2):
             self.archive._append(_raw(n_mssn=i, sqft=10.0))
         # MAX_RECORDS + 1 missions appended, each contributing 10.0 sqft —
         # the running total must reflect ALL of them, even though only
-        # MAX_RECORDS records remain in _derived after the trim.
+        # MAX_RECORDS records remain after the trim.
         assert self.archive.cumulative_sqft == (MAX_RECORDS + 1) * 10.0
         assert self.archive.record_count == MAX_RECORDS
 
@@ -692,7 +554,50 @@ class TestMissionArchiveStorage:
         assert archive2.record_count == 2
         assert archive2.last_nMssn == 2
         assert archive2.initial_load_done is True
-        assert archive2._derived[0]["nMssn"] == 2  # newest first
+        assert archive2._records[0].number == 2  # newest first
+
+    @pytest.mark.asyncio
+    async def test_a_file_of_an_older_version_is_read_and_stays_readable_for_it(self):
+        """Its missions keep their keys, so 4.9.2 reads the file again. The
+        events it kept become the timeline, its extracts go (#348)."""
+        used = {
+            "nMssn": 945, "start_ts": "2026-12-28T10:42:31+00:00",
+            "end_ts": "2026-12-28T11:02:31+00:00", "duration_min": 20,
+            "run_min": 11, "sqft": 120.0, "dirt": 0, "wifi_channel": 6,
+            "result": "error_43", "pause_id": 43, "initiator": "rmtApp",
+            "room_visits": [{"rid": "15", "ts": 1798512335, "ets": 1798512951}],
+            "rooms_completed": {"15": {"passes": 1, "area": 110.0}},
+            "recharge_count": 0, "evac_count": 1,
+        }
+        unused = {
+            "wl_floor": 0, "wl_stability": 0.8, "pmap_id": None, "pmapv_id": None,
+            "traversal_rids": ["23"], "planned_room_order": [], "rooms_interrupted": [],
+            "kidnap_count": 0, "reloc_count": 0, "disc_count": 0,
+            "error_in_mission": [], "unknown_event_types": ["plan"],
+        }
+        store_mock = MagicMock()
+        store_mock.async_load = AsyncMock(return_value={
+            "version": 1, "last_nMssn": 945, "last_nMssn_start_ts": 1798454551,
+            "initial_load_done": True, "paged_back_done": True, "dedup_v1_done": True,
+            "derived": [{**used, **unused}],
+            "timeline": [[["traversal", {}]]], "raw": {"945": [{"type": "error"}]},
+            "cumulative_sqft": 5000.0,
+        })
+        store_mock.async_save = AsyncMock()
+        with patch("custom_components.roomba_plus.mission_archive.Store",
+                   return_value=store_mock):
+            archive = MissionArchive()
+            await archive.async_load(_make_hass(), "e")
+            await archive.async_save(_make_hass(), "e")
+
+        assert archive.latest.error_code == 43
+        assert archive.cumulative_sqft == 5000.0
+        assert store_mock.async_save.await_args.args[0] == {
+            "version": 1, "last_nMssn": 945, "last_nMssn_start_ts": 1798454551,
+            "initial_load_done": True, "paged_back_done": True, "dedup_v1_done": True,
+            "derived": [{**used, "timeline": {"finEvents": [{"type": "error"}]}}],
+            "cumulative_sqft": 5000.0,
+        }
 
     @pytest.mark.asyncio
     async def test_last_nmssn_start_ts_roundtrips(self):
@@ -728,7 +633,7 @@ class TestMissionArchiveStorage:
     async def test_last_nmssn_start_ts_migration_seed_from_derived(self):
         """v2.8.6 — installations upgrading from a version that never
         persisted last_nMssn_start_ts must have it seeded once from the
-        currently-held derived record matching last_nMssn, not left at 0
+        currently-held record matching last_nMssn, not left at 0
         (which would make the discontinuity guard's chronological check
         trivially true for the first delta_update call after upgrade).
         """
@@ -739,9 +644,7 @@ class TestMissionArchiveStorage:
             "version": 1,
             "last_nMssn": 5,
             "initial_load_done": True,
-            "derived": archive._derived,
-            "timeline": archive._timeline,
-            "raw": {},
+            "derived": [r.to_archive() for r in archive._records],
             "cumulative_sqft": 0.0,
         }
         store_mock = MagicMock()
@@ -834,7 +737,7 @@ class TestMissionArchiveStorage:
     async def test_cumulative_sqft_not_reseeded_once_persisted(self):
         """Once cumulative_sqft has been persisted (even as 0.0, a valid
         value for a robot truly with no sqft data anywhere), it must be
-        loaded as-is — never re-derived from _derived on subsequent loads,
+        loaded as-is — never summed again on subsequent loads,
         since that live recomputation is exactly the bug this field fixes.
         """
         archive = MissionArchive()
@@ -855,58 +758,8 @@ class TestMissionArchiveStorage:
 
         assert archive.cumulative_sqft == 50_000.0, (
             "Must use the persisted value, not re-sum the (possibly "
-            "FIFO-trimmed) currently-held _derived list"
+            "FIFO-trimmed) currently-held list"
         )
-
-
-class TestDedupByNmssn:
-    """Unit tests for the pure _dedup_by_nmssn helper (no HA fixtures)."""
-
-    def test_no_duplicates_passthrough(self):
-        derived = [{"nMssn": 2}, {"nMssn": 1}]
-        timeline = [["a"], ["b"]]
-        out_d, out_t, removed = _dedup_by_nmssn(derived, timeline)
-        assert out_d == derived
-        assert out_t == timeline
-        assert removed == 0
-
-    def test_tripled_range_collapses_to_singles(self):
-        """Mirrors the field data pattern: a contiguous nMssn range
-        appearing exactly 3x, interleaved with newer/older single
-        entries — same shape as the pre-v2.8.6-fix corruption."""
-        derived = (
-            [{"nMssn": 25}]
-            + [{"nMssn": n} for n in range(20, 10, -1)] * 3
-            + [{"nMssn": 9}]
-        )
-        timeline = [[f"t{i}"] for i in range(len(derived))]
-        out_d, out_t, removed = _dedup_by_nmssn(derived, timeline)
-
-        out_ids = [r["nMssn"] for r in out_d]
-        assert out_ids == [25] + list(range(20, 10, -1)) + [9]
-        assert removed == 20  # 10 values * 2 extra copies each
-        assert len(out_t) == len(out_d)
-
-    def test_keeps_first_occurrence_co_indexed_with_timeline(self):
-        derived = [
-            {"nMssn": 1, "marker": "first"},
-            {"nMssn": 1, "marker": "second"},
-        ]
-        timeline = [["keep-me"], ["drop-me"]]
-        out_d, out_t, removed = _dedup_by_nmssn(derived, timeline)
-        assert removed == 1
-        assert out_d == [{"nMssn": 1, "marker": "first"}]
-        assert out_t == [["keep-me"]]
-
-    def test_invalid_nmssn_never_deduped(self):
-        """Records with no usable nMssn (<=0) are passed through as-is —
-        mirrors the n_mssn > 0 guard used when building _archived_nmssns,
-        so a string of unparseable records never collapses to one."""
-        derived = [{"nMssn": 0}, {"nMssn": 0}, {"nMssn": None}]
-        timeline = [[], [], []]
-        out_d, out_t, removed = _dedup_by_nmssn(derived, timeline)
-        assert out_d == derived
-        assert removed == 0
 
 
 class TestMissionArchiveDedupV1:
@@ -950,10 +803,9 @@ class TestMissionArchiveDedupV1:
                    return_value=store_mock):
             await archive.async_load(hass, "e")
 
-        nmssns = [r["nMssn"] for r in archive._derived]
+        nmssns = [r.number for r in archive._records]
         assert len(nmssns) == len(set(nmssns)), "duplicates must be gone"
         assert archive.record_count == 40  # 425..386 inclusive, unique
-        assert len(archive._timeline) == archive.record_count
 
     @pytest.mark.asyncio
     async def test_dedup_sets_flag_and_triggers_one_save(self):
@@ -993,7 +845,7 @@ class TestMissionArchiveDedupV1:
             await archive.async_load(hass, "e")
 
         store_mock.async_save.assert_not_awaited()
-        nmssns = [r["nMssn"] for r in archive._derived]
+        nmssns = [r.number for r in archive._records]
         assert len(nmssns) != len(set(nmssns)), (
             "flag already set — duplicates must be left exactly as found, "
             "proving the gate (not a content check) controls the scan"
@@ -1074,7 +926,7 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            result = await archive.async_delta_update(_raw(n_mssn=5), hass, "e")
+            result = await archive.async_delta_update([_raw(n_mssn=5)], hass, "e")
         assert result is True
         assert archive.record_count == 1
         assert archive.last_nMssn == 5
@@ -1088,7 +940,7 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            result = await archive.async_delta_update(_raw(n_mssn=5), hass, "e")
+            result = await archive.async_delta_update([_raw(n_mssn=5)], hass, "e")
         assert result is False
         assert archive.record_count == 1
 
@@ -1124,7 +976,7 @@ class TestMissionArchiveDedupV1:
             # start_time — that's what makes this a reset, not a stale
             # duplicate of the original mission 1).
             result = await archive.async_delta_update(
-                _raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400), hass, "e",
+                [_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)], hass, "e",
             )
 
         assert result is True, (
@@ -1152,7 +1004,7 @@ class TestMissionArchiveDedupV1:
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             await archive.async_delta_update(
-                _raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400), hass, "e",
+                [_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)], hass, "e",
             )
             # last_nMssn must now reflect the NEW epoch, not the old one.
             assert archive.last_nMssn == 1
@@ -1167,7 +1019,7 @@ class TestMissionArchiveDedupV1:
                 # Mission 2 of the new epoch — must NOT re-trigger the
                 # discontinuity warning (1 < 5 would have, 2 < 1 does not).
                 await archive.async_delta_update(
-                    _raw(n_mssn=2, start_time=_NOW_TS + 30 * 86400 + 3600),
+                    [_raw(n_mssn=2, start_time=_NOW_TS + 30 * 86400 + 3600)],
                     hass, "e",
                 )
             mock_warn.assert_not_called()
@@ -1190,7 +1042,7 @@ class TestMissionArchiveDedupV1:
                 "warning",
             ) as mock_warn:
                 for i in range(1, 6):
-                    await archive.async_delta_update(_raw(n_mssn=i), hass, "e")
+                    await archive.async_delta_update([_raw(n_mssn=i)], hass, "e")
             mock_warn.assert_not_called()
         assert archive.record_count == 5
         assert archive.last_nMssn == 5
@@ -1239,7 +1091,7 @@ class TestMissionArchiveDedupV1:
             ) as mock_warn:
                 # 742 was never archived before — a legitimate gap, not a
                 # recycled value. Far below last_nMssn=858 but NOT a collision.
-                result = await archive.async_delta_update(_raw(n_mssn=742), hass, "e")
+                result = await archive.async_delta_update([_raw(n_mssn=742)], hass, "e")
             mock_warn.assert_not_called()
 
         assert result is True  # appended normally, as any new record would be
@@ -1268,17 +1120,72 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            await archive.async_delta_update(_raw(n_mssn=742), hass, "e")
+            await archive.async_delta_update([_raw(n_mssn=742)], hass, "e")
             # Same cloud refresh re-feeds the tail of the window, including
             # records already archived before this call.
             for n in (850, 851, 852, 856, 858):
-                result = await archive.async_delta_update(_raw(n_mssn=n), hass, "e")
+                result = await archive.async_delta_update([_raw(n_mssn=n)], hass, "e")
                 assert result is False, (
                     f"nMssn={n} was already archived — must be deduped, "
                     "not re-appended"
                 )
 
         assert archive.record_count == count_before + 1  # only 742 is new
+
+
+class TestTheCourseOfAMission:
+    """The archive lost the plan, the room of a crossing, the error and the
+    map (#348, @BookCatKid). It keeps the cloud's timeline as it came."""
+
+    @staticmethod
+    def _braava() -> dict:
+        record = json.loads((FIXTURES / "roomba_plus_export_braava_m6.json").read_text())
+        return {**record, "startTime": 1790615250, "timestamp": 1790616400}
+
+    def test_nothing_of_a_recorded_timeline_is_lost(self):
+        raw = self._braava()
+        assert {"plan", "traversal", "room"} <= {e["type"] for e in raw["timeline"]["finEvents"]}
+        archive = MissionArchive()
+        archive._append(raw)
+        read_again = MissionRecord.from_archive(archive.latest.to_archive())
+        assert read_again.timeline == raw["timeline"]
+        assert read_again.wifi_bars == raw["wlBars"]
+        assert read_again.pmaps_info[0]["pmap_id"] == raw["pmaps_info"][0]["pmap_id"]
+
+    def test_the_map_is_known_from_either_field(self):
+        history = json.loads((FIXTURES / "irobot_missionhistory_i3plus.json").read_text())
+        for raw in history:
+            by_info = mission_from_history(raw).pmaps_info
+            assert len(by_info) == 1 and set(by_info[0]) == {"pmap_id", "pmapv_id"}
+            bare = {k: v for k, v in raw.items() if k != "pmaps_info"}
+            assert mission_from_history(bare).pmaps_info == by_info
+        assert mission_from_history(_raw()).pmaps_info is None
+
+    @pytest.mark.asyncio
+    async def test_a_refresh_completes_what_an_older_version_stored(self):
+        """Once, with one save; the area counts once in the lifetime total."""
+        raws = [_raw(n, fin_events=[_room_done("19")]) for n in (1, 2)]
+        old = [mission_from_history(raw).to_archive() for raw in raws]
+        for stored in old:
+            del stored["timeline"]
+            stored["recharge_count"] = 7
+        a = archive_of(old)
+        a.async_save = AsyncMock()
+        total = a.cumulative_sqft
+        assert await a.async_delta_update(raws, MagicMock(), "e") is True
+        assert [r.timeline for r in a.records] == [raw["timeline"] for raw in raws]
+        assert [r.recharge_count for r in a.records] == [0, 0]
+        assert a.cumulative_sqft == total
+        assert await a.async_delta_update(raws, MagicMock(), "e") is False
+        a.async_save.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_what_the_cloud_no_longer_says_stays(self):
+        a = _archive()
+        raw = _raw(1, fin_events=[_room_done("19")])
+        await a.async_delta_update([raw], MagicMock(), "e")
+        await a.async_delta_update([{**raw, "timeline": None, "dirt": 9}], MagicMock(), "e")
+        assert (a.latest.timeline, a.latest.dirt) == (raw["timeline"], 9)
 
 
 class TestMissionArchiveQueries:
@@ -1298,14 +1205,9 @@ class TestMissionArchiveQueries:
             fin_events=[_traversal("19", "21"), _room_done("19"), _room_done("21")],
         ))
 
-    def test_traversal_missions(self):
-        tm = self.archive.traversal_missions()
-        assert len(tm) == 1
-        assert tm[0]["nMssn"] == 3
-
-    def test_recent_derived_30d(self):
-        recent = self.archive.recent_derived(days=30)
-        n_mssns = {r["nMssn"] for r in recent}
+    def test_recent_30d(self):
+        recent = self.archive.recent(days=30)
+        n_mssns = {r.number for r in recent}
         assert 2 in n_mssns
         assert 3 in n_mssns
         assert 1 not in n_mssns
@@ -1316,10 +1218,11 @@ class TestMissionArchiveQueries:
         assert len(channels) == 3
         assert all(c == 6 for c in channels)
 
-    def test_latest_derived(self):
-        latest = self.archive.latest_derived(n=1)
-        assert len(latest) == 1
-        assert latest[0]["nMssn"] == 3  # newest
+    def test_the_latest_and_the_order(self):
+        assert self.archive.latest.number == 3
+        assert [r.number for r in self.archive.records] == [1, 2, 3]
+        assert MissionArchive().latest is None
+        assert MissionArchive().records == []
 
 
 class TestMissionArchiveCorruptionResilience:
@@ -1352,11 +1255,11 @@ class TestMissionArchiveCorruptionResilience:
             "last_nMssn": 0,
         })
         # null record filtered out, no crash
-        assert all(isinstance(r, dict) for r in ma._derived)
+        assert [r.number for r in ma._records] == [5]
 
     def test_null_derived_list(self):
         ma = self._load_with({"derived": None, "timeline": None, "raw": None})
-        assert ma._derived == []
+        assert ma._records == []
 
 
 # ── formerly tests/test_coverage_mission_archive.py ─────────────────────────────
@@ -1417,8 +1320,7 @@ class TestInitialLoad:
             c.kwargs.get("page_size") == 100
             for c in api.get_mission_history_page.await_args_list
         )
-        assert [d["nMssn"] for d in a._derived] == [3, 2, 1, 0]
-        assert len(a._timeline) == 4
+        assert [d.started_at for d in a._records] == [_ts_to_iso(ts) for ts in (300, 200, 100, 50)]
         assert a.initial_load_done and not a.needs_cloud_load
         assert a._paged_back_done is True
 
@@ -1430,20 +1332,20 @@ class TestInitialLoad:
         api = _api(first=[_raw_m(3, 300), _raw_m(2, 200)], pages=[[]])
         a = _archive()
         for record in (_raw_m(2, 200), _raw_m(3, 300)):
-            await a.async_delta_update(record, MagicMock(), "e1")
+            await a.async_delta_update([record], MagicMock(), "e1")
         await a.async_initial_load(api, "B", MagicMock(), "e1")
 
         api.get_mission_history.assert_not_awaited()
         assert a.initial_load_done
         assert _befores(api) == [200], "paging back still starts behind the window"
-        assert [d["nMssn"] for d in a._derived] == [3, 2]
+        assert [d.number for d in a._records] == [3, 2]
 
     @pytest.mark.asyncio
     async def test_the_first_page_is_stored_by_start_time_whatever_the_cloud_order(self):
         api = _api(first=[_raw_m(2, 200), _raw_m(3, 300), _raw_m(1, 100)])
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert [d["nMssn"] for d in a._derived] == [3, 2, 1]
+        assert [d.number for d in a._records] == [3, 2, 1]
 
     @pytest.mark.asyncio
     async def test_a_cloud_that_ignores_the_cursor_is_asked_once(self):
@@ -1456,7 +1358,7 @@ class TestInitialLoad:
         await a.async_initial_load(api, "B", MagicMock(), "e1")
         api.get_mission_history.assert_awaited_once()
         assert api.get_mission_history_page.await_count == 1
-        assert len(a._derived) == 33
+        assert len(a._records) == 33
         assert a._paged_back_done is True
 
     @pytest.mark.asyncio
@@ -1470,21 +1372,21 @@ class TestInitialLoad:
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
         assert _befores(api) == [200, 100]
-        assert len(a._derived) == 3
+        assert len(a._records) == 3
 
     @pytest.mark.asyncio
     async def test_a_failing_page_keeps_what_was_fetched_and_resumes_next_start(self):
         api = _api(first=[_raw_m(3, 300)], pages=[[_raw_m(2, 200)], RuntimeError("cloud")])
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert [d["nMssn"] for d in a._derived] == [3, 2]
+        assert [d.number for d in a._records] == [3, 2]
         assert a._paged_back_done is False and a.needs_cloud_load
 
         api2 = _api(first=[_raw_m(9, 900)], pages=[[_raw_m(1, 100)], []])
         await a.async_initial_load(api2, "B", MagicMock(), "e1")
         api2.get_mission_history.assert_not_awaited()
         assert _befores(api2) == [200, 100], "resumes from the oldest stored mission"
-        assert [d["nMssn"] for d in a._derived] == [3, 2, 1]
+        assert [d.number for d in a._records] == [3, 2, 1]
         assert not a.needs_cloud_load
 
     @pytest.mark.asyncio
@@ -1502,7 +1404,7 @@ class TestInitialLoad:
         await a.async_initial_load(api, "B", MagicMock(), "e1")
         sizes = [c.kwargs["page_size"] for c in api.get_mission_history_page.await_args_list]
         assert sizes == [100, 10]
-        assert [d["nMssn"] for d in a._derived] == [3]
+        assert [d.number for d in a._records] == [3]
         assert a._paged_back_done is True and not a.needs_cloud_load
 
     @pytest.mark.asyncio
@@ -1517,7 +1419,7 @@ class TestInitialLoad:
         await a.async_initial_load(api, "B", MagicMock(), "e1")
         sizes = [c.kwargs["page_size"] for c in api.get_mission_history_page.await_args_list]
         assert sizes == [100, 10, 10]
-        assert [d["nMssn"] for d in a._derived] == [3, 2]
+        assert [d.number for d in a._records] == [3, 2]
         assert a._paged_back_done is True
 
     @pytest.mark.asyncio
@@ -1544,7 +1446,7 @@ class TestInitialLoad:
         )
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert [d["nMssn"] for d in a._derived] == [3, 2, 1]
+        assert [d.number for d in a._records] == [3, 2, 1]
         assert a.last_nMssn == 3
         assert a._paged_back_done is True
         assert api.get_mission_history_page.await_count == 1
@@ -1557,7 +1459,7 @@ class TestInitialLoad:
         )
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert [d["nMssn"] for d in a._derived] == [12, 11, 10, 9, 8]
+        assert [d.number for d in a._records] == [12, 11, 10, 9, 8]
         assert a.last_nMssn == 12
         assert a._paged_back_done is True
 
@@ -1567,7 +1469,7 @@ class TestInitialLoad:
         api.get_mission_history = AsyncMock(side_effect=RuntimeError("cloud"))
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert a.initial_load_done and a._derived == []
+        assert a.initial_load_done and a._records == []
         api.get_mission_history_page.assert_not_awaited()
         assert a.needs_cloud_load, "an empty archive tries the first page again next start"
 
@@ -1577,7 +1479,7 @@ class TestInitialLoad:
         a = _archive()
         a._archived_nmssns = {1}
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert [d["nMssn"] for d in a._derived] == [2]
+        assert [d.number for d in a._records] == [2]
 
     @pytest.mark.parametrize("first", [
         ["junk", 42],                 # nothing that is a record
@@ -1618,7 +1520,7 @@ class TestInitialLoad:
 
         api.get_mission_history.assert_not_awaited()
         assert _befores(api) == [1000, 800]
-        assert [d["start_ts"] for d in a._derived] == [
+        assert [d.started_at for d in a._records] == [
             _ts_to_iso(ts) for ts in (2000, 1000, 900, 800)
         ]
         assert a.last_nMssn == 2, "older missions do not move the high-water mark"
@@ -1636,7 +1538,7 @@ class TestInitialLoad:
         )
         a = _archive()
         await a.async_initial_load(api, "B", MagicMock(), "e1")
-        assert [d["nMssn"] for d in a._derived] == [5, 4, 3]
+        assert [d.number for d in a._records] == [5, 4, 3]
         assert api.get_mission_history_page.await_count == 1
         assert a._paged_back_done is True
 
@@ -1660,7 +1562,7 @@ class TestAppendOlder:
         a._append(_raw_m(3, 300))
         a._append(_raw_m(7, 100), older=True)
         assert a.last_nMssn == 3 and a._last_nMssn_start_ts == 300
-        assert [d["nMssn"] for d in a._derived] == [3, 7]
+        assert [d.number for d in a._records] == [3, 7]
 
 
 class TestPagedBackPersistence:
@@ -1697,19 +1599,7 @@ class TestClassification:
         """The archive had a rule of its own, which called this completed
         (#352)."""
         raw = _raw_m(1, 100) | {"done": "ok", "done_raw": "usrEnd"}
-        assert MissionArchive()._parse_derived(raw)["result"] == "cancelled_by_user"
-
-    def test_wifi_bars_with_no_signal_have_no_floor_or_stability(self):
-        assert ma._wl_floor([0, 0, 0, 0, 0]) is None
-        assert ma._wl_stability([0, 0, 0, 0, 0]) is None
-        assert ma._wl_floor([1, 1, 1, 1, 10]) == 4
-
-    @pytest.mark.parametrize("derived,anomalous", [
-        ({"result": "completed", "disc_count": 2}, True),
-        ({"result": "completed", "disc_count": 1}, False),
-    ])
-    def test_repeated_disconnects_make_a_mission_anomalous(self, derived, anomalous):
-        assert ma.MissionArchive._is_anomalous(derived) is anomalous
+        assert mission_from_history(raw).result == "cancelled_by_user"
 
 
 class TestEventCounting:
@@ -1722,25 +1612,15 @@ class TestEventCounting:
             {"type": "room", "room": {"rid": "3", "status": 5}},
             {"type": "room", "room": {"rid": "3", "status": 5}},
         ]})
-        d = _archive()._parse_derived(raw)
-        assert (d["evac_count"], d["reloc_count"], d["disc_count"]) == (1, 1, 1)
-        assert d["rooms_interrupted"] == ["3"], "a room interrupted twice is listed once"
-
-    def test_the_timeline_marks_entered_rooms_and_robot_events(self):
-        raw = _raw_m(6, 600, timeline={"finEvents": [
-            "junk",
-            {"type": "room", "ts": 610, "room": {"rid": "3", "status": 1}},
-            {"type": "kidnap", "ts": 620},
-        ]})
-        assert _archive()._parse_timeline(raw) == [["room_enter", {"rid": "3"}], ["kidnap", {}]]
-
+        d = mission_from_history(raw)
+        assert d.evac_count == 1
+        assert d.rooms_completed == {}, "an interrupted room is not finished"
 
 class TestRecentDerived:
 
     def test_undated_and_unreadable_records_are_skipped(self):
         from homeassistant.util import dt as dt_util
 
-        a = _archive()
         now = dt_util.utcnow().replace(tzinfo=None).isoformat()
-        a._derived = [{"start_ts": None}, {"start_ts": "garbage"}, {"start_ts": now}]
-        assert len(a.recent_derived(30)) == 1, "a naive timestamp is read as UTC"
+        a = archive_of([{"start_ts": None}, {"start_ts": "garbage"}, {"start_ts": now}])
+        assert len(a.recent(30)) == 1, "a naive timestamp is read as UTC"

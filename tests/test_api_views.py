@@ -30,7 +30,7 @@ from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import datetime as dt
 from types import SimpleNamespace
-from tests.mission_records import record_of, records_of
+from tests.mission_records import archive_of, record_of, records_of
 
 
 def _cloud_rec(
@@ -1855,10 +1855,7 @@ class TestResolveCloudMissionMapRecord:
 
 
 def _real_mission_archive(derived_records: list[dict]):
-    from custom_components.roomba_plus.mission_archive import MissionArchive
-    archive = MissionArchive()
-    archive._derived = derived_records
-    return archive
+    return archive_of(reversed(derived_records))
 
 
 class TestMissionPathView:

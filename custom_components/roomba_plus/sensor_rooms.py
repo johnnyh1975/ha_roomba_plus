@@ -2466,9 +2466,8 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
         archive = data.mission_archive
         if archive is not None:
             from .mission_archive import MissionArchive
-            for record in archive.all_derived_oldest_first():
-                visits = record.get("room_visits") or []
-                for rid, seconds in MissionArchive.time_per_room(visits).items():
+            for record in archive.records:
+                for rid, seconds in MissionArchive.time_per_room(record.room_visits or []).items():
                     if seconds > 0:
                         time_by_room[rid] = time_by_room.get(rid, 0) + seconds
                         missions_by_room[rid] = missions_by_room.get(rid, 0) + 1

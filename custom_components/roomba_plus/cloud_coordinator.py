@@ -1272,21 +1272,18 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ]
                 # ARC1 (v2.8.0) — delta-update the persistent mission archive.
                 # Process reversed (oldest first) so _last_nMssn advances correctly.
-                # async_delta_update skips duplicates via _archived_nmssns.
                 if self._mission_archive is not None:
                     # `config_entry` is non-optional in this
                     # coordinator's __init__; the base class types it
-                    # `ConfigEntry | None`. Bound once here rather than
-                    # asserted inside the loop.
+                    # `ConfigEntry | None`.
                     _entry_id = (
                         self.config_entry.entry_id
                         if self.config_entry is not None
                         else ""
                     )
-                    for _r in reversed(result["mission_history_raw"]):
-                        await self._mission_archive.async_delta_update(
-                            _r, self.hass, _entry_id
-                        )
+                    await self._mission_archive.async_delta_update(
+                        result["mission_history_raw"][::-1], self.hass, _entry_id
+                    )
                 # Aggregate ALL records for lifetime totals.
                 result["mission_history"] = _aggregate_history(raw_history)
                 _LOGGER.debug(

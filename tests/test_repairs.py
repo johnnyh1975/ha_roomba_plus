@@ -37,7 +37,7 @@ from custom_components.roomba_plus import repairs as rp
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
-from tests.mission_records import record_of
+from tests.mission_records import archive_of, archived, record_of
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -1161,18 +1161,15 @@ class TestErrorRecurrenceArchivePreferred:
     def _archive_with_pause_ids(self, pause_id: int, count: int):
         from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
-        archive = MissionArchive()
         now_str = dt_util.utcnow().isoformat()
-        # MissionArchive.recent_derived() is newest-first, mirroring how
-        # _derived is actually populated in production (insert(0, ...)).
-        archive._derived = [
+        archive = archive_of([
             {
                 "nMssn": i, "start_ts": now_str, "end_ts": now_str,
                 "duration_min": 60, "result": f"error_{pause_id}",
                 "pause_id": pause_id, "initiator": "schedule",
             }
             for i in range(count)
-        ]
+        ])
         return archive
 
     def _entry(self, ms=None, archive=None, aligner=None):
@@ -1243,18 +1240,17 @@ class TestErrorRecurrenceArchivePreferred:
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
 
-        archive = MissionArchive()
         old_ts = (dt_util.utcnow() - timedelta(days=90)).isoformat()
-        archive._derived = [
+        archive = archive_of([
             {
                 "nMssn": i, "start_ts": old_ts, "end_ts": old_ts,
                 "duration_min": 60, "result": "error_216",
                 "pause_id": 216, "initiator": "schedule",
             }
             for i in range(5)
-        ]
+        ])
         assert archive.record_count > 0  # the old, insufficient check would pass here
-        assert archive.recent_derived(days=30) == []  # but the real window is empty
+        assert archive.recent(days=30) == []  # but the real window is empty
 
         ms = TestErrorRecurrence()._ms_with_errors(15, 3)
         entry = self._entry(ms=ms, archive=archive)
@@ -1283,13 +1279,12 @@ class TestCancellationRecurrence:
     def _archive_with_results(self, results: list[str]):
         from custom_components.roomba_plus.mission_archive import MissionArchive
         from homeassistant.util import dt as dt_util
-        archive = MissionArchive()
         now_str = dt_util.utcnow().isoformat()
-        archive._derived = [
+        archive = archive_of([
             {"nMssn": i, "start_ts": now_str, "end_ts": now_str,
              "duration_min": 60, "result": r}
             for i, r in enumerate(results)
-        ]
+        ])
         return archive
 
     def _ms_with_results(self, results: list[str]):
@@ -1363,15 +1358,14 @@ class TestCancellationRecurrence:
         from homeassistant.util import dt as dt_util
         from datetime import timedelta
 
-        archive = MissionArchive()
         old_ts = (dt_util.utcnow() - timedelta(days=90)).isoformat()
-        archive._derived = [
+        archive = archive_of([
             {"nMssn": i, "start_ts": old_ts, "end_ts": old_ts,
              "duration_min": 60, "result": "cancelled"}
             for i in range(5)
-        ]
+        ])
         assert archive.record_count > 0
-        assert archive.recent_derived(days=30) == []
+        assert archive.recent(days=30) == []
 
         ms = self._ms_with_results(["cancelled", "cancelled", "cancelled_by_user"])
         entry = self._entry(ms=ms, archive=archive)
@@ -1861,7 +1855,7 @@ class TestComputeIntegrationHealth:
         old_ts = (dt_util.utcnow() - _dt.timedelta(hours=72)).isoformat()
         archive = MagicMock()
         archive.record_count = 5
-        archive.all_derived_oldest_first.return_value = [{"end_ts": old_ts}]
+        archive.latest = archived({"end_ts": old_ts})
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = MagicMock()  # cloud enabled
 
@@ -1889,7 +1883,7 @@ class TestComputeIntegrationHealth:
         old_ts = (dt_util.utcnow() - _dt.timedelta(hours=200)).isoformat()
         archive = MagicMock()
         archive.record_count = 5
-        archive.all_derived_oldest_first.return_value = [{"end_ts": old_ts}]
+        archive.latest = archived({"end_ts": old_ts})
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = None  # no cloud
 

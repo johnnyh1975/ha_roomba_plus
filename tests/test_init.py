@@ -23,7 +23,7 @@ from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
-from tests.mission_records import record_of
+from tests.mission_records import archive_of, record_of
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -1175,14 +1175,7 @@ def _make_archive(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    archive = MissionArchive()
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-    archive._initial_load_done = initial_load_done
-    return archive
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _make_ms() -> MissionStore:
@@ -1193,18 +1186,7 @@ def _make_archive_v280_l5_arc(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    """Build a MissionArchive with pre-populated derived records."""
-    archive = MissionArchive()
-    # Insert oldest-first so newest ends up at index 0 (archive is newest-first)
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-            if int(n) > archive._last_nMssn:
-                archive._last_nMssn = int(n)
-    archive._initial_load_done = initial_load_done
-    return archive
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _derived_v280_l5_arc(

@@ -1084,16 +1084,14 @@ async def async_check_error_recurrence(
     error_counts: dict[int, int] = {}
     from_archive = False
     stored = list(ms.query(days=30)) if ms is not None else []
-    codes: list[int | None]
-    if archive is not None and (archived := archive.recent_derived(days=30)):
-        codes = [r.get("pause_id") for r in archived]
+    missions = stored
+    if archive is not None and (archived := archive.recent(days=30)):
+        missions = archived
         from_archive = True
-    elif ms is not None:
-        codes = [r.error_code for r in stored]
-    else:
+    elif ms is None:
         return
-    for code in codes:
-        if code:
+    for mission in missions:
+        if code := mission.error_code:
             error_counts[code] = error_counts.get(code, 0) + 1
 
     worst_code = max(error_counts, key=lambda c: error_counts[c], default=None)
@@ -1196,17 +1194,16 @@ async def async_check_cancellation_recurrence(
     archive = getattr(data, "mission_archive", None)
     ms = data.mission_store
 
-    results: list[str | None]
-    if archive is not None and (archived := archive.recent_derived(days=30)):
-        results = [r.get("result") for r in archived]
+    if archive is not None and (archived := archive.recent(days=30)):
+        missions = archived
     elif ms is not None:
-        results = [r.result for r in ms.query(days=30)]
+        missions = list(ms.query(days=30))
     else:
         return
 
     counts: dict[str, int] = {}
-    for result in results:
-        if result in ("cancelled", "cancelled_by_user"):
+    for mission in missions:
+        if (result := mission.result) in ("cancelled", "cancelled_by_user"):
             counts[result] = counts.get(result, 0) + 1
 
     total = sum(counts.values())

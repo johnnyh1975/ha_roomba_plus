@@ -2164,7 +2164,7 @@ class TestCloudUpdateShapes:
         c._mission_archive = MagicMock()
         c._mission_archive.async_delta_update = AsyncMock()
         data = await c._async_update_data()
-        fed = [call.args[0]["nMssn"] for call in c._mission_archive.async_delta_update.await_args_list]
+        fed = [r["nMssn"] for r in c._mission_archive.async_delta_update.await_args.args[0]]
         assert fed == [1, 2]
         assert [r["classified_result"] for r in data["mission_history_raw"]] == ["completed", "error_battery"]
 

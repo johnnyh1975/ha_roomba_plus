@@ -64,7 +64,7 @@ from custom_components.roomba_plus.sensor import _channel_to_band
 import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
-from tests.mission_records import record_of
+from tests.mission_records import archive_of, archived, record_of
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -261,14 +261,7 @@ def _make_archive(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    arc = MissionArchive()
-    for rec in records:
-        arc._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            arc._archived_nmssns.add(int(n))
-    arc._initial_load_done = initial_load_done
-    return arc
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _derived(
@@ -706,7 +699,7 @@ class TestTotalCleanedAreaArchiveSource:
 
     def test_survives_fifo_eviction_unlike_a_live_resum(self):
         """The whole point of using cumulative_sqft instead of summing
-        all_derived_oldest_first() live: a robot with more than
+        the stored missions live: a robot with more than
         MAX_RECORDS lifetime missions must NOT see this number decrease
         just because old missions aged out of the FIFO-capped list.
         cumulative_sqft is a running total incremented before any trim —
@@ -720,9 +713,7 @@ class TestTotalCleanedAreaArchiveSource:
         # far less than what cumulative_sqft reflects, simulating a robot
         # well past MAX_RECORDS where old missions have been evicted.
         archive = self._make_archive(cumulative_sqft=50_000.0, record_count=5)
-        archive.all_derived_oldest_first.return_value = [
-            {"sqft": 100}, {"sqft": 100},
-        ]  # if this were summed live, result would be tiny — must NOT be used
+        archive.records = [archived(r) for r in [{"sqft": 100}, {"sqft": 100},]]  # if this were summed live, result would be tiny — must NOT be used
         entity = self._make_entity(archive)
 
         result = desc.value_fn(entity)

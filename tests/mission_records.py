@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_record import MissionRecord
 
 
@@ -25,3 +26,15 @@ def records_of(stored: Iterable[Any]) -> list[Any]:
 def iso(ts: float) -> str:
     """A Unix time as a record holds it."""
     return datetime.fromtimestamp(ts, tz=UTC).isoformat()
+
+
+def archived(stored: Any) -> Any:
+    """`stored` as the Classic archive reads it from its file."""
+    return MissionRecord.from_archive(stored) if isinstance(stored, Mapping) else stored
+
+
+def archive_of(stored: Iterable[Any], *, loaded: bool = True) -> MissionArchive:
+    """An archive of these missions, given oldest first in the file's form."""
+    archive = MissionArchive(archived(entry) for entry in stored)
+    archive._initial_load_done = loaded
+    return archive

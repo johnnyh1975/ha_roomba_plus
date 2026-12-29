@@ -2528,55 +2528,19 @@ class MissionStore:
         }
 
     @staticmethod
-    def compute_archive_stats(derived_records: list[dict[str, Any]]) -> dict[str, Any] | None:
-        """Compute anomaly-detection baseline from ARC1 archive derived records.
+    def compute_archive_stats(records: list[MissionRecord]) -> dict[str, Any] | None:
+        """compute_rolling_stats() for the missions of the cloud's archive.
 
-        L3-ARC (v2.8.0) — identical contract to compute_rolling_stats() but
-        consumes MissionArchive.all_derived_oldest_first() rather than local
-        MissionStore records.  Used as a fallback baseline when the local store
-        has < 20 missions.
-
-        Field mapping from archive derived → stats dict:
-          duration_min  → duration stats        (same field name)
-          sqft          → area stats            (archive uses sqft, store uses area_sqft)
-          dirt          → dirt percentile       (same field name)
-          recharge_mean → 0.0                  (recharge_count not in minutes; skipped)
-
-        Returns None when fewer than 20 completed-mission records are available.
+        The baseline while the local store has fewer than 20 missions. The
+        area is the cloud's `sqft`, and no recharge time is known, so its
+        mean is 0. None with fewer than 20 completed missions.
         """
         completed = [
-            r for r in derived_records
-            if r.get("result") in ("completed", "cancelled_by_user")
+            r for r in records if r.result in ("completed", "cancelled_by_user")
         ]
-        if len(completed) < 20:
-            return None
-
-        durations = []
-        for r in completed:
-            if r.get("duration_min") is None:
-                continue
-            try:
-                durations.append(float(r["duration_min"]))
-            except (TypeError, ValueError):
-                continue
-        areas = []
-        for r in completed:
-            if r.get("sqft") is None:
-                continue
-            try:
-                _sqft = float(r["sqft"])
-            except (TypeError, ValueError):
-                continue
-            if _sqft > 0:
-                areas.append(_sqft)
-        dirts = []
-        for r in completed:
-            if r.get("dirt") is None:
-                continue
-            try:
-                dirts.append(float(r["dirt"]))
-            except (TypeError, ValueError):
-                continue
+        durations = [r.duration_min for r in completed if r.duration_min is not None]
+        areas = [r.sqft for r in completed if r.sqft is not None and r.sqft > 0]
+        dirts = [r.dirt for r in completed if r.dirt is not None]
 
         if len(durations) < 20:
             return None
@@ -2596,7 +2560,7 @@ class MissionStore:
             "duration_std":  dur_std,
             "area_mean":     area_mean,
             "area_std":      area_std,
-            "recharge_mean": 0.0,   # not available in ARC1 derived records
+            "recharge_mean": 0.0,   # not known in the archive
             "dirt_p75":      dirt_p75,
         }
 
