@@ -183,7 +183,7 @@ from .obstacle_review import offers_obstacle_review
 from .models import ConnectionType, MapCapability, RoombaConfigEntry, RoombaData
 from .naming_map import naming_map_markdown
 from .room_cleaning import smart_rooms_to_name
-from .room_seg_store import RoomSegStore, area_number
+from .room_seg_store import RoomSegStore, area_field, area_number
 from .todo import MaintenanceWording
 
 _LOGGER = logging.getLogger(__name__)
@@ -364,9 +364,6 @@ _OTHER_ACCOUNT = "other_account"
 _NO_ACCOUNT = "no_account"
 
 
-def _area_field(room_id: str) -> str:
-    """The naming form's field for one area, which is also its label."""
-    return f"Area {area_number(room_id)}"
 
 # ── Discovery constants ───────────────────────────────────────────────────────
 ROOMBA_DISCOVERY_LOCK = "roomba_plus_discovery_lock"
@@ -3154,7 +3151,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         if user_input is not None:
             for room in unconfirmed:
-                name = str(user_input.get(_area_field(room.id), "")).strip()
+                name = str(user_input.get(area_field(room.id), "")).strip()
                 if name:
                     room_seg_store.rename_room(room.id, name)
             # Persist
@@ -3187,8 +3184,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         # field is an area the user chose to leave unnamed.
         schema = vol.Schema({
             (
-                vol.Optional(_area_field(r.id), default=r.name)
-                if r.name else vol.Optional(_area_field(r.id))
+                vol.Optional(area_field(r.id), default=r.name)
+                if r.name else vol.Optional(area_field(r.id))
             ): str
             for r in unconfirmed
         })

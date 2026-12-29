@@ -2180,8 +2180,11 @@
         "step": {
           "init": {
             "title": "Nombrar habitaciones detectadas",
-            "description": "Roomba+ ha detectado nuevas habitaciones. Abre la configuración para nombrarlas."
+            "description": "{map}\n\n{robot}: estas habitaciones de los recorridos de limpieza del robot aún no tienen nombre: {zone_ids}. Este robot no guarda un mapa propio, así que las habitaciones son de Roomba+: divide el suelo que el robot ha recorrido en sus puntos estrechos.\n\nEn el mapa de arriba, cada habitación es una superficie de color con su número, o con su nombre cuando ya lo tiene; el punto verde es la base. El mapa se dibuja a partir de la base, así que puede aparecer girado respecto a su plano. El campo con el mismo número le da nombre.\n\nEscriba un nombre en el campo de cada habitación que quiera nombrar y deje vacíos los demás. Las habitaciones con nombre aparecen en la lista «Seleccionar zona» y en el historial de misiones."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Para nombrar hace falta el mapa del robot, para ver qué número es cada habitación, y Roomba+ todavía no tiene un mapa que mostrar. En un robot con Smart Map es el Mapa de habitaciones, obtenido de su cuenta de iRobot. En un robot sin Smart Map es el mapa «Recorrido de limpieza»: active «Activar mapa en tiempo real» en Configurar → Mapa y deje que el robot limpie una vez. En ambos casos, la entidad de imagen del mapa debe estar habilitada."
         }
       }
     },

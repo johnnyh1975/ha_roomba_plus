@@ -2180,8 +2180,11 @@
         "step": {
           "init": {
             "title": "Name detected rooms",
-            "description": "Roomba+ has detected new rooms. Open the settings to name them."
+            "description": "{map}\n\n{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.\n\nType a name into the field for each room you want to name, and leave the rest empty. Named rooms appear in the “Select zone” list and in the mission history."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Naming needs the robot's map, so you can see which number is which room, and Roomba+ has no map to show yet. On a Smart Map robot it is the Room map, drawn from your iRobot account. On a robot without a Smart Map it is the Cleaning path map: turn on “Enable live map” under Configure → Map and let the robot clean once. Either way the map's image entity must be enabled."
         }
       }
     },

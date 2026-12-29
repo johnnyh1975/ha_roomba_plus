@@ -2179,9 +2179,12 @@
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Gevonden kamers een naam geven",
-            "description": "Roomba+ heeft nieuwe kamers gedetecteerd. Open de instellingen om ze een naam te geven."
+            "title": "Gedetecteerde kamers benoemen",
+            "description": "{map}\n\n{robot}: deze kamers uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de kamers zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elke kamer een gekleurd vlak met haar nummer, of met haar naam zodra ze er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft de kamer een naam.\n\nTyp een naam in het veld van elke kamer die u wilt benoemen en laat de rest leeg. Benoemde kamers verschijnen in de lijst ‘Zone selecteren’ en in de missiegeschiedenis."
           }
+        },
+        "abort": {
+          "naming_needs_map": "Voor het benoemen is de kaart van de robot nodig, zodat u ziet welk nummer welke kamer is, en Roomba+ heeft nog geen kaart om te tonen. Bij een robot met Smart Map is dat de Kamerkaart uit uw iRobot-account. Bij een robot zonder Smart Map is het de kaart ‘Schoonmaakroute’: zet ‘Live kaart inschakelen’ aan onder Configureren → Kaart en laat de robot één keer schoonmaken. In beide gevallen moet de afbeeldingsentiteit van de kaart ingeschakeld zijn."
         }
       }
     },
