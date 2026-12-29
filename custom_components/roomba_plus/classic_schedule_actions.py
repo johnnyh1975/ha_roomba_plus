@@ -568,6 +568,11 @@ async def _room_cmd(
         room_ids, ordered=True, two_pass=two_pass, gentle=gentle,
         build_only=True,
     )
+    # A named number of passes is meant as such: beside automatic passes the
+    # robot, and the list of schedules, would read "automatic".
+    for region, rid in zip((cmd or {}).get("regions") or [], room_ids):
+        if "two_pass" in by_id.get(rid, {}):
+            region["params"]["noAutoPasses"] = True
     # A staying room keeps its whole stored settings, the call's options on
     # top (review U2.2); a new room keeps what was just built.
     _carry_stored_params(cmd, room_ids, by_id, inherit or {}, inherit_pmap)

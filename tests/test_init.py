@@ -1370,6 +1370,7 @@ class TestSeedL5FromArchive:
         """Skips when the dirt figures already have data."""
         rps = _make_rps()
         rps.room_dirt = RoomDirt.from_dict({"": {"19": {"index": 1.5, "counted_until": 1}}})
+        rps.room_dirt_from_archive = True
 
         archive = _make_archive_v280_l5_arc([
             _derived_v280_l5_arc(1, rooms={"21": {"passes": 2, "area": 100.0}}),
@@ -1378,6 +1379,43 @@ class TestSeedL5FromArchive:
         # 21 should NOT have been added (guard hit)
         assert "21" not in _index(rps)
         store_mock.async_save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_refresh_before_the_archive_does_not_block_it(self):
+        """A new install: the first mission is learned before the archive is
+        loaded. The next start still learns the whole history, once."""
+        rps = _make_rps()
+        rps.room_dirt = RoomDirt.from_dict(
+            {"": {"19": {"index": 9.0, "counted_until": 2 * 86400}}}
+        )
+        archive = _make_archive_v280_l5_arc([
+            _derived_v280_l5_arc(1, rooms={"21": {"passes": 1, "area": 100.0}}),
+            _derived_v280_l5_arc(2, rooms={"19": {"passes": 1, "area": 100.0}}),
+        ])
+        await self._seed(archive, rps)
+        assert set(_index(rps)) == {"19", "21"} and _index(rps)["19"] < 1
+        _, store_mock = await self._seed(archive, rps)
+        store_mock.async_save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_waits_until_the_number_of_maps_is_known(self):
+        """The cloud out of reach at the first start: the missions of two
+        floors that name no map were all counted for the active one."""
+        from custom_components.roomba_plus import _async_seed_l5_from_archive
+
+        archive = _make_archive_v280_l5_arc([
+            {**_derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 100.0}}),
+             "pmaps_info": pmaps}
+            for pmaps in ([{"pmap_id": "up"}], None)
+        ])
+        rps, cloud = _make_rps(), cloud_with_maps()
+        with patch.object(RobotProfileStore, "async_save", AsyncMock()):
+            await _async_seed_l5_from_archive(_make_hass(), "e", archive, rps, cloud)
+            assert not rps.room_dirt and not rps.room_dirt_from_archive
+            await _async_seed_l5_from_archive(
+                _make_hass(), "e", archive, rps, cloud_with_maps("up", "down")
+            )
+        assert set(rps.room_dirt.to_dict()) == {"up"}
 
     @pytest.mark.asyncio
     async def test_guard_initial_load_not_done(self):

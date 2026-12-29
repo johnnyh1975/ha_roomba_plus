@@ -3248,3 +3248,74 @@ class TestTheBatteryClock:
         assert summary["since_report"] == ["charge"]
         assert summary["charge_rates"] == [0.08, 0.08]
         assert diag._battery_clock_summary(SimpleNamespace()) is None
+
+
+@pytest.mark.asyncio
+async def test_a_prime_download_does_not_name_the_robot(
+    hass, monkeypatch, enable_custom_integrations
+):
+    """The whole file, as it is written: the map of a mission is
+    `<BLID>-<epoch>`, and the last mission stands in it in full."""
+    import json
+
+    from homeassistant.helpers.json import ExtendedJSONEncoder
+
+    from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.roomba_plus.prime_mission_sync import async_sync_prime_missions
+    from tests.replay import PRIME_BLID, PrimeReplay
+
+    now, prime_map = 1798104123, f"{PRIME_BLID}-1700000000"
+    replay = PrimeReplay(hass, monkeypatch)
+    entry = await replay.setup(
+        {"ro-currentstate": {
+            "batPct": 90, "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 170},
+        }},
+        history=[{
+            "missionId": "01J", "nMssn": 170, "startTime": now - 3600, "timestamp": now - 600,
+            "done": "ok", "durationM": 50, "runM": 45, "sqft": 200, "robot_id": PRIME_BLID,
+            "cmd": {
+                "command": "start", "p2map_id": prime_map, "robot_id": PRIME_BLID,
+                "regions": [{"region_id": "4", "type": "rid"}],
+            },
+            "pmaps": [{prime_map: "260101T000000"}],
+        }],
+    )
+    try:
+        await async_sync_prime_missions(entry)
+        written = json.dumps(
+            await async_get_config_entry_diagnostics(hass, entry), cls=ExtendedJSONEncoder
+        )
+    finally:
+        await replay.unload()
+    for key in ("latest_record", "latest_record_with_area"):
+        assert f'"{key}": {{' in written, "the mission is in it, as JSON"
+    assert PRIME_BLID not in written
+
+
+def test_no_object_carries_the_robot_past_the_redaction():
+    """Home Assistant writes what is no JSON as its text, after the redaction."""
+    import dataclasses
+
+    from custom_components.roomba_plus.diagnostics import (
+        _redact_secrets_everywhere,
+        _redact_values,
+    )
+
+    @dataclasses.dataclass
+    class Told:
+        map_id: str
+        password: str
+
+    class Text:
+        def __str__(self) -> str:
+            return "map ABC123-1"
+
+    assert _redact_values(
+        _redact_secrets_everywhere([Told("ABC123-1", "x"), Text(), {"ABC123-1": 1}, ("ABC123", 2)]),
+        "ABC123",
+    ) == [
+        {"map_id": "**REDACTED_BLID**-1", "password": "**REDACTED**"},
+        "map **REDACTED_BLID**-1",
+        {"**REDACTED_BLID**-1": 1},
+        ["**REDACTED_BLID**", 2],
+    ]

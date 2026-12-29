@@ -3903,8 +3903,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA51", "a mission of unknown map counts for one of several maps (4.9.3)",
         "cloud_coordinator.py",
-        '            return len(self.regions_by_pmap) < 2\n',
-        '            return True\n',
+        "return ran_on is not None and ran_on ==",
+        "return ran_on is None or ran_on ==",
         ("tests/test_cloud_coordinator.py",),
     ),
     Mutation(
@@ -3917,8 +3917,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA53", "a mission counts for the dirt index again at every refresh (4.9.3)",
         "room_dirt.py",
-        "elif ended - room.counted_until < _SAME_MISSION_SEC:",
-        "elif ended < room.counted_until:",
+        "or ended - room.counted_until < _SAME_MISSION_SEC",
+        "or ended < room.counted_until",
         ("tests/test_room_dirt.py",),
     ),
     Mutation(
@@ -3994,7 +3994,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA64", "a mission without a map counts for the active one of several (4.9.3)",
         "cloud_coordinator.py",
-        'return (self.active_pmap_id or "") if len(self.regions_by_pmap) < 2 else None',
+        'return (self.active_pmap_id or "") if self.map_count == 1 else None',
         'return self.active_pmap_id or ""',
         ("tests/test_room_dirt.py",),
     ),
@@ -4039,6 +4039,55 @@ MUTATIONS: tuple[Mutation, ...] = (
         "store.query(30, result=FINISHED_RESULTS)",
         'store.query(30, result="completed")',
         ("tests/test_sensor_helpers.py",),
+    ),
+    Mutation(
+        "AA71", "an object in the diagnostics names the robot (4.9.3)",
+        "diagnostics.py",
+        "return _redact_values(str(value), blid)",
+        "return value",
+        ("tests/test_diagnostics.py",),
+    ),
+    Mutation(
+        "AA72", "the last mission stands in the diagnostics as an object (4.9.3)",
+        "diagnostics.py",
+        '"latest_record": latest.to_dict() if latest else None,',
+        '"latest_record": str(latest),',
+        ("tests/test_diagnostics.py",),
+    ),
+    Mutation(
+        "AA73", "no known map reads as one map (4.9.3)",
+        "cloud_coordinator.py",
+        "if self.map_count == 1 else None",
+        "if self.map_count < 2 else None",
+        ("tests/test_room_dirt.py",),
+    ),
+    Mutation(
+        "AA74", "the archive is learned before the maps are known (4.9.3)",
+        "__init__.py",
+        "if cloud_coordinator is not None and not cloud_coordinator.map_count:",
+        "if False:",
+        ("tests/test_init.py",),
+    ),
+    Mutation(
+        "AA75", "a refresh before the archive blocks it for good (4.9.3)",
+        "__init__.py",
+        "if robot_profile_store.room_dirt_from_archive or",
+        "if robot_profile_store.room_dirt or",
+        ("tests/test_init.py",),
+    ),
+    Mutation(
+        "AA76", "one mission with two ends far apart counts twice (4.9.3)",
+        "room_dirt.py",
+        "started < room.counted_until\n",
+        "False\n",
+        ("tests/test_room_dirt.py",),
+    ),
+    Mutation(
+        "AA77", "one pass for a scheduled room is stored as automatic (4.9.3)",
+        "classic_schedule_actions.py",
+        'region["params"]["noAutoPasses"] = True',
+        'pass',
+        ("tests/test_classic_schedule_rooms_replay.py",),
     ),
 )
 

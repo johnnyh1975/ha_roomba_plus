@@ -2096,7 +2096,8 @@ class TestRanOnMap:
         (("up", "down"), None, None, False),    # its room 1 could be either
         (("home",), None, None, True),
         (("home",), "replaced", None, False),
-        ((), None, None, True),
+        ((), None, None, False),                # nobody said how many maps
+        ((), "home", None, True),
     ])
     def test_it(self, maps, ran_on, asked, expected):
         record = record_of({"pmaps_info": [{"pmap_id": ran_on}] if ran_on else None})

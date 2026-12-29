@@ -68,6 +68,7 @@ from .callbacks import (
 )
 from .room_cleaning import region_names_across_maps
 from .prime_room_map import async_restore_prime_room_names
+from .room_dirt import RoomDirt
 from .room_times import learn_into, robot_default_mode
 from .const import (
     CARE_ENTITY_KEYS,
@@ -204,14 +205,21 @@ async def _async_seed_l5_from_archive(
     """Learn how dirty the rooms get from the archive's whole history, once.
 
     Afterwards every refresh adds the new missions. While the archive is
-    still loading, the next start does it."""
-    if robot_profile_store.room_dirt or not mission_archive.initial_load_done:
+    still loading, or it is not known how many maps the robot has, the next
+    start does it, and it replaces what the refreshes have learned until
+    then: those missions are in the archive too."""
+    if robot_profile_store.room_dirt_from_archive or not mission_archive.initial_load_done:
         return
-    if robot_profile_store.room_dirt.learn(
+    if cloud_coordinator is not None and not cloud_coordinator.map_count:
+        return
+    learned = RoomDirt()
+    if learned.learn(
         mission_archive.records,
         cloud_coordinator.map_id_of if cloud_coordinator is not None
         else lambda record: record.map_id or "",
     ):
+        robot_profile_store.room_dirt = learned
+        robot_profile_store.room_dirt_from_archive = True
         await robot_profile_store.async_save(hass, entry_id)
         _LOGGER.info(
             "Learned how dirty the rooms get from %d missions of the archive",
