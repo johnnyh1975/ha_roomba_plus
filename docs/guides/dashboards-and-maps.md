@@ -150,7 +150,7 @@ The labels are drawn with DejaVu Sans. For names in a script it lacks, a label u
 
 **Applies to:** all robots that report a room
 
-`device_tracker.<robot>` reports the room the robot is in, `Docked` on the dock and `Dock busy` while the dock empties the bin or washes and dries the pad (the robot is docked, but a pad wash takes minutes and is audible, so `Docked` would look stuck). On Prime the room comes from the mission timeline, so it is reported whether Home Assistant started the mission or the robot ran on its own schedule. A zone is named by the last command that used it, so a zone never cleaned by name may show its id.
+`device_tracker.<robot>` reports the room the robot is in, `Docked` on the dock and `Dock busy` while the dock empties the bin or washes and dries the pad (the robot is docked, but a pad wash takes minutes and is audible, so `Docked` would look stuck). A robot whose mission is over but that stands away from its dock is `Stopped`; a paused one stays in its room. On Prime the room comes from the mission timeline, so it is reported whether Home Assistant started the mission or the robot ran on its own schedule. A zone is named by the last command that used it, so a zone never cleaned by name may show its id.
 
 | Attribute | What it is |
 |---|---|

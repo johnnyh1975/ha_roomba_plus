@@ -655,7 +655,12 @@ def _next_likely_clean_window(entity: "IRobotEntity") -> StateType | datetime.da
     # when something reads the value back out.
     hour_counts: Counter[int] = Counter()
     for w in windows:
-        hour_counts[w.started_at.hour] += 1
+        # WHEN THE NEXT CLEAN BEGAN, IN LOCAL TIME (#341). The stored
+        # times are UTC, and the hour was put on a local clock as it was:
+        # a robot cleaning at 11:00 in Los Angeles was expected at 19:00.
+        # And a window starts when the clean before it ends, which is the
+        # next hour already for a clean that runs past the full hour.
+        hour_counts[dt_util.as_local(w.ended_at).hour] += 1
     most_common_hour = hour_counts.most_common(1)[0][0]
     candidate = dt_util.now().replace(
         hour=int(most_common_hour), minute=0, second=0, microsecond=0

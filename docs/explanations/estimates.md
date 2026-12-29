@@ -12,7 +12,7 @@ How mission progress, the current room and the remaining time are worked out, an
 
 `sensor.{name}_mission_progress` is the mission's progress in percent, from per-room time estimates and the mission's effective time. It survives a restart of Home Assistant.
 
-**Effective time.** `elapsed_run_min` is `mission_duration_min` (time since the mission started) minus `recharge_min`, the time the robot spent recharging mid-mission. Where the robot gives the minutes of a recharge itself, they are used; otherwise Roomba+ times the stretch on the dock while the robot reports that it is recharging, minute by minute as it charges. Emptying the bin or waiting with a full one is not a recharge. Driving between rooms counts as cleaning time; only charging is left out. Both parts are attributes too.
+**Effective time.** `elapsed_run_min` is `mission_duration_min` (time since the mission started) minus `recharge_min`, the time the robot spent recharging mid-mission, and minus the time a Classic robot stood paused or stuck. Where the robot gives the minutes of a recharge itself, they are used; otherwise Roomba+ times the stretch on the dock while the robot reports that it is recharging, minute by minute as it charges. Emptying the bin or waiting with a full one is not a recharge. Driving between rooms counts as cleaning time. `mission_duration_min` and `recharge_min` are attributes too.
 
 **Where the per-room estimates come from**, in order:
 

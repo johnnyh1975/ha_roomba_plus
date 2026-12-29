@@ -1536,6 +1536,14 @@ class MissionStore:
             # unless the cloud never reported this mission, in which case
             # the guess is all there is.
             return self._stale_guess(rec)
+        if (
+            rec.get("result") == "cancelled"
+            and rec.get("runM") == 0 and rec.get("sqft") == 0
+        ):
+            # CANCELLED BEFORE IT CLEANED ANYTHING, as the cloud tells it
+            # (#339): room tracking saw the robot run in the room for ten
+            # seconds, and the room read as cleaned that day.
+            return []
         imported = rec.get("last_cleaned_rooms")
         if isinstance(imported, list) and imported:
             return [str(r) for r in imported if isinstance(r, str)]
@@ -2345,7 +2353,7 @@ class MissionStore:
             completed:3 / stuck:0 for a day that contained an error_battery
             mission, because done=='bat' was never corrected locally.
 
-          done_raw=='usrEnd' (user cancellation) with local 'completed'/
+          done_raw=='usrEnd' (user cancellation) or done=='cncl' with local 'completed'/
           'stuck_and_resumed'
             → local result corrected to 'cancelled'. 'stuck_and_resumed' means
             "stuck, self-recovered, finished" — but if the user then cancelled
@@ -2388,7 +2396,13 @@ class MissionStore:
                 local["error_code"] = pause_id
             wrote = True
 
-        elif rewrite_allowed and done_raw == "usrEnd" and local_result in ("completed", "stuck_and_resumed"):
+        elif (
+            rewrite_allowed
+            # OR WITHOUT ITS WORD (#339): a mission paused until the robot
+            # gave it up is `cncl` too, and was not finished either.
+            and (done_raw == "usrEnd" or done == "cncl")
+            and local_result in ("completed", "stuck_and_resumed")
+        ):
             local["result"] = "cancelled"
             local["result_corrected_from_cloud"] = True
             wrote = True

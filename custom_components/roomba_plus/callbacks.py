@@ -49,8 +49,10 @@ from .battery_estimate import BatteryClock, estimated_level
 from .battery_wait import robot_rate
 from . import travel_rooms
 from .mission_started import fire_mission_started
+from .mission_counters import MissionCounters
 from .mission_flow import MissionEnded, MissionFlow, MissionStarted
 from .mission_flow import MissionState as _MissionState
+from .mission_timer_store import MissionTimerStore
 from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_MISSION_REPORTED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
@@ -969,8 +971,14 @@ async def async_record_mission(
     ended_at_ts: float | None = None,
     ended_by: str | None = None,
     map_id: str | None = None,
+    counters: MissionCounters | None = None,
 ) -> None:
     """Build and append a mission record to MissionStore.
+
+    `counters`: the robot's mission counters, for a mission that would be
+    recorded as completed although the robot did not drive home on its
+    own: they are waited for briefly, and a mission the robot does not
+    count as done is `cancelled` (#339).
 
     `map_id`: the map a room mission was sent to. A room's name can be on
     two maps, and `retry_missed_rooms` has to clean the one meant (I39).
@@ -1247,7 +1255,9 @@ async def async_record_mission(
     # mission ends with the area it cleaned, so one with an unknown start
     # is kept as long as it cleaned something.
     _nothing_happened = (
-        result == "completed"
+        # Or not done by the robot's own count (#339), which is no more a
+        # mission when it is this short.
+        (result == "completed" or (result_override == "cancelled" and not ended_by))
         and not record.get("area_sqft")
         and nstuck_delta <= 0
         and npicks_delta <= 0
@@ -1258,6 +1268,47 @@ async def async_record_mission(
             f"{elapsed_sec:.0f} s" if start_ts else "no start time",
         )
         return
+
+    async def _store() -> None:
+        await _store_mission_record(
+            hass, entry, record, reported, zones=zones, nstuck_delta=nstuck_delta,
+            now=now, ended_while_away=bool(ended_at_ts),
+        )
+
+    if counters is None or result != "completed":
+        await _store()
+        return
+
+    # AFTER THE RECORD IS BUILT: what it is built from is reset for the
+    # next mission while the counters are waited for.
+    number = mission.get("nMssn")
+
+    def _counted() -> None:
+        if counters.finished(number) is False:
+            record["result"] = "cancelled"
+        entry.async_create_task(hass, _store())
+
+    counters.when_known(hass, number, _counted)
+
+
+async def _store_mission_record(
+    hass: Any,
+    entry: RoombaConfigEntry,
+    record: dict[str, Any],
+    reported: dict[str, Any],
+    *,
+    zones: list[str],
+    nstuck_delta: int,
+    now: datetime.datetime,
+    ended_while_away: bool,
+) -> None:
+    """Store a mission record and tell everyone: the second half of
+    async_record_mission, once the result is settled."""
+    data: RoombaData = entry.runtime_data
+    if data.mission_store is None:
+        return
+    result = record["result"]
+    error_code = record["error_code"]
 
     if data.mission_store.update_terminal_fields(record["id"], record):
         # A REPLAY OF AN END ALREADY RECORDED (same start, within two
@@ -1379,7 +1430,7 @@ async def async_record_mission(
     explanation = data.mission_store.explain_mission(record["id"]) or {}
     # Not for a mission that ended while Home Assistant was away (C8):
     # an automation must not act hours later on a mission long over.
-    if not ended_at_ts:
+    if not ended_while_away:
         hass.bus.async_fire(
             EVENT_MISSION_COMPLETED,
             {
@@ -1433,7 +1484,7 @@ async def async_record_mission(
 
     _LOGGER.debug(
         "MissionStore: recorded %s result=%s duration=%dmin zones=%s",
-        record["id"], result, duration_min, zones,
+        record["id"], result, record["duration_min"], zones,
     )
 
 
@@ -2298,6 +2349,7 @@ def _confirm_mission_end(
     mission: dict[str, Any],
     phase: str,
     reported: dict[str, Any],
+    counters: MissionCounters | None = None,
 ) -> None:
     """Close the mission once the end signal has passed the gate.
 
@@ -2412,6 +2464,16 @@ def _confirm_mission_end(
         ):
             result_override = "cancelled"
             _ended_by = "low_battery"
+        # NOT DONE BY THE ROBOT'S OWN COUNT (#339). At most ends its
+        # counters are already here; else the record waits for them.
+        if (
+            result_override is None
+            and nstuck_delta <= 0
+            and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
+            and counters is not None
+            and counters.finished(mission.get("nMssn") or 0) is False
+        ):
+            result_override = "cancelled"
 
         _observed = _observed_rooms(entry, last_room_worked=ms.ran_in_room)
         if _observed is None:
@@ -2421,7 +2483,7 @@ def _confirm_mission_end(
         _last_room_finished = (
             ms.finished_by_robot
             and not ((mission.get("error", 0) or 0) or ms.mission_error_code)
-            and result_override not in ("error", "stuck_and_abandoned")
+            and result_override not in ("error", "stuck_and_abandoned", "cancelled")
             # COUNTED ONLY AFTER THE END, in a message without a mission
             # status (@msva17's j7+, #286): no stuck was seen on the way, so
             # there is no override, and the record says `stuck`. The room
@@ -2445,7 +2507,7 @@ def _confirm_mission_end(
             start_ts=ms.mission_start_ts, phase=phase, result_override=result_override,
         ))
         entry.async_create_task(
-            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, map_id=ms.current_mission_map, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by)
+            hass, async_record_mission(hass, entry, mission, reported, list(ms.current_mission_zones), observed_rooms=_observed, rooms_are_guesses=_rooms_are_guesses(entry, saw_travelling=ms.saw_travelling), start_ts=ms.mission_start_ts, nstuck_delta=nstuck_delta, mission_error_code=ms.mission_error_code, recharge_min=ms.recharge_min_accumulator + ms.current_leg_rechrgM, result_override=result_override, npicks_delta=npicks_delta, scope=ms.current_mission_scope, map_id=ms.current_mission_map, stuck_at=ms.stuck_at if ms.had_stuck_event else 0.0, skipped=_skipped_rooms(entry), travel_room_changes=ms.travel_room_changes if ms.saw_travelling else None, ended_at_ts=ms.ended_while_away_at or None, ended_by=_ended_by, counters=None if ms.finished_by_robot else counters)
         )
         if _last_room_finished and not ms.ended_while_away_at:
             try:
@@ -2969,6 +3031,11 @@ def make_mission_callback(
         flow = MissionFlow()
         entry.runtime_data.mission_flow = flow
     ms = flow.state
+    # The robot sent its counters when it connected, before this callback
+    # is registered; they come again only after a mission.
+    counters = MissionCounters()
+    counters.note(_merged_top_level(entry, {}, "bbmssn"))
+    entry.async_on_unload(counters.flush)
 
     # THE COMMAND THE ROBOT ALREADY REPORTED (4.3.6). The robot sends its
     # whole state as soon as it connects, before this callback is
@@ -2997,6 +3064,8 @@ def make_mission_callback(
             _hold_mission_command(entry, reported["lastCommand"])
         elif getattr(getattr(entry, "runtime_data", None), "mission_command", None) is None:
             _hold_mission_command(entry, _cached_last_command(entry))
+        # Before the mission's end is read below: this message may have both.
+        counters.note(reported.get("bbmssn"))
         if "cleanMissionStatus" not in reported:
             # THE HOUR METER IN A MESSAGE OF ITS OWN (4.6.0, #240). A
             # robot sends `bbrun` as its own delta; seen only beside a
@@ -3245,6 +3314,12 @@ def make_mission_callback(
             _live_recharge_min += round(
                 (_time_mod.time() - ms.charge_stretch_started) / 60
             )
+        # THE TIME IT STANDS STILL IS NOT PROGRESS (#337): paused, or stuck.
+        _mts_standing = getattr(entry.runtime_data, "mission_timer_store", None)
+        if isinstance(_mts_standing, MissionTimerStore) and ms.had_cleaning_phase:
+            _mts_standing.note_standing(
+                _cycle_open and phase in ("stop", "stuck"), hass, entry.entry_id,
+            )
         if _live_recharge_min != ms._last_mirrored_recharge_min:
             _mts_for_recharge = getattr(entry.runtime_data, "mission_timer_store", None)
             if _mts_for_recharge is not None and _mts_for_recharge.mission_id is not None:
@@ -3453,7 +3528,7 @@ def make_mission_callback(
                     _reason,
                 )
 
-        _confirm_mission_end(ms, hass, entry, end_gate_passes=_end_gate_passes, looks_like_end=_looks_like_end, mission=mission, phase=phase, reported=reported)
+        _confirm_mission_end(ms, hass, entry, end_gate_passes=_end_gate_passes, looks_like_end=_looks_like_end, mission=mission, phase=phase, reported=reported, counters=counters)
             # had_cleaning_phase already reset to False above
 
         # MP1 (v2.6.0): accumulate run-only seconds in MissionTimerStore

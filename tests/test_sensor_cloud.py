@@ -781,7 +781,7 @@ class TestCleaningAnalytics30dSensor:
         assert s.native_value is None
 
     def test_returns_area_m2_from_runtime_stats(self):
-        data = {"runtimeStats": {"sqft": 10764, "hr": 5, "min": 30}}
+        data = {"mission_history": {"runtimeStats": {"sqft": 10764, "hr": 5, "min": 30}}}
         s = _make_sensor_v270_consolidated_sensors(RoombaCleaningAnalytics30dSensor, data=data)
         val = s.native_value
         assert val is not None
@@ -790,11 +790,39 @@ class TestCleaningAnalytics30dSensor:
         assert 990 < val < 1010
 
     def test_attributes_include_time_h(self):
-        data = {"runtimeStats": {"sqft": 5000, "hr": 3, "min": 0}}
+        data = {"mission_history": {"runtimeStats": {"sqft": 5000, "hr": 3, "min": 0}}}
         s = _make_sensor_v270_consolidated_sensors(RoombaCleaningAnalytics30dSensor, data=data)
         attrs = s.extra_state_attributes
         assert "time_h" in attrs
         assert attrs["time_h"] == 3.0
+
+    def test_what_the_coordinator_aggregates_is_what_it_shows(self):
+        """#342 (@BookCatKid, j7): four missions, unknown since the start."""
+        from custom_components.roomba_plus.cloud_coordinator import _aggregate_history
+
+        history = _aggregate_history([
+            {"runM": m, "sqft": a} for m, a in ((11, 113), (10, 117), (11, 115), (12, 112))
+        ])
+        s = _make_sensor_v270_consolidated_sensors(
+            RoombaCleaningAnalytics30dSensor, data={"mission_history": history})
+        assert s.native_value == 42.5
+        assert s.extra_state_attributes["time_h"] == 0.7
+
+
+class TestAZeroIsAFigure:
+    """#343 (@BookCatKid, j7): 0 minutes were taken for missing."""
+
+    def test_no_recharge_is_no_share_of_recharging(self):
+        from custom_components.roomba_plus.sensor_cloud import _raw_recharge_fraction
+
+        assert _raw_recharge_fraction([{"chrgM": 0, "durationM": 11}] * 5) == 0.0
+
+    def test_a_paused_mission_has_no_cleaning_speed(self):
+        from custom_components.roomba_plus.sensor_cloud import _raw_cleaning_speed
+
+        cleaned = {"runM": 10, "durationM": 10, "sqft": 100}
+        paused = {"runM": 0, "durationM": 90, "sqft": 0}
+        assert _raw_cleaning_speed([cleaned, paused]) == _raw_cleaning_speed([cleaned])
 
 
 # ============================================================================

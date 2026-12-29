@@ -2661,6 +2661,13 @@ class TestAggregateHistory:
         assert result["runtimeStats"]["min"] == 16
         assert result["runtimeStats"]["sqft"] == 350
 
+    def test_a_paused_mission_adds_no_cleaning_time(self):
+        """#343 (@BookCatKid, j7): 90 minutes, all of them paused."""
+        records = [{"runM": m, "durationM": d, "sqft": a} for m, d, a in (
+            (11, 11, 113), (10, 10, 117), (11, 11, 115), (12, 12, 112), (0, 90, 0))]
+        assert _aggregate_history(records)["runtimeStats"] == {"hr": 0, "min": 44, "sqft": 457}
+        assert _aggregate_history(records[-1:])["runtimeStats"] == {"hr": 0, "min": 0, "sqft": 0}
+
     def test_nMssn_from_record_not_len(self):
         """nMssn in each record is the LIFETIME count, not window size."""
         records = [{"durationM": 30, "nMssn": 414}] * 34

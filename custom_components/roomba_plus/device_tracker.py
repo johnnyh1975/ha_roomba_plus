@@ -126,6 +126,19 @@ _DOCK_TASK_LABEL: dict[str, str] = {
     "pt": "Base a trabalhar",
 }
 
+#: Shown when the mission is over and the robot stands where it was
+#: stopped: `stop`, not `charge`. "Docked" was wrong there (#340).
+_STOPPED_LABEL: dict[str, str] = {
+    "de": "Angehalten",
+    "en": "Stopped",
+    "es": "Detenido",
+    "fr": "Arrêté",
+    "it": "Fermo",
+    "nl": "Gestopt",
+    "pl": "Zatrzymany",
+    "pt": "Parado",
+}
+
 _ACTIVE_FALLBACK_LABEL: dict[str, str] = {
     "de": "Unterwegs",
     "en": "Cleaning",
@@ -278,6 +291,18 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         _err = _status.get("error")
         if isinstance(_err, int) and _err != 0:
             return self._label(_ERROR_LABEL)
+
+        # `stop` IS NOT THE DOCK (#340). A robot on its dock reports
+        # `charge`; `stop` is one that stands where it was stopped.
+        # @BookCatKid's j7 was "Docked" for two hours while its battery
+        # ran down beside the dock. With the cycle still open it is only
+        # paused, and is in the room it was cleaning.
+        if phase == "stop":
+            if (_status.get("cycle") or "none") != "none":
+                room = self._resolve_room(data)
+                if room:
+                    return room
+            return self._label(_STOPPED_LABEL)
 
         if phase in MISSION_END_PHASES or phase == "":
             return self._label(_DOCKED_LABEL)
