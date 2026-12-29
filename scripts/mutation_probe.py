@@ -3860,9 +3860,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "AA45", "a drive that starts with the room gives the room no time (4.9.3, #351)",
-        "mission_archive.py",
-        '_valid_ets(later.get("ts"), start + 1)',
-        '_valid_ets(later.get("ts"), start)',
+        "mission_rules.py",
+        'bisect_right(boundaries, start)',
+        'bisect_right(boundaries, start - 1)',
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
