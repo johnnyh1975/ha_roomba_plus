@@ -2603,20 +2603,22 @@ CYCLE_LABELS: Final[dict[str, str]] = {
 #: blocked" where it says SafetyFaultHardware.
 #:
 #: And 68 as "Updating map" -- the seed of the whole bitmask
-#: story, since 68 & 64 is true. The state that actually means
-#: the map is updating is wire 67, index 64, DownloadingMap.
-#: Wire 68 is OffDock.
+#: story, since 68 & 64 is true. notReady is a scalar index, and the
+#: map-loading state is wire 68 (CleaningResult LOADING_MAP), shown
+#: here as index 64, "Downloading map". The OFF-DOCK state is the
+#: adjacent wire 69 (DRC_OFF_DOCK), index 65 -- see
+#: READINESS_WIRE_TO_INDEX.
 #:
-#: CONFIRMED IN THE FIELD (@Young9898, i3+, own capture pipeline).
-#: Two independent observations, neither compatible with "Updating map":
-#: 68 flashed during a docking sequence in exactly the moments the robot
-#: was off the dock between contact attempts, with no map update in
-#: progress; and a 40-second run of 68 after a reboot mid-floor, filed
-#: at the time as a boot transient, reads simply as a robot that was not
-#: on its dock.
+#: 68 WAS READ AS "Off dock" AND IT IS NOT. Field reports put it both
+#: at docked-and-charging (@Thonno i7+, @ScenicSystemsLLC S9+) and at
+#: the off-dock moments of a docking sequence (@Young9898, i3+). The
+#: robot loads its map on re-dock, so 68 is real at both, and the
+#: "off dock" reading was the error -- the same misread the old
+#: bitmask produced. The daredevil 2.6.0 firmware (@AlakazipLabs)
+#: settles it: wire 68 maps from LOADING_MAP, wire 69 from DRC_OFF_DOCK.
 #:
 #: So the replacement table is not only better sourced than the nine
-#: guesses it replaced -- this entry is now field-verified behaviourally
+#: guesses it replaced -- this entry is now confirmed from the firmware
 #: as well as read from the app.
 #:
 #: Names are transliterated, not translated: "Wheel drop both"
