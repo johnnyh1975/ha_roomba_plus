@@ -6,8 +6,9 @@ archive keeps up to `MAX_RECORDS` of them as `MissionRecord`s, with the
 figures the sensors and events read, and what the cloud says of the course
 of the mission: its timeline (plan, rooms, crossings, errors, emptyings),
 the map it ran on and the Wi-Fi readings. The timeline is stored as it
-came, never as extracts of it: a new reader finds old missions there too,
-and a mistake in reading it can be put right later (#348).
+came: a new reader finds old missions there too, and a mistake in reading
+it can be put right later (#348). The only extracts beside it are
+`rooms_completed` and `room_visits`.
 
 It is filled in three ways: `async_initial_load()` once in the background,
 paging back through the cloud's history; `async_delta_update()` with every

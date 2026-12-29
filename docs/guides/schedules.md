@@ -34,7 +34,23 @@ On Prime, each schedule has a switch to turn it on and off, and it is the target
 
 **Applies to:** Prime and Classic
 
-**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Per-room options go in `room_passes`, each `{name, two_pass, gentle}` — a room's own two passes and gentle mode ("Careful Drive" in the iRobot app) — named like the rooms themselves; an option for a room that the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean.
+**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Per-room options go in `room_passes`, each `{name, two_pass, gentle}` — a room's own passes (`two_pass: false` is one pass, also on a robot set to automatic passes) and gentle mode ("Careful Drive" in the iRobot app) — named like the rooms themselves; an option for a room that the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean.
+
+```yaml
+action: roomba_plus.create_schedule
+target:
+  entity_id: vacuum.roomba
+data:
+  days: [mon, thu]
+  time: "09:00:00"
+  rooms: [Kitchen, Hallway]
+  room_passes:
+    - name: Kitchen
+      two_pass: true
+      gentle: true
+```
+
+`room_passes` needs `rooms` in the same call. The robot needs a Smart Map, and Roomba+ the room names from your iRobot account.
 
 The rest of this section describes a Prime schedule.
 

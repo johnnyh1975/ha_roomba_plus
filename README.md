@@ -201,7 +201,7 @@ Step by step, with pictures: **[Getting started](docs/getting-started.md)**. In 
 - **Better time estimates**: from the robot's own runs, with the time outside the rooms.
 - **Missions that survive a restart** of Home Assistant and a recharge in the middle.
 - **Suction and pad wetness for one run** on Prime, and a cloud connection that stays up.
-- Built on **roombapy-prime 1.1.1**.
+- Built on **roombapy-prime 1.2.0**.
 
 Details: release notes [4.9.0](release-notes/v4.9.0.md) and [4.9.1](release-notes/v4.9.1.md) · [upgrade notes](docs/UPGRADING.md#v490--from-v48x).
 

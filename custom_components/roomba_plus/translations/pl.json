@@ -204,7 +204,7 @@
       },
       "zones": {
         "title": "Nazwij wykryte pomieszczenia",
-        "description": "{map}\n\n{robot}: te pomieszczenia z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc pomieszczenia pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każde pomieszczenie to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje pomieszczeniu nazwę.\n\nWpisz nazwę w polu każdego pomieszczenia, które chcesz nazwać, a pozostałe zostaw puste. Nazwane pomieszczenia pojawiają się na liście „Wybierz strefę” i w historii misji."
+        "description": "{map}\n\n{robot}: te pomieszczenia z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc pomieszczenia pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każde pomieszczenie to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje pomieszczeniu nazwę.\n\nWpisz nazwę w polu każdego pomieszczenia, które chcesz nazwać, a pozostałe zostaw puste. Mapa i historia misji pokazują potem te nazwy."
       },
       "smart_zones": {
         "title": "Nazwij pomieszczenia",
@@ -2186,7 +2186,7 @@
         "step": {
           "init": {
             "title": "Nazwij wykryte pomieszczenia",
-            "description": "{map}\n\n{robot}: te pomieszczenia z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc pomieszczenia pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każde pomieszczenie to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje pomieszczeniu nazwę.\n\nWpisz nazwę w polu każdego pomieszczenia, które chcesz nazwać, a pozostałe zostaw puste. Nazwane pomieszczenia pojawiają się na liście „Wybierz strefę” i w historii misji."
+            "description": "{map}\n\n{robot}: te pomieszczenia z przejazdów sprzątających robota nie mają jeszcze nazwy: {zone_ids}. Ten robot nie przechowuje własnej mapy, więc pomieszczenia pochodzą od Roomba+: dzieli on przejechaną przez robota powierzchnię w jej wąskich miejscach.\n\nNa mapie powyżej każde pomieszczenie to kolorowa powierzchnia z jego numerem albo z nazwą, gdy już ją ma; zielona kropka to stacja dokująca. Mapa jest rysowana względem stacji dokującej, więc może być obrócona w stosunku do Twojego planu mieszkania. Pole z tym samym numerem nadaje pomieszczeniu nazwę.\n\nWpisz nazwę w polu każdego pomieszczenia, które chcesz nazwać, a pozostałe zostaw puste. Mapa i historia misji pokazują potem te nazwy."
           }
         },
         "abort": {
@@ -2722,7 +2722,7 @@
     },
     "create_schedule": {
       "name": "Utwórz harmonogram",
-      "description": "Tworzy harmonogram sprzątania na robocie, który działa bez Home Assistant. Na Prime w gospodarstwie musi już być co najmniej jeden harmonogram. Robot Classic przechowuje jedno cotygodniowe sprzątanie na dzień, bez pomieszczeń i nazwy.",
+      "description": "Tworzy harmonogram sprzątania na robocie, który działa bez Home Assistant. Na Prime w gospodarstwie musi już być co najmniej jeden harmonogram. Robot Classic przechowuje jedno cotygodniowe sprzątanie na dzień, bez nazwy, a z pomieszczeniami tylko wtedy, gdy zapisuje Smart Map.",
       "fields": {
         "name": {
           "name": "Nazwa",
@@ -2742,7 +2742,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pokoi lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom."
+          "description": "Nazwy pokoi lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime nowy harmonogram wymaga istniejącego harmonogramu dla całego domu jako podstawy."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
@@ -2792,7 +2792,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pokoi lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom."
+          "description": "Nazwy pokoi lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime tylko w harmonogramie, który już sprząta cały dom."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",

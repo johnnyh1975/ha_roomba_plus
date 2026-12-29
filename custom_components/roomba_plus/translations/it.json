@@ -204,7 +204,7 @@
       },
       "zones": {
         "title": "Assegna un nome alle stanze rilevate",
-        "description": "{map}\n\n{robot}: queste stanze dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le stanze sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni stanza è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. Le stanze con nome compaiono nell'elenco «Seleziona zona» e nella cronologia delle missioni."
+        "description": "{map}\n\n{robot}: queste stanze dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le stanze sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni stanza è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. La mappa e la cronologia delle missioni mostrano poi i nomi."
       },
       "smart_zones": {
         "title": "Assegna un nome alle stanze",
@@ -2186,7 +2186,7 @@
         "step": {
           "init": {
             "title": "Assegna un nome alle stanze rilevate",
-            "description": "{map}\n\n{robot}: queste stanze dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le stanze sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni stanza è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. Le stanze con nome compaiono nell'elenco «Seleziona zona» e nella cronologia delle missioni."
+            "description": "{map}\n\n{robot}: queste stanze dei percorsi di pulizia del robot non hanno ancora un nome: {zone_ids}. Questo robot non conserva una mappa propria, quindi le stanze sono di Roomba+: suddivide il pavimento percorso dal robot nei suoi punti stretti.\n\nNella mappa qui sopra ogni stanza è una superficie colorata con il suo numero, o con il suo nome quando ne ha uno; il punto verde è la base. La mappa è disegnata a partire dalla base, quindi può apparire ruotata rispetto alla tua planimetria. Il campo con lo stesso numero le dà il nome.\n\nInserisci un nome nel campo di ogni area da nominare e lascia vuoti gli altri. La mappa e la cronologia delle missioni mostrano poi i nomi."
           }
         },
         "abort": {
@@ -2722,7 +2722,7 @@
     },
     "create_schedule": {
       "name": "Crea programma",
-      "description": "Crea un programma di pulizia sul robot, che funziona senza Home Assistant. Su Prime serve già almeno un programma nella casa. Un robot Classic memorizza una pulizia settimanale al giorno, senza stanze né nome.",
+      "description": "Crea un programma di pulizia sul robot, che funziona senza Home Assistant. Su Prime serve già almeno un programma nella casa. Un robot Classic memorizza una pulizia settimanale al giorno, senza nome, e con stanze solo se conserva una Smart Map.",
       "fields": {
         "name": {
           "name": "Nome",
@@ -2742,7 +2742,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Nomi delle stanze, o ID come map1/12, nell'ordine di pulizia. Un elenco vuoto: tutta la casa."
+          "description": "Nomi delle stanze, o ID come map1/12, nell'ordine di pulizia. Un elenco vuoto: tutta la casa. Su Prime, per uno nuovo serve come base un programma per tutta la casa."
         },
         "pad_wetness": {
           "name": "Umidità del panno",
@@ -2792,7 +2792,7 @@
         },
         "rooms": {
           "name": "Stanze",
-          "description": "Nomi delle stanze, o ID come map1/12, nell'ordine di pulizia. Un elenco vuoto: tutta la casa."
+          "description": "Nomi delle stanze, o ID come map1/12, nell'ordine di pulizia. Un elenco vuoto: tutta la casa. Su Prime, solo per un programma che la pulisce già tutta."
         },
         "pad_wetness": {
           "name": "Umidità del panno",

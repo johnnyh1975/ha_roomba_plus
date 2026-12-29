@@ -20,7 +20,7 @@ Every mission is recorded in a log of up to 365 missions that survives a restart
 | Last mission duration, Last mission area | Minutes and area of the last finished mission |
 | Last mission summary | The last mission in one entity: duration, area, battery used, recharges, dirt events, who started it, `scope` (`rooms` or `whole_home`), times, `mission_id` and `rooms_to_retry` (the rooms it skipped or did not reach) |
 | Clean streak | Days in a row with at least one completed mission |
-| Missions last 30 days, Completion rate (30 days) | Completed missions, and completed against all |
+| Missions last 30 days, Completion rate (30 days) | Finished missions, those that got stuck and went on included, and finished against all |
 | Area cleaned today | The area of the day's missions, finished or not: a run that got stuck or stopped short of its plan still cleaned what it covered (robots that report area) |
 | Rooms – Cleaning history | `{room: when it was last cleaned}` over all recorded missions, as the state's attributes and under `rooms`. Each room carries the time the robot finished it, not the end of the whole mission |
 | Last cleaned – *room or zone* | One sensor per room and saved zone, off by default: Configure → Behavior → *Separate sensor per room and zone*. The time the robot finished the room on its newest clean. Attributes: `last_duration_min` (time spent there, every visit added up), `typical_duration_min` and `typical_duration_cleans` (the median over the room's newest 10 cleans, and how many there were; charging and the drives to and from the dock are in neither), `region_id`, `pmap_id` |
@@ -29,7 +29,7 @@ Every mission is recorded in a log of up to 365 missions that survives a restart
 
 A multi-room mission is recorded up to about 90 seconds after the robot reports it done, so a pause between rooms is not taken for an early end. A robot sent home is recorded as soon as it docks, whatever rooms of the plan it left.
 
-**The error of a mission.** A mission's `error_code` falls back to the first error in its timeline when the record itself has none. On one tester's robot the record's own field was empty on all 49 missions while the timelines held 111 errors: sixteen missions had ended stuck. On Prime the last error is the newest mission that ended in error, read at startup and after each history sync.
+**The error of a mission.** A mission's `error_code` falls back to the first error in its timeline when the record itself has none. On one tester's robot the record's own field was empty on all 49 missions while the timelines held 111 errors: sixteen missions had ended stuck. On Prime the last error is read from the history at startup and after each history sync. The last error of *Event counts (30 days)* is the newest mission of those days that ended in an error **with a code**; a failure without one does not hide the error before it.
 
 ## Rooms in the history
 
