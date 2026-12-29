@@ -2740,7 +2740,7 @@
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes de divisões, ou IDs de divisão como map1/12. Uma lista vazia: a casa toda, a partir de um agendamento que já a limpa. Apenas Prime."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
@@ -2757,6 +2757,10 @@
         "allow_same_day": {
           "name": "Permitir o mesmo dia",
           "description": "Num robô das séries i, s ou j, adiciona uma limpeza num dia em que outro agendamento já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
+        },
+        "room_passes": {
+          "name": "Opções por divisão",
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
         }
       }
     },
@@ -2786,7 +2790,7 @@
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Substitui as divisões: nomes, ou IDs de divisão como map1/12. Apenas Prime."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
@@ -2803,6 +2807,10 @@
         "allow_same_day": {
           "name": "Permitir o mesmo dia",
           "description": "Num robô das séries i, s ou j, permite que o agendamento ganhe um dia em que outro já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
+        },
+        "room_passes": {
+          "name": "Opções por divisão",
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
         }
       }
     },
@@ -2970,7 +2978,7 @@
       "message": "{entity_id} não é um interruptor de agendamento. Escolha o interruptor do próprio agendamento."
     },
     "schedule_unknown_rooms": {
-      "message": "Divisões desconhecidas: {rooms}. Divisões conhecidas: {known}."
+      "message": "Divisão(ões) desconhecida(s): {rooms}. Divisões conhecidas: {known}."
     },
     "schedule_container_gone": {
       "message": "O grupo de agendamento de {schedule_id} já não existe."
@@ -3235,6 +3243,24 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} não tem missões concluídas que indiquem o que estas divisões precisam, nem uma estimativa de tempo para elas; indique min_battery como percentagem."
+    },
+    "schedule_careful_unverified": {
+      "message": "A Condução Cuidadosa num agendamento ainda não é suportada: o campo do robô para isso ainda tem de ser confirmado. Por agora, agende as divisões sem ela."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "Não foram encontradas divisões com nome para este robô. Dê nomes às divisões na aplicação iRobot e depois agende-as."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Este robô não consegue limpar divisões específicas, por isso não é possível criar um agendamento por divisão."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "As opções por divisão precisam das divisões a que se aplicam; indique também as divisões."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "As opções por divisão indicam uma divisão que não está no agendamento: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "As opções por divisão (room_passes: two_pass / careful) só são suportadas num robô com ligação local (Classic); este robô agenda através da nuvem, que não tem campo para elas."
     }
   },
   "selector": {

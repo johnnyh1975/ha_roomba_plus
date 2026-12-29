@@ -161,7 +161,8 @@ Target: a Roomba+ vacuum.
 | `days` | Yes | **Days.** Weekdays the schedule runs on. |  |
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only. |  |
-| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12. An empty list: the whole home, from a schedule that already cleans it. Prime only. | `["Kitchen", "Hallway"]` |
+| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. | `["Kitchen", "Hallway"]` |
+| `room_passes` |  | **Per-room options.** Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
@@ -475,7 +476,8 @@ Target: a Roomba+ switch or vacuum.
 | `days` |  | **Days.** Replaces the weekdays. |  |
 | `time` |  | **Time.** A new start time. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot: weekly only. |  |
-| `rooms` |  | **Rooms.** Replaces the rooms: names, or room IDs such as map1/12. Prime only. | `["Kitchen", "Hallway"]` |
+| `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. | `["Kitchen", "Hallway"]` |
+| `room_passes` |  | **Per-room options.** Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |

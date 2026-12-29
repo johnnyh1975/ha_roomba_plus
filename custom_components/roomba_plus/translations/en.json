@@ -2740,7 +2740,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names, or room IDs such as map1/12. An empty list: the whole home, from a schedule that already cleans it. Prime only."
+          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2757,6 +2757,10 @@
         "allow_same_day": {
           "name": "Allow same day",
           "description": "On an i-, s- or j-series robot, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
+        },
+        "room_passes": {
+          "name": "Per-room options",
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
         }
       }
     },
@@ -2786,7 +2790,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Replaces the rooms: names, or room IDs such as map1/12. Prime only."
+          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2803,6 +2807,10 @@
         "allow_same_day": {
           "name": "Allow same day",
           "description": "On an i-, s- or j-series robot, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
+        },
+        "room_passes": {
+          "name": "Per-room options",
+          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and careful (Careful Drive). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
         }
       }
     },
@@ -3235,6 +3243,24 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} has no finished missions that tell what these rooms need, and no time estimate for them; give min_battery as a percentage."
+    },
+    "schedule_careful_unverified": {
+      "message": "Careful Drive in a schedule is not supported yet: the robot's field for it still has to be confirmed. Schedule the rooms without it for now."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "No named rooms were found for this robot. Name the rooms in the iRobot app, then schedule them."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "This robot cannot target rooms, so a room schedule cannot be built."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Per-room options need the rooms they apply to; name the rooms too."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Per-room options name a room that is not in the schedule: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Per-room options (room_passes: two_pass / careful) are only supported on a locally-connected (Classic) robot; this robot schedules through the cloud, which has no field for them."
     }
   },
   "selector": {

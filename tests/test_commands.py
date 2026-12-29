@@ -167,6 +167,23 @@ class TestClassicRegionStart:
         assert region["params"]["swScrub"] == 0
         assert region["params"]["padWetness"] == {"disposable": 3, "reusable": 3}
 
+    def test_careful_drive_is_written_as_gentle_mode(self):
+        """Careful Drive is the per-region `gentleMode` field: 1 on, 0 off
+        (like swScrub), and absent for a room that did not set it."""
+        assert commands.CAREFUL_PARAM_KEY == "gentleMode"
+        regions = self._start(
+            [("1", "rid"), ("2", "rid"), ("3", "rid")], careful=[True, False, None],
+        )["regions"]
+        assert regions[0]["params"]["gentleMode"] == 1
+        assert regions[1]["params"]["gentleMode"] == 0
+        assert "gentleMode" not in regions[2]["params"]
+
+    def test_careful_is_dropped_when_its_field_is_unset(self, monkeypatch):
+        """With CAREFUL_PARAM_KEY unset, `careful` writes no guessed field."""
+        monkeypatch.setattr(commands, "CAREFUL_PARAM_KEY", None)
+        region = self._start([("1", "rid")], careful=[True])["regions"][0]
+        assert region["params"] == {"noAutoPasses": False, "twoPass": False}
+
     def test_passes_are_the_callers_else_the_robots(self):
         regions = self._start(
             [("1", "rid"), ("2", "rid")], robot_two_pass=True, robot_no_auto_passes=True,

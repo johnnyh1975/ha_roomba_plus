@@ -109,8 +109,8 @@ class TestTheRoomsFormat:
             ("sat~2", True, "18:00"),
         ]
         assert shown[0]["rooms"] == [
-            {"id": "map1/12", "name": "Kitchen", "kind": "room"},
-            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone"},
+            {"id": "map1/12", "name": "Kitchen", "kind": "room", "two_pass": None, "careful": None},
+            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone", "two_pass": None, "careful": None},
         ]
         assert shown[1]["next_run"] is None, "an entry that is off does not run"
         assert shown[2]["next_run"] == "2026-12-05T18:00:00+00:00"
@@ -124,7 +124,25 @@ class TestTheRoomsFormat:
 
         shown = sch.schedule2_schedules([entry], lambda rid, *_a: {"23": "Kitchen"}.get(rid))
 
-        assert shown[0]["rooms"] == [{"id": "map1/23", "name": "Kitchen", "kind": "room"}]
+        assert shown[0]["rooms"] == [
+            {"id": "map1/23", "name": "Kitchen", "kind": "room", "two_pass": None, "careful": None}
+        ]
+
+    def test_rooms_carry_their_passes_and_careful(self) -> None:
+        """A region's stored twoPass / Careful Drive (gentleMode) round-trips,
+        so a card can show and re-edit the per-room choice."""
+        entry = {"enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
+                 "cmd": {"command": "start", "pmap_id": "map1", "regions": [
+                     {"region_id": "12", "type": "rid",
+                      "params": {"twoPass": True, "noAutoPasses": True, "gentleMode": 1}},
+                     {"region_id": "5", "type": "rid",
+                      "params": {"twoPass": False, "noAutoPasses": True, "gentleMode": 0}},
+                     {"region_id": "7", "type": "rid"},
+                 ]}}
+        rooms = sch.schedule2_schedules([entry], lambda rid, *_a: None)[0]["rooms"]
+        assert [(r["two_pass"], r["careful"]) for r in rooms] == [
+            (True, True), (False, False), (None, None),
+        ]
 
     def test_an_id_points_at_its_entry(self) -> None:
         assert sch.schedule2_index(self.ENTRIES, "sat~2") == 2
@@ -223,7 +241,7 @@ class TestThePayload:
         )
         body = sch.schedules_payload(hass, entry)
         assert body["format"] == "classic_rooms"
-        assert body["limits"]["rooms"] is False, "writing rooms is untried"
+        assert body["limits"]["rooms"] is True, "classic room schedules are supported"
         assert body["limits"]["same_day_gap_h"] == 3
         assert body["limits"]["one_per_day"] is True, "older cards read it"
         assert body["hold"] == {

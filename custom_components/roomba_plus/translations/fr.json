@@ -2740,7 +2740,7 @@
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Noms de pièces, ou identifiants de pièce comme map1/12. Une liste vide : toute la maison, à partir d'un programme qui la nettoie déjà. Prime uniquement."
+          "description": "Noms de pièces, ou identifiants comme map1/12, dans l'ordre de nettoyage. Une liste vide : toute la maison."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
@@ -2757,6 +2757,10 @@
         "allow_same_day": {
           "name": "Autoriser le même jour",
           "description": "Sur un robot des séries i, s ou j, ajoute un nettoyage un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
+        },
+        "room_passes": {
+          "name": "Options par pièce",
+          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
         }
       }
     },
@@ -2786,7 +2790,7 @@
         },
         "rooms": {
           "name": "Pièces",
-          "description": "Remplace les pièces : noms, ou identifiants de pièce comme map1/12. Prime uniquement."
+          "description": "Noms de pièces, ou identifiants comme map1/12, dans l'ordre de nettoyage. Une liste vide : toute la maison."
         },
         "pad_wetness": {
           "name": "Humidité du patin",
@@ -2803,6 +2807,10 @@
         "allow_same_day": {
           "name": "Autoriser le même jour",
           "description": "Sur un robot des séries i, s ou j, laisse le programme gagner un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
+        },
+        "room_passes": {
+          "name": "Options par pièce",
+          "description": "Options par pièce, associées par nom : two_pass (deux passages) et careful (Conduite prudente). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
         }
       }
     },
@@ -3235,6 +3243,24 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} n'a pas de missions terminées indiquant ce dont ces pièces ont besoin, ni d'estimation de durée pour elles ; indiquez min_battery en pourcentage."
+    },
+    "schedule_careful_unverified": {
+      "message": "La conduite prudente dans une programmation n'est pas encore prise en charge : le champ du robot doit encore être confirmé. Pour l'instant, programmez les pièces sans elle."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "Aucune pièce nommée n'a été trouvée pour ce robot. Nommez les pièces dans l'application iRobot, puis programmez-les."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Ce robot ne peut pas cibler des pièces ; une programmation par pièce est donc impossible."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Les options par pièce nécessitent les pièces concernées ; indiquez aussi les pièces."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Les options par pièce désignent une pièce qui n'est pas dans la programmation : {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Les options par pièce (room_passes : two_pass / careful) ne sont prises en charge que sur un robot connecté en local (Classic) ; ce robot se programme via le cloud, qui n'a aucun champ pour elles."
     }
   },
   "selector": {

@@ -2740,7 +2740,7 @@
         },
         "rooms": {
           "name": "Habitaciones",
-          "description": "Nombres de habitaciones o ID de habitación como map1/12. Una lista vacía: toda la casa, a partir de una programación que ya la limpia. Solo Prime."
+          "description": "Nombres de habitaciones, o IDs como map1/12, en orden de limpieza. Una lista vacía: toda la casa."
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
@@ -2757,6 +2757,10 @@
         "allow_same_day": {
           "name": "Permitir el mismo día",
           "description": "En un robot de las series i, s o j, añade una limpieza en un día que otra programación ya limpia, en lugar de rechazarlo, siempre que ambas estén separadas al menos tres horas. Se ignora en el formato antiguo, que admite una limpieza al día."
+        },
+        "room_passes": {
+          "name": "Opciones por habitación",
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
         }
       }
     },
@@ -2786,7 +2790,7 @@
         },
         "rooms": {
           "name": "Habitaciones",
-          "description": "Reemplaza las habitaciones: nombres o ID de habitación como map1/12. Solo Prime."
+          "description": "Nombres de habitaciones, o IDs como map1/12, en orden de limpieza. Una lista vacía: toda la casa."
         },
         "pad_wetness": {
           "name": "Humedad de la mopa",
@@ -2803,6 +2807,10 @@
         "allow_same_day": {
           "name": "Permitir el mismo día",
           "description": "En un robot de las series i, s o j, deja que la programación gane un día que otra ya limpia, en lugar de rechazarlo, siempre que ambas estén separadas al menos tres horas. Se ignora en el formato antiguo, que admite una limpieza al día."
+        },
+        "room_passes": {
+          "name": "Opciones por habitación",
+          "description": "Opciones para habitaciones concretas, asociadas por nombre: two_pass (dos pasadas) y careful (Conducción cuidadosa). Solo en robots con conexión local (Classic); un robot que se programa a través de la nube las rechaza."
         }
       }
     },
@@ -2970,7 +2978,7 @@
       "message": "{entity_id} no es un interruptor de programación. Elige el interruptor de la propia programación."
     },
     "schedule_unknown_rooms": {
-      "message": "Habitaciones desconocidas: {rooms}. Habitaciones conocidas: {known}."
+      "message": "Habitación(es) desconocida(s): {rooms}. Habitaciones conocidas: {known}."
     },
     "schedule_container_gone": {
       "message": "El grupo de programación de {schedule_id} ya no existe."
@@ -3235,6 +3243,24 @@
     },
     "min_battery_unknown": {
       "message": "{entity_id} no tiene misiones terminadas que indiquen lo que necesitan estas habitaciones, ni una estimación de tiempo para ellas; indica min_battery como porcentaje."
+    },
+    "schedule_careful_unverified": {
+      "message": "La conducción cuidadosa en un horario aún no es compatible: todavía hay que confirmar el campo del robot. Por ahora, programa las habitaciones sin ella."
+    },
+    "schedule_no_rooms_configured": {
+      "message": "No se encontraron habitaciones con nombre para este robot. Asigna nombres a las habitaciones en la app de iRobot y luego prográmalas."
+    },
+    "schedule_room_backend_unavailable": {
+      "message": "Este robot no puede limpiar habitaciones concretas, así que no se puede crear un horario por habitación."
+    },
+    "schedule_room_passes_without_rooms": {
+      "message": "Las opciones por habitación necesitan las habitaciones a las que se aplican; indica también las habitaciones."
+    },
+    "schedule_room_passes_unknown_room": {
+      "message": "Las opciones por habitación indican una habitación que no está en el horario: {room}."
+    },
+    "schedule_room_passes_cloud_only": {
+      "message": "Las opciones por habitación (room_passes: two_pass / careful) solo son compatibles con un robot con conexión local (Classic); este robot se programa a través de la nube, que no tiene ningún campo para ellas."
     }
   },
   "selector": {

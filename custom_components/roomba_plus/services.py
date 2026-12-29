@@ -1351,7 +1351,7 @@ async def async_handle_clean_zone(call: ServiceCall) -> None:
 
 
 async def _async_send_zones_watched(
-    hass: HomeAssistant, config_entry: Any, send: Callable[[], Awaitable[None]],
+    hass: HomeAssistant, config_entry: Any, send: Callable[[], Awaitable[Any]],
 ) -> None:
     """clean_zone's start: the command, then the watch for a swallowed
     one (4.5.2). The snapshot is taken here, when the start goes: one

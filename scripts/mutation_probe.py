@@ -2643,15 +2643,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X330', 'a Prime room clean with bare ids drops the pad wetness (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '            pad_wetness=pad_wetness,\n        )\n\n    def _checked_pad_wetness(\n',
-        '            pad_wetness=None,\n        )\n\n    def _checked_pad_wetness(\n',
+        '            pad_wetness=pad_wetness,\n        )\n        return None\n\n    def _checked_pad_wetness(\n',
+        '            pad_wetness=None,\n        )\n        return None\n\n    def _checked_pad_wetness(\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
         'X331', 'a Prime room clean with map-qualified ids drops the pad wetness (mutmut, room_cleaning)',
         'room_cleaning.py',
-        '                pad_wetness=pad_wetness,\n            )\n            return\n',
-        '                pad_wetness=None,\n            )\n            return\n',
+        '                pad_wetness=pad_wetness,\n            )\n            return None\n',
+        '                pad_wetness=None,\n            )\n            return None\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
