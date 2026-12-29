@@ -499,9 +499,10 @@ ordered, each with its own `two_pass` and `gentle` -- so
 `limits.rooms` is `true`. Writing an entry and reading it back were
 confirmed on a j7+, and the command the entry stores was confirmed to
 start a clean there: sent to the robot it cleaned two rooms in order with
-gentle mode on the first. Per-room options on a Prime schedule are
-refused, as the cloud format has no field for them. On Prime the list holds every schedule of the
-household, also those of another robot in it, marked `other`.
+gentle mode on the first, and it ran again when the robot's own
+schedule started it. Per-room options on a Prime schedule are refused, as
+the cloud format has no field for them. On Prime the list holds every
+schedule of the household, also those of another robot in it, marked `other`.
 `update_schedule` and `delete_schedule` refuse an `other` schedule, as do
 edits and deletions in this robot's calendar: it is changed through its
 own robot or in the iRobot app. Such a schedule gets no switch, no

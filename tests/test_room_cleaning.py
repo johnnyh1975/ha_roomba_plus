@@ -4959,6 +4959,69 @@ class TestTheAppsStoredVersionComesFirst:
         assert rc.resolve_user_pmapv_id({}, cloud, "9HqCcpz") == "260801T000000"
 
 
+class TestAScheduleGivesWayToANewerMap:
+    """4.9.3. Schedules with rooms are written by Roomba+ too (#336), and
+    keep the map version of the day they were written."""
+
+    _MAP = "P"
+    _OLD = "260801T000000"
+    _EDITED = "260918T160000"
+
+    def _state(self):
+        return {"cleanSchedule2": [{"cmd": {"pmap_id": self._MAP, "user_pmapv_id": self._OLD}}]}
+
+    def _cloud(self, creator, **root):
+        return {"pmaps": [{"pmap_id": self._MAP, **root, "active_pmapv_details": {
+            "active_pmapv": {"pmap_id": self._MAP, "pmapv_id": self._EDITED, "creator": creator},
+        }}]}
+
+    @pytest.mark.parametrize("creator, root, expected", [
+        ("user", {}, _EDITED),
+        ("robot", {"user_pmapv_id": "260901T000000"}, "260901T000000"),
+        # The robot's own version is newer after every mission and fails.
+        ("robot", {}, _OLD),
+        (None, {}, _OLD),
+        # The schedule is the newer one: the cloud data lags behind.
+        ("robot", {"user_pmapv_id": "260701T000000"}, _OLD),
+    ])
+    def test_only_a_newer_version_of_the_user_goes_first(self, creator, root, expected):
+        assert rc.resolve_user_pmapv_id(
+            self._state(), self._cloud(creator, **root), self._MAP) == expected
+
+    @pytest.mark.asyncio
+    async def test_clean_room_after_a_map_edit(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """From the action to the robot: the map was edited after the
+        schedule was written."""
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay, smart_map
+
+        replay = Replay(hass, monkeypatch)
+        robot = FakeClassicRobot(replay.blid)
+        await replay.setup(
+            {"cap": {"pmaps": 5}, "pmaps": [{self._MAP: "260920T080000"}], "batPct": 100,
+             "cleanSchedule2": [{
+                 "enabled": True, "type": 0, "start": {"day": [1], "hour": 9, "min": 0},
+                 "cmd": {"command": "start", "ordered": 1, "pmap_id": self._MAP,
+                         "user_pmapv_id": self._OLD,
+                         "regions": [{"region_id": "2", "type": "rid", "params": {}}]}}],
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                                    "notReady": 0, "mssnStrtTm": 0, "initiator": "none"}},
+            cloud_pmaps=smart_map(self._MAP, [("2", "Kitchen", 300)]), robot=robot,
+        )
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call(
+                "roomba_plus", "clean_room",
+                {"entity_id": replay.vacuum_entity_id, "room_name": "Kitchen"}, blocking=True)
+            await hass.async_block_till_done()
+            (command,) = robot.commands[before:]
+            assert command["user_pmapv_id"] == self._EDITED
+        finally:
+            await replay.unload()
+
+
 class TestAVersionThatFailedIsPassedOver:
     """4.2.14, review: a favourite can predate a map edit. Without an
     escape, step 1 would send its version on every attempt, and each
@@ -6012,14 +6075,21 @@ def test_it_never_resends_the_version_that_failed_with_224(state, cloud, pmap_id
 
 @given(state=_robot_state(), cloud=_cloud(), pmap_id=st.sampled_from(_MAPS))
 def test_the_app_s_newest_stored_version_wins_unless_it_failed(state, cloud, pmap_id):
-    stored = [
+    """Unless the map has a newer version that the user made, and the
+    newest stored one is a schedule's (4.9.3)."""
+    schedules = [
         entry["cmd"]["user_pmapv_id"] for entry in state.get("cleanSchedule2") or []
         if entry["cmd"]["pmap_id"] == pmap_id and entry["cmd"]["user_pmapv_id"]
-    ] + [
+    ]
+    favorites = [
         cmd["user_pmapv_id"] for fav in (cloud or {}).get("favorites") or []
         for cmd in fav["commanddefs"]
         if cmd["pmap_id"] == pmap_id and cmd["user_pmapv_id"]
     ]
+    stored = schedules + favorites
+    record = next((p for p in (cloud or {}).get("pmaps") or [] if p["pmap_id"] == pmap_id), {})
+    # A version of unknown origin does not count.
+    edited = [v for v in (record.get("user_pmapv_id"),) if v and v == record["active_pmapv_id"]]
     last = state.get("lastCommand") or {}
     failed_224 = (state.get("cleanMissionStatus") or {}).get("error") == 224 \
         and last.get("pmap_id") == pmap_id and last.get("user_pmapv_id")
@@ -6027,7 +6097,10 @@ def test_the_app_s_newest_stored_version_wins_unless_it_failed(state, cloud, pma
     version = rc.resolve_user_pmapv_id(state, cloud, pmap_id)
 
     if stored and not (failed_224 and max(stored) == last["user_pmapv_id"]):
-        assert version == max(stored)
+        if max(stored) in favorites or not edited or edited[0] <= max(stored):
+            assert version == max(stored)
+        elif edited[0] != (failed_224 or None):
+            assert version == edited[0]
 
 @given(state=_robot_state(), cloud=_cloud())
 def test_no_map_no_version(state, cloud):

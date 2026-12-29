@@ -479,6 +479,25 @@ def committed_pmapv_id(cloud_data: Any, pmap_id: str | None) -> str | None:
     return None
 
 
+def user_made_pmapv_id(cloud_data: Any, pmap_id: str | None) -> str | None:
+    """The committed version of the map `pmap_id`, only where the cloud
+    says that the user made it: never the robot's own, and never one of
+    unknown origin (pmap_committed_version)."""
+    committed = committed_pmapv_id(cloud_data, pmap_id)
+    if committed is None:
+        return None
+    for pmap in cloud_data["pmaps"]:
+        if isinstance(pmap, dict) and pmap_record_id(pmap) == pmap_id:
+            pmapv = (pmap.get("active_pmapv_details") or {}).get("active_pmapv")
+            pmapv = pmapv if isinstance(pmapv, dict) else {}
+            if pmapv.get("creator") == "user" or committed in (
+                pmap.get("user_pmapv_id"), pmapv.get("last_user_pmapv_id"),
+            ):
+                return committed
+            return None
+    return None
+
+
 def pmap_version_report(cloud_data: Any) -> list[dict[str, Any]]:
     """Every version field of every cloud map, for diagnostics.
 
