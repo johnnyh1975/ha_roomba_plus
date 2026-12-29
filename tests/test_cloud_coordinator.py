@@ -436,123 +436,12 @@ class TestMissionHistoryNormalization:
             assert isinstance(result, dict), f"Expected dict for input {raw!r}, got {type(result)}"
 
 
-class TestClassifyMissionResultCompleted:
-    """done="done" → "completed" regardless of other fields."""
-
-    def test_basic_completed(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "done"}) == "completed"
-
-    def test_completed_with_done_raw(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "done", "done_raw": "done"}) == "completed"
-
-    def test_completed_ignores_pause_id(self):
-        """pauseId on a completed mission is irrelevant."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "done", "pauseId": 17}) == "completed"
-
-
-class TestClassifyMissionResultCancelledByUser:
-    """done_raw="usrEnd" → "cancelled_by_user" even when done="cncl"."""
-
-    def test_usr_end_is_cancelled_by_user(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "cncl", "done_raw": "usrEnd"}) == "cancelled_by_user"
-
-    def test_usr_end_priority_over_cncl(self):
-        """done_raw wins over done for user-cancellation detection."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        rec = {"done": "cncl", "done_raw": "usrEnd", "pauseId": 0}
-        assert classify_mission_result(rec) == "cancelled_by_user"
-
-    def test_usr_end_without_done_field(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done_raw": "usrEnd"}) == "cancelled_by_user"
-
-
-class TestClassifyMissionResultCancelled:
-    """done="cncl" without usrEnd → "cancelled"."""
-
-    def test_cncl_without_done_raw(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "cncl"}) == "cancelled"
-
-    def test_cncl_with_other_done_raw(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "cncl", "done_raw": "cncl"}) == "cancelled"
-
-    def test_cncl_with_empty_done_raw(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "cncl", "done_raw": ""}) == "cancelled"
-
-
-class TestClassifyMissionResultError:
-    """done="stuck" + pauseId>0 → "error_{pauseId}"."""
-
-    def test_error_17_cannot_find_home(self):
-        """pauseId=17 is the confirmed field log case (WiFi dropout)."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "stuck", "pauseId": 17}) == "error_17"
-
-    def test_error_18_docking_issue(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "stuck", "pauseId": 18}) == "error_18"
-
-    def test_error_224_smart_map_localization(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "stuck", "pauseId": 224}) == "error_224"
-
-    def test_error_code_has_a_text(self):
-        """Every error_{code} result should have a text for a Classic
-        robot (the Classic cloud's history; 4.5.0: the Classic app's)."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        from custom_components.roomba_plus.const import get_localized_error_entry
-        for code in (1, 2, 4, 5, 6, 9, 17, 18, 32, 36, 42, 224):
-            result = classify_mission_result({"done": "stuck", "pauseId": code})
-            assert result == f"error_{code}"
-            assert get_localized_error_entry(code, "en", prime=False).get("label"), code
-
-
-class TestClassifyMissionResultStuck:
-    """done="stuck" + pauseId=0 or missing → "stuck"."""
-
-    def test_stuck_no_pause_id(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "stuck"}) == "stuck"
-
-    def test_stuck_pause_id_zero(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "stuck", "pauseId": 0}) == "stuck"
-
-    def test_stuck_pause_id_none(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "stuck", "pauseId": None}) == "stuck"
-
-
-class TestClassifyMissionResultUnknown:
-    """Unrecognised done values → "unknown"."""
-
-    def test_empty_done(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({}) == "unknown"
-
-    def test_none_done(self):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": None}) == "unknown"
-
-    def test_future_done_value(self):
-        """New iRobot firmware may introduce new done values."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-        assert classify_mission_result({"done": "newValue"}) == "unknown"
-
-
 class TestClassifiedResultInRawRecords:
     """classified_result field is pre-computed and stored in raw records."""
 
     def _make_raw_records(self, records: list) -> list:
         """Simulate what the coordinator stores: records with classified_result."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
+        from custom_components.roomba_plus.mission_rules import classify_mission_result
         return [
             {**r, "classified_result": classify_mission_result(r)}
             for r in records
@@ -606,7 +495,7 @@ class TestCoordinatorMissionHistoryRaw:
 
     def _make_raw_history(self, records):
         """Simulate what _async_update_data stores in mission_history_raw."""
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
+        from custom_components.roomba_plus.mission_rules import classify_mission_result
         return [
             {**r, "classified_result": classify_mission_result(r)}
             for r in records
@@ -2264,23 +2153,6 @@ class TestCloudUpdate:
         c = _full(hass, get_pmaps={"side_effect": CloudApiError("503")})
         with pytest.raises(UpdateFailed):
             await c._async_update_data()
-
-
-class TestResultClassification:
-
-    @pytest.mark.parametrize("record,result", [
-        ({"done": "ok"}, "completed"),
-        ({"done": "full"}, "cancelled"),
-        ({"done": "bat"}, "error_battery"),
-        ({"done": "schErr", "pauseId": 4}, "error_4"),
-        ({"done": "schErr", "pauseId": 0}, "cancelled"),
-        ({"done": "inc", "pauseId": 9}, "error_9"),
-        ({"done": "inc"}, "cancelled"),
-    ])
-    def test_results(self, record, result):
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
-
-        assert classify_mission_result(record) == result
 
 
 class TestCloudUpdateShapes:

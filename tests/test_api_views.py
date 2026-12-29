@@ -825,9 +825,10 @@ class TestLocalRecordUnifiedUpdate:
         unified = _local_record_to_unified(self._base(runM=38))
         assert unified["run_min"] is None
 
-    def test_recharges_always_none(self):
-        unified = _local_record_to_unified(self._base(chrgs=2))
-        assert unified["recharges"] is None
+    @pytest.mark.parametrize("count", [0, 2])
+    def test_recharges_from_the_cloud_merge(self, count):
+        unified = _local_record_to_unified(self._base(chrgs=count))
+        assert unified["recharges"] == count
 
     def test_source_is_local(self):
         assert _local_record_to_unified(self._base())["source"] == "local"

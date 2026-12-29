@@ -41,6 +41,7 @@ from roombapy_prime import (
 from . import cloud_errors, cloud_map_store
 from .cloud_account import async_acquire, async_release, cloud_country
 from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES, SQFT_TO_M2
+from .mission_rules import classify_mission_result
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -79,87 +80,6 @@ _UMF_RETRY_LIMIT = 6
 # Avoids entity unavailability on transient cloud outages (< 2 min).
 _MIN_UNAVAILABLE = timedelta(minutes=2)
 
-
-
-def classify_mission_result(record: dict[str, Any]) -> str:
-    """Classify a raw /missionhistory record into a canonical result string.
-
-    Uses the v2.0 classification scheme, which is more granular than the
-    v1.9 MQTT-based scheme in callbacks.py:
-
-      "completed"          — done="done"
-      "cancelled_by_user"  — done_raw="usrEnd" (user pressed stop in the app)
-      "cancelled"          — done="cncl" but not user-initiated
-      "error_{code}"       — done="stuck" + pauseId>0, e.g. "error_17"
-      "stuck"              — done="stuck" + pauseId=0 (no specific code)
-      "unknown"            — unrecognised done value, logged for analysis
-
-    Priority: done_raw wins over done for user-cancellation detection because
-    the iRobot cloud normalises "usrEnd" → "cncl" in the done field, losing
-    the user-intent signal. pauseId is the authoritative error code from the
-    cloud — more reliable than cleanMissionStatus.error from MQTT, which
-    sometimes never arrives on 900-series firmware.
-
-    Args:
-        record: A single raw record dict from /missionhistory.
-
-    Returns:
-        Canonical result string for use in sensors and REST API.
-    """
-    done: str = record.get("done", "") or ""
-    done_raw: str = record.get("done_raw", "") or ""
-    pause_id: int = int(record.get("pauseId", 0) or 0)
-
-    if done == "done":
-        return "completed"
-
-    if done_raw == "usrEnd":
-        return "cancelled_by_user"
-
-    if done in ("cncl",):
-        return "cancelled"
-
-    if done == "stuck":
-        if pause_id > 0:
-            return f"error_{pause_id}"
-        return "stuck"
-
-    # Known done values confirmed from field logs (June 2026, Roomba 980 v2.4.17):
-    if done == "ok":
-        # Cloud normalisation of a successful mission (alternate to "done")
-        return "completed"
-
-    if done == "full":
-        # Robot stopped because the bin is full
-        return "cancelled"
-
-    if done == "bat":
-        # Robot stopped due to battery depletion (failed to reach dock)
-        return "error_battery"
-
-    if done == "schErr":
-        # Schedule error — robot failed to start at scheduled time.
-        # pauseId 215 = schedule conflict, 216 = schedule internal error.
-        if pause_id > 0:
-            return f"error_{pause_id}"
-        return "cancelled"
-
-    if done == "inc":
-        # Mission incomplete — robot aborted before finishing.
-        # pauseId carries the error code when present (confirmed: pauseId=48
-        # from CR3 debug, June 2026 — error during room navigation start).
-        if pause_id > 0:
-            return f"error_{pause_id}"
-        return "cancelled"
-
-    if done:
-        import logging
-        logging.getLogger(__name__).debug(
-            "classify_mission_result: unknown done=%r done_raw=%r pauseId=%d — "
-            "logging for further analysis",
-            done, done_raw, pause_id,
-        )
-    return "unknown"
 
 
 def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:

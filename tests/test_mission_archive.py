@@ -18,7 +18,6 @@ from unittest.mock import patch
 import pytest
 from custom_components.roomba_plus.mission_archive import MAX_RECORDS
 from custom_components.roomba_plus.mission_archive import MissionArchive
-from custom_components.roomba_plus.mission_archive import _classify_result
 from custom_components.roomba_plus.mission_archive import _dedup_by_nmssn
 from custom_components.roomba_plus.mission_archive import _extract_rid
 from custom_components.roomba_plus.mission_archive import _ts_to_iso
@@ -98,38 +97,6 @@ def _make_hass() -> MagicMock:
     hass = MagicMock()
     hass.async_add_executor_job = AsyncMock(return_value=None)
     return hass
-
-
-class TestClassifyResult:
-    def test_done_done(self):
-        assert _classify_result({"done": "done"}) == "completed"
-
-    def test_done_ok(self):
-        assert _classify_result({"done": "ok"}) == "completed"
-
-    def test_usr_end(self):
-        assert _classify_result({"done": "cncl", "done_raw": "usrEnd"}) == "cancelled_by_user"
-
-    def test_cncl(self):
-        assert _classify_result({"done": "cncl"}) == "cancelled"
-
-    def test_full(self):
-        assert _classify_result({"done": "full"}) == "cancelled"
-
-    def test_stuck_with_code(self):
-        assert _classify_result({"done": "stuck", "pauseId": 17}) == "error_17"
-
-    def test_stuck_no_code(self):
-        assert _classify_result({"done": "stuck", "pauseId": 0}) == "stuck"
-
-    def test_bat(self):
-        assert _classify_result({"done": "bat"}) == "error_battery"
-
-    def test_unknown(self):
-        assert _classify_result({"done": "xyzzy"}) == "unknown"
-
-    def test_empty(self):
-        assert _classify_result({}) == "unknown"
 
 
 class TestWlHelpers:
@@ -1569,14 +1536,11 @@ class TestPagedBackPersistence:
 
 class TestClassification:
 
-    @pytest.mark.parametrize("record,result", [
-        ({"done": "stuck", "pauseId": 0}, "stuck"),
-        ({"done": "stuck", "pauseId": 17}, "error_17"),
-        ({"done": "inc", "pauseId": 0}, "cancelled"),
-        ({"done": "schErr", "pauseId": 3}, "error_3"),
-    ])
-    def test_results(self, record, result):
-        assert ma._classify_result(record) == result
+    def test_a_record_without_the_coordinators_word_reads_the_same_rule(self):
+        """The archive had a rule of its own, which called this completed
+        (#352)."""
+        raw = _raw_m(1, 100) | {"done": "ok", "done_raw": "usrEnd"}
+        assert MissionArchive()._parse_derived(raw)["result"] == "cancelled_by_user"
 
     def test_wifi_bars_with_no_signal_have_no_floor_or_stability(self):
         assert ma._wl_floor([0, 0, 0, 0, 0]) is None

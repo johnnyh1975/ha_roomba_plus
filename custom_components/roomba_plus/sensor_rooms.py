@@ -32,7 +32,7 @@ from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_estimate import overhead_sec
 from .mission_result import rooms_left_out
-from .mission_rules import mission_command, mission_command_regions
+from .mission_rules import mission_command, mission_command_regions, mission_counts
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
@@ -2190,9 +2190,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "battery_used_pct": rec.get("battery_used_pct"),
             "battery_used_pct_per_m2": rec.get("battery_used_pct_per_m2"),
             "battery_recharged": rec.get("battery_recharged"),
-            "recharges": rec.get("recharges"),
-            "dirt_events": rec.get("dirt_events"),
-            "evacuations": rec.get("evacuations"),
+            **mission_counts(rec),
             "error_code": rec.get("error_code"),
             # Why it ended before it was done, without an error
             # (`low_battery`, 4.9); None otherwise.
