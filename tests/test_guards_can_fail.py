@@ -377,6 +377,54 @@ class TestIssueIdGuard:
         assert guard.main() == 1
 
 
+class TestTextCodeMatchGuard:
+    """A text that asks for what the code does not pass, or names a menu
+    entry the dialog does not have (4.9.2)."""
+
+    TEXTS = {
+        "exceptions": {"unreachable": {"message": "No answer from {host}."}},
+        "issues": {"unnamed": {
+            "title": "{name}: unnamed", "description": "Go to Configure → Map.",
+            "fix_flow": {"step": {"init": {"description": "{from_the_flow}"}}},
+        }},
+        "options": {"step": {"init": {"menu_options": {"map_settings": "Map"}}}},
+    }
+    RAISES = "raise HomeAssistantError(translation_key='{key}', translation_placeholders={passed})"
+
+    def _problems(self, source: str) -> list[str]:
+        guard = _load("check_text_code_match")
+        return guard.code_problems(self.TEXTS, {"m.py": source})[0]
+
+    def test_a_placeholder_nobody_passes(self) -> None:
+        assert self._problems(self.RAISES.format(key="unreachable", passed="{'address': 1}"))
+        assert self._problems("raise ConfigEntryNotReady(translation_key='unreachable')")
+        assert not self._problems(self.RAISES.format(key="unreachable", passed="{'host': 1}"))
+
+    def test_a_key_without_a_text_in_either_branch(self) -> None:
+        issue = "ir.async_create_issue(translation_key={}, translation_placeholders={{'name': 1}})"
+        assert self._problems(issue.format("'gone' if refused else 'unnamed'"))
+        assert not self._problems(issue.format("'unnamed'")), "the flow fills its own steps"
+
+    def test_what_is_built_at_run_time_is_counted(self) -> None:
+        guard = _load("check_text_code_match")
+        source = self.RAISES.format(key="unreachable", passed="described(exc)")
+        assert guard.code_problems(self.TEXTS, {"m.py": source}) == ([], 1)
+
+    def test_a_translation_that_differs(self) -> None:
+        import copy
+
+        guard = _load("check_text_code_match")
+        german = copy.deepcopy(self.TEXTS)
+        german["options"]["step"]["init"]["menu_options"]["map_settings"] = "Karte"
+        german["issues"]["unnamed"]["description"] = "Konfigurieren → Karte."
+        assert not guard.menu_path_problems(self.TEXTS, {"de": german})
+        assert not guard.language_problems(self.TEXTS, german, "de")
+        german["issues"]["unnamed"]["description"] = "Konfigurieren → Plan."
+        german["exceptions"]["unreachable"]["message"] = "Keine Antwort."
+        assert len(guard.menu_path_problems(self.TEXTS, {"de": german})) == 1
+        assert len(guard.language_problems(self.TEXTS, german, "de")) == 1
+
+
 class TestDelaySaveGuard:
     """Two delayed saves without a flush survived until the independent
     review of 28.11.; ARCHITECTURE said "nothing enforces it"."""

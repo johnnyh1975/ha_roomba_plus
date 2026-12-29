@@ -73,7 +73,7 @@ def raw_record(record: dict[str, Any]) -> dict[str, Any]:
         "classified_result": _CLASSIFIED.get(str(record.get("result")), str(record.get("result"))),
         "sqft": record.get("area_sqft"),
         "durationM": duration,
-        "runM": run if run is not None and run > 0 else None,
+        "runM": run if run is not None and run >= 0 else None,
         "chrgM": recharge,
         "dirt": record.get("dirt"),
         "evacs": record.get("evacuations"),

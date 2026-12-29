@@ -32,7 +32,7 @@ from .area_resolver import async_room_area_fields
 from .const import CONF_ROOM_SCHEDULE, prime_room_outlines_signal
 from .mission_estimate import overhead_sec
 from .mission_result import rooms_left_out
-from .mission_rules import mission_command, mission_command_regions
+from .mission_rules import mission_command, mission_command_regions, mission_counts
 from .entity import IRobotEntity
 from .position_room import PositionRoomTracker
 from .prime_room_map import SIGNAL_PRIME_ROOM_NAMES
@@ -959,7 +959,8 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     planned_order: list[str] = _get_planned_room_order(data)
     # v2.9.0 — elapsed is now (mission_duration_min - recharge_min) * 60,
     # i.e. wall-clock time since mission start MINUS robot-confirmed
-    # recharge minutes (hmMidMsn/rechrgM, F4e) — no time-based gap clamp.
+    # recharge minutes (hmMidMsn/rechrgM, F4e) and the time it stood
+    # still (#337) — no time-based gap clamp.
     # Falls back to the old live-delta clamp-based calculation only for a
     # mission that was already in progress when this code shipped (its
     # mission_started_wall_ts is 0 since that field didn't exist yet) —
@@ -1383,13 +1384,16 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # either. But `mssnStrtTm` is there -- a wall-clock timestamp of
         # when this mission began -- and needs no accumulating at all.
         #
-        # THIS IS WALL TIME, pauses included: "how far through is this
-        # mission" is a question about the clock on the wall. `run_sec`
+        # THIS IS WALL TIME, drives and silences included. `run_sec`
         # stays what it is, and the room transition guard keeps using it,
         # because "has this room had enough cleaning" is a different
         # question.
         #
-        # RECHARGES ARE NOT. The figure it is held against is cleaning
+        # PAUSES ARE NOT (#337): @BookCatKid's j7, paused after ten
+        # seconds, went from 2% to 99% when it resumed 90 minutes later.
+        # Nor is the time it is stuck.
+        #
+        # RECHARGES ARE NOT EITHER. The figure it is held against is cleaning
         # time; @djdelorie's j7+ (#286) came off an 85-minute recharge
         # with 156 minutes on the clock against 116 to clean, and read
         # 100% for the rest of the mission.
@@ -1400,6 +1404,9 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             _recharged = getattr(mts, "recharge_min", 0) or 0
             if isinstance(_recharged, (int, float)) and not isinstance(_recharged, bool):
                 _elapsed_wall = max(0.0, _elapsed_wall - float(_recharged) * 60)
+            _standing = getattr(mts, "standing_sec", 0)
+            if isinstance(_standing, (int, float)) and not isinstance(_standing, bool):
+                _elapsed_wall = max(0.0, _elapsed_wall - float(_standing))
 
         effective_min = mts.effective_elapsed_min
         elapsed = (
@@ -2136,7 +2143,6 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 "area_sqft": None,
                 "cleaned_rooms": None,
                 "room_coverage": None,
-                "cleaning_passes": None,
                 "battery_start_pct": None,
                 "battery_end_pct": None,
                 "battery_used_pct": None,
@@ -2175,7 +2181,6 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 store.latest_rooms_source() if cleaned_rooms is not None and store else None
             ),
             "room_coverage": room_coverage,
-            "cleaning_passes": rec.get("cleaning_passes"),
             # Read here since 3.1.0 and written since 4.6.0 (B12,
             # mission_battery.py): no record carried them before.
             "battery_start_pct": rec.get("battery_start_pct"),
@@ -2183,9 +2188,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "battery_used_pct": rec.get("battery_used_pct"),
             "battery_used_pct_per_m2": rec.get("battery_used_pct_per_m2"),
             "battery_recharged": rec.get("battery_recharged"),
-            "recharges": rec.get("recharges"),
-            "dirt_events": rec.get("dirt_events"),
-            "evacuations": rec.get("evacuations"),
+            **mission_counts(rec),
             "error_code": rec.get("error_code"),
             # Why it ended before it was done, without an error
             # (`low_battery`, 4.9); None otherwise.

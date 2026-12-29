@@ -157,12 +157,11 @@ class TestLastMissionSummarySensor:
             "result": "completed",
             "duration_min": 45,
             "area_sqft": 320.5,
-            "cleaning_passes": 1,
             "battery_start_pct": 100,
             "battery_end_pct": 72,
-            "recharges": 0,
-            "dirt_events": 3,
-            "evacuations": 1,
+            "chrgs": 0,
+            "dirt": 3,
+            "evacs": 1,
             "error_code": None,
             "initiator": "schedule",
             "started_at": "2026-06-29T08:00:00",
@@ -197,6 +196,30 @@ class TestLastMissionSummarySensor:
         assert attrs["dirt_events"] == 3
         assert attrs["initiator"] == "schedule"
         assert attrs["started_at"] == "2026-06-29T08:00:00"
+
+    @pytest.mark.parametrize(("chrgs", "dirt", "evacs"), [(0, 0, 0), (2, 14, 1)])
+    def test_the_counts_arrive_with_the_cloud_record(self, chrgs, dirt, evacs):
+        """@BookCatKid's j7, mission 945 (#350): the store had the three
+        counts and the sensor said null. The record here is the one the
+        store itself makes of the cloud's."""
+        store = _store_with({
+            "id": "m_1798512135", "result": "completed", "duration_min": 14,
+            "started_at": "2026-12-29T02:42:15+00:00", "ended_at": "2026-12-29T02:56:15+00:00",
+        })
+        sensor = _make_last_mission_summary_sensor(mission_store=store)
+        counts = ("recharges", "dirt_events", "evacuations")
+        assert [sensor.extra_state_attributes[c] for c in counts] == [None, None, None]
+        store.backfill_from_cloud([{
+            "startTime": 1798512135, "timestamp": 1798512975, "done": "ok", "nMssn": 945,
+            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}])
+        assert [sensor.extra_state_attributes[c] for c in counts] == [chrgs, dirt, evacs]
+
+    def test_a_prime_records_counts(self):
+        """The Prime sync writes `evacuations` and `dirt`, and no recharges."""
+        sensor = _make_last_mission_summary_sensor(
+            mission_store=_store_with({"result": "completed", "dirt": 3, "evacuations": 1}))
+        attrs = sensor.extra_state_attributes
+        assert (attrs["recharges"], attrs["dirt_events"], attrs["evacuations"]) == (None, 3, 1)
 
     def test_cleaned_rooms_and_coverage_none_without_region_map_or_umf(self):
         """v3.1.1: no cloud_coordinator and no aligned umf_aligner →
@@ -753,7 +776,7 @@ def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
         "timestamp": timestamp,
     }
     if classified is None:
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
+        from custom_components.roomba_plus.mission_rules import classify_mission_result
         classified = classify_mission_result(r)
     r["classified_result"] = classified
     return r
@@ -1868,6 +1891,17 @@ class TestARechargeIsNotProgress:
     def test_the_time_on_the_dock_is_not_counted(self):
         # 156 minutes on the clock, 85 of them charging: 71 of 120.
         assert self._sensor("run", recharged=85, minutes_on_clock=156).native_value == 59
+
+    def test_nor_is_the_time_it_was_paused(self):
+        """#337 (@BookCatKid, j7): 2% before a 90-minute pause, 99% after."""
+        import time
+
+        sensor = self._sensor("run", recharged=0, minutes_on_clock=90.3)
+        timer = sensor._config_entry.runtime_data.mission_timer_store
+        timer.mission_started_wall_ts = time.time() - 90.3 * 60
+        timer.paused_sec = 90 * 60
+        assert sensor.native_value == 0
+        assert timer.effective_elapsed_min == 0.3
 
     def test_a_recharge_in_the_middle_holds_the_figure(self):
         assert self._sensor("charge", recharged=0, minutes_on_clock=75, last=62).native_value == 62

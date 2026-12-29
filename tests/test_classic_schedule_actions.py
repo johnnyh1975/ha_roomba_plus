@@ -444,6 +444,48 @@ class TestUpdate:
         assert [e["start"]["day"] for e in sent] == [[6]], "Saturday's own entry is gone"
 
     @pytest.mark.asyncio
+    async def test_replace_day_keeps_the_gap_on_a_day_already_shared(self, hass: Any) -> None:
+        """4.9.2: the flag takes over the days gained; a new time beside
+        the clean already there was written without a word."""
+        robot = _rooms_robot()
+        entry = _entry(robot)
+        await csa.async_update(hass, entry, {
+            "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(14, 0),
+            "allow_same_day": True,
+        })
+        written = len(robot.sent)
+        with pytest.raises(ServiceValidationError) as err:
+            await csa.async_update(hass, entry, {
+                "schedule_id": "mon-sat", "time": dt.time(10, 0), "replace_day": True})
+        assert err.value.translation_key == "schedule_too_close"
+        assert len(robot.sent) == written
+        # Far enough, and a call that leaves the time alone, go through.
+        await csa.async_update(hass, entry, {
+            "schedule_id": "mon-sat", "time": dt.time(15, 0), "replace_day": True})
+        await csa.async_update(hass, entry, {
+            "schedule_id": "mon-sat", "time": dt.time(15, 0), "enabled": False, "replace_day": True})
+        assert [e["start"]["day"] for e in robot.sent[-1][1]] == [[1, 3], [1, 6]]
+
+    @pytest.mark.asyncio
+    async def test_replace_day_takes_a_day_over_at_any_time(self, hass: Any) -> None:
+        """The clean it is too close to is the one it replaces."""
+        robot = _rooms_robot()
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "sat", "days": ["sat", "mon"], "time": dt.time(8, 0),
+            "replace_day": True})
+        assert [e["start"]["day"] for e in robot.sent[-1][1]] == [[3], [1, 6]]
+
+    @pytest.mark.asyncio
+    async def test_replace_day_without_a_new_time_asks_for_no_gap(self, hass: Any) -> None:
+        """Two cleans an hour apart, made elsewhere: one can be switched off."""
+        robot = _rooms_robot()
+        entries = robot.master_state["state"]["reported"]["cleanSchedule2"]
+        entries[1]["start"] = {"day": [1, 6], "hour": 10, "min": 0}
+        await csa.async_update(hass, _entry(robot), {
+            "schedule_id": "mon-sat", "enabled": False, "replace_day": True})
+        assert robot.sent[-1][1][1]["enabled"] is False
+
+    @pytest.mark.asyncio
     async def test_allow_same_day_adds_a_day_beside_another_entry(self, hass: Any) -> None:
         """With the flag, a schedule can gain a day another holds, when
         its time is far enough from that day's other clean."""

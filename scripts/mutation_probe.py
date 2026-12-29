@@ -241,10 +241,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "R2", "the tracker swaps a requested position like the robot's own pose (card #38)",
-        "device_tracker.py",
-        "        x, y = requested_position_mm(live.latest, turn)\n",
-        "        y, x = requested_position_mm(live.latest, turn)\n",
-        ("tests/test_device_tracker.py",),
+        "robot_on_map.py",
+        "    x, y = requested_position_mm(position, turn)\n",
+        "    y, x = requested_position_mm(position, turn)\n",
+        ("tests/test_robot_on_map.py", "tests/test_device_tracker.py"),
     ),
     Mutation(
         "O2", "the obstacle review waits for a mission number the cloud brings later (#271)",
@@ -1481,8 +1481,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X164', 'the Clean Base reload can start again after it fired (review of 4.8.7)',
         'capabilities.py',
-        '        cancel_reload = None\n        reload_waiting = False\n',
-        '        cancel_reload = None\n',
+        '        reason, reload_waiting = reload_waiting, None\n',
+        '        reason = reload_waiting\n',
         ('tests/test_capabilities.py',),
     ),
     Mutation(
@@ -1768,7 +1768,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X204', 'mission_completed fires for a mission that ended long before Home Assistant came back (C8)',
         'callbacks.py',
-        '    if not ended_at_ts:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
+        '    if not ended_while_away:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
         '    if True:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
         ('tests/test_callbacks.py',),
     ),
@@ -3780,6 +3780,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            if name is None or not (entered or name in store.planned_rooms):\n",
         "            if name is None:\n",
         ("tests/test_prime_coordinator.py",),
+    ),
+    Mutation(
+        "AA34", "the archive counts recharges under a name no history has (4.9.2)",
+        "mission_archive.py",
+        '            elif ev_type == "charge":\n',
+        '            elif ev_type == "recharge":\n',
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA35", "the trends leave out the cleans before a long break, not after it (4.9.2)",
+        "sensor_cloud.py",
+        "            left_out.update(range(max(0, i - _CATCH_UP_CLEANS), i))\n",
+        "            left_out.update(range(i, i + _CATCH_UP_CLEANS))\n",
+        ("tests/test_sensor_cloud.py",),
+    ),
+    Mutation(
+        "AA36", "the archive stores a recorded zero as missing (4.9.2, #352)",
+        "mission_archive.py",
+        '_known_int(raw.get("dirt")),',
+        '_known_int(raw.get("dirt")) or None,',
+        ("tests/test_mission_archive.py",),
     ),
 )
 

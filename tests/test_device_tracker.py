@@ -73,7 +73,7 @@ class TestLocationNameNullRegression:
     def test_docked_label_respects_language(self):
         tracker, roomba, _ = _make_tracker()
         tracker.hass.config.language = "en"
-        _set_state(roomba, phase="stop")
+        _set_state(roomba, phase="charge")
         assert tracker.state == "Docked"
 
     def test_unknown_language_falls_back_to_english(self):
@@ -81,6 +81,24 @@ class TestLocationNameNullRegression:
         tracker.hass.config.language = "ja"
         _set_state(roomba, phase="charge")
         assert tracker.state == "Docked"
+
+
+class TestStoppedIsNotDocked:
+    """#340 (@BookCatKid, j7): "Docked" for two hours beside the dock."""
+
+    def test_a_mission_over_away_from_the_dock(self):
+        tracker, roomba, _ = _make_tracker()
+        roomba.master_state = {"state": {"reported": {
+            "cleanMissionStatus": {"cycle": "none", "phase": "stop", "error": 0}}}}
+        assert tracker.state == "Angehalten"
+
+    @pytest.mark.parametrize(("room", "shown"), [("Kitchen", "Kitchen"), (None, "Angehalten")])
+    def test_a_paused_robot_is_in_its_room(self, room, shown):
+        tracker, roomba, _ = _make_tracker()
+        roomba.master_state = {"state": {"reported": {
+            "cleanMissionStatus": {"cycle": "clean", "phase": "stop", "error": 0}}}}
+        with patch.object(tracker, "_resolve_room", return_value=room):
+            assert tracker.state == shown
 
 
 class TestLocaleLabelsCoverAllShippedTranslations:

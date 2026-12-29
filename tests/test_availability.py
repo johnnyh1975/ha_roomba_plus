@@ -9,6 +9,7 @@ ever tied its availability to the connection.
 from __future__ import annotations
 
 import ast
+import asyncio
 import pathlib
 from datetime import timedelta
 from typing import Any
@@ -18,6 +19,8 @@ import pytest
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from tests.replay import PrimeReplay
 
 from custom_components.roomba_plus import availability as av
 import time
@@ -440,6 +443,15 @@ class _Coordinator:
         self.data = data
         self.last_update_success = ok
         self.listeners = []
+        self.rereads = 0
+
+    async def async_reread(self):
+        """The robot is still away."""
+        self.rereads += 1
+        return False
+
+    def note_connection_works(self):
+        raise AssertionError("nothing was read")
 
     def async_add_listener(self, cb):
         self.listeners.append(cb)
@@ -526,6 +538,82 @@ class TestPrimeAvailabilityWatcher:
         w.stop()
         assert prime.listeners == [] and status.listeners == []
         assert BLID not in av._AVAILABLE
+
+
+class TestAnUnavailablePrimeRobotIsAskedAgain:
+    """A missed return, or one failed watch, kept a robot unavailable on
+    a loaded entry until a reload. Found by test while looking into #326,
+    whose robot had really lost the cloud; not reported from the field."""
+
+    SHADOWS = {
+        "rw-constatus": {"connected": True},
+        "ro-currentstate": {"batPct": 90},
+    }
+
+    @pytest.mark.asyncio
+    async def test_a_return_missed_while_we_were_offline_is_found(
+        self, hass, monkeypatch, freezer, enable_custom_integrations
+    ):
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup(self.SHADOWS)
+        await replay.shadow(10, "rw-constatus", {"connected": False})
+        await replay.run_timers_until(120, freezer)
+        assert av.is_locally_available(replay.blid) is False
+
+        # Back, and the push went by while our own connection was down.
+        replay.robot.shadows["rw-constatus"] = {"connected": True}
+        replay.robot.shadows["ro-currentstate"] = {"batPct": 55}
+        await replay.run_timers_until(300, freezer)
+        assert av.is_locally_available(replay.blid) is True
+
+        data = entry.runtime_data.prime_status_coordinator.data
+        assert data["ro-currentstate"]["batPct"] == 55, "the current state comes with it"
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_failed_timeline_watch_does_not_hide_the_robot_until_its_next_mission(
+        self, hass, monkeypatch, freezer, enable_custom_integrations
+    ):
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup(self.SHADOWS)
+        # The watch failed once and runs again; no mission, no report.
+        entry.runtime_data.prime_coordinator.async_set_update_error(RuntimeError("ended"))
+        await replay.run_timers_until(300, freezer)
+
+        assert av.is_locally_available(replay.blid) is True
+        assert entry.runtime_data.prime_coordinator.last_exception is None
+        await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_it_goes_on_asking_after_an_error_and_stops_with_the_entry(
+        self, hass, monkeypatch, caplog
+    ):
+        monkeypatch.setattr(av.PrimeAvailabilityWatcher, "REREAD_DELAYS_SEC", (0, 0.01))
+        status = _Coordinator(data=_constatus(True))
+        w = av.PrimeAvailabilityWatcher(hass, BLID, _Coordinator(), status)
+        w.start()
+        answer = status.async_reread
+
+        async def fails_first():
+            await answer()
+            if status.rereads == 1:
+                raise RuntimeError("unexpected")
+            if status.rereads == 2:
+                raise TimeoutError
+            return False
+
+        status.async_reread = fails_first
+        status.push(data=_constatus(False))
+        _advance(hass, av.LOCAL_UNAVAILABLE_GRACE_SEC + 1)
+        await asyncio.sleep(0.1)
+        assert status.rereads > 2
+        assert caplog.text.count("re-reading the state") == 1
+
+        w.stop()
+        await asyncio.sleep(0)
+        asked = status.rereads
+        await asyncio.sleep(0.05)
+        assert status.rereads == asked
 
 
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────

@@ -318,6 +318,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_service_schemas.py` | A field `services.yaml` advertises that its schema does not accept. |
 | `check_ci_pins_match_manifest.py`, `check_roombapy_prime_pin.py` | A workflow testing a different library version than users get. |
 | `check_translations.py` | A text missing from one of the eight translations, or a key Home Assistant rejects. |
+| `check_text_code_match.py` | An error or repair text with a placeholder the code does not pass, or a Configure menu path the dialog does not have, in any language. Found on its first run: the unnamed-zones notice named a menu entry that seven translations call something else. |
 | `check_doc_names.py`, `check_markdown_links.py` | A name, menu path or link in the docs that the code does not have. |
 | `check_private_data.py` | A real address, MAC, robot id or account in an added line. |
 | `check_coverage_per_module.py` | A module below 95 % line coverage, counted exactly rather than rounded. |

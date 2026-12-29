@@ -5827,8 +5827,13 @@ class TestRealign:
         fake = MagicMock(align=MagicMock(return_value=0.9), aligned=True)
         monkeypatch.setattr(umf_aligner, "UmfAligner", lambda **_k: fake)
         entry, coordinator = _align_env(hass)
+        # And the notice about unnamed rooms asks the new map (4.9.2).
+        asked = []
+        monkeypatch.setattr(
+            cb, "async_check_room_names", lambda _h, e: asked.append(e.runtime_data.umf_aligner))
         await cb._async_realign(hass, entry, coordinator)
         assert entry.runtime_data.umf_aligner is fake
+        assert asked == [fake]
 
     @pytest.mark.asyncio
     async def test_the_room_outlines_survive_a_new_map_version(self, hass):

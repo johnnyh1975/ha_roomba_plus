@@ -368,6 +368,7 @@ class BatteryWait:
             "entry_id": self._entry.entry_id,
             "name": getattr(self._entry, "title", None),
             "blocking_entities": [],
+            "unreadable_entities": [],
             "waited_sec": int((dt_util.utcnow() - since).total_seconds()) if since else None,
             "needed_battery": needed,
             "battery": self.battery(),

@@ -21,6 +21,7 @@ import logging
 import math
 import statistics
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -37,9 +38,10 @@ from roombapy_prime import (
     CloudErrorReason,
 )
 
-from . import cloud_errors
+from . import cloud_errors, cloud_map_store
 from .cloud_account import async_acquire, async_release, cloud_country
 from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES, SQFT_TO_M2
+from .mission_rules import classify_mission_result
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -59,6 +61,10 @@ _CLOUD_POLL_IDLE = timedelta(hours=24)
 # not cost a day of room features.
 _CLOUD_LOGIN_RETRY = timedelta(minutes=10)
 
+# A LOCKED ACCOUNT clears within minutes, and every attempt before that
+# can extend it: neither ten minutes nor a day (4.9.2).
+_CLOUD_LOCKED_RETRY = timedelta(hours=1)
+
 # THE ROOM OUTLINES GET THE SAME (4.5.0b5, @pk-1966). A Smart Map robot's
 # map is read once at setup; if that request fails, or the answer has no
 # outlines, the rooms under the cleaning path, room tracking and the room
@@ -74,87 +80,6 @@ _UMF_RETRY_LIMIT = 6
 # Avoids entity unavailability on transient cloud outages (< 2 min).
 _MIN_UNAVAILABLE = timedelta(minutes=2)
 
-
-
-def classify_mission_result(record: dict[str, Any]) -> str:
-    """Classify a raw /missionhistory record into a canonical result string.
-
-    Uses the v2.0 classification scheme, which is more granular than the
-    v1.9 MQTT-based scheme in callbacks.py:
-
-      "completed"          — done="done"
-      "cancelled_by_user"  — done_raw="usrEnd" (user pressed stop in the app)
-      "cancelled"          — done="cncl" but not user-initiated
-      "error_{code}"       — done="stuck" + pauseId>0, e.g. "error_17"
-      "stuck"              — done="stuck" + pauseId=0 (no specific code)
-      "unknown"            — unrecognised done value, logged for analysis
-
-    Priority: done_raw wins over done for user-cancellation detection because
-    the iRobot cloud normalises "usrEnd" → "cncl" in the done field, losing
-    the user-intent signal. pauseId is the authoritative error code from the
-    cloud — more reliable than cleanMissionStatus.error from MQTT, which
-    sometimes never arrives on 900-series firmware.
-
-    Args:
-        record: A single raw record dict from /missionhistory.
-
-    Returns:
-        Canonical result string for use in sensors and REST API.
-    """
-    done: str = record.get("done", "") or ""
-    done_raw: str = record.get("done_raw", "") or ""
-    pause_id: int = int(record.get("pauseId", 0) or 0)
-
-    if done == "done":
-        return "completed"
-
-    if done_raw == "usrEnd":
-        return "cancelled_by_user"
-
-    if done in ("cncl",):
-        return "cancelled"
-
-    if done == "stuck":
-        if pause_id > 0:
-            return f"error_{pause_id}"
-        return "stuck"
-
-    # Known done values confirmed from field logs (June 2026, Roomba 980 v2.4.17):
-    if done == "ok":
-        # Cloud normalisation of a successful mission (alternate to "done")
-        return "completed"
-
-    if done == "full":
-        # Robot stopped because the bin is full
-        return "cancelled"
-
-    if done == "bat":
-        # Robot stopped due to battery depletion (failed to reach dock)
-        return "error_battery"
-
-    if done == "schErr":
-        # Schedule error — robot failed to start at scheduled time.
-        # pauseId 215 = schedule conflict, 216 = schedule internal error.
-        if pause_id > 0:
-            return f"error_{pause_id}"
-        return "cancelled"
-
-    if done == "inc":
-        # Mission incomplete — robot aborted before finishing.
-        # pauseId carries the error code when present (confirmed: pauseId=48
-        # from CR3 debug, June 2026 — error during room navigation start).
-        if pause_id > 0:
-            return f"error_{pause_id}"
-        return "cancelled"
-
-    if done:
-        import logging
-        logging.getLogger(__name__).debug(
-            "classify_mission_result: unknown done=%r done_raw=%r pauseId=%d — "
-            "logging for further analysis",
-            done, done_raw, pause_id,
-        )
-    return "unknown"
 
 
 def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
@@ -236,6 +161,15 @@ def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def first_known(record: Mapping[str, Any], *keys: str) -> Any:
+    """The first of `keys` the record has a value for; 0 is one.
+
+    `a or b` took a 0 for missing (#343): a mission paused for 90 minutes
+    has `runM: 0`, and counted as 90 minutes of cleaning.
+    """
+    return next((record[key] for key in keys if record.get(key) is not None), None)
+
+
 def _aggregate_history(records: list[Any]) -> dict[str, Any]:
     """Aggregate a list of individual mission records into totals.
 
@@ -264,6 +198,7 @@ def _aggregate_history(records: list[Any]) -> dict[str, Any]:
 
     total_min  = 0
     total_sqft = 0
+    has_min    = False
     has_sqft   = False
 
     # nMssn is the lifetime counter embedded in each record.
@@ -282,8 +217,10 @@ def _aggregate_history(records: list[Any]) -> dict[str, Any]:
             continue
         # Use runM (actual cleaning time) preferred over durationM (incl. recharge)
         # Fall back chain: runM -> durationM -> doneM
-        duration_m = r.get("runM") or r.get("durationM") or r.get("doneM") or 0
-        total_min += int(duration_m)
+        duration_m = first_known(r, "runM", "durationM", "doneM")
+        if duration_m is not None:
+            total_min += int(duration_m)
+            has_min = True
         sqft = r.get("sqft")
         if sqft is not None:
             total_sqft += int(sqft)
@@ -292,7 +229,7 @@ def _aggregate_history(records: list[Any]) -> dict[str, Any]:
     result: dict[str, Any] = {
         "bbmssn": {"nMssn": n_mssn},
     }
-    if total_min > 0:
+    if has_min:
         result["runtimeStats"] = {
             "hr":  total_min // 60,
             "min": total_min % 60,
@@ -908,6 +845,15 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._robot_version_angles: dict[tuple[str, str], dict[str, Any] | None] = {}
         #: Refreshes in a row whose map had no room outlines (_CLOUD_UMF_RETRY).
         self._umf_retries = 0
+        #: When the maps in `data` were read from the cloud: by this
+        #: session's last refresh, or by an earlier one (cloud_map_store).
+        self._maps_read_at: datetime | None = None
+        #: The poll interval was shortened because nothing has been
+        #: fetched since the start.
+        self._waiting_for_first_fetch = False
+        #: iRobot rejected the credentials or has locked the account: no
+        #: login before this time (see _async_ensure_api).
+        self._rejected: tuple[datetime, AuthCredentialsError] | None = None
         _LOGGER.debug(
             "iRobot cloud: using country_code=%s, has_pmaps=%s for %s",
             cloud_country(hass), has_pmaps, blid,
@@ -933,22 +879,87 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._api
 
     @property
+    def asks_for_maps(self) -> bool:
+        """Whether a refresh reads the account's maps. Decided at setup."""
+        return self._has_pmaps
+
+    @property
     def logged_in(self) -> bool:
         """Whether `api` can be used."""
         return self._api is not None
+
+    async def async_load_stored_maps(self) -> bool:
+        """Start from the rooms and maps the cloud named last (4.9.2).
+
+        Before the first refresh. If that fails, the entry is set up with
+        them, and everything goes on as in an outage while running:
+        `last_update_success` is False, the data stays. True when there
+        were any."""
+        if not self._has_pmaps or self.data is not None:
+            return False
+        stored = await cloud_map_store.async_load(self.hass, self._entry_id, self.blid)
+        if stored is None:
+            return False
+        self.data = {
+            "pmaps": stored.pmaps,
+            "mission_history": {},
+            "mission_history_raw": self._enriched_missions(),
+            "favorites": stored.favorites,
+            "automations": {},
+            "umf": stored.umf,
+            "parts": {},
+        }
+        self.daily_dirt_density = _compute_daily_dirt_density(
+            self.data["mission_history_raw"]
+        )
+        # WHY the plan shows its map belongs to the plan (displayed_pmap).
+        self.displayed_map_source = displayed_pmap(stored.pmaps, self._robot_state())[1]
+        self._maps_read_at = stored.read_at
+        return True
+
+    def _enriched_missions(self) -> list[dict[str, Any]]:
+        """The mission store's records that carry the cloud's numbers,
+        newest first (CR3)."""
+        if self._mission_store is None:
+            return []
+        return [
+            r for r in reversed(self._mission_store.records)
+            if any(r.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
+        ]
+
+    @property
+    def maps_read_at(self) -> datetime | None:
+        """When the rooms and maps in `data` were read from the cloud.
+        None without any."""
+        return self._maps_read_at if self.data else None
 
     async def _async_ensure_api(self) -> None:
         """Takes this entry's share of the account login, once.
 
         A login that failed at setup is retried by the next refresh. Up
         to 4.2 a failed setup left the client without credentials, and
-        the next daily refresh reported that as wrong credentials."""
+        the next daily refresh reported that as wrong credentials.
+
+        REJECTED CREDENTIALS ARE NOT TRIED AGAIN FOR A DAY (4.9.2). Since
+        then the entry runs on with the local robot when iRobot rejects
+        them, and each of its missions asks for a refresh: every one
+        would be another wrong password for an account iRobot locks after
+        too many. New credentials reload the entry, which starts afresh.
+        A LOCKED ACCOUNT is asked again after an hour."""
+        if self._rejected is not None:
+            until, rejection = self._rejected
+            if dt_util.utcnow() < until:
+                raise rejection.with_traceback(None)
+            self._rejected = None
         if self._api is not None:
             return
         try:
             account = await async_acquire(
                 self.hass, self._entry_id, self._username, self._password
             )
+        except AuthCredentialsError as exc:
+            self._hold_logins(exc)
+            raise
         except Exception:
             self.update_interval = _CLOUD_LOGIN_RETRY
             raise
@@ -964,6 +975,12 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         self._api = account.classic_rest()
         self.update_interval = _CLOUD_POLL_IDLE
+
+    def _hold_logins(self, exc: AuthCredentialsError) -> None:
+        """No login until shortly before the next refresh is due."""
+        wait = _CLOUD_LOCKED_RETRY if cloud_errors.is_locked(exc) else _CLOUD_POLL_IDLE
+        self._rejected = (dt_util.utcnow() + wait - _CLOUD_LOGIN_RETRY, exc)
+        self.update_interval = wait
 
     def _note_room_outlines(self, loaded: bool) -> None:
         """Ask again soon when a Smart Map robot's map came without its
@@ -1009,13 +1026,14 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _raise_for(self, exc: BaseException, what: str) -> NoReturn:
         """A cloud failure as Home Assistant expects it: rejected
-        credentials (or a locked account) ask for reauthentication,
-        everything else is a failed update that the next refresh
-        retries.
+        credentials ask for reauthentication, everything else is a
+        failed update that the next refresh retries. A locked account
+        too: the password is right, and entering it again extends the
+        lock.
 
         The translated text comes from the error's reason
         (cloud_errors.py); the English message stays for the log."""
-        if isinstance(exc, AuthCredentialsError):
+        if isinstance(exc, AuthCredentialsError) and not cloud_errors.is_locked(exc):
             raise ConfigEntryAuthFailed(
                 f"iRobot cloud {what}: {exc}",
                 translation_domain=DOMAIN,
@@ -1129,6 +1147,9 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     result["parts"] = {}
         except AuthCredentialsError as exc:
+            if self._rejected is None and cloud_errors.is_locked(exc):
+                # Locked while running: a client's new login found out.
+                self._hold_logins(exc)
             self._raise_for(exc, "authentication failed")
         except (CloudError, aiohttp.ClientError, TimeoutError) as exc:
             # v3.3.0 REVIEW-REMAINDER — transient network errors
@@ -1149,10 +1170,20 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.blid, exc,
                 )
                 return self.data
+            if self._last_success_time is None:
+                # NOT A DAY (4.9.2). The login got this retry, the first
+                # fetch did not: logged in, and then a timeout, the entry
+                # had no rooms -- or since 4.9.2 the stored ones -- until
+                # the next mission or the next day.
+                self._waiting_for_first_fetch = True
+                self.update_interval = _CLOUD_LOGIN_RETRY
             self._raise_for(exc, "update failed")
 
         # F-RB-4 — stamp last success time for future failure-suppression checks.
         self._last_success_time = datetime.now(UTC)
+        if self._waiting_for_first_fetch or self.update_interval == _CLOUD_LOCKED_RETRY:
+            self._waiting_for_first_fetch = False
+            self.update_interval = _CLOUD_POLL_IDLE
 
         # The /missionhistory endpoint returns a list of records.
         # Structure varies by firmware/region:
@@ -1342,18 +1373,17 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "obstacle data unavailable this cycle",
                     self.blid,
                 )
+            if not (result["umf"].get("points2d")):
+                result["umf"] = self._outlines_still_valid(result["pmaps"]) or result["umf"]
             self._note_room_outlines(bool((result.get("umf") or {}).get("points2d")))
 
         # CR3 — when cloud mission history is empty but MissionStore has enriched
         # records (from a previous successful cloud fetch + merge), serve them as
         # raw_records fallback so the cloud sensors remain available.
         if not result["mission_history_raw"] and self._mission_store is not None:
-            fallback = [
-                r for r in self._mission_store.records
-                if any(r.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
-            ]
+            fallback = self._enriched_missions()
             if fallback:
-                result["mission_history_raw"] = list(reversed(fallback))
+                result["mission_history_raw"] = fallback
                 _LOGGER.debug(
                     "iRobot cloud: CR3 fallback — serving %d enriched "
                     "MissionStore record(s) as raw_records for %s",
@@ -1367,7 +1397,30 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result["mission_history_raw"]
         )
 
+        self._maps_read_at = self._last_success_time
+        if self._has_pmaps:
+            await cloud_map_store.async_save(
+                self.hass, self._entry_id, self.blid, result, self._last_success_time,
+            )
         return result
+
+    def _outlines_still_valid(self, pmaps: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The floor plan already here, when the cloud still names the same
+        map and version (4.9.2). A version never changes, so its plan is as
+        good as a new one; dropping it because one request failed blanked
+        the rooms map until the next try."""
+        known: dict[str, Any] = (self.data or {}).get("umf") or {}
+        if not known.get("points2d"):
+            return None
+        shown, _source = displayed_pmap(pmaps, self._robot_state())
+        for pmap in pmaps:
+            if (
+                isinstance(pmap, dict)
+                and pmap_record_id(pmap) == shown == known.get("pmap_id")
+                and pmap_committed_version(pmap) == known.get("version_id")
+            ):
+                return known
+        return None
 
     # ── Helpers used by platforms ─────────────────────────────────────────────
 

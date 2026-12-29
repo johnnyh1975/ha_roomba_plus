@@ -3903,3 +3903,31 @@ class TestRoomListeners:
             mts.enter_room("Kitchen", MagicMock(), "E")
             mts.enter_room("Kitchen", MagicMock(), "E")
         listener.assert_called_once_with()
+
+
+class TestTheTimeAMissionStandsStill:
+    """#337 (@BookCatKid): paused, or stuck, is not cleaning."""
+
+    def test_it_adds_up_and_survives_a_restart(self, monkeypatch):
+        from custom_components.roomba_plus import mission_timer_store as mod
+
+        now = [1_000.0]
+        monkeypatch.setattr(mod.time, "time", lambda: now[0])
+        store = mod.MissionTimerStore()
+        monkeypatch.setattr(store, "_schedule_save", lambda *_a: None)
+        store.note_standing(True, None, "e")
+        assert store.paused_since == 0.0, "no mission, nothing to count"
+
+        store.mission_id = "m"
+        store.note_standing(True, None, "e")
+        now[0] += 60
+        store.note_standing(True, None, "e")
+        assert store.standing_sec == 60
+        payload = store._payload()
+        assert (payload["paused_sec"], payload["paused_since"]) == (0.0, 1_000.0)
+        now[0] += 60
+        store.note_standing(False, None, "e")
+        now[0] += 60
+        assert store.standing_sec == 120
+        store.clear(None, "e")
+        assert store.standing_sec == 0

@@ -141,7 +141,7 @@ _DONE_CODE_TO_RESULT: dict[str, str] = {
     # every one of them was filed "unknown" -- its newest run, `inc`,
     # left the day's area, the streak and the last result empty. Both
     # read the way the Classic cloud history reads the same field
-    # (cloud_coordinator.classify_mission_result): `stuck` is stuck,
+    # (mission_rules.classify_mission_result): `stuck` is stuck,
     # `inc` (a run that stopped short of its plan) is cancelled. The
     # error behind either is kept in `error_code`, from the timeline.
     "stuck": "stuck",

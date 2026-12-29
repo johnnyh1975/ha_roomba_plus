@@ -9,16 +9,18 @@ from __future__ import annotations
 
 
 
+import json
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
+from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 import pytest
 from custom_components.roomba_plus.mission_archive import MAX_RECORDS
 from custom_components.roomba_plus.mission_archive import MissionArchive
-from custom_components.roomba_plus.mission_archive import _classify_result
 from custom_components.roomba_plus.mission_archive import _dedup_by_nmssn
 from custom_components.roomba_plus.mission_archive import _extract_rid
 from custom_components.roomba_plus.mission_archive import _ts_to_iso
@@ -28,6 +30,19 @@ from custom_components.roomba_plus import mission_archive as ma
 from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.mission_store import MissionStore
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _histories(node: Any) -> list[dict[str, Any]]:
+    """Every mission history record with a timeline in a recording."""
+    if isinstance(node, list):
+        return [r for item in node for r in _histories(item)]
+    if not isinstance(node, dict):
+        return []
+    own = [node] if isinstance(node.get("timeline"), dict) and "chrgs" in node else []
+    return own + [r for item in node.values() for r in _histories(item)]
 
 
 _NOW_TS = int(datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC).timestamp())
@@ -98,38 +113,6 @@ def _make_hass() -> MagicMock:
     hass = MagicMock()
     hass.async_add_executor_job = AsyncMock(return_value=None)
     return hass
-
-
-class TestClassifyResult:
-    def test_done_done(self):
-        assert _classify_result({"done": "done"}) == "completed"
-
-    def test_done_ok(self):
-        assert _classify_result({"done": "ok"}) == "completed"
-
-    def test_usr_end(self):
-        assert _classify_result({"done": "cncl", "done_raw": "usrEnd"}) == "cancelled_by_user"
-
-    def test_cncl(self):
-        assert _classify_result({"done": "cncl"}) == "cancelled"
-
-    def test_full(self):
-        assert _classify_result({"done": "full"}) == "cancelled"
-
-    def test_stuck_with_code(self):
-        assert _classify_result({"done": "stuck", "pauseId": 17}) == "error_17"
-
-    def test_stuck_no_code(self):
-        assert _classify_result({"done": "stuck", "pauseId": 0}) == "stuck"
-
-    def test_bat(self):
-        assert _classify_result({"done": "bat"}) == "error_battery"
-
-    def test_unknown(self):
-        assert _classify_result({"done": "xyzzy"}) == "unknown"
-
-    def test_empty(self):
-        assert _classify_result({}) == "unknown"
 
 
 class TestWlHelpers:
@@ -334,10 +317,42 @@ class TestParseDerived:
         d = self.archive._parse_derived(raw)
         assert d["planned_room_order"] == ["19", "21"]
 
+    @pytest.mark.parametrize("name", [
+        "prime_x1_app_rooms_evac", "prime_mini_ha_room_stopped_sent_home",
+    ])
+    def test_recharges_of_recorded_histories(self, name):
+        """The events are called `charge`; `recharge` was counted, which no
+        history has. With and without the robot's own count, `chrgs`."""
+        text = (FIXTURES / "recordings" / f"{name}.json").read_text(encoding="utf-8")
+        recharged = [r for r in _histories(json.loads(text)) if r["chrgs"]]
+        assert recharged
+        for record in recharged:
+            assert self.archive._parse_derived(record)["recharge_count"] == record["chrgs"]
+            bare = {k: v for k, v in record.items() if k != "chrgs"}
+            assert self.archive._parse_derived(bare)["recharge_count"] == record["chrgs"]
+
+    def test_a_recorded_zero_is_kept_and_a_missing_figure_stays_unknown(self):
+        """#352 (@BookCatKid, j7): 0 was stored as if it were missing."""
+        keys = {"dirt": "dirt", "runM": "run_min", "sqft": "sqft"}
+        zeros = self.archive._parse_derived({**_raw(), **dict.fromkeys(keys, 0)})
+        assert [zeros[k] for k in keys.values()] == [0, 0, 0]
+        absent = {k: v for k, v in _raw().items() if k not in keys}
+        unknown = self.archive._parse_derived(absent)
+        assert [unknown[k] for k in keys.values()] == [None, None, None]
+
+    def test_missions_without_dirt_count_towards_the_dirt_baseline(self):
+        clean = [self.archive._parse_derived(_raw(n, dirt=0)) for n in range(1, 20)]
+        dirty = [self.archive._parse_derived(_raw(n, dirt=40)) for n in range(20, 23)]
+        assert MissionStore.compute_archive_stats(clean + dirty)["dirt_p75"] == 0
+
+    def test_the_robots_own_recharge_count_wins(self):
+        raw = {**_raw(fin_events=[{"type": "charge"}]), "chrgs": 0}
+        assert self.archive._parse_derived(raw)["recharge_count"] == 0
+
     def test_recharge_kidnap_count(self):
         raw = _raw(fin_events=[
-            {"type": "recharge"},
-            {"type": "recharge"},
+            {"type": "charge"},
+            {"type": "charge"},
             {"type": "kidnap"},
         ])
         d = self.archive._parse_derived(raw)
@@ -1678,14 +1693,11 @@ class TestPagedBackPersistence:
 
 class TestClassification:
 
-    @pytest.mark.parametrize("record,result", [
-        ({"done": "stuck", "pauseId": 0}, "stuck"),
-        ({"done": "stuck", "pauseId": 17}, "error_17"),
-        ({"done": "inc", "pauseId": 0}, "cancelled"),
-        ({"done": "schErr", "pauseId": 3}, "error_3"),
-    ])
-    def test_results(self, record, result):
-        assert ma._classify_result(record) == result
+    def test_a_record_without_the_coordinators_word_reads_the_same_rule(self):
+        """The archive had a rule of its own, which called this completed
+        (#352)."""
+        raw = _raw_m(1, 100) | {"done": "ok", "done_raw": "usrEnd"}
+        assert MissionArchive()._parse_derived(raw)["result"] == "cancelled_by_user"
 
     def test_wifi_bars_with_no_signal_have_no_floor_or_stability(self):
         assert ma._wl_floor([0, 0, 0, 0, 0]) is None
