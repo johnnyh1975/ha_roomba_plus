@@ -7,6 +7,7 @@ read. Phase sets stay in const (4.7-4).
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Final
 
 from .const import (
@@ -18,6 +19,111 @@ from .const import (
     ROBOT_SIDE_INITIATORS,
     ROOM_EVENT_PASS_DONE_STATUSES,
 )
+
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def classify_mission_result(record: dict[str, Any]) -> str:
+    """Classify a raw /missionhistory record into a canonical result string.
+
+    THE ONE RULE for the cloud's outcome of a Classic mission: the cloud
+    coordinator, the mission archive and the mission store read it here.
+    The archive had a copy of its own, and the two disagreed on a mission
+    the cloud calls done and the user ended (#352).
+
+    Uses the v2.0 classification scheme, which is more granular than the
+    v1.9 MQTT-based scheme in callbacks.py:
+
+      "completed"          — done="done"
+      "cancelled_by_user"  — done_raw="usrEnd" (user pressed stop in the app)
+      "cancelled"          — done="cncl" but not user-initiated
+      "error_{code}"       — done="stuck" + pauseId>0, e.g. "error_17"
+      "stuck"              — done="stuck" + pauseId=0 (no specific code)
+      "unknown"            — unrecognised done value, logged for analysis
+
+    Priority: done_raw wins over done for user-cancellation detection because
+    the iRobot cloud normalises "usrEnd" → "cncl" in the done field, losing
+    the user-intent signal. pauseId is the authoritative error code from the
+    cloud — more reliable than cleanMissionStatus.error from MQTT, which
+    sometimes never arrives on 900-series firmware.
+
+    Args:
+        record: A single raw record dict from /missionhistory.
+
+    Returns:
+        Canonical result string for use in sensors and REST API.
+    """
+    done: str = record.get("done", "") or ""
+    done_raw: str = record.get("done_raw", "") or ""
+    pause_id: int = int(record.get("pauseId", 0) or 0)
+
+    if done == "done":
+        return "completed"
+
+    if done_raw == "usrEnd":
+        return "cancelled_by_user"
+
+    if done in ("cncl",):
+        return "cancelled"
+
+    if done == "stuck":
+        if pause_id > 0:
+            return f"error_{pause_id}"
+        return "stuck"
+
+    # Known done values confirmed from field logs (June 2026, Roomba 980 v2.4.17):
+    if done == "ok":
+        # Cloud normalisation of a successful mission (alternate to "done")
+        return "completed"
+
+    if done == "full":
+        # Robot stopped because the bin is full
+        return "cancelled"
+
+    if done == "bat":
+        # Robot stopped due to battery depletion (failed to reach dock)
+        return "error_battery"
+
+    if done == "schErr":
+        # Schedule error — robot failed to start at scheduled time.
+        # pauseId 215 = schedule conflict, 216 = schedule internal error.
+        if pause_id > 0:
+            return f"error_{pause_id}"
+        return "cancelled"
+
+    if done == "inc":
+        # Mission incomplete — robot aborted before finishing.
+        # pauseId carries the error code when present (confirmed: pauseId=48
+        # from CR3 debug, June 2026 — error during room navigation start).
+        if pause_id > 0:
+            return f"error_{pause_id}"
+        return "cancelled"
+
+    if done:
+        _LOGGER.debug(
+            "classify_mission_result: unknown done=%r done_raw=%r pauseId=%d — "
+            "logging for further analysis",
+            done, done_raw, pause_id,
+        )
+    return "unknown"
+
+
+def mission_counts(record: dict[str, Any]) -> dict[str, Any]:
+    """How often a stored mission recharged, found dirt and emptied its
+    bin, by the names Home Assistant shows. None where nothing is known; a
+    0 stays a 0.
+
+    A stored record keeps the cloud's names (`chrgs`, `dirt`, `evacs`,
+    MissionStore._merge_cloud_fields); the Prime sync writes `evacuations`.
+    The last mission summary read names no record has (#350).
+    """
+    evacs = record.get("evacs")
+    return {
+        "recharges": record.get("chrgs"),
+        "dirt_events": record.get("dirt"),
+        "evacuations": evacs if evacs is not None else record.get("evacuations"),
+    }
 
 
 def recovered_after_stuck(events: Any, stuck_at: Any) -> bool:

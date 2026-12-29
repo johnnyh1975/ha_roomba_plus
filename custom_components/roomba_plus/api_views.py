@@ -40,6 +40,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import CloudError
 
 from .const import DOMAIN, SQFT_TO_M2
+from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
 from .mission_store import MissionStore
 from .models import ConnectionType, prime_names_for_history
@@ -463,10 +464,9 @@ def _local_record_to_unified(
 ) -> dict[str, Any]:
     """Convert a local MissionStore record to the unified per-mission shape.
 
-    After v2.1.3 CR1/CR2: dirt_events, wifi_signal, and evacuations are
+    recharges, dirt_events, wifi_signal, and evacuations are
     populated when the record has been enriched by backfill_from_cloud()
     (v2.9.0 — now called on every cloud refresh, not just at HA startup).
-    recharges stays None (no local accumulator).
     source remains "local" — reflects origin, not field provenance.
     """
     return {
@@ -482,11 +482,8 @@ def _local_record_to_unified(
         "error_code":   record.get("error_code"),
         "ended_by":     record.get("ended_by"),      # low_battery (4.9)
         **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
-        "recharges":    None,                        # no local accumulator
-        # `evacs` from the Classic cloud merge, `evacuations` as the
-        # Prime sync writes it (I1).
-        "evacuations":  record.get("evacs", record.get("evacuations")),
-        "dirt_events":  record.get("dirt"),          # from CR1 merge
+        # From the cloud merge, or the Prime sync.
+        **mission_counts(record),
         "wifi_signal":  record.get("wlBars"),        # from CR1 merge
         "source":       "local",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence always null for local

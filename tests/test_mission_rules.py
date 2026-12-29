@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from custom_components.roomba_plus.mission_store import MissionStore
 import ast
-from custom_components.roomba_plus.mission_rules import room_event_was_cleaned
+from custom_components.roomba_plus.mission_rules import classify_mission_result, room_event_was_cleaned
 from pathlib import Path
 
 
@@ -369,3 +369,46 @@ class TestPrimeStartRefusal:
 
         assert prime_start_refusal(self._status(cond=["290"]), [4]) == [290]
         assert prime_start_refusal(None, [4]) == []
+
+
+class TestTheCloudsOutcome:
+    """mission_rules.classify_mission_result(): one rule for the cloud
+    coordinator, the archive and the store."""
+
+    @pytest.mark.parametrize(("record", "result"), [
+        ({"done": "done"}, "completed"),
+        ({"done": "done", "done_raw": "done"}, "completed"),
+        # An error code on a completed mission is irrelevant.
+        ({"done": "done", "pauseId": 17}, "completed"),
+        ({"done": "ok"}, "completed"),
+        ({"done": "cncl", "done_raw": "usrEnd", "pauseId": 0}, "cancelled_by_user"),
+        ({"done_raw": "usrEnd"}, "cancelled_by_user"),
+        # Where the two copies disagreed (#352). In no recording.
+        ({"done": "ok", "done_raw": "usrEnd"}, "cancelled_by_user"),
+        ({"done": "cncl"}, "cancelled"),
+        ({"done": "cncl", "done_raw": "cncl"}, "cancelled"),
+        ({"done": "cncl", "done_raw": ""}, "cancelled"),
+        ({"done": "full"}, "cancelled"),
+        ({"done": "bat"}, "error_battery"),
+        ({"done": "stuck", "pauseId": 17}, "error_17"),
+        ({"done": "stuck"}, "stuck"),
+        ({"done": "stuck", "pauseId": 0}, "stuck"),
+        ({"done": "stuck", "pauseId": None}, "stuck"),
+        ({"done": "schErr", "pauseId": 4}, "error_4"),
+        ({"done": "schErr", "pauseId": 0}, "cancelled"),
+        ({"done": "inc", "pauseId": 9}, "error_9"),
+        ({"done": "inc"}, "cancelled"),
+        ({}, "unknown"),
+        ({"done": None}, "unknown"),
+        ({"done": "newValue"}, "unknown"),
+    ])
+    def test_results(self, record, result):
+        assert classify_mission_result(record) == result
+
+    def test_error_code_has_a_text(self):
+        """Every error_{code} result should have a text for a Classic
+        robot (the Classic cloud's history; 4.5.0: the Classic app's)."""
+        from custom_components.roomba_plus.const import get_localized_error_entry
+        for code in (1, 2, 4, 5, 6, 9, 17, 18, 32, 36, 42, 224):
+            assert classify_mission_result({"done": "stuck", "pauseId": code}) == f"error_{code}"
+            assert get_localized_error_entry(code, "en", prime=False).get("label"), code

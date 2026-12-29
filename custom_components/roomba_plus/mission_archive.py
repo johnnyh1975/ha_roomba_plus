@@ -49,7 +49,7 @@ from homeassistant.util import dt as dt_util
 from roombapy_prime import RestClientError
 
 from .const import ROOM_EVENT_DONE_STATUSES
-from .mission_rules import fin_events_in_order
+from .mission_rules import classify_mission_result, fin_events_in_order
 
 if TYPE_CHECKING:
     from roombapy_prime import ClassicRestClient
@@ -70,31 +70,6 @@ _MAX_PAGE_BACK_PAGES = 100
 
 
 # ── Helpers (pure functions, no HA imports needed) ─────────────────────────
-
-def _classify_result(record: dict[str, Any]) -> str:
-    """Classify a raw /missionhistory record into a canonical result string.
-
-    Mirrors cloud_coordinator.classify_mission_result but kept here to avoid
-    a circular import (mission_archive ← cloud_coordinator ← mission_archive).
-    """
-    done: str = record.get("done", "") or ""
-    done_raw: str = record.get("done_raw", "") or ""
-    pause_id: int = int(record.get("pauseId", 0) or 0)
-
-    if done == "done" or done == "ok":
-        return "completed"
-    if done_raw == "usrEnd":
-        return "cancelled_by_user"
-    if done in ("cncl", "full"):
-        return "cancelled"
-    if done == "bat":
-        return "error_battery"
-    if done == "stuck":
-        return f"error_{pause_id}" if pause_id > 0 else "stuck"
-    if done in ("schErr", "inc"):
-        return f"error_{pause_id}" if pause_id > 0 else "cancelled"
-    return "unknown"
-
 
 def _wl_floor(wl_bars: list[Any] | None) -> int | None:
     """Return the median wlBars INDEX (0–4) of a 5-element histogram.
@@ -882,7 +857,7 @@ class MissionArchive:
 
         # ── Top-level fields ──────────────────────────────────────────────
         pause_id = int(raw.get("pauseId", 0) or 0)
-        result = raw.get("classified_result") or _classify_result(raw)
+        result = raw.get("classified_result") or classify_mission_result(raw)
 
         # pmap_id and pmapv_id from timeline.plan or top-level
         pmap_id = (

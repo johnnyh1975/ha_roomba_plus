@@ -26,7 +26,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .cloud_coordinator import classify_mission_result
 from .const import (
     RESULT_EVAC_ONLY,
     ROOM_EVENT_DONE_STATUSES,
@@ -39,7 +38,7 @@ from .mission_rules import room_event_covered_share, room_event_was_cleaned
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
 from .mission_battery import per_m2
-from .mission_rules import fin_events_in_order, recovered_after_stuck
+from .mission_rules import classify_mission_result, fin_events_in_order, recovered_after_stuck
 
 _LOGGER = logging.getLogger(__name__)
 

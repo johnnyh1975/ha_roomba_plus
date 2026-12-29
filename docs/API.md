@@ -203,8 +203,8 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |
 | `ended_by` | string / null | Always null | `low_battery` when a Classic robot drove home to recharge and ended the mission there instead of cleaning on (result `cancelled`); else null (4.9) |
 | `rooms_to_retry`, `skipped_rooms`, `missed_rooms` | array / null | From the mission stored in Roomba+, matched by its start | As for the cloud source |
-| `recharges` | int / null | `chrgs` | Always null |
-| `evacuations` | int / null | `evacs` | Always null |
+| `recharges` | int / null | `chrgs` | null (populated from merge if credentials configured) |
+| `evacuations` | int / null | `evacs` | null (populated from merge if credentials configured) |
 | `dirt_events` | int / null | `dirt` | null (populated from merge if credentials configured) |
 | `wifi_signal` | array / null | `wlBars` — 5-element histogram, share of the mission at 4, 3, 2, 1 and 0 bars (index 0 = strongest) | null (populated from merge if credentials configured) |
 | `room_coverage` | object / null | Per-room fraction from timeline | null |
