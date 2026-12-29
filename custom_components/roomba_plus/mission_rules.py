@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Final
 
+from .mission_record import MissionRecord
 from .const import (
     IN_MISSION_COMMANDS,
     MIN_CLEANED_ROOM_SHARE,
@@ -109,7 +110,7 @@ def classify_mission_result(record: dict[str, Any]) -> str:
     return "unknown"
 
 
-def mission_counts(record: dict[str, Any]) -> dict[str, Any]:
+def mission_counts(record: MissionRecord) -> dict[str, Any]:
     """How often a stored mission recharged, found dirt and emptied its
     bin, by the names Home Assistant shows. None where nothing is known; a
     0 stays a 0.
@@ -118,11 +119,11 @@ def mission_counts(record: dict[str, Any]) -> dict[str, Any]:
     MissionStore._merge_cloud_fields); the Prime sync writes `evacuations`.
     The last mission summary read names no record has (#350).
     """
-    evacs = record.get("evacs")
+    evacs = record.evac_count
     return {
-        "recharges": record.get("chrgs"),
-        "dirt_events": record.get("dirt"),
-        "evacuations": evacs if evacs is not None else record.get("evacuations"),
+        "recharges": record.recharge_count,
+        "dirt_events": record.dirt,
+        "evacuations": evacs if evacs is not None else record.evac_count,
     }
 
 

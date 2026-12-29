@@ -127,6 +127,21 @@ def _install_clock(monkeypatch: pytest.MonkeyPatch, clock: ReplayClock) -> None:
                 monkeypatch.setattr(module, attr, clock.time)
 
 
+def _in_a_fixed_order(hass: HomeAssistant) -> None:
+    """Sort Home Assistant's timers, those due at the same moment by name.
+
+    The 30 s recheck of a held mission end counts the recharge on, and the
+    progress sensors read it on a 30 s timer of their own. Which of the
+    two ran first changed from run to run, and now and then showed
+    `estimated_end_time` a minute later."""
+    def key(handle: Any) -> tuple[float, str]:
+        job = handle._args[0] if handle._args else handle._callback
+        return handle.when(), str(getattr(job, "name", job)).split(" at 0x")[0]
+
+    # Sorted by time it is still the heap the loop keeps it as.
+    hass.loop._scheduled.sort(key=key)  # type: ignore[attr-defined]
+
+
 def _only_platforms(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, platforms: tuple[str, ...],
     *, before: Any = None,
@@ -390,6 +405,7 @@ class Replay:
             self.clock.move_to(self._start + step)
             moment = self._timer_start + timedelta(seconds=step)
             freezer.move_to(moment)
+            _in_a_fixed_order(self.hass)
             async_fire_time_changed(self.hass, moment)
             await self.hass.async_block_till_done()
 
@@ -783,6 +799,7 @@ class PrimeReplay:
             self.clock.move_to(self._start + step)
             moment = self._timer_start + timedelta(seconds=step)
             freezer.move_to(moment)
+            _in_a_fixed_order(self.hass)
             async_fire_time_changed(self.hass, moment)
             await self._settle()
 

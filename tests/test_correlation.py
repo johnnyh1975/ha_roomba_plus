@@ -7,6 +7,7 @@ import pytest
 
 from custom_components.roomba_plus.correlation import capture_snapshot, pair_with_record
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from tests.mission_records import record_of
 
 
 def _entry(entity_ids):
@@ -30,7 +31,7 @@ async def test_a_start_and_its_record_make_a_sample(hass):
     import datetime
 
     started = datetime.datetime.now(datetime.UTC).isoformat()
-    assert pair_with_record(entry, {"started_at": started, "dirt": 14})
+    assert pair_with_record(entry, record_of({"started_at": started, "dirt": 14}))
     assert store.correlation_samples == {"sensor.outside_humidity": [[71.5, 14.0]]}
 
 
@@ -43,8 +44,8 @@ async def test_nothing_chosen_nothing_kept(hass):
 
 def test_a_record_without_dirt_pairs_nothing():
     entry = _entry(["sensor.x"])
-    assert not pair_with_record(entry, {"started_at": "2026-12-01T08:00:00+00:00"})
-    assert not pair_with_record(entry, {"started_at": "2026-12-01T08:00:00+00:00", "dirt": True})
+    assert not pair_with_record(entry, record_of({"started_at": "2026-12-01T08:00:00+00:00"}))
+    assert not pair_with_record(entry, record_of({"started_at": "2026-12-01T08:00:00+00:00", "dirt": True}))
 
 
 @pytest.mark.asyncio

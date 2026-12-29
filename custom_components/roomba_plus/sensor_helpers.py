@@ -10,7 +10,8 @@ this is a straight move, not a rewrite.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, cast
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
 import datetime
 import time as _time_mod
 
@@ -40,6 +41,9 @@ from .const import (
 from .mission_rules import error_is_stale
 from .entity import IRobotEntity, mission_in_progress
 from .parts_catalog import help_url_for, not_ready_help_url_for
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 
 def _carpet_boost_mode(entity: IRobotEntity) -> str:
@@ -456,7 +460,7 @@ def _mission_store_last_started_at(entity: "IRobotEntity") -> "datetime.datetime
     latest = store.latest()
     if latest is None:
         return None
-    started_str = latest.get("started_at")
+    started_str = latest.started_at
     if not started_str:
         return None
     try:
@@ -482,11 +486,11 @@ def _last_mission_area_m2(entity: "IRobotEntity") -> StateType:
     `sqft`, and a 0 there means "no data" rather than a mission that
     covered nothing, which is why the record stores None for it.
     """
-    def _area(store: Any) -> float | None:
+    def _area(store: MissionStore) -> float | None:
         record = store.latest()
         if not record:
             return None
-        sqft = record.get("area_sqft")
+        sqft = record.area_sqft
         if not sqft:
             return None
         return round(float(sqft) * SQFT_TO_M2, 1)
@@ -494,7 +498,9 @@ def _last_mission_area_m2(entity: "IRobotEntity") -> StateType:
     return _mission_store_value(entity, _area)
 
 
-def _mission_store_value(entity: "IRobotEntity", fn: Any) -> StateType:
+def _mission_store_value(
+    entity: "IRobotEntity", fn: Callable[[MissionStore], Any],
+) -> StateType:
     """Safely access MissionStore — returns None if unavailable."""
     store = entity._config_entry.runtime_data.mission_store
     if store is None:
@@ -505,19 +511,19 @@ def _mission_store_value(entity: "IRobotEntity", fn: Any) -> StateType:
         return None
 
 
-def _completion_rate_30d(store: Any) -> StateType:
+def _completion_rate_30d(store: MissionStore) -> StateType:
     records = store.query(30)
     if not records:
         return None
     # Per MISSIONSTORE_FIELD_REGISTRY: completed = "completed" OR "stuck_and_resumed"
     completed = sum(
         1 for r in records
-        if r["result"] in ("completed", "stuck_and_resumed")
+        if r.result in ("completed", "stuck_and_resumed")
     )
     return round(completed / len(records) * 100, 1)
 
 
-def _last_mission_team_id(store: Any) -> StateType:
+def _last_mission_team_id(store: MissionStore) -> StateType:
     """v3.2.0 TEAM-INDICATOR — team_id of the most recent mission, if any.
 
     None for the vast majority of missions (ordinary single-robot runs).
@@ -527,10 +533,10 @@ def _last_mission_team_id(store: Any) -> StateType:
     latest = store.latest()
     if latest is None:
         return None
-    return cast('str | int | float | None', latest.get("team_id"))
+    return cast('str | int | float | None', latest.team_id)
 
 
-def _area_cleaned_today(store: Any) -> StateType:
+def _area_cleaned_today(store: MissionStore) -> StateType:
     today = dt_util.now().date()
     # EVERY RUN THAT REPORTS AN AREA, however it ended. Counting completed
     # runs only left the day at 0.0 after a run that stopped short of its
@@ -539,11 +545,11 @@ def _area_cleaned_today(store: Any) -> StateType:
     records = store.query(1)
     areas = []
     for r in records:
-        if r.get("area_sqft") is None:
+        if r.area_sqft is None:
             continue
-        dt = dt_util.parse_datetime(r["started_at"])
+        dt = dt_util.parse_datetime(r.started_at or "")
         if dt is not None and dt_util.as_local(dt).date() == today:
-            areas.append(r["area_sqft"])
+            areas.append(r.area_sqft)
     # Convert sqft -> m² (consistent with all other area sensors)
     return round(sum(areas) * SQFT_TO_M2, 1) if areas else 0.0
 
@@ -594,8 +600,8 @@ def _problem_zone_value(entity: "IRobotEntity") -> StateType:
         return None
     zone_counts: Counter[str] = Counter()
     for r in stuck_records:
-        zones = [z for z in (r.get("zones") or []) if z]
-        if len(zones) != 1 or r.get("error_code") in _DOCK_ERROR_CODES:
+        zones = [z for z in (r.zones or []) if z]
+        if len(zones) != 1 or r.error_code in _DOCK_ERROR_CODES:
             continue
         zone_counts[zones[0]] += 1
     ranked = zone_counts.most_common(2)
@@ -615,7 +621,7 @@ def _presence_opportunities(entity: "IRobotEntity", days: int) -> int | None:
         return None
     recent = store.query(30, result="completed")
     avg_duration = (
-        sum(r["duration_min"] for r in recent) / len(recent)
+        sum(r.duration_min or 0 for r in recent) / len(recent)
         if recent else 45
     )
     return sum(1 for w in windows if w.duration_min >= avg_duration)
@@ -633,7 +639,7 @@ def _presence_utilisation(entity: "IRobotEntity", days: int) -> StateType:
         return 0.0
     recent = store.query(30, result="completed")
     avg_duration = (
-        sum(r["duration_min"] for r in recent) / len(recent)
+        sum(r.duration_min or 0 for r in recent) / len(recent)
         if recent else 45
     )
     used = sum(
@@ -800,7 +806,7 @@ def _parse_end(value: Any) -> datetime.datetime | None:
 
 
 def _first_unreported_end(
-    store: Any, newest_archived_end: datetime.datetime | None
+    store: MissionStore | None, newest_archived_end: datetime.datetime | None
 ) -> datetime.datetime | None:
     """The end of the first mission the robot ran after the newest one the
     archive holds, allowing INTEGRATION_HEALTH_REPORT_GRACE_SEC; None when
@@ -813,9 +819,9 @@ def _first_unreported_end(
         return None
     first: datetime.datetime | None = None
     for record in store.records:
-        if record.get("source") == "cloud":
+        if record.source == "cloud":
             continue
-        end = _parse_end(record.get("ended_at"))
+        end = _parse_end(record.ended_at)
         if end is None:
             continue
         if newest_archived_end is not None and end <= newest_archived_end + (

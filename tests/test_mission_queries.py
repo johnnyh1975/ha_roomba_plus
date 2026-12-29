@@ -11,6 +11,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.roomba_plus import mission_queries as mq
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.room_times import remember
+from tests.mission_records import iso, record_of, records_of
 
 NOW = datetime.datetime(2026, 11, 13, 20, 0, tzinfo=datetime.timezone.utc)
 
@@ -24,7 +25,7 @@ def _data(prime=False, records=(), **extra):
         prime_room_names={},
         prime_room_map_ids={},
         cloud_coordinator=None,
-        mission_store=SimpleNamespace(records=list(records)),
+        mission_store=SimpleNamespace(records=records_of(list(records))),
         robot_profile_store=SimpleNamespace(room_estimate_cache=cache, mission_duration_mean_sec=3600),
         roomba_reported_state=lambda: {},
     )
@@ -149,7 +150,7 @@ class TestRooms:
         assert rooms[0]["estimate_sec"] is None
 
 
-_CLASSIC = {
+_CLASSIC = record_of({
     "id": "m_1", "started_at": "2026-11-13T09:00:00+00:00",
     "ended_at": "2026-11-13T10:00:00+00:00", "duration_min": 60,
     "result": "completed", "initiator": "schedule", "scope": "rooms",
@@ -157,13 +158,13 @@ _CLASSIC = {
     "skipped_rooms": [], "rooms_source": "observed", "area_sqft": 200,
     "battery_used_pct": 20, "estimated_duration_min": 50.0,
     "room_learning": [{"room": "Kitchen", "seconds": 600.0, "accepted": True, "reason": None}],
-}
-_PRIME = {
+})
+_PRIME = record_of({
     "id": "p_1", "ended_at": "2026-11-12T10:00:00+00:00", "result": "completed",
     "scope": "rooms", "requested_region_ids": ["7", "8"], "rooms_cleaned": ["7"],
     "room_learning": [{"room_id": "7", "seconds": 300.0, "accepted": True, "reason": None}],
     "nMssn": 42,
-}
+})
 
 
 class TestMissions:
@@ -203,25 +204,24 @@ class TestMissions:
         assert out["room_learning_source"] == "room_tracking"
 
     def test_a_cloud_timeline_is_read_for_its_learning(self):
-        record = {"id": "m_2", "result": "completed", "timestamp": 2000, "timeline": {"finEvents": [
+        record = {"id": "m_2", "result": "completed", "ended_at": iso(2000), "timeline": {"finEvents": [
             {"type": "room", "ts": 100, "room": {"rid": "1", "status": 0, "area": 10, "passArea": 9}},
             {"type": "travel", "ts": 700},
         ]}}
         cloud = SimpleNamespace(regions=[], regions_by_pmap={"P1": {"1": "Kitchen"}})
-        out = mq.mission_detail(_data(cloud_coordinator=cloud), record)
+        out = mq.mission_detail(_data(cloud_coordinator=cloud), record_of(record))
         assert out["room_learning"][0]["room"] == "Kitchen"
         assert out["room_learning_source"] == "timeline"
 
     def test_no_learning(self):
-        out = mq.mission_detail(_data(), {"id": "m_3", "result": "completed"})
+        out = mq.mission_detail(_data(), record_of({"id": "m_3", "result": "completed"}))
         assert (out["room_learning"], out["room_learning_source"]) == ([], None)
 
     def test_newest_first_with_limit_and_days(self):
         records = [
-            {"id": "old", "ended_at": "2026-10-01T10:00:00+00:00", "result": "completed"},
-            {"id": "a", "ended_at": "2026-11-12T10:00:00+00:00", "result": "completed"},
-            "junk",
-            {"id": "b", "ended_at": "2026-11-13T10:00:00+00:00", "result": "completed"},
+            record_of({"id": "old", "ended_at": "2026-10-01T10:00:00+00:00", "result": "completed"}),
+            record_of({"id": "a", "ended_at": "2026-11-12T10:00:00+00:00", "result": "completed"}),
+            record_of({"id": "b", "ended_at": "2026-11-13T10:00:00+00:00", "result": "completed"}),
         ]
         data = _data(records=records)
         assert [m["id"] for m in mq.missions_of(data)] == ["b", "a", "old"]
@@ -229,9 +229,9 @@ class TestMissions:
         assert [m["id"] for m in mq.missions_of(data, days=7)] == ["b", "a"]
 
     def test_find(self):
-        data = _data(records=[{"id": "a"}, {"id": "b"}])
-        assert mq.find_mission(data, None) == {"id": "b"}
-        assert mq.find_mission(data, "a") == {"id": "a"}
+        data = _data(records=records_of([{"id": "a"}, {"id": "b"}]))
+        assert mq.find_mission(data, None).id == "b"
+        assert mq.find_mission(data, "a").id == "a"
         assert mq.find_mission(data, "z") is None
         assert mq.find_mission(_data(), None) is None
 
@@ -294,11 +294,11 @@ class TestPlanClean:
 
     @staticmethod
     def _mission(room, minutes, used):
-        return {
+        return record_of({
             "scope": "rooms", "zones": [room], "duration_min": minutes,
             "battery_used_pct": used, "battery_recharged": False,
             "recharge_min": None, "skipped_rooms": [], "result": "completed",
-        }
+        })
 
     def test_it_says_what_min_battery_auto_would_wait_for(self):
         """Card I34: the dialog names the battery before the start, by
@@ -316,11 +316,11 @@ class TestPlanClean:
 
     def test_a_prime_room_is_found_by_its_region(self):
         """Prime records list region ids (review of I34, C3)."""
-        records = [{
+        records = [record_of({
             "scope": "rooms", "requested_region_ids": ["7"], "duration_min": 30,
             "battery_used_pct": 20, "battery_recharged": False, "recharge_min": None,
             "skipped_rooms": [], "result": "completed",
-        }]
+        })]
         data = _data(prime=True, prime_room_names={"7": "Flur"}, records=records)
         with _estimates({}):
             plan = mq.plan_clean(MagicMock(), _entry(data), ["Flur"])
@@ -362,9 +362,9 @@ def test_a_missions_rooms_are_named_by_its_own_map():
     data.prime_room_map_ids = {"10": "M1", "11": "M2"}
     data.prime_room_names_by_map = {
         "M1": {"10": "Kitchen"}, "M2": {"10": "Bath", "11": "Office"}}
-    detail = mission_detail(data, {
+    detail = mission_detail(data, record_of({
         "result": "completed", "scope": "rooms", "requested_map_id": "M2",
         "requested_region_ids": ["10", "11"], "rooms_cleaned": ["10"],
-        "room_learning": [{"room_id": "10"}]})
+        "room_learning": [{"room_id": "10"}]}))
     assert (detail["cleaned_rooms"], detail["missed_rooms"]) == (["Bath"], ["Office"])
     assert detail["room_learning"][0]["room"] == "Bath"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from dataclasses import replace
 import pytest
 
 from tests.conftest import robot_mock
@@ -36,6 +37,7 @@ from custom_components.roomba_plus import repairs as rp
 from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
+from tests.mission_records import record_of
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -77,7 +79,7 @@ def _iso(days_ago: float = 0) -> str:
 
 def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
             dur_m=45, days_ago=1.0):
-    return {
+    return record_of({
         "id": f"m_{int(days_ago*1000)}",
         "started_at": _iso(days_ago),
         "ended_at": _iso(days_ago - 0.04),
@@ -87,7 +89,7 @@ def _record(result="completed", initiator="schedule", dirt=10, sqft=200,
         "sqft": sqft,
         "durationM": dur_m,
         "duration_min": dur_m,
-    }
+    })
 
 
 def _make_aligner(aligned: bool = True, confidence: float = 0.85) -> UmfAligner:
@@ -961,17 +963,17 @@ class TestStuckRecovery:
         """stuck_and_resumed treated as success; stuck_and_abandoned as failure."""
         store = MissionStore()
         store._records = [
-            {"id": "m_1", "started_at": _iso(3), "ended_at": _iso(3),
-             "result": "stuck_and_resumed"},
-            {"id": "m_2", "started_at": _iso(2), "ended_at": _iso(2),
-             "result": "stuck_and_abandoned"},
-            {"id": "m_3", "started_at": _iso(1), "ended_at": _iso(1),
-             "result": "completed"},
+            record_of({"id": "m_1", "started_at": _iso(3), "ended_at": _iso(3),
+             "result": "stuck_and_resumed"}),
+            record_of({"id": "m_2", "started_at": _iso(2), "ended_at": _iso(2),
+             "result": "stuck_and_abandoned"}),
+            record_of({"id": "m_3", "started_at": _iso(1), "ended_at": _iso(1),
+             "result": "completed"}),
         ]
         records = store.query(30)
         assert len(records) == 3
         # result values are stored correctly
-        results = {r["result"] for r in records}
+        results = {r.result for r in records}
         assert "stuck_and_resumed" in results
         assert "stuck_and_abandoned" in results
 
@@ -985,7 +987,7 @@ class TestErrorRecurrence:
         now_str = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S+00:00")
         records = []
         for i in range(count):
-            records.append({
+            records.append(record_of({
                 "id": f"m_{i}",
                 "started_at": now_str,
                 "ended_at":   now_str,
@@ -995,7 +997,7 @@ class TestErrorRecurrence:
                 "zones": [],
                 "error_code": error_code,
                 "bbrun_hr": 0,
-            })
+            }))
         ms._records = records
         return ms
 
@@ -1069,13 +1071,13 @@ class TestErrorRecurrence:
         ms = MissionStore()
         now_str = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S+00:00")
         ms._records = (
-            [{"id": f"a{i}", "started_at": now_str, "ended_at": now_str,
+            [record_of({"id": f"a{i}", "started_at": now_str, "ended_at": now_str,
               "duration_min": 60, "result": "error", "initiator": "schedule",
-              "zones": [], "error_code": 15, "bbrun_hr": 0}
+              "zones": [], "error_code": 15, "bbrun_hr": 0})
              for i in range(5)]
-            + [{"id": f"b{i}", "started_at": now_str, "ended_at": now_str,
+            + [record_of({"id": f"b{i}", "started_at": now_str, "ended_at": now_str,
                "duration_min": 60, "result": "error", "initiator": "schedule",
-               "zones": [], "error_code": 7, "bbrun_hr": 0}
+               "zones": [], "error_code": 7, "bbrun_hr": 0})
               for i in range(3)]
         )
         entry = self._entry(ms)
@@ -1096,8 +1098,8 @@ class TestErrorRecurrence:
     async def test_room_name_populated_from_aligner(self):
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms = self._ms_with_errors(15, 3)
-        ms._records[-1]["error_position_mm"] = {"x": 2500.0, "y": 2500.0}
-        ms._records[-1]["phase_at_error"]     = "run"
+        ms._records[-1].error_position_mm = {"x": 2500.0, "y": 2500.0}
+        ms._records[-1].phase_at_error     = "run"
         aligner = _make_aligner()
         aligner._room_polygons = {
             "r1": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 5000.0), (0.0, 5000.0)]
@@ -1117,8 +1119,8 @@ class TestErrorRecurrence:
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
         ms = self._ms_with_errors(15, 3)
         # Firmware order: x=500, y=3000. On the map that is (3000, 500).
-        ms._records[-1]["error_position_mm"] = {"x": 500.0, "y": 3000.0}
-        ms._records[-1]["phase_at_error"] = "run"
+        ms._records[-1].error_position_mm = {"x": 500.0, "y": 3000.0}
+        ms._records[-1].phase_at_error = "run"
         aligner = _make_aligner()
         aligner._room_polygons = {
             "kitchen": [(0.0, 0.0), (5000.0, 0.0), (5000.0, 2000.0), (0.0, 2000.0)],
@@ -1296,9 +1298,9 @@ class TestCancellationRecurrence:
         ms = MissionStore()
         now_str = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S+00:00")
         ms._records = [
-            {"id": f"m_{i}", "started_at": now_str, "ended_at": now_str,
+            record_of({"id": f"m_{i}", "started_at": now_str, "ended_at": now_str,
              "duration_min": 60, "result": r, "initiator": "schedule",
-             "zones": [], "error_code": None, "bbrun_hr": 0}
+             "zones": [], "error_code": None, "bbrun_hr": 0})
             for i, r in enumerate(results)
         ]
         return ms

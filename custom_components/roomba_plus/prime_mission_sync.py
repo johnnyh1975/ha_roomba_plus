@@ -47,8 +47,10 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from .mission_store import MissionStore
     from .models import RoombaConfigEntry
 
+from .mission_record import MissionRecord
 from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, ROOM_EVENT_PASS_DONE_STATUSES, ROOM_EVENT_SKIPPED_STATUSES, mission_store_changed_signal
 from .mission_result import note_last_error
 from . import correlation, mission_battery, mission_recorder
@@ -198,7 +200,7 @@ def _first_timeline_error(entry: Any) -> Any:
     return None
 
 
-def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
+def prime_entry_to_record(entry: Any) -> MissionRecord | None:
     """One Prime history entry as a MissionStore record.
 
     Returns None when the entry cannot be identified or placed in time:
@@ -240,13 +242,13 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         # here and keep the ISO timestamp in the record itself.
         mission_id = f"nmssn_{number}_{start_epoch}"
 
-    record: dict[str, Any] = {
+    record = MissionRecord(
         # Prefixed so a Prime record can never collide with a Classic
         # `m_<epoch>` id, which matters if a robot is ever migrated
         # between connection types on the same config entry.
-        "id": f"p_{mission_id}",
-        "ended_at": ended_at,
-        "result": _DONE_CODE_TO_RESULT.get(
+        id=f"p_{mission_id}",
+        ended_at=ended_at,
+        result=_DONE_CODE_TO_RESULT.get(
             # NOT lowercased -- the wire values are camelCase
             # (`returnHomeEnd`, `usrSlp`, `batcncl`), and folding the
             # case turned every one of them into "unknown". The old
@@ -257,7 +259,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
             # should still count.
             _done_code_key(getattr(entry, "done_code", None)), "unknown"
         ),
-    }
+    )
 
     # `started_at` FALLS BACK TO THE END TIME.
     #
@@ -269,7 +271,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     # Falling back to the end time is wrong by at most the mission's own
     # duration, which matters only for a mission spanning midnight.
     # A wrong day for one mission an evening beats a permanent zero.
-    record["started_at"] = started_at or ended_at
+    record.started_at = started_at or ended_at
 
     # Each mapped one-for-one, and only when actually present. A missing
     # value stays missing: the anomaly detectors treat a zero as a real
@@ -295,7 +297,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
             # record the code the robot actually raised.
             value = _first_timeline_error(entry)
         if value is not None:
-            record[target] = value
+            record.take(target, value)
 
     # A MISSION THE ROBOT DID NOT RUN IN CLEANED NOTHING. @tmendo's
     # Roomba Mini (#286) repeats the area of the mission before in such a
@@ -303,8 +305,8 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     # mission); the Combo and the 416 report 0. Counted, the area went in
     # twice: area cleaned today, the statistics. Only an explicit 0 says
     # it: a missing `runM` says nothing.
-    if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):
-        record["area_sqft"] = 0
+    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:
+        record.area_sqft = 0
 
     # ONLY THE BIN EMPTIED (#286). Emptying the bin from the app is a
     # mission of its own in the history: command `evac`, no running time,
@@ -315,7 +317,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     cmd = getattr(entry, "command", None)
     if (getattr(cmd, "command", None) == "evac"
             and not (getattr(entry, "minutes_running", None) or 0) > 0):
-        record["result"] = RESULT_EVAC_ONLY
+        record.result = RESULT_EVAC_ONLY
 
     # Prime-only fields, kept because they are genuinely useful and cost
     # nothing: MissionStore stores records as opaque dicts.
@@ -328,7 +330,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     ):
         value = getattr(entry, source, None)
         if value is not None:
-            record[target] = value
+            record.take(target, value)
 
     # `command` is the closest thing Prime has to Classic's `initiator`,
     # which the schedule sensors read. Not renamed silently -- kept under
@@ -342,11 +344,11 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     # diagnostics showed it. Its `initiator` field is the word.
     if isinstance(command, str):
         if command:
-            record["initiator"] = command
+            record.initiator = command
     elif command is not None:
         initiator = getattr(command, "initiator", None)
         if initiator:
-            record["initiator"] = str(initiator)
+            record.initiator = str(initiator)
         # THE ROOMS ASKED FOR (4.6.0, A5): the regions of the start, in
         # the ids the timeline reports. With them a Prime mission knows
         # what it left out, as a Classic one does from its zones.
@@ -355,8 +357,8 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
             if (rid := getattr(region, "region_id", None)) not in (None, "")
         ]
         if region_ids:
-            record["requested_region_ids"] = region_ids
-            record["scope"] = "rooms"
+            record.requested_region_ids = region_ids
+            record.scope = "rooms"
             # WHAT REPEATING IT NEEDS (4.8-10): which ids were zones, and
             # the map. A zone sent as a room cleans the room of its number.
             zones = [
@@ -364,12 +366,12 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
                 if str(getattr(region, "region_type", "")).lower().endswith("zid")
             ]
             if zones:
-                record["requested_zone_ids"] = zones
+                record.requested_zone_ids = zones
             map_id = getattr(command, "map_id", None)
             if map_id:
-                record["requested_map_id"] = str(map_id)
+                record.requested_map_id = str(map_id)
         elif getattr(command, "command", None) == "start":
-            record["scope"] = "whole_home"
+            record.scope = "whole_home"
         # WHAT THE ROBOT WAS TOLD TO DO (4.6.0, B14): `operatingMode`, in
         # the Classic record's `cmd` shape, so room_times'
         # record_cleaning_mode() reads vacuum or mop from a Prime mission
@@ -382,7 +384,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
                 if (m := getattr(getattr(region, "params", None), "operating_mode", None)) is not None
             ), None)
         if isinstance(mode, int) and not isinstance(mode, bool):
-            record["cmd"] = {"operatingMode": mode}
+            record.command = {"operatingMode": mode}
 
     # PER ROOM AND ZONE, from the mission's own timeline (4.2.21).
     #
@@ -419,7 +421,7 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         for rid in skipped:
             visits[rid]["cleaned"] = False
         if skipped:
-            record["skipped_rooms"] = skipped
+            record.skipped_rooms = skipped
         # CLEANED REGIONS ONLY, and not under half a minute -- the rule
         # Classic's learned room times use (room_times.MIN_ROOM_SECONDS).
         # A skipped room or a doorway strip leaves a few seconds, and the
@@ -428,20 +430,20 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
         # B9 (4.6.0): each region and whether its time counts, with why
         # not; the durations are the ones that do (room_times).
         learning = visit_learning(visits)
-        record["room_learning"] = learning
+        record.room_learning = learning
         durations = {
             row["room_id"]: row["seconds"] for row in learning if row["accepted"]
         }
         if durations:
-            record["room_durations_sec"] = durations
-        record["rooms_cleaned"] = [rid for rid, v in visits.items() if v["cleaned"]]
+            record.room_durations_sec = durations
+        record.rooms_cleaned = [rid for rid, v in visits.items() if v["cleaned"]]
         ended = {
             rid: _as_iso(v["ended_at"])
             for rid, v in visits.items()
             if v["cleaned"] and v["ended_at"] is not None
         }
         if ended:
-            record["room_ended_at"] = ended
+            record.room_ended_at = ended
 
     # THE MISSION'S PATH THROUGH THE HOME (4.6.0, A4): each room or zone
     # entered, in order, with when. The same shape as the Classic
@@ -449,11 +451,11 @@ def prime_entry_to_record(entry: Any) -> dict[str, Any] | None:
     # it answered 404 on every Prime robot. Ids only, no positions.
     path = _room_visits(events)
     if path:
-        record["room_visits"] = path
+        record.room_visits = path
     raw = getattr(entry, "raw", None)
     number = raw.get("nMssn") if isinstance(raw, dict) else None
     if isinstance(number, int) and not isinstance(number, bool):
-        record["nMssn"] = number
+        record.number = number
 
     return record
 
@@ -584,7 +586,7 @@ async def async_sync_prime_missions(config_entry: RoombaConfigEntry) -> int:
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     if rest is None or store is None:
         return 0
 
@@ -594,7 +596,7 @@ async def async_sync_prime_missions(config_entry: RoombaConfigEntry) -> int:
 
 
 async def _async_sync_locked(
-    config_entry: RoombaConfigEntry, rest: Any, store: Any
+    config_entry: RoombaConfigEntry, rest: Any, store: MissionStore
 ) -> int:
     """The read-then-append sequence, holding the entry's lock.
 
@@ -665,14 +667,14 @@ async def _async_sync_locked(
     # never "known", so each poll rebuilt them as new (@1lyra): dropped
     # as duplicates when recent, APPENDED a second time when older than
     # the five records `async_append` compares against.
-    known = {rec.get("id") for rec in store.records}
+    known = {rec.id for rec in store.records}
     #: Every record the history gave, for the archive (4.6.0, A4).
-    read: list[dict[str, Any]] = []
+    read: list[MissionRecord] = []
     added = 0
     backfilled = 0
     #: Missions stored before as "completed" that only emptied the bin.
     dropped = 0
-    newest: dict[str, Any] | None = None
+    newest: MissionRecord | None = None
     paired = False
     # Oldest first, so the store's own ordering assumptions and any
     # rolling statistics see missions in the order they happened.
@@ -684,14 +686,14 @@ async def _async_sync_locked(
         if record is None:
             continue
         read.append(record)
-        if record.get("result") == RESULT_EVAC_ONLY:
+        if record.result == RESULT_EVAC_ONLY:
             # In the archive (`read`), not among the missions; one stored
             # before 4.9 as "completed" leaves the store.
             if store.drop_evac_only(record):
                 backfilled += 1
                 dropped += 1
             continue
-        if record["id"] in known:
+        if record.id in known:
             # A MISSION STORED WITHOUT ITS ROOMS (before 4.2.21) gets them
             # now, from the same history entry read again.
             if store.add_missing_room_data(record):
@@ -703,7 +705,7 @@ async def _async_sync_locked(
             if store.refile_unknown_result(record):
                 backfilled += 1
             continue
-        known.add(record["id"])
+        known.add(record.id)
         # B12 (4.6.0): the battery figures the coordinator kept for this
         # mission number, if it saw the mission run.
         mission_battery.take_prime(config_entry.runtime_data, record)
@@ -849,8 +851,8 @@ async def _async_sync_locked(
 
 def _mission_completed_payload(
     config_entry: RoombaConfigEntry,
-    store: Any,
-    newest: dict[str, Any] | None,
+    store: MissionStore,
+    newest: MissionRecord | None,
     added: int,
 ) -> dict[str, Any]:
     """The Classic payload of `roomba_plus_mission_completed`, from Prime.
@@ -866,24 +868,24 @@ def _mission_completed_payload(
     `missions_added` says how many, so a consumer can tell one finished
     clean from a backfill.
     """
-    record = newest or {}
+    record = newest if newest is not None else MissionRecord(id="")
     explanation: dict[str, Any] = {}
-    if record.get("id"):
+    if record.id:
         try:
-            explanation = store.explain_mission(record["id"]) or {}
+            explanation = store.explain_mission(record.id) or {}
         except Exception:  # noqa: BLE001 -- the event matters more
             _LOGGER.debug("roomba_plus: explain_mission failed", exc_info=True)
-    rooms = record.get("rooms_cleaned")
-    if not isinstance(rooms, list):
-        rooms = list(record.get("room_durations_sec") or {})
+    rooms = record.rooms_cleaned
+    if rooms is None:
+        rooms = list(record.room_durations_sec or {})
     return {
         "entry_id": config_entry.entry_id,
         "name": config_entry.title,
         "rooms_cleaned": len(rooms),
-        "area_sqft": record.get("area_sqft"),
+        "area_sqft": record.area_sqft,
         # Prime's history carries no stuck count.
         "stuck_count": None,
-        "result": record.get("result"),
+        "result": record.result,
         # One schema with Classic, which says `low_battery` when a robot
         # ends a mission on its battery (4.9); Prime's history does not.
         "ended_by": None,
@@ -891,7 +893,7 @@ def _mission_completed_payload(
         "anomaly_reason": explanation.get("anomaly_reason"),
         "recommended_action": explanation.get("recommended_action"),
         "robot_lifted": bool(explanation.get("robot_lifted", False)),
-        "mission_id": record.get("id"),
+        "mission_id": record.id or None,
         "missions_added": added,
     }
 
@@ -912,7 +914,7 @@ def _hass_of(config_entry: RoombaConfigEntry) -> Any:
 
 
 async def _async_update_profile(
-    config_entry: RoombaConfigEntry, store: Any, *, save: bool = False,
+    config_entry: RoombaConfigEntry, store: MissionStore, *, save: bool = False,
 ) -> None:
     """Recomputes rolling mission statistics after new records arrive.
 
@@ -973,7 +975,7 @@ def prime_mission_plan(
 
 
 def estimate_room_seconds(
-    store: Any, room_ids: list[str], *, max_missions: int = 10
+    store: MissionStore | None, room_ids: list[str], *, max_missions: int = 10
 ) -> list[float | None]:
     """Expected seconds per room, from what past missions actually took.
 
@@ -1010,7 +1012,7 @@ def estimate_room_seconds(
     # Newest first, so the window is the most recent N missions that
     # actually mention the room rather than the most recent N overall.
     for record in reversed(records or []):
-        for region_id, seconds in (record.get("room_durations_sec") or {}).items():
+        for region_id, seconds in (record.room_durations_sec or {}).items():
             bucket = samples.setdefault(str(region_id), [])
             if len(bucket) < max_missions:
                 bucket.append(float(seconds))

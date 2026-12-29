@@ -40,6 +40,7 @@ from homeassistant.const import Platform
 from custom_components.roomba_plus.const import PRIME_PLATFORMS
 from custom_components.roomba_plus.models import ConnectionType
 import json
+from tests.mission_records import record_of
 
 
 __make_record_seq = 0
@@ -62,7 +63,7 @@ def _make_unique_id(days_ago):
 
 
 def _make_record(days_ago=0, result="completed", area_sqft=400.0, zones=None):
-    return {
+    return record_of({
         "id": _make_unique_id(days_ago),
         "started_at": _iso(days_ago),
         "ended_at": _iso(days_ago),
@@ -73,13 +74,13 @@ def _make_record(days_ago=0, result="completed", area_sqft=400.0, zones=None):
         "zones": zones or [],
         "error_code": None,
         "bbrun_hr": 100,
-    }
+    })
 
 
 async def _store_with(*records) -> MissionStore:
     store = MissionStore()
     for r in records:
-        await store.async_append(r)
+        await store.async_append(record_of(r))
     return store
 
 
@@ -955,7 +956,7 @@ _PKG = pathlib.Path("custom_components/roomba_plus")
 #: asks. A new reader has to be placed here, which makes it a decision.
 FINISHED = {
     ("callbacks.py", "_async_update_robot_profile_store"),  # learned area/time
-    ("mission_store.py", "record_room_coverage"),          # measurement
+    ("mission_store.py", "timeline_room_coverage"),          # measurement
     ("room_times.py", "_timeline_rooms"),                  # learned room times (4.6.0: with reasons)
     ("mission_archive.py", "_parse_derived"),               # completed/interrupted split
     ("mission_archive.py", "_parse_timeline"),              # done/enter/interrupted split
@@ -1019,7 +1020,7 @@ class TestThonnosKitchen:
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore()
-        store._records.append({
+        store._records.append(record_of({
             "id": "m_1789975662",
             "started_at": "2026-09-21T07:27:42+00:00",
             "ended_at": "2026-09-21T10:02:01+00:00",
@@ -1027,7 +1028,7 @@ class TestThonnosKitchen:
                 _room("1", 1, 58), _room("20", 0, 90),
                 _room("12", 0, 70), _room("19", 0, 40),
             ]},
-        })
+        }))
         names = {"1": "Cucina", "20": "Soggiorno", "12": "Camera da letto",
                  "19": "Cabina Armadio"}
 
@@ -1182,10 +1183,10 @@ class TestTheDirtIndexDividesByRoomSize:
         rps.update_mission_stats.return_value = False
         rps.finalize_correlation.return_value = False
         rps.async_save = AsyncMock()
-        mission_store.query.return_value = [{
+        mission_store.query.return_value = [record_of({
             "id": "m_1", "started_at": "2026-09-21T07:00:00+00:00",
             "timeline": {"finEvents": [{"type": "room", "room": dict(self.TWO_PASSES)}]},
-        }]
+        })]
 
         hass.loop.run_until_complete(
             _async_update_robot_profile_store(hass, entry, mission_store, rps)

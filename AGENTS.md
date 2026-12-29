@@ -102,6 +102,12 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    (`docs/MUTATION_TESTING.md`).
 13. **What people see follows the UX standard**
    ([CONTRIBUTING.md](CONTRIBUTING.md#ux-standard)).
+14. **A mission is a `MissionRecord`** (`mission_record.py`), whether it
+   comes from the robot, the iRobot cloud, the Prime history or the stored
+   file. Read its attributes; a new figure is a new field there, and mypy
+   then names every place that misspells it. Only that module knows the
+   stored keys. Tests make one with `record_of()`
+   (`tests/mission_records.py`) or by its constructor, not as a dict.
 
 ## Pull requests
 

@@ -39,7 +39,7 @@ _SILENCE_BEFORE_STATUS_SAYS_SO_SEC = 3600
 
 import time
 
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from datetime import datetime, timedelta
 
@@ -82,6 +82,9 @@ from .models import RoombaConfigEntry, prime_names_for_history, prime_names_here
 from .prime_coordinator import prime_last_command
 from .schedule_ownership import this_robots
 from .schedule_parser import parse_prime_schedule_occurrences
+
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
 
 #: RE-EXPORTED ON PURPOSE. `binary_sensor.py` imports this helper from
 #: here; it lives in this module because the Prime error sensor is its
@@ -2614,7 +2617,7 @@ class PrimeRegionLastCleanedSensor(IRobotEntity, SensorEntity):
         Both views are keyed the same way, so both need the same three
         tries below; one lookup keeps them from drifting apart.
         """
-        store = getattr(self._config_entry.runtime_data, "mission_store", None)
+        store: MissionStore | None = getattr(self._config_entry.runtime_data, "mission_store", None)
         read = getattr(store, reader, None) if store is not None else None
         if not callable(read):
             return None

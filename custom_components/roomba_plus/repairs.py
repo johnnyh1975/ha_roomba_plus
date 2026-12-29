@@ -27,12 +27,7 @@ from homeassistant.components.repairs import RepairsFlow
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    # ANNOTATION-ONLY, and it was a string with a noqa before. The name
-    # appeared as `"RoombaConfigEntry"` at two call sites with a comment
-    # blaming a ruff scope limitation -- but nothing imported it at all,
-    # so the annotation named something that did not exist in this
-    # module and mypy read it as undefined.
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 
 from homeassistant.config_entries import SOURCE_IGNORE
@@ -666,7 +661,7 @@ async def async_check_furniture_change(
     by this suppression — it always reflects GridStore's true current
     state (see its docstring for why).
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     gs = getattr(data, "grid_store", None)
     if gs is None:
         return
@@ -826,7 +821,7 @@ async def async_check_battery_contact_issue(
     depends on nChatters/nKnockoffs/nAborts fields some firmware versions
     don't report at all (see that function's gate-debug log).
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     state = data.roomba_reported_state()
     batpct = state.get("batPct")
     phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
@@ -932,7 +927,7 @@ async def async_check_mixed_schedule(
     configuration observation, not something broken. Fires once per
     sustained occurrence via _fire_once(); see its docstring.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     store = data.mission_store
     if store is None:
         return
@@ -942,8 +937,8 @@ async def async_check_mixed_schedule(
         return
 
     total = len(records)
-    schedule_count = sum(1 for r in records if r.get("initiator") == "schedule")
-    app_count = sum(1 for r in records if r.get("initiator") in ("rmtApp", "localApp"))
+    schedule_count = sum(1 for r in records if r.initiator == "schedule")
+    app_count = sum(1 for r in records if r.initiator in ("rmtApp", "localApp"))
 
     schedule_pct = schedule_count / total * 100
     app_pct = app_count / total * 100
@@ -1011,7 +1006,7 @@ async def async_check_observed_zones(
 
     Does not re-fire if the issue is already present or dismissed.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
 
     if data.cloud_coordinator is None:
         return
@@ -1082,36 +1077,24 @@ async def async_check_error_recurrence(
     async_check_cancellation_recurrence — these were previously invisible to
     this check entirely, since it only ever looked at `error_code`.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     archive = getattr(data, "mission_archive", None)
     ms = data.mission_store
 
     error_counts: dict[int, int] = {}
-    records: list[dict[str, Any]] = []
-    newest_first = False
-
-    if archive is not None:
-        archive_records = archive.recent_derived(days=30)
-        if archive_records:
-            records = archive_records
-            newest_first = True
-
-    if not records:
-        if ms is None:
-            return
-        records = ms.query(days=30)
-        newest_first = False
-
-    if newest_first:
-        for r in records:
-            code = r.get("pause_id")
-            if code:
-                error_counts[code] = error_counts.get(code, 0) + 1
+    from_archive = False
+    stored = list(ms.query(days=30)) if ms is not None else []
+    codes: list[int | None]
+    if archive is not None and (archived := archive.recent_derived(days=30)):
+        codes = [r.get("pause_id") for r in archived]
+        from_archive = True
+    elif ms is not None:
+        codes = [r.error_code for r in stored]
     else:
-        for r in records:
-            code = r.get("error_code")
-            if code:
-                error_counts[code] = error_counts.get(code, 0) + 1
+        return
+    for code in codes:
+        if code:
+            error_counts[code] = error_counts.get(code, 0) + 1
 
     worst_code = max(error_counts, key=lambda c: error_counts[c], default=None)
     if worst_code is None or error_counts[worst_code] < 3:
@@ -1134,20 +1117,18 @@ async def async_check_error_recurrence(
     action = catalogue_entry.get("action", "")
     help_url = help_url_for(data, worst_code, prime=prime)
 
-    # Most recent record with this error code. ARC1's recent_derived() is
-    # newest-first already; MissionStore.query() is oldest-first, so it
-    # still needs reversing — same as before this change.
-    key = "pause_id" if newest_first else "error_code"
-    ordered = records if newest_first else reversed(records)
-    recent = next((r for r in ordered if r.get(key) == worst_code), {})
-    phase_at_error = recent.get("phase_at_error") or "unknown"
+    # The newest stored mission with this error code says in which phase
+    # and where. The archive knows neither, so what it counted stays
+    # "unknown" (F8b).
+    recent = None if from_archive else next(
+        (r for r in reversed(stored) if r.error_code == worst_code), None
+    )
+    phase_at_error = (recent.phase_at_error if recent is not None else None) or "unknown"
 
-    # Room name from UmfAligner when aligned. error_position_mm is a
-    # MissionStore-only field (F8b) — ARC1 records never have it, so this
-    # naturally degrades to "unknown location" for archive-sourced data.
+    # Room name from UmfAligner when aligned.
     room_name: str = "unknown location"
     aligner = data.umf_aligner
-    pos     = recent.get("error_position_mm")
+    pos     = recent.error_position_mm if recent is not None else None
     if aligner and aligner.aligned and isinstance(pos, dict):
         # The stored position is in the firmware's axis order; the
         # aligner works in the maps' frame (4.2.20). Unswapped, the room
@@ -1211,24 +1192,20 @@ async def async_check_cancellation_recurrence(
     Fires once per sustained occurrence via _fire_once() — re-arms below
     the 3-in-30-days threshold, same as error_recurrence.
     """
-    data = entry.runtime_data
+    data: RoombaData = entry.runtime_data
     archive = getattr(data, "mission_archive", None)
     ms = data.mission_store
 
-    records: list[dict[str, Any]] = []
-    if archive is not None:
-        archive_records = archive.recent_derived(days=30)
-        if archive_records:
-            records = archive_records
-
-    if not records:
-        if ms is None:
-            return
-        records = ms.query(days=30)
+    results: list[str | None]
+    if archive is not None and (archived := archive.recent_derived(days=30)):
+        results = [r.get("result") for r in archived]
+    elif ms is not None:
+        results = [r.result for r in ms.query(days=30)]
+    else:
+        return
 
     counts: dict[str, int] = {}
-    for r in records:
-        result = r.get("result")
+    for result in results:
         if result in ("cancelled", "cancelled_by_user"):
             counts[result] = counts.get(result, 0) + 1
 
@@ -1269,7 +1246,7 @@ async def async_check_schedule_optimisation(
 
     Gate: PresenceManager active + cloud records + baseline established.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     if data.presence_manager is None:
         return
     if not data.has_cloud or data.cloud_coordinator is None:
@@ -1363,7 +1340,7 @@ async def async_check_stuck_pattern(
     total stucks in that cell. Event is per config-entry so multi-robot
     households surface each robot independently.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     gs = data.grid_store
     if gs is None:
         # No grid store says nothing about the pattern: leave the latch.
@@ -1444,7 +1421,7 @@ async def async_check_mission_anomaly(
     consecutive missions are anomalous; re-arms once missions return to
     normal.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     if data.mission_store is None:
         return
 
@@ -1555,7 +1532,7 @@ async def async_check_dock_health(
     issue's text. The raw bbchg.smberr count remains visible in
     diagnostics.
     """
-    data = config_entry.runtime_data
+    data: RoombaData = config_entry.runtime_data
     vacuum_state = data.roomba_reported_state()  # v2.9.0 — was data.vacuum (AttributeError: no such attribute on RoombaData)
     bbchg = vacuum_state.get("bbchg", {}) or {}
 

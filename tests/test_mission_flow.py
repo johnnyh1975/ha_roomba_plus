@@ -351,5 +351,5 @@ async def test_each_mission_starts_once_and_ends_once(
     # as `started_at`, not the mission number).
     assert len(records) == len(missions), (missions, records)
     assert sorted(
-        int(datetime.fromisoformat(r["started_at"]).timestamp()) for r in records
+        int(datetime.fromisoformat(r.started_at).timestamp()) for r in records
     ) == [e.start_ts for e in started]

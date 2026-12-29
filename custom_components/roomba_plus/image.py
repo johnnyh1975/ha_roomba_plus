@@ -53,6 +53,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
 from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
@@ -1302,7 +1303,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         try:
             payload = await async_fetch_mission_map(
-                data, {**record, "id": record_id}
+                data, MissionRecord.from_dict({**record, "id": record_id})
             )
         except (MissionMapUnavailable, MissionMapMismatch) as exc:
             # Both are ordinary states for this path: a mission with no

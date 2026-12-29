@@ -1901,7 +1901,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X223', 'a mission recorded after a long absence is not marked (review of 4.9.0b5, B1)',
         'callbacks.py',
-        '        record["end_unknown"] = True\n',
+        '        record.end_unknown = True\n',
         '        pass\n',
         ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
     ),
@@ -1999,7 +1999,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X238', 'the mission result does not say why it ended (review of 4.9.0b5, C2)',
         'mission_result.py',
-        '        "ended_by": record.get("ended_by"),\n',
+        '        "ended_by": record.ended_by,\n',
         '',
         ('tests/test_mission_result.py',),
     ),
@@ -2062,8 +2062,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X247', 'a record that ends earlier is appended after a later one (fixes review of 4.9.0b5, note)',
         'mission_store.py',
-        '            self._records.sort(key=lambda r: str(r.get("ended_at") or ""))\n        self._region_index_cache = None\n        if self._record_ids is not None and record.get("id"):\n',
-        '            pass\n        self._region_index_cache = None\n        if self._record_ids is not None and record.get("id"):\n',
+        '            self._records.sort(key=lambda r: str(r.ended_at or ""))\n        self._region_index_cache = None\n        if self._record_ids is not None and record.id:\n',
+        '            pass\n        self._region_index_cache = None\n        if self._record_ids is not None and record.id:\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -2153,14 +2153,14 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X260', 'the use per minute counts missions that recharged (C11, 4.9.0rc4)',
         'battery_wait.py',
-        '        and (recharged or not record.get("battery_recharged"))\n        and (recharged or not record.get("recharge_min"))\n',
+        '        and (recharged or not record.battery_recharged)\n        and (recharged or not record.recharge_min)\n',
         '',
         ('tests/test_battery_wait.py',),
     ),
     Mutation(
         'X261', 'auto counts missions that skipped rooms (C11)',
         'battery_wait.py',
-        '        and not record.get("skipped_rooms")\n',
+        '        and not record.skipped_rooms\n',
         '',
         ('tests/test_battery_wait.py',),
     ),
@@ -2314,7 +2314,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X283', 'a spot clean counts as a whole home for auto (review of C11, C4)',
         'battery_wait.py',
-        '        and float(r["duration_min"]) >= WHOLE_HOME_MIN_MINUTES\n',
+        '        and float(r.duration_min or 0) >= WHOLE_HOME_MIN_MINUTES\n',
         '',
         ('tests/test_battery_wait.py',),
     ),
@@ -2524,7 +2524,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X313', 'a mission taken from the cloud counts as one the robot ran (#293)',
         'sensor_helpers.py',
-        '        if record.get("source") == "cloud":\n            continue\n',
+        '        if record.source == "cloud":\n            continue\n',
         '',
         ('tests/test_sensor_helpers.py',),
     ),
@@ -2797,8 +2797,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X352', "the cloud backfill corrects a mission's start and leaves its end (mutmut, mission_store)",
         'mission_store.py',
-        '            local["ended_at"]     = new_ended.isoformat()\n',
-        '            local["ended_at"]     = None\n',
+        '            local.ended_at     = new_ended.isoformat()\n',
+        '            local.ended_at = None\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -2811,8 +2811,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X354', 'the cloud backfill keeps a settled mission that has no length (mutmut, mission_store)',
         'mission_store.py',
-        '                local.get("started_at") == local.get("ended_at")\n                or not local.get("duration_min")\n',
-        '                local.get("started_at") == local.get("ended_at")\n                and not local.get("duration_min")\n',
+        '                local.started_at == local.ended_at\n                or not local.duration_min\n',
+        '                local.started_at == local.ended_at\n                and not local.duration_min\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -2832,15 +2832,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X357', 'a recovery the timeline shows is not saved (mutmut, mission_store)',
         'mission_store.py',
-        '            local["self_recovered"] = True\n            local["result_corrected_from_cloud"] = True\n            wrote = True\n',
-        '            local["self_recovered"] = True\n            local["result_corrected_from_cloud"] = True\n            wrote = False\n',
+        '            local.self_recovered = True\n            local.result_corrected_from_cloud = True\n            wrote = True\n',
+        '            local.self_recovered = True\n            local.result_corrected_from_cloud = True\n            wrote = False\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
         'X358', "error 224 from the cloud replaces the robot's own error code (mutmut, mission_store)",
         'mission_store.py',
-        '            if local.get("error_code") is None:\n                local["error_code"] = 224\n',
-        '            if True:\n                local["error_code"] = 224\n',
+        '            if local.error_code is None:\n                local.error_code = 224\n',
+        '            if True:\n                local.error_code = 224\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -2937,8 +2937,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X372', 'an area of nothing counts in the rolling mean (mutmut, mission_store)',
         'mission_store.py',
-        '                 if r.get("area_sqft") is not None and r["area_sqft"] > 0]\n',
-        '                 if r.get("area_sqft") is not None and r["area_sqft"] >= 0]\n',
+        '                 if r.area_sqft is not None and r.area_sqft > 0]\n',
+        '                 if r.area_sqft is not None and r.area_sqft >= 0]\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -2972,15 +2972,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X377', 'a mission statistic counts the last mission of an hour only (mutmut, mission_store)',
         'mission_store.py',
-        '            slot[1] += float(r.get("duration_min") or 0)\n',
-        '            slot[1] = float(r.get("duration_min") or 0)\n',
+        '            slot[1] += float(r.duration_min or 0)\n',
+        '            slot[1] = float(r.duration_min or 0)\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
         'X378', 'a mission that resumed after a stuck is not counted as completed (mutmut, mission_store)',
         'mission_store.py',
-        '            slot[2] += 1.0 if r.get("result") in ("completed", "stuck_and_resumed") else 0.0\n',
-        '            slot[2] += 1.0 if r.get("result") == "completed" else 0.0\n',
+        '            slot[2] += 1.0 if r.result in ("completed", "stuck_and_resumed") else 0.0\n',
+        '            slot[2] += 1.0 if r.result == "completed" else 0.0\n',
         ('tests/test_mission_store.py',),
     ),
     Mutation(
@@ -2993,15 +2993,15 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "X380", "a mission the robot did not run keeps the area it repeats (@tmendo's Mini, #286)",
         "prime_mission_sync.py",
-        '    if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):\n',
-        '    if getattr(entry, "minutes_running", None) == -1 and record.get("area_sqft"):\n',
+        '    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:\n',
+        '    if getattr(entry, "minutes_running", None) == -1 and record.area_sqft:\n',
         ("tests/test_prime_mission_sync.py",),
     ),
     Mutation(
         "X381", "any reported running time drops the area, not just none (@tmendo's Mini, #286)",
         "prime_mission_sync.py",
-        '    if getattr(entry, "minutes_running", None) == 0 and record.get("area_sqft"):\n',
-        '    if getattr(entry, "minutes_running", None) is not None and record.get("area_sqft"):\n',
+        '    if getattr(entry, "minutes_running", None) == 0 and record.area_sqft:\n',
+        '    if getattr(entry, "minutes_running", None) is not None and record.area_sqft:\n',
         ("tests/test_prime_mission_sync.py",),
     ),
     Mutation(
@@ -3035,7 +3035,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X386', 'a bin emptied from the app is a completed mission again (#286)',
         'prime_mission_sync.py',
-        '        record["result"] = RESULT_EVAC_ONLY\n',
+        '        record.result = RESULT_EVAC_ONLY\n',
         '        pass\n',
         ('tests/test_prime_mission_sync.py', 'tests/test_recorded_missions.py'),
     ),
@@ -3056,7 +3056,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X389', 'a bin-only mission stored before stays in the store (#286)',
         'mission_store.py',
-        '        kept = [r for r in self._records if r.get("id") != record_id]\n',
+        '        kept = [r for r in self._records if r.id != record_id]\n',
         '        kept = list(self._records)\n',
         ('tests/test_prime_mission_sync.py',),
     ),
@@ -3154,8 +3154,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X403', 'the estimate is rounded to whole minutes',
         "callbacks.py",
-        '        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60, 1)\n',
-        '        record["estimated_duration_min"] = round((float(_estimate) + overhead_sec(data)) / 60)\n',
+        '        record.estimated_duration_min = round((float(_estimate) + overhead_sec(data)) / 60, 1)\n',
+        '        record.estimated_duration_min = round((float(_estimate) + overhead_sec(data)) / 60)\n',
         ("tests/test_callbacks.py",),
     ),
     Mutation(
@@ -3168,7 +3168,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X405', 'the mission-completed event leaves out why it ended',
         "callbacks.py",
-        '                "ended_by": record.get("ended_by"),\n',
+        '                "ended_by": record.ended_by,\n',
         '                "ended_by": None,\n',
         ("tests/test_callbacks.py",),
     ),
@@ -3698,8 +3698,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA20", "a mission stopped in its last room says that no room is missing (4.9.1, I35)",
         "mission_result.py",
-        '        and outcome["type"] == "completed"\n        and record.get("scope")',
-        '        and record.get("scope")',
+        '        and outcome["type"] == "completed"\n        and record.scope',
+        '        and record.scope',
         ("tests/test_mission_result.py",),
     ),
     Mutation(
@@ -3822,6 +3822,41 @@ MUTATIONS: tuple[Mutation, ...] = (
         'if store is None or store.mission_id is None or _plan_is_pending(store):',
         'if store is None or store.mission_id is None:',
         ("tests/test_prime_coordinator.py",),
+    ),
+    Mutation(
+        "AA40", "a stored value of the wrong type is read as a figure (4.9.3, #352)",
+        "mission_record.py",
+        'if name is None or not _FITS[name](value):',
+        'if name is None:',
+        ("tests/test_mission_record.py",),
+    ),
+    Mutation(
+        "AA41", "a stored key no attribute stands for is lost on the next save (4.9.3, #352)",
+        "mission_record.py",
+        'return {**self.unread, **stored}',
+        'return stored',
+        ("tests/test_mission_record.py",),
+    ),
+    Mutation(
+        "AA42", "a Prime mission is stored under the Classic keys (4.9.3, #352)",
+        "mission_record.py",
+        'keys = _PRIME_KEYS if self.is_prime else WIRE_KEYS',
+        'keys = WIRE_KEYS',
+        ("tests/test_mission_record.py",),
+    ),
+    Mutation(
+        "AA43", "a zero the mission has is overwritten by another record (4.9.3, #352)",
+        "mission_record.py",
+        'if name in left or getattr(self, name) is not None:',
+        'if name in left or getattr(self, name):',
+        ("tests/test_mission_record.py",),
+    ),
+    Mutation(
+        "AA44", "a damaged mission list loads as an empty one without a word (4.9.3, #352)",
+        "mission_record.py",
+        'raise TypeError(f"the missions are no list but {type(stored).__name__}")',
+        'return []',
+        ("tests/test_mission_record.py", "tests/test_mission_store.py"),
     ),
 )
 

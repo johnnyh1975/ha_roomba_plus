@@ -24,7 +24,7 @@ mapped since -- get their pair at the next mission end (add-only).
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -42,6 +42,9 @@ from .mission_queries import reported_state, rooms_of
 from .room_cleaning import region_maps_for
 from .room_times import robot_default_mode
 
+if TYPE_CHECKING:
+    from .mission_store import MissionStore
+
 _LOGGER = logging.getLogger(__name__)
 
 KINDS: tuple[str, ...] = ("vacuum", "mop")
@@ -50,7 +53,7 @@ KINDS: tuple[str, ...] = ("vacuum", "mop")
 def _robot_history(hass: HomeAssistant, entry: Any) -> dict[str, dict[str, tuple[str, str]]]:
     """{area_id: {kind: (iso, room)}} from one robot's missions."""
     data = getattr(entry, "runtime_data", None)
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     if data is None or store is None:
         return {}
     region_map, umf = region_maps_for(data)

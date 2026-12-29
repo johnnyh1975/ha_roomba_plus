@@ -16,6 +16,7 @@ import logging
 import pytest
 
 from tests.conftest import robot_mock
+from tests.mission_records import record_of, records_of
 
 
 def _make_roomba(reported: dict) -> MagicMock:
@@ -544,7 +545,7 @@ class TestPrimeStoreSummary:
         from unittest.mock import MagicMock
 
         store = MagicMock()
-        store.query = MagicMock(return_value=[{"id": "p_a"}, {"id": "p_b"}])
+        store.query = MagicMock(return_value=records_of([{"id": "p_a"}, {"id": "p_b"}]))
 
         result = self._summary(mission_store=store)["mission_store"]
 
@@ -2427,11 +2428,11 @@ class TestAFalseAlignmentSaysWhatItCosts:
             _missions_with_traversals,
         )
 
-        data = SimpleNamespace(mission_store=SimpleNamespace(records=[
+        data = SimpleNamespace(mission_store=SimpleNamespace(records=records_of([
             {"timeline": {"finEvents": [{"type": "traversal"}]}},
             {"timeline": {"finEvents": [{"type": "room"}]}},
             {"timeline": {}},
-        ]))
+        ])))
 
         assert _missions_with_traversals(data) == 1
 
@@ -2473,8 +2474,8 @@ class TestLastMissionRoomEvents:
         stored rooms are the only evidence, and they are shown."""
         from custom_components.roomba_plus.diagnostics import _last_mission_room_events
 
-        rec = {"id": "m_1", "ended_at": "2026-09-21T10:02:01", "result": "completed",
-               "last_cleaned_rooms": ["Soggiorno"], "zones": ["Cucina", "Soggiorno"]}
+        rec = record_of({"id": "m_1", "ended_at": "2026-09-21T10:02:01", "result": "completed",
+               "last_cleaned_rooms": ["Soggiorno"], "zones": ["Cucina", "Soggiorno"]})
         result = _last_mission_room_events(self._data(rec))
 
         assert result["available"] is False
@@ -2493,14 +2494,14 @@ class TestLastMissionRoomEvents:
                                              "passCount": 1, "area": 100,
                                              "passArea": pass_area}}
 
-        rec = {
+        rec = record_of({
             "id": "m_1789975662", "ended_at": "2026-09-21T10:02:01", "result": "completed",
             "last_cleaned_rooms": ["Soggiorno", "Camera da letto", "Cabina Armadio"],
             "timeline": {"finEvents": [
                 room("1", 1, 58),
                 room("20", 0, 90), room("12", 0, 70), room("19", 0, 40),
             ]},
-        }
+        })
         result = _last_mission_room_events(self._data(rec))
 
         assert result["available"] is True
@@ -2783,9 +2784,9 @@ class TestPrimeRecordsWithRoomData:
         from custom_components.roomba_plus.diagnostics import _prime_store_summary
 
         records = [
-            {"id": "p_1", "ended_at": "2026-08-01T10:00:00+00:00", "rooms_cleaned": ["11"]},
-            {"id": "p_2", "ended_at": "2026-08-02T10:00:00+00:00", "rooms_cleaned": []},
-            {"id": "p_3", "ended_at": "2026-08-03T10:00:00+00:00"},
+            record_of({"id": "p_1", "ended_at": "2026-08-01T10:00:00+00:00", "rooms_cleaned": ["11"]}),
+            record_of({"id": "p_2", "ended_at": "2026-08-02T10:00:00+00:00", "rooms_cleaned": []}),
+            record_of({"id": "p_3", "ended_at": "2026-08-03T10:00:00+00:00"}),
         ]
         store = MagicMock()
         store.query.return_value = records

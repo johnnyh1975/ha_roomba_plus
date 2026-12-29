@@ -29,6 +29,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .mission_record import MissionRecord
 from . import mission_estimate, travel_rooms
 
 _LOGGER = logging.getLogger(__name__)
@@ -1256,7 +1257,7 @@ class RobotProfileStore:
 
     def update_mission_stats(
         self,
-        records: list[dict[str, Any]],
+        records: list[MissionRecord],
     ) -> bool:
         """Recompute mission duration/area statistics from recent records.
 
@@ -1275,14 +1276,14 @@ class RobotProfileStore:
             consistent across all L-series update_* methods.
         """
         durations = [
-            r["duration_min"]
+            r.duration_min
             for r in records
-            if isinstance(r.get("duration_min"), int) and r["duration_min"] > 0
+            if r.duration_min is not None and r.duration_min > 0
         ]
         areas = [
-            r["area_sqft"]
+            r.area_sqft
             for r in records
-            if isinstance(r.get("area_sqft"), (int, float)) and r["area_sqft"] > 0
+            if r.area_sqft is not None and r.area_sqft > 0
         ]
         wrote = False
         if len(durations) >= 5:

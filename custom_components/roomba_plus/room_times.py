@@ -36,6 +36,7 @@ from bisect import bisect_right
 from datetime import datetime, timezone
 from typing import Any
 
+from .mission_record import MissionRecord
 from . import capabilities
 from .const import MIN_CLEANED_ROOM_SHARE, ROOM_EVENT_DONE_STATUSES
 from .mission_rules import room_event_covered_share, room_event_was_cleaned
@@ -261,11 +262,11 @@ def robot_default_mode(state: dict[str, Any]) -> str | None:
     return None
 
 
-def record_cleaning_mode(rec: dict[str, Any], default: str | None) -> str | None:
+def record_cleaning_mode(rec: MissionRecord, default: str | None) -> str | None:
     """The cleaning mode of a recorded mission: its start command's
     `operatingMode` if the cloud kept it, else `default` (what the robot
     is -- a Braava mops, a robot without a pad vacuums)."""
-    cmd = rec.get("cmd")
+    cmd = rec.command
     if isinstance(cmd, dict):
         mode = cleaning_mode(cmd.get("operatingMode"))
         if mode:
@@ -278,13 +279,9 @@ def record_cleaning_mode(rec: dict[str, Any], default: str | None) -> str | None
     return default
 
 
-def _record_end(rec: dict[str, Any]) -> float | None:
-    """When the mission ended, as Unix time: `timestamp` on a cloud
-    record, `ended_at` on one of ours."""
-    end = rec.get("timestamp")
-    if isinstance(end, (int, float)) and not isinstance(end, bool):
-        return float(end)
-    ended = rec.get("ended_at")
+def _record_end(rec: MissionRecord) -> float | None:
+    """When the mission ended, as Unix time."""
+    ended = rec.ended_at
     if isinstance(ended, str):
         try:
             parsed = datetime.fromisoformat(ended)
@@ -309,26 +306,26 @@ REASON_CANCELLED = "cancelled"
 REASON_PAUSED = "paused"
 
 
-def _nothing_reason(rec: dict[str, Any]) -> str | None:
+def _nothing_reason(rec: MissionRecord) -> str | None:
     """Why a whole mission teaches nothing, or None (see _teaches_nothing)."""
-    result = str(rec.get("result") or rec.get("classified_result") or "").lower()
+    result = str(rec.result or "").lower()
     for word, reason in (
         ("stuck", REASON_STUCK), ("error", REASON_ERROR), ("cancel", REASON_CANCELLED),
     ):
         if word in result:
             return reason
-    pause = rec.get("pauseM")
+    pause = rec.paused_min
     if isinstance(pause, (int, float)) and not isinstance(pause, bool) and pause > 0:
         return REASON_PAUSED
     return None
 
 
-def _timeline_rooms(rec: dict[str, Any]) -> list[tuple[str, float, str | None]]:
+def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
     """(region id, seconds, reason) per room of one mission's timeline,
     in the order entered. The reason is the room's own (passage, not
     finished, too short or long, skipped), None for a room whose time
     counts; the mission-wide reason (_nothing_reason) is not applied."""
-    timeline = rec.get("timeline")
+    timeline = rec.timeline
     if not isinstance(timeline, dict):
         return []
     events: list[tuple[float, dict[str, Any]]] = []
@@ -374,7 +371,7 @@ def _timeline_rooms(rec: dict[str, Any]) -> list[tuple[str, float, str | None]]:
         if until is not None and until > ts:
             spent[rid] += until - ts
 
-    skipped = {str(r) for r in rec.get("skipped_rids") or []}
+    skipped = {str(r) for r in rec.skipped_rids or []}
     rows: list[tuple[str, float, str | None]] = []
     for rid, seconds in spent.items():
         reason: str | None
@@ -394,7 +391,7 @@ def _timeline_rooms(rec: dict[str, Any]) -> list[tuple[str, float, str | None]]:
     return rows
 
 
-def room_learning(rec: dict[str, Any]) -> list[dict[str, Any]]:
+def room_learning(rec: MissionRecord) -> list[dict[str, Any]]:
     """Each room of one mission's cloud timeline, and whether its time
     was learned (4.6.0, B9).
 
@@ -422,7 +419,7 @@ def room_learning(rec: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def timeline_room_seconds(rec: dict[str, Any]) -> dict[str, float]:
+def timeline_room_seconds(rec: MissionRecord) -> dict[str, float]:
     """{region id: seconds} for one mission, from the cloud's room events.
 
     A room runs from its event's `ts` to the next room, drive, recharge
@@ -554,27 +551,33 @@ def region_visits(
     return result
 
 
-def record_region_visits(rec: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def record_region_visits(rec: MissionRecord) -> dict[str, dict[str, Any]]:
     """region_visits() for a stored Classic record with the cloud's
     timeline; empty without one."""
-    timeline = rec.get("timeline")
+    timeline = rec.timeline
     if not isinstance(timeline, dict):
         return {}
     events = [ev for ev in timeline.get("finEvents") or [] if isinstance(ev, dict)]
     return region_visits(events, _record_end(rec), kinds=("room",))
 
 
-def _mission_key(rec: dict[str, Any]) -> str | None:
+def _mission_key(rec: MissionRecord) -> str | None:
     """A key that names the same mission on every refresh and restart:
     the cloud's mission id, else its mission counter, else our id."""
-    for field in ("missionId", "nMssn", "id"):
-        value = rec.get(field)
-        if value not in (None, ""):
-            return f"{field}:{value}"
-    return None
+    return next(iter(_keys_of(rec)), None)
 
 
-def _teaches_nothing(rec: dict[str, Any]) -> bool:
+def _keys_of(rec: MissionRecord) -> list[str]:
+    """The cloud's id, the robot's number and our id, as learned keys are
+    stored: under the cloud's names."""
+    return [
+        f"{key}:{value}"
+        for key, value in (("missionId", rec.cloud_id), ("nMssn", rec.number), ("id", rec.id))
+        if value not in (None, "")
+    ]
+
+
+def _teaches_nothing(rec: MissionRecord) -> bool:
     """A mission whose clock ran without cleaning: stuck, failed,
     cancelled, or paused by someone. The waiting would count into
     whatever room it happened in."""
@@ -582,7 +585,7 @@ def _teaches_nothing(rec: dict[str, Any]) -> bool:
 
 
 def learn_from_records(
-    records: list[dict[str, Any]],
+    records: list[MissionRecord],
     cache: dict[str, float],
     learned_keys: list[str],
     names_for: Any,
@@ -603,7 +606,7 @@ def learn_from_records(
     learned = 0
     added = 0
     for rec in records:
-        if not isinstance(rec, dict) or not isinstance(rec.get("timeline"), dict):
+        if rec.timeline is None:
             continue
         key = _mission_key(rec)
         if key is None or key in known:
@@ -653,15 +656,11 @@ def learn_via(store: Any, *args: Any, **kwargs: Any) -> tuple[int, int]:
 # fewer runs can be taken out.
 
 
-def mission_keys(rec: dict[str, Any]) -> set[str]:
+def mission_keys(rec: MissionRecord) -> set[str]:
     """Every key a run of this mission can carry: the cloud's mission id,
     its counter, our record id (_mission_key takes the first of them;
     room tracking takes the record id)."""
-    return {
-        f"{field}:{rec[field]}"
-        for field in ("missionId", "nMssn", "id")
-        if rec.get(field) not in (None, "")
-    }
+    return set(_keys_of(rec))
 
 
 def add_run(
@@ -764,7 +763,7 @@ def _rounded(value: float | None) -> float | None:
 
 
 def seed_runs(
-    records: list[dict[str, Any]],
+    records: list[MissionRecord],
     cache: dict[str, float],
     learned_keys: list[str],
     names_for: Any,
@@ -782,7 +781,7 @@ def seed_runs(
     learned = set(learned_keys)
     found: list[dict[str, Any]] = []
     for rec in records:
-        if not isinstance(rec, dict) or not isinstance(rec.get("timeline"), dict):
+        if rec.timeline is None:
             continue
         key = _mission_key(rec)
         if key is None or key not in learned or _teaches_nothing(rec):

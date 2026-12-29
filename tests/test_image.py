@@ -52,6 +52,7 @@ from tests.image_helpers import (
     _renderer,
     _real_entry,
 )
+from tests.mission_records import record_of
 
 
 def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
@@ -1077,10 +1078,10 @@ def _wire_mission_flow(entity) -> None:
 
 def _record_mission_now(_hass, entry, mission, *_args, **_kwargs) -> None:
     """The record a mission end writes, written at once (map tests)."""
-    entry.runtime_data.mission_store._records.append({
+    entry.runtime_data.mission_store._records.append(record_of({
         "id": f"m_{mission.get('mssnStrtTm') or 0}", "result": "completed",
         "ended_at": dt_util.utcnow().isoformat(),
-    })
+    }))
 
 
 def _map_msg(phase: str, cycle: str | None = None, mssn_strt_tm: int | None = None) -> dict:

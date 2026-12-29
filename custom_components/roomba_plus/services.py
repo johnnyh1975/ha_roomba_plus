@@ -33,6 +33,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
+from .mission_record import MissionRecord
 from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
@@ -767,7 +768,7 @@ def _battery_needed(
         sec = values[0] if values else None
         return sec / 60 if isinstance(sec, (int, float)) and sec else None
 
-    store = getattr(config_entry.runtime_data, "mission_store", None)
+    store: MissionStore | None = getattr(config_entry.runtime_data, "mission_store", None)
     needed = needed_battery(list(store.records) if store is not None else [], rooms, _minutes)
     if needed is None:
         raise ServiceValidationError(
@@ -2280,7 +2281,7 @@ async def async_handle_mission_recording_get(call: ServiceCall) -> dict[str, Any
 
 
 def _on_the_missions_map(
-    config_entry: Any, entity_id: str, record: dict[str, Any], rooms: list[str],
+    config_entry: Any, entity_id: str, record: MissionRecord, rooms: list[str],
 ) -> list[str]:
     """The rooms as `clean_room` takes them, on the map of their mission.
 
@@ -2291,14 +2292,14 @@ def _on_the_missions_map(
     and its rooms do not tell which one it was (Classic: 4.9.2).
     """
     data = config_entry.runtime_data
-    on_map = record.get("requested_map_id") or MissionStore.record_pmap_id(record)
+    on_map = record.requested_map_id or MissionStore.record_pmap_id(record)
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         # Its records hold the ids themselves.
         ids = rooms_to_retry(record)
         by_map = prime_names_by_map(data)
         if not on_map:
             # A whole-home record names no map; its rooms often do.
-            seen = {*ids, *map(str, record.get("rooms_cleaned") or [])}
+            seen = {*ids, *map(str, record.rooms_cleaned or [])}
             homes = [mid for mid, names in by_map.items() if seen <= set(names)]
             if len(homes) == 1:
                 on_map = homes[0]
@@ -2306,14 +2307,14 @@ def _on_the_missions_map(
                 raise _retry_not_here(entity_id, rooms)
             else:
                 return rooms
-        zones = set(record.get("requested_zone_ids") or [])
+        zones = set(record.requested_zone_ids or [])
         named = list(prime_names_on_map(data, on_map).values())
         # By name only where the name says which: one map, no twin.
         by_id = len(by_map) > 1 or any(named.count(room) > 1 for room in rooms)
         return [
             f"{on_map}/{'zid_' if rid in zones else ''}{rid}" for rid in ids
         ] if by_id else rooms
-    seen = {*rooms, *(record.get("zones") or []), *(record.get("last_cleaned_rooms") or [])}
+    seen = {*rooms, *(record.zones or []), *(record.last_cleaned_rooms or [])}
     return _classic_rooms_on_map(data.cloud_coordinator, entity_id, on_map, rooms, seen)
 
 
@@ -2381,7 +2382,7 @@ async def async_handle_retry_missed_rooms(call: ServiceCall) -> None:
             translation_placeholders={"entity_id": str(entity_id)},
         )
     config_entry = call.hass.config_entries.async_get_entry(entry_reg.config_entry_id or "")
-    store = getattr(getattr(config_entry, "runtime_data", None), "mission_store", None)
+    store: MissionStore | None = getattr(getattr(config_entry, "runtime_data", None), "mission_store", None)
     if store is None:
         raise ServiceValidationError(
             f"retry_missed_rooms: no mission history for {entity_id}",
@@ -2443,9 +2444,9 @@ async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[
     profile = getattr(data, "robot_profile_store", None)
     cache = getattr(profile, "room_estimate_cache", None)
     runs = getattr(profile, "room_runs", None)
-    store = getattr(data, "mission_store", None)
+    store: MissionStore | None = getattr(data, "mission_store", None)
     record = store.find_by_id(mission_id) if store is not None else None
-    keys = mission_keys(record) if isinstance(record, dict) else set()
+    keys = mission_keys(record) if record is not None else set()
     keys.add(f"id:{mission_id}")
     rooms = (
         set_excluded(cache, runs, keys, excluded)
@@ -2493,7 +2494,7 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
         )
 
     data: RoombaData = config_entry.runtime_data
-    mission_store = getattr(data, "mission_store", None)
+    mission_store: MissionStore | None = getattr(data, "mission_store", None)
     if mission_store is None:
         raise ServiceValidationError(f"explain_mission: no mission history for {entity_id}", translation_domain=DOMAIN, translation_key="no_mission_history", translation_placeholders={"entity_id": str(entity_id)})
 

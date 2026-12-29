@@ -24,6 +24,8 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from .mission_record import MissionRecord
+
 if TYPE_CHECKING:
     from PIL.Image import Image
     from .models import RoombaData
@@ -126,7 +128,7 @@ def _points_to_mm(coverage: list[Any]) -> list[list[float]]:
 
 
 async def async_fetch_mission_map(
-    data: "RoombaData", record: dict[str, Any]
+    data: "RoombaData", record: MissionRecord
 ) -> dict[str, Any]:
     """Fetch + verify the coverage payload for one mission record.
 
@@ -135,14 +137,14 @@ async def async_fetch_mission_map(
     Results are cached in-memory (TTL 24 h, max 10 missions) — repeated
     card/browser hits cost no second cloud call.
     """
-    record_id = str(record.get("id", ""))
+    record_id = record.id
     cache = data.mission_map_cache
     now = time.time()
     hit = cache.get(record_id)
     if hit is not None and now - hit[0] < _CACHE_TTL_SEC:
         return dict(hit[1])
 
-    pmaps_info = record.get("pmaps_info") or []
+    pmaps_info = record.pmaps_info or []
     first = pmaps_info[0] if pmaps_info and isinstance(pmaps_info[0], dict) else {}
     pmap_id = first.get("pmap_id")
     pmapv_id = first.get("pmapv_id")
@@ -160,7 +162,7 @@ async def async_fetch_mission_map(
 
     # Plan D4 — verification gate: the boutXIII confirmation logic as a
     # runtime guard. nMssn is cloud-merged into records since v2.x.
-    rec_nmssn = record.get("nMssn")
+    rec_nmssn = record.number
     hdr_nmssn = header.get("nmssn")
     # Bug-hunt round 2 — non-numeric values (degraded cloud data) must
     # not turn the guard itself into a 500; unparseable → treat as

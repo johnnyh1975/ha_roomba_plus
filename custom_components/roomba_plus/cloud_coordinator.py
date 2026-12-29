@@ -923,8 +923,8 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._mission_store is None:
             return []
         return [
-            r for r in reversed(self._mission_store.records)
-            if any(r.get(f) is not None for f in ("dirt", "chrgM", "wlBars"))
+            r.to_dict() for r in reversed(self._mission_store.records)
+            if r.has_cloud_figures
         ]
 
     @property

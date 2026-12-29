@@ -218,6 +218,23 @@ robot of a Prime household a schedule belongs to.
 
 ---
 
+## One shape of a mission
+
+**Applies to the code, all robots.** A mission reaches Roomba+ from the end of a Classic mission, the
+iRobot cloud's history, the Prime history, and the stored file or an import. Each makes a
+`MissionRecord` (`mission_record.py`), and whoever reads a mission reads its attributes. None means
+that nothing is known, never zero.
+
+- **The attributes have one name, the stored file keeps its keys.** `nMssn` is `number`, `pauseM`
+  (Classic) and `paused_min` (Prime) are both `paused_min`. The file, the REST answers and the export
+  still hold the old keys, so an older version can read the file.
+- **A stored value that does not fit is kept, not read.** A key from a later version or a text where a
+  number belongs goes to `unread` and is written back as it came. An entry without an id is left out,
+  with a warning in the log.
+- The mission archive (`mission_archive.py`) still has a format of its own.
+
+---
+
 ## The pose pipeline (900-series)
 
 A 900-series robot keeps no map of its own: it reports a position stream and forgets everything at

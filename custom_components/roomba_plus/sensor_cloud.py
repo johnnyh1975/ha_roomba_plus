@@ -881,7 +881,7 @@ class RoombaRobotHealthSensor(IRobotEntity, SensorEntity):
         from .mission_store import MissionStore as _MS
         stuck_count = sum(
             1 for r in records_30d
-            if r.get("result") in _MS.STUCK_RESULTS
+            if r.result in _MS.STUCK_RESULTS
         )
         stuck_rate = stuck_count / len(records_30d) if records_30d else None
 
