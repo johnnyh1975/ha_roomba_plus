@@ -1366,9 +1366,8 @@ class TestTheRobotMarkerIsActuallyVisible:
     """Two testers independently reported the marker "not working" on
     a20. It was drawn the whole time.
 
-    The measurement, not the impression: the marker was (60, 170, 255)
-    and the trail it sits at the end of is (120, 200, 255) -- a
-    difference of 90 across three channels out of 765. The dock, at
+    The marker is (20, 110, 220), the dev-4.9 blue, against a trail
+    of (120, 200, 255). The dock, at
     (200, 200, 90), differs from the same trail by 245, and both testers
     could see that one immediately.
 
@@ -1420,7 +1419,7 @@ class TestTheRobotMarkerIsActuallyVisible:
 
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
         width = image.size[0]
-        # Measure the outline so the black body can match a dark canvas.
+        # Measure the outline so the colored body can match a dark canvas.
         radius = max(
             offset for offset in range(1, 40)
             if image.getpixel((round(px), round(py) + offset))
@@ -1449,7 +1448,8 @@ class TestTheRobotMarkerIsActuallyVisible:
         trail = image.getpixel((round(tx), round(ty)))
         body = image.getpixel((round(px), round(py) + 4))
 
-        # The old marker scored 90 here and was invisible to two people.
+        # Keep enough separation from the light blue trail for the marker
+        # to stay visible at the end of the path.
         assert self._distance(body, trail) > 180
 
     def test_a_white_ring_separates_it_from_whatever_is_underneath(self):
@@ -1475,7 +1475,7 @@ class TestTheRobotMarkerIsActuallyVisible:
         image, entity, positions = self._render(dock_at_end=True)
 
         px, py = entity._renderer._mm_to_px_fit(*positions[-1][:2])
-        assert image.getpixel((round(px), round(py) + 4)) == (0, 0, 0)
+        assert image.getpixel((round(px), round(py) + 4)) == (20, 110, 220)
 
 
 class TestTrailCountersMeasureSurvival:

@@ -2101,7 +2101,9 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # Two testers independently reported the marker "not working" on
         # a20. It was being drawn the whole time -- in (60, 170, 255),
         # against a trail in (120, 200, 255), which is a difference of 90
-        # across all three channels out of a possible 765. The dock, at
+        # across all three channels out of a possible 765. The marker now
+        # uses the blue from dev-4.9, (20, 110, 220), for clearer contrast.
+        # The dock, at
         # (200, 200, 90), differs from the trail by 245 and both of them
         # could see that immediately.
         #
@@ -2133,7 +2135,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             radius = 11
             draw.ellipse(
                 (px - radius, py - radius, px + radius, py + radius),
-                fill=(60, 170, 255), outline=(255, 255, 255), width=3,
+                fill=(20, 110, 220), outline=(255, 255, 255), width=3,
             )
             radians = math.radians(heading)
             lidar_offset = 3

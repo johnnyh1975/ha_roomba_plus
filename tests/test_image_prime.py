@@ -881,7 +881,7 @@ class TestPrimeRoomsRender:
         body = (round(px - 7), round(py))
         ring = (round(px), round(py - 10))
 
-        assert png.getpixel(body) == (0, 0, 0)
+        assert png.getpixel(body) == (20, 110, 220)
         assert png.getpixel(ring) == (255, 255, 255)
 
     async def test_cleaning_map_serves_svg_without_allocating_a_raster(self, hass, monkeypatch):
@@ -1001,7 +1001,7 @@ class TestPrimeRoomsRender:
         )
         root = ET.fromstring(r._render_image())
         assert root.find("{*}polyline[@stroke='#78c8ff']") is not None
-        assert root.find("{*}ellipse[@fill='#000000']") is not None
+        assert root.find("{*}ellipse[@fill='#146edc']") is not None
         assert root.find("{*}rect[@fill='#c8c85a']") is not None
 
     @staticmethod
