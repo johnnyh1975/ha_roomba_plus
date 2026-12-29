@@ -4187,6 +4187,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         '        if build_only and not _LOGGER.info("clean_room: built"):\n            # Built for the schedule writer',
         ("tests/test_classic_schedule_rooms_replay.py",),
     ),
+    Mutation(
+        "AA92", "the reset counter repair names the parts in English (4.9.3)",
+        "repairs.py",
+        'await _button_names(hass, [f"reset_{part}" for part in affected])',
+        "parts_str",
+        ("tests/test_repairs.py",),
+    ),
+    Mutation(
+        "AA93", "a missing Prime firmware version reads \"None\" (4.9.3)",
+        "sensor_prime.py",
+        "return None if version is None else str(version)",
+        "return str(version)",
+        ("tests/test_sensor_prime.py",),
+    ),
 )
 
 

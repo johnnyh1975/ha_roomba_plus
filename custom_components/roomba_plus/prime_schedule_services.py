@@ -1133,9 +1133,9 @@ def _refuse_room_passes_on_prime(call: ServiceCall) -> None:
     them, so accepting them would drop them in silence (review S4)."""
     if call.data.get("room_passes"):
         raise ServiceValidationError(
-            "Per-room options (room_passes: two_pass / gentle) are only "
-            "supported on a locally-connected (Classic) robot; this robot "
-            "schedules through the cloud, which has no field for them.",
+            "Rooms with their own settings (room_passes: two_pass / gentle) "
+            "only work on a locally connected (Classic) robot; the cloud "
+            "schedule has no field for them.",
             translation_domain=DOMAIN,
             translation_key="schedule_room_passes_cloud_only",
         )

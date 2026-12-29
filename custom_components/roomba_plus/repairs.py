@@ -36,6 +36,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from . import capabilities
@@ -552,6 +553,15 @@ class ConfirmRepairFlow(RepairsFlow):
         return self.async_show_form(step_id="init")
 
 
+async def _button_names(hass: HomeAssistant, keys: list[str]) -> str:
+    """The names of these buttons in Home Assistant's language, for a text
+    that asks to press them. A name that cannot be read is its key."""
+    table = await async_get_translations(hass, hass.config.language, "entity", {DOMAIN})
+    return ", ".join(
+        table.get(f"component.{DOMAIN}.entity.button.{key}.name", key) for key in keys
+    )
+
+
 # ── F4d -- bbrun.hr firmware reset detection ──────────────────────────────────
 
 async def async_check_bbrun_reset(
@@ -598,7 +608,10 @@ async def async_check_bbrun_reset(
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="maintenance_baselines_reset",
-        translation_placeholders={"name": config_entry.title, "parts": parts_str},
+        translation_placeholders={
+            "name": config_entry.title,
+            "parts": await _button_names(hass, [f"reset_{part}" for part in affected]),
+        },
     )
 
 

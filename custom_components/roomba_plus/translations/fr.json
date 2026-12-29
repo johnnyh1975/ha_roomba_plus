@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name} : Compteur de temps peut-être réinitialisé",
-      "description": "Le compteur d'heures de fonctionnement du robot est plus bas qu'avant, en général après une mise à jour du firmware. Le temps restant affiché pour ces pièces est donc faux : {parts}.\n\n**Que faire :** appuyez sur le bouton de chacune, par exemple « Entretien – Confirmer le remplacement du filtre ». Roomba+ compte alors cette pièce comme neuve à partir de maintenant."
+      "description": "Le compteur d'heures de fonctionnement du robot est plus bas qu'avant, en général après une mise à jour du firmware. Le temps restant affiché pour certaines pièces est donc faux.\n\n**Que faire :** appuyez sur ces boutons sur la page de l'appareil du robot : {parts}. Roomba+ compte alors ces pièces comme neuves à partir de maintenant."
     },
     "battery_contact_suspect": {
       "title": "{name} : Problème possible de contact batterie/base",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name} : les problèmes de contacts avec la base augmentent",
       "description": "**{name}** a eu plus de problèmes de contacts avec la base que d'habitude ces {days} derniers jours :\n\n- Contact interrompu : +{chatters} ({chatters_total} depuis sa mise en service)\n- A glissé de la base : +{knockoffs} ({knockoffs_total} depuis sa mise en service)\n- Charges interrompues : +{aborts} ({aborts_total} depuis sa mise en service)\n- Erreurs de communication avec la batterie : {smberr}\n\nLe robot compte ces valeurs sur toute sa durée de vie ; seule leur hausse déclenche ce problème.\n\n**Actions recommandées :**\n1. Essuyez les contacts de charge du robot et de la base avec un chiffon légèrement humide, laissez sécher, puis marquez les contacts comme nettoyés : le décompte repart de là.\n2. Vérifiez que la base repose sur une surface plane et stable.\n3. Si le robot continue de glisser de la base, vérifiez qu'aucun obstacle ne gêne près de la base."
-    },
-    "mqtt_watchdog": {
-      "title": "{name} : Pas de connexion avec le robot pendant un nettoyage",
-      "description": "Roomba+ ne reçoit plus rien du robot depuis {minutes} minutes, alors qu'il nettoyait.\n\n1. Regardez d'abord le robot : il est peut-être coincé ou en pause.\n2. Vérifiez le Wi-Fi là où se trouve le robot, et la connexion entre le robot et Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name} : La mise à jour de la carte intelligente semble bloquée",
@@ -2761,8 +2757,8 @@
           "description": "Sur un robot des séries i, s ou j, ajoute un nettoyage un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
         },
         "room_passes": {
-          "name": "Options par pièce",
-          "description": "Options par pièce, associées par nom : two_pass (deux passages) et gentle (mode doux). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
+          "name": "Pièces avec leurs propres réglages",
+          "description": "Réglages de certaines pièces, associés par nom : two_pass (deux passages) et gentle (mode doux). Ils ont aussi besoin de rooms. Uniquement sur les robots connectés en local (Classic) ; un robot dont le programme est dans le cloud les refuse."
         }
       }
     },
@@ -2811,8 +2807,8 @@
           "description": "Sur un robot des séries i, s ou j, laisse le programme gagner un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
         },
         "room_passes": {
-          "name": "Options par pièce",
-          "description": "Options par pièce, associées par nom : two_pass (deux passages) et gentle (mode doux). Uniquement sur les robots connectés en local (Classic) ; un robot programmé via le cloud les refuse."
+          "name": "Pièces avec leurs propres réglages",
+          "description": "Réglages de certaines pièces, associés par nom : two_pass (deux passages) et gentle (mode doux). Ils ont aussi besoin de rooms. Uniquement sur les robots connectés en local (Classic) ; un robot dont le programme est dans le cloud les refuse."
         }
       }
     },
@@ -3253,19 +3249,19 @@
       "message": "{entity_id} n'a pas de missions terminées indiquant ce dont ces pièces ont besoin, ni d'estimation de durée pour elles ; indiquez min_battery en pourcentage."
     },
     "schedule_no_rooms_configured": {
-      "message": "Aucune pièce nommée n'a été trouvée pour ce robot. Nommez les pièces dans l'application iRobot, puis programmez-les."
+      "message": "Aucune pièce nommée n'a été trouvée pour ce robot. Nommez les pièces dans l'app iRobot, puis ajoutez-les au programme."
     },
     "schedule_room_backend_unavailable": {
-      "message": "Ce robot ne peut pas cibler des pièces ; une programmation par pièce est donc impossible."
+      "message": "Roomba+ ne connaît aucune pièce de ce robot et ne peut donc pas mettre de pièces dans un programme. Si le robot sait nettoyer des pièces séparément, ajoutez votre compte iRobot ou nommez les pièces sous Configurer."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Les options par pièce nécessitent les pièces concernées ; indiquez aussi les pièces."
+      "message": "Les pièces avec leurs propres réglages (room_passes) ne vont qu'avec rooms : indiquez-y aussi les pièces."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "Les options par pièce désignent une pièce qui n'est pas dans la programmation : {room}."
+      "message": "Cette pièce a ses propres réglages (room_passes) mais n'est pas dans le programme : {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Les options par pièce (room_passes : two_pass / gentle) ne sont prises en charge que sur un robot connecté en local (Classic) ; ce robot se programme via le cloud, qui n'a aucun champ pour elles."
+      "message": "Les pièces avec leurs propres réglages (room_passes : two_pass / gentle) ne fonctionnent que sur un robot connecté en local (Classic). Le programme de ce robot est dans le cloud, qui n'a aucun champ pour elles."
     }
   },
   "selector": {

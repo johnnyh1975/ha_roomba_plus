@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Roboter-Laufzeitzähler möglicherweise zurückgesetzt",
-      "description": "Der Betriebsstundenzähler des Roboters steht niedriger als zuvor, meist nach einem Firmware-Update. Die angezeigte Restzeit stimmt deshalb für diese Teile nicht mehr: {parts}.\n\n**Was zu tun ist:** Drücke für jedes davon die passende Taste, zum Beispiel „Wartung – Filterwechsel bestätigen“. Roomba+ zählt das Teil dann ab jetzt so, als wäre es neu."
+      "description": "Der Betriebsstundenzähler des Roboters steht niedriger als zuvor, meist nach einem Firmware-Update. Die angezeigte Restzeit stimmt deshalb für einige Teile nicht mehr.\n\n**Was zu tun ist:** Drücke auf der Geräteseite des Roboters diese Tasten: {parts}. Roomba+ zählt diese Teile dann ab jetzt so, als wären sie neu."
     },
     "battery_contact_suspect": {
       "title": "{name}: Mögliches Batterie- oder Kontaktproblem",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name}: Kontaktprobleme an der Station nehmen zu",
       "description": "**{name}** hatte in den letzten {days} Tagen mehr Probleme mit den Kontakten an der Station als üblich:\n\n- Kontakt unterbrochen: +{chatters} ({chatters_total} insgesamt)\n- Von der Station gerutscht: +{knockoffs} ({knockoffs_total} insgesamt)\n- Ladeabbrüche: +{aborts} ({aborts_total} insgesamt)\n- Fehler bei der Verbindung zum Akku: {smberr}\n\nDer Roboter zählt diese Werte über seine gesamte Lebensdauer; nur der Anstieg löst diese Meldung aus.\n\n**Empfohlene Maßnahmen:**\n1. Ladekontakte an Roboter und Station mit einem leicht feuchten Tuch abwischen, trocknen lassen und die Kontakte als gereinigt markieren: Ab dann wird neu gezählt.\n2. Sicherstellen, dass die Station auf einem ebenen, stabilen Untergrund steht.\n3. Wenn der Roboter weiter von der Station rutscht: Hindernisse in der Nähe der Station prüfen."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Keine Verbindung zum Roboter während einer Reinigung",
-      "description": "Roomba+ hat seit {minutes} Minuten nichts vom Roboter gehört, obwohl er gerade reinigte.\n\n1. Sieh zuerst nach dem Roboter: Vielleicht steckt er fest oder macht Pause.\n2. Prüfe das WLAN dort, wo der Roboter steht, und die Verbindung zwischen Roboter und Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: Smart-Map-Update scheint hängen zu bleiben",
@@ -2350,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Raumname",
-          "description": "Ein Raumname, eine Liste davon oder mehrere durch Kommas getrennt: die Namen, die die Raumauswahl zeigt, aus Ihrem iRobot-Konto oder unter Konfigurieren vergeben. Groß- und Kleinschreibung spielt keine Rolle."
+          "description": "Ein Raumname, eine Liste davon oder mehrere durch Kommas getrennt: die Namen, die die Raumauswahl zeigt, aus deinem iRobot-Konto oder unter Konfigurieren vergeben. Groß- und Kleinschreibung spielt keine Rolle."
         },
         "ordered": {
           "name": "Geordnete Reihenfolge",
@@ -2761,8 +2757,8 @@
           "description": "Auf einem Roboter der i-, s- oder j-Serie eine Reinigung an einem Tag hinzufügen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
         },
         "room_passes": {
-          "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
+          "name": "Räume mit eigenen Einstellungen",
+          "description": "Einstellungen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Sie brauchen auch rooms. Nur bei lokal verbundenen (Classic-)Robotern; ein Roboter mit Zeitplan in der Cloud lehnt sie ab."
         }
       }
     },
@@ -2811,8 +2807,8 @@
           "description": "Auf einem Roboter der i-, s- oder j-Serie den Zeitplan einen Tag hinzugewinnen lassen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
         },
         "room_passes": {
-          "name": "Optionen pro Raum",
-          "description": "Optionen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Nur bei lokal verbundenen (Classic-)Robotern; ein über die Cloud geplanter Roboter lehnt sie ab."
+          "name": "Räume mit eigenen Einstellungen",
+          "description": "Einstellungen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Sie brauchen auch rooms. Nur bei lokal verbundenen (Classic-)Robotern; ein Roboter mit Zeitplan in der Cloud lehnt sie ab."
         }
       }
     },
@@ -2980,7 +2976,7 @@
       "message": "{entity_id} ist kein Zeitplan-Schalter. Wähle den Schalter des jeweiligen Zeitplans."
     },
     "schedule_unknown_rooms": {
-      "message": "Unbekannte(r) Raum/Räume: {rooms}. Bekannte Räume: {known}."
+      "message": "Unbekannte Räume: {rooms}. Bekannte Räume: {known}."
     },
     "schedule_container_gone": {
       "message": "Die Zeitplangruppe für {schedule_id} existiert nicht mehr."
@@ -3064,7 +3060,7 @@
       "message": "Dieser Roboter nimmt keine Saugstufe pro Lauf an; das können nur Prime-Roboter."
     },
     "gentle_classic_only": {
-      "message": "Dieser Roboter nimmt den sanften Modus nicht pro Raum an; das können nur Classic-Roboter. Lassen Sie gentle weg und starten Sie erneut."
+      "message": "Dieser Roboter nimmt den sanften Modus nicht pro Raum an; das können nur Classic-Roboter. Lass gentle weg und starte erneut."
     },
     "not_a_suction_level": {
       "message": "{fan_speed} ist keine Saugstufe dieses Roboters."
@@ -3253,19 +3249,19 @@
       "message": "{entity_id} hat keine abgeschlossenen Missionen, aus denen hervorgeht, was diese Räume brauchen, und keine Zeitschätzung für sie; gib min_battery als Prozentzahl an."
     },
     "schedule_no_rooms_configured": {
-      "message": "Für diesen Roboter wurden keine benannten Räume gefunden. Benennen Sie die Räume in der iRobot-App und planen Sie sie dann."
+      "message": "Für diesen Roboter wurden keine benannten Räume gefunden. Benenne die Räume in der iRobot-App und plane sie dann."
     },
     "schedule_room_backend_unavailable": {
-      "message": "Dieser Roboter kann keine einzelnen Räume ansteuern, daher kann kein Raum-Zeitplan erstellt werden."
+      "message": "Roomba+ kennt keine Räume dieses Roboters und kann deshalb keine Räume in einen Zeitplan aufnehmen. Wenn der Roboter einzelne Räume reinigen kann, füge unter Konfigurieren dein iRobot-Konto hinzu oder benenne dort die Räume."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Optionen pro Raum brauchen die Räume, für die sie gelten; geben Sie auch die Räume an."
+      "message": "Räume mit eigenen Einstellungen (room_passes) gehen nur zusammen mit rooms: Gib die Räume auch dort an."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "Optionen pro Raum nennen einen Raum, der nicht im Zeitplan ist: {room}."
+      "message": "Dieser Raum hat eigene Einstellungen (room_passes), ist aber nicht im Zeitplan: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Optionen pro Raum (room_passes: two_pass / gentle) werden nur bei einem lokal verbundenen (Classic-)Roboter unterstützt; dieser Roboter plant über die Cloud, die kein Feld dafür hat."
+      "message": "Räume mit eigenen Einstellungen (room_passes: two_pass / gentle) gehen nur bei einem lokal verbundenen (Classic-)Roboter. Der Zeitplan dieses Roboters liegt in der Cloud, die kein Feld dafür hat."
     }
   },
   "selector": {

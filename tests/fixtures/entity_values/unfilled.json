@@ -30,6 +30,7 @@
   "sensor.pad_last_replaced",
   "sensor.pad_wear_rate",
   "sensor.prime_error",
+  "sensor.prime_firmware_version",
   "sensor.prime_serial_number",
   "sensor.prime_stream_live_map",
   "sensor.prime_stream_rejections",
