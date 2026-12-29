@@ -72,6 +72,16 @@ class TestTimelineRoomSeconds:
         rec = {"ended_at": iso(1000), "timeline": {"finEvents": [_room("1", 100)]}}
         assert rt.timeline_room_seconds(record_of(rec)) == {"1": 900.0}
 
+    def test_a_robot_that_is_stopped_leaves_the_room_when_it_says_so(self):
+        """An i7+ stopped from the app closed its room and stood there for
+        37 seconds until the mission ended; those are not cleaning time."""
+        room = _room("4", 100) | {"ets": 154}
+        rec = record_of({"ended_at": iso(191), "timeline": {"finEvents": [
+            room, {"type": "pause", "ts": 145},
+        ]}})
+        assert rt.timeline_room_seconds(rec) == {"4": 54.0}
+        assert rt.record_region_visits(rec)["4"]["seconds"] == 54.0
+
     def test_passes_over_one_room_add_up(self):
         rec = {"ended_at": iso(2000), "timeline": {"finEvents": [
             _room("1", 100, status=1), _room("1", 500, status=0), _travel(900),

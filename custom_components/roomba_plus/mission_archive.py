@@ -37,7 +37,12 @@ from roombapy_prime.models.mission_history import MissionHistoryEntry
 
 from .const import ROOM_EVENT_DONE_STATUSES
 from .mission_record import MissionRecord
-from .mission_rules import classify_mission_result, fin_events_in_order
+from .mission_rules import (
+    classify_mission_result,
+    fin_events_in_order,
+    visit_boundaries,
+    visit_end,
+)
 
 if TYPE_CHECKING:
     from roombapy_prime import ClassicRestClient
@@ -55,11 +60,6 @@ _MEASURED_PAGE_SIZE = 10
 #: the run stores at least one mission, so MAX_RECORDS at the measured
 #: page size bounds it already; this is the belt to that.
 _MAX_PAGE_BACK_PAGES = 100
-#: Event types whose start ends the current room visit when capping a
-#: constant mission-end `ets` on older cloud captures (matches room_times).
-_VISIT_BOUNDARY_TYPES: frozenset[str] = frozenset(
-    {"room", "travel", "charge", "evac"}
-)
 
 
 # ── Helpers (pure functions, no HA imports needed) ─────────────────────────
@@ -154,29 +154,19 @@ def _without_repeats(records: list[MissionRecord]) -> list[MissionRecord]:
     return kept
 
 
-def _room_visits(fin_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each room event's room and start, with its end where one is known.
-
-    The end is the event's own `ets`, but never later than the next
-    room, drive, recharge or emptying: older captures repeat the end of
-    the mission on every event. One that starts in the same second does
-    not end the visit."""
+def _room_visits(
+    fin_events: list[dict[str, Any]], mission_end: float | None
+) -> list[dict[str, Any]]:
+    """Each room event's room and start, with its end where one is known
+    (mission_rules.visit_end)."""
+    boundaries = visit_boundaries(fin_events)
     visits: list[dict[str, Any]] = []
-    for idx, event in enumerate(fin_events):
+    for event in fin_events:
         rid, start = _event_rid(event), _safe_int(event.get("ts"))
         if not rid or not start:
             continue
-        ends = [_valid_ets(event.get("ets"), start)]
-        for later in fin_events[idx + 1:]:
-            if later.get("type") in _VISIT_BOUNDARY_TYPES and (
-                later_start := _valid_ets(later.get("ts"), start + 1)
-            ):
-                ends.append(later_start)
-                break
-        known = [end for end in ends if end is not None]
-        visits.append(
-            {"rid": rid, "ts": start, **({"ets": min(known)} if known else {})}
-        )
+        end = visit_end(start, event.get("ets"), boundaries, mission_end)
+        visits.append({"rid": rid, "ts": start, **({"ets": int(end)} if end else {})})
     return visits
 
 
@@ -237,7 +227,7 @@ def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
         result=classify_mission_result(entry.raw),
         error_code=entry.end_error_code or None,
         initiator=entry.initiator or "none",
-        room_visits=_room_visits(fin_events),
+        room_visits=_room_visits(fin_events, _known_float(entry.timestamp)),
         rooms_completed=_rooms_completed(fin_events),
         recharge_count=_count(entry.number_of_recharges, fin_events, "charge"),
         evac_count=_count(_known_int(entry.number_of_evacuations), fin_events, "evac"),

@@ -3963,6 +3963,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "sorted(bars)",
         ("tests/test_mission_archive.py",),
     ),
+    Mutation(
+        "AA60", "a visit goes on after the robot closed its room (4.9.3)",
+        "mission_rules.py",
+        "ends = [*boundaries[position:position + 1], _number(own_end), mission_end]",
+        "ends = [*boundaries[position:position + 1], mission_end]",
+        ("tests/test_mission_rules.py", "tests/test_room_times.py"),
+    ),
+    Mutation(
+        "AA61", "a visit goes on into the next room (4.9.3)",
+        "mission_rules.py",
+        "ends = [*boundaries[position:position + 1], _number(own_end), mission_end]",
+        "ends = [_number(own_end), mission_end]",
+        ("tests/test_mission_rules.py", "tests/test_room_times.py"),
+    ),
 )
 
 

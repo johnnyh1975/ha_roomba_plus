@@ -1068,12 +1068,12 @@ class TestRoomDataFromTheRealTimeline:
             self._room("11", 1784483054, 1784483654),
             self._room("12", 1784483700, 1784483710),
         ])
-        # Room 11 runs to the next room's start (646 s).
+        # Room 11 ends by its own `ets`, not at the next room's start.
         assert record.room_learning == [
-            {"room_id": "11", "seconds": 646.0, "accepted": True, "reason": None},
+            {"room_id": "11", "seconds": 600.0, "accepted": True, "reason": None},
             {"room_id": "12", "seconds": 10.0, "accepted": False, "reason": "too_short"},
         ]
-        assert record.room_durations_sec == {"11": 646.0}
+        assert record.room_durations_sec == {"11": 600.0}
 
     def test_integer_seconds_are_measured(self):
         """The case that never worked: Prime fields, integer times."""

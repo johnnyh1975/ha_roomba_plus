@@ -63,7 +63,7 @@
     "sensor.prime_pad_wash_status": {"code": 601, "state": "pad_wash_okay"},
     "sensor.prime_phase": {"cleaning": false, "dock_task": false, "state": "charging"},
     "sensor.prime_readiness": {"code": 0, "state": "none"},
-    "sensor.prime_room_cleaning_history": {"10": "2026-12-06T13:54:13+00:00", "11": "2026-12-06T13:16:48+00:00", "12": "2026-12-06T12:07:11+00:00", "160": "2026-12-06T13:49:42+00:00", "rooms": {"10": "2026-12-06T13:54:13+00:00", "11": "2026-12-06T13:16:48+00:00", "12": "2026-12-06T12:07:11+00:00", "160": "2026-12-06T13:49:42+00:00"}, "state": "4"},
+    "sensor.prime_room_cleaning_history": {"10": "2026-12-06T13:54:13+00:00", "11": "2026-12-06T13:16:45+00:00", "12": "2026-12-06T12:07:07+00:00", "160": "2026-12-06T13:49:38+00:00", "rooms": {"10": "2026-12-06T13:54:13+00:00", "11": "2026-12-06T13:16:45+00:00", "12": "2026-12-06T12:07:07+00:00", "160": "2026-12-06T13:49:38+00:00"}, "state": "4"},
     "sensor.prime_rooms_overdue": {"overdue_rooms": [], "rooms": {"10": {"days_since_last": 1.9, "expected_interval_days": null, "overdue_factor": null, "source": "insufficient_data", "status": "insufficient_data"}, "11": {"days_since_last": 1.9, "expected_interval_days": null, "overdue_factor": null, "source": "insufficient_data", "status": "insufficient_data"}, "12": {"days_since_last": 2.0, "expected_interval_days": null, "overdue_factor": null, "source": "insufficient_data", "status": "insufficient_data"}, "160": {"days_since_last": 1.9, "expected_interval_days": null, "overdue_factor": null, "source": "insufficient_data", "status": "insufficient_data"}}, "state": "0"},
     "sensor.prime_runtime_hours": {"minutes": 52, "state": "84"},
     "sensor.prime_serial_number": {"state": "unknown"},

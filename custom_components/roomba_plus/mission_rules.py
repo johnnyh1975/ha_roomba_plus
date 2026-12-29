@@ -7,8 +7,10 @@ read. Phase sets stay in const (4.7-4).
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import replace
 import logging
+import math
 from typing import Any, Final
 
 from .mission_record import MissionRecord
@@ -209,6 +211,40 @@ def fin_events_in_order(timeline: object) -> list[dict[str, Any]]:
         return (0, float(ts))
 
     return sorted(events, key=_key)
+
+
+#: Events that end the visit to a room or zone before them: the next room
+#: or zone, or a drive (to the next one, to the dock, to recharge or to
+#: empty the bin).
+VISIT_BOUNDARY_TYPES: frozenset[str] = frozenset(
+    {"room", "zone", "travel", "charge", "evac"}
+)
+
+
+def visit_boundaries(events: list[dict[str, Any]]) -> list[float]:
+    """When the events that end a visit started, in order (visit_end)."""
+    return sorted(
+        ts for ev in events
+        if ev.get("type") in VISIT_BOUNDARY_TYPES
+        and (ts := _number(ev.get("ts"))) is not None
+    )
+
+
+def visit_end(
+    start: float, own_end: object, boundaries: list[float], mission_end: float | None
+) -> float | None:
+    """When the visit to a room or zone that began at `start` was over.
+
+    The earliest of the event's own end (`ets`), the next of `boundaries`
+    and the mission's end. None of them does alone: an older capture
+    repeats the mission's end as `ets` on every event, and a robot that is
+    stopped in a room stays there for a while after the visit. Only what
+    comes after the start ends the visit: a Prime robot sends an `ets`
+    equal to it for a pass it then spent minutes on.
+    """
+    position = bisect_right(boundaries, start)
+    ends = [*boundaries[position:position + 1], _number(own_end), mission_end]
+    return min((end for end in ends if end is not None and start < end < math.inf), default=None)
 
 
 def room_event_covered_share(room: object) -> float | None:

@@ -3,10 +3,17 @@ scope and Prime start refusals."""
 
 from __future__ import annotations
 
+from hypothesis import given
+from hypothesis import strategies as st
 import pytest
 from custom_components.roomba_plus.mission_store import MissionStore
 import ast
-from custom_components.roomba_plus.mission_rules import classify_mission_result, room_event_was_cleaned
+from custom_components.roomba_plus.mission_rules import (
+    classify_mission_result,
+    room_event_was_cleaned,
+    visit_boundaries,
+    visit_end,
+)
 from pathlib import Path
 from tests.mission_records import record_of
 
@@ -413,3 +420,42 @@ class TestTheCloudsOutcome:
         for code in (1, 2, 4, 5, 6, 9, 17, 18, 32, 36, 42, 224):
             assert classify_mission_result({"done": "stuck", "pauseId": code}) == f"error_{code}"
             assert get_localized_error_entry(code, "en", prime=False).get("label"), code
+
+
+class TestVisitEnd:
+    """When a visit to a room or zone is over, for every reader (4.9.3)."""
+
+    @pytest.mark.parametrize(("own_end", "boundaries", "mission_end", "end"), [
+        (154, [], 191, 154),          # stopped in the room, which it closed
+        (900, [700], 900, 700),       # the mission's end on every event
+        (359, [363], 900, 359),       # finds its position before it drives on
+        (100, [315], 900, 315),       # closed in the second it began
+        (None, [100, 315], 900, 315),  # the drive into the room
+        (None, [], 900, 900),
+        ("154", [], None, None),
+        (float("inf"), [], None, None),
+        (None, [], 50, None),
+    ])
+    def test_the_earliest_that_comes_after_the_start(self, own_end, boundaries, mission_end, end):
+        assert visit_end(100, own_end, boundaries, mission_end) == end
+
+    @given(
+        events=st.lists(st.fixed_dictionaries({
+            "type": st.sampled_from(["room", "zone", "travel", "charge", "evac", "pause", "disc"]),
+            "ts": st.none() | st.integers(0, 500),
+        })),
+        start=st.integers(0, 500),
+        own_end=st.none() | st.booleans() | st.text(max_size=3) | st.floats() | st.integers(0, 600),
+        mission_end=st.none() | st.integers(0, 600),
+    )
+    def test_a_visit_lasts_and_never_reaches_past_the_next(self, events, start, own_end, mission_end):
+        end = visit_end(start, own_end, visit_boundaries(events), mission_end)
+        later = [
+            ev["ts"] for ev in events
+            if ev["type"] not in ("pause", "disc") and ev["ts"] is not None and ev["ts"] > start
+        ]
+        if end is None:
+            assert not later
+        else:
+            assert end > start
+            assert all(end <= ts for ts in later)
