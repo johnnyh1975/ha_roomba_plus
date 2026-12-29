@@ -688,6 +688,42 @@ class TestRoomAccessibilityScoresSensor:
         assert sensor.native_value == 1
         assert sensor.extra_state_attributes["1"]["score"] == 100.0
 
+    def test_time_per_area_averages_per_mission_not_sum(self):
+        """PR #351 — 3 equal-area rooms taking 600 s per clean get equal
+        time-per-area scores even when one room is cleaned 30 extra times."""
+        aligner = MagicMock()
+        aligner.room_polygons_umf = {
+            "1": [(0, 0), (100, 0), (100, 100)],
+            "2": [(0, 0), (100, 0), (100, 100)],
+            "3": [(0, 0), (100, 0), (100, 100)],
+        }
+        aligner.room_areas_m2 = {"1": 10.0, "2": 10.0, "3": 10.0}
+
+        archive = MagicMock()
+        archive.all_derived_oldest_first.return_value = [
+            {
+                "room_visits": [
+                    {"rid": "1", "ts": 100, "ets": 700},
+                    {"rid": "2", "ts": 700, "ets": 1300},
+                    {"rid": "3", "ts": 1300, "ets": 1900},
+                ],
+            },
+            *[
+                {"room_visits": [{"rid": "1", "ts": 100, "ets": 700}]}
+                for _ in range(30)
+            ],
+        ]
+
+        sensor = _make_room_accessibility_sensor(
+            umf_aligner=aligner, grid_store=None, mission_archive=archive,
+            regions=[],
+        )
+        assert sensor.native_value == 3
+        attrs = sensor.extra_state_attributes
+        assert attrs["1"]["score"] == 100.0
+        assert attrs["2"]["score"] == 100.0
+        assert attrs["3"]["score"] == 100.0
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PRIMARY-SLIM (v3.1.0)

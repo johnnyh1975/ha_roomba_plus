@@ -68,6 +68,11 @@ _MEASURED_PAGE_SIZE = 10
 #: the run stores at least one mission, so MAX_RECORDS at the measured
 #: page size bounds it already; this is the belt to that.
 _MAX_PAGE_BACK_PAGES = 100
+#: Event types whose start ends the current room visit when capping a
+#: constant mission-end `ets` on older cloud captures (matches room_times).
+_VISIT_BOUNDARY_TYPES: frozenset[str] = frozenset(
+    {"room", "travel", "charge", "evac"}
+)
 
 
 # ── Helpers (pure functions, no HA imports needed) ─────────────────────────
@@ -836,7 +841,7 @@ class MissionArchive:
             "kidnap", "reloc", "disc", "error", "missionstart",
         }
 
-        for ev in fin_events:   # objects only: fin_events_in_order() dropped the rest
+        for idx, ev in enumerate(fin_events):   # objects only: fin_events_in_order() dropped the rest
             ev_type = ev.get("type", "")
 
             if ev_type == "room":
@@ -848,9 +853,19 @@ class MissionArchive:
                 ev_ts = _safe_int(ev.get("ts"))
                 if ev_ts:
                     visit: dict[str, Any] = {"rid": rid, "ts": ev_ts}
+                    bounds: list[int] = []
                     ev_ets = _valid_ets(ev.get("ets"), ev_ts)
                     if ev_ets is not None:
-                        visit["ets"] = ev_ets
+                        bounds.append(ev_ets)
+                    for later in fin_events[idx + 1:]:
+                        if later.get("type") not in _VISIT_BOUNDARY_TYPES:
+                            continue
+                        later_ts = _valid_ets(later.get("ts"), ev_ts)
+                        if later_ts is not None:
+                            bounds.append(later_ts)
+                            break
+                    if bounds:
+                        visit["ets"] = min(bounds)
                     room_visits.append(visit)
                 if status in ROOM_EVENT_DONE_STATUSES:    # 0=complete, 6=complete after recovery
                     # "area" is the ROOM SIZE: this seeds the same dirt index

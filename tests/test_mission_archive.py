@@ -213,7 +213,8 @@ class TestParseDerived:
     def test_room_visits_captures_rid_and_ts(self):
         """v3.2.0 ROOM-ACCESS — every room finEvent's (rid, ts) is kept,
         confirmed against the real PyRoomba r.json schema (see
-        MISSIONSTORE_FIELD_REGISTRY.md)."""
+        MISSIONSTORE_FIELD_REGISTRY.md). The next boundary event's ts
+        bounds an earlier room visit's optional ets."""
         raw = _raw(fin_events=[
             {"type": "room", "ts": 1696660084,
              "room": {"rid": "1", "status": 0, "passCount": 1, "totalArea": 174}},
@@ -222,7 +223,7 @@ class TestParseDerived:
         ])
         d = self.archive._parse_derived(raw)
         assert d["room_visits"] == [
-            {"rid": "1", "ts": 1696660084},
+            {"rid": "1", "ts": 1696660084, "ets": 1696660945},
             {"rid": "2", "ts": 1696660945},
         ]
 
@@ -243,24 +244,52 @@ class TestParseDerived:
         ]
 
     def test_room_visits_drops_invalid_ets(self):
-        """#349 — keep legacy {rid, ts} shape when ets is absent or invalid."""
-        raw = _raw(fin_events=[
-            {"type": "room", "ts": 100, "ets": 99, "room": {"rid": "1", "status": 0}},
-            {"type": "room", "ts": 200, "ets": "bad", "room": {"rid": "2", "status": 0}},
-            {"type": "room", "ts": 300, "ets": True, "room": {"rid": "3", "status": 0}},
-            {"type": "room", "ts": 400, "ets": None, "room": {"rid": "4", "status": 0}},
-            {"type": "room", "ts": 500, "ets": float("inf"), "room": {"rid": "5", "status": 0}},
+        """#349 — keep legacy {rid, ts} shape when ets is absent or invalid
+        and there is no later boundary event."""
+        for bad_ets in (99, "bad", True, None, float("inf")):
+            raw = _raw(fin_events=[
+                {"type": "room", "ts": 100, "ets": bad_ets, "room": {"rid": "1", "status": 0}},
+            ])
+            assert self.archive._parse_derived(raw)["room_visits"] == [
+                {"rid": "1", "ts": 100},
+            ]
+        raw_eq = _raw(fin_events=[
             {"type": "room", "ts": 600, "ets": 600, "room": {"rid": "6", "status": 0}},
         ])
-        d = self.archive._parse_derived(raw)
-        assert d["room_visits"] == [
-            {"rid": "1", "ts": 100},
-            {"rid": "2", "ts": 200},
-            {"rid": "3", "ts": 300},
-            {"rid": "4", "ts": 400},
-            {"rid": "5", "ts": 500},
+        assert self.archive._parse_derived(raw_eq)["room_visits"] == [
             {"rid": "6", "ts": 600, "ets": 600},
         ]
+
+    def test_room_visits_caps_constant_mission_end_ets_at_next_boundary(self):
+        """PR #351 — older captures repeat the mission-end ets on every event;
+        cap each room visit at the next room/travel/charge/evac event's ts."""
+        mission_end = 1000
+        raw = _raw(fin_events=[
+            {"type": "room", "ts": 100, "ets": mission_end,
+             "room": {"rid": "1", "status": 0}},
+            {"type": "travel", "ts": 250, "ets": mission_end,
+             "travel": {"dest": "room", "rid": "2"}},
+            {"type": "room", "ts": 270, "ets": mission_end,
+             "room": {"rid": "2", "status": 0}},
+            {"type": "traversal", "ts": 350, "ets": mission_end,
+             "traversal": {"rid": "9"}},
+            {"type": "evac", "ts": 400, "ets": mission_end},
+            {"type": "room", "ts": 450, "ets": mission_end,
+             "room": {"rid": "3", "status": 0}},
+            {"type": "charge", "ts": 600, "ets": mission_end},
+            {"type": "room", "ts": 700, "ets": mission_end,
+             "room": {"rid": "4", "status": 0}},
+        ])
+        visits = self.archive._parse_derived(raw)["room_visits"]
+        assert visits == [
+            {"rid": "1", "ts": 100, "ets": 250},
+            {"rid": "2", "ts": 270, "ets": 400},
+            {"rid": "3", "ts": 450, "ets": 600},
+            {"rid": "4", "ts": 700, "ets": 1000},
+        ]
+        assert MissionArchive.time_per_room(visits) == {
+            "1": 150, "2": 130, "3": 150, "4": 300,
+        }
 
     def test_room_visits_preserves_original_order(self):
         """Order matters — time-per-room is derived from consecutive
