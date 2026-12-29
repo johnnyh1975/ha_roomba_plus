@@ -187,6 +187,7 @@
     "step": {
       "init": {
         "title": "Configurer Roomba+",
+        "description": "Choisissez ce que vous voulez régler pour ce robot. Rien ne change tant que vous n'avez pas validé une page.",
         "menu_options": {
           "map_settings": "Carte",
           "behavior_settings": "Comportement",
@@ -234,8 +235,8 @@
         },
         "data_description": {
           "map_enabled": "Activer la carte de nettoyage en direct pour les robots avec détection de position (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Proposé uniquement pour les robots qui ne signalent pas eux-mêmes leur position. Interroge le robot environ une fois par seconde pendant le nettoyage pour tracer le trajet en direct. Désactivé : la carte affiche à la place la dernière mission terminée depuis le cloud iRobot, si l'accès au cloud est configuré.",
-          "live_path_turn": "Uniquement avec l’option ci-dessus. Fait pivoter le trajet de nettoyage par rapport au plan jusqu’à ce qu’il se superpose à ses pièces. La détection de la pièce utilise les mêmes positions pivotées : un mauvais angle donne donc aussi la mauvaise pièce. Ce n’est pas la même chose que « Faire pivoter l’image de la carte », qui fait pivoter toute l’image et ne déplace jamais le trajet par rapport aux pièces. Automatique part de la rotation de la carte que le robot a enregistrée, y compris une rotation réglée dans l’application iRobot, et passe à l’angle qui place le trajet du robot dans les pièces dès qu’un nettoyage l’a clairement montré ; le trajet déjà dessiné pivote avec lui. Si le trajet traverse encore les murs ou passe à côté de ses pièces, choisissez un angle : le trajet déjà dessiné pivote dès que vous enregistrez.",
+          "live_position_requests": "Pour les robots qui ne signalent pas leur position. Interroge le robot environ une fois par seconde pour tracer le trajet en direct. Désactivé : la carte affiche la dernière mission terminée du cloud iRobot.",
+          "live_path_turn": "Uniquement avec l'option ci-dessus. Tourne le trajet jusqu'à ce qu'il repose sur ses pièces ; un mauvais angle indique aussi la mauvaise pièce. Laissez Automatique, sauf si le trajet traverse les murs.",
           "map_size_px": "Taille du canevas de la carte en pixels (400–1200). Par défaut : 600.",
           "map_scale_mm_per_px": "Millimètres par pixel (5–30). Par défaut 10 = 6 m × 6 m à 600 px.",
           "floor_label": "Texte libre, par exemple Rez-de-chaussée. Regroupe les robots dans la vue de flotte.",
@@ -247,12 +248,12 @@
           "map_keepout_zones": "Trace le contour des zones interdites sur l'image de la carte.",
           "map_nomop_zones": "Trace le contour des zones sans lavage sur l'image de la carte.",
           "region_sensors": "Crée un capteur distinct pour chaque pièce et zone.",
-          "map_rotation": "Fait pivoter chaque image de carte en entier dans le sens horaire, pièces et trajet ensemble, par exemple pour correspondre à l’application iRobot. Elle ne déplace jamais le trajet par rapport aux pièces : pour cela, utilisez « Aligner le trajet sur les pièces ». La carte n'a pas de nord : son haut est la direction du robot quand il quitte la base, elle dépend donc de l'orientation de la base.",
+          "map_rotation": "Fait pivoter toute l'image dans le sens horaire, pièces et trajet ensemble, par exemple comme dans l'application iRobot. Pour déplacer le trajet par rapport aux pièces, utilisez « Aligner le trajet sur les pièces ».",
           "wall_thickness_cm": "Épaisseur des murs dessinés sur les cartes. Sur un robot de la série 900, elle décide aussi quels bords de deux pièces forment un seul mur. Par défaut 15.",
-          "door_width_cm": "Largeur à laquelle une porte est dessinée sur les cartes ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map cherche aussi des portes de cette largeur environ pour aligner son trajet sur ses pièces. Par défaut 80.",
+          "door_width_cm": "Largeur à laquelle une porte est dessinée ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map s'en sert aussi pour aligner son trajet. Par défaut 80.",
           "resend_swallowed_command": "Si le robot accepte une commande de démarrage, de pièce ou de zone sans lancer de mission, Roomba+ la renvoie une fois. Uniquement si le robot n’indique aucune raison de refus.",
           "pause_timeout_minutes": "Un robot resté en pause aussi longtemps est renvoyé à sa base. 0 désactive cette fonction.",
-          "obstacle_review": "Après chaque mission, lire dans le compte iRobot si le robot a photographié des obstacles et de quels types. Pour les robots Classic avec caméra. Les photos elles-mêmes et leur revue restent dans l'application iRobot."
+          "obstacle_review": "Après chaque mission, lit dans le compte iRobot si le robot a photographié des obstacles, et de quels types. Pour les robots Classic avec caméra. Les photos restent dans l'application iRobot."
         }
       },
       "smart_zones_manual": {
@@ -402,13 +403,13 @@
         },
         "data_description": {
           "enable_maintenance_list": "Affiche l'entretien à faire sous forme de liste de tâches.",
-          "care_reminders": "Rappelle de nettoyer le filtre, les brosses, les roues, les capteurs de vide et les contacts de charge selon le calendrier d'entretien d'iRobot. Ajoute un capteur « prochain nettoyage » et des boutons « nettoyé ». Les rappels de remplacement fonctionnent sans cela.",
+          "care_reminders": "Vous rappelle de nettoyer le filtre, les brosses, les roues, les capteurs et les contacts selon le calendrier d'iRobot. Ajoute un capteur « prochain nettoyage » et des boutons « nettoyé ». Les rappels de remplacement fonctionnent sans cette option.",
           "pets_in_household": "Rappelle de nettoyer le filtre et les brosses principales deux fois par semaine au lieu d'une, comme iRobot le recommande pour les foyers avec animaux. Uniquement avec les rappels de nettoyage activés.",
           "maintenance_soon_at": "Part de son intervalle à partir de laquelle une pièce compte comme bientôt. L'application iRobot avertit à 80 %.",
           "care_guide_on_error": "Liste : un élément dans la liste d'entretien tant que le robot signale l'erreur. Réparations : un signalement de réparation à la place. Désactivé : aucun. Le choix liste nécessite la liste d'entretien activée.",
           "maintenance_overdue_repairs": "Un signalement par pièce, une semaine après l'échéance. Désactivé par défaut ; la liste d'entretien l'indique de toute façon.",
           "maintenance_calendar": "Un calendrier en lecture seule avec les échéances. Il ajoute le calendrier à la barre latérale.",
-          "hide_maintenance_diagnostics": "Désactive « dernier remplacement », « usure » et « jours avant échéance » pour chaque pièce ; leurs valeurs restent disponibles comme attributs des capteurs de pièce. Les tableaux de bord et automatisations qui les utilisent ne seront plus mis à jour. Désactivez l'option pour les afficher à nouveau.",
+          "hide_maintenance_diagnostics": "Désactive « dernier remplacement », « usure » et « jours avant échéance » pour chaque pièce. Les tableaux de bord et automatisations qui les utilisent ne seront plus mis à jour. Désactivez l'option pour les afficher à nouveau.",
           "filter_threshold_hours": "Heures d'utilisation entre deux remplacements. Vide : automatique (compteur du robot, vos remplacements, la série, puis la valeur d'iRobot).",
           "brush_threshold_hours": "Heures d'utilisation entre deux remplacements. Vide : automatique (compteur du robot, vos remplacements, la série, puis la valeur d'iRobot).",
           "side_brush_threshold_hours": "Heures d'utilisation entre deux remplacements. Vide : automatique (compteur du robot, vos remplacements, la série, puis la valeur d'iRobot).",
@@ -459,6 +460,7 @@
       },
       "map_settings": {
         "title": "Carte",
+        "description": "La façon dont les cartes de ce robot sont dessinées. Rien ici ne change sa façon de nettoyer.",
         "data": {
           "map_enabled": "Activer la carte en direct",
           "live_position_requests": "Demander sa position au robot",
@@ -475,13 +477,13 @@
         },
         "data_description": {
           "map_enabled": "Activer la carte de nettoyage en direct pour les robots avec détection de position (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Proposé uniquement pour les robots qui ne signalent pas eux-mêmes leur position. Interroge le robot environ une fois par seconde pendant le nettoyage pour tracer le trajet en direct. Désactivé : la carte affiche à la place la dernière mission terminée depuis le cloud iRobot, si l'accès au cloud est configuré.",
-          "live_path_turn": "Uniquement avec l’option ci-dessus. Fait pivoter le trajet de nettoyage par rapport au plan jusqu’à ce qu’il se superpose à ses pièces. La détection de la pièce utilise les mêmes positions pivotées : un mauvais angle donne donc aussi la mauvaise pièce. Ce n’est pas la même chose que « Faire pivoter l’image de la carte », qui fait pivoter toute l’image et ne déplace jamais le trajet par rapport aux pièces. Automatique part de la rotation de la carte que le robot a enregistrée, y compris une rotation réglée dans l’application iRobot, et passe à l’angle qui place le trajet du robot dans les pièces dès qu’un nettoyage l’a clairement montré ; le trajet déjà dessiné pivote avec lui. Si le trajet traverse encore les murs ou passe à côté de ses pièces, choisissez un angle : le trajet déjà dessiné pivote dès que vous enregistrez.",
+          "live_position_requests": "Pour les robots qui ne signalent pas leur position. Interroge le robot environ une fois par seconde pour tracer le trajet en direct. Désactivé : la carte affiche la dernière mission terminée du cloud iRobot.",
+          "live_path_turn": "Uniquement avec l'option ci-dessus. Tourne le trajet jusqu'à ce qu'il repose sur ses pièces ; un mauvais angle indique aussi la mauvaise pièce. Laissez Automatique, sauf si le trajet traverse les murs.",
           "map_size_px": "Taille du canevas de la carte en pixels (400–1200). Par défaut : 600.",
           "map_scale_mm_per_px": "Millimètres par pixel (5–30). Par défaut 10 = 6 m × 6 m à 600 px.",
-          "map_rotation": "Fait pivoter chaque image de carte en entier dans le sens horaire, pièces et trajet ensemble, par exemple pour correspondre à l’application iRobot. Elle ne déplace jamais le trajet par rapport aux pièces : pour cela, utilisez « Aligner le trajet sur les pièces ». La carte n'a pas de nord : son haut est la direction du robot quand il quitte la base, elle dépend donc de l'orientation de la base.",
+          "map_rotation": "Fait pivoter toute l'image dans le sens horaire, pièces et trajet ensemble, par exemple comme dans l'application iRobot. Pour déplacer le trajet par rapport aux pièces, utilisez « Aligner le trajet sur les pièces ».",
           "wall_thickness_cm": "Épaisseur des murs dessinés sur les cartes. Sur un robot de la série 900, elle décide aussi quels bords de deux pièces forment un seul mur. Par défaut 15.",
-          "door_width_cm": "Largeur à laquelle une porte est dessinée sur les cartes ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map cherche aussi des portes de cette largeur environ pour aligner son trajet sur ses pièces. Par défaut 80.",
+          "door_width_cm": "Largeur à laquelle une porte est dessinée ; une ouverture nettement plus large est dessinée comme un passage ouvert. Un robot avec Smart Map s'en sert aussi pour aligner son trajet. Par défaut 80.",
           "map_room_labels": "Écrit le nom de chaque pièce sur l'image de la carte.",
           "map_clean_zones": "Trace le contour des zones de nettoyage sur l'image de la carte.",
           "map_keepout_zones": "Trace le contour des zones interdites sur l'image de la carte.",
@@ -490,6 +492,7 @@
       },
       "behavior_settings": {
         "title": "Comportement",
+        "description": "Ce que Roomba+ fait de lui-même et les entités supplémentaires qu'il crée. Les réglages du robot lui-même ne changent pas.",
         "data": {
           "resend_swallowed_command": "Renvoyer une fois une commande ignorée",
           "pause_timeout_minutes": "Renvoyer à la base après une pause (minutes)",
@@ -508,11 +511,12 @@
           "region_sensors": "Crée un capteur distinct pour chaque pièce et zone.",
           "floor_label": "Texte libre, par exemple Rez-de-chaussée. Regroupe les robots dans la vue de flotte.",
           "correlation_entities": "Capteurs comme l'humidité ou le pollen. Après 30 missions, Roomba+ indique si le robot ramasse plus de saleté quand leurs valeurs sont élevées. Calculé en local.",
-          "obstacle_review": "Après chaque mission, lire dans le compte iRobot si le robot a photographié des obstacles et de quels types. Pour les robots Classic avec caméra. Les photos elles-mêmes et leur revue restent dans l'application iRobot."
+          "obstacle_review": "Après chaque mission, lit dans le compte iRobot si le robot a photographié des obstacles, et de quels types. Pour les robots Classic avec caméra. Les photos restent dans l'application iRobot."
         }
       },
       "rooms_menu": {
         "title": "Pièces et zones",
+        "description": "Nommez les pièces et les zones, et choisissez celles que Roomba+ affiche. Rien n'est renommé dans l'application iRobot.",
         "menu_options": {
           "rooms": "Nommer les pièces et zones",
           "map_management": "Gestion des zones",
@@ -2208,11 +2212,11 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name} : Compteur de temps peut-être réinitialisé",
-      "description": "Le compteur bbrun.hr est inférieur aux baselines pour : {parts}. Réinitialisez tous les consommables."
+      "description": "Le compteur d'heures de fonctionnement du robot est plus bas qu'avant, en général après une mise à jour du firmware. Le temps restant affiché pour ces pièces est donc faux : {parts}.\n\n**Que faire :** appuyez sur le bouton de chacune, par exemple « Entretien – Confirmer le remplacement du filtre ». Roomba+ compte alors cette pièce comme neuve à partir de maintenant."
     },
     "battery_contact_suspect": {
       "title": "{name} : Problème possible de contact batterie/base",
-      "description": "Problème de contact ou de communication détecté (cause : {cause}). Pics récents par cycle de charge : {recent_peaks}. Un saut soudain invraisemblable ou une tendance à la baisse du maximum atteint indique généralement un contact desserré ou corrodé, pas la batterie elle-même — nettoyez les contacts avant de suspecter la batterie. Erreurs SMBus (communication avec la batterie) : {smberr}."
+      "description": "Le niveau de la batterie a fait un saut, ou le robot se charge de moins en moins. Niveaux maximaux des dernières charges : {recent_peaks}. Cela vient en général d'un contact desserré ou sale, pas de la batterie.\n\n**Que faire :** essuyez les contacts de charge du robot et de la base avec un chiffon légèrement humide et laissez sécher. Si l'avis reste, vérifiez ensuite la batterie.\n\nErreurs de communication avec la batterie : {smberr}."
     },
     "observed_zones_detected": {
       "title": "{name} : Obstacles détectés par le robot dans la carte cloud",
@@ -2220,27 +2224,27 @@
     },
     "dock_contact_health": {
       "title": "{name} : les problèmes de contacts avec la base augmentent",
-      "description": "**{name}** a eu plus de problèmes de contacts avec la base que d'habitude ces {days} derniers jours :\n\n- Rebonds de contact : +{chatters} ({chatters_total} depuis sa mise en service)\n- Désamarrages involontaires : +{knockoffs} ({knockoffs_total} depuis sa mise en service)\n- Charges interrompues : +{aborts} ({aborts_total} depuis sa mise en service)\n- Erreurs SMBus (communication avec la batterie) : {smberr}\n\nLe robot compte ces valeurs sur toute sa durée de vie ; seule leur hausse déclenche ce problème.\n\n**Actions recommandées :**\n1. Essuyez les contacts de charge du robot et de la base avec un chiffon légèrement humide, laissez sécher, puis marquez les contacts comme nettoyés : le décompte repart de là.\n2. Vérifiez que la base repose sur une surface plane et stable.\n3. Si les désamarrages continuent d'augmenter, vérifiez qu'aucun obstacle ne gêne près de la base."
+      "description": "**{name}** a eu plus de problèmes de contacts avec la base que d'habitude ces {days} derniers jours :\n\n- Contact interrompu : +{chatters} ({chatters_total} depuis sa mise en service)\n- A glissé de la base : +{knockoffs} ({knockoffs_total} depuis sa mise en service)\n- Charges interrompues : +{aborts} ({aborts_total} depuis sa mise en service)\n- Erreurs de communication avec la batterie : {smberr}\n\nLe robot compte ces valeurs sur toute sa durée de vie ; seule leur hausse déclenche ce problème.\n\n**Actions recommandées :**\n1. Essuyez les contacts de charge du robot et de la base avec un chiffon légèrement humide, laissez sécher, puis marquez les contacts comme nettoyés : le décompte repart de là.\n2. Vérifiez que la base repose sur une surface plane et stable.\n3. Si le robot continue de glisser de la base, vérifiez qu'aucun obstacle ne gêne près de la base."
     },
     "mqtt_watchdog": {
-      "title": "{name} : Connexion MQTT du robot perdue pendant la mission",
-      "description": "Roomba+ n'a reçu aucun message MQTT du robot depuis {minutes} minutes alors qu'une mission de nettoyage était active. Dernière phase connue avant le silence : {last_phase}. Connectivité cloud du robot : {cloud_hint}. Si le robot semble physiquement coincé ou en pause, il ne s'agit peut-être pas d'un vrai problème réseau -- verifiez d'abord le robot en personne."
+      "title": "{name} : Pas de connexion avec le robot pendant un nettoyage",
+      "description": "Roomba+ ne reçoit plus rien du robot depuis {minutes} minutes, alors qu'il nettoyait.\n\n1. Regardez d'abord le robot : il est peut-être coincé ou en pause.\n2. Vérifiez le Wi-Fi là où se trouve le robot, et la connexion entre le robot et Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name} : La mise à jour de la carte intelligente semble bloquée",
       "description": "La carte intelligente du robot est en cours de mise à jour depuis au moins {minutes} minutes sans se terminer. C'est plus long qu'une mise à jour normale. Essayez de redémarrer le robot depuis l'application iRobot, ou contactez le support iRobot si cela persiste."
     },
     "mqtt_watchdog_cloud_connected": {
-      "title": "{name} : Connexion MQTT du robot perdue pendant la mission",
-      "description": "Roomba+ n'a reçu aucun message MQTT du robot depuis {minutes} minutes alors qu'une mission de nettoyage était active. Dernière phase connue avant le silence : {last_phase}. Connectivité cloud du robot : connecté — cela indique un problème local/côté Home Assistant, pas une coupure Wi-Fi du robot lui-même. Si le robot semble physiquement coincé ou en pause, il ne s'agit peut-être pas d'un vrai problème réseau -- verifiez d'abord le robot en personne."
+      "title": "{name} : Pas de connexion avec le robot pendant un nettoyage",
+      "description": "Roomba+ ne reçoit plus rien du robot depuis {minutes} minutes, alors qu'il nettoyait.\n\n1. Regardez d'abord le robot : il est peut-être coincé ou en pause.\n2. Il est toujours connecté au cloud iRobot, son Wi-Fi fonctionne donc. Vérifiez la connexion entre le robot et Home Assistant."
     },
     "mqtt_watchdog_cloud_disconnected": {
-      "title": "{name} : Connexion MQTT du robot perdue pendant la mission",
-      "description": "Roomba+ n'a reçu aucun message MQTT du robot depuis {minutes} minutes alors qu'une mission de nettoyage était active. Dernière phase connue avant le silence : {last_phase}. Connectivité cloud du robot : déconnecté — cela suggère une coupure Wi-Fi au niveau du robot lui-même. Si le robot semble physiquement coincé ou en pause, il ne s'agit peut-être pas d'un vrai problème réseau -- verifiez d'abord le robot en personne."
+      "title": "{name} : Pas de connexion avec le robot pendant un nettoyage",
+      "description": "Roomba+ ne reçoit plus rien du robot depuis {minutes} minutes, alors qu'il nettoyait.\n\n1. Regardez d'abord le robot : il est peut-être coincé ou en pause.\n2. Il a aussi perdu le cloud iRobot. Vérifiez le Wi-Fi là où se trouve le robot."
     },
     "mqtt_watchdog_cloud_unknown": {
-      "title": "{name} : Connexion MQTT du robot perdue pendant la mission",
-      "description": "Roomba+ n'a reçu aucun message MQTT du robot depuis {minutes} minutes alors qu'une mission de nettoyage était active. Dernière phase connue avant le silence : {last_phase}. Connectivité cloud du robot : inconnu (ce champ n'est pas disponible sur ce firmware). Si le robot semble physiquement coincé ou en pause, il ne s'agit peut-être pas d'un vrai problème réseau -- verifiez d'abord le robot en personne."
+      "title": "{name} : Pas de connexion avec le robot pendant un nettoyage",
+      "description": "Roomba+ ne reçoit plus rien du robot depuis {minutes} minutes, alors qu'il nettoyait.\n\n1. Regardez d'abord le robot : il est peut-être coincé ou en pause.\n2. Vérifiez le Wi-Fi là où se trouve le robot, et la connexion entre le robot et Home Assistant."
     },
     "layout_change_detected": {
       "title": "{name} : Changement de disposition possible détecté",

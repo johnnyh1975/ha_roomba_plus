@@ -187,6 +187,7 @@
     "step": {
       "init": {
         "title": "Roomba+ configureren",
+        "description": "Kies wat je voor deze robot wilt instellen. Er verandert niets tot je een pagina verzendt.",
         "menu_options": {
           "map_settings": "Kaart",
           "behavior_settings": "Gedrag",
@@ -234,8 +235,8 @@
         },
         "data_description": {
           "map_enabled": "De live reinigingskaart inschakelen voor robots met positiebepaling (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Alleen aangeboden voor robots die hun positie niet zelf doorgeven. Vraagt de robot tijdens het schoonmaken ongeveer eens per seconde naar zijn positie om de route live te tekenen. Uit: de kaart toont in plaats daarvan de laatste voltooide missie uit de iRobot-cloud, als cloudtoegang is ingesteld.",
-          "live_path_turn": "Alleen met de optie hierboven. Draait het schoonmaakpad ten opzichte van de plattegrond tot het op zijn kamers ligt. Kamerherkenning gebruikt dezelfde gedraaide posities, dus een verkeerde hoek noemt ook de verkeerde kamer. Niet hetzelfde als ‘Kaartafbeelding draaien’, dat de hele afbeelding draait en het pad nooit ten opzichte van de kamers verschuift. Automatisch begint met de draaiing uit de kaart die de robot heeft opgeslagen, inclusief een draaiing uit de iRobot-app, en gaat over op de hoek die het pad van de robot in de kamers legt zodra een schoonmaakbeurt dat duidelijk heeft laten zien; het al getekende pad draait mee. Loopt het pad nog steeds door muren of naast zijn kamers, kies dan een hoek: het al getekende pad draait zodra je opslaat.",
+          "live_position_requests": "Voor robots die hun positie niet zelf doorgeven. Vraagt ongeveer eens per seconde, om de route live te tekenen. Uit: de kaart toont de laatste voltooide missie uit de iRobot-cloud.",
+          "live_path_turn": "Alleen met de optie hierboven. Draait het pad tot het op zijn kamers ligt; een verkeerde hoek noemt ook de verkeerde kamer. Laat Automatisch staan, tenzij het pad door muren loopt.",
           "map_size_px": "Kaartcanvasgrootte in pixels (400–1200). Standaard: 600.",
           "map_scale_mm_per_px": "Millimeter per pixel (5–30). Standaard 10 = 6 m × 6 m bij 600 px.",
           "floor_label": "Vrije tekst, bijvoorbeeld Begane grond. Groepeert robots in het vlootoverzicht.",
@@ -247,12 +248,12 @@
           "map_keepout_zones": "Tekent de verboden zones op de kaartafbeelding.",
           "map_nomop_zones": "Tekent de zones zonder dweilen op de kaartafbeelding.",
           "region_sensors": "Maakt een aparte sensor voor elke kamer en zone.",
-          "map_rotation": "Draait elke kaartafbeelding als geheel met de klok mee, kamers en pad samen, bijvoorbeeld zodat ze overeenkomt met de iRobot-app. Het pad verschuift nooit ten opzichte van de kamers; daarvoor is ‘Pad uitlijnen op de kamers’. De kaart heeft geen noorden: boven is de richting waarin de robot keek toen hij het dock verliet, dus het hangt af van hoe het dock staat.",
+          "map_rotation": "Draait de hele afbeelding met de klok mee, kamers en pad samen, bijvoorbeeld zoals in de iRobot-app. Het pad ten opzichte van de kamers verplaatsen doe je met “Pad uitlijnen op de kamers”.",
           "wall_thickness_cm": "Hoe dik wanden op de kaarten worden getekend. Bij een robot uit de 900-serie bepaalt dit ook welke randen van twee ruimtes één wand zijn. Standaard 15.",
-          "door_width_cm": "Hoe breed een deur op de kaarten wordt getekend; een duidelijk bredere opening wordt als open doorgang getekend. Een robot met Smart Map zoekt bovendien naar deuren van ongeveer deze breedte wanneer hij zijn route op zijn ruimtes uitlijnt. Standaard 80.",
+          "door_width_cm": "Hoe breed een deur wordt getekend; een duidelijk bredere opening wordt een open doorgang. Een robot met Smart Map gebruikt dit ook om zijn pad uit te lijnen. Standaard 80.",
           "resend_swallowed_command": "Als de robot een start-, kamer- of zoneopdracht aanneemt en er begint geen missie, stuurt Roomba+ hem nog één keer. Alleen als de robot geen reden voor de weigering meldt.",
           "pause_timeout_minutes": "Een robot die zo lang gepauzeerd staat, wordt naar zijn basis teruggestuurd. 0 schakelt dit uit.",
-          "obstacle_review": "Na elke missie uit het iRobot-account lezen of de robot obstakels heeft gefotografeerd en welke soorten. Voor Classic-robots met een camera. De foto's zelf en hun controle blijven in de iRobot-app."
+          "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app."
         }
       },
       "smart_zones_manual": {
@@ -402,13 +403,13 @@
         },
         "data_description": {
           "enable_maintenance_list": "Toont onderhoud dat eraan komt als takenlijst.",
-          "care_reminders": "Herinnert je volgens het onderhoudsschema van iRobot aan het reinigen van filter, borstels, wielen, valsensoren en laadcontacten. Voegt een sensor „volgende reiniging“ en „gereinigd“-knoppen toe. Vervangingsherinneringen werken ook zonder.",
+          "care_reminders": "Herinnert je eraan het filter, de borstels, wielen, sensoren en contacten te reinigen volgens het schema van iRobot. Voegt een sensor ‘volgende reiniging’ en knoppen ‘gereinigd’ toe. Vervangingsherinneringen werken ook zonder.",
           "pets_in_household": "Herinnert je twee keer per week in plaats van één keer aan het reinigen van het filter en de hoofdborstels, zoals iRobot aanraadt voor huishoudens met huisdieren. Alleen met reinigingsherinneringen aan.",
           "maintenance_soon_at": "Deel van het interval vanaf wanneer een onderdeel als binnenkort telt. De iRobot-app waarschuwt bij 80 %.",
           "care_guide_on_error": "Lijst: een item in de onderhoudslijst zolang de robot de fout meldt. Reparaties: in plaats daarvan een reparatiemelding. Uit: geen van beide. De keuze lijst vraagt een ingeschakelde onderhoudslijst.",
           "maintenance_overdue_repairs": "Eén melding per onderdeel, een week na de vervaldatum. Standaard uit; de onderhoudslijst toont het toch.",
           "maintenance_calendar": "Een alleen-lezen kalender met de vervaldata. Hij zet de kalender in de zijbalk.",
-          "hide_maintenance_diagnostics": "Schakelt „laatst vervangen”, „slijtagesnelheid” en „dagen tot vervaldatum” voor elk onderdeel uit; de waarden blijven als attributen van de onderdeelsensoren. Dashboards en automatiseringen die ze gebruiken worden niet meer bijgewerkt. Uitschakelen toont ze weer.",
+          "hide_maintenance_diagnostics": "Schakelt „laatst vervangen”, „slijtagesnelheid” en „dagen tot vervaldatum” voor elk onderdeel uit. Dashboards en automatiseringen die ze gebruiken worden niet meer bijgewerkt. Uitschakelen toont ze weer.",
           "filter_threshold_hours": "Gebruiksuren tussen twee vervangingen. Leeg: automatisch (teller van de robot, je eigen vervangingen, de serie, dan de waarde van iRobot).",
           "brush_threshold_hours": "Gebruiksuren tussen twee vervangingen. Leeg: automatisch (teller van de robot, je eigen vervangingen, de serie, dan de waarde van iRobot).",
           "side_brush_threshold_hours": "Gebruiksuren tussen twee vervangingen. Leeg: automatisch (teller van de robot, je eigen vervangingen, de serie, dan de waarde van iRobot).",
@@ -459,6 +460,7 @@
       },
       "map_settings": {
         "title": "Kaart",
+        "description": "Hoe de kaarten van deze robot worden getekend. Hoe de robot schoonmaakt, verandert hier niet.",
         "data": {
           "map_enabled": "Live kaart inschakelen",
           "live_position_requests": "Robot naar zijn positie vragen",
@@ -475,13 +477,13 @@
         },
         "data_description": {
           "map_enabled": "De live reinigingskaart inschakelen voor robots met positiebepaling (Roomba 900, i, s, j, Braava m).",
-          "live_position_requests": "Alleen aangeboden voor robots die hun positie niet zelf doorgeven. Vraagt de robot tijdens het schoonmaken ongeveer eens per seconde naar zijn positie om de route live te tekenen. Uit: de kaart toont in plaats daarvan de laatste voltooide missie uit de iRobot-cloud, als cloudtoegang is ingesteld.",
-          "live_path_turn": "Alleen met de optie hierboven. Draait het schoonmaakpad ten opzichte van de plattegrond tot het op zijn kamers ligt. Kamerherkenning gebruikt dezelfde gedraaide posities, dus een verkeerde hoek noemt ook de verkeerde kamer. Niet hetzelfde als ‘Kaartafbeelding draaien’, dat de hele afbeelding draait en het pad nooit ten opzichte van de kamers verschuift. Automatisch begint met de draaiing uit de kaart die de robot heeft opgeslagen, inclusief een draaiing uit de iRobot-app, en gaat over op de hoek die het pad van de robot in de kamers legt zodra een schoonmaakbeurt dat duidelijk heeft laten zien; het al getekende pad draait mee. Loopt het pad nog steeds door muren of naast zijn kamers, kies dan een hoek: het al getekende pad draait zodra je opslaat.",
+          "live_position_requests": "Voor robots die hun positie niet zelf doorgeven. Vraagt ongeveer eens per seconde, om de route live te tekenen. Uit: de kaart toont de laatste voltooide missie uit de iRobot-cloud.",
+          "live_path_turn": "Alleen met de optie hierboven. Draait het pad tot het op zijn kamers ligt; een verkeerde hoek noemt ook de verkeerde kamer. Laat Automatisch staan, tenzij het pad door muren loopt.",
           "map_size_px": "Kaartcanvasgrootte in pixels (400–1200). Standaard: 600.",
           "map_scale_mm_per_px": "Millimeter per pixel (5–30). Standaard 10 = 6 m × 6 m bij 600 px.",
-          "map_rotation": "Draait elke kaartafbeelding als geheel met de klok mee, kamers en pad samen, bijvoorbeeld zodat ze overeenkomt met de iRobot-app. Het pad verschuift nooit ten opzichte van de kamers; daarvoor is ‘Pad uitlijnen op de kamers’. De kaart heeft geen noorden: boven is de richting waarin de robot keek toen hij het dock verliet, dus het hangt af van hoe het dock staat.",
+          "map_rotation": "Draait de hele afbeelding met de klok mee, kamers en pad samen, bijvoorbeeld zoals in de iRobot-app. Het pad ten opzichte van de kamers verplaatsen doe je met “Pad uitlijnen op de kamers”.",
           "wall_thickness_cm": "Hoe dik wanden op de kaarten worden getekend. Bij een robot uit de 900-serie bepaalt dit ook welke randen van twee ruimtes één wand zijn. Standaard 15.",
-          "door_width_cm": "Hoe breed een deur op de kaarten wordt getekend; een duidelijk bredere opening wordt als open doorgang getekend. Een robot met Smart Map zoekt bovendien naar deuren van ongeveer deze breedte wanneer hij zijn route op zijn ruimtes uitlijnt. Standaard 80.",
+          "door_width_cm": "Hoe breed een deur wordt getekend; een duidelijk bredere opening wordt een open doorgang. Een robot met Smart Map gebruikt dit ook om zijn pad uit te lijnen. Standaard 80.",
           "map_room_labels": "Zet de naam van elke kamer op de kaartafbeelding.",
           "map_clean_zones": "Tekent de reinigingszones op de kaartafbeelding.",
           "map_keepout_zones": "Tekent de verboden zones op de kaartafbeelding.",
@@ -490,6 +492,7 @@
       },
       "behavior_settings": {
         "title": "Gedrag",
+        "description": "Wat Roomba+ uit zichzelf doet en welke extra entiteiten het aanmaakt. De instellingen van de robot zelf blijven zoals ze zijn.",
         "data": {
           "resend_swallowed_command": "Genegeerde opdracht één keer opnieuw sturen",
           "pause_timeout_minutes": "Na een pauze naar huis sturen (minuten)",
@@ -508,11 +511,12 @@
           "region_sensors": "Maakt een aparte sensor voor elke kamer en zone.",
           "floor_label": "Vrije tekst, bijvoorbeeld Begane grond. Groepeert robots in het vlootoverzicht.",
           "correlation_entities": "Sensoren zoals luchtvochtigheid of pollen. Na 30 missies meldt Roomba+ of de robot meer vuil verzamelt als ze hoog zijn. Lokaal berekend.",
-          "obstacle_review": "Na elke missie uit het iRobot-account lezen of de robot obstakels heeft gefotografeerd en welke soorten. Voor Classic-robots met een camera. De foto's zelf en hun controle blijven in de iRobot-app."
+          "obstacle_review": "Leest na elke missie uit het iRobot-account of de robot obstakels heeft gefotografeerd, en welke soorten. Voor Classic-robots met camera. De foto's blijven in de iRobot-app."
         }
       },
       "rooms_menu": {
         "title": "Kamers en zones",
+        "description": "Geef kamers en zones hun naam en kies welke Roomba+ toont. In de iRobot-app wordt niets hernoemd.",
         "menu_options": {
           "rooms": "Kamers en zones benoemen",
           "map_management": "Zonebeheer",
@@ -2208,11 +2212,11 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Looptijdteller mogelijk gereset",
-      "description": "De teller is lager dan de baselines voor: {parts}. Reset alle verbruiksartikelen."
+      "description": "De bedrijfsurenteller van de robot staat lager dan eerst, meestal na een firmware-update. De resterende tijd van deze onderdelen klopt daardoor niet meer: {parts}.\n\n**Wat te doen:** druk voor elk onderdeel op de bijbehorende knop, bijvoorbeeld “Onderhoud – Filtervervanging bevestigen”. Roomba+ telt dat onderdeel dan vanaf nu alsof het nieuw is."
     },
     "battery_contact_suspect": {
       "title": "{name}: Mogelijk contactprobleem accu/dock",
-      "description": "Mogelijk contact- of communicatieprobleem gedetecteerd (oorzaak: {cause}). Recente piekwaarden per laadcyclus: {recent_peaks}. Een plotselinge onwaarschijnlijke sprong of een dalende trend in het bereikte maximum wijst meestal op een los of gecorrodeerd contact, niet op de accu zelf — reinig de contacten voordat je de accu verdenkt. SMBus-fouten (communicatie met de accu): {smberr}."
+      "description": "Het accuniveau maakte een sprong, of de robot laadt steeds minder vol. Hoogste niveaus van de laatste laadbeurten: {recent_peaks}. Meestal komt dat door een los of vuil contact, niet door de accu.\n\n**Wat te doen:** veeg de laadcontacten van de robot en het dock af met een licht vochtige doek en laat ze drogen. Blijft de melding, controleer dan de accu.\n\nCommunicatiefouten met de accu: {smberr}."
     },
     "observed_zones_detected": {
       "title": "{name}: Door robot gedetecteerde obstakels in cloudkaart",
@@ -2220,27 +2224,27 @@
     },
     "dock_contact_health": {
       "title": "{name}: problemen met de dockcontacten nemen toe",
-      "description": "**{name}** had de afgelopen {days} dagen meer problemen met de dockcontacten dan normaal:\n\n- Contactdender: +{chatters} ({chatters_total} in totaal)\n- Onbedoeld van het dock losgekomen: +{knockoffs} ({knockoffs_total} in totaal)\n- Afgebroken laadbeurten: +{aborts} ({aborts_total} in totaal)\n- SMBus-fouten (communicatie met de accu): {smberr}\n\nDe robot telt deze waarden over zijn hele levensduur; alleen de toename leidt tot deze melding.\n\n**Aanbevolen acties:**\n1. Veeg de laadcontacten van de robot en het dock af met een licht vochtige doek, laat ze drogen en markeer de contacten als gereinigd: vanaf dan wordt opnieuw geteld.\n2. Zorg dat het dock op een vlakke, stabiele ondergrond staat.\n3. Blijft het loskomen toenemen, controleer dan op obstakels bij het dock."
+      "description": "**{name}** had de afgelopen {days} dagen meer problemen met de dockcontacten dan normaal:\n\n- Contact onderbroken: +{chatters} ({chatters_total} in totaal)\n- Van het dock gegleden: +{knockoffs} ({knockoffs_total} in totaal)\n- Afgebroken laadbeurten: +{aborts} ({aborts_total} in totaal)\n- Communicatiefouten met de accu: {smberr}\n\nDe robot telt deze waarden over zijn hele levensduur; alleen de toename leidt tot deze melding.\n\n**Aanbevolen acties:**\n1. Veeg de laadcontacten van de robot en het dock af met een licht vochtige doek, laat ze drogen en markeer de contacten als gereinigd: vanaf dan wordt opnieuw geteld.\n2. Zorg dat het dock op een vlakke, stabiele ondergrond staat.\n3. Als de robot van het dock blijft glijden, controleer dan op obstakels bij het dock."
     },
     "mqtt_watchdog": {
-      "title": "{name}: MQTT-verbinding robot verbroken tijdens missie",
-      "description": "Roomba+ heeft {minutes} minuten geen MQTT-berichten van de robot ontvangen terwijl een reinigingsmissie actief was. Laatst bekende fase voor de stilte: {last_phase}. Cloudverbinding van de robot: {cloud_hint}. Als de robot fysiek vast lijkt te zitten of gepauzeerd is, is dit mogelijk geen echt netwerkprobleem -- controleer eerst de robot zelf."
+      "title": "{name}: Geen verbinding met de robot tijdens een schoonmaakbeurt",
+      "description": "Roomba+ heeft al {minutes} minuten niets van de robot gehoord, terwijl hij aan het schoonmaken was.\n\n1. Kijk eerst bij de robot: misschien zit hij vast of staat hij op pauze.\n2. Controleer de wifi op de plek waar de robot staat, en de verbinding tussen de robot en Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: Smart Map-update lijkt vast te lopen",
       "description": "De Smart Map van de robot wordt al minstens {minutes} minuten bijgewerkt zonder te voltooien. Dit duurt langer dan een echte update zou moeten duren. Probeer de robot opnieuw te starten via de iRobot-app, of neem contact op met iRobot-support als dit aanhoudt."
     },
     "mqtt_watchdog_cloud_connected": {
-      "title": "{name}: MQTT-verbinding van robot verloren tijdens missie",
-      "description": "Roomba+ heeft {minutes} minuten geen MQTT-berichten van de robot ontvangen terwijl een reinigingsmissie actief was. Laatst bekende fase voor de stilte: {last_phase}. Cloudverbinding van de robot: verbonden — dit wijst op een lokaal/Home Assistant-probleem, niet op een wifi-storing bij de robot zelf. Als de robot fysiek vast lijkt te zitten of gepauzeerd is, is dit mogelijk geen echt netwerkprobleem -- controleer eerst de robot zelf."
+      "title": "{name}: Geen verbinding met de robot tijdens een schoonmaakbeurt",
+      "description": "Roomba+ heeft al {minutes} minuten niets van de robot gehoord, terwijl hij aan het schoonmaken was.\n\n1. Kijk eerst bij de robot: misschien zit hij vast of staat hij op pauze.\n2. Hij is nog verbonden met de iRobot-cloud, dus zijn wifi werkt. Controleer de verbinding tussen de robot en Home Assistant."
     },
     "mqtt_watchdog_cloud_disconnected": {
-      "title": "{name}: MQTT-verbinding van robot verloren tijdens missie",
-      "description": "Roomba+ heeft {minutes} minuten geen MQTT-berichten van de robot ontvangen terwijl een reinigingsmissie actief was. Laatst bekende fase voor de stilte: {last_phase}. Cloudverbinding van de robot: verbroken — dit wijst op een wifi-storing bij de robot zelf. Als de robot fysiek vast lijkt te zitten of gepauzeerd is, is dit mogelijk geen echt netwerkprobleem -- controleer eerst de robot zelf."
+      "title": "{name}: Geen verbinding met de robot tijdens een schoonmaakbeurt",
+      "description": "Roomba+ heeft al {minutes} minuten niets van de robot gehoord, terwijl hij aan het schoonmaken was.\n\n1. Kijk eerst bij de robot: misschien zit hij vast of staat hij op pauze.\n2. Hij is ook de iRobot-cloud kwijt. Controleer de wifi op de plek waar de robot staat."
     },
     "mqtt_watchdog_cloud_unknown": {
-      "title": "{name}: MQTT-verbinding van robot verloren tijdens missie",
-      "description": "Roomba+ heeft {minutes} minuten geen MQTT-berichten van de robot ontvangen terwijl een reinigingsmissie actief was. Laatst bekende fase voor de stilte: {last_phase}. Cloudverbinding van de robot: onbekend (dit veld is niet beschikbaar op deze firmware). Als de robot fysiek vast lijkt te zitten of gepauzeerd is, is dit mogelijk geen echt netwerkprobleem -- controleer eerst de robot zelf."
+      "title": "{name}: Geen verbinding met de robot tijdens een schoonmaakbeurt",
+      "description": "Roomba+ heeft al {minutes} minuten niets van de robot gehoord, terwijl hij aan het schoonmaken was.\n\n1. Kijk eerst bij de robot: misschien zit hij vast of staat hij op pauze.\n2. Controleer de wifi op de plek waar de robot staat, en de verbinding tussen de robot en Home Assistant."
     },
     "layout_change_detected": {
       "title": "{name}: Mogelijke indelingswijziging gedetecteerd",
