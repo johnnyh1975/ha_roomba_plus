@@ -671,6 +671,20 @@ class TestBlockingStart:
         robot.send_simple_command.assert_awaited_once_with("start")
 
     @pytest.mark.asyncio
+    async def test_a_paused_prime_mission_is_resumed(self, hass):
+        """#379: a `start` would end it and begin a new one."""
+        from custom_components.roomba_plus.models import ConnectionType
+
+        robot = MagicMock(send_simple_command=AsyncMock(return_value=True))
+        m = _bm(
+            hass, prime_robot=robot, roomba=None, sent_commands=[],
+            connection_type=ConnectionType.CLOUD_ONLY,
+            prime_status_coordinator=MagicMock(data={"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}}),
+        )
+        await m._do_start(None)
+        robot.send_simple_command.assert_awaited_once_with("resume")
+
+    @pytest.mark.asyncio
     async def test_an_unacknowledged_prime_start_is_said_not_raised(self, hass, caplog):
         """A timer start that never reached iRobot used to leave no trace
         beyond the command record (KONZEPT_4_7_BEFEHLSBAU, E5). Logged

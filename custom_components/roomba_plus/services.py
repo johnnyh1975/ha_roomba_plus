@@ -37,7 +37,7 @@ from .mission_record import MissionRecord
 from .robot_profile_store import RobotProfileStore
 from .command_record import record_command
 from .favorites import async_run_classic_favorite, async_run_favorite
-from .prime_commands import raise_if_not_delivered
+from .prime_commands import raise_if_not_delivered, start_verb
 from .service_guard import ONE_ROBOT, register as register_guarded
 from .dirt_threshold_manager import async_read_prime_clean_scores, qualified_room_id
 from .prime_dirt import dirty_rooms
@@ -1627,16 +1627,16 @@ async def _async_smart_start_now(
         # which is None for every Prime entry -- an AttributeError on
         # any Prime user calling roomba_plus.smart_start with no
         # blocking sensors configured, regardless of rooms/override.
-        # send_simple_command("start") is the same confirmed-working
-        # path the vacuum entity's own start action already uses.
+        # A paused mission is carried on, as the vacuum entity does (#379).
         assert data.prime_robot is not None  # noqa: S101
         _prime = data.prime_robot
+        verb = start_verb(config_entry)
         _ok = await async_send_watched(
             hass, config_entry, "smart_start",
-            lambda: _prime.send_simple_command("start"),
+            lambda: _prime.send_simple_command(verb),
         )
-        record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
-        raise_if_not_delivered(_ok, "start")
+        record_command(config_entry, verb, {"command": verb}, ok=bool(_ok))
+        raise_if_not_delivered(_ok, verb)
     elif data.roomba is not None:
         _roomba = data.roomba
         await async_send_watched(
@@ -1941,12 +1941,13 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
             # clean -- the one case this branch exists for.
             if data.prime_robot is not None:
                 _prime = data.prime_robot
+                verb = start_verb(config_entry)
                 _ok = await async_send_watched(
                     hass, config_entry, "auto_clean_dirty_rooms",
-                    lambda: _prime.send_simple_command("start"),
+                    lambda: _prime.send_simple_command(verb),
                 )
-                record_command(config_entry, "start", {"command": "start"}, ok=bool(_ok))
-                raise_if_not_delivered(_ok, "start")
+                record_command(config_entry, verb, {"command": verb}, ok=bool(_ok))
+                raise_if_not_delivered(_ok, verb)
             elif data.roomba is not None:
                 _roomba = data.roomba
                 await async_send_watched(

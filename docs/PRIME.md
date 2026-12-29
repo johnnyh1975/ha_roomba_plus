@@ -56,6 +56,9 @@ There is nothing to discover on your network for a Prime robot, so the
 
 - Start, pause, stop, return to the dock, and **locate**: an audible chime,
   without moving the robot.
+- **A start on a paused robot resumes its mission**: `vacuum.start`, and
+  `roomba_plus.smart_start` without rooms. Once the mission has been stopped,
+  a start begins a new one.
 - **Rooms by name** — `roomba_plus.clean_room`, with two-pass per room, and
   rooms from every saved map, so an automation works whichever floor the
   robot is parked on. Names match accent-tolerantly
@@ -238,7 +241,7 @@ lowered level often came back one step higher (#279).
   *Repeat last mission*) and a whole-home *Start* in a cleaning mode or on a
   robot that only vacuums. Every room that is vacuumed gets it; a room that
   is only mopped gets none.
-- **Starts that stay without one:** a resume of an open mission,
+- **Starts that stay without one:** a paused mission that is resumed,
   `smart_start` without rooms, and a start while the robot's rooms are not
   known.
 - **Without a pick** nothing is sent, and each room keeps its own level from
