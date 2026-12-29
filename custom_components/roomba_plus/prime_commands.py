@@ -9,8 +9,37 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components.vacuum import VacuumActivity
 from homeassistant.exceptions import HomeAssistantError
-from .const import DOMAIN
+
+from . import command_watch
+from .const import DOMAIN, PHASE_TO_ACTIVITY
+
+
+def paused_mission(entry: Any) -> dict[str, Any] | None:
+    """The mission status of a Prime robot that stands still inside an open
+    mission, or None (#379).
+
+    A plain `start` ends such a mission and begins a new one; `resume`
+    carries it on, which the iRobot app also sends to a robot charging
+    mid-mission (tests/fixtures/recordings: prime_combo_ha_padwash_evac,
+    prime_mini_ha_room_stopped_sent_home). Read from the robot's own
+    cycle and phase, not from the timeline: its `pause` event also
+    follows a stop, after which nothing is left to resume.
+    """
+    status = command_watch.mission_status(entry)
+    if status is None or status.get("cycle") not in ("clean", "spot"):
+        return None
+    phase = status.get("phase")
+    activity = PHASE_TO_ACTIVITY.get(phase) if isinstance(phase, str) else None
+    at_rest = {VacuumActivity.PAUSED, VacuumActivity.IDLE, VacuumActivity.DOCKED}
+    return status if activity in at_rest else None
+
+
+def start_verb(entry: Any) -> str:
+    """What a whole-home start sends to a Prime robot: `resume` for a
+    paused mission, else `start`."""
+    return "start" if paused_mission(entry) is None else "resume"
 
 
 async def _send_confirmed(robot: Any, command: str) -> None:

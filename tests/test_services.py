@@ -359,6 +359,25 @@ class TestHandleSmartStartConnectionTypeBranching:
         entry.runtime_data.prime_robot.send_simple_command.assert_awaited_once_with("start")
 
     @pytest.mark.asyncio
+    async def test_a_paused_prime_mission_is_resumed(self):
+        """#379: a `start` would end it and begin a new one."""
+        from custom_components.roomba_plus.services import async_handle_smart_start
+        from custom_components.roomba_plus.models import ConnectionType
+
+        hass = hass_mock()
+        entry = _make_config_entry(entry_id="entry1")
+        data = entry.runtime_data
+        data.connection_type, data.roomba = ConnectionType.CLOUD_ONLY, None
+        data.blocking_manager, data.sent_commands = None, []
+        data.prime_robot = AsyncMock()
+        data.prime_status_coordinator.data = {"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}}
+        hass.config_entries.async_get_entry.return_value = entry
+        with self._patch_entity_registry("entry1"):
+            await async_handle_smart_start(self._make_call(hass))
+        data.prime_robot.send_simple_command.assert_awaited_once_with("resume")
+        assert [c["verb"] for c in data.sent_commands] == ["resume"]
+
+    @pytest.mark.asyncio
     async def test_a_prime_start_the_broker_did_not_take_is_an_error(self):
         """The result was recorded and nothing else: the service returned
         as if the robot had been told (KONZEPT_4_7_BEFEHLSBAU, E5)."""
@@ -1393,7 +1412,7 @@ class TestAutoCleanDirtyRooms:
             await async_handle_auto_clean_dirty_rooms(call)
         assert hass.services.async_call.call_args[0][2]["room_name"] == ["Kitchen"]
 
-    async def _prime(self, scores, where=None, **extra):
+    async def _prime(self, scores, where=None, shadows=None, **extra):
         """4.5.0: on Prime the Classic dirt index never qualified a room,
         so every call cleaned the whole house."""
         from custom_components.roomba_plus import services as svc_mod
@@ -1404,6 +1423,11 @@ class TestAutoCleanDirtyRooms:
         robot.send_simple_command = AsyncMock(return_value=True)
         entry.runtime_data.prime_robot = robot
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
+        if shadows is not None:
+            from custom_components.roomba_plus.models import ConnectionType
+            entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+            entry.runtime_data.roomba = None
+            entry.runtime_data.prime_status_coordinator = MagicMock(data=shadows)
         entry.runtime_data.prime_selected_map_id = "M1"
         backend = MagicMock()
         backend.clean_rooms = AsyncMock()
@@ -1454,6 +1478,13 @@ class TestAutoCleanDirtyRooms:
         backend, robot, _h = await self._prime(self._scores(("4", 0.1)))
         backend.clean_rooms.assert_not_awaited()
         robot.send_simple_command.assert_awaited_once_with("start")
+
+    @pytest.mark.asyncio
+    async def test_prime_with_nothing_dirty_resumes_a_paused_mission(self):
+        """#379, as smart_start does."""
+        backend, robot, _h = await self._prime(self._scores(("4", 0.1)), shadows={"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}})
+        backend.clean_rooms.assert_not_awaited()
+        robot.send_simple_command.assert_awaited_once_with("resume")
 
 
 class TestRouteOptimizeOrder:

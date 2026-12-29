@@ -30,7 +30,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import METRIC_SYSTEM
 
 from .reported_state import roomba_reported_state
-from .prime_commands import _send_confirmed
+from .prime_commands import _send_confirmed, paused_mission
 from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
@@ -1095,15 +1095,23 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
     async def async_start(self) -> None:
         """Start or resume cleaning.
 
-        NEW (V4/Prime): always sends "start" -- self.activity isn't
-        reliable yet for Prime (no master_state-shaped translation
-        exists, see ConnectionType's docstring / the RobotStatusV2
-        blocker in ROOMBA_PLUS_VERSION_PLAN_v4_onwards.md), so trying
-        to detect PAUSED first the way the classic path does would
-        never resolve correctly. send_simple_command() is confirmed
-        live-working (roombapy-prime README's confidence table).
+        Both generations send `resume` to a paused robot. On Prime a
+        `start` would end the paused mission and begin a new one (#379);
+        `paused_mission()` says when there is one.
         """
         if self._connection_type is ConnectionType.CLOUD_ONLY:
+            paused = paused_mission(self._config_entry)
+            if paused is not None:
+                # A fault that rules out the paused mission's own mode
+                # rules out carrying it on; the mode picked for the next
+                # start has no say here.
+                raise_if_prime_start_blocked(
+                    getattr(self._config_entry, "runtime_data", None),
+                    [paused.get("operatingMode")],
+                    robot_name=getattr(self._config_entry, "title", None),
+                )
+                await self._async_send_verb("resume")
+                return
             mode = self._start_mode()
             raise_if_prime_start_blocked(
                 getattr(self._config_entry, "runtime_data", None), [mode],
@@ -1151,7 +1159,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                     "Roomba+: started without the %s: %s",
                     "suction level picked" if not _can_mop(self._robot_o_mode())
                     else f"cleaning mode ({mode})",
-                    "a mission is open, so it is resumed" if not idle
+                    "a mission is open" if not idle
                     else "the rooms of the robot's map are not known",
                 )
             await _send_confirmed(self._prime_robot, "start")
@@ -1527,10 +1535,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         description says so too.
 
         NEW (V4/Prime): sends "dock" directly, skipping the pause-then-
-        wait dance above entirely -- self.activity isn't reliable for
-        Prime yet (same reasoning as async_start()), so waiting for it
-        to report PAUSED would never resolve, only ever hit the 10 s
-        timeout every time.
+        wait dance above entirely: a Prime robot takes "dock" while it
+        cleans.
         """
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             # THROUGH _async_send_verb, not around it. "dock" is listed

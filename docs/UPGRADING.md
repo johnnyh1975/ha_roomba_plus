@@ -52,6 +52,8 @@ What you may notice:
 - **On Prime, `time_h` of the 30-day cleaning analytics drops**: it is the
   cleaning time now, without recharging and pauses. Start and end of a
   mission can be a few seconds earlier.
+- **On Prime, `vacuum.start` resumes a paused mission** instead of ending it
+  and starting over, as on Classic. For a new clean, call `vacuum.stop` first.
 - **The last error in "Event counts (30 days)"** is the newest one with an
   error code. A failure without a code no longer hides the one before it.
 - **"Missions – Last 30 days" can rise**: missions that got stuck and went on

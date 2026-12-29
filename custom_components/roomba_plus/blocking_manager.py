@@ -42,6 +42,7 @@ from .const import (
     EVENT_START_BLOCKED as _EVENT_START_BLOCKED,
     EVENT_START_TIMEOUT as _EVENT_START_TIMEOUT,
 )
+from .prime_commands import start_verb
 from .robot_log import robot_logger
 
 if TYPE_CHECKING:
@@ -425,11 +426,12 @@ class BlockingManager:
             # Branch on the value rather than on `connection_type`: the
             # two agree, and only one of them narrows.
             _prime = data.prime_robot
+            verb = start_verb(self._entry)
             _ok = await async_send_watched(
                 self._hass, self._entry, "smart_start",
-                lambda: _prime.send_simple_command("start"),
+                lambda: _prime.send_simple_command(verb),
             )
-            record_command(self._entry, "start", {"command": "start"}, ok=bool(_ok))
+            record_command(self._entry, verb, {"command": verb}, ok=bool(_ok))
             if _ok is False:
                 # Not raised: this start runs from a timer, where an error
                 # has nobody to reach. Said where a user looks instead
