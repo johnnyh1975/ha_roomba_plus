@@ -15,8 +15,10 @@ travel route moved the room (`travel_room_changes`, also counted while
 the route is switched off), and once the timeline is there the two are
 compared. Two missions in a row with clearly more travel changes than
 the timeline has switch the route off for that robot; two in a row that
-agree switch it back on. Without a cloud account nothing is compared and
-the route stays as it is.
+agree switch it back on. A mission whose timeline has a single room can
+show that the drives are wrong, not that they are right, so it counts only
+when it disagrees. Without a cloud account nothing is compared and the
+route stays as it is.
 """
 
 from __future__ import annotations
@@ -57,6 +59,15 @@ def room_changes_in_timeline(rec: MissionRecord) -> int | None:
     return sum(1 for (_, a), (_, b) in zip(rooms, rooms[1:], strict=False) if a != b)
 
 
+def _agrees(travel: int, cloud: int) -> bool | None:
+    """Whether the drives match the timeline; None when the mission cannot
+    tell: with no room change in the timeline, one drive is within the
+    tolerance whatever the robot does (#257, a run cut short in its first
+    room)."""
+    agrees = travel <= cloud + TOLERANCE
+    return None if agrees and cloud == 0 else agrees
+
+
 def _key(rec: MissionRecord) -> str | None:
     key = rec.id
     return str(key) if key else None
@@ -64,7 +75,7 @@ def _key(rec: MissionRecord) -> str | None:
 
 def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     """`checks` with every mission not checked yet whose record has both
-    counts; None when there is none."""
+    counts and can tell; None when there is none."""
     seen = {c["mission"] for c in checks}
     added: list[dict[str, Any]] = []
     for rec in records:
@@ -75,10 +86,10 @@ def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[di
         cloud = room_changes_in_timeline(rec)
         if cloud is None:
             continue
-        added.append({
-            "mission": key, "travel": travel, "cloud": cloud,
-            "agrees": travel <= cloud + TOLERANCE,
-        })
+        agrees = _agrees(travel, cloud)
+        if agrees is None:
+            continue
+        added.append({"mission": key, "travel": travel, "cloud": cloud, "agrees": agrees})
         seen.add(key)
     if not added:
         return None
@@ -100,7 +111,8 @@ def trusted(checks: list[dict[str, Any]]) -> bool:
 
 
 def valid_checks(raw: Any) -> list[dict[str, Any]]:
-    """The stored checks, each entry checked; anything odd is dropped."""
+    """The stored checks, each entry checked; anything odd is dropped, and so
+    is a mission that cannot tell (stored before 4.9.3)."""
     if not isinstance(raw, list):
         return []
     out: list[dict[str, Any]] = []
@@ -113,8 +125,7 @@ def valid_checks(raw: Any) -> list[dict[str, Any]]:
             and isinstance(travel, int) and not isinstance(travel, bool)
             and isinstance(cloud, int) and not isinstance(cloud, bool)
         ):
-            out.append({
-                "mission": mission, "travel": travel, "cloud": cloud,
-                "agrees": travel <= cloud + TOLERANCE,
-            })
+            agrees = _agrees(travel, cloud)
+            if agrees is not None:
+                out.append({"mission": mission, "travel": travel, "cloud": cloud, "agrees": agrees})
     return out[-KEPT:]

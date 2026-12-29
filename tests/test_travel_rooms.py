@@ -58,6 +58,20 @@ class TestCheck:
         ]
         assert tr.check(recs, []) is None
 
+    def test_a_run_with_one_room_counts_only_when_it_disagrees(self):
+        """@willfanguy's run of 2026-12-14: cut short after 8 minutes, one
+        room in the timeline, 1 drive against 0. It could not disagree,
+        and still broke the streak of the 5 against 1 before it."""
+        recs = [
+            record_of({"id": "m_1", "travel_room_changes": 5, "timeline": _timeline("2", "1")}),
+            record_of({"id": "m_2", "travel_room_changes": 1, "timeline": _timeline("2")}),
+            record_of({"id": "m_3", "travel_room_changes": 4, "timeline": _timeline("2")}),
+        ]
+        checks = tr.check(recs, [])
+        assert [c["mission"] for c in checks] == ["m_1", "m_3"]
+        assert tr.trusted(checks) is False
+        assert tr.check(recs, checks) is None
+
     def test_only_the_newest_are_kept(self):
         recs = [
             record_of({"id": f"m_{i}", "travel_room_changes": 1, "timeline": _timeline("1", "2")})
@@ -96,3 +110,11 @@ class TestValidChecks:
         ]
         assert tr.valid_checks(raw) == [{"mission": "a", "travel": 5, "cloud": 1, "agrees": False}]
         assert tr.valid_checks(None) == []
+
+    def test_a_stored_run_with_one_room_is_dropped_unless_it_disagrees(self):
+        raw = [
+            {"mission": "a", "travel": 5, "cloud": 1, "agrees": False},
+            {"mission": "b", "travel": 1, "cloud": 0, "agrees": True},
+            {"mission": "c", "travel": 2, "cloud": 0, "agrees": False},
+        ]
+        assert [c["mission"] for c in tr.valid_checks(raw)] == ["a", "c"]
