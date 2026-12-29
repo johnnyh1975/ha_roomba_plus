@@ -29,17 +29,15 @@ from homeassistant.util import dt as dt_util
 from .mission_record import MissionRecord, read_records
 from .const import (
     RESULT_EVAC_ONLY,
-    ROOM_EVENT_DONE_STATUSES,
     ROOMS_AWAITING_CLOUD,
     ROOMS_AWAITING_CLOUD_MAX_SEC,
     ROOMS_FROM_CLOUD,
     ROOMS_TRACKED,
 )
-from .mission_rules import room_event_covered_share, room_event_was_cleaned
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
 from .mission_battery import per_m2
-from .mission_rules import fin_events_in_order, recovered_after_stuck
+from .mission_timeline import ROOM, recovered_after_stuck, reports
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -377,32 +375,13 @@ def _without_same_mission_twice(records: list[MissionRecord]) -> tuple[list[Miss
             buckets.setdefault(bucket, []).append(record)
     return kept, dropped
 
-def timeline_room_coverage(timeline: Any) -> dict[str, float]:
-    """{region id: covered share 0.0-1.0} for one mission, from the
-    cloud's room events; rooms with a finished pass (status 0 and 6)
-    only. Empty without a timeline or without such events.
-
-    One rule for the last mission summary and the REST mission list
-    (4.2.15), which read a `room_coverage` field nothing ever wrote
-    and so was always null. Where a room has several events, the
-    largest share counts.
-    """
-    if not isinstance(timeline, dict):
-        return {}
+def room_coverage(record: MissionRecord) -> dict[str, float]:
+    """{region id: share cleaned, 0.0 to 1.0} of the rooms the mission
+    finished; of a room with several events the largest."""
     coverage: dict[str, float] = {}
-    for ev in timeline.get("finEvents") or []:
-        if not isinstance(ev, dict) or ev.get("type") != "room":
-            continue
-        room = ev.get("room") or {}
-        if not isinstance(room, dict):
-            continue
-        if room.get("status") not in ROOM_EVENT_DONE_STATUSES:   # 0=complete, 6=complete-after-recovery
-            continue
-        rid = str(room.get("rid", ""))
-        share = room_event_covered_share(room)
-        if not rid or share is None:
-            continue
-        coverage[rid] = max(share, coverage.get(rid, 0.0))
+    for room in reports(record.events, ROOM):
+        if room.finished and room.share is not None:
+            coverage[room.region_id] = max(room.share, coverage.get(room.region_id, 0.0))
     return coverage
 
 
@@ -1264,13 +1243,7 @@ class MissionStore:
         closed door has one event, below the cleaned share, and nothing
         cleaned is what happened. A whole-home mission without room
         events has no answer here, and the tracked rooms stand."""
-        timeline = rec.timeline
-        if not isinstance(timeline, dict):
-            return False
-        return any(
-            isinstance(ev, dict) and ev.get("type") == "room"
-            for ev in timeline.get("finEvents") or []
-        )
+        return any(ev.kind == ROOM for ev in rec.events)
 
     @staticmethod
     def _skipped_rids(rec: MissionRecord) -> set[str]:
@@ -1278,7 +1251,7 @@ class MissionStore:
 
         Not cleaned, whatever their room event says: on lewis a skipped
         room ends on status 3 and a last room sent home on 5, both with
-        some floor done, which room_event_was_cleaned() counts.
+        some floor done, which RegionReport.cleaned counts.
         """
         rids = rec.skipped_rids
         return {str(r) for r in rids} if isinstance(rids, list) else set()
@@ -1288,21 +1261,13 @@ class MissionStore:
         """Region ids the cloud's room events count as cleaned, in
         completion order, each once. Empty without a timeline. Rooms
         skipped by command are left out (_skipped_rids)."""
-        timeline = rec.timeline
-        if not isinstance(timeline, dict):
-            return []
         skipped = MissionStore._skipped_rids(rec)
-        ordered: list[str] = []
-        for ev in fin_events_in_order(timeline):   # the cloud sends newest first
-            if ev.get("type") != "room":
-                continue
-            room = ev.get("room") or {}
-            if not room_event_was_cleaned(room):   # history: finished OR cleaned floor
-                continue
-            rid = str(room.get("rid", ""))
-            if rid and rid not in ordered and rid not in skipped:
-                ordered.append(rid)
-        return ordered
+        return [
+            rid for rid in dict.fromkeys(
+                room.region_id for room in reports(rec.events, ROOM) if room.cleaned
+            )
+            if rid not in skipped
+        ]
 
     def store_rooms_from_timelines(
         self,
@@ -1615,7 +1580,7 @@ class MissionStore:
         latest = self.latest()
         if latest is None:
             return None
-        coverage = timeline_room_coverage(latest.timeline)
+        coverage = room_coverage(latest)
         if not coverage:
             return None
         return {effective_map.get(rid, rid): frac for rid, frac in coverage.items()}
@@ -1735,23 +1700,9 @@ class MissionStore:
         recorded time in a finished mission is a region that was
         cleaned, which is the same fact finEvents carries.
         """
-        timeline = rec.timeline
-        if isinstance(timeline, dict):
-            ordered: list[str] = []
-            # Rooms skipped by command are not cleaned (4.4.2).
-            seen: set[str] = MissionStore._skipped_rids(rec)
-            for ev in fin_events_in_order(timeline):   # the cloud sends newest first
-                if ev.get("type") != "room":
-                    continue
-                room = ev.get("room") or {}
-                if not room_event_was_cleaned(room):   # history: finished OR cleaned floor
-                    continue
-                rid = str(room.get("rid", ""))
-                if rid and rid not in seen:
-                    seen.add(rid)
-                    ordered.append(rid)
-            if ordered:
-                return ordered
+        ordered = MissionStore._timeline_cleaned_rids(rec)
+        if ordered:
+            return ordered
 
         # Prime (4.2.21): the regions the sync judged cleaned, by the
         # same rule as the finEvents read above.
@@ -2394,15 +2345,12 @@ class MissionStore:
         # within five minutes of docking read as abandoned (@Hardy-196's
         # i7+: it reached the zone, cleaned it and drove home). The
         # timeline settles it now, by the same rule the mission end uses
-        # when it can (mission_rules.recovered_after_stuck), counted from the
+        # when it can (mission_timeline.recovered_after_stuck), counted from the
         # stuck time the record kept.
         elif (
             rewrite_allowed
             and local_result == "stuck_and_abandoned"
-            and recovered_after_stuck(
-                (cloud.timeline or {}).get("finEvents"),
-                local.stuck_at_ts,
-            )
+            and recovered_after_stuck(cloud.events, local.stuck_at_ts)
         ):
             local.result = "stuck_and_resumed"
             local.self_recovered = True

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from custom_components.roomba_plus import room_times as rt
+from custom_components.roomba_plus.mission_timeline import ROOM, ZONE, read_timeline
 from tests.mission_records import iso, record_of, records_of
 
 
@@ -337,15 +338,15 @@ class TestRegionVisits:
             {"type": "travel", "ts": 1696660945, "ets": 1696662000},
         ]
 
-        visit = region_visits(events, 1696662000)["5"]
+        visit = region_visits(read_timeline({"finEvents": events}), 1696662000, ROOM, ZONE)["5"]
         assert visit["seconds"] == 861.0
         assert visit["ended_at"] == 1696660945.0
 
     def test_the_last_room_ends_at_its_own_ets_else_the_mission_end(self):
         from custom_components.roomba_plus.room_times import region_visits
 
-        with_ets = region_visits([self._room("5", 100, ets=400)], 900)["5"]
-        without = region_visits([self._room("5", 100)], 900)["5"]
+        with_ets = region_visits(read_timeline({"finEvents": [self._room("5", 100, ets=400)]}), 900, ROOM, ZONE)["5"]
+        without = region_visits(read_timeline({"finEvents": [self._room("5", 100)]}), 900, ROOM, ZONE)["5"]
 
         assert with_ets["ended_at"] == 400.0
         assert without["ended_at"] == 900.0
@@ -360,7 +361,7 @@ class TestRegionVisits:
             {"type": "travel", "ts": 700},
         ]
 
-        visit = region_visits(events, 900)["5"]
+        visit = region_visits(read_timeline({"finEvents": events}), 900, ROOM, ZONE)["5"]
         assert visit["seconds"] == 500.0
         assert visit["ended_at"] == 700.0
 
@@ -369,7 +370,7 @@ class TestRegionVisits:
 
         events = [self._room("5", 100), self._room("9", 300, kind="zone")]
 
-        assert region_visits(events, 900)["5"]["ended_at"] == 300.0
+        assert region_visits(read_timeline({"finEvents": events}), 900, ROOM, ZONE)["5"]["ended_at"] == 300.0
 
     def test_an_event_at_the_same_second_does_not_end_the_room(self):
         """The drive is stamped with the room's start second; it is the
@@ -382,7 +383,7 @@ class TestRegionVisits:
             {"type": "travel", "ts": 400},
         ]
 
-        assert region_visits(events, 900)["5"]["seconds"] == 300.0
+        assert region_visits(read_timeline({"finEvents": events}), 900, ROOM, ZONE)["5"]["seconds"] == 300.0
 
     def test_classic_reads_rooms_apart_from_zones_with_the_same_id(self):
         """Room 3 and zone 3 are different places on Classic."""

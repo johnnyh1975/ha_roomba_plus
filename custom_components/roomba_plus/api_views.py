@@ -44,7 +44,7 @@ from .mission_record import MissionRecord
 from .const import DOMAIN, SQFT_TO_M2
 from .mission_rules import mission_counts
 from .mission_result import mission_outcome, named_rooms, rooms_left_out
-from .mission_store import timeline_room_coverage
+from .mission_store import room_coverage
 from .models import ConnectionType, prime_names_for_history
 from .room_cleaning import region_names_across_maps
 from .prime_parts import prime_parts_due
@@ -248,8 +248,7 @@ def _safe_int(value: Any) -> int | None:
 
 
 def _room_coverage(
-    timeline: Any,
-    pmaps_info: Any,
+    record: MissionRecord,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, float] | None:
@@ -260,12 +259,12 @@ def _room_coverage(
     own room events now -- the same rule as the last mission summary --
     named from the mission's own map where the record says which.
     """
-    coverage = timeline_room_coverage(timeline)
+    coverage = room_coverage(record)
     if not coverage:
         return None
     lookup = dict(names or {})
-    if by_pmap and isinstance(pmaps_info, list) and pmaps_info and isinstance(pmaps_info[0], dict):
-        lookup.update(by_pmap.get(str(pmaps_info[0].get("pmap_id")), {}) or {})
+    if by_pmap and record.map_id:
+        lookup.update(by_pmap.get(record.map_id) or {})
     return {lookup.get(rid, rid): round(share, 3) for rid, share in coverage.items()}
 
 
@@ -292,7 +291,7 @@ def _cloud_record_to_unified(
         "wifi_signal":  record.wifi_bars,
         "source":       "cloud",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence injected in get()
-        "room_coverage":        _room_coverage(record.timeline, record.pmaps_info, names, by_pmap),
+        "room_coverage":        _room_coverage(record, names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — lifetime mission counter, the key of MissionPathView
         # (/mission/{n_mssn}/path): the card needs it per row to build the
@@ -367,7 +366,7 @@ def _local_record_to_unified(
         "wifi_signal":  record.wifi_bars,        # from CR1 merge
         "source":       "local",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence always null for local
-        "room_coverage":        _room_coverage(record.timeline, record.pmaps_info, names, by_pmap),
+        "room_coverage":        _room_coverage(record, names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — card F4 (path replay), see _cloud_record_to_unified.
         # Local records never get nMssn at creation (callbacks.py); it

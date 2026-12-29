@@ -3705,7 +3705,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA21", "a room skipped on Prime with floor done counts as cleaned (4.9.1, I35)",
         "prime_mission_sync.py",
-        '            visits[rid]["cleaned"] = False\n',
+        '            regions[rid]["cleaned"] = False\n',
         '            pass\n',
         ("tests/test_prime_mission_sync.py",),
     ),
@@ -3784,8 +3784,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA34", "the archive counts recharges under a name no history has (4.9.2)",
         "mission_archive.py",
-        '_count(entry.number_of_recharges, fin_events, "charge")',
-        '_count(entry.number_of_recharges, fin_events, "recharge")',
+        '_count(entry.number_of_recharges, events, "charge")',
+        '_count(entry.number_of_recharges, events, "recharge")',
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3860,7 +3860,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "AA45", "a drive that starts with the room gives the room no time (4.9.3, #351)",
-        "mission_rules.py",
+        "mission_timeline.py",
         'bisect_right(boundaries, start)',
         'bisect_right(boundaries, start - 1)',
         ("tests/test_mission_archive.py",),
@@ -3938,7 +3938,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA56", "a robot that sends no evacuation count is shown with 0 (4.9.3)",
         "mission_archive.py",
-        "    if reported is not None or not fin_events:\n",
+        "    if reported is not None or not events:\n",
         "    if reported is not None:\n",
         ("tests/test_mission_archive.py",),
     ),
@@ -3965,17 +3965,31 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "AA60", "a visit goes on after the robot closed its room (4.9.3)",
-        "mission_rules.py",
-        "ends = [*boundaries[position:position + 1], _number(own_end), mission_end]",
+        "mission_timeline.py",
+        "ends = [*boundaries[position:position + 1], own_end, mission_end]",
         "ends = [*boundaries[position:position + 1], mission_end]",
-        ("tests/test_mission_rules.py", "tests/test_room_times.py"),
+        ("tests/test_mission_timeline.py",),
     ),
     Mutation(
         "AA61", "a visit goes on into the next room (4.9.3)",
-        "mission_rules.py",
-        "ends = [*boundaries[position:position + 1], _number(own_end), mission_end]",
-        "ends = [_number(own_end), mission_end]",
-        ("tests/test_mission_rules.py", "tests/test_room_times.py"),
+        "mission_timeline.py",
+        "ends = [*boundaries[position:position + 1], own_end, mission_end]",
+        "ends = [own_end, mission_end]",
+        ("tests/test_mission_timeline.py",),
+    ),
+    Mutation(
+        "AA62", "the events of a mission are read newest first, as the cloud sends them (4.9.3)",
+        "mission_timeline.py",
+        "return tuple(sorted(events, key=lambda ev: math.inf if ev.start is None else ev.start))",
+        "return tuple(events)",
+        ("tests/test_mission_timeline.py",),
+    ),
+    Mutation(
+        "AA63", "a mission shows the events of the timeline it had before (4.9.3)",
+        "mission_record.py",
+        "        if self._read[0] is not self.timeline:\n",
+        "        if self._read[0] is None:\n",
+        ("tests/test_mission_record.py",),
     ),
 )
 

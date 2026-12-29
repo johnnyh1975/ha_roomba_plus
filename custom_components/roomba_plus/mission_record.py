@@ -21,6 +21,7 @@ import logging
 from typing import Any
 
 from .const import SQFT_TO_M2
+from .mission_timeline import TimelineEvent, read_timeline
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -109,6 +110,11 @@ class MissionRecord:
     #: type. Written back as they came, read by nothing.
     unread: dict[str, Any] = field(default_factory=dict)
 
+    #: `events`, and the timeline they were read from.
+    _read: tuple[Any, tuple[TimelineEvent, ...]] = field(
+        default=(None, ()), init=False, repr=False, compare=False
+    )
+
     @property
     def is_prime(self) -> bool:
         """Whether the mission comes from a Prime robot's history."""
@@ -123,6 +129,14 @@ class MissionRecord:
     def end_ts(self) -> int | None:
         """When it ended, as Unix seconds; a time without zone is UTC."""
         return _unix_seconds(self.ended_at)
+
+    @property
+    def events(self) -> tuple[TimelineEvent, ...]:
+        """What happened in it, oldest first; empty without a timeline."""
+        # Kept: the sensors for each room go through all missions on every update.
+        if self._read[0] is not self.timeline:
+            self._read = (self.timeline, read_timeline(self.timeline))
+        return self._read[1]
 
     @property
     def cleaning_min(self) -> float | None:
@@ -252,6 +266,8 @@ def read_records(stored: Any) -> list[MissionRecord]:
     return records
 
 
+_NOT_STORED = frozenset({"unread", "_read"})
+
 #: The stored key of each attribute. Most are the attribute's own name;
 #: the others are the cloud's, under which they were always stored.
 _CLOUD_KEYS = {
@@ -269,7 +285,7 @@ _CLOUD_KEYS = {
 }
 WIRE_KEYS: dict[str, str] = {
     f.name: _CLOUD_KEYS.get(f.name, f.name)
-    for f in fields(MissionRecord) if f.name != "unread"
+    for f in fields(MissionRecord) if f.name not in _NOT_STORED
 }
 #: A Prime record was always stored under these.
 _PRIME_KEYS: dict[str, str] = {
@@ -337,5 +353,5 @@ _CHECKS: tuple[tuple[str, Callable[[Any], bool]], ...] = (
 )
 _FITS: dict[str, Callable[[Any], bool]] = {
     f.name: next(check for start, check in _CHECKS if str(f.type).startswith(start))
-    for f in fields(MissionRecord) if f.name != "unread"
+    for f in fields(MissionRecord) if f.name not in _NOT_STORED
 }

@@ -10,29 +10,6 @@ def _timeline(*rids):
     ] + [{"type": "travel", "ts": 5, "room": {"rid": "9"}}]}
 
 
-class TestRoomChangesInTheTimeline:
-    def test_willfanguys_run_on_the_18th(self):
-        """Rooms 18, 17, 5, back to 5 after the recharge, 16, 4, 3."""
-        rec = {"timeline": _timeline("18", "17", "5", "5", "16", "4", "3")}
-        assert tr.room_changes_in_timeline(record_of(rec)) == 5
-
-    def test_out_of_order_events_are_sorted(self):
-        rec = {"timeline": {"finEvents": [
-            {"type": "room", "ts": 30, "room": {"rid": "1"}},
-            {"type": "room", "ts": 10, "room": {"rid": "2"}},
-        ]}}
-        assert tr.room_changes_in_timeline(record_of(rec)) == 1
-
-    def test_no_room_events_is_no_answer(self):
-        assert tr.room_changes_in_timeline(record_of({})) is None
-        assert tr.room_changes_in_timeline(record_of({"timeline": {"finEvents": [
-            {"type": "travel", "ts": 1}, "junk",
-            {"type": "room", "ts": True, "room": {"rid": "1"}},
-            {"type": "room", "ts": 2, "room": "x"},
-            {"type": "room", "ts": 3, "room": {"rid": ""}},
-        ]}})) is None
-
-
 class TestCheck:
     def test_a_mission_with_both_counts_is_checked_once(self):
         recs = [

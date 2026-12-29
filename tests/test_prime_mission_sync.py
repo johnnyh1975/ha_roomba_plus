@@ -1163,31 +1163,6 @@ class TestRoomDataFromTheRealTimeline:
         assert record.rooms_cleaned is None
         assert record.room_durations_sec is None
 
-    def test_datetimes_are_still_accepted(self):
-        """No capture has them, but the conversion takes both."""
-        from datetime import timedelta
-
-        from custom_components.roomba_plus.prime_mission_sync import (
-            prime_entry_to_record,
-        )
-
-        base = datetime(2026, 7, 30, 6, 0, tzinfo=timezone.utc)
-        event = MagicMock(
-            event_type="room",
-            start_time=base,
-            end_time=base + timedelta(minutes=8),
-            zone=None,
-        )
-        event.room = MagicMock(region_id="13", status=0, pass_area=100,
-                               area=120, total_area=None)
-        record = prime_entry_to_record(_entry(
-            mission_id="M1", timestamp=base + timedelta(minutes=9),
-            done_code="ok", timeline=[event],
-        ))
-
-        assert record.room_durations_sec == {"13": 480.0}
-        assert record.rooms_cleaned == ["13"]
-
 
 class TestStoredRecordsGetTheirRooms:
     """Every Prime record stored before 4.2.21 has no room data, and the
@@ -1597,58 +1572,36 @@ class TestTheMissionErrorComesFromTheTimeline:
     and the record said nothing was wrong.
     """
 
-    def _entry(self, mission_error, timeline_errors):
-        from types import SimpleNamespace
+    @staticmethod
+    def _error_code(*errors, **fields):
+        from roombapy_prime.models import MissionHistoryEntry
 
-        return SimpleNamespace(
-            error_code=mission_error,
-            timeline=[
-                SimpleNamespace(error=SimpleNamespace(value=code))
-                for code in timeline_errors
-            ],
-        )
+        from custom_components.roomba_plus.prime_mission_sync import prime_entry_to_record
 
-    def _first(self, entry):
-        from custom_components.roomba_plus.prime_mission_sync import (
-            _first_timeline_error,
-        )
-
-        return _first_timeline_error(entry)
+        record = prime_entry_to_record(MissionHistoryEntry.from_json({
+            "missionId": "M1", "timestamp": 1784484000, "done": "stuck",
+            "timeline": {"finEvents": [
+                {"type": "error", "ts": ts, "error": {"value": code}} for ts, code in errors
+            ]}, **fields,
+        }))
+        return record.error_code
 
     def test_the_timeline_supplies_what_the_mission_did_not(self):
-        assert self._first(self._entry(None, [48, 48])) == 48
+        assert self._error_code((100, 48), (200, 48)) == 48
 
     def test_the_first_error_wins(self):
-        """The error that ended a mission is the one worth recording. A
-        robot that recovers from one obstacle and fails on another is
-        rarer than one that stops at the first."""
-        assert self._first(self._entry(None, [48, 15])) == 48
+        """A robot that recovers from one obstacle and fails on another is
+        rarer than one that stops at the first. The cloud lists the newest
+        event first."""
+        assert self._error_code((200, 15), (100, 48)) == 48
 
-    def test_a_clean_timeline_yields_nothing(self):
-        from types import SimpleNamespace
-
-        assert self._first(SimpleNamespace(timeline=[])) is None
-        assert self._first(SimpleNamespace(timeline=None)) is None
-
-    def test_an_unreadable_timeline_does_not_raise(self):
-        """Leaving the field as it was is what it would have been
-        anyway."""
-        from types import SimpleNamespace
-
-        entry = SimpleNamespace(timeline=[SimpleNamespace(error=None)])
-
-        assert self._first(entry) is None
+    def test_no_error_in_the_timeline_yields_nothing(self):
+        assert self._error_code() is None
+        assert self._error_code((100, None)) is None
 
     def test_a_mission_level_code_is_not_overwritten(self):
-        """The fallback only fires when the mission itself said
-        nothing."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_mission_sync
-
-        source = inspect.getsource(prime_mission_sync)
-
-        assert 'if target == "error_code" and value is None:' in source
+        """The timeline only answers when the mission itself said nothing."""
+        assert self._error_code((100, 48), errorCode=15) == 15
 
 
 class TestTheDoneCodeTableMatchesTheRealEnum:

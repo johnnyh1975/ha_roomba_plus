@@ -26,6 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 from .mission_record import MissionRecord
+from .mission_timeline import room_changes
 
 #: Travel changes beyond the timeline's that still count as agreeing: a
 #: room re-entered after a recharge, or one the timeline merged.
@@ -34,29 +35,6 @@ TOLERANCE = 1
 STREAK = 2
 #: Checks kept per robot.
 KEPT = 6
-
-
-def room_changes_in_timeline(rec: MissionRecord) -> int | None:
-    """How often the robot moved to another room, by the cloud's
-    timeline; None without room events."""
-    timeline = rec.timeline
-    if not isinstance(timeline, dict):
-        return None
-    rooms: list[tuple[float, str]] = []
-    for ev in timeline.get("finEvents") or []:
-        if not isinstance(ev, dict) or ev.get("type") != "room":
-            continue
-        ts = ev.get("ts")
-        room = ev.get("room")
-        if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not isinstance(room, dict):
-            continue
-        rid = str(room.get("rid", "") or "")
-        if rid:
-            rooms.append((float(ts), rid))
-    if not rooms:
-        return None
-    rooms.sort()
-    return sum(1 for (_, a), (_, b) in zip(rooms, rooms[1:], strict=False) if a != b)
 
 
 def _agrees(travel: int, cloud: int) -> bool | None:
@@ -83,7 +61,7 @@ def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[di
         key = _key(rec)
         if key is None or key in seen or isinstance(travel, bool) or not isinstance(travel, int):
             continue
-        cloud = room_changes_in_timeline(rec)
+        cloud = room_changes(rec.events)
         if cloud is None:
             continue
         agrees = _agrees(travel, cloud)
