@@ -204,7 +204,7 @@
       },
       "zones": {
         "title": "Gedetecteerde kamers benoemen",
-        "description": "{map}\n\n{robot}: deze kamers uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de kamers zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elke kamer een gekleurd vlak met haar nummer, of met haar naam zodra ze er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft de kamer een naam.\n\nTyp een naam in het veld van elke kamer die u wilt benoemen en laat de rest leeg. Benoemde kamers verschijnen in de lijst ‘Zone selecteren’ en in de missiegeschiedenis."
+        "description": "{map}\n\n{robot}: deze kamers uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de kamers zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elke kamer een gekleurd vlak met haar nummer, of met haar naam zodra ze er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft de kamer een naam.\n\nTyp een naam in het veld van elke kamer die u wilt benoemen en laat de rest leeg. De kaart en de missiegeschiedenis tonen daarna de namen."
       },
       "smart_zones": {
         "title": "Kamers benoemen",
@@ -2186,7 +2186,7 @@
         "step": {
           "init": {
             "title": "Gedetecteerde kamers benoemen",
-            "description": "{map}\n\n{robot}: deze kamers uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de kamers zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elke kamer een gekleurd vlak met haar nummer, of met haar naam zodra ze er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft de kamer een naam.\n\nTyp een naam in het veld van elke kamer die u wilt benoemen en laat de rest leeg. Benoemde kamers verschijnen in de lijst ‘Zone selecteren’ en in de missiegeschiedenis."
+            "description": "{map}\n\n{robot}: deze kamers uit de schoonmaakritten van de robot hebben nog geen naam: {zone_ids}. Deze robot bewaart geen eigen kaart, dus de kamers zijn van Roomba+: het verdeelt de vloer die de robot heeft gereden op de smalle plekken.\n\nOp de kaart hierboven is elke kamer een gekleurd vlak met haar nummer, of met haar naam zodra ze er een heeft; de groene stip is het basisstation. De kaart is getekend vanaf het basisstation en kan daardoor gedraaid zijn ten opzichte van uw plattegrond. Het veld met hetzelfde nummer geeft de kamer een naam.\n\nTyp een naam in het veld van elke kamer die u wilt benoemen en laat de rest leeg. De kaart en de missiegeschiedenis tonen daarna de namen."
           }
         },
         "abort": {
@@ -2722,7 +2722,7 @@
     },
     "create_schedule": {
       "name": "Schema aanmaken",
-      "description": "Maakt een schoonmaakschema op de robot, dat ook zonder Home Assistant draait. Op Prime moet er al minstens één schema in het huishouden zijn. Een Classic-robot bewaart één wekelijkse schoonmaak per dag, zonder ruimtes of naam.",
+      "description": "Maakt een schoonmaakschema op de robot, dat ook zonder Home Assistant draait. Op Prime moet er al minstens één schema in het huishouden zijn. Een Classic-robot bewaart één wekelijkse schoonmaak per dag, zonder naam, en met kamers alleen als hij een Smart Map bewaart.",
       "fields": {
         "name": {
           "name": "Naam",
@@ -2742,7 +2742,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis."
+          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis. Op Prime heeft een nieuw schema daarvoor een schema voor het hele huis als basis nodig."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",
@@ -2792,7 +2792,7 @@
         },
         "rooms": {
           "name": "Ruimtes",
-          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis."
+          "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis. Op Prime alleen voor een schema dat het al helemaal schoonmaakt."
         },
         "pad_wetness": {
           "name": "Vochtigheid van de pad",

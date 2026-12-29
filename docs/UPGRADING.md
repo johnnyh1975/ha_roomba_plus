@@ -10,32 +10,66 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
-| 4.9.1 | [4.9.2](#v492--from-v491) |
-| 4.9.0 | [4.9.1](#v491--from-v490), then 4.9.2 |
-| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1 and 4.9.2 |
-| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
-| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.9.2 | [4.9.3](#v493--from-v492) |
+| 4.9.1 | [4.9.2](#v492--from-v491), then 4.9.3 |
+| 4.9.0 | [4.9.1](#v491--from-v490), then 4.9.2 and 4.9.3 |
+| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1, 4.9.2 and 4.9.3 |
+| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
+| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1, 4.9.2 and 4.9.3 |
 | 4.3.x or older | The notes of your line under [Older versions](#older-versions), then everything above them |
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
 
 ---
+## v4.9.3 — from v4.9.2
+
+Nothing to do. Your entity ids and options stay as they are, and going back
+to 4.9.2 works.
+
+What you may notice:
+
+- **How dirty the rooms get is learned anew**, now for each map. With the
+  history in your iRobot account that happens at the first start, otherwise
+  over the next cleans. Until rooms qualify again, `auto_clean_dirty_rooms`
+  cleans the whole home on a Classic robot. If an automation calls it, look
+  at it after the update.
+- **On Prime, `time_h` of the 30-day cleaning analytics drops**: it is the
+  cleaning time now, without recharging and pauses. Start and end of a
+  mission can be a few seconds earlier.
+- **The last error in "Event counts (30 days)"** is the newest one with an
+  error code. A failure without a code no longer hides the one before it.
+- **"Missions – Last 30 days" can rise**: missions that got stuck and went on
+  count as finished. The presence sensors, missions per charge and the
+  accessibility scores can change too. With several maps, the accessibility
+  scores use only the missions on the map shown.
+- **`dirt_cause` of "Cleaning performance"** can say `floor_dirty` where it
+  said `unknown`.
+- **Backups of the mission history** (`format=export`) leave out empty fields
+  instead of writing `null`. A script that reads a field by name needs a
+  default.
+- **After a rejected iRobot login** Roomba+ waits 15 minutes before it tries
+  the same one again. A corrected password is tried at once.
+
+New: on i-, s- and j-series robots a schedule can clean
+[single rooms](guides/schedules.md#rooms-in-a-schedule), each with its own
+passes and gentle mode, and `clean_room` takes gentle mode for each room.
+
 ## v4.9.2 — from v4.9.1
 
 Nothing to do. Your entity ids and options stay as they are.

@@ -204,7 +204,7 @@
       },
       "zones": {
         "title": "Nomear divisões detetadas",
-        "description": "{map}\n\n{robot}: estas divisões dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as divisões são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada divisão é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada divisão que pretende nomear e deixe as restantes vazias. As divisões com nome aparecem na lista «Selecionar zona» e no histórico de missões."
+        "description": "{map}\n\n{robot}: estas divisões dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as divisões são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada divisão é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada divisão que pretende nomear e deixe as restantes vazias. O mapa e o histórico de missões mostram depois os nomes."
       },
       "smart_zones": {
         "title": "Nomear divisões",
@@ -2186,7 +2186,7 @@
         "step": {
           "init": {
             "title": "Nomear divisões detetadas",
-            "description": "{map}\n\n{robot}: estas divisões dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as divisões são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada divisão é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada divisão que pretende nomear e deixe as restantes vazias. As divisões com nome aparecem na lista «Selecionar zona» e no histórico de missões."
+            "description": "{map}\n\n{robot}: estas divisões dos percursos de limpeza do robô ainda não têm nome: {zone_ids}. Este robô não guarda um mapa próprio, por isso as divisões são do Roomba+: divide o chão percorrido pelo robô nas suas passagens estreitas.\n\nNo mapa acima, cada divisão é uma superfície colorida com o seu número, ou com o seu nome quando já o tem; o ponto verde é a base. O mapa é desenhado a partir da base, por isso pode aparecer rodado em relação à sua planta. O campo com o mesmo número dá-lhe o nome.\n\nEscreva um nome no campo de cada divisão que pretende nomear e deixe as restantes vazias. O mapa e o histórico de missões mostram depois os nomes."
           }
         },
         "abort": {
@@ -2722,7 +2722,7 @@
     },
     "create_schedule": {
       "name": "Criar agendamento",
-      "description": "Cria um agendamento de limpeza no robô, que funciona sem o Home Assistant. No Prime, é preciso já existir pelo menos um agendamento na casa. Um robô Classic guarda uma limpeza semanal por dia, sem divisões nem nome.",
+      "description": "Cria um agendamento de limpeza no robô, que funciona sem o Home Assistant. No Prime, é preciso já existir pelo menos um agendamento na casa. Um robô Classic guarda uma limpeza semanal por dia, sem nome, e com divisões só se guardar um Smart Map.",
       "fields": {
         "name": {
           "name": "Nome",
@@ -2742,7 +2742,7 @@
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda. No Prime, um novo precisa como base de um agendamento da casa toda."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",
@@ -2792,7 +2792,7 @@
         },
         "rooms": {
           "name": "Divisões",
-          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda."
+          "description": "Nomes de divisões, ou IDs de divisão como map1/12, pela ordem de limpeza. Uma lista vazia: a casa toda. No Prime, só num agendamento que já a limpa toda."
         },
         "pad_wetness": {
           "name": "Humidade da mopa",

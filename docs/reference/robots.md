@@ -76,7 +76,7 @@ protocol does not give the data. Where that is so, the reason is in
 | `get_rooms`, `get_missions`, `get_mission`, `plan_clean` | ✓ | ✓ |
 | [Starts that wait for the battery](../guides/scripts-and-assist.md#start-a-room-only-once-the-battery-covers-it) | ✓ | ✓ |
 | [*Ready for a new mission*](../guides/scripts-and-assist.md#when-the-robot-will-take-the-next-mission), [the cloud's report of a mission](../guides/scripts-and-assist.md#when-the-cloud-has-reported-a-mission) | ✓ | — (built on the local connection and Classic's cloud report) |
-| [Schedule actions](../guides/schedules.md#changing-schedules-from-a-script-or-a-dashboard) | ✓ (weekly, one cleaning per day, no rooms) | ✓ |
+| [Schedule actions](../guides/schedules.md#changing-schedules-from-a-script-or-a-dashboard) | ✓ (weekly, no name; rooms on Smart Map robots) | ✓ |
 | Learning reasons, estimate quality, battery per mission | ✓ | ✓ (battery only for missions seen running) |
 | Area last vacuumed / mopped, pause timeout, shipped blueprints | ✓ | ✓ |
 | [Cloud stream times](status-and-controls.md#cloud-stream-times) | — (one local connection, `mqtt_stale`) | ✓ |

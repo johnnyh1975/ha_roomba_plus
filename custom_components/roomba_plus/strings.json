@@ -204,7 +204,7 @@
       },
       "zones": {
         "title": "Name detected rooms",
-        "description": "{map}\n\n{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.\n\nType a name into the field for each room you want to name, and leave the rest empty. Named rooms appear in the “Select zone” list and in the mission history."
+        "description": "{map}\n\n{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.\n\nType a name into the field for each room you want to name, and leave the rest empty. The map and the mission history then show the names."
       },
       "smart_zones": {
         "title": "Name rooms",
@@ -2186,7 +2186,7 @@
         "step": {
           "init": {
             "title": "Name detected rooms",
-            "description": "{map}\n\n{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.\n\nType a name into the field for each room you want to name, and leave the rest empty. Named rooms appear in the “Select zone” list and in the mission history."
+            "description": "{map}\n\n{robot}: these rooms from the robot's cleaning runs have no name yet: {zone_ids}. This robot keeps no map of its own, so the rooms are Roomba+'s: it divides the floor the robot has covered at its narrow points.\n\nOn the map above, each room is a colored patch with its number, or its name once it has one; the green dot is the dock. The map is drawn from the dock, so it may be turned compared with your floor plan. The field with the same number names the room.\n\nType a name into the field for each room you want to name, and leave the rest empty. The map and the mission history then show the names."
           }
         },
         "abort": {
@@ -2722,7 +2722,7 @@
     },
     "create_schedule": {
       "name": "Create schedule",
-      "description": "Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without rooms or a name.",
+      "description": "Creates a cleaning schedule on the robot, so it runs without Home Assistant. On Prime it needs at least one schedule in the household already. A Classic robot stores one weekly cleaning per day, without a name, and with rooms only if it keeps a Smart Map.",
       "fields": {
         "name": {
           "name": "Name",
@@ -2742,7 +2742,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home."
+          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. On Prime, a new one needs a whole-home schedule to start from."
         },
         "pad_wetness": {
           "name": "Pad wetness",
@@ -2792,7 +2792,7 @@
         },
         "rooms": {
           "name": "Rooms",
-          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home."
+          "description": "Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. On Prime, only for a schedule that already cleans it."
         },
         "pad_wetness": {
           "name": "Pad wetness",

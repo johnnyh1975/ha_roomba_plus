@@ -204,7 +204,7 @@
       },
       "zones": {
         "title": "Erkannte Räume benennen",
-        "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Benannte Räume erscheinen in der Liste „Zone auswählen“ und im Reinigungsverlauf."
+        "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Die Karte und der Reinigungsverlauf zeigen dann die Namen."
       },
       "smart_zones": {
         "title": "Räume benennen",
@@ -2186,7 +2186,7 @@
         "step": {
           "init": {
             "title": "Erkannte Räume benennen",
-            "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Benannte Räume erscheinen in der Liste „Zone auswählen“ und im Reinigungsverlauf."
+            "description": "{map}\n\n{robot}: Diese Räume aus den Reinigungsfahrten des Roboters haben noch keinen Namen: {zone_ids}. Dieser Roboter speichert keine eigene Karte, die Räume stammen von Roomba+: Es teilt die befahrene Fläche an ihren Engstellen auf.\n\nAuf der Karte oben ist jeder Raum eine farbige Fläche mit seiner Nummer, oder mit seinem Namen, sobald er einen hat; der grüne Punkt ist die Ladestation. Die Karte ist von der Ladestation aus gezeichnet und kann deshalb gegenüber deinem Grundriss gedreht sein. Das Feld mit derselben Nummer benennt den Raum.\n\nTrag für jeden Raum, den du benennen möchtest, einen Namen in sein Feld ein und lass die übrigen leer. Die Karte und der Reinigungsverlauf zeigen dann die Namen."
           }
         },
         "abort": {
@@ -2722,7 +2722,7 @@
     },
     "create_schedule": {
       "name": "Zeitplan anlegen",
-      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Räume und ohne Namen.",
+      "description": "Legt auf dem Roboter einen Reinigungszeitplan an, der auch ohne Home Assistant läuft. Auf Prime braucht es bereits mindestens einen Zeitplan im Haushalt. Ein Classic-Roboter speichert eine wöchentliche Reinigung je Tag, ohne Namen, und mit Räumen nur, wenn er eine Smart Map speichert.",
       "fields": {
         "name": {
           "name": "Name",
@@ -2742,7 +2742,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause. Auf Prime braucht ein neuer Zeitplan dafür einen vorhandenen für das ganze Zuhause als Vorlage."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
@@ -2792,7 +2792,7 @@
         },
         "rooms": {
           "name": "Räume",
-          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause."
+          "description": "Raumnamen oder Raum-IDs wie map1/12, in Reinigungsreihenfolge. Eine leere Liste: das ganze Zuhause. Auf Prime nur bei einem Zeitplan, der es schon reinigt."
         },
         "pad_wetness": {
           "name": "Pad-Feuchtigkeit",
