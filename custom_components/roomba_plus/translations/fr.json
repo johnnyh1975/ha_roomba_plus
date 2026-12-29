@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Votre compte iRobot a trop de sessions actives. Fermez l'application iRobot sur votre téléphone, puis réessayez.",
       "cloud_no_robots": "Votre compte iRobot ne contient aucun robot.",
       "cloud_robot_ambiguous": "Votre compte iRobot contient plusieurs robots et aucun n'a été choisi.",
+      "cloud_robot_unknown": "Votre compte iRobot ne contient pas ce robot. Vérifiez dans l'application iRobot que le robot est associé à ce compte.",
       "cloud_request_refused": "Le cloud iRobot a refusé la demande de connexion.",
       "cloud_rate_limited": "Le cloud iRobot a reçu trop de requêtes. Réessayez plus tard.",
       "cloud_server_error": "Le cloud iRobot rencontre un problème qui lui est propre. Le problème vient d'iRobot et est généralement temporaire ; réessayez plus tard.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Votre compte iRobot a trop de sessions actives. Fermez l'application iRobot sur votre téléphone, puis réessayez.",
       "cloud_no_robots": "Votre compte iRobot ne contient aucun robot.",
       "cloud_robot_ambiguous": "Votre compte iRobot contient plusieurs robots et aucun n'a été choisi.",
+      "cloud_robot_unknown": "Votre compte iRobot ne contient pas ce robot. Vérifiez dans l'application iRobot que le robot est associé à ce compte.",
       "cloud_request_refused": "Le cloud iRobot a refusé la demande de connexion.",
       "cloud_rate_limited": "Le cloud iRobot a reçu trop de requêtes. Réessayez plus tard.",
       "cloud_server_error": "Le cloud iRobot rencontre un problème qui lui est propre. Le problème vient d'iRobot et est généralement temporaire ; réessayez plus tard.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Votre compte iRobot contient plusieurs robots et aucun n'a été choisi."
+    },
+    "cloud_robot_unknown": {
+      "message": "Votre compte iRobot ne contient pas ce robot. Vérifiez dans l'application iRobot que le robot est associé à ce compte."
     },
     "cloud_request_refused": {
       "message": "Le cloud iRobot a refusé la requête."

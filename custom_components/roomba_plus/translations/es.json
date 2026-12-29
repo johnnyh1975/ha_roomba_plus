@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo.",
       "cloud_no_robots": "Tu cuenta de iRobot no tiene robots.",
       "cloud_robot_ambiguous": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno.",
+      "cloud_robot_unknown": "Tu cuenta de iRobot no tiene este robot. Comprueba en la app de iRobot que el robot pertenece a esta cuenta.",
       "cloud_request_refused": "La nube de iRobot rechazó la solicitud de inicio de sesión.",
       "cloud_rate_limited": "La nube de iRobot ha recibido demasiadas solicitudes. Inténtalo más tarde.",
       "cloud_server_error": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal; inténtalo más tarde.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Tu cuenta de iRobot tiene demasiadas sesiones activas. Cierra la app de iRobot en tu teléfono e inténtalo de nuevo.",
       "cloud_no_robots": "Tu cuenta de iRobot no tiene robots.",
       "cloud_robot_ambiguous": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno.",
+      "cloud_robot_unknown": "Tu cuenta de iRobot no tiene este robot. Comprueba en la app de iRobot que el robot pertenece a esta cuenta.",
       "cloud_request_refused": "La nube de iRobot rechazó la solicitud de inicio de sesión.",
       "cloud_rate_limited": "La nube de iRobot ha recibido demasiadas solicitudes. Inténtalo más tarde.",
       "cloud_server_error": "La nube de iRobot tiene un problema propio. Es un problema de iRobot y suele ser temporal; inténtalo más tarde.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Tu cuenta de iRobot tiene varios robots y no se ha elegido ninguno."
+    },
+    "cloud_robot_unknown": {
+      "message": "Tu cuenta de iRobot no tiene este robot. Comprueba en la app de iRobot que el robot pertenece a esta cuenta."
     },
     "cloud_request_refused": {
       "message": "La nube de iRobot rechazó la solicitud."

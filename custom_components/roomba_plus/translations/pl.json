@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Twoje konto iRobot ma zbyt wiele aktywnych sesji. Zamknij aplikację iRobot na telefonie i spróbuj ponownie.",
       "cloud_no_robots": "Twoje konto iRobot nie ma żadnych robotów.",
       "cloud_robot_ambiguous": "Twoje konto iRobot ma kilka robotów i żaden nie został wybrany.",
+      "cloud_robot_unknown": "Na Twoim koncie iRobot nie ma tego robota. Sprawdź w aplikacji iRobot, czy robot jest przypisany do tego konta.",
       "cloud_request_refused": "Chmura iRobot odrzuciła żądanie logowania.",
       "cloud_rate_limited": "Chmura iRobot otrzymała zbyt wiele żądań. Spróbuj ponownie później.",
       "cloud_server_error": "Chmura iRobot ma własny problem. Problem leży po stronie iRobot i zwykle jest przejściowy; spróbuj ponownie później.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Twoje konto iRobot ma zbyt wiele aktywnych sesji. Zamknij aplikację iRobot na telefonie i spróbuj ponownie.",
       "cloud_no_robots": "Twoje konto iRobot nie ma żadnych robotów.",
       "cloud_robot_ambiguous": "Twoje konto iRobot ma kilka robotów i żaden nie został wybrany.",
+      "cloud_robot_unknown": "Na Twoim koncie iRobot nie ma tego robota. Sprawdź w aplikacji iRobot, czy robot jest przypisany do tego konta.",
       "cloud_request_refused": "Chmura iRobot odrzuciła żądanie logowania.",
       "cloud_rate_limited": "Chmura iRobot otrzymała zbyt wiele żądań. Spróbuj ponownie później.",
       "cloud_server_error": "Chmura iRobot ma własny problem. Problem leży po stronie iRobot i zwykle jest przejściowy; spróbuj ponownie później.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Twoje konto iRobot ma kilka robotów i żaden nie został wybrany."
+    },
+    "cloud_robot_unknown": {
+      "message": "Na Twoim koncie iRobot nie ma tego robota. Sprawdź w aplikacji iRobot, czy robot jest przypisany do tego konta."
     },
     "cloud_request_refused": {
       "message": "Chmura iRobot odrzuciła żądanie."

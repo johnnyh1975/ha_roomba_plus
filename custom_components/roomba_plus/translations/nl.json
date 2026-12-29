@@ -150,6 +150,7 @@
       "cloud_too_many_sessions": "Je iRobot-account heeft te veel actieve sessies. Sluit de iRobot-app op je telefoon en probeer het opnieuw.",
       "cloud_no_robots": "Je iRobot-account heeft geen robots.",
       "cloud_robot_ambiguous": "Je iRobot-account heeft meerdere robots en er is er geen gekozen.",
+      "cloud_robot_unknown": "Je iRobot-account bevat deze robot niet. Controleer in de iRobot-app of de robot bij dit account hoort.",
       "cloud_request_refused": "De iRobot-cloud heeft het aanmeldverzoek geweigerd.",
       "cloud_rate_limited": "De iRobot-cloud heeft te veel verzoeken ontvangen. Probeer het later opnieuw.",
       "cloud_server_error": "De iRobot-cloud heeft zelf een probleem. Dit ligt aan iRobot en is meestal tijdelijk; probeer het later opnieuw.",
@@ -538,6 +539,7 @@
       "cloud_too_many_sessions": "Je iRobot-account heeft te veel actieve sessies. Sluit de iRobot-app op je telefoon en probeer het opnieuw.",
       "cloud_no_robots": "Je iRobot-account heeft geen robots.",
       "cloud_robot_ambiguous": "Je iRobot-account heeft meerdere robots en er is er geen gekozen.",
+      "cloud_robot_unknown": "Je iRobot-account bevat deze robot niet. Controleer in de iRobot-app of de robot bij dit account hoort.",
       "cloud_request_refused": "De iRobot-cloud heeft het aanmeldverzoek geweigerd.",
       "cloud_rate_limited": "De iRobot-cloud heeft te veel verzoeken ontvangen. Probeer het later opnieuw.",
       "cloud_server_error": "De iRobot-cloud heeft zelf een probleem. Dit ligt aan iRobot en is meestal tijdelijk; probeer het later opnieuw.",
@@ -3120,6 +3122,9 @@
     },
     "cloud_robot_ambiguous": {
       "message": "Je iRobot-account heeft meerdere robots en er is er geen gekozen."
+    },
+    "cloud_robot_unknown": {
+      "message": "Je iRobot-account bevat deze robot niet. Controleer in de iRobot-app of de robot bij dit account hoort."
     },
     "cloud_request_refused": {
       "message": "De iRobot-cloud heeft het verzoek geweigerd."

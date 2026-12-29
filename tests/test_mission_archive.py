@@ -1161,6 +1161,12 @@ class TestTheCourseOfAMission:
         assert read_again.wifi_bars == raw["wlBars"]
         assert read_again.pmaps_info[0]["pmap_id"] == raw["pmaps_info"][0]["pmap_id"]
 
+    def test_the_wifi_is_stored_as_the_robot_sends_it(self):
+        history = json.loads((FIXTURES / "irobot_missionhistory_i3plus.json").read_text())
+        assert any(raw["wlBars"] != raw["wlBars"][::-1] for raw in history)
+        for raw in history:
+            assert mission_from_history(raw).wifi_bars == raw["wlBars"]
+
     def test_the_map_is_known_from_either_field(self):
         history = json.loads((FIXTURES / "irobot_missionhistory_i3plus.json").read_text())
         for raw in history:
