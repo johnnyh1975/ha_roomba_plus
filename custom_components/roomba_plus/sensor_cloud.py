@@ -37,7 +37,7 @@ from .const import (
 )
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry
-from .cloud_coordinator import IrobotCloudCoordinator
+from .cloud_coordinator import IrobotCloudCoordinator, first_known
 from .sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_quality_pct,
@@ -251,7 +251,7 @@ def _raw_cleaning_speed(records: list[dict[str, Any]]) -> StateType:
     speeds = []
     for r in records:
         sqft = r.get("sqft")
-        run_m = r.get("runM") or r.get("durationM")
+        run_m = first_known(r, "runM", "durationM")
         if sqft is not None and run_m and float(run_m) > 0:
             m2_per_min = float(sqft) * SQFT_TO_M2 / float(run_m)
             speeds.append(m2_per_min)
@@ -381,8 +381,10 @@ def _raw_recharge_fraction(records: list[dict[str, Any]]) -> StateType:
     """
     fractions = []
     for r in records:
-        chrg_m = r.get("chrgM") or r.get("recharge_min")
-        dur_m  = r.get("durationM") or r.get("duration_min")
+        # A mission without a recharge says 0, which is a figure (#343):
+        # dropped, only the missions that recharged were left to count.
+        chrg_m = first_known(r, "chrgM", "recharge_min")
+        dur_m  = first_known(r, "durationM", "duration_min")
         if chrg_m is not None and dur_m and float(dur_m) > 0:
             fractions.append(float(chrg_m) / float(dur_m) * 100)
     if not fractions:
@@ -422,7 +424,7 @@ def _raw_cleaning_speed_trend(records: list[dict[str, Any]]) -> StateType:
             continue
 
         sqft = r.get("sqft")
-        run_m = r.get("runM") or r.get("durationM")
+        run_m = first_known(r, "runM", "durationM")
         if sqft is not None and run_m and float(run_m) > 0:
             filtered.append(float(sqft) / float(run_m))
 
@@ -679,8 +681,16 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
         self._attr_unique_id = f"{self.robot_unique_id}_cleaning_analytics_30d"
 
     @property
+    def _runtime_stats(self) -> dict[str, Any]:
+        """The window's totals, where the coordinator puts them: under
+        `mission_history`. Read one level up, the sensor stayed unknown
+        on every Classic robot (#342)."""
+        history = (self._coordinator.data or {}).get("mission_history") or {}
+        return history.get("runtimeStats") or {}
+
+    @property
     def native_value(self) -> StateType:
-        sqft = (self._coordinator.data.get("runtimeStats") or {}).get("sqft")
+        sqft = self._runtime_stats.get("sqft")
         if sqft is None:
             return None
         return round(float(sqft) * SQFT_TO_M2, 1)
@@ -688,7 +698,7 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs: dict[str, Any] = {}
-        stats = (self._coordinator.data.get("runtimeStats") or {})
+        stats = self._runtime_stats
         hr = stats.get("hr")
         mn = stats.get("min")
         if hr is not None and mn is not None:

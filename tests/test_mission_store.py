@@ -6383,3 +6383,29 @@ def test_an_anomaly_is_one_of_the_known_reasons(stats, record, typical):
 
     profile = None if typical is None else SimpleNamespace(typical_coverage_sqft=typical)
     assert MissionStore().anomaly_reason(record, stats, profile) in _REASONS
+
+
+class TestACancelledMissionIsNotCompleted:
+    """#339 (@BookCatKid, j7): paused, given up by the robot after 90
+    minutes, `cncl` in the cloud and completed here."""
+
+    CLOUD = {"done": "cncl", "done_raw": "cncl", "runM": 0, "durationM": 90, "sqft": 0}
+
+    def test_the_cloud_corrects_it(self):
+        local = _local_rec(started_ts=1700000000, ended_ts=1700005400)
+        local["result"] = "completed"
+        local["last_cleaned_rooms"] = ["Kitchen"]
+        store = _make_store([local])
+        store.backfill_from_cloud([{**_cloud_rec(1700000000, 1700005400), **self.CLOUD}])
+        assert store._records[0]["result"] == "cancelled"
+        assert store.room_cleaning_history() == {}, "nothing was cleaned"
+
+    def test_a_room_cleaned_before_it_was_cancelled_stays(self):
+        local = _local_rec(started_ts=1700000000, ended_ts=1700005400)
+        local["result"] = "completed"
+        local["last_cleaned_rooms"] = ["Kitchen"]
+        store = _make_store([local])
+        store.backfill_from_cloud([{
+            **_cloud_rec(1700000000, 1700005400), **self.CLOUD, "runM": 12, "sqft": 90}])
+        assert store._records[0]["result"] == "cancelled"
+        assert list(store.room_cleaning_history()) == ["Kitchen"]

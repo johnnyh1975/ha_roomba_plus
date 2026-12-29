@@ -1768,7 +1768,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X204', 'mission_completed fires for a mission that ended long before Home Assistant came back (C8)',
         'callbacks.py',
-        '    if not ended_at_ts:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
+        '    if not ended_while_away:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
         '    if True:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
         ('tests/test_callbacks.py',),
     ),

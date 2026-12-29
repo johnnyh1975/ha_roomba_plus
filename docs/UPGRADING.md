@@ -58,6 +58,15 @@ What you may notice, on Classic robots:
   was sent.
 - **A robot without a saved map reloads once** after it reports its first
   one, when it has been on its dock for 15 minutes.
+- **`device_tracker.<robot>` says `Stopped`** (in your language) when the
+  mission is over and the robot is not on its dock; until 4.9.1 it said
+  `Docked`. On Prime too.
+- **A mission stopped before it was done is `cancelled`**, where the robot
+  or iRobot's cloud counts it so. Until 4.9.1 it could be `completed`.
+  Stored missions are corrected as far back as the cloud's history goes, so
+  the completion rate and the streak can drop.
+- **The 30-day cleaning analytics sensor has a value**, and the mission
+  progress leaves out the time a robot was paused or stuck.
 
 ---
 ## v4.9.1 — from v4.9.0

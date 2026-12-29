@@ -21,6 +21,7 @@ import logging
 import math
 import statistics
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -240,6 +241,15 @@ def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def first_known(record: Mapping[str, Any], *keys: str) -> Any:
+    """The first of `keys` the record has a value for; 0 is one.
+
+    `a or b` took a 0 for missing (#343): a mission paused for 90 minutes
+    has `runM: 0`, and counted as 90 minutes of cleaning.
+    """
+    return next((record[key] for key in keys if record.get(key) is not None), None)
+
+
 def _aggregate_history(records: list[Any]) -> dict[str, Any]:
     """Aggregate a list of individual mission records into totals.
 
@@ -268,6 +278,7 @@ def _aggregate_history(records: list[Any]) -> dict[str, Any]:
 
     total_min  = 0
     total_sqft = 0
+    has_min    = False
     has_sqft   = False
 
     # nMssn is the lifetime counter embedded in each record.
@@ -286,8 +297,10 @@ def _aggregate_history(records: list[Any]) -> dict[str, Any]:
             continue
         # Use runM (actual cleaning time) preferred over durationM (incl. recharge)
         # Fall back chain: runM -> durationM -> doneM
-        duration_m = r.get("runM") or r.get("durationM") or r.get("doneM") or 0
-        total_min += int(duration_m)
+        duration_m = first_known(r, "runM", "durationM", "doneM")
+        if duration_m is not None:
+            total_min += int(duration_m)
+            has_min = True
         sqft = r.get("sqft")
         if sqft is not None:
             total_sqft += int(sqft)
@@ -296,7 +309,7 @@ def _aggregate_history(records: list[Any]) -> dict[str, Any]:
     result: dict[str, Any] = {
         "bbmssn": {"nMssn": n_mssn},
     }
-    if total_min > 0:
+    if has_min:
         result["runtimeStats"] = {
             "hr":  total_min // 60,
             "min": total_min % 60,

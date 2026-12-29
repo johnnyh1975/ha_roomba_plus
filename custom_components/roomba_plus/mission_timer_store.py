@@ -172,6 +172,11 @@ class MissionTimerStore:
         # heuristic: charging time is something the robot tells us directly,
         # not something we infer from MQTT silence.
         self.recharge_min: float = 0.0
+        #: Seconds the mission stood still -- paused or stuck -- without
+        #: the stretch that is running (#337), and when that one began
+        #: (wall clock, so it survives a restart).
+        self.paused_sec: float = 0.0
+        self.paused_since: float = 0.0
 
     # ── Persistence ───────────────────────────────────────────────────────────
 
@@ -228,6 +233,8 @@ class MissionTimerStore:
             ]
             self.mission_started_wall_ts = float(data.get("mission_started_wall_ts", 0))
             self.recharge_min          = float(data.get("recharge_min", 0))
+            self.paused_sec            = float(data.get("paused_sec", 0))
+            self.paused_since          = float(data.get("paused_since", 0))
             self.snapshot_ts          = snapshot_ts
             _LOGGER.debug(
                 "MissionTimerStore: resumed mission=%s run_sec=%.0f rooms=%s idx=%d",
@@ -258,6 +265,8 @@ class MissionTimerStore:
             "learned_rooms":       self.learned_rooms,
             "mission_started_wall_ts": self.mission_started_wall_ts,
             "recharge_min":        self.recharge_min,
+            "paused_sec":          self.paused_sec,
+            "paused_since":        self.paused_since,
             "snapshot_ts":         time.time(),
         }
 
@@ -416,6 +425,24 @@ class MissionTimerStore:
             self.recharge_positions.append(self.current_room_idx)
         self._schedule_save(hass, entry_id)
 
+    def note_standing(self, standing: bool, hass: HomeAssistant, entry_id: str) -> None:
+        """Whether the mission stands still now: paused or stuck (#337)."""
+        if self.mission_id is None or standing == (self.paused_since > 0):
+            return
+        now = time.time()
+        if standing:
+            self.paused_since = now
+        else:
+            self.paused_sec += max(0.0, now - self.paused_since)
+            self.paused_since = 0.0
+        self._schedule_save(hass, entry_id)
+
+    @property
+    def standing_sec(self) -> float:
+        """Seconds the mission has stood still, the running stretch included."""
+        running = time.time() - self.paused_since if self.paused_since > 0 else 0.0
+        return self.paused_sec + max(0.0, running)
+
     def on_phase_run(self, mission_id: str, hass: HomeAssistant, entry_id: str) -> None:
         """Called each time phase=="run" is observed in MQTT.
 
@@ -455,6 +482,8 @@ class MissionTimerStore:
             # the live recharge_min mirror for the new mission.
             self.mission_started_wall_ts = time.time()
             self.recharge_min    = 0.0
+            self.paused_sec      = 0.0
+            self.paused_since    = 0.0
             # AND THE ROOMS (4.4.0). set_mission_plan() resets them only
             # for a mission id it has not seen, and this line sets the id
             # first -- so a mission whose end was missed handed its room
@@ -703,6 +732,8 @@ class MissionTimerStore:
         self.learned_rooms       = []
         self.mission_started_wall_ts = 0.0
         self.recharge_min        = 0.0
+        self.paused_sec          = 0.0
+        self.paused_since        = 0.0
         self.snapshot_ts         = 0.0
         self._last_phase_ts      = 0.0
         self._schedule_save(hass, entry_id)
@@ -738,7 +769,8 @@ class MissionTimerStore:
     @property
     def effective_elapsed_min(self) -> float | None:
         """v2.9.0 — Effektive Mission-Dauer: mission_duration_min minus
-        robot-confirmed recharge_min. Replaces the old gap-clamped run_sec
+        robot-confirmed recharge_min and the time the mission stood still,
+        paused or stuck (#337). Replaces the old gap-clamped run_sec
         as the basis for mission_progress's percentage/elapsed_run_min/
         estimated_remaining_min attributes.
 
@@ -753,7 +785,7 @@ class MissionTimerStore:
         duration = self.mission_duration_min
         if duration is None:
             return None
-        return max(0.0, round(duration - self.recharge_min, 1))
+        return max(0.0, round(duration - self.recharge_min - self.standing_sec / 60, 1))
 
     @property
     def current_room(self) -> str | None:

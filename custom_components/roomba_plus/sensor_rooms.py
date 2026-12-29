@@ -959,7 +959,8 @@ def _resolve_smart_tier_room_state(config_entry: Any) -> dict[str, Any]:
     planned_order: list[str] = _get_planned_room_order(data)
     # v2.9.0 — elapsed is now (mission_duration_min - recharge_min) * 60,
     # i.e. wall-clock time since mission start MINUS robot-confirmed
-    # recharge minutes (hmMidMsn/rechrgM, F4e) — no time-based gap clamp.
+    # recharge minutes (hmMidMsn/rechrgM, F4e) and the time it stood
+    # still (#337) — no time-based gap clamp.
     # Falls back to the old live-delta clamp-based calculation only for a
     # mission that was already in progress when this code shipped (its
     # mission_started_wall_ts is 0 since that field didn't exist yet) —
@@ -1383,13 +1384,16 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         # either. But `mssnStrtTm` is there -- a wall-clock timestamp of
         # when this mission began -- and needs no accumulating at all.
         #
-        # THIS IS WALL TIME, pauses included: "how far through is this
-        # mission" is a question about the clock on the wall. `run_sec`
+        # THIS IS WALL TIME, drives and silences included. `run_sec`
         # stays what it is, and the room transition guard keeps using it,
         # because "has this room had enough cleaning" is a different
         # question.
         #
-        # RECHARGES ARE NOT. The figure it is held against is cleaning
+        # PAUSES ARE NOT (#337): @BookCatKid's j7, paused after ten
+        # seconds, went from 2% to 99% when it resumed 90 minutes later.
+        # Nor is the time it is stuck.
+        #
+        # RECHARGES ARE NOT EITHER. The figure it is held against is cleaning
         # time; @djdelorie's j7+ (#286) came off an 85-minute recharge
         # with 156 minutes on the clock against 116 to clean, and read
         # 100% for the rest of the mission.
@@ -1400,6 +1404,9 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             _recharged = getattr(mts, "recharge_min", 0) or 0
             if isinstance(_recharged, (int, float)) and not isinstance(_recharged, bool):
                 _elapsed_wall = max(0.0, _elapsed_wall - float(_recharged) * 60)
+            _standing = getattr(mts, "standing_sec", 0)
+            if isinstance(_standing, (int, float)) and not isinstance(_standing, bool):
+                _elapsed_wall = max(0.0, _elapsed_wall - float(_standing))
 
         effective_min = mts.effective_elapsed_min
         elapsed = (

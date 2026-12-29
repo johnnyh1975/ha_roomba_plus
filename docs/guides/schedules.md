@@ -101,7 +101,7 @@ Roomba+ only puts back a hold it set itself; a hold you set with the *Schedule h
 |---|---|
 | Clean opportunities (7 days) | Away windows long enough for a full clean |
 | Clean utilisation (7 days) | Share of those windows that ended in a clean |
-| Next likely clean window | A forecast from the away pattern |
+| Next likely clean window | The hour most cleans of the last 14 days began in |
 | Optimal clean window | The best hour today; `window_is_today` says whether it is today or tomorrow |
 
 ## Demand cleaning

@@ -1833,6 +1833,17 @@ class TestARechargeIsNotProgress:
         # 156 minutes on the clock, 85 of them charging: 71 of 120.
         assert self._sensor("run", recharged=85, minutes_on_clock=156).native_value == 59
 
+    def test_nor_is_the_time_it_was_paused(self):
+        """#337 (@BookCatKid, j7): 2% before a 90-minute pause, 99% after."""
+        import time
+
+        sensor = self._sensor("run", recharged=0, minutes_on_clock=90.3)
+        timer = sensor._config_entry.runtime_data.mission_timer_store
+        timer.mission_started_wall_ts = time.time() - 90.3 * 60
+        timer.paused_sec = 90 * 60
+        assert sensor.native_value == 0
+        assert timer.effective_elapsed_min == 0.3
+
     def test_a_recharge_in_the_middle_holds_the_figure(self):
         assert self._sensor("charge", recharged=0, minutes_on_clock=75, last=62).native_value == 62
 
