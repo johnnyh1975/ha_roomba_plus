@@ -284,8 +284,8 @@ The robot keeps its schedules and settings, and the iRobot app works as before.
   a description.
 - **Translations** — English, German, French, Italian, Spanish, Portuguese, Dutch and Polish.
   A native speaker's corrections are welcome as an issue or a pull request.
-- **Code** — pull requests are welcome; [AGENTS.md](AGENTS.md) has the rules and the checks
-  to run. For anything larger than a small fix, open an issue first.
+- **Code** — pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how, and
+  [AGENTS.md](AGENTS.md) has the rules and the checks to run. For anything larger than a small fix, open an issue first.
 
 ## Credits
 
