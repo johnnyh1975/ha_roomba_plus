@@ -128,7 +128,7 @@ class PrimeCleaningAnalytics30dSensor(_PrimeAnalyticsSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         records = self._records
         attrs: dict[str, Any] = {}
-        minutes = [r.duration_min for r in records if r.duration_min is not None]
+        minutes = [r.run_min for r in records if r.run_min is not None]
         if minutes:
             attrs["time_h"] = round(sum(minutes) / 60, 1)
         density = mission_statistics.dirt_density(records)
@@ -147,15 +147,9 @@ class PrimeEventCounts30dSensor(_PrimeAnalyticsSensor):
         key="event_counts_30d", translation_key="event_counts_30d",
     )
 
-    def _last_error(self) -> MissionRecord | None:
-        for r in self._records:
-            if r.result == "stuck" and r.error_code:
-                return r
-        return None
-
     @property
     def native_value(self) -> StateType:
-        last = self._last_error()
+        last = mission_statistics.last_error(self._records)
         return last.error_code if last else None
 
     @property
@@ -168,7 +162,7 @@ class PrimeEventCounts30dSensor(_PrimeAnalyticsSensor):
             attrs["evacuations"] = mission_statistics.evacuations(records)
         if any(r.dirt is not None for r in records):
             attrs["dirt_events"] = mission_statistics.dirt_events(records)
-        return {**attrs, **error_attributes(self._last_error(), prime=True)}
+        return {**attrs, **error_attributes(mission_statistics.last_error(records), prime=True)}
 
 
 class PrimeMissionsPerChargeSensor(_PrimeAnalyticsSensor):

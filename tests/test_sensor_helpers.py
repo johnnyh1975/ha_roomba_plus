@@ -4,6 +4,7 @@ import datetime
 from unittest.mock import MagicMock, patch
 
 
+from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.sensor_core import SENSORS
 from custom_components.roomba_plus.sensor_helpers import (
     _parse_netinfo_addr,
@@ -1121,6 +1122,21 @@ class TestStoreBackedHelpers:
         store = MagicMock()
         store.presence_windows.return_value = []
         assert sh._presence_utilisation(_ent(mission_store=store), 14) is None
+
+    def test_a_clean_that_got_stuck_and_went_on_says_how_long_a_clean_takes(self):
+        """The missions figure counts it as finished, this one did not. One
+        without a known duration counted as 0 minutes."""
+        store = MissionStore()
+        now = dt_util.utcnow()
+        for n, (result, minutes) in enumerate([
+            ("completed", 20), ("stuck_and_resumed", 100), ("completed", None), ("stuck", 500),
+        ]):
+            store.append_validated(record_of({
+                "id": f"m_{n}", "started_at": (now - datetime.timedelta(days=n + 1)).isoformat(),
+                "ended_at": now.isoformat(), "result": result, "duration_min": minutes,
+            }))
+        assert sh._clean_minutes(store) == 60
+        assert sh._clean_minutes(MissionStore()) == 45
 
     def test_too_few_windows_give_no_likely_window(self):
         store = MagicMock()

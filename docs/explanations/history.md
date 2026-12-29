@@ -74,7 +74,7 @@ On a Classic robot the dirt count arrives with iRobot's mission history, minutes
 | Sensor | State | Attributes |
 |---|---|---|
 | `sensor.{name}_cleaning_performance` | completion rate (%) | speed, trend, coverage_pct, clean_streak, `dirt_trend`, `dirt_cause` |
-| `sensor.{name}_cleaning_analytics_30d` | cleaned area (m²) | time_h, dirt_density, recharge_pct |
+| `sensor.{name}_cleaning_analytics_30d` | cleaned area (m²) | time_h (cleaning, without recharging and pauses), dirt_density, recharge_pct |
 | `sensor.{name}_wifi_health` | average Wi-Fi signal (%), from the bars over recent missions | `weakest_bucket_observed` (fewest bars seen, 0–4), `stability_pct` (spread in bars, not a percentage) |
 | `sensor.{name}_event_counts_30d` | last error code | recharges, evacuations, dirt_events, error_time |
 | `sensor.{name}_robot_health_score` | 0–100 from battery retention, navigation, cleaning speed trend, unusual missions and stuck rate | `status_text`, `recommendation`; Unknown until 20 missions |
