@@ -109,8 +109,8 @@ class TestTheRoomsFormat:
             ("sat~2", True, "18:00"),
         ]
         assert shown[0]["rooms"] == [
-            {"id": "map1/12", "name": "Kitchen", "kind": "room", "two_pass": None, "careful": None},
-            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone", "two_pass": None, "careful": None},
+            {"id": "map1/12", "name": "Kitchen", "kind": "room", "two_pass": None, "gentle": None},
+            {"id": "map1/zid_3", "name": "Zone 3", "kind": "zone", "two_pass": None, "gentle": None},
         ]
         assert shown[1]["next_run"] is None, "an entry that is off does not run"
         assert shown[2]["next_run"] == "2026-12-05T18:00:00+00:00"
@@ -125,11 +125,11 @@ class TestTheRoomsFormat:
         shown = sch.schedule2_schedules([entry], lambda rid, *_a: {"23": "Kitchen"}.get(rid))
 
         assert shown[0]["rooms"] == [
-            {"id": "map1/23", "name": "Kitchen", "kind": "room", "two_pass": None, "careful": None}
+            {"id": "map1/23", "name": "Kitchen", "kind": "room", "two_pass": None, "gentle": None}
         ]
 
-    def test_rooms_carry_their_passes_and_careful(self) -> None:
-        """A region's stored twoPass / Careful Drive (gentleMode) round-trips,
+    def test_rooms_carry_their_passes_and_gentle_mode(self) -> None:
+        """A region's stored twoPass / gentle mode (gentleMode) round-trips,
         so a card can show and re-edit the per-room choice."""
         entry = {"enabled": True, "start": {"day": [1], "hour": 8, "min": 0},
                  "cmd": {"command": "start", "pmap_id": "map1", "regions": [
@@ -140,7 +140,7 @@ class TestTheRoomsFormat:
                      {"region_id": "7", "type": "rid"},
                  ]}}
         rooms = sch.schedule2_schedules([entry], lambda rid, *_a: None)[0]["rooms"]
-        assert [(r["two_pass"], r["careful"]) for r in rooms] == [
+        assert [(r["two_pass"], r["gentle"]) for r in rooms] == [
             (True, True), (False, False), (None, None),
         ]
 

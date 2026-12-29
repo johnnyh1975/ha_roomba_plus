@@ -52,6 +52,7 @@ protocol does not give the data. Where that is so, the reason is in
 |---|---|---|
 | [Status, controls, errors, debug capture](status-and-controls.md) | ✓ | ✓ |
 | Child lock, eco charge · gentle mode | ✓ · ✓ | ✓ · — (not among the Prime settings) |
+| [Gentle mode per room](../guides/clean-rooms.md) in `clean_room` and schedules | ✓ | — (no known field for it) |
 | [`clean_room`, `vacuum.clean_area`, Smart Start](../guides/clean-rooms.md) | ✓ | ✓ |
 | [Skipping the current room](../guides/clean-rooms.md#skipping-the-current-room) | ✓ (button and command) | command only |
 | [Naming rooms, zone management](../guides/clean-rooms.md#naming-rooms-and-areas) | ✓ | rooms and zones come from the maps (map and zone selects) |

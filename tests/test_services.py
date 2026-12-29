@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.mission_records import record_of
+from tests.mission_records import cloud_missions, record_of
 
 
 @pytest.fixture(autouse=True)
@@ -953,10 +953,10 @@ class TestExplainMission:
         store = _make_mission_store([])  # no local records
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
-        entry.runtime_data.cloud_coordinator.raw_records = [
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600,
              "durationM": 42, "sqft": 300.0, "dirt": 5},
-        ]
+        ])
         call = self._make_call(mission_id="c_1700000000")
         call.hass.config_entries.async_get_entry.return_value = entry
         ent_reg = MagicMock()
@@ -975,7 +975,7 @@ class TestExplainMission:
         store = _make_mission_store([])
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
-        entry.runtime_data.cloud_coordinator.raw_records = []
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([])
         call = self._make_call(mission_id="c_9999999999")
         call.hass.config_entries.async_get_entry.return_value = entry
         ent_reg = MagicMock()
@@ -4335,6 +4335,66 @@ class TestASuctionLevelForOneRun:
         # In its own words (review of 4.9.0b5, C5).
         assert err.value.translation_key == "suction_level_prime_only"
         assert services._run_suction_level(MagicMock(spec=ClassicRoomCleaning), MagicMock(), None) is None
+
+
+class TestGentleModePerRoom:
+    """`gentle` in `room_passes` (#354), from the action to the robot."""
+
+    @pytest.mark.asyncio
+    async def test_a_classic_robot_gets_it_for_the_rooms_that_name_it(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        from tests.fake_classic_robot import FakeClassicRobot
+        from tests.replay import Replay, smart_map
+
+        replay = Replay(hass, monkeypatch)
+        robot = FakeClassicRobot(replay.blid)
+        await replay.setup(
+            {"cap": {"pmaps": 5}, "pmaps": [{"P": "260920T080000"}], "batPct": 100,
+             "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 4, "error": 0,
+                                    "notReady": 0, "mssnStrtTm": 0, "initiator": "none"}},
+            cloud_pmaps=smart_map("P", [("2", "Kitchen", 300), ("3", "Playroom", 300),
+                                        ("4", "Hall", 300)]),
+            robot=robot,
+        )
+        try:
+            before = len(robot.commands)
+            await hass.services.async_call("roomba_plus", "clean_room", {
+                "entity_id": replay.vacuum_entity_id,
+                "room_passes": [{"name": "Playroom", "gentle": True}, {"name": "Hall"},
+                                {"name": "Kitchen", "gentle": False}],
+            }, blocking=True)
+            await hass.async_block_till_done()
+            # The fake does not start, so the start goes out once more.
+            sent = robot.commands[before:]
+            assert len(sent) == 2
+            for command in sent:
+                assert [(r["region_id"], r["params"].get("gentleMode"))
+                        for r in command["regions"]] == [("3", 1), ("4", None), ("2", 0)]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("extra", [{}, {"min_battery": 50}])
+    @pytest.mark.parametrize("gentle", [True, False])
+    async def test_a_prime_robot_refuses_it_at_once(
+        self, hass, monkeypatch, enable_custom_integrations, gentle, extra,
+    ):
+        """Also a start that would wait for the battery first."""
+        from homeassistant.exceptions import ServiceValidationError
+        from tests.replay import PrimeReplay
+
+        replay = PrimeReplay(hass, monkeypatch)
+        await replay.setup({"ro-currentstate": {"batPct": 20}})
+        try:
+            with pytest.raises(ServiceValidationError) as err:
+                await hass.services.async_call("roomba_plus", "clean_room", {
+                    "entity_id": replay.vacuum_entity_id,
+                    "room_passes": [{"name": "Kitchen", "gentle": gentle}], **extra,
+                }, blocking=True)
+            assert err.value.translation_key == "gentle_classic_only"
+        finally:
+            await replay.unload()
 
 
 class TestAStartWaitsForTheBattery:

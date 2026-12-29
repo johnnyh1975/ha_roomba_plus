@@ -30,6 +30,7 @@ from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
 from custom_components.roomba_plus.presence_manager import PresenceManager
+from tests.mission_records import cloud_missions
 
 
 def _make_coordinator(umf_data=None, raw_records=None):
@@ -37,7 +38,7 @@ def _make_coordinator(umf_data=None, raw_records=None):
     coord = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
     coord.data = {
         "umf": umf_data or {},
-        "mission_history_raw": raw_records or [],
+        "missions": cloud_missions(raw_records or []),
         "pmaps": [],
     }
     return coord

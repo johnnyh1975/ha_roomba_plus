@@ -77,7 +77,7 @@ class TestAFinishedMissionReadsOneHundred:
 
 
 from unittest.mock import MagicMock, patch  # noqa: E402
-from tests.mission_records import archived, record_of
+from tests.mission_records import archive_of, archived, cloud_missions, cloud_with_maps, record_of
 
 from tests.conftest import robot_mock  # noqa: E402
 from custom_components.roomba_plus.mission_store import MissionStore  # noqa: E402
@@ -210,9 +210,9 @@ class TestLastMissionSummarySensor:
         sensor = _make_last_mission_summary_sensor(mission_store=store)
         counts = ("recharges", "dirt_events", "evacuations")
         assert [sensor.extra_state_attributes[c] for c in counts] == [None, None, None]
-        store.backfill_from_cloud([{
+        store.backfill_from_cloud(cloud_missions([{
             "startTime": 1798512135, "timestamp": 1798512975, "done": "ok", "nMssn": 945,
-            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}])
+            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}]))
         assert [sensor.extra_state_attributes[c] for c in counts] == [chrgs, dirt, evacs]
 
     def test_a_prime_records_counts(self):
@@ -711,6 +711,24 @@ class TestRoomAccessibilityScoresSensor:
         )
         assert sensor.native_value == 1
         assert sensor.extra_state_attributes["1"]["score"] == 100.0
+
+    def test_the_time_of_a_room_on_another_map_does_not_count(self):
+        """Two rooms equally fast here; room 1 of the other floor is slow."""
+        aligner = MagicMock()
+        aligner.pmap_id = "down"
+        aligner.room_polygons_umf = dict.fromkeys("12", [(0, 0), (100, 0), (100, 100)])
+        aligner.room_areas_m2 = {"1": 10.0, "2": 10.0}
+        here = [{"rid": "1", "ts": 100, "ets": 700}, {"rid": "2", "ts": 700, "ets": 1300}]
+        sensor = _make_room_accessibility_sensor(
+            umf_aligner=aligner,
+            mission_archive=archive_of([
+                {"pmaps_info": [{"pmap_id": "down"}], "room_visits": here},
+                {"pmaps_info": [{"pmap_id": "up"}],
+                 "room_visits": [{"rid": "1", "ts": 100, "ets": 9000}]},
+            ]),
+        )
+        sensor._entry.runtime_data.cloud_coordinator = cloud_with_maps("up", "down")
+        assert [v["score"] for v in sensor.extra_state_attributes.values()] == [100.0, 100.0]
 
     def test_time_per_area_averages_per_mission_not_sum(self):
         """PR #351 — 3 equal-area rooms taking 600 s per clean get equal

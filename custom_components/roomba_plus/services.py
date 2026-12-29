@@ -81,6 +81,7 @@ from .const import (
     ATTR_CLEANING_MODE,
     ATTR_RUN_PAD_WETNESS,
     ATTR_RUN_SUCTION_LEVEL,
+    ATTR_GENTLE,
     ATTR_SMART_SCRUB,
     ATTR_TWO_PASS,
     DOMAIN,
@@ -1046,6 +1047,7 @@ async def _async_clean_rooms_via_backend(
             operating_mode=_modes,
             smart_scrub=_scrubs,
             pad_wetness=_wetnesses,
+            gentle=_per_room_or_global(ATTR_GENTLE, None),
             suction_level=[_suction] * len(room_ids) if _suction is not None else None,
         )
 
@@ -1398,7 +1400,7 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
         per_room_two_pass: list[bool | None] = [
             r.get(ATTR_TWO_PASS) for r in raw_room_passes
         ]
-        # ALL FOUR SETTINGS PER ROOM, not just the pass count.
+        # EVERY SETTING PER ROOM, not just the pass count.
         #
         # `clean_rooms()` has always taken four parallel lists -- passes,
         # cleaning mode, smart scrub, pad wetness -- and three of them
@@ -1409,6 +1411,7 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
             key: [r.get(key) for r in raw_room_passes]
             for key in (
                 ATTR_CLEANING_MODE, ATTR_SMART_SCRUB, ATTR_RUN_PAD_WETNESS,
+                ATTR_GENTLE,
             )
         }
     else:
@@ -1463,6 +1466,16 @@ async def async_handle_clean_room(call: ServiceCall) -> None:
                 "the map is saved in the iRobot app.",
                 translation_domain=DOMAIN,
                 translation_key="not_smart_map",
+            )
+
+        # Before the start, so that one that waits for the battery is
+        # refused now and not when it goes.
+        if isinstance(backend, PrimeRoomCleaning) and any(
+            value is not None for value in per_room_extras.get(ATTR_GENTLE, [])
+        ):
+            raise ServiceValidationError(
+                "Only Classic robots take gentle mode per room",
+                translation_domain=DOMAIN, translation_key="gentle_classic_only",
             )
 
         # ONE PATH FOR BOTH GENERATIONS (this session).
@@ -2507,8 +2520,8 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
     # this module's existing cross-import style (_resolve_pmapv_id etc.).
     record_override = None
     if mission_id is not None and mission_id.startswith("c_"):
-        from .api_views import _resolve_cloud_explain_record
-        record_override = _resolve_cloud_explain_record(data, mission_id)
+        from .api_views import _cloud_mission
+        record_override = _cloud_mission(data, mission_id)
         if record_override is None:
             raise ServiceValidationError(
                 f"explain_mission: mission not found for {entity_id} (id={mission_id})", translation_domain=DOMAIN, translation_key="mission_not_found", translation_placeholders={"entity_id": str(entity_id), "mission_id": str(mission_id)}
@@ -2969,6 +2982,8 @@ def async_register_services(hass: HomeAssistant) -> None:
                         vol.Optional(ATTR_CLEANING_MODE): cv.string,
                         vol.Optional(ATTR_SMART_SCRUB): cv.boolean,
                         vol.Optional(ATTR_RUN_PAD_WETNESS): vol.Coerce(int),
+                        # Per room only: the whole robot has its switch.
+                        vol.Optional(ATTR_GENTLE): cv.boolean,
                     })
                 ]),
             }),

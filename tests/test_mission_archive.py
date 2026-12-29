@@ -28,7 +28,7 @@ from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.mission_record import MissionRecord
 from custom_components.roomba_plus.mission_store import MissionStore
-from tests.mission_records import archive_of
+from tests.mission_records import archive_of, cloud_missions
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -299,6 +299,25 @@ class TestParseDerived:
         raw = {**_raw(fin_events=[{"type": "charge"}]), "chrgs": 0}
         assert mission_from_history(raw).recharge_count == 0
 
+    def test_without_a_count_and_a_timeline_nothing_is_known(self):
+        raw = _raw(fin_events=[])
+        for key in ("chrgs", "evacs", "timeline"):
+            raw.pop(key, None)
+        mission = mission_from_history(raw)
+        assert mission.recharge_count is None and mission.evac_count is None
+
+    def test_how_it_started_and_its_command_are_kept(self):
+        raw = {**_raw(), "dockedAtStart": False, "cmd": {"command": "start", "regions": []}}
+        back = MissionRecord.from_archive(mission_from_history(raw).to_archive())
+        assert back.docked_at_start is False and back.command == raw["cmd"]
+        assert back == mission_from_history(raw), "or every refresh would save it again"
+
+    def test_a_mission_without_a_start_comes_back_the_same(self):
+        raw = {"nMssn": 3, "timestamp": 1700003600, "done": "ok"}
+        mission = mission_from_history(raw)
+        assert mission.id == "c_1700003600"
+        assert MissionRecord.from_archive(mission.to_archive()) == mission
+
     def test_recharges_and_emptyings_are_counted(self):
         raw = _raw(fin_events=[
             {"type": "charge"},
@@ -308,16 +327,6 @@ class TestParseDerived:
         d = mission_from_history(raw)
         assert d.recharge_count == 2
         assert d.evac_count == 1
-
-    def test_uses_classified_result(self):
-        raw = _raw()
-        raw["classified_result"] = "cancelled_by_user"
-        d = mission_from_history(raw)
-        assert d.result == "cancelled_by_user"
-
-
-class TestTimePerRoom:
-    """v3.2.0 ROOM-ACCESS — MissionArchive.time_per_room()."""
 
     def test_empty_below_two_entries(self):
         assert MissionArchive.time_per_room([]) == {}
@@ -926,7 +935,7 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            result = await archive.async_delta_update([_raw(n_mssn=5)], hass, "e")
+            result = await archive.async_delta_update(cloud_missions([_raw(n_mssn=5)]), hass, "e")
         assert result is True
         assert archive.record_count == 1
         assert archive.last_nMssn == 5
@@ -940,7 +949,7 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            result = await archive.async_delta_update([_raw(n_mssn=5)], hass, "e")
+            result = await archive.async_delta_update(cloud_missions([_raw(n_mssn=5)]), hass, "e")
         assert result is False
         assert archive.record_count == 1
 
@@ -976,7 +985,7 @@ class TestMissionArchiveDedupV1:
             # start_time — that's what makes this a reset, not a stale
             # duplicate of the original mission 1).
             result = await archive.async_delta_update(
-                [_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)], hass, "e",
+                cloud_missions([_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)]), hass, "e",
             )
 
         assert result is True, (
@@ -1004,7 +1013,7 @@ class TestMissionArchiveDedupV1:
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             await archive.async_delta_update(
-                [_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)], hass, "e",
+                cloud_missions([_raw(n_mssn=1, start_time=_NOW_TS + 30 * 86400)]), hass, "e",
             )
             # last_nMssn must now reflect the NEW epoch, not the old one.
             assert archive.last_nMssn == 1
@@ -1019,7 +1028,7 @@ class TestMissionArchiveDedupV1:
                 # Mission 2 of the new epoch — must NOT re-trigger the
                 # discontinuity warning (1 < 5 would have, 2 < 1 does not).
                 await archive.async_delta_update(
-                    [_raw(n_mssn=2, start_time=_NOW_TS + 30 * 86400 + 3600)],
+                    cloud_missions([_raw(n_mssn=2, start_time=_NOW_TS + 30 * 86400 + 3600)]),
                     hass, "e",
                 )
             mock_warn.assert_not_called()
@@ -1042,7 +1051,7 @@ class TestMissionArchiveDedupV1:
                 "warning",
             ) as mock_warn:
                 for i in range(1, 6):
-                    await archive.async_delta_update([_raw(n_mssn=i)], hass, "e")
+                    await archive.async_delta_update(cloud_missions([_raw(n_mssn=i)]), hass, "e")
             mock_warn.assert_not_called()
         assert archive.record_count == 5
         assert archive.last_nMssn == 5
@@ -1091,7 +1100,7 @@ class TestMissionArchiveDedupV1:
             ) as mock_warn:
                 # 742 was never archived before — a legitimate gap, not a
                 # recycled value. Far below last_nMssn=858 but NOT a collision.
-                result = await archive.async_delta_update([_raw(n_mssn=742)], hass, "e")
+                result = await archive.async_delta_update(cloud_missions([_raw(n_mssn=742)]), hass, "e")
             mock_warn.assert_not_called()
 
         assert result is True  # appended normally, as any new record would be
@@ -1120,11 +1129,11 @@ class TestMissionArchiveDedupV1:
         store_mock.async_save = AsyncMock()
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
-            await archive.async_delta_update([_raw(n_mssn=742)], hass, "e")
+            await archive.async_delta_update(cloud_missions([_raw(n_mssn=742)]), hass, "e")
             # Same cloud refresh re-feeds the tail of the window, including
             # records already archived before this call.
             for n in (850, 851, 852, 856, 858):
-                result = await archive.async_delta_update([_raw(n_mssn=n)], hass, "e")
+                result = await archive.async_delta_update(cloud_missions([_raw(n_mssn=n)]), hass, "e")
                 assert result is False, (
                     f"nMssn={n} was already archived — must be deduped, "
                     "not re-appended"
@@ -1172,19 +1181,19 @@ class TestTheCourseOfAMission:
         a = archive_of(old)
         a.async_save = AsyncMock()
         total = a.cumulative_sqft
-        assert await a.async_delta_update(raws, MagicMock(), "e") is True
+        assert await a.async_delta_update(cloud_missions(raws), MagicMock(), "e") is True
         assert [r.timeline for r in a.records] == [raw["timeline"] for raw in raws]
         assert [r.recharge_count for r in a.records] == [0, 0]
         assert a.cumulative_sqft == total
-        assert await a.async_delta_update(raws, MagicMock(), "e") is False
+        assert await a.async_delta_update(cloud_missions(raws), MagicMock(), "e") is False
         a.async_save.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_what_the_cloud_no_longer_says_stays(self):
         a = _archive()
         raw = _raw(1, fin_events=[_room_done("19")])
-        await a.async_delta_update([raw], MagicMock(), "e")
-        await a.async_delta_update([{**raw, "timeline": None, "dirt": 9}], MagicMock(), "e")
+        await a.async_delta_update(cloud_missions([raw]), MagicMock(), "e")
+        await a.async_delta_update(cloud_missions([{**raw, "timeline": None, "dirt": 9}]), MagicMock(), "e")
         assert (a.latest.timeline, a.latest.dirt) == (raw["timeline"], 9)
 
 
@@ -1332,7 +1341,7 @@ class TestInitialLoad:
         api = _api(first=[_raw_m(3, 300), _raw_m(2, 200)], pages=[[]])
         a = _archive()
         for record in (_raw_m(2, 200), _raw_m(3, 300)):
-            await a.async_delta_update([record], MagicMock(), "e1")
+            await a.async_delta_update(cloud_missions([record]), MagicMock(), "e1")
         await a.async_initial_load(api, "B", MagicMock(), "e1")
 
         api.get_mission_history.assert_not_awaited()

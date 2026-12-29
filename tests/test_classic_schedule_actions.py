@@ -665,18 +665,18 @@ class _FakeBackend:
         return dict(self._zones)
 
     def _built(
-        self, room_ids: list[str], two_pass: Any, careful: Any,
+        self, room_ids: list[str], two_pass: Any, gentle: Any,
     ) -> dict[str, Any]:
-        care_key = csa.commands.CAREFUL_PARAM_KEY
+        key = csa.commands.GENTLE_PARAM_KEY
         regions = []
         for index, rid in enumerate(room_ids):
             params: dict[str, Any] = {"noAutoPasses": False, "twoPass": False}
             tp = two_pass[index] if isinstance(two_pass, list) else None
             if tp is not None:
                 params["twoPass"] = bool(tp)
-            cf = careful[index] if isinstance(careful, list) else None
-            if cf is not None and care_key:
-                params[care_key] = 1 if cf else 0
+            gm = gentle[index] if isinstance(gentle, list) else None
+            if gm is not None:
+                params[key] = 1 if gm else 0
             regions.append({
                 "region_id": rid.rsplit("/", 1)[-1], "type": "rid", "params": params,
             })
@@ -687,16 +687,16 @@ class _FakeBackend:
 
     async def clean_rooms(
         self, room_ids: list[str], *, ordered: bool = True,
-        two_pass: Any = None, careful: Any = None, build_only: bool = False,
+        two_pass: Any = None, gentle: Any = None, build_only: bool = False,
         **_kw: Any,
     ) -> dict[str, Any]:
         self.calls.append({
             "room_ids": list(room_ids), "ordered": ordered,
-            "two_pass": two_pass, "careful": careful, "build_only": build_only,
+            "two_pass": two_pass, "gentle": gentle, "build_only": build_only,
         })
         assert build_only, "the schedule writer builds the command, never sends it"
         if self._echo:
-            return self._built(room_ids, two_pass, careful)
+            return self._built(room_ids, two_pass, gentle)
         return self._cmd
 
 
@@ -716,11 +716,11 @@ class TestRoomSchedules:
         lookup = {"Kitchen": "map1/12", "Hall": "map1/7", "Den": "map1/3"}
         by_id = csa._resolve_options(
             ids, lookup, "map1",
-            [{"name": "Hall", "two_pass": True}, {"name": "Kitchen", "careful": True}],
+            [{"name": "Hall", "two_pass": True}, {"name": "Kitchen", "gentle": True}],
         )
-        two_pass, careful = csa._room_options(by_id, ids)
+        two_pass, gentle = csa._room_options(by_id, ids)
         assert two_pass == [None, True, None]
-        assert careful == [True, None, None]
+        assert gentle == [True, None, None]
 
     def test_room_options_are_none_when_unset(self) -> None:
         ids, lookup = ["map1/12"], {"Kitchen": "map1/12"}
@@ -740,7 +740,7 @@ class TestRoomSchedules:
 
     def test_carry_keeps_whole_params_and_overlays_named_options(self) -> None:
         # Review U2.2: Kitchen (rid 12) stays with its stored one-pass,
-        # operatingMode and Careful Drive; the call renames only its passes,
+        # operatingMode and gentle mode; the call renames only its passes,
         # so noAutoPasses/twoPass take the new build and the rest is kept.
         # Hall (rid 7) is new, so it keeps what was just built.
         cmd = {"pmap_id": "map1", "regions": [
@@ -818,36 +818,31 @@ class TestRoomSchedules:
         assert robot.sent == []
 
     @pytest.mark.asyncio
-    async def test_careful_is_refused_until_its_field_is_confirmed(
+    async def test_gentle_mode_reaches_the_backend(
         self, hass: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", None,
-        )
-        robot = _rooms_robot()
-        with pytest.raises(ServiceValidationError) as err:
-            await csa.async_create(hass, _entry(robot), {
-                "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
-                "room_passes": [{"name": "Kitchen", "careful": True}],
-            })
-        assert err.value.translation_key == "schedule_careful_unverified"
-        assert robot.sent == []
-
-    @pytest.mark.asyncio
-    async def test_careful_reaches_the_backend_once_its_field_is_known(
-        self, hass: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
-        )
         backend = _FakeBackend({"Kitchen": "map1/12"})
         _use_backend(monkeypatch, backend)
         robot = _rooms_robot()
         await csa.async_create(hass, _entry(robot), {
             "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen"],
-            "room_passes": [{"name": "Kitchen", "careful": True}],
+            "room_passes": [{"name": "Kitchen", "gentle": True}],
         })
-        assert backend.calls[0]["careful"] == [True]
+        assert backend.calls[0]["gentle"] == [True]
+
+    @pytest.mark.asyncio
+    async def test_a_zone_is_scheduled_with_its_own_options(
+        self, hass: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A name no room has is looked up among the zones, its options too."""
+        backend = _FakeBackend({"Kitchen": "map1/12"}, zones={"Sofa": "map1/zid_3"})
+        _use_backend(monkeypatch, backend)
+        await csa.async_create(hass, _entry(_rooms_robot()), {
+            "days": ["fri"], "time": dt.time(7, 0), "rooms": ["Kitchen", "Sofa"],
+            "room_passes": [{"name": "Sofa", "gentle": True}],
+        })
+        assert backend.calls[0]["room_ids"] == ["map1/12", "map1/zid_3"]
+        assert backend.calls[0]["gentle"] == [None, True]
 
     @pytest.mark.asyncio
     async def test_an_unknown_room_is_refused(
@@ -932,12 +927,9 @@ class TestRoomSchedules:
     async def test_update_keeps_the_options_of_a_room_that_stays(
         self, hass: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Review S2/U2.2: Kitchen had one pass, operatingMode and Careful
-        Drive; changing the room list to keep it and add Hall must carry its
+        """Review S2/U2.2: Kitchen had one pass, operatingMode and gentle
+        mode; changing the room list to keep it and add Hall must carry its
         whole settings over, not reset it to the robot's defaults."""
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
-        )
         backend = _FakeBackend({"Kitchen": "map1/12", "Hall": "map1/7"}, echo=True)
         _use_backend(monkeypatch, backend)
         robot = _Robot({"cleanSchedule2": [
@@ -946,7 +938,7 @@ class TestRoomSchedules:
              "cmd": {"command": "start", "pmap_id": "map1", "regions": [
                  {"region_id": "12", "type": "rid",
                   "params": {"noAutoPasses": True, "twoPass": False,
-                             "operatingMode": 2, "carefulDrive": 1}},
+                             "operatingMode": 2, "gentleMode": 1}},
              ]}},
         ]})
         await csa.async_update(hass, _entry(robot), {
@@ -954,9 +946,9 @@ class TestRoomSchedules:
         })
         _key, sent = robot.sent[0]
         regions = {r["region_id"]: r["params"] for r in sent[0]["cmd"]["regions"]}
-        # Kitchen kept whole: one pass, operatingMode and Careful Drive.
+        # Kitchen kept whole: one pass, operatingMode and gentle mode.
         assert regions["12"] == {
-            "noAutoPasses": True, "twoPass": False, "operatingMode": 2, "carefulDrive": 1,
+            "noAutoPasses": True, "twoPass": False, "operatingMode": 2, "gentleMode": 1,
         }
         # Hall is new, built fresh from the robot's defaults.
         assert regions["7"] == {"noAutoPasses": False, "twoPass": False}
@@ -967,9 +959,6 @@ class TestRoomSchedules:
     ) -> None:
         """Review S2/U2.2: naming new passes for a kept room replaces its
         stored passes, while the rest of its stored settings stay."""
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
-        )
         backend = _FakeBackend({"Kitchen": "map1/12"}, echo=True)
         _use_backend(monkeypatch, backend)
         robot = _Robot({"cleanSchedule2": [
@@ -978,7 +967,7 @@ class TestRoomSchedules:
              "cmd": {"command": "start", "pmap_id": "map1", "regions": [
                  {"region_id": "12", "type": "rid",
                   "params": {"noAutoPasses": True, "twoPass": True,
-                             "operatingMode": 2, "carefulDrive": 1}},
+                             "operatingMode": 2, "gentleMode": 1}},
              ]}},
         ]})
         await csa.async_update(hass, _entry(robot), {
@@ -987,9 +976,9 @@ class TestRoomSchedules:
         })
         _key, sent = robot.sent[0]
         params = sent[0]["cmd"]["regions"][0]["params"]
-        # New passes applied; operatingMode and Careful Drive kept.
+        # New passes applied; operatingMode and gentle mode kept.
         assert params["twoPass"] is False
-        assert params["operatingMode"] == 2 and params["carefulDrive"] == 1
+        assert params["operatingMode"] == 2 and params["gentleMode"] == 1
 
     @pytest.mark.asyncio
     async def test_update_with_empty_rooms_returns_to_whole_home(
@@ -1016,9 +1005,6 @@ class TestRoomSchedules:
         """Review U2.3: an entry that keeps its command as `cmdStr` text (an
         S9+) is read for its stored settings through schedule2_command, and
         the new command replaces the text rather than sitting beside it."""
-        monkeypatch.setattr(
-            "custom_components.roomba_plus.commands.CAREFUL_PARAM_KEY", "carefulDrive",
-        )
         backend = _FakeBackend({"Kitchen": "map1/12", "Hall": "map1/7"}, echo=True)
         _use_backend(monkeypatch, backend)
         cmd_text = (

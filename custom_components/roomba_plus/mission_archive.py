@@ -24,6 +24,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -113,11 +114,18 @@ def _known_int(val: Any) -> int | None:
 
 
 def _known_float(val: Any) -> float | None:
-    """`val` as float, a 0 included; None when missing or not a number."""
+    """`val` as a number, a 0 included; None when missing or none."""
+    if isinstance(val, int):
+        return val
     try:
         return float(val)
     except (ValueError, TypeError):
         return None
+
+
+def _of_type[T](val: Any, kind: type[T]) -> T | None:
+    """`val` when it is a non-empty `kind`, else None."""
+    return val if val and isinstance(val, kind) else None
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -194,10 +202,15 @@ def _rooms_completed(fin_events: list[dict[str, Any]]) -> dict[str, dict[str, An
     }
 
 
-def _count(raw: dict[str, Any], key: str, fin_events: list[dict[str, Any]], event: str) -> int:
-    """The robot's own count under `key`; without one, its events."""
+def _count(
+    raw: dict[str, Any], key: str, fin_events: list[dict[str, Any]], event: str
+) -> int | None:
+    """The robot's own count under `key`; without one, its events, and
+    without those nothing is known."""
     if raw.get(key) is not None:
         return _safe_int(raw[key])
+    if not fin_events:
+        return None
     return sum(1 for ev in fin_events if ev.get("type") == event)
 
 
@@ -219,19 +232,21 @@ def _maps(raw: dict[str, Any]) -> list[dict[str, Any]]:
 def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
     """A record of the cloud's Classic `/missionhistory`, as a mission.
 
-    A figure that is missing or no number stays unknown; a 0 is a 0."""
+    The only place that knows the names iRobot gives the fields. A figure
+    that is missing or no number stays unknown; a 0 is a 0."""
+    lasted, done_after = _known_int(raw.get("durationM")), _known_int(raw.get("doneM"))
     fin_events = fin_events_in_order(raw.get("timeline") or {})
     return MissionRecord(
-        id=f"c_{_safe_int(raw.get('startTime'))}",
+        id=f"c_{_safe_int(raw.get('startTime')) or _safe_int(raw.get('timestamp'))}",
         number=_safe_int(raw.get("nMssn")) or None,
         started_at=_ts_to_iso(raw.get("startTime")),
         ended_at=_ts_to_iso(raw.get("timestamp")),
-        duration_min=_safe_int(raw.get("durationM") or raw.get("doneM")) or None,
+        duration_min=lasted if done_after is None else lasted or done_after,
         run_min=_known_int(raw.get("runM")),
         sqft=_known_float(raw.get("sqft")),
         dirt=_known_int(raw.get("dirt")),
         wifi_channel=_safe_int(raw.get("wifiChannel")) or None,
-        result=raw.get("classified_result") or classify_mission_result(raw),
+        result=classify_mission_result(raw),
         error_code=_safe_int(raw.get("pauseId")) or None,
         initiator=str(raw.get("initiator") or "none"),
         room_visits=_room_visits(fin_events),
@@ -241,9 +256,11 @@ def mission_from_history(raw: dict[str, Any]) -> MissionRecord:
         cloud_id=raw.get("missionId") or None,
         paused_min=_known_int(raw.get("pauseM")),
         cloud_recharge_min=_known_int(raw.get("chrgM")),
-        wifi_bars=raw.get("wlBars") or None,
+        wifi_bars=_of_type(raw.get("wlBars"), list),
         pmaps_info=_maps(raw) or None,
-        timeline=raw.get("timeline") or None,
+        timeline=_of_type(raw.get("timeline"), dict),
+        docked_at_start=raw["dockedAtStart"] if isinstance(raw.get("dockedAtStart"), bool) else None,
+        command=_of_type(raw.get("cmd"), dict),
     )
 
 
@@ -639,25 +656,25 @@ class MissionArchive:
 
     async def async_delta_update(
         self,
-        raw_records: list[dict[str, Any]],
+        missions: list[MissionRecord],
         hass: HomeAssistant,
         entry_id: str,
     ) -> bool:
-        """Take in the records of a cloud refresh, oldest first.
+        """Take in the missions of a cloud refresh, oldest first.
 
         A new mission is added; one already stored is replaced by the
         cloud's record where that says more or something else. Saves once,
         and only when something changed; returns whether it did.
         """
         # A list, not a generator in any(): every record is taken in.
-        changed = any([self._take(raw, entry_id) for raw in raw_records])
+        changed = any([self._take(mission, entry_id) for mission in missions])
         if changed:
             await self.async_save(hass, entry_id)
         return changed
 
-    def _take(self, raw: dict[str, Any], entry_id: str) -> bool:
+    def _take(self, mission: MissionRecord, entry_id: str) -> bool:
         """Add or replace one mission; whether anything changed."""
-        record = mission_from_history(raw)
+        record = replace(mission)       # `_replace` completes it from the stored one
         if record.number is None or record.number < 0:
             return False
 

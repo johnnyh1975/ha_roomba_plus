@@ -40,7 +40,7 @@ from homeassistant.const import Platform
 from custom_components.roomba_plus.const import PRIME_PLATFORMS
 from custom_components.roomba_plus.models import ConnectionType
 import json
-from tests.mission_records import record_of
+from tests.mission_records import cloud_missions, record_of
 
 
 __make_record_seq = 0
@@ -1051,10 +1051,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 1, 58), _room("20", 0, 90)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is False
 
@@ -1067,10 +1067,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 0, 58), _room("20", 0, 90)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
 
@@ -1087,10 +1087,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", skipped, 3), _room("20", 0, 90)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
 
@@ -1108,10 +1108,10 @@ class TestTheEndGateStillRequiresAFinishedPass:
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 0, 58), _room("20", closing, 40)]},
-        }]
+        }])
 
         assert _cloud_confirms_all_rooms_done(ms, entry, ["1", "20"]) is True
 

@@ -86,7 +86,7 @@ _ROOM_REF = vol.Any(
 _ROOMS = vol.All(cv.ensure_list, [_ROOM_REF])
 
 #: Per-room options for a room-targeted schedule, the `clean_room`
-#: `room_passes` shape: a list of `{name, two_pass, careful}`, matched to
+#: `room_passes` shape: a list of `{name, two_pass, gentle}`, matched to
 #: the scheduled rooms by name. Only the Classic `cleanSchedule2` writer
 #: reads these today (classic_schedule_actions); a Prime schedule ignores
 #: them for now.
@@ -94,7 +94,7 @@ _ROOM_PASSES = vol.All(cv.ensure_list, [
     vol.Schema({
         vol.Required("name"): cv.string,
         vol.Optional("two_pass"): cv.boolean,
-        vol.Optional("careful"): cv.boolean,
+        vol.Optional("gentle"): cv.boolean,
     })
 ])
 
@@ -1129,12 +1129,12 @@ def _classic_target(hass: HomeAssistant, entity_id: str) -> Any:
 
 
 def _refuse_room_passes_on_prime(call: ServiceCall) -> None:
-    """Per-room passes and Careful Drive reach the robot only through the
+    """Per-room passes and gentle mode reach the robot only through the
     Classic `cleanSchedule2` writer; a Prime schedule has no field for
     them, so accepting them would drop them in silence (review S4)."""
     if call.data.get("room_passes"):
         raise ServiceValidationError(
-            "Per-room options (room_passes: two_pass / careful) are only "
+            "Per-room options (room_passes: two_pass / gentle) are only "
             "supported on a locally-connected (Classic) robot; this robot "
             "schedules through the cloud, which has no field for them.",
             translation_domain=DOMAIN,

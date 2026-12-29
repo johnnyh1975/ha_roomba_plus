@@ -53,7 +53,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .mission_record import MissionRecord
 from .zone_naming import map_room_label, room_display_name
 from .reported_state import roomba_reported_state
 from .mission_flow import MissionEnded, MissionEvent, MissionFlow, MissionStarted
@@ -1279,17 +1278,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             return None
 
         record = next(
-            (r for r in cc.raw_records if r.get("pmaps_info")), None
+            (r for r in cc.missions if r.pmaps_info and (r.started_at or r.ended_at)), None
         )
         if record is None:
             return None
 
-        # raw_records rows carry no "id"; mint the same synthetic id the
-        # REST layer uses so both share one cache entry per mission.
-        ts = record.get("startTime") or record.get("timestamp")
-        if ts is None:
-            return None
-        record_id = f"c_{int(ts)}"
+        record_id = record.id       # the REST layer's, so both share one cache entry
         # Turned like every other picture of this map (4.3.2). Not
         # mirrored: the cloud's coverage is drawn in the Smart Map's own
         # frame, which is not the pose frame and shows the right way
@@ -1302,9 +1296,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             return self._cloud_coverage_png
 
         try:
-            payload = await async_fetch_mission_map(
-                data, MissionRecord.from_dict({**record, "id": record_id})
-            )
+            payload = await async_fetch_mission_map(data, record)
         except (MissionMapUnavailable, MissionMapMismatch) as exc:
             # Both are ordinary states for this path: a mission with no
             # coverage layer, or cloud data that failed verification.

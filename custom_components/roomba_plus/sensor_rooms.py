@@ -2466,7 +2466,12 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
         archive = data.mission_archive
         if archive is not None:
             from .mission_archive import MissionArchive
+            cloud = data.cloud_coordinator
             for record in archive.records:
+                # Only the missions on the map the polygons are of: room 1
+                # of another floor is another room.
+                if cloud is not None and not cloud.ran_on_map(record, aligner.pmap_id or None):
+                    continue
                 for rid, seconds in MissionArchive.time_per_room(record.room_visits or []).items():
                     if seconds > 0:
                         time_by_room[rid] = time_by_room.get(rid, 0) + seconds

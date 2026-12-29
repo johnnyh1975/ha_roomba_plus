@@ -64,7 +64,7 @@ from custom_components.roomba_plus.sensor import _channel_to_band
 import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
-from tests.mission_records import archive_of, archived, record_of
+from tests.mission_records import archive_of, archived, cloud_missions, record_of
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -225,7 +225,7 @@ def _boost_entity(carpet_boost=None, vac_high=None):
 
 def _make_coordinator(records=None, data=None):
     cc = MagicMock()
-    cc.raw_records = records or []
+    cc.missions = cc.cloud_missions = cloud_missions(records or [])
     cc.data = data or {}
     cc.last_update_success = True
     return cc
@@ -1631,8 +1631,8 @@ def _make_history_coordinator(history: dict):
     """Return a fake coordinator whose data contains mission_history."""
     coordinator = MagicMock()
     coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "mission_history_raw": []}
-    coordinator.raw_records = []
+    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return coordinator
 
 

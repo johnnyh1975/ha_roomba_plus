@@ -195,7 +195,7 @@ class ObstacleReviewChecker:
         """The finished mission's number: the record's, else the robot's.
 
         THE LOCAL RECORD HAS NONE YET. `nMssn` reaches the record only with
-        the cloud history, merged after the mission (`_CLOUD_MERGE_SCALAR`),
+        the cloud history, merged after the mission (`_FROM_CLOUD`),
         and the review was then never asked for (@Jamd-PT, #271, b15:
         `requests: 0` after mission 693). Until the next mission starts,
         the robot's own `cleanMissionStatus.nMssn` is the finished

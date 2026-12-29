@@ -1707,7 +1707,7 @@ class TestARoomAddedTakesTheSchedulesSettings:
 
 class TestPrimeRefusesRoomPasses:
     """Review S4: a Prime schedule has no field for per-room passes or
-    Careful Drive, so create/update refuse them rather than drop them."""
+    gentle mode, so create/update refuse them rather than drop them."""
 
     def test_room_passes_on_a_prime_target_is_refused(self) -> None:
         call = SimpleNamespace(data={

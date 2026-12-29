@@ -473,9 +473,9 @@ class RoomCleaningBackend(ABC):
         #: parameters here already follow.
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-        #: Per-room Careful Drive (Classic `gentleMode`); the Prime
+        #: Gentle mode per room (Classic `gentleMode`); the Prime
         #: backend accepts and ignores it, like the mop settings above.
-        careful: list[bool | None] | None = None,
+        gentle: list[bool | None] | None = None,
         #: Build the command and return it instead of sending it, for the
         #: schedule writer. Only the Classic backend builds; others return
         #: None (and send nothing) when asked.
@@ -1618,7 +1618,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         pad_wetness: list[int | None] | None = None,
         # Accepted and ignored (same contract as the mop settings): the
         # Prime schedule writer lives in prime_schedule_services.
-        careful: list[bool | None] | None = None,
+        gentle: list[bool | None] | None = None,
         build_only: bool = False,
     ) -> dict[str, Any] | None:
         if build_only:
@@ -2466,14 +2466,13 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         operating_mode: list[int | None] | None = None,
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-        careful: list[bool | None] | None = None,
+        gentle: list[bool | None] | None = None,
         build_only: bool = False,
     ) -> dict[str, Any] | None:
         """The Classic path, moved here verbatim from services.py.
 
-        `careful` is the per-room Careful Drive flag (commands.
-        CAREFUL_PARAM_KEY). `build_only` builds the region command and
-        RETURNS it instead of sending -- the room-targeted schedule
+        `gentle` is gentle mode per room (commands.GENTLE_PARAM_KEY).
+        `build_only` builds the region command and RETURNS it instead of sending -- the room-targeted schedule
         writer stores that command in a `cleanSchedule2` entry, so a
         scheduled clean reaches the same rooms a `clean_room` start does,
         resolved through this one tested path. `build_only` sends nothing
@@ -2675,7 +2674,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             two_pass=two_pass,
             smart_scrub=smart_scrub,
             pad_wetness=pad_wetness,
-            careful=careful,
+            gentle=gentle,
         )
         user_pmapv_id = params.get("user_pmapv_id", "")
         _LOGGER.info(

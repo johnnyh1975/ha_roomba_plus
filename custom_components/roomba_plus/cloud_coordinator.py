@@ -21,7 +21,6 @@ import logging
 import math
 import statistics
 from collections import defaultdict
-from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -40,8 +39,10 @@ from roombapy_prime import (
 
 from . import cloud_errors, cloud_map_store
 from .cloud_account import async_acquire, async_release, cloud_country
-from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES, SQFT_TO_M2
-from .mission_rules import classify_mission_result
+from .const import BBRUN_SQFT_SCALE, DOMAIN, LIVE_PATH_TURN_CHOICES
+from .mission_archive import mission_from_history
+from .mission_record import MissionRecord
+from .mission_rules import in_cloud_words
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -161,116 +162,42 @@ def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def first_known(record: Mapping[str, Any], *keys: str) -> Any:
-    """The first of `keys` the record has a value for; 0 is one.
+def _aggregate_history(missions: list[MissionRecord]) -> dict[str, Any]:
+    """The totals of the cloud's window, about 30 days, newest mission first.
 
-    `a or b` took a 0 for missing (#343): a mission paused for 90 minutes
-    has `runM: 0`, and counted as 90 minutes of cleaning.
+    `nMssn` is the robot's LIFETIME count, which every mission carries, so
+    the newest one's is read; the number of missions only stands in where
+    none has it. Time and area are summed over the window. The time is the
+    cleaning time, without recharging, where the cloud gives it.
     """
-    return next((record[key] for key in keys if record.get(key) is not None), None)
-
-
-def _aggregate_history(records: list[Any]) -> dict[str, Any]:
-    """Aggregate a list of individual mission records into totals.
-
-    Confirmed field names from field logs (980 firmware v2.4.17-138):
-      nMssn     — LIFETIME mission count (same value in every record)
-      durationM — this mission duration in minutes (run + recharge time)
-      runM      — actual cleaning time in minutes (excl. recharge)
-      chrgM     — time spent recharging mid-mission in minutes
-      chrgs     — number of mid-mission recharges
-      done      — mission result string: "done" / "stuck" / other
-      pauseId   — error code when done != "done" (17 = cannot find home)
-      sqft      — area cleaned this mission in sq ft
-      evacs     — bin evacuation count this mission
-      initiator — who started the mission
-
-    nMssn strategy: every record contains the LIFETIME mission counter at
-    the time of that mission. We read it from the first record to get the
-    most recent lifetime total, NOT len(records) which is just the API
-    window size (~30 days).
-
-    For running time and area we SUM across all records — these represent
-    the total for the API window (not lifetime).
-    """
-    if not records:
+    if not missions:
         return {}
-
-    total_min  = 0
-    total_sqft = 0
-    has_min    = False
-    has_sqft   = False
-
-    # nMssn is the lifetime counter embedded in each record.
-    # Use the first valid record's value for the current lifetime total.
-    n_mssn_lifetime = None
-    for r in records:
-        if isinstance(r, dict) and r.get("nMssn") is not None:
-            n_mssn_lifetime = int(r["nMssn"])
-            break
-
-    # Fall back to record count if nMssn not found (older firmware)
-    n_mssn = n_mssn_lifetime if n_mssn_lifetime is not None else len(records)
-
-    for r in records:
-        if not isinstance(r, dict):
-            continue
-        # Use runM (actual cleaning time) preferred over durationM (incl. recharge)
-        # Fall back chain: runM -> durationM -> doneM
-        duration_m = first_known(r, "runM", "durationM", "doneM")
-        if duration_m is not None:
-            total_min += int(duration_m)
-            has_min = True
-        sqft = r.get("sqft")
-        if sqft is not None:
-            total_sqft += int(sqft)
-            has_sqft = True
-
-    result: dict[str, Any] = {
-        "bbmssn": {"nMssn": n_mssn},
-    }
-    if has_min:
-        result["runtimeStats"] = {
-            "hr":  total_min // 60,
-            "min": total_min % 60,
-        }
-        if has_sqft:
-            result["runtimeStats"]["sqft"] = total_sqft
-
-    return result
+    number = next((m.number for m in missions if m.number is not None), len(missions))
+    totals: dict[str, Any] = {"bbmssn": {"nMssn": number}}
+    minutes = [int(m.cleaning_min) for m in missions if m.cleaning_min is not None]
+    areas = [int(m.sqft) for m in missions if m.sqft is not None]
+    if minutes:
+        hours, rest = divmod(sum(minutes), 60)
+        totals["runtimeStats"] = {"hr": hours, "min": rest}
+        if areas:
+            totals["runtimeStats"]["sqft"] = sum(areas)
+    return totals
 
 
-def _compute_daily_dirt_density(records: list[dict[str, Any]]) -> dict[str, float]:
-    """P4 — Build a per-calendar-date median dirt density dict from raw records.
+def _compute_daily_dirt_density(missions: list[MissionRecord]) -> dict[str, float]:
+    """The median dirt events per m² of each day, by ISO date.
 
-    Called once per cloud fetch; result cached on coordinator so api_views.py
-    and repairs.py can read it without re-iterating the record list.
-
-    Uses HA's configured timezone (dt_util.as_local) so dates match the
-    DaySummary entries produced by MissionStore.query_by_day(), which also
-    uses dt_util.as_local. Using the server OS timezone would cause a mismatch
-    for users whose HA timezone differs from the server timezone.
-
-    Returns a dict keyed by ISO date string ("2026-06-01") → median dirt/m².
-    Empty when records list is empty or no record has both dirt and sqft.
+    Kept on the coordinator, so api_views.py and repairs.py read it
+    without going over the missions again. The day is the one of Home
+    Assistant's time zone, as in MissionStore.query_by_day().
     """
     by_day: dict[str, list[float]] = defaultdict(list)
-    for r in records:
-        if r.get("dirt") is None:
+    for mission in missions:
+        density, ts = mission.dirt_per_m2, mission.start_ts or mission.end_ts
+        if density is None or not ts:
             continue
-        sqft = r.get("sqft")
-        if not sqft or float(sqft) <= 0:
-            continue
-        ts = r.get("startTime") or r.get("timestamp")
-        if not ts:
-            continue
-        try:
-            # Bug 2 fix: use HA timezone, not server local timezone
-            local_dt = dt_util.as_local(datetime.fromtimestamp(int(ts), tz=UTC))
-            day_str = local_dt.date().isoformat()
-            by_day[day_str].append(float(r["dirt"]) / (float(sqft) * SQFT_TO_M2))
-        except (ValueError, OSError, OverflowError):
-            pass
+        day = dt_util.as_local(datetime.fromtimestamp(ts, tz=UTC)).date().isoformat()
+        by_day[day].append(density)
     return {day: statistics.median(dens) for day, dens in by_day.items()}
 
 
@@ -922,27 +849,25 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.data = {
             "pmaps": stored.pmaps,
             "mission_history": {},
-            "mission_history_raw": self._enriched_missions(),
+            "missions": [],
             "favorites": stored.favorites,
             "automations": {},
             "umf": stored.umf,
             "parts": {},
         }
-        self.daily_dirt_density = _compute_daily_dirt_density(
-            self.data["mission_history_raw"]
-        )
+        self.daily_dirt_density = _compute_daily_dirt_density(self.missions)
         # WHY the plan shows its map belongs to the plan (displayed_pmap).
         self.displayed_map_source = displayed_pmap(stored.pmaps, self._robot_state())[1]
         self._maps_read_at = stored.read_at
         return True
 
-    def _enriched_missions(self) -> list[dict[str, Any]]:
+    def _stored_missions(self) -> list[MissionRecord]:
         """The mission store's records that carry the cloud's numbers,
-        newest first (CR3)."""
+        newest first, with their results in the cloud's words."""
         if self._mission_store is None:
             return []
         return [
-            r.to_dict() for r in reversed(self._mission_store.records)
+            in_cloud_words(r) for r in reversed(self._mission_store.records)
             if r.has_cloud_figures
         ]
 
@@ -1082,7 +1007,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         result: dict[str, Any] = {
             "pmaps": [],
             "mission_history": {},
-            "mission_history_raw": [],   # v2.0: full per-mission record list
+            "missions": [],              # the cloud's history as MissionRecords, newest first
             "favorites": [],
             "automations": {},           # v2.1 F7l: iRobot Genius rules (shape TBD)
             "umf": {},                   # v2.2 F9: UMF floor plan data (SMART robots)
@@ -1278,45 +1203,23 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
         if isinstance(raw_history, list):
-            if raw_history:
-                # Store raw per-mission records for v2.0 sensors and REST API.
-                # Each record preserves all 28 confirmed fields from the API
-                # (startTime, timestamp, sqft, done, done_raw, pauseId, wlBars, etc.)
-                # A pre-computed "classified_result" field is added so consumers
-                # don't need to call classify_mission_result() themselves.
-                result["mission_history_raw"] = [
-                    {**r, "classified_result": classify_mission_result(r)}
-                    for r in raw_history
-                    if isinstance(r, dict)
-                ]
-                # ARC1 (v2.8.0) — delta-update the persistent mission archive.
-                # Process reversed (oldest first) so _last_nMssn advances correctly.
-                if self._mission_archive is not None:
-                    # `config_entry` is non-optional in this
-                    # coordinator's __init__; the base class types it
-                    # `ConfigEntry | None`.
-                    _entry_id = (
-                        self.config_entry.entry_id
-                        if self.config_entry is not None
-                        else ""
-                    )
-                    await self._mission_archive.async_delta_update(
-                        result["mission_history_raw"][::-1], self.hass, _entry_id
-                    )
-                # Aggregate ALL records for lifetime totals.
-                result["mission_history"] = _aggregate_history(raw_history)
-                _LOGGER.debug(
-                    "iRobot cloud: aggregated %d mission records -> "
-                    "nMssn=%s hr=%s sqft=%s for %s",
-                    len(raw_history),
-                    result["mission_history"].get("bbmssn", {}).get("nMssn"),
-                    result["mission_history"].get("runtimeStats", {}).get("hr"),
-                    result["mission_history"].get("runtimeStats", {}).get("sqft"),
-                    self.blid,
+            missions = [mission_from_history(r) for r in raw_history if isinstance(r, dict)]
+            result["missions"] = missions
+            result["mission_history"] = _aggregate_history(missions)
+            if missions and self._mission_archive is not None:
+                # `config_entry` is not optional in this coordinator's
+                # __init__; the base class types it `ConfigEntry | None`.
+                _entry_id = (
+                    self.config_entry.entry_id if self.config_entry is not None else ""
                 )
-            else:
-                result["mission_history"] = {}
-                result["mission_history_raw"] = []
+                # Oldest first: the archive puts each mission in front.
+                await self._mission_archive.async_delta_update(
+                    missions[::-1], self.hass, _entry_id
+                )
+            _LOGGER.debug(
+                "iRobot cloud: %d mission(s), totals %s for %s",
+                len(missions), result["mission_history"], self.blid,
+            )
         elif isinstance(raw_history, dict):
             # Some account types may return a summary dict directly.
             result["mission_history"] = _normalize_mission_history(raw_history)
@@ -1393,24 +1296,9 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 result["umf"] = self._outlines_still_valid(result["pmaps"]) or result["umf"]
             self._note_room_outlines(bool((result.get("umf") or {}).get("points2d")))
 
-        # CR3 — when cloud mission history is empty but MissionStore has enriched
-        # records (from a previous successful cloud fetch + merge), serve them as
-        # raw_records fallback so the cloud sensors remain available.
-        if not result["mission_history_raw"] and self._mission_store is not None:
-            fallback = self._enriched_missions()
-            if fallback:
-                result["mission_history_raw"] = fallback
-                _LOGGER.debug(
-                    "iRobot cloud: CR3 fallback — serving %d enriched "
-                    "MissionStore record(s) as raw_records for %s",
-                    len(fallback), self.blid,
-                )
-
-        # P4: compute and cache per-day dirt density from the final record list.
-        # Stored as self.daily_dirt_density so api_views.py and repairs.py can
-        # read it without re-iterating the record list on every request.
+        # Per day, once per fetch: api_views.py and repairs.py read it.
         self.daily_dirt_density = _compute_daily_dirt_density(
-            result["mission_history_raw"]
+            result["missions"] or self._stored_missions()
         )
 
         self._maps_read_at = self._last_success_time
@@ -1451,19 +1339,21 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._last_success_time
 
     @property
-    def raw_records(self) -> list[dict[str, Any]]:
-        """Return the raw per-mission records from the last /missionhistory fetch.
+    def cloud_missions(self) -> list[MissionRecord]:
+        """The missions of the last /missionhistory fetch, newest first;
+        empty when the cloud gave none. For what must come from the cloud:
+        completing the local records, and the cloud's rows of the REST API."""
+        return list((self.data or {}).get("missions") or [])
 
-        Records are ordered newest-first (as returned by the API).
-        Each record contains all confirmed fields: startTime, timestamp, sqft,
-        done, done_raw, pauseId, wlBars, runM, chrgs, evacs, dirt, initiator, etc.
+    @property
+    def missions(self) -> list[MissionRecord]:
+        """The missions to work out figures from, newest first.
 
-        Returns an empty list when no cloud data is available or the API
-        returned an empty/non-list response.
-        """
+        The cloud's. While it gives none, the mission store's records that
+        an earlier fetch completed, so the cloud sensors keep their values."""
         if not self.data:
             return []
-        return list(self.data.get("mission_history_raw", []))
+        return self.cloud_missions or self._stored_missions()
 
     @property
     def parts(self) -> list[dict[str, Any]]:
@@ -1525,6 +1415,18 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             newest_pmap_id(self.data.get("pmaps", []))
             or getattr(self, "_seeded_pmap_id", None)
         )
+
+    def ran_on_map(self, record: MissionRecord, pmap_id: str | None = None) -> bool:
+        """Whether the mission's region ids are those of this map, by
+        default the active one, whose rooms `regions` names.
+
+        A mission whose map is unknown counts for a robot with one map,
+        and for none of several: its room 1 could be any of theirs.
+        """
+        wanted = pmap_id or self.active_pmap_id
+        if record.map_id is None or wanted is None:
+            return len(self.regions_by_pmap) < 2
+        return record.map_id == wanted
 
     @property
     def active_user_pmapv_id(self) -> str | None:

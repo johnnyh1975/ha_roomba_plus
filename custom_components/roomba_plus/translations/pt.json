@@ -2376,7 +2376,7 @@
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
-          "description": "Em vez do nome da divisão: as divisões por ordem, cada uma com os seus two_pass, cleaning_mode, smart_scrub e pad_wetness."
+          "description": "Em vez do nome da divisão: as divisões por ordem, cada uma com os seus two_pass, cleaning_mode, smart_scrub, pad_wetness e gentle (Classic)."
         },
         "min_battery": {
           "name": "Bateria mínima",
@@ -2760,7 +2760,7 @@
         },
         "room_passes": {
           "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
         }
       }
     },
@@ -2810,7 +2810,7 @@
         },
         "room_passes": {
           "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e careful (Condução Cuidadosa). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
+          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
         }
       }
     },
@@ -3061,6 +3061,9 @@
     "suction_level_prime_only": {
       "message": "Este robô não aceita um nível de sucção por execução; apenas os robôs Prime aceitam."
     },
+    "gentle_classic_only": {
+      "message": "Este robô não aceita o modo suave por divisão; apenas os robôs Classic aceitam. Retire gentle e tente de novo."
+    },
     "not_a_suction_level": {
       "message": "{fan_speed} não é um dos níveis de sucção deste robô."
     },
@@ -3244,9 +3247,6 @@
     "min_battery_unknown": {
       "message": "{entity_id} não tem missões concluídas que indiquem o que estas divisões precisam, nem uma estimativa de tempo para elas; indique min_battery como percentagem."
     },
-    "schedule_careful_unverified": {
-      "message": "A Condução Cuidadosa num agendamento ainda não é suportada: o campo do robô para isso ainda tem de ser confirmado. Por agora, agende as divisões sem ela."
-    },
     "schedule_no_rooms_configured": {
       "message": "Não foram encontradas divisões com nome para este robô. Dê nomes às divisões na aplicação iRobot e depois agende-as."
     },
@@ -3260,7 +3260,7 @@
       "message": "As opções por divisão indicam uma divisão que não está no agendamento: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "As opções por divisão (room_passes: two_pass / careful) só são suportadas num robô com ligação local (Classic); este robô agenda através da nuvem, que não tem campo para elas."
+      "message": "As opções por divisão (room_passes: two_pass / gentle) só são suportadas num robô com ligação local (Classic); este robô agenda através da nuvem, que não tem campo para elas."
     }
   },
   "selector": {

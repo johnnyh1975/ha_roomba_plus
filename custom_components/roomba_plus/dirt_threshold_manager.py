@@ -22,7 +22,7 @@ Design constraints:
   - async_evaluate() is a pure fire-and-forget coroutine — never blocks the
     coordinator update path.
   - All decisions logged at DEBUG; trigger logged at INFO.
-  - No direct sensor import — reads raw_records directly from coordinator.
+  - No direct sensor import — reads the coordinator's missions.
 """
 from __future__ import annotations
 
@@ -44,11 +44,11 @@ if TYPE_CHECKING:
     from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry
 
-from .const import SQFT_TO_M2
 
 from .prime_dirt import dirty_rooms
 from .room_cleaning import async_get_room_cleaning_backend
 from .structural_failures import record_failure, record_success
+from .mission_record import MissionRecord
 from .prime_coordinator import prime_current_state, prime_mission_cycle
 from .prime_rest import prime_rest
 
@@ -80,23 +80,6 @@ CONF_DEMAND_MULTIPLIER         = "demand_clean_multiplier"
 
 
 # ── Helper ─────────────────────────────────────────────────────────────────────
-
-def _compute_dirt_density(record: dict[str, Any]) -> float | None:
-    """Compute dirt events per m² for a single cloud record.
-
-    Returns None when the record lacks the required fields (e.g. 600-series).
-    Uses the same formula as _raw_dirt_density() in sensor.py.
-    """
-    dirt = record.get("dirt")
-    sqft = record.get("sqft")
-    if dirt is None or not sqft:
-        return None
-    sqft_f = float(sqft)
-    if sqft_f <= 0:
-        return None
-    m2 = sqft_f * SQFT_TO_M2
-    return float(dirt) / m2
-
 
 class DirtThresholdManager:
     """Evaluates post-mission dirt density and triggers demand cleans.
@@ -184,14 +167,14 @@ class DirtThresholdManager:
         """True when demand cleaning is configured and enabled."""
         return bool(self._entry.options.get(CONF_DEMAND_CLEANING_ENABLED, False))
 
-    def compute_baseline(self, records: list[dict[str, Any]]) -> float | None:
+    def compute_baseline(self, records: list[MissionRecord]) -> float | None:
         """Return the median dirt density over the most recent BASELINE_WINDOW records.
 
         Returns None when fewer than MIN_RECORDS usable records exist.
         """
         densities = [
             d for r in records[:BASELINE_WINDOW]
-            if (d := _compute_dirt_density(r)) is not None
+            if (d := r.dirt_per_m2) is not None
         ]
         if len(densities) < MIN_RECORDS:
             _LOGGER.debug(
@@ -202,11 +185,11 @@ class DirtThresholdManager:
         return statistics.median(densities)
 
     def _update_weekday_baseline(
-        self, records: list[dict[str, Any]], weekday: int
+        self, records: list[MissionRecord], weekday: int
     ) -> None:
         """L1 — Rebuild the baseline for a specific weekday from 12 weeks of records.
 
-        Groups records by weekday using their startTime, computes the median
+        Groups records by weekday by their start, computes the median
         dirt density for this weekday, and stores it in _baseline_by_weekday.
         Requires ≥ 4 records for the weekday to be reliable; falls back to the
         flat median (compute_baseline) for weekdays with insufficient history.
@@ -217,20 +200,13 @@ class DirtThresholdManager:
         cutoff_ts = (datetime.now(UTC) - timedelta(weeks=12)).timestamp()
         day_densities: list[float] = []
         for r in records:
-            ts = r.get("startTime") or r.get("timestamp")
-            if not ts or float(ts) < cutoff_ts:
+            ts = r.start_ts or r.end_ts
+            if not ts or ts < cutoff_ts:
                 continue
-            try:
-                # Bug 1 fix: use HA timezone, not server local timezone
-                local_dt = dt_util.as_local(
-                    datetime.fromtimestamp(int(ts), tz=UTC)
-                )
-                wd = local_dt.weekday()
-            except (ValueError, OSError, OverflowError):
+            # Home Assistant's time zone, not the server's
+            if dt_util.as_local(datetime.fromtimestamp(ts, tz=UTC)).weekday() != weekday:
                 continue
-            if wd != weekday:
-                continue
-            d = _compute_dirt_density(r)
+            d = r.dirt_per_m2
             if d is not None:
                 day_densities.append(d)
         if len(day_densities) >= 4:
@@ -241,7 +217,7 @@ class DirtThresholdManager:
 
     def should_trigger(
         self,
-        records: list[dict[str, Any]],
+        records: list[MissionRecord],
         multiplier: float | None = None,
     ) -> tuple[bool, str]:
         """Evaluate whether a demand clean should be triggered.
@@ -253,7 +229,7 @@ class DirtThresholdManager:
         for today's weekday; falls back to flat 30-day median otherwise.
 
         Args:
-            records: raw_records from cloud coordinator (most-recent-first).
+            records: the cloud coordinator's missions (most-recent-first).
             multiplier: override trigger multiplier (default TRIGGER_MULTIPLIER_DEFAULT).
         """
         if not records:
@@ -273,7 +249,7 @@ class DirtThresholdManager:
             return False, "baseline is zero — skipping"
 
         # Most recent mission density
-        current = _compute_dirt_density(records[0]) if records else None
+        current = records[0].dirt_per_m2 if records else None
         if current is None:
             return False, "most recent record missing dirt/sqft fields"
 
@@ -481,7 +457,7 @@ class DirtThresholdManager:
             return
 
         data = self._entry.runtime_data
-        records = coordinator.raw_records
+        records = coordinator.missions
 
         # Gate 1: dirt density threshold
         multiplier = self._entry.options.get(CONF_DEMAND_MULTIPLIER, TRIGGER_MULTIPLIER_DEFAULT)

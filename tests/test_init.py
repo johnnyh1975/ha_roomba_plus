@@ -23,7 +23,7 @@ from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
-from tests.mission_records import archive_of, record_of
+from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, record_of
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -388,7 +388,7 @@ class _FakeCloud(_RealCloud):
         if self.fail:
             raise self.fail
         self.last_update_success = True
-        self.data = {"pmaps": [], "mission_history_raw": [{"nMssn": 1}],
+        self.data = {"pmaps": [], "missions": cloud_missions([{"nMssn": 1}]),
                      "parts": {"parts": [{"part_id": "filter"}]}, "umf": {}}
 
     @property
@@ -566,7 +566,7 @@ class TestPhaseCloudWithCoordinator:
 
         home = _home_with_doors(SimpleNamespace())
         monkeypatch.setattr(_FakeCloud, "umf_data", home.umf_data, raising=False)
-        monkeypatch.setattr(_FakeCloud, "raw_records", home.raw_records, raising=False)
+        monkeypatch.setattr(_FakeCloud, "missions", home.missions, raising=False)
         ctx = _cloud_ctx(hass, monkeypatch)
         await _phase_spatial(ctx)
         ctx.geometry_store = MagicMock(door_markers=[])
@@ -1236,7 +1236,7 @@ class TestGsSmartUmfLogging:
         records = self._make_records(with_traversal=1, total=100)
 
         with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_log:
-            result = _extract_traversal_umf_positions(records, aligner, min_missions=3)
+            result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
 
         assert result == []
         mock_log.info.assert_called_once()
@@ -1249,7 +1249,7 @@ class TestGsSmartUmfLogging:
         records = self._make_records(with_traversal=5, total=10)
 
         with patch("custom_components.roomba_plus.callbacks._LOGGER"):
-            result = _extract_traversal_umf_positions(records, aligner, min_missions=3)
+            result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
 
         assert len(result) == 5
 
@@ -1316,8 +1316,30 @@ class TestSeedL5FromArchive:
 
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
-            await _async_seed_l5_from_archive(hass, "entry", archive, rps)
+            await _async_seed_l5_from_archive(hass, "entry", archive, rps, None)
         return rps, store_mock
+
+    @pytest.mark.asyncio
+    async def test_only_missions_on_the_active_map_seed_the_index(self):
+        """Room 1 upstairs and room 1 downstairs shared one figure."""
+        from custom_components.roomba_plus import _async_seed_l5_from_archive
+
+        def _on(n, pmap_id, passes):
+            return {
+                "nMssn": n, "pmaps_info": [{"pmap_id": pmap_id}],
+                "rooms_completed": {"1": {"passes": passes, "area": 100.0}},
+            }
+
+        index = []
+        for missions in ([_on(1, "down", 1)], [_on(1, "down", 1), _on(2, "up", 9)]):
+            store = RobotProfileStore()
+            with patch.object(RobotProfileStore, "async_save", new=AsyncMock()):
+                await _async_seed_l5_from_archive(
+                    MagicMock(), "e", archive_of(missions), store,
+                    cloud_with_maps("up", "down"),
+                )
+            index.append(store.room_dirt_index)
+        assert index[0] and index[0] == index[1]
 
     @pytest.mark.asyncio
     async def test_seeds_room_dirt_index(self):
@@ -1353,8 +1375,8 @@ class TestSeedL5FromArchive:
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
-            await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low)
-            await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high)
+            await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low, None)
+            await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high, None)
 
         assert rps_high.room_dirt_index["19"] > rps_low.room_dirt_index["19"]
 
@@ -2796,7 +2818,7 @@ class TestPhaseCloudWithCredentials:
         coordinator.async_load_stored_maps = AsyncMock(return_value=False)
         coordinator.maps_read_at = None
         coordinator.data = {"pmaps": [{"abc": "v1"}]}
-        coordinator.raw_records = raw_records or []
+        coordinator.missions = coordinator.cloud_missions = cloud_missions(raw_records or [])
         coordinator.regions = []
         coordinator.last_update_success = True
         return coordinator

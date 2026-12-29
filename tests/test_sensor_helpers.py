@@ -10,7 +10,7 @@ from custom_components.roomba_plus.sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_stability,
 )
-from tests.mission_records import archived, record_of
+from tests.mission_records import archived, cloud_missions, record_of
 
 def _make_entity(mission_status: dict):
     class _FakeEntity:
@@ -177,35 +177,35 @@ class TestWifiFloor:
     def test_returns_lowest_nonempty_bucket(self):
         # [0, 0, 65, 35, 0]: weakest share at 1 bar → floor = 1
         records = [{"wlBars": [0, 0, 65, 35, 0]}]
-        assert _raw_wifi_floor(records) == 1
+        assert _raw_wifi_floor(cloud_missions(records)) == 1
 
     def test_bucket_zero_populated(self):
         # [0, 0, 65, 30, 5]: some time at no bars → floor = 0
         records = [{"wlBars": [0, 0, 65, 30, 5]}]
-        assert _raw_wifi_floor(records) == 0
+        assert _raw_wifi_floor(cloud_missions(records)) == 0
 
     def test_all_strong_signal(self):
         # [60, 40, 0, 0, 0]: only 4 and 3 bars → floor = 3
         records = [{"wlBars": [60, 40, 0, 0, 0]}]
-        assert _raw_wifi_floor(records) == 3
+        assert _raw_wifi_floor(cloud_missions(records)) == 3
 
     def test_returns_none_on_empty_list(self):
-        assert _raw_wifi_floor([]) is None
+        assert _raw_wifi_floor(cloud_missions([])) is None
 
     def test_returns_none_when_wlbars_none(self):
-        assert _raw_wifi_floor([{"wlBars": None}]) is None
+        assert _raw_wifi_floor(cloud_missions([{"wlBars": None}])) is None
 
     def test_returns_none_when_all_zero_histogram(self):
-        assert _raw_wifi_floor([{"wlBars": [0, 0, 0, 0, 0]}]) is None
+        assert _raw_wifi_floor(cloud_missions([{"wlBars": [0, 0, 0, 0, 0]}])) is None
 
     def test_skips_records_without_wlbars(self):
         records = [{"sqft": 100}, {"wlBars": [0, 30, 70, 0, 0]}]
-        assert _raw_wifi_floor(records) == 2
+        assert _raw_wifi_floor(cloud_missions(records)) == 2
 
     def test_must_be_exactly_5_elements(self):
         # Wrong length histogram — skipped
         records = [{"wlBars": [70, 60, 80]}, {"wlBars": [60, 40, 0, 0, 0]}]
-        assert _raw_wifi_floor(records) == 3
+        assert _raw_wifi_floor(cloud_missions(records)) == 3
 
 
 class TestWlBarsIsOrderedStrongestFirst:
@@ -222,7 +222,7 @@ class TestWlBarsIsOrderedStrongestFirst:
     def test_his_missions_read_as_strong_wifi(self):
         from custom_components.roomba_plus.sensor_helpers import _raw_wifi_quality_pct
 
-        value = _raw_wifi_quality_pct([{"wlBars": bars} for bars in self._J9])
+        value = _raw_wifi_quality_pct(cloud_missions([{"wlBars": bars} for bars in self._J9]))
         assert value is not None and 95.0 <= value <= 97.0
 
     def test_the_clouds_own_start_and_end_bars_agree(self):
@@ -258,37 +258,37 @@ class TestWifiStability:
     def test_concentrated_is_low_stdev(self):
         # All readings in bucket 3 → stdev ≈ 0
         records = [{"wlBars": [0, 0, 0, 100, 0]}] * 3
-        val = _raw_wifi_stability(records)
+        val = _raw_wifi_stability(cloud_missions(records))
         assert val is not None and val < 0.1
 
     def test_spread_is_high_stdev(self):
         # Evenly spread across all 5 buckets → high stdev
         records = [{"wlBars": [20, 20, 20, 20, 20]}] * 3
-        val = _raw_wifi_stability(records)
+        val = _raw_wifi_stability(cloud_missions(records))
         assert val is not None and val > 0.5
 
     def test_returns_none_when_fewer_than_3_records(self):
         records = [{"wlBars": [0, 35, 65, 0, 0]}] * 2
-        assert _raw_wifi_stability(records) is None
+        assert _raw_wifi_stability(cloud_missions(records)) is None
 
     def test_returns_none_on_empty_list(self):
-        assert _raw_wifi_stability([]) is None
+        assert _raw_wifi_stability(cloud_missions([])) is None
 
     def test_skips_non_5element_histograms(self):
         # 3-element arrays are invalid — should be skipped
         records = [{"wlBars": [70, 60, 80]}, {"wlBars": [0, 0, 0, 40, 60]}] * 3
-        val = _raw_wifi_stability(records)
+        val = _raw_wifi_stability(cloud_missions(records))
         # Only the valid 5-element records contribute
         assert val is not None
 
     def test_result_is_float(self):
         records = [{"wlBars": [0, 20, 60, 20, 0]}] * 3
-        result = _raw_wifi_stability(records)
+        result = _raw_wifi_stability(cloud_missions(records))
         assert isinstance(result, float)
 
     def test_result_rounded_to_2_decimals(self):
         records = [{"wlBars": [0, 20, 60, 20, 0]}] * 3
-        result = _raw_wifi_stability(records)
+        result = _raw_wifi_stability(cloud_missions(records))
         assert result == round(result, 2)
 
 
