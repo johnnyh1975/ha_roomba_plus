@@ -3900,6 +3900,34 @@ MUTATIONS: tuple[Mutation, ...] = (
         "",
         ("tests/test_mission_archive.py",),
     ),
+    Mutation(
+        "AA51", "a mission of unknown map counts for one of several maps (4.9.3)",
+        "cloud_coordinator.py",
+        '            return len(self.regions_by_pmap) < 2\n',
+        '            return True\n',
+        ("tests/test_cloud_coordinator.py",),
+    ),
+    Mutation(
+        "AA52", "the dirt index takes room 1 of another floor from the archive (4.9.3)",
+        "__init__.py",
+        'not cloud_coordinator.ran_on_map(record):',
+        'not cloud_coordinator:',
+        ("tests/test_init.py",),
+    ),
+    Mutation(
+        "AA53", "the dirt index takes room 1 of another floor after a mission (4.9.3)",
+        "callbacks.py",
+        'on_map = cloud is None or cloud.ran_on_map(latest)',
+        'on_map = True',
+        ("tests/test_callbacks.py",),
+    ),
+    Mutation(
+        "AA54", "the accessibility score counts the time of a room on another floor (4.9.3)",
+        "sensor_rooms.py",
+        'if cloud is not None and not cloud.ran_on_map(record, aligner.pmap_id or None):',
+        'if cloud is None and aligner is None:',
+        ("tests/test_sensor_rooms.py",),
+    ),
 )
 
 

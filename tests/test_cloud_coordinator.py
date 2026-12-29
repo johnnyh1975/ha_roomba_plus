@@ -2155,6 +2155,23 @@ class TestCloudUpdate:
             await c._async_update_data()
 
 
+class TestRanOnMap:
+    """Region ids are only unique within a map."""
+
+    @pytest.mark.parametrize(("maps", "ran_on", "asked", "expected"), [
+        (("up", "down"), "down", None, True),
+        (("up", "down"), "up", None, False),
+        (("up", "down"), "up", "up", True),
+        (("up", "down"), None, None, False),    # its room 1 could be either
+        (("home",), None, None, True),
+        (("home",), "replaced", None, False),
+        ((), None, None, True),
+    ])
+    def test_it(self, maps, ran_on, asked, expected):
+        record = record_of({"pmaps_info": [{"pmap_id": ran_on}] if ran_on else None})
+        assert cloud_with_maps(*maps).ran_on_map(record, asked) is expected
+
+
 class TestCloudUpdateShapes:
 
     @pytest.mark.asyncio
@@ -3110,6 +3127,7 @@ class TestUpdateFailureSuppression:
 # Field records, verbatim where it matters (ids shortened, BLIDs out).
 
 from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version  # noqa: E402
+from tests.mission_records import cloud_with_maps, record_of
 
 
 def _field_pmap(pmap_id, *, active, creator, user, last_user, robot=None):

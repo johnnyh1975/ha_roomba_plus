@@ -46,6 +46,7 @@ from .mission_rules import classify_mission_result
 if TYPE_CHECKING:
     from .mission_store import MissionStore
     from .mission_archive import MissionArchive
+    from .mission_record import MissionRecord
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1506,6 +1507,18 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             newest_pmap_id(self.data.get("pmaps", []))
             or getattr(self, "_seeded_pmap_id", None)
         )
+
+    def ran_on_map(self, record: MissionRecord, pmap_id: str | None = None) -> bool:
+        """Whether the mission's region ids are those of this map, by
+        default the active one, whose rooms `regions` names.
+
+        A mission whose map is unknown counts for a robot with one map,
+        and for none of several: its room 1 could be any of theirs.
+        """
+        wanted = pmap_id or self.active_pmap_id
+        if record.map_id is None or wanted is None:
+            return len(self.regions_by_pmap) < 2
+        return record.map_id == wanted
 
     @property
     def active_user_pmapv_id(self) -> str | None:

@@ -4395,8 +4395,11 @@ async def _async_update_robot_profile_store(
     records = mission_store.query(days=1)
     if records:
         latest = records[-1]
-        timeline = latest.timeline or {}
-        fin_events = timeline.get("finEvents", [])
+        # Only on the active map: the index has one figure per region id,
+        # read with that map's room names.
+        cloud = entry.runtime_data.cloud_coordinator
+        on_map = cloud is None or cloud.ran_on_map(latest)
+        fin_events = (latest.timeline or {}).get("finEvents", []) if on_map else []
         for event in fin_events:
             if event.get("type") != "room":
                 continue

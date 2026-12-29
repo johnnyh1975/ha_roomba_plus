@@ -1274,12 +1274,7 @@ class MissionStore:
     @staticmethod
     def record_pmap_id(rec: MissionRecord) -> str | None:
         """The map this mission ran on, from its `pmaps_info`, or None."""
-        pmaps_info = rec.pmaps_info
-        if not isinstance(pmaps_info, list) or not pmaps_info:
-            return None
-        first = pmaps_info[0] if isinstance(pmaps_info[0], dict) else {}
-        pmap_id = first.get("pmap_id")
-        return str(pmap_id) if pmap_id else None
+        return rec.map_id
 
     @staticmethod
     def _timeline_has_room_events(rec: MissionRecord) -> bool:

@@ -23,7 +23,7 @@ from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
-from tests.mission_records import archive_of, record_of
+from tests.mission_records import archive_of, cloud_with_maps, record_of
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -1316,8 +1316,30 @@ class TestSeedL5FromArchive:
 
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
-            await _async_seed_l5_from_archive(hass, "entry", archive, rps)
+            await _async_seed_l5_from_archive(hass, "entry", archive, rps, None)
         return rps, store_mock
+
+    @pytest.mark.asyncio
+    async def test_only_missions_on_the_active_map_seed_the_index(self):
+        """Room 1 upstairs and room 1 downstairs shared one figure."""
+        from custom_components.roomba_plus import _async_seed_l5_from_archive
+
+        def _on(n, pmap_id, passes):
+            return {
+                "nMssn": n, "pmaps_info": [{"pmap_id": pmap_id}],
+                "rooms_completed": {"1": {"passes": passes, "area": 100.0}},
+            }
+
+        index = []
+        for missions in ([_on(1, "down", 1)], [_on(1, "down", 1), _on(2, "up", 9)]):
+            store = RobotProfileStore()
+            with patch.object(RobotProfileStore, "async_save", new=AsyncMock()):
+                await _async_seed_l5_from_archive(
+                    MagicMock(), "e", archive_of(missions), store,
+                    cloud_with_maps("up", "down"),
+                )
+            index.append(store.room_dirt_index)
+        assert index[0] and index[0] == index[1]
 
     @pytest.mark.asyncio
     async def test_seeds_room_dirt_index(self):
@@ -1353,8 +1375,8 @@ class TestSeedL5FromArchive:
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("custom_components.roomba_plus.robot_profile_store.Store",
                    return_value=store_mock):
-            await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low)
-            await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high)
+            await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low, None)
+            await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high, None)
 
         assert rps_high.room_dirt_index["19"] > rps_low.room_dirt_index["19"]
 

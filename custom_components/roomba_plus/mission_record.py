@@ -122,6 +122,13 @@ class MissionRecord:
         return int((start if start.tzinfo else start.replace(tzinfo=UTC)).timestamp())
 
     @property
+    def map_id(self) -> str | None:
+        """The map the mission ran on. Its region ids are only unique there."""
+        first = self.pmaps_info[0] if self.pmaps_info else None
+        map_id = first.get("pmap_id") if isinstance(first, dict) else None
+        return str(map_id) if map_id else None
+
+    @property
     def has_cloud_figures(self) -> bool:
         """Whether the cloud's record of the mission was merged into it."""
         return any(

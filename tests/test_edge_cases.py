@@ -1111,7 +1111,7 @@ class TestL5ArcSeedingTypeSafety:
                 MagicMock(), "entry1",
                 archive_of([{"nMssn": n, "rooms_completed": rooms}
                             for n, rooms in enumerate(stored, 1)]),
-                store,
+                store, None,
             )
         assert set(store.room_dirt_index) == seeded
 
