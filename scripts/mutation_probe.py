@@ -4180,6 +4180,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         'for name in ("number",):',
         ("tests/test_mission_archive.py",),
     ),
+    Mutation(
+        "AA91", "building a room schedule logs a clean_room start (4.9.3)",
+        "room_cleaning.py",
+        '        if build_only:\n            # Built for the schedule writer',
+        '        if build_only and not _LOGGER.info("clean_room: built"):\n            # Built for the schedule writer',
+        ("tests/test_classic_schedule_rooms_replay.py",),
+    ),
 )
 
 

@@ -87,9 +87,8 @@ _ROOMS = vol.All(cv.ensure_list, [_ROOM_REF])
 
 #: Per-room options for a room-targeted schedule, the `clean_room`
 #: `room_passes` shape: a list of `{name, two_pass, gentle}`, matched to
-#: the scheduled rooms by name. Only the Classic `cleanSchedule2` writer
-#: reads these today (classic_schedule_actions); a Prime schedule ignores
-#: them for now.
+#: the scheduled rooms by name. For the Classic `cleanSchedule2` writer
+#: (classic_schedule_actions); a Prime schedule refuses them.
 _ROOM_PASSES = vol.All(cv.ensure_list, [
     vol.Schema({
         vol.Required("name"): cv.string,

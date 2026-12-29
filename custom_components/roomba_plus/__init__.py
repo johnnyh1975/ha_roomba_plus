@@ -126,6 +126,7 @@ from .grid_store import GridStore
 from .room_seg_store import RoomSegStore
 from .obstacle_review import ObstacleReviewChecker, enabled as obstacle_review_enabled
 from .mission_flow import MissionFlow
+from .mission_record import ERROR_RESULTS
 from .mission_store import MissionStore
 from .mission_result import async_setup_mission_result, note_last_error
 from .pause_timeout import async_setup_pause_timeout
@@ -804,12 +805,9 @@ async def _phase_data(ctx: _SetupContext) -> None:
     last_error_code: int | None = None
     last_error_at: str | None = None
     last_error_zone: str | None = None
-    _ERROR_RESULTS = frozenset({
-        "error", "stuck", "stuck_and_resumed", "stuck_and_abandoned"
-    })
     for _rec in reversed(mission_store.records):
         _res = _rec.result
-        if _res in _ERROR_RESULTS and _rec.error_code:
+        if _res in ERROR_RESULTS and _rec.error_code:
             last_error_code = _rec.error_code
             last_error_at   = _rec.ended_at
             last_error_zone = next(iter(_rec.zones or []), None)

@@ -31,6 +31,10 @@ PRIME_ID_PREFIX = "p_"
 
 #: The robot finished the mission, on its own or after getting stuck.
 FINISHED_RESULTS: Final = frozenset({"completed", "stuck_and_resumed"})
+#: The results of a mission that failed on the way, as the store names them.
+ERROR_RESULTS: Final = frozenset({
+    "error", "stuck", "stuck_and_resumed", "stuck_and_abandoned"
+})
 
 
 @dataclass(slots=True, kw_only=True)

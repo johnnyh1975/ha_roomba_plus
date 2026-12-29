@@ -53,7 +53,7 @@ async def _smart_classic(hass, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_schedule_command_comes_from_the_real_room_list(
-    hass, monkeypatch, enable_custom_integrations
+    hass, monkeypatch, caplog, enable_custom_integrations
 ):
     """The region command is built from the robot's actual cloud room
     list through the real backend: the rooms keep their order and gentle
@@ -65,14 +65,17 @@ async def test_the_schedule_command_comes_from_the_real_room_list(
         available = await backend.available_rooms()
         assert "Foyer" in available and "Primary Bedroom" in available
 
-        cmd = await csa._room_cmd(
-            hass,
-            entry,
-            {
-                "rooms": ["Foyer", "Primary Bedroom"],
-                "room_passes": [{"name": "Foyer", "gentle": True}],
-            },
-        )
+        caplog.clear()
+        with caplog.at_level("INFO"):
+            cmd = await csa._room_cmd(
+                hass,
+                entry,
+                {
+                    "rooms": ["Foyer", "Primary Bedroom"],
+                    "room_passes": [{"name": "Foyer", "gentle": True}],
+                },
+            )
+        assert "clean_room:" not in caplog.text, "nothing starts, so nothing says so"
         assert cmd is not None
         ids = [r["region_id"] for r in cmd["regions"]]
         assert ids == ["3", "2"], f"rooms keep the order given; got {ids}"

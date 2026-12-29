@@ -25,7 +25,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .mission_archive import mission_from_history
-from .mission_record import MissionRecord
+from .mission_record import ERROR_RESULTS, MissionRecord
 from .position_room import PositionRoomTracker
 from .const import (
     door_width_mm,
@@ -1492,7 +1492,7 @@ async def _store_mission_record(
     # Update L3 runtime error state.
     # Only update on error/stuck — do NOT clear on completed so the last
     # error remains visible until the next error occurs.
-    if result in ("error", "stuck", "stuck_and_resumed", "stuck_and_abandoned"):
+    if result in ERROR_RESULTS:
         data.last_error_code = error_code if error_code else None
         data.last_error_at   = now.isoformat()
         data.last_error_zone = zones[0] if zones else None
@@ -3870,11 +3870,7 @@ def make_mission_complete_callback(
         ms: MissionStore | None = getattr(entry.runtime_data, "mission_store", None)
         if ms is None:
             return True
-        # Annotated because the identity comparison below narrows this to
-        # the DECLARED type of _baseline_latest_record (dict | None),
-        # discarding the None guard directly above it. The annotation
-        # keeps it a plain dict in both branches.
-        latest: MissionRecord | None = ms.latest()
+        latest = ms.latest()
         if latest is None:
             return False
         record: MissionRecord = latest

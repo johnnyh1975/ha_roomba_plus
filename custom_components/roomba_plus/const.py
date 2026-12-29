@@ -300,7 +300,6 @@ EVENT_MISSION_ANOMALY: Final = f"{DOMAIN}_mission_anomaly"
 # once they arrive, after the mission-end event said otherwise (4.5.0).
 EVENT_MISSION_REASSESSED: Final = f"{DOMAIN}_mission_reassessed"
 EVENT_MIXED_SCHEDULE: Final = f"{DOMAIN}_mixed_schedule"
-EVENT_SCHEDULE_SUBOPTIMAL: Final = f"{DOMAIN}_schedule_suboptimal"
 EVENT_MAP_DRIFT_DETECTED: Final = f"{DOMAIN}_map_drift_detected"
 EVENT_MAP_RETRAIN_IN_PROGRESS: Final = f"{DOMAIN}_map_retrain_in_progress"
 EVENT_CLOUD_STALE: Final = f"{DOMAIN}_cloud_stale"

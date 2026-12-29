@@ -311,7 +311,7 @@ def prime_entry_to_record(entry: Any) -> MissionRecord | None:
         record.result = RESULT_EVAC_ONLY
 
     # Prime-only fields, kept because they are genuinely useful and cost
-    # nothing: MissionStore stores records as opaque dicts.
+    # nothing: MissionRecord has a field for each.
     for target, source in (
         ("paused_min", "minutes_paused"),
         ("evacuations", "number_of_evacuations"),
@@ -844,9 +844,7 @@ async def _async_update_profile(
     it would flag ordinary variation.
 
     Only mission statistics are updated here. update_coverage_baseline
-    and update_room_dirt_index need per-room dirt and zone data that
-    Prime does not report, and calling them with nothing would establish
-    an empty baseline that later real data would be compared against.
+    and RoomDirt.learn need data that Prime does not report.
     `save` says the sync paired a correlation sample (4.8-10), which
     has to be kept even when the statistics did not move.
     """

@@ -920,7 +920,7 @@ class TestMapTrainingButton:
 
 # ═══════════════════════════════════════════════════════════════════════
 # Merged from test_wear_intelligence.py (TEST-REORG, v2.9.1) — L4 Wear
-# Intelligence: MissionStore.wear_data() and wear_rate_since_reset().
+# Intelligence: MissionStore.wear_rate_since_reset().
 # ═══════════════════════════════════════════════════════════════════════
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -964,68 +964,6 @@ def _store_with(*records) -> MissionStore:
     for r in records:
         store._records.append(r)
     return store
-
-
-# ── wear_data() ───────────────────────────────────────────────────────────────
-
-class TestWearData:
-    def test_empty_when_no_records(self):
-        store = MissionStore()
-        assert store.wear_data(30) == []
-
-    def test_single_day_single_record(self):
-        store = _store_with(_make_record(days_ago=1, bbrun_hr=50))
-        result = store.wear_data(30)
-        assert len(result) == 1
-        assert result[0]["bbrun_hr"] == 50
-
-    def test_multiple_records_same_day_keeps_highest_bbrun_hr(self):
-        store = _store_with(
-            _make_record(days_ago=1, bbrun_hr=80),
-            _make_record(days_ago=1, bbrun_hr=120),
-            _make_record(days_ago=1, bbrun_hr=95),
-        )
-        result = store.wear_data(30)
-        assert len(result) == 1
-        assert result[0]["bbrun_hr"] == 120
-
-    def test_multiple_days_sorted_ascending(self):
-        store = _store_with(
-            _make_record(days_ago=3, bbrun_hr=30),
-            _make_record(days_ago=1, bbrun_hr=50),
-            _make_record(days_ago=2, bbrun_hr=40),
-        )
-        result = store.wear_data(30)
-        assert len(result) == 3
-        hrs = [r["bbrun_hr"] for r in result]
-        assert hrs == sorted(hrs)
-
-    def test_filters_by_days_parameter(self):
-        store = _store_with(
-            _make_record(days_ago=2, bbrun_hr=40),
-            _make_record(days_ago=10, bbrun_hr=80),
-        )
-        result = store.wear_data(5)
-        assert len(result) == 1
-        assert result[0]["bbrun_hr"] == 40
-
-    def test_returns_list_never_none(self):
-        store = MissionStore()
-        result = store.wear_data(30)
-        assert isinstance(result, list)
-
-    def test_record_without_bbrun_hr_excluded(self):
-        store = MissionStore()
-        r = _make_record(days_ago=1, bbrun_hr=50)
-        r.bbrun_hr = None
-        store._records.append(r)
-        assert store.wear_data(30) == []
-
-    def test_date_field_is_iso_string(self):
-        store = _store_with(_make_record(days_ago=1, bbrun_hr=50))
-        result = store.wear_data(30)
-        # Should be parseable as a date
-        date.fromisoformat(result[0]["date"])
 
 
 # ── wear_rate_since_reset() ───────────────────────────────────────────────────
@@ -1104,24 +1042,9 @@ class TestWearRateSinceReset:
             assert isinstance(result, float)
 
 
-# ── Integration: wear_data + wear_rate_since_reset ───────────────────────────
+# ── wear_rate_since_reset without records ────────────────────────────────────
 
 class TestWearIntegration:
-    def test_wear_data_feeds_into_rate_calculation(self):
-        """wear_data provides the time-series; wear_rate_since_reset computes the scalar."""
-        store = _store_with(
-            _make_record(days_ago=5, bbrun_hr=50),
-            _make_record(days_ago=4, bbrun_hr=51),
-            _make_record(days_ago=3, bbrun_hr=52),
-        )
-        data = store.wear_data(30)
-        assert len(data) == 3
-        # Reset at day 5 with hr=50 → current hr=52 over ~5 days
-        reset_at = _iso(days_ago=5)
-        rate = store.wear_rate_since_reset(50, reset_at, 52)
-        assert rate is not None
-        assert rate == pytest.approx(0.4, abs=0.1)
-
     def test_empty_store_returns_none_rate(self):
         store = MissionStore()
         reset_at = _iso(days_ago=10)

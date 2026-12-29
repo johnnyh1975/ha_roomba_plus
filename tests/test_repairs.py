@@ -726,8 +726,8 @@ class TestMissionAnomalyEvent:
     anywhere in this suite, before or after its v3.5.0 Repair-to-event
     conversion. Found while investigating a real CI failure in a sibling
     _fire_once-based check (TestErrorRecurrenceArchivePreferred) — the
-    same investigation surfaced that this function, and stuck_pattern/
-    schedule_optimisation below, were never directly tested at all."""
+    same investigation surfaced that this function and stuck_pattern
+    below were never directly tested at all."""
 
     def _entry(self, consecutive_anomalous=0, mission_store=True):
         entry = MagicMock()
@@ -861,87 +861,6 @@ class TestStuckPatternEvent:
         await async_check_stuck_pattern(hass, entry)
         data = hass.bus.async_fire.call_args[0][1]
         assert data["room"] == "Kitchen"
-
-
-class TestScheduleOptimisationEvent:
-    """v3.5.1 bug-hunt fix — async_check_schedule_optimisation had zero
-    tests. See TestMissionAnomalyEvent's docstring for how this was found."""
-
-    def _entry(self, daily_density=None, completed_days=None,
-               presence_manager=True, has_cloud=True):
-        entry = MagicMock()
-        entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
-        entry.title = "Test Robot"
-        rd = entry.runtime_data
-        rd.presence_manager = MagicMock() if presence_manager else None
-        rd.has_cloud = has_cloud
-        rd.cloud_coordinator.daily_dirt_density = daily_density or {}
-        # query_by_day() returns dict[date, DaySummary] — real date objects
-        # as keys, not ISO strings (verified against mission_store.py).
-        from datetime import date as _date
-        by_day = {}
-        for day_iso in (completed_days or []):
-            summary = MagicMock()
-            summary.completed = 1
-            by_day[_date.fromisoformat(day_iso)] = summary
-        rd.mission_store.query_by_day.return_value = by_day
-        return entry
-
-    def _recent_days(self, n):
-        from datetime import timedelta
-        from homeassistant.util import dt as dt_util
-        today = dt_util.now().date()
-        return [(today - timedelta(days=i)).isoformat() for i in range(1, n + 1)]
-
-    @pytest.mark.asyncio
-    async def test_no_presence_manager_no_crash(self):
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        entry = self._entry(presence_manager=False)
-        await async_check_schedule_optimisation(hass, entry)  # must not raise
-        hass.bus.async_fire.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_no_event_below_five_density_samples(self):
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        days = self._recent_days(3)
-        density = {d: 5.0 for d in days}  # only 3 samples, need >= 5
-        entry = self._entry(daily_density=density)
-        await async_check_schedule_optimisation(hass, entry)
-        hass.bus.async_fire.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_fires_on_two_consecutive_high_dirt_uncleaned_days(self):
-        from custom_components.roomba_plus.const import EVENT_SCHEDULE_SUBOPTIMAL
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        days = self._recent_days(10)
-        # Baseline days (median ~1.0), then two very high, uncleaned days
-        # at the front (most recent) of the window.
-        density = {d: 1.0 for d in days}
-        density[days[0]] = 5.0  # relative = 5.0, well over 1.8 threshold
-        density[days[1]] = 5.0
-        entry = self._entry(daily_density=density, completed_days=[])
-        await async_check_schedule_optimisation(hass, entry)
-        hass.bus.async_fire.assert_called_once()
-        event_type, data = hass.bus.async_fire.call_args[0]
-        assert event_type == EVENT_SCHEDULE_SUBOPTIMAL
-        assert len(data["days"]) == 2
-
-    @pytest.mark.asyncio
-    async def test_no_event_when_high_dirt_days_were_cleaned(self):
-        """A high-dirt day that WAS cleaned must not count toward the
-        trigger — the whole point is 'high dirt AND no clean'."""
-        from custom_components.roomba_plus.repairs import async_check_schedule_optimisation
-        hass = MagicMock()
-        days = self._recent_days(10)
-        density = {d: 1.0 for d in days}
-        density[days[0]] = 5.0
-        density[days[1]] = 5.0
-        entry = self._entry(daily_density=density, completed_days=[days[0], days[1]])
-        await async_check_schedule_optimisation(hass, entry)
-        hass.bus.async_fire.assert_not_called()
 
 
 class TestStuckRecovery:
