@@ -6,10 +6,11 @@ Classic robot is the action's target itself, and a schedule is named by
 its id from GET /schedules (schedules.py): its days, Monday first.
 
 WHAT THE FORMAT CANNOT HOLD IS REFUSED, never approximated
-(classic_schedule_write.py): another frequency than weekly, rooms, a
-name, pad wetness, and on the legacy format a schedule that is off. Rooms
-are refused on `cleanSchedule2` too, although entries made in the app
-carry them: writing them has not been tried on a robot.
+(classic_schedule_write.py): another frequency than weekly, a name, pad
+wetness, and on the legacy format a schedule that is off. Rooms go on the
+modern `cleanSchedule2` format -- a room-targeted scheduled clean, the
+regions a `clean_room` start sends -- so they are refused only on the
+legacy format, which has no room field.
 
 ONE CLEANING PER DAY, AND NEVER REPLACED SILENTLY. A day that another
 schedule already holds is refused unless the call says `replace_day`;
@@ -54,6 +55,7 @@ from .classic_schedule_write import (
 )
 from .const import DOMAIN
 from .reported_state import roomba_reported_state
+from .schedule_parser import schedule2_command
 from .schedules import (
     DAY_KEYS,
     SAME_DAY_GAP_H,
@@ -368,67 +370,55 @@ def _careful_requested(call: dict[str, Any]) -> bool:
     )
 
 
-def _bare_region_id(rid: str) -> str:
-    """The id as a stored region carries it: no map prefix, no zid marker.
+def _stored_regions(
+    entry: Any,
+) -> tuple[dict[tuple[str, str], dict[str, Any]], str | None]:
+    """The whole region `params` a schedule entry already holds, keyed by
+    `(type, id)`, with the entry's map (`pmap_id`).
 
-    `match_room_names` returns `map/12` or `zid_3`; `classic_region_start`
-    stores the bare `12`/`3`. Both strippings match it, so an update can
-    line a resolved room up with the region already in the entry.
+    Updating the rooms carries a staying room's settings over as a whole
+    (review U2.2): not only its passes and Careful Drive but `noAutoPasses`
+    -- so a one-pass room does not fall back to automatic -- and
+    `operatingMode`, `swScrub` and whatever else the app put there. The key
+    is the type and id together, and the carry is gated on the same map
+    (the `pmap_id` returned here), so a zone and a room that share a number,
+    or the same number on another map, do not pass their settings to each
+    other.
+
+    Read through `schedule2_command`, so an entry that keeps its command as
+    `cmdStr` text, as an S9+ does, is read too (review U2.3, #296).
     """
-    bare = rid.rsplit("/", 1)[-1]
-    if bare.startswith(commands.ZID_PREFIX):
-        bare = bare[len(commands.ZID_PREFIX):]
-    return bare
-
-
-def _stored_room_options(cmd: Any) -> dict[str, dict[str, bool]]:
-    """`{bare region id: {"two_pass", "careful"}}` read back from a schedule
-    entry's stored region command, so updating the rooms can keep the
-    options of a room that stays (review S2).
-
-    `twoPass` is always written, so it is always returned; Careful Drive
-    only when the robot's field name was known when the entry was written.
-    """
-    stored: dict[str, dict[str, bool]] = {}
-    for region in (cmd or {}).get("regions") or []:
+    cmd = schedule2_command(entry)
+    if not isinstance(cmd, dict):
+        return {}, None
+    stored: dict[tuple[str, str], dict[str, Any]] = {}
+    for region in cmd.get("regions") or []:
         if not isinstance(region, dict):
             continue
         rid = region.get("region_id")
+        kind = region.get("type")
         params = region.get("params")
-        if not isinstance(rid, str) or not isinstance(params, dict):
-            continue
-        vals: dict[str, bool] = {}
-        if "twoPass" in params:
-            vals["two_pass"] = bool(params["twoPass"])
-        care_key = commands.CAREFUL_PARAM_KEY
-        if care_key and care_key in params:
-            vals["careful"] = bool(params[care_key])
-        stored[rid] = vals
-    return stored
+        if isinstance(rid, str) and isinstance(kind, str) and isinstance(params, dict):
+            stored[(kind, rid)] = copy.deepcopy(params)
+    pmap = cmd.get("pmap_id")
+    return stored, pmap if isinstance(pmap, str) else None
 
 
-def _room_options(
+def _resolve_options(
     room_ids: list[str],
     lookup: dict[str, str],
     bare_map: str | None,
     room_passes: Any,
-    inherit: dict[str, dict[str, bool]] | None = None,
-) -> tuple[list[bool | None] | None, list[bool | None] | None]:
-    """Per-room `two_pass` and `careful`, aligned to `room_ids` order, or
-    None for an option no room sets (then the robot keeps its own).
+) -> dict[str, dict[str, Any]]:
+    """Each `room_passes` option resolved to the scheduled room id it is
+    for, THROUGH THE SAME `match_room_names` that resolved the rooms
+    (review S1): matching by the typed name let a duplicate name, an id or
+    a slug land an option on the wrong room, or drop it without a word. An
+    option whose room is not one of the scheduled rooms is refused.
 
     `room_passes` is the `clean_room` shape -- a list of
-    `{"name", "two_pass", "careful"}`. Each option's room is resolved
-    THROUGH THE SAME `match_room_names` that resolved the schedule's rooms
-    (review S1): matching by the typed name let a duplicate name, an id or
-    a slug land an option on the wrong room, or drop it without a word.
-    An option whose room is not one of the scheduled rooms is refused.
-
-    `inherit` holds the options a room already had in the schedule being
-    updated, keyed by bare id; a room that stays and is not named again
-    keeps them (review S2).
+    `{"name", "two_pass", "careful"}`.
     """
-    inherit = inherit or {}
     by_id: dict[str, dict[str, Any]] = {}
     for opt in room_passes or []:
         if not (isinstance(opt, dict) and opt.get("name")):
@@ -445,31 +435,74 @@ def _room_options(
                 translation_placeholders={"room": name},
             )
         by_id[rid] = opt
+    return by_id
+
+
+def _room_options(
+    by_id: dict[str, dict[str, Any]], room_ids: list[str],
+) -> tuple[list[bool | None] | None, list[bool | None] | None]:
+    """Per-room `two_pass` and `careful` from the resolved options, aligned
+    to `room_ids`, or None for an option no room sets (the robot, or a
+    kept region's stored params, keeps what it had)."""
     two_pass: list[bool | None] = []
     careful: list[bool | None] = []
     for rid in room_ids:
         opt = by_id.get(rid, {})
-        kept = inherit.get(_bare_region_id(rid), {})
-        if "two_pass" in opt:
-            two_pass.append(bool(opt["two_pass"]))
-        elif "two_pass" in kept:
-            two_pass.append(kept["two_pass"])
-        else:
-            two_pass.append(None)
-        if "careful" in opt:
-            careful.append(bool(opt["careful"]))
-        elif "careful" in kept:
-            careful.append(kept["careful"])
-        else:
-            careful.append(None)
+        two_pass.append(bool(opt["two_pass"]) if "two_pass" in opt else None)
+        careful.append(bool(opt["careful"]) if "careful" in opt else None)
     tp = two_pass if any(v is not None for v in two_pass) else None
     cf = careful if any(v is not None for v in careful) else None
     return (tp, cf)
 
 
+def _carry_stored_params(
+    cmd: dict[str, Any] | None,
+    room_ids: list[str],
+    by_id: dict[str, dict[str, Any]],
+    inherit: dict[tuple[str, str], dict[str, Any]],
+    inherit_pmap: str | None,
+) -> None:
+    """Carry a staying room's whole stored `params` into the freshly built
+    command, in place, overlaying only the passes or Careful Drive the call
+    named for it (review U2.2).
+
+    Matched by `(type, id)` within the same map, so `operatingMode`,
+    `swScrub` and a one-pass `noAutoPasses` are kept, while a new room keeps
+    what was just built and a zone or another map's room with the same
+    number does not leak its settings in. The regions are built in
+    `room_ids` order, so they line up with the ids one to one.
+    """
+    if not (inherit and isinstance(cmd, dict)):
+        return
+    if inherit_pmap is not None and cmd.get("pmap_id") != inherit_pmap:
+        return  # the map changed: the stored settings are not this room's
+    care_key = commands.CAREFUL_PARAM_KEY
+    for region, rid in zip(cmd.get("regions") or [], room_ids):
+        if not isinstance(region, dict):
+            continue
+        kind, region_id = region.get("type"), region.get("region_id")
+        if not (isinstance(kind, str) and isinstance(region_id, str)):
+            continue
+        stored = inherit.get((kind, region_id))
+        if stored is None:
+            continue  # a new room: keep the params just built for it
+        raw = region.get("params")
+        built: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        merged = dict(stored)
+        opt = by_id.get(rid, {})
+        if "two_pass" in opt:
+            for field in ("noAutoPasses", "twoPass"):
+                if field in built:
+                    merged[field] = built[field]
+        if "careful" in opt and care_key and care_key in built:
+            merged[care_key] = built[care_key]
+        region["params"] = merged
+
+
 async def _room_cmd(
     hass: HomeAssistant, config_entry: Any, call: dict[str, Any],
-    inherit: dict[str, dict[str, bool]] | None = None,
+    inherit: dict[tuple[str, str], dict[str, Any]] | None = None,
+    inherit_pmap: str | None = None,
 ) -> dict[str, Any] | None:
     """The region command for a room-targeted schedule, or None when the
     call names no rooms (a whole-home clean).
@@ -480,8 +513,10 @@ async def _room_cmd(
     for the command -- so a scheduled room clean and an immediate one send
     the robot exactly the same thing.
 
-    `inherit` (an update only) carries the per-room options the schedule
-    already held, keyed by bare id, so a room that stays keeps them.
+    `inherit` (an update only) holds the whole stored `params` of the
+    schedule's regions, keyed by `(type, id)`, with `inherit_pmap` their
+    map; a room that stays carries them over, bar the options the call
+    names anew (review U2.2).
     """
     rooms = call.get("rooms")
     if not rooms:
@@ -546,13 +581,16 @@ async def _room_cmd(
             "No rooms to clean -- name at least one room.",
             translation_domain=DOMAIN, translation_key="no_rooms_resolved",
         )
-    two_pass, careful = _room_options(
-        room_ids, lookup, bare_map, call.get("room_passes"), inherit
-    )
-    return await backend.clean_rooms(
+    by_id = _resolve_options(room_ids, lookup, bare_map, call.get("room_passes"))
+    two_pass, careful = _room_options(by_id, room_ids)
+    cmd = await backend.clean_rooms(
         room_ids, ordered=True, two_pass=two_pass, careful=careful,
         build_only=True,
     )
+    # A staying room keeps its whole stored settings, the call's options on
+    # top (review U2.2); a new room keeps what was just built.
+    _carry_stored_params(cmd, room_ids, by_id, inherit or {}, inherit_pmap)
+    return cmd
 
 
 # ── The three actions ────────────────────────────────────────────────────
@@ -626,14 +664,13 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
     # empty list -- it clears the rooms back to a whole-home clean (review
     # S3); `rooms` left out is None, which keeps what was there.
     rooms_cleared = "rooms" in call and not call.get("rooms")
-    # The options the rooms that stay already had, so updating the room
-    # list does not reset a kept room (review S2).
+    # The whole stored params of the rooms that stay, with their map, so
+    # updating the room list does not reset a kept room (review S2, U2.2).
+    # Read in either command form, so a `cmdStr` entry is handled (U2.3).
     old_index = None if key == LEGACY_KEY else schedule2_index(current, schedule_id)
     old_entry = current[old_index] if old_index is not None else None
-    inherit = _stored_room_options(
-        old_entry.get("cmd") if isinstance(old_entry, dict) else None
-    )
-    cmd = await _room_cmd(hass, config_entry, call, inherit)
+    inherit, inherit_pmap = _stored_regions(old_entry)
+    cmd = await _room_cmd(hass, config_entry, call, inherit, inherit_pmap)
     try:
         if key == LEGACY_KEY:
             taken = (_legacy_days(current) - old_days) & set(days)
@@ -686,12 +723,18 @@ async def _update(hass: HomeAssistant, config_entry: Any, call: dict[str, Any]) 
             entry["enabled"] = enabled
             if cmd is not None:
                 # The call named rooms: replace the entry's command with the
-                # new region clean, "command": start kept in front.
+                # new region clean, "command": start kept in front. Any old
+                # `cmdStr` text goes, so the new rooms do not sit beside a
+                # stale command (review U2.3).
                 entry["cmd"] = {"command": "start", **cmd}
+                entry.pop("cmdStr", None)
             elif rooms_cleared:
-                # `rooms: []` -- back to a whole-home clean: drop the stored
-                # region command so the entry starts the robot plainly.
-                entry.pop("cmd", None)
+                # `rooms: []` -- back to a whole-home clean. The firmware
+                # refuses an entry with neither `cmd` nor `cmdStr`
+                # (schedule2_entry), so write a plain start rather than drop
+                # the command, and clear any `cmdStr` form too (review U2.1).
+                entry["cmd"] = {"command": "start"}
+                entry.pop("cmdStr", None)
             # A shared day (with allow_same_day, or one already shared) keeps
             # the other entries; the default and `replace_day` take the gained
             # days out of them.

@@ -102,3 +102,43 @@ async def test_an_option_naming_a_real_but_unscheduled_room_is_refused(
         assert err.value.translation_key == "schedule_room_passes_unknown_room"
     finally:
         await replay.unload()
+
+
+@pytest.mark.asyncio
+async def test_a_staying_room_carries_its_whole_stored_params(
+    hass, monkeypatch, enable_custom_integrations
+):
+    """Review U2.2 through the real backend: a kept room's stored params --
+    a one-pass `noAutoPasses` and an `operatingMode` the app set -- survive
+    an update, with only the newly named passes overlaid, while a new room
+    keeps the freshly built command."""
+    replay, entry = await _smart_classic(hass, monkeypatch)
+    try:
+        # The command as first built, to read the map and the Foyer's id as
+        # the real backend stores it.
+        base = await csa._room_cmd(hass, entry, {"rooms": ["Foyer", "Primary Bedroom"]})
+        assert base is not None
+        pmap = base["pmap_id"]
+        foyer_region = base["regions"][0]
+        stored = {
+            (foyer_region["type"], foyer_region["region_id"]): {
+                "noAutoPasses": True, "twoPass": False, "operatingMode": 2,
+            }
+        }
+        cmd = await csa._room_cmd(
+            hass,
+            entry,
+            {
+                "rooms": ["Foyer", "Primary Bedroom"],
+                "room_passes": [{"name": "Foyer", "two_pass": True}],
+            },
+            stored,
+            pmap,
+        )
+        assert cmd is not None
+        foyer, bedroom = cmd["regions"]
+        assert foyer["params"]["operatingMode"] == 2, "the app setting is kept"
+        assert foyer["params"]["twoPass"] is True, "the newly named passes win"
+        assert "operatingMode" not in bedroom["params"], "a new room is built fresh"
+    finally:
+        await replay.unload()
