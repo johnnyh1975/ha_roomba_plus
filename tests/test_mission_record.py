@@ -10,7 +10,7 @@ from hypothesis import given, strategies as st
 import pytest
 
 from custom_components.roomba_plus.mission_record import (
-    ATTRIBUTES, WIRE_KEYS, MissionRecord, read_records,
+    _ARCHIVE_KEYS, ATTRIBUTES, WIRE_KEYS, MissionRecord, read_records,
 )
 
 _FIXTURE = Path("tests/fixtures/tester_980/missions.json")
@@ -109,6 +109,18 @@ def test_no_stored_value_is_lost(prefix: str, stored: dict[str, Any]) -> None:
             assert getattr(record, name) == int(value)
         else:
             assert name is not None and getattr(record, name) == value
+
+
+@given(stored=st.dictionaries(
+    st.sampled_from(sorted(_ARCHIVE_KEYS.values())) | st.text(max_size=8), _ANY, max_size=12,
+))
+def test_the_archives_form_is_stable(stored: dict[str, Any]) -> None:
+    """Whatever the archive's file holds: what is kept is kept unchanged,
+    and what was written reads the same again."""
+    record = MissionRecord.from_archive(stored)
+    written = record.to_archive()
+    assert MissionRecord.from_archive(written) == record
+    assert written.items() <= stored.items()
 
 
 def test_every_attribute_has_a_key_of_its_own():

@@ -224,9 +224,8 @@ async def _async_seed_l5_from_archive(
     from .const import SQFT_TO_M2
 
     seeded_count = 0
-    for record in mission_archive.all_derived_oldest_first():
-        rooms_completed: dict[str, Any] = record.get("rooms_completed") or {}
-        for rid, data in rooms_completed.items():
+    for record in mission_archive.records:
+        for rid, data in (record.rooms_completed or {}).items():
             # Bug-hunt (v2.8.0): this function is awaited directly inside
             # async_setup_entry (not via hass.async_create_task) — an
             # uncaught exception here fails integration setup entirely,
@@ -282,9 +281,7 @@ async def _async_seed_l3_from_archive(
 
     from .mission_store import MissionStore
 
-    baseline = MissionStore.compute_archive_stats(
-        mission_archive.all_derived_oldest_first()
-    )
+    baseline = MissionStore.compute_archive_stats(mission_archive.records)
     if baseline is not None:
         mission_store.archive_baseline = baseline
         _LOGGER.info(

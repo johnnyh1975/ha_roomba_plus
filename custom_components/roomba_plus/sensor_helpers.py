@@ -906,11 +906,8 @@ def _compute_integration_health(hass: Any, entry: Any) -> tuple[int, dict[str, A
     arc1_age_hours: float | None = None
     unreported_hours: float | None = None
     if archive is not None and cloud is not None:
-        newest_end = None
-        if archive.record_count > 0:
-            newest_end = _parse_end(
-                archive.all_derived_oldest_first()[-1].get("end_ts")
-            )
+        newest = archive.latest
+        newest_end = _parse_end(newest.ended_at) if newest is not None else None
         if newest_end is not None:
             arc1_age_hours = (
                 dt_util.utcnow() - newest_end

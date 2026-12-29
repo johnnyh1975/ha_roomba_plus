@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 
 from custom_components.roomba_plus.mission_rules import fin_events_in_order
-from custom_components.roomba_plus.mission_archive import MissionArchive
+from custom_components.roomba_plus.mission_archive import MissionArchive, mission_from_history
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.room_times import timeline_room_seconds
 from tests.mission_records import record_of
@@ -65,23 +65,17 @@ def test_cleaned_rooms_are_listed_in_the_order_they_were_cleaned():
 
 
 def test_archived_visits_are_in_order_and_time_per_room_is_filled():
-    derived = MissionArchive()._parse_derived({**_eva(), "startTime": 1790615250})
-    assert [v["rid"] for v in derived["room_visits"]] == ["10", "16"]
+    derived = mission_from_history({**_eva(), "startTime": 1790615250})
+    assert [v["rid"] for v in derived.room_visits] == ["10", "16"]
     # Uses each room's own ets - ts (matches timeline_room_seconds below).
-    assert MissionArchive.time_per_room(derived["room_visits"]) == {"10": 233, "16": 742}
-    assert [p["rid"] for p in MissionArchive.mission_path(derived["room_visits"])] == ["10", "16"]
+    assert MissionArchive.time_per_room(derived.room_visits) == {"10": 233, "16": 742}
+    assert [p["rid"] for p in MissionArchive.mission_path(derived.room_visits)] == ["10", "16"]
 
 
 def test_visits_archived_newest_first_before_4_2_16_still_count():
     stored = [{"rid": "16", "ts": 1790615534}, {"rid": "10", "ts": 1790615283}]
     assert MissionArchive.time_per_room(stored) == {"10": 251}
     assert [p["rid"] for p in MissionArchive.mission_path(stored)] == ["10", "16"]
-
-
-def test_the_archived_event_timeline_runs_forwards():
-    layer = MissionArchive()._parse_timeline(_eva())
-    rooms = [entry[1]["rid"] for entry in layer if entry[0] == "room_done"]
-    assert rooms == ["10", "16"]
 
 
 def test_room_times_from_the_braava_capture():

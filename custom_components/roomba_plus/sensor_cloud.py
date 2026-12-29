@@ -36,6 +36,7 @@ from .const import (
     SQFT_TO_M2,
 )
 from .entity import IRobotEntity
+from .mission_archive import MissionArchive
 from .models import RoombaConfigEntry
 from .cloud_coordinator import IrobotCloudCoordinator, first_known
 from .sensor_helpers import (
@@ -1043,8 +1044,11 @@ class _ArchiveSensor(_ConsolidatedCloudSensor):
     """
 
     @property
-    def _archive(self) -> Any:
-        return getattr(self._config_entry.runtime_data, "mission_archive", None)
+    def _archive(self) -> MissionArchive | None:
+        archive: MissionArchive | None = getattr(
+            self._config_entry.runtime_data, "mission_archive", None
+        )
+        return archive
 
     @property
     def available(self) -> bool:
@@ -1057,7 +1061,7 @@ class _ArchiveSensor(_ConsolidatedCloudSensor):
 
 
 class RoombaWifiLastChannelSensor(_ArchiveSensor):
-    """BAT-ARCH -- Most recent WiFi channel from archive Layer 1."""
+    """BAT-ARCH -- Most recent WiFi channel from the archive."""
 
     entity_description = SensorEntityDescription(
         key="wifi_last_channel",
@@ -1076,18 +1080,18 @@ class RoombaWifiLastChannelSensor(_ArchiveSensor):
         arc = self._archive
         if arc is None:
             return None
-        latest = arc.latest_derived(1)
-        return latest[0].get("wifi_channel") if latest else None
+        latest = arc.latest
+        return latest.wifi_channel if latest is not None else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         arc = self._archive
         if arc is None:
             return {}
-        latest = arc.latest_derived(1)
-        if not latest:
+        latest = arc.latest
+        if latest is None:
             return {}
-        band = _channel_to_band(latest[0].get("wifi_channel"))
+        band = _channel_to_band(latest.wifi_channel)
         return {"band": band} if band else {}
 
 
@@ -1159,10 +1163,10 @@ class RoombaMissionsPerChargeSensor(_ArchiveSensor):
         arc = self._archive
         if arc is None:
             return None
-        recent = arc.recent_derived(30)
+        recent = arc.recent(30)
         if not recent:
             return None
-        total_recharges = sum(int(r.get("recharge_count") or 0) for r in recent)
+        total_recharges = sum(r.recharge_count or 0 for r in recent)
         return round(len(recent) / max(1, 1 + total_recharges), 2)
 
     @property
@@ -1170,12 +1174,12 @@ class RoombaMissionsPerChargeSensor(_ArchiveSensor):
         arc = self._archive
         if arc is None:
             return {}
-        recent = arc.recent_derived(30)
+        recent = arc.recent(30)
         if not recent:
             return {}
         total = len(recent)
-        total_recharges = sum(int(r.get("recharge_count") or 0) for r in recent)
-        no_recharge = sum(1 for r in recent if not r.get("recharge_count"))
+        total_recharges = sum(r.recharge_count or 0 for r in recent)
+        no_recharge = sum(1 for r in recent if not r.recharge_count)
         return {
             "missions_30d": total,
             "mid_mission_recharges_30d": total_recharges,

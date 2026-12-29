@@ -77,7 +77,7 @@ class TestAFinishedMissionReadsOneHundred:
 
 
 from unittest.mock import MagicMock, patch  # noqa: E402
-from tests.mission_records import record_of
+from tests.mission_records import archived, record_of
 
 from tests.conftest import robot_mock  # noqa: E402
 from custom_components.roomba_plus.mission_store import MissionStore  # noqa: E402
@@ -648,9 +648,9 @@ class TestRoomAccessibilityScoresSensor:
         gs.stuck_by_polygon.return_value = {"1": 2}
 
         archive = MagicMock()
-        archive.all_derived_oldest_first.return_value = [
+        archive.records = [archived(r) for r in [
             {"room_visits": [{"rid": "1", "ts": 0}, {"rid": "1", "ts": 60}]},
-        ]
+        ]]
 
         regions = [{"id": "1", "name": "Kitchen"}]
         sensor = _make_room_accessibility_sensor(
@@ -724,7 +724,7 @@ class TestRoomAccessibilityScoresSensor:
         aligner.room_areas_m2 = {"1": 10.0, "2": 10.0, "3": 10.0}
 
         archive = MagicMock()
-        archive.all_derived_oldest_first.return_value = [
+        archive.records = [archived(r) for r in [
             {
                 "room_visits": [
                     {"rid": "1", "ts": 100, "ets": 700},
@@ -736,7 +736,7 @@ class TestRoomAccessibilityScoresSensor:
                 {"room_visits": [{"rid": "1", "ts": 100, "ets": 700}]}
                 for _ in range(30)
             ],
-        ]
+        ]]
 
         sensor = _make_room_accessibility_sensor(
             umf_aligner=aligner, grid_store=None, mission_archive=archive,

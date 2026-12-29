@@ -664,7 +664,7 @@ SENSORS: tuple[RoombaSensorDescription, ...] = (
         #
         # Uses MissionArchive.cumulative_sqft (a persistent running total,
         # incremented once per newly-archived mission BEFORE any FIFO
-        # trim) rather than summing all_derived_oldest_first() live — a
+        # trim) rather than summing the stored missions live — a
         # robot with more than MAX_RECORDS (800) lifetime missions would
         # otherwise see this number DECREASE every time an old mission
         # ages out of the FIFO-capped list, which is exactly the kind of

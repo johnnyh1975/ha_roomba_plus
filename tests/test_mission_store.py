@@ -60,7 +60,7 @@ from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.const import SQFT_TO_M2
 from custom_components.roomba_plus.mission_record import ATTRIBUTES
-from tests.mission_records import iso, record_of, records_of
+from tests.mission_records import archive_of, archived, iso, record_of, records_of
 
 
 _make_record_counter = 0
@@ -602,14 +602,7 @@ def _make_archive(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    archive = MissionArchive()
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-    archive._initial_load_done = initial_load_done
-    return archive
+    return archive_of(records, loaded=initial_load_done)
 
 
 def _make_ms() -> MissionStore:
@@ -1345,10 +1338,10 @@ class TestTheStatisticsAtTheirEdges:
                    for i in range(21)]
         records[0].update(duration_min="x", sqft="x", dirt="x")
         records[1].update(duration_min=None, sqft=None, dirt=None)
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats is None, "19 readable durations are too few"
         records.append({"result": "completed", "duration_min": 99, "sqft": 0.5, "dirt": 1})
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats["duration_mean"] == pytest.approx(sum([*range(32, 51), 99]) / 20)
         assert stats["area_mean"] == pytest.approx((sum(range(102, 121)) + 0.5) / 20)
         assert stats["dirt_p75"] is not None
@@ -1356,7 +1349,7 @@ class TestTheStatisticsAtTheirEdges:
     def test_one_area_has_no_spread(self):
         records = [{"result": "completed", "duration_min": 30 + i} for i in range(20)]
         records[0]["sqft"] = 100
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert (stats["area_mean"], stats["area_std"]) == (100, 0.0)
 
 
@@ -4089,11 +4082,11 @@ class TestComputeArchiveStats:
 
     def test_returns_none_below_20(self):
         records = self._records(19)
-        assert MissionStore.compute_archive_stats(records) is None
+        assert MissionStore.compute_archive_stats([archived(r) for r in records]) is None
 
     def test_returns_stats_at_20(self):
         records = self._records(20)
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats is not None
         assert "duration_mean" in stats
         assert "area_mean" in stats
@@ -4101,7 +4094,7 @@ class TestComputeArchiveStats:
 
     def test_duration_mean_correct(self):
         records = [_derived(i, duration_min=i * 10) for i in range(1, 21)]
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         expected = statistics.mean(i * 10 for i in range(1, 21))
         assert abs(stats["duration_mean"] - expected) < 0.01
 
@@ -4109,31 +4102,31 @@ class TestComputeArchiveStats:
         completed = self._records(20, duration_min=40)
         errors = [_derived(100 + i, duration_min=200, result="error_17")
                   for i in range(5)]
-        stats = MissionStore.compute_archive_stats(completed + errors)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in completed + errors])
         # Only 20 completed records used — duration_mean should be ~40
         assert abs(stats["duration_mean"] - 40) < 0.01
 
     def test_too_few_completed_returns_none(self):
         errors = [_derived(i, result="error_17") for i in range(25)]
         completed = [_derived(100 + i) for i in range(15)]
-        assert MissionStore.compute_archive_stats(errors + completed) is None
+        assert MissionStore.compute_archive_stats([archived(r) for r in errors + completed]) is None
 
     def test_dirt_p75(self):
         records = [_derived(i, dirt=i) for i in range(1, 21)]
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         dirts = sorted(i for i in range(1, 21))
         expected_p75 = dirts[int(20 * 0.75)]
         assert stats["dirt_p75"] == expected_p75
 
     def test_area_none_when_no_sqft(self):
         records = [_derived(i, sqft=0.0) for i in range(1, 21)]
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats["area_mean"] is None
 
     def test_recharge_mean_zero(self):
         """Archive has no recharge minutes — always 0.0."""
         records = self._records(20)
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats["recharge_mean"] == 0.0
 
     def test_cancelled_by_user_counted(self):
@@ -4142,7 +4135,7 @@ class TestComputeArchiveStats:
             _derived(i, result="cancelled_by_user" if i % 5 == 0 else "completed")
             for i in range(1, 21)
         ]
-        stats = MissionStore.compute_archive_stats(records)
+        stats = MissionStore.compute_archive_stats([archived(r) for r in records])
         assert stats is not None  # 20 valid records
 
 

@@ -28,7 +28,7 @@ from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
-from tests.mission_records import iso, record_of, records_of
+from tests.mission_records import archive_of, iso, record_of, records_of
 
 
 SQFT_TO_M2 = 0.092903  # from const.py
@@ -50,36 +50,6 @@ def _rps(coverage_baseline=None, coverage_mission_count=0) -> RobotProfileStore:
     rps.coverage_baseline = coverage_baseline
     rps.coverage_mission_count = coverage_mission_count
     return rps
-
-
-def _make_archive(
-    records: list[dict],
-    initial_load_done: bool = True,
-) -> MissionArchive:
-    """Build a MissionArchive with pre-populated derived records."""
-    archive = MissionArchive()
-    # Insert oldest-first so newest ends up at index 0 (archive is newest-first)
-    for rec in records:
-        archive._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            archive._archived_nmssns.add(int(n))
-            if int(n) > archive._last_nMssn:
-                archive._last_nMssn = int(n)
-    archive._initial_load_done = initial_load_done
-    return archive
-
-
-def _derived(
-    n_mssn: int,
-    rooms: dict | None = None,
-) -> dict:
-    """Build a minimal derived record for testing."""
-    return {
-        "nMssn": n_mssn,
-        "result": "completed",
-        "rooms_completed": rooms or {},
-    }
 
 
 def _make_rps() -> RobotProfileStore:
@@ -626,30 +596,6 @@ class TestComputeHealthScore:
         assert score_ready is not None
         # With perfect nav signal included, ready score should be ≥ no-baseline score
         assert score_ready >= score_no_baseline
-
-
-class TestAllDerivedOldestFirst:
-    def test_reverses_newest_first_order(self):
-        archive = _make_archive([
-            _derived(1),
-            _derived(2),
-            _derived(3),
-        ])
-        # Archive stores newest at index 0: [3, 2, 1]
-        assert archive._derived[0]["nMssn"] == 3
-        # oldest_first should return [1, 2, 3]
-        oldest = archive.all_derived_oldest_first()
-        assert [r["nMssn"] for r in oldest] == [1, 2, 3]
-
-    def test_empty_archive(self):
-        archive = MissionArchive()
-        assert archive.all_derived_oldest_first() == []
-
-    def test_single_record(self):
-        archive = _make_archive([_derived(5)])
-        result = archive.all_derived_oldest_first()
-        assert len(result) == 1
-        assert result[0]["nMssn"] == 5
 
 
 # ═══════════════════════════════════════════════════════════════════════

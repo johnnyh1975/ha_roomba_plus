@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields
+from datetime import UTC, datetime
 import logging
 from typing import Any
 
@@ -71,6 +72,7 @@ class MissionRecord:
     room_durations_sec: dict[str, float] | None = None
     room_learning: list[dict[str, Any]] | None = None
     room_visits: list[dict[str, Any]] | None = None
+    rooms_completed: dict[str, dict[str, Any]] | None = None    # passes and size (archive)
     travel_room_changes: int | None = None
     timeline: dict[str, Any] | None = None
     pmaps_info: list[dict[str, Any]] | None = None
@@ -89,6 +91,7 @@ class MissionRecord:
     docked_at_start: bool | None = None
     ended_on_dock: bool | None = None
     wifi_bars: list[Any] | None = None
+    wifi_channel: int | None = None
     estimated_duration_min: float | None = None
 
     # The battery, and the robot's counters at the end
@@ -108,6 +111,15 @@ class MissionRecord:
     def is_prime(self) -> bool:
         """Whether the mission comes from a Prime robot's history."""
         return self.id.startswith(PRIME_ID_PREFIX)
+
+    @property
+    def start_ts(self) -> int | None:
+        """When it started, as Unix seconds; a time without zone is UTC."""
+        try:
+            start = datetime.fromisoformat(self.started_at or "")
+        except ValueError:
+            return None
+        return int((start if start.tzinfo else start.replace(tzinfo=UTC)).timestamp())
 
     @property
     def has_cloud_figures(self) -> bool:
@@ -152,6 +164,31 @@ class MissionRecord:
             if (value := getattr(self, name)) is not None
         }
         return {**self.unread, **stored}
+
+    @classmethod
+    def from_archive(cls, stored: Mapping[str, Any]) -> MissionRecord:
+        """A mission of the Classic archive's file (mission_archive.py).
+
+        What an older version extracted from the timeline and a value of
+        another type are left out. A mission number or an error code of 0 is none.
+        """
+        known = {
+            name: stored[key] for name, key in _ARCHIVE_KEYS.items()
+            if stored.get(key) is not None and _FITS[name](stored[key])
+        }
+        for name in ("number", "error_code"):
+            if not known.get(name):
+                known.pop(name, None)
+        record = cls(id="c_0", **known)
+        record.id = f"c_{record.start_ts or 0}"
+        return record
+
+    def to_archive(self) -> dict[str, Any]:
+        """The form the Classic archive's file has: what is known."""
+        return {
+            key: value for name, key in _ARCHIVE_KEYS.items()
+            if (value := getattr(self, name)) is not None
+        }
 
     def fill_from(self, other: MissionRecord, *, keep: Iterable[str] = ()) -> bool:
         """Take from `other` what this record does not know, except the
@@ -213,6 +250,24 @@ _PRIME_KEYS: dict[str, str] = {
 }
 ATTRIBUTES: dict[str, str] = {
     key: name for keys in (WIRE_KEYS, _PRIME_KEYS) for name, key in keys.items()
+}
+
+#: What the Classic archive keeps of a mission, and the key in its file.
+_ARCHIVE_KEYS: dict[str, str] = {
+    "number": "nMssn",
+    "started_at": "start_ts",
+    "ended_at": "end_ts",
+    "error_code": "pause_id",
+    **{name: _CLOUD_KEYS.get(name, name) for name in (
+        "cloud_id", "paused_min", "cloud_recharge_min", "wifi_bars", "pmaps_info", "timeline",
+    )},
+    **{
+        name: name for name in (
+            "duration_min", "run_min", "sqft", "dirt", "wifi_channel", "result",
+            "initiator", "recharge_count", "evac_count", "rooms_completed",
+            "room_visits",
+        )
+    },
 }
 
 

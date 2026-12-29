@@ -2587,8 +2587,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X322', "the archive's first load asks the cloud again for the window the first refresh already stored (found with the fake cloud)",
         'mission_archive.py',
-        '        if not self._initial_load_done and self._derived:\n',
-        '        if not self._initial_load_done and self._derived and False:\n',
+        '        if not self._initial_load_done and self._records:\n',
+        '        if not self._initial_load_done and self._records and False:\n',
         ('tests/test_mission_archive.py', 'tests/test_cloud_coordinator.py'),
     ),
     Mutation(
@@ -2949,11 +2949,11 @@ MUTATIONS: tuple[Mutation, ...] = (
         ('tests/test_mission_store.py',),
     ),
     Mutation(
-        'X374', 'an unreadable duration ends the archive statistics (mutmut, mission_store)',
+        'X374', 'an unknown duration ends the archive statistics (mutmut, mission_store)',
         'mission_store.py',
-        '            try:\n                durations.append(float(r["duration_min"]))\n            except (TypeError, ValueError):\n                continue\n',
-        '            try:\n                durations.append(float(r["duration_min"]))\n            except (TypeError, ValueError):\n                break\n',
-        ('tests/test_mission_store.py',),
+        '        durations = [r.duration_min for r in completed if r.duration_min is not None]\n        areas = [r.sqft',
+        '        durations = [r.duration_min for r in completed]\n        areas = [r.sqft',
+        ('tests/test_edge_cases.py',),
     ),
     Mutation(
         'X375', 'the statistics metadata carries a field this Home Assistant rejects (HA 2025.5-2025.10; caught on the minimum version)',
@@ -3784,8 +3784,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA34", "the archive counts recharges under a name no history has (4.9.2)",
         "mission_archive.py",
-        '            elif ev_type == "charge":\n',
-        '            elif ev_type == "recharge":\n',
+        '_count(raw, "chrgs", fin_events, "charge")',
+        '_count(raw, "chrgs", fin_events, "recharge")',
         ("tests/test_mission_archive.py",),
     ),
     Mutation(
@@ -3857,6 +3857,48 @@ MUTATIONS: tuple[Mutation, ...] = (
         'raise TypeError(f"the missions are no list but {type(stored).__name__}")',
         'return []',
         ("tests/test_mission_record.py", "tests/test_mission_store.py"),
+    ),
+    Mutation(
+        "AA45", "a drive that starts with the room gives the room no time (4.9.3, #351)",
+        "mission_archive.py",
+        '_valid_ets(later.get("ts"), start + 1)',
+        '_valid_ets(later.get("ts"), start)',
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA46", "the archive's file gets other keys, which an older version does not read (4.9.3, #348)",
+        "mission_record.py",
+        '    "error_code": "pause_id",\n',
+        '    "error_code": "error_code",\n',
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA47", "a dropped mission's area leaves the lifetime total (4.9.3)",
+        "mission_archive.py",
+        "            dropped = self._records.pop()\n",
+        "            dropped = self._records.pop()\n            self._cumulative_sqft -= dropped.sqft or 0.0\n",
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA48", "a stored mission never gets the timeline an older version left out (4.9.3, #348)",
+        "mission_archive.py",
+        "            return self._replace(record)\n",
+        "            return False\n",
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA49", "the archive loses the timeline of a mission (4.9.3, #348)",
+        "mission_archive.py",
+        '        timeline=raw.get("timeline") or None,\n',
+        "",
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA50", "the events an older version kept are dropped on loading (4.9.3, #348)",
+        "mission_archive.py",
+        '            self._adopt_events(data.get("raw"))\n',
+        "",
+        ("tests/test_mission_archive.py",),
     ),
 )
 

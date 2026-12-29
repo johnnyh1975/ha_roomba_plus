@@ -75,7 +75,7 @@ class TestDirtCauseFinallyHasItsInput:
 
 
 from unittest.mock import MagicMock
-from tests.mission_records import record_of, records_of
+from tests.mission_records import archive_of, record_of, records_of
 
 import pytest
 
@@ -888,14 +888,7 @@ def _make_archive(
     records: list[dict],
     initial_load_done: bool = True,
 ) -> MissionArchive:
-    arc = MissionArchive()
-    for rec in records:
-        arc._derived.insert(0, rec)
-        n = rec.get("nMssn")
-        if n:
-            arc._archived_nmssns.add(int(n))
-    arc._initial_load_done = initial_load_done
-    return arc
+    return archive_of(records, loaded=initial_load_done)
 
 
 

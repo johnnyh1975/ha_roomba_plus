@@ -955,10 +955,7 @@ class MissionPathView(RoombaPlusView):
             return self.json_message("Mission not found", status_code=404)
 
         from .mission_archive import MissionArchive, _ts_to_iso
-        room_visits = (
-            record.room_visits if isinstance(record, MissionRecord) else record.get("room_visits")
-        ) or []
-        path = MissionArchive.mission_path(room_visits)
+        path = MissionArchive.mission_path(record.room_visits or [])
 
         id_to_name: dict[str, str] = {}
         cc = data.cloud_coordinator
