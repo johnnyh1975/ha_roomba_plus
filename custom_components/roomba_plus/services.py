@@ -2507,8 +2507,8 @@ async def async_handle_explain_mission(call: ServiceCall) -> dict[str, Any]:
     # this module's existing cross-import style (_resolve_pmapv_id etc.).
     record_override = None
     if mission_id is not None and mission_id.startswith("c_"):
-        from .api_views import _resolve_cloud_explain_record
-        record_override = _resolve_cloud_explain_record(data, mission_id)
+        from .api_views import _cloud_mission
+        record_override = _cloud_mission(data, mission_id)
         if record_override is None:
             raise ServiceValidationError(
                 f"explain_mission: mission not found for {entity_id} (id={mission_id})", translation_domain=DOMAIN, translation_key="mission_not_found", translation_placeholders={"entity_id": str(entity_id), "mission_id": str(mission_id)}

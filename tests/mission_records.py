@@ -8,7 +8,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-from custom_components.roomba_plus.mission_archive import MissionArchive
+from custom_components.roomba_plus.mission_archive import MissionArchive, mission_from_history
 from custom_components.roomba_plus.mission_record import MissionRecord
 
 
@@ -55,3 +55,20 @@ def cloud_with_maps(*pmap_ids: str) -> IrobotCloudCoordinator:
         }} for n, pmap_id in enumerate(pmap_ids, 1)
     ]}
     return cloud
+
+
+def cloud_mission(raw: Any) -> Any:
+    """`raw`, a record of the cloud's Classic history, as the cloud coordinator
+    keeps it. `classified_result` names the outcome where a test gives no
+    `done`; a record or None stays itself."""
+    if not isinstance(raw, Mapping):
+        return raw
+    mission = mission_from_history(dict(raw))
+    if "classified_result" in raw and not raw.get("done"):
+        mission.result = raw["classified_result"]
+    return mission
+
+
+def cloud_missions(raws: Iterable[Any] | None) -> list[Any]:
+    """`cloud_mission()` for each, newest first as the cloud sends them."""
+    return [cloud_mission(raw) for raw in raws or []]

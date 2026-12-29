@@ -37,8 +37,9 @@ from .const import (
 )
 from .entity import IRobotEntity
 from .mission_archive import MissionArchive
+from .mission_record import MissionRecord
 from .models import RoombaConfigEntry
-from .cloud_coordinator import IrobotCloudCoordinator, first_known
+from .cloud_coordinator import IrobotCloudCoordinator
 from .sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_quality_pct,
@@ -129,8 +130,8 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
 
 # ── v2.0 Cloud sensors from raw records ──────────────────────────────────────
 #
-# These sensors consume mission_history_raw — the per-mission list stored by
-# the coordinator since v2.0. The window is the API fetch window (~30 days).
+# These sensors read the coordinator's `missions`. The window is the API fetch
+# window (~30 days).
 #
 # Unlike the lifetime sensors above, these are window-relative: they reflect
 # the last ~30 days, not all-time totals.
@@ -143,36 +144,36 @@ CLOUD_HISTORY_SENSORS: tuple[CloudHistorySensorDescription, ...] = (
 # The functions below are KEPT because they are also used by the consolidated
 # replacement sensors (cleaning_performance, event_counts_30d).
 
-def _raw_completion_rate(records: list[dict[str, Any]]) -> StateType:
+def _raw_completion_rate(records: list[MissionRecord]) -> StateType:
     """Return completion rate (%) across the API window records."""
     if not records:
         return None
-    completed = sum(1 for r in records if r.get("classified_result") == "completed")
+    completed = sum(1 for r in records if r.result == "completed")
     return round(completed / len(records) * 100, 1)
 
 
-def _raw_recharges(records: list[dict[str, Any]]) -> StateType:
+def _raw_recharges(records: list[MissionRecord]) -> StateType:
     """Return total mid-mission recharges across the API window."""
     if not records:
         return None
-    return sum(int(r.get("chrgs", 0) or 0) for r in records)
+    return sum(r.recharge_count or 0 for r in records)
 
 
-def _raw_evacuations(records: list[dict[str, Any]]) -> StateType:
+def _raw_evacuations(records: list[MissionRecord]) -> StateType:
     """Return total Clean Base evacuations across the API window."""
     if not records:
         return None
-    return sum(int(r.get("evacs", 0) or 0) for r in records)
+    return sum(r.evac_count or 0 for r in records)
 
 
-def _raw_dirt_events(records: list[dict[str, Any]]) -> StateType:
+def _raw_dirt_events(records: list[MissionRecord]) -> StateType:
     """Return total dirt detection events across the API window."""
     if not records:
         return None
-    return sum(int(r.get("dirt", 0) or 0) for r in records)
+    return sum(r.dirt or 0 for r in records)
 
 
-def _cloud_last_error_record(records: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _cloud_last_error_record(records: list[MissionRecord]) -> MissionRecord | None:
     """Newest failed/stuck record within the entity's 30-day framing.
 
     `records` is a count-based API window (ClassicRestClient.get_mission_history),
@@ -183,41 +184,29 @@ def _cloud_last_error_record(records: list[dict[str, Any]]) -> dict[str, Any] | 
     """
     cutoff = dt_util.utcnow() - datetime.timedelta(days=30)
     for r in records:
-        classified = r.get("classified_result", "")
-        if not (classified.startswith("error_") or classified == "stuck"):
+        if not (r.result or "").startswith(("error", "stuck")):
             continue
-        ts = r.get("timestamp")
-        if ts:
-            error_time = datetime.datetime.fromtimestamp(
-                int(ts), tz=datetime.timezone.utc
-            )
-            if error_time < cutoff:
-                continue
+        if r.end_ts and r.end_ts < cutoff.timestamp():
+            continue
         return r
     return None
 
 
-def _raw_cloud_last_error_code(records: list[dict[str, Any]]) -> StateType:
-    """Return the pauseId from the most recent failed mission record."""
+def _raw_cloud_last_error_code(records: list[MissionRecord]) -> StateType:
+    """Return the error code of the most recent failed mission."""
     r = _cloud_last_error_record(records)
-    if r is None:
-        return None
-    pause_id = int(r.get("pauseId", 0) or 0)
-    return pause_id if pause_id > 0 else None
+    return r.error_code if r is not None else None
 
 
-def _raw_cloud_last_error_time(records: list[dict[str, Any]]) -> datetime.datetime | None:
+def _raw_cloud_last_error_time(records: list[MissionRecord]) -> datetime.datetime | None:
     """Return the end timestamp of the most recent failed mission as a datetime."""
     r = _cloud_last_error_record(records)
-    if r is None:
+    if r is None or not r.end_ts:
         return None
-    ts = r.get("timestamp")
-    if not ts:
-        return None
-    return datetime.datetime.fromtimestamp(int(ts), tz=datetime.timezone.utc)
+    return datetime.datetime.fromtimestamp(r.end_ts, tz=datetime.timezone.utc)
 
 
-def _raw_cloud_last_error_attrs(records: list[dict[str, Any]]) -> dict[str, Any]:
+def _raw_cloud_last_error_attrs(records: list[MissionRecord]) -> dict[str, Any]:
     """Label, description and action for the most recent cloud error.
 
     The Classic cloud's mission history, so the Classic chain
@@ -227,10 +216,10 @@ def _raw_cloud_last_error_attrs(records: list[dict[str, Any]]) -> dict[str, Any]
     r = _cloud_last_error_record(records)
     if r is None:
         return {}
-    pause_id = int(r.get("pauseId", 0) or 0)
-    catalogue = get_localized_error_entry(pause_id, "en", prime=False) if pause_id else {}
+    code = r.error_code
+    catalogue = get_localized_error_entry(code, "en", prime=False) if code else {}
     return {
-        "error_code": pause_id or None,
+        "error_code": code,
         "label": catalogue.get("label", ""),
         "description": catalogue.get("description", ""),
         "action": catalogue.get("action", ""),
@@ -241,40 +230,31 @@ def _raw_cloud_last_error_attrs(records: list[dict[str, Any]]) -> dict[str, Any]
 import statistics as _statistics
 
 
-def _raw_cleaning_speed(records: list[dict[str, Any]]) -> StateType:
+def _raw_cleaning_speed(records: list[MissionRecord]) -> StateType:
     """F5a — median cleaning speed (m²/min) across the API window.
 
     Cloud API returns sqft — converted to m² (× SQFT_TO_M2) for consistency
     with all other area sensors in Roomba+.
-    Uses runM (clean time excl. recharge) preferred over durationM.
+    By the cleaning time, without recharging, where it is known.
     Skips records missing either field or with zero time.
     """
     speeds = []
     for r in records:
-        sqft = r.get("sqft")
-        run_m = first_known(r, "runM", "durationM")
-        if sqft is not None and run_m and float(run_m) > 0:
-            m2_per_min = float(sqft) * SQFT_TO_M2 / float(run_m)
-            speeds.append(m2_per_min)
+        if r.sqft is not None and r.cleaning_min and r.cleaning_min > 0:
+            speeds.append(r.sqft * SQFT_TO_M2 / r.cleaning_min)
     if not speeds:
         return None
     return round(_statistics.median(speeds), 2)
 
 
-def _raw_dirt_density(records: list[dict[str, Any]]) -> StateType:
+def _raw_dirt_density(records: list[MissionRecord]) -> StateType:
     """F5b — median dirt events per m² across the API window.
 
     Cloud API returns sqft — converted to m² (÷ SQFT_TO_M2) for consistency.
     Rising values indicate a dirtier floor OR worn brushes (debris not
     captured, sensor re-fires).  The cause attribute distinguishes them.
     """
-    densities = []
-    for r in records:
-        dirt = r.get("dirt")
-        sqft = r.get("sqft")
-        if dirt is not None and sqft and float(sqft) > 0:
-            m2 = float(sqft) * SQFT_TO_M2
-            densities.append(float(dirt) / m2)
+    densities = [d for r in records if (d := r.dirt_per_m2) is not None]
     if not densities:
         return None
     return round(_statistics.median(densities), 3)
@@ -285,7 +265,7 @@ _LONG_BREAK_SEC = 7 * 86400
 _CATCH_UP_CLEANS = 3
 
 
-def _without_catch_up_cleans(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _without_catch_up_cleans(records: list[MissionRecord]) -> list[MissionRecord]:
     """`records` (newest first) without the first cleans after a long break:
     they clear an abnormally dirty floor, which is no trend.
 
@@ -293,19 +273,18 @@ def _without_catch_up_cleans(records: list[dict[str, Any]]) -> list[dict[str, An
     A record without a time is kept and ends no break.
     """
     left_out: set[int] = set()
-    newer_ts: float | None = None
+    newer_ts: int | None = None
     for i, record in enumerate(records):
-        ts_raw = record.get("startTime") or record.get("timestamp")
-        if not ts_raw:
+        ts = record.start_ts or record.end_ts
+        if not ts:
             continue
-        ts = float(ts_raw)
         if newer_ts is not None and newer_ts - ts > _LONG_BREAK_SEC:
             left_out.update(range(max(0, i - _CATCH_UP_CLEANS), i))
         newer_ts = ts
     return [r for i, r in enumerate(records) if i not in left_out]
 
 
-def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
+def _raw_dirt_density_trend(records: list[MissionRecord]) -> StateType:
     """Dirt density trend: rising / stable / falling / unknown.
 
     THE INPUT `_classify_dirt_cause` WAS WAITING FOR. That classifier
@@ -322,14 +301,9 @@ def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
 
     Records must be newest-first (cloud API order), as there.
     """
-    filtered: list[float] = []
-    for r in _without_catch_up_cleans(records):
-        # Same formula as `_raw_dirt_density`, inline: a shared helper
-        # for five lines would be a third place to keep in step.
-        dirt = r.get("dirt")
-        sqft = r.get("sqft")
-        if dirt is not None and sqft and float(sqft) > 0:
-            filtered.append(float(dirt) / (float(sqft) * SQFT_TO_M2))
+    filtered = [
+        d for r in _without_catch_up_cleans(records) if (d := r.dirt_per_m2) is not None
+    ]
 
     if len(filtered) < 6:
         return "unknown"
@@ -375,32 +349,26 @@ def _classify_dirt_cause(dirt_trend: str, speed_trend: str) -> str:
     return "unknown"
 
 
-def _raw_recharge_fraction(records: list[dict[str, Any]]) -> StateType:
-    """F5c — median recharge fraction (chrgM / durationM) across window.
+def _raw_recharge_fraction(records: list[MissionRecord]) -> StateType:
+    """F5c — median share of a mission spent recharging, in percent.
 
-    Uses the cloud `chrgM` field (minutes recharging mid-mission) divided by
-    `durationM` (total mission minutes), expressed as a percentage.
-
-    Note: The `recharge_min` key from F4e (local MissionStore accumulation) is
-    structurally read as a fallback, but `raw_records` are cloud-only and will
-    never contain it at runtime. The fallback is retained for future use if
-    local records are ever merged into `raw_records` at the coordinator level.
+    The recharge minutes the cloud gives; those counted here where it gave
+    none, as on Prime.
     Rising values indicate battery degradation or a home too large for one charge.
     """
     fractions = []
     for r in records:
         # A mission without a recharge says 0, which is a figure (#343):
         # dropped, only the missions that recharged were left to count.
-        chrg_m = first_known(r, "chrgM", "recharge_min")
-        dur_m  = first_known(r, "durationM", "duration_min")
-        if chrg_m is not None and dur_m and float(dur_m) > 0:
-            fractions.append(float(chrg_m) / float(dur_m) * 100)
+        recharged = r.recharge_min if r.cloud_recharge_min is None else r.cloud_recharge_min
+        if recharged is not None and r.duration_min and r.duration_min > 0:
+            fractions.append(recharged / r.duration_min * 100)
     if not fractions:
         return None
     return round(_statistics.median(fractions), 1)
 
 
-def _raw_cleaning_speed_trend(records: list[dict[str, Any]]) -> StateType:
+def _raw_cleaning_speed_trend(records: list[MissionRecord]) -> StateType:
     """F5e — cleaning speed trend: improving / stable / declining / unknown.
 
     Compares median of 5 most-recent vs previous 10 records.
@@ -414,10 +382,8 @@ def _raw_cleaning_speed_trend(records: list[dict[str, Any]]) -> StateType:
     # Build speed series newest-first (records are already newest-first)
     filtered = []
     for r in _without_catch_up_cleans(records):
-        sqft = r.get("sqft")
-        run_m = first_known(r, "runM", "durationM")
-        if sqft is not None and run_m and float(run_m) > 0:
-            filtered.append(float(sqft) / float(run_m))
+        if r.sqft is not None and r.cleaning_min and r.cleaning_min > 0:
+            filtered.append(r.sqft / r.cleaning_min)
 
     if len(filtered) < 6:
         return "unknown"
@@ -588,11 +554,11 @@ class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_completion_rate(self._coordinator.raw_records)
+        return _raw_completion_rate(self._coordinator.missions)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        records = self._coordinator.raw_records
+        records = self._coordinator.missions
         attrs: dict[str, Any] = {}
         if records:
             speed = _raw_cleaning_speed(records)
@@ -632,7 +598,7 @@ class RoombaCleaningPerformanceSensor(_ConsolidatedCloudSensor):
             ms = self._config_entry.runtime_data.mission_store
             if ms is not None:
                 recent_sqft = next(
-                    (r["sqft"] for r in records if r.get("sqft") and r["sqft"] > 0), None
+                    (r.sqft for r in records if r.sqft and r.sqft > 0), None
                 )
                 p75 = ms.p75_area(60)
                 if recent_sqft is not None and p75 and p75 > 0:
@@ -691,7 +657,7 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
         mn = stats.get("min")
         if hr is not None and mn is not None:
             attrs["time_h"] = round((hr * 60 + mn) / 60, 1)
-        records = self._coordinator.raw_records
+        records = self._coordinator.missions
         if records:
             dd = _raw_dirt_density(records)
             if dd is not None:
@@ -749,15 +715,15 @@ class RoombaWifiHealthSensor(_ConsolidatedCloudSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_wifi_quality_pct(self._coordinator.raw_records)
+        return _raw_wifi_quality_pct(self._coordinator.missions)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs: dict[str, Any] = {}
-        stab = _raw_wifi_stability(self._coordinator.raw_records)
+        stab = _raw_wifi_stability(self._coordinator.missions)
         if stab is not None:
             attrs["stability_pct"] = stab
-        floor = _raw_wifi_floor(self._coordinator.raw_records)
+        floor = _raw_wifi_floor(self._coordinator.missions)
         if floor is not None:
             attrs["weakest_bucket_observed"] = floor
         return attrs
@@ -785,11 +751,11 @@ class RoombaEventCounts30dSensor(_ConsolidatedCloudSensor):
 
     @property
     def native_value(self) -> StateType:
-        return _raw_cloud_last_error_code(self._coordinator.raw_records)
+        return _raw_cloud_last_error_code(self._coordinator.missions)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        records = self._coordinator.raw_records
+        records = self._coordinator.missions
         attrs: dict[str, Any] = {}
         if not records:
             return attrs

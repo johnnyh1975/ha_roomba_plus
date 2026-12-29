@@ -30,7 +30,7 @@ from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import datetime as dt
 from types import SimpleNamespace
-from tests.mission_records import archive_of, record_of, records_of
+from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
 
 
 def _cloud_rec(
@@ -201,7 +201,7 @@ class TestCloudRecordToUnified:
     def test_basic_completed(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         rec = _cloud_rec()
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["source"] == "cloud"
         assert u["result"] == "completed"
         assert u["area_sqft"] == 180
@@ -215,7 +215,7 @@ class TestCloudRecordToUnified:
 
     def test_timestamps_converted_to_iso(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
-        u = _cloud_record_to_unified(_cloud_rec(start_ts=1700000000, end_ts=1700003600))
+        u = _cloud_record_to_unified(cloud_mission(_cloud_rec(start_ts=1700000000, end_ts=1700003600)))
         assert "T" in u["started_at"]
         assert u["started_at"].endswith("+00:00")
         assert "T" in u["ended_at"]
@@ -223,20 +223,20 @@ class TestCloudRecordToUnified:
     def test_error_code_from_pause_id(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         rec = _cloud_rec(done="stuck", pause_id=17, classified="error_17")
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["error_code"] == 17
         assert u["result"] == "error_17"
 
     def test_pause_id_zero_gives_null_error_code(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
-        u = _cloud_record_to_unified(_cloud_rec(pause_id=0))
+        u = _cloud_record_to_unified(cloud_mission(_cloud_rec(pause_id=0)))
         assert u["error_code"] is None
 
     def test_missing_start_time(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         rec = _cloud_rec()
         del rec["startTime"]
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["started_at"] is None
         assert u["id"].startswith("c_")
 
@@ -244,12 +244,12 @@ class TestCloudRecordToUnified:
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         rec = _cloud_rec()
         del rec["runM"]
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["run_min"] is None
 
     def test_initiator_preserved(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
-        u = _cloud_record_to_unified(_cloud_rec(initiator="localApp"))
+        u = _cloud_record_to_unified(cloud_mission(_cloud_rec(initiator="localApp")))
         assert u["initiator"] == "localApp"
 
 
@@ -320,7 +320,7 @@ class TestRecordsFormat:
 
     def test_cloud_record_shape_has_all_keys(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
-        u = _cloud_record_to_unified(_cloud_rec())
+        u = _cloud_record_to_unified(cloud_mission(_cloud_rec()))
         required = {
             "id", "started_at", "ended_at", "duration_min", "run_min",
             "area_sqft", "result", "initiator", "zones", "error_code",
@@ -358,17 +358,17 @@ class TestRecordsFormat:
         """v3.2.1 — card F4: nMssn from the raw cloud record surfaces as
         n_mssn so the card can build /mission/{n_mssn}/path requests."""
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
-        u = _cloud_record_to_unified({**_cloud_rec(), "nMssn": 1234})
+        u = _cloud_record_to_unified(cloud_mission({**_cloud_rec(), "nMssn": 1234}))
         assert u["n_mssn"] == 1234
 
     def test_cloud_record_n_mssn_null_when_absent(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
-        u = _cloud_record_to_unified(_cloud_rec())
+        u = _cloud_record_to_unified(cloud_mission(_cloud_rec()))
         assert u["n_mssn"] is None
 
     def test_local_record_n_mssn_from_backfill(self):
         """v3.2.1 — local records carry nMssn only after
-        backfill_from_cloud() merged it (_CLOUD_MERGE_SCALAR)."""
+        backfill_from_cloud() merged it (_FROM_CLOUD)."""
         from custom_components.roomba_plus.api_views import _local_record_to_unified
         u = _local_record_to_unified(replace(_local_rec(), number=987))
         assert u["n_mssn"] == 987
@@ -391,7 +391,7 @@ class TestRecordsFormat:
             _cloud_record_to_unified,
             _local_record_to_unified,
         )
-        cloud = _cloud_record_to_unified(_cloud_rec())
+        cloud = _cloud_record_to_unified(cloud_mission(_cloud_rec()))
         local = _local_record_to_unified(_local_rec())
         assert set(cloud.keys()) == set(local.keys())
 
@@ -399,8 +399,8 @@ class TestRecordsFormat:
         """Cloud records (newest-first from API) are reversed to ascending."""
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         records = [
-            _cloud_record_to_unified(_cloud_rec(start_ts=1700010000)),
-            _cloud_record_to_unified(_cloud_rec(start_ts=1700000000)),
+            _cloud_record_to_unified(cloud_mission(_cloud_rec(start_ts=1700010000))),
+            _cloud_record_to_unified(cloud_mission(_cloud_rec(start_ts=1700000000))),
         ]
         # Simulate the reversal done in the endpoint
         ascending = list(reversed(records))
@@ -412,7 +412,7 @@ class TestRecordsFormat:
             done="stuck", pause_id=17, classified="error_17",
             wl_bars=[55, 42, 3, 0, 0],
         )
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["result"] == "error_17"
         assert u["error_code"] == 17
         assert u["wifi_signal"] == [55, 42, 3, 0, 0]
@@ -421,7 +421,7 @@ class TestRecordsFormat:
     def test_cancelled_by_user_unified(self):
         from custom_components.roomba_plus.api_views import _cloud_record_to_unified
         rec = _cloud_rec(done="cncl", done_raw="usrEnd", classified="cancelled_by_user")
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["result"] == "cancelled_by_user"
         assert u["error_code"] is None
 
@@ -482,7 +482,7 @@ class TestRecordsUnionWithLocal:
         ms.query = MagicMock(return_value=list(local_records))
 
         cc = MagicMock()
-        cc.raw_records = list(cloud_raw_records)
+        cc.missions = cc.cloud_missions = cloud_missions(list(cloud_raw_records))
         cc.last_update_success = True
 
         data = MagicMock()
@@ -859,7 +859,7 @@ class TestApiViewsRecordsV23:
                    {"type": "room", "room": {"rid": "6", "status": 0, "area": 160, "passArea": 97}},
                    {"type": "room", "room": {"rid": "3", "status": 0, "area": 106, "passArea": 4}},
                ]}}
-        u = _cloud_record_to_unified(rec, {"6": "Office", "3": "Bathroom"})
+        u = _cloud_record_to_unified(cloud_mission(rec), {"6": "Office", "3": "Bathroom"})
         assert u["room_coverage"] == {"Office": 0.606, "Bathroom": 0.038}
 
     def test_the_missions_own_map_names_the_rooms(self):
@@ -869,7 +869,7 @@ class TestApiViewsRecordsV23:
                "timeline": {"finEvents": [
                    {"type": "room", "room": {"rid": "6", "status": 0, "area": 100, "passArea": 50}},
                ]}}
-        u = _cloud_record_to_unified(rec, {"6": "Kitchen"}, {"up": {"6": "Study"}})
+        u = _cloud_record_to_unified(cloud_mission(rec), {"6": "Kitchen"}, {"up": {"6": "Study"}})
         assert u["room_coverage"] == {"Study": 0.5}
 
     def test_cloud_record_room_coverage_null_when_absent(self):
@@ -877,7 +877,7 @@ class TestApiViewsRecordsV23:
         rec = {"startTime": 1700000000, "timestamp": 1700003600,
                "durationM": 60, "classified_result": "completed",
                "initiator": "schedule"}
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["room_coverage"] is None
 
     def test_cloud_record_alignment_confidence_initially_none(self):
@@ -885,7 +885,7 @@ class TestApiViewsRecordsV23:
         rec = {"startTime": 1700000000, "timestamp": 1700003600,
                "durationM": 60, "classified_result": "completed",
                "initiator": "schedule"}
-        u = _cloud_record_to_unified(rec)
+        u = _cloud_record_to_unified(cloud_mission(rec))
         assert u["alignment_confidence"] is None
 
     def test_local_record_has_room_coverage_key(self):
@@ -919,7 +919,7 @@ class TestApiViewsRecordsV23:
         local_rec = record_of({"id": "m_1", "started_at": "2026-01-01T00:00:00+00:00",
                      "ended_at": "2026-01-01T01:00:00+00:00", "duration_min": 60,
                      "result": "completed", "initiator": "schedule", "zones": []})
-        c = _cloud_record_to_unified(cloud_rec)
+        c = _cloud_record_to_unified(cloud_mission(cloud_rec))
         l = _local_record_to_unified(local_rec)
         assert set(c.keys()) == set(l.keys())
 
@@ -1640,7 +1640,7 @@ class TestExplainMissionViewCloudResolve:
     def _hass_with_cloud(self, raw_records: list[dict], local_records: list[dict] | None = None):
         hass, entry = _make_hass_with_entry(records=local_records or [])
         cc = MagicMock()
-        cc.raw_records = raw_records
+        cc.missions = cc.cloud_missions = cloud_missions(raw_records)
         entry.runtime_data.cloud_coordinator = cc
         return hass, entry
 
@@ -1735,52 +1735,38 @@ class TestExplainMissionViewCloudResolve:
         assert body["mission_id"] == "m_1"
 
 
-class TestCloudRecordToExplainInput:
-    def test_field_names_match_anomaly_reason_expectations(self):
-        from custom_components.roomba_plus.api_views import _cloud_record_to_explain_input
-        raw = {"startTime": 1700000000, "timestamp": 1700003600,
-               "durationM": 42, "sqft": 300.0, "dirt": 5, "pauseId": 3}
-        result = _cloud_record_to_explain_input(raw)
-        assert result.id == "c_1700000000"
-        assert result.duration_min == 42
-        assert result.area_sqft == 300.0
-        assert result.dirt == 5
-        assert result.error_code == 3
+class TestCloudMissionForExplain:
+    def test_it_reads_like_a_local_record(self):
+        """MissionStore.explain_mission() reads the area under the local
+        name; what only a local record knows stays unknown."""
+        from custom_components.roomba_plus.api_views import _cloud_mission
 
-    def test_zero_pause_id_means_no_error(self):
-        from custom_components.roomba_plus.api_views import _cloud_record_to_explain_input
-        raw = {"startTime": 1700000000, "durationM": 42, "sqft": 300.0,
-               "dirt": 5, "pauseId": 0}
-        result = _cloud_record_to_explain_input(raw)
-        assert result.error_code is None
-
-    def test_no_recharge_min_or_npicks_delta_keys(self):
-        """These are local-only telemetry — deliberately absent, not null."""
-        from custom_components.roomba_plus.api_views import _cloud_record_to_explain_input
-        raw = {"startTime": 1700000000, "durationM": 42, "sqft": 300.0, "dirt": 5}
-        result = _cloud_record_to_explain_input(raw)
-        assert result.recharge_min is None
-        assert result.npicks_delta is None
+        cloud = MagicMock(cloud_missions=cloud_missions([
+            {"startTime": 1700000000, "durationM": 42, "sqft": 300.0, "dirt": 5, "pauseId": 3},
+        ]))
+        found = _cloud_mission(MagicMock(cloud_coordinator=cloud), "c_1700000000")
+        assert (found.duration_min, found.area_sqft, found.dirt, found.error_code) == (42, 300.0, 5, 3)
+        assert found.recharge_min is None and found.npicks_delta is None
 
 
 class TestResolveCloudExplainRecord:
     def test_returns_none_when_no_cloud_coordinator(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_explain_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
         data.cloud_coordinator = None
-        assert _resolve_cloud_explain_record(data, "c_1700000000") is None
+        assert _cloud_mission(data, "c_1700000000") is None
 
     def test_returns_none_for_non_c_prefixed_id(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_explain_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = []
-        assert _resolve_cloud_explain_record(data, "m_1700000000") is None
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
+        assert _cloud_mission(data, "m_1700000000") is None
 
     def test_returns_none_for_malformed_timestamp(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_explain_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = []
-        assert _resolve_cloud_explain_record(data, "c_not_a_number") is None
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
+        assert _cloud_mission(data, "c_not_a_number") is None
 
 
 class TestResolveCloudMissionMapRecord:
@@ -1788,56 +1774,53 @@ class TestResolveCloudMissionMapRecord:
     EXPLAIN-CLOUD (v3.3.1), never carried over to /mission-map until now."""
 
     def test_returns_none_when_no_cloud_coordinator(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
         data.cloud_coordinator = None
-        assert _resolve_cloud_mission_map_record(data, "c_1700000000") is None
+        assert _cloud_mission(data, "c_1700000000") is None
 
     def test_returns_none_for_non_c_prefixed_id(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = []
-        assert _resolve_cloud_mission_map_record(data, "m_1700000000") is None
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
+        assert _cloud_mission(data, "m_1700000000") is None
 
     def test_returns_none_for_malformed_timestamp(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = []
-        assert _resolve_cloud_mission_map_record(data, "c_not_a_number") is None
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([])
+        assert _cloud_mission(data, "c_not_a_number") is None
 
     def test_returns_none_when_no_raw_record_matches(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = [
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1699999999, "timestamp": 1700003600, "nMssn": 88},
-        ]
-        assert _resolve_cloud_mission_map_record(data, "c_1700000000") is None
+        ])
+        assert _cloud_mission(data, "c_1700000000") is None
 
     def test_resolves_matching_record_via_starttime(self):
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = [
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600, "nMssn": 90,
              "pmaps_info": [{"pmap_id": "P1", "pmapv_id": "V7"}]},
-        ]
-        result = _resolve_cloud_mission_map_record(data, "c_1700000000")
-        assert result.to_dict() == {
-            "id": "c_1700000000",
-            "pmaps_info": [{"pmap_id": "P1", "pmapv_id": "V7"}],
-            "nMssn": 90,
-        }
+        ])
+        result = _cloud_mission(data, "c_1700000000")
+        assert result.id == "c_1700000000" and result.number == 90
+        assert result.pmaps_info == [{"pmap_id": "P1", "pmapv_id": "V7"}]
 
     def test_resolves_matching_record_via_timestamp_fallback(self):
         """No startTime on the raw record — same fallback precedence
         _cloud_record_to_unified() uses when minting the id in the
         first place (id = f"c_{start_ts}" if start_ts else f"c_{end_ts}")."""
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = [
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"timestamp": 1700003600, "nMssn": 91,
              "pmaps_info": [{"pmap_id": "P2", "pmapv_id": "V8"}]},
-        ]
-        result = _resolve_cloud_mission_map_record(data, "c_1700003600")
+        ])
+        result = _cloud_mission(data, "c_1700003600")
         assert result.pmaps_info == [{"pmap_id": "P2", "pmapv_id": "V8"}]
 
     def test_resolved_record_with_no_pmaps_info_is_not_this_functions_concern(self):
@@ -1845,13 +1828,13 @@ class TestResolveCloudMissionMapRecord:
         returns a dict (id + nMssn, pmaps_info=None) — the 404 for that
         case happens downstream inside async_fetch_mission_map(), same
         as any local record in that state."""
-        from custom_components.roomba_plus.api_views import _resolve_cloud_mission_map_record
+        from custom_components.roomba_plus.api_views import _cloud_mission
         data = MagicMock()
-        data.cloud_coordinator.raw_records = [
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "nMssn": 90},
-        ]
-        result = _resolve_cloud_mission_map_record(data, "c_1700000000")
-        assert result.to_dict() == {"id": "c_1700000000", "nMssn": 90}
+        ])
+        result = _cloud_mission(data, "c_1700000000")
+        assert result.number == 90 and result.pmaps_info is None
 
 
 def _real_mission_archive(derived_records: list[dict]):
@@ -2141,10 +2124,10 @@ class TestMissionMapViews:
         fixed for /explain, never carried over here until now."""
         from custom_components.roomba_plus.api_views import _mission_map_payload
         entry = self._entry([], umf=self._umf())
-        entry.runtime_data.cloud_coordinator.raw_records = [
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600, "nMssn": 90,
              "pmaps_info": [{"pmap_id": "P1", "pmapv_id": "V7"}]},
-        ]
+        ])
         payload, data, err = await _mission_map_payload(
             self._request(entry), "e1", "c_1700000000")
         assert err is None
@@ -2155,7 +2138,7 @@ class TestMissionMapViews:
     async def test_cloud_only_row_unresolvable_is_404(self):
         from custom_components.roomba_plus.api_views import _mission_map_payload
         entry = self._entry([])
-        entry.runtime_data.cloud_coordinator.raw_records = []
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([])
         payload, data, err = await _mission_map_payload(
             self._request(entry), "e1", "c_1700000000")
         assert payload is None and err[0] == 404
@@ -2168,9 +2151,9 @@ class TestMissionMapViews:
         mode introduced by the c_-prefix resolution itself."""
         from custom_components.roomba_plus.api_views import _mission_map_payload
         entry = self._entry([])
-        entry.runtime_data.cloud_coordinator.raw_records = [
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "nMssn": 90},
-        ]
+        ])
         payload, data, err = await _mission_map_payload(
             self._request(entry), "e1", "c_1700000000")
         assert payload is None and err[0] == 404
@@ -2891,7 +2874,7 @@ class TestUnifiedHistory:
     async def test_cloud_records_newest_first_with_alignment_confidence(self):
         data = _make_runtime_data(mission_store=None)
         data.cloud_coordinator.data = {"x": 1}
-        data.cloud_coordinator.raw_records = [_cloud_rec(1), _cloud_rec(2)]
+        data.cloud_coordinator.missions = data.cloud_coordinator.cloud_missions = cloud_missions([_cloud_rec(1), _cloud_rec(2)])
         data.umf_aligner = SimpleNamespace(aligned=True, confidence=0.876)
         status, body = await _get(_hass_with(data), format="records")
         assert status == 200 and len(body) == 2

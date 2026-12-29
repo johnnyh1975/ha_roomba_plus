@@ -38,6 +38,7 @@ from .const import (
     error_label,
     not_ready_entry,
 )
+from .mission_record import MissionRecord
 from .mission_rules import error_is_stale
 from .entity import IRobotEntity, mission_in_progress
 from .parts_catalog import help_url_for, not_ready_help_url_for
@@ -721,7 +722,7 @@ def _wl_bars_of(index: int) -> int:
     return WL_BARS_MAX - index
 
 
-def _raw_wifi_floor(records: list[dict[str, Any]]) -> StateType:
+def _raw_wifi_floor(records: list[MissionRecord]) -> StateType:
     """Return the fewest Wi-Fi bars (0-4) seen in the most recent mission.
 
     F1 -- wlBars is a 5-element histogram, NOT a time-series, ordered
@@ -742,14 +743,14 @@ def _raw_wifi_floor(records: list[dict[str, Any]]) -> StateType:
     quality-percentage metric.
     """
     for r in records:
-        bars = r.get("wlBars")
+        bars = r.wifi_bars
         if isinstance(bars, list) and len(bars) == 5 and any(bars):
             weakest = max(i for i, count in enumerate(bars) if count > 0)
             return _wl_bars_of(weakest)     # 0 = no bars, 4 = full
     return None
 
 
-def _raw_wifi_quality_pct(records: list[dict[str, Any]]) -> StateType:
+def _raw_wifi_quality_pct(records: list[MissionRecord]) -> StateType:
     """Return average WiFi signal quality (%) across the API window.
 
     v2.9.0 — replaces _raw_wifi_floor as RoombaWifiHealthSensor's primary
@@ -768,7 +769,7 @@ def _raw_wifi_quality_pct(records: list[dict[str, Any]]) -> StateType:
     """
     means: list[float] = []
     for r in records:
-        bars = r.get("wlBars")
+        bars = r.wifi_bars
         if not isinstance(bars, list) or len(bars) != 5:
             continue
         total = sum(bars)
@@ -1181,7 +1182,7 @@ def _robot_health_plain_status(
     return text, rec
 
 
-def _raw_wifi_stability(records: list[dict[str, Any]]) -> StateType:
+def _raw_wifi_stability(records: list[MissionRecord]) -> StateType:
     """Return mean weighted standard deviation of WiFi signal across the API window.
 
     F1 -- wlBars is a 5-element histogram (index = signal bucket, value = count).
@@ -1197,7 +1198,7 @@ def _raw_wifi_stability(records: list[dict[str, Any]]) -> StateType:
     """
     stdevs = []
     for r in records:
-        bars = r.get("wlBars")
+        bars = r.wifi_bars
         if not isinstance(bars, list) or len(bars) != 5:
             continue
         total = sum(bars)

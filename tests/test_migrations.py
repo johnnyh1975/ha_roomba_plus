@@ -19,6 +19,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.roomba_plus.const import DOMAIN
 from custom_components.roomba_plus.migrations import async_migrate_entry
+from tests.mission_records import cloud_missions
 
 
 class _FakeConfigEntry:
@@ -186,61 +187,6 @@ class TestMigrateEntryV1ToV2:
         assert entry._updated_options is None
 
 
-class TestCoordinatorRawRecords:
-    """IrobotCloudCoordinator.raw_records returns the stored per-mission list."""
-
-    def _make_coordinator(self, data: dict | None):
-        from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-
-        class _FakeCoordinator(IrobotCloudCoordinator):
-            def __init__(self, data_value):
-                # Bypass __init__ — set data directly
-                self.data = data_value
-
-        return _FakeCoordinator(data)
-
-    def test_returns_raw_list(self):
-        records = [
-            {"startTime": 1700000000, "sqft": 120, "done": "done", "nMssn": 42},
-            {"startTime": 1699990000, "sqft": 95,  "done": "stuck", "nMssn": 41},
-        ]
-        coord = self._make_coordinator({"mission_history_raw": records})
-        assert coord.raw_records == records
-
-    def test_empty_when_no_data(self):
-        coord = self._make_coordinator(None)
-        assert coord.raw_records == []
-
-    def test_empty_when_key_missing(self):
-        coord = self._make_coordinator({"mission_history": {}, "pmaps": []})
-        assert coord.raw_records == []
-
-    def test_empty_list_when_api_returned_nothing(self):
-        coord = self._make_coordinator({"mission_history_raw": []})
-        assert coord.raw_records == []
-
-    def test_preserves_all_fields(self):
-        record = {
-            "startTime": 1700000000,
-            "timestamp": 1700003600,
-            "nMssn": 99,
-            "done": "done",
-            "done_raw": "done",
-            "durationM": 60,
-            "runM": 55,
-            "chrgM": 0,
-            "chrgs": 0,
-            "sqft": 200,
-            "dirt": 12,
-            "evacs": 1,
-            "pauseId": 0,
-            "wlBars": [70, 68, 65, 60, 62],
-            "initiator": "schedule",
-        }
-        coord = self._make_coordinator({"mission_history_raw": [record]})
-        assert coord.raw_records[0] == record
-
-
 class TestAggregateHistoryPreserved:
     """Existing _aggregate_history output is unchanged alongside raw records."""
 
@@ -251,7 +197,7 @@ class TestAggregateHistoryPreserved:
             {"nMssn": 10, "runM": 30, "sqft": 100, "done": "done"},
             {"nMssn": 10, "runM": 20, "sqft": 80,  "done": "stuck"},
         ]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 10
         assert result["runtimeStats"]["sqft"] == 180
         assert result["runtimeStats"]["hr"] == 0
@@ -262,12 +208,12 @@ class TestAggregateHistoryPreserved:
         from custom_components.roomba_plus.cloud_coordinator import _aggregate_history
 
         records = [{"nMssn": 414, "runM": 45}] + [{"runM": 30}] * 5
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 414
 
     def test_empty_records_returns_empty(self):
         from custom_components.roomba_plus.cloud_coordinator import _aggregate_history
-        assert _aggregate_history([]) == {}
+        assert _aggregate_history(cloud_missions([])) == {}
 
 
 class TestMigrationV11ToV12:

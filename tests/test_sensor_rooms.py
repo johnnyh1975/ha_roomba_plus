@@ -77,7 +77,7 @@ class TestAFinishedMissionReadsOneHundred:
 
 
 from unittest.mock import MagicMock, patch  # noqa: E402
-from tests.mission_records import archive_of, archived, cloud_with_maps, record_of
+from tests.mission_records import archive_of, archived, cloud_missions, cloud_with_maps, record_of
 
 from tests.conftest import robot_mock  # noqa: E402
 from custom_components.roomba_plus.mission_store import MissionStore  # noqa: E402
@@ -210,9 +210,9 @@ class TestLastMissionSummarySensor:
         sensor = _make_last_mission_summary_sensor(mission_store=store)
         counts = ("recharges", "dirt_events", "evacuations")
         assert [sensor.extra_state_attributes[c] for c in counts] == [None, None, None]
-        store.backfill_from_cloud([{
+        store.backfill_from_cloud(cloud_missions([{
             "startTime": 1798512135, "timestamp": 1798512975, "done": "ok", "nMssn": 945,
-            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}])
+            "sqft": 112, "chrgs": chrgs, "dirt": dirt, "evacs": evacs}]))
         assert [sensor.extra_state_attributes[c] for c in counts] == [chrgs, dirt, evacs]
 
     def test_a_prime_records_counts(self):

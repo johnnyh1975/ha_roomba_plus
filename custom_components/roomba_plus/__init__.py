@@ -983,16 +983,16 @@ async def _phase_cloud(ctx: _SetupContext) -> None:
                 len(cloud_coordinator.data.get("pmaps", [])),
                 map_capability.value,
             )
-            if cloud_coordinator.raw_records and ctx.mission_store is not None:
+            if cloud_coordinator.cloud_missions and ctx.mission_store is not None:
                 # A mission that ended before a restart and the cloud's
                 # numbers for it after: its second verdict comes here.
                 _bf = backfill_and_reassess(
                     hass, config_entry, ctx.mission_store,
-                    cloud_coordinator.raw_records,
+                    cloud_coordinator.cloud_missions,
                 )
                 # And the missions that were never recorded here (4.2.13).
                 _adopted = ctx.mission_store.adopt_missing_from_cloud(
-                    cloud_coordinator.raw_records,
+                    cloud_coordinator.cloud_missions,
                     since_ts=entry_created_ts(config_entry),
                 )
                 # The cloud's rooms into the stored field (4.2.14).

@@ -26,7 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .mission_record import ATTRIBUTES, MissionRecord, read_records
+from .mission_record import MissionRecord, read_records
 from .const import (
     RESULT_EVAC_ONLY,
     ROOM_EVENT_DONE_STATUSES,
@@ -39,7 +39,7 @@ from .mission_rules import room_event_covered_share, room_event_was_cleaned
 from .room_times import learn_from_records, record_cleaning_mode, record_region_visits, seed_runs
 from .const import extract_region_id, SQFT_TO_M2
 from .mission_battery import per_m2
-from .mission_rules import classify_mission_result, fin_events_in_order, recovered_after_stuck
+from .mission_rules import fin_events_in_order, recovered_after_stuck
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,22 +81,20 @@ _MISSION_REPLAY_MATCH_SEC = 120
 ADOPT_SETTLE_SEC = 600
 
 
-def _adopted_result(cloud: dict[str, Any]) -> tuple[str, int | None]:
+def _adopted_result(cloud: MissionRecord) -> tuple[str, int | None]:
     """A cloud mission's outcome in the words a local record uses.
 
     classify_mission_result() is finer ("cancelled_by_user", "error_17");
     the store understands both, but a mission recorded from the cloud
     should read like the ones recorded here.
     """
-    classified = classify_mission_result(cloud)
-    if classified.startswith("error_"):
-        try:
-            return "error", int(classified.removeprefix("error_"))
-        except ValueError:
-            return "error", None
-    if classified in ("cancelled", "cancelled_by_user"):
+    result = cloud.result or "unknown"
+    if result.startswith("error_"):
+        code = result.removeprefix("error_")
+        return "error", int(code) if code.isdecimal() else None
+    if result in ("cancelled", "cancelled_by_user"):
         return "cancelled", None
-    return classified, None
+    return result, None
 
 _TERMINAL_REPLAY_IMMUTABLE_FIELDS = frozenset({
     "id", "started_at", "ended_at", "duration_min", "initiator", "result",
@@ -105,15 +103,12 @@ _TERMINAL_REPLAY_IMMUTABLE_FIELDS = frozenset({
 
 
 
-def _began_after(local: MissionRecord, cloud: dict[str, Any]) -> bool:
+def _began_after(local: MissionRecord, cloud: MissionRecord) -> bool:
     """Whether the local mission began only after the cloud's had ended:
     the one before it, paired by an end less than two minutes away."""
-    started = dt_util.parse_datetime(str(local.started_at or ""))
-    try:
-        ended = float(cloud.get("timestamp") or 0)
-    except (TypeError, ValueError):
-        return False
-    return started is not None and ended > 0 and started.timestamp() >= ended
+    return bool(
+        cloud.end_ts and local.start_ts is not None and local.start_ts >= cloud.end_ts
+    )
 
 
 class BackfillResult(NamedTuple):
@@ -122,38 +117,23 @@ class BackfillResult(NamedTuple):
     enriched: int   # records where analytics fields were merged
 
 
-# Cloud → local field merge lists for backfill_from_cloud().
-# Scalar fields: copied when local value is absent (None or missing).
-_CLOUD_MERGE_SCALAR: tuple[str, ...] = (
-    "chrgM",     # recharge minutes — F5c source
-    "dirt",      # dirt events — F5b source
-    "sqft",      # raw area (area_sqft is the canonical local name)
-    "runM",      # actual cleaning minutes (excl. recharge)
-    "durationM", # total mission minutes
-    "chrgs",     # mid-mission recharge count
-    "evacs",     # bin evacuations
-    "nMssn",     # lifetime mission counter at this mission
-    "timeline",  # full mission event log (dict: plan + finEvents) — CR4 source
-                 # Field confirmed as 'timeline' from CR3 debug (June 2026).
-                 # Contains plan.upcoming (planned room order) and finEvents
-                 # (room/travel/traversal/evac/charge events per room).
-                 # dict, not a list — lives in _CLOUD_MERGE_SCALAR, not ARRAY.
-    # Amendment 8f — confirmed useful from Thonno's 75-record dataset (June 2026)
-    "dockedAtStart",  # bool  — was robot docked at mission start?
-    "missionId",      # str   — cloud ULID, stable dedup key across reboots
-    "pauseM",         # int   — minutes spent paused (non-charging, non-cleaning)
-    "cmd",            # dict  — full start command incl. per-room twoPass params
-)
-
-# Array fields: copied when local value is absent or empty list.
-_CLOUD_MERGE_ARRAY: tuple[str, ...] = (
-    "wlBars",    # per-mission WiFi signal histogram (5-element) — F1 source
-                 # startEndWlBars (scalar bar-strength at start/end) is a
-                 # separate top-level field; not merged (redundant with wlBars).
-    "pmaps_info",  # v3.3.0 MISSION-MAP — [{pmap_id, pmapv_id, ...}] of THIS
-                   # mission; the key to the mission-specific UMF version
-                   # whose layers carry the coverage coordinates. Field
-                   # confirmed in PyRoomba sample + boutXIII field data.
+#: What backfill_from_cloud() takes from the cloud's record of a mission
+#: where the local one does not know it.
+_FROM_CLOUD: tuple[str, ...] = (
+    "cloud_recharge_min",
+    "dirt",
+    "sqft",             # area_sqft follows from it (_backfill_area_sqft)
+    "run_min",
+    "recharge_count",
+    "evac_count",
+    "number",
+    "timeline",         # the plan and what happened: rooms, crossings, emptyings
+    "docked_at_start",
+    "cloud_id",
+    "paused_min",
+    "command",          # the full start command with its passes per room
+    "wifi_bars",
+    "pmaps_info",       # the map and its version, the key to the mission's own map
 )
 
 
@@ -870,7 +850,7 @@ class MissionStore:
         `id` field (the "m_{unix_start_ts}" format used throughout this
         store) OR its `missionId` field (the cloud ULID, present on
         records enriched via backfill_from_cloud() — see
-        _CLOUD_MERGE_SCALAR). v3.3.1 fix: previously only checked `id`,
+        _FROM_CLOUD). v3.3.1 fix: previously only checked `id`,
         contradicting the documented contract ("the record's id field
         ... or the cloud missionId ULID — both resolve") — missionId
         never actually matched anything. Linear scan — record counts
@@ -1500,7 +1480,7 @@ class MissionStore:
         PRIME-ONLY. It is not: `backfill_from_cloud()` runs on the
         Classic path — at setup with a cloud account, and after every
         cloud refresh — and `_merge_cloud_fields()` copies `timeline`
-        into the local record (it is in `_CLOUD_MERGE_ARRAY`). So a
+        into the local record (it is in `_FROM_CLOUD`). So a
         Classic robot with cloud credentials DOES get finEvents, a few
         minutes after the mission ends, and from then on source 1 below
         decides its rooms. The wrong claim sent the analysis of @Thonno's
@@ -2305,7 +2285,7 @@ class MissionStore:
     @staticmethod
     def _merge_cloud_fields(
         local: MissionRecord,
-        cloud: dict[str, Any],
+        cloud: MissionRecord,
         allow_result_rewrite: bool = True,
     ) -> bool:
         """Copy missing analytics fields from a cloud record into a local record.
@@ -2362,8 +2342,7 @@ class MissionStore:
         rewrite_allowed = allow_result_rewrite and not already_corrected
 
         # B1 — error 224 result correction (before generic scalar merge).
-        pause_id = int(cloud.get("pauseId", 0) or 0)
-        if rewrite_allowed and pause_id == 224 and local.result == "stuck":
+        if rewrite_allowed and cloud.error_code == 224 and local.result == "stuck":
             local.result = "error"
             local.result_corrected_from_cloud = True
             if local.error_code is None:
@@ -2371,7 +2350,6 @@ class MissionStore:
             wrote = True
 
         # B1-EXT — battery error / user cancellation result correction.
-        done = (cloud.get("done") or "").strip()
         local_result = local.result
         by_count = (
             local_result == "cancelled"
@@ -2379,13 +2357,13 @@ class MissionStore:
             and not _began_after(local, cloud)
         )
 
-        if rewrite_allowed and done == "bat" and (
+        if rewrite_allowed and cloud.result == "error_battery" and (
             by_count or local_result in ("completed", "stuck_and_resumed")
         ):
             local.result = "error"
             local.result_corrected_from_cloud = True
-            if local.error_code is None and pause_id > 0:
-                local.error_code = pause_id
+            if local.error_code is None:
+                local.error_code = cloud.error_code
             wrote = True
 
         elif (
@@ -2404,10 +2382,7 @@ class MissionStore:
             and local_result in ("completed", "stuck_and_resumed")
             # NOT ONLY THE USER'S STOP (#339): the same words the mission
             # archive calls cancelled, so the two do not disagree.
-            and (
-                (cloud.get("done_raw") or "").strip() == "usrEnd"
-                or _adopted_result(cloud)[0] == "cancelled"
-            )
+            and _adopted_result(cloud)[0] == "cancelled"
         ):
             local.result = "cancelled"
             local.result_corrected_from_cloud = True
@@ -2425,9 +2400,7 @@ class MissionStore:
             rewrite_allowed
             and local_result == "stuck_and_abandoned"
             and recovered_after_stuck(
-                (cloud.get("timeline") or {}).get("finEvents")
-                if isinstance(cloud.get("timeline"), dict)
-                else None,
+                (cloud.timeline or {}).get("finEvents"),
                 local.stuck_at_ts,
             )
         ):
@@ -2436,28 +2409,23 @@ class MissionStore:
             local.result_corrected_from_cloud = True
             wrote = True
 
-        for field in _CLOUD_MERGE_SCALAR:
-            if getattr(local, ATTRIBUTES[field]) is None and cloud.get(field) is not None:
-                wrote = local.take(field, cloud[field]) or wrote
-        for field in _CLOUD_MERGE_ARRAY:
-            if not getattr(local, ATTRIBUTES[field]) and cloud.get(field):
-                wrote = local.take(field, cloud[field]) or wrote
+        if local.cloud_duration_min is None and cloud.duration_min is not None:
+            local.cloud_duration_min = cloud.duration_min
+            wrote = True
+        for name in _FROM_CLOUD:
+            value = getattr(cloud, name)
+            if value is not None and getattr(local, name) in (None, []):
+                setattr(local, name, value)
+                wrote = True
         return wrote
 
     @staticmethod
     def _backfill_area_sqft(local: MissionRecord) -> bool:
-        """Set local["area_sqft"] from local["sqft"] when the canonical
-        field is still absent but the raw cloud field is present.
+        """Take the area the cloud reports where none is known here.
 
-        "sqft" is the raw cloud field name, kept as-is via
-        _CLOUD_MERGE_SCALAR; "area_sqft" is the canonical local name read
+        `sqft` is the cloud's figure; `area_sqft` the one read
         by RobotProfileStore.update_mission_stats() and
-        compute_rolling_stats(). The two must be kept in sync at every
-        call site that merges cloud fields — see backfill_from_cloud()
-        and adopt_missing_from_cloud() for why this is a separate step
-        rather than folded into _merge_cloud_fields()/_CLOUD_MERGE_SCALAR
-        (the field NAME differs, "sqft" → "area_sqft", which that
-        generic same-name copy loop cannot express).
+        compute_rolling_stats(). Called wherever cloud figures are merged.
 
         AND THE BATTERY PER m² WITH IT (4.9.0, #286). It is worked out
         from the area when the record is written; a robot that reports no
@@ -2671,7 +2639,7 @@ class MissionStore:
 
     def backfill_from_cloud(
         self,
-        cloud_records: list[dict[str, Any]],
+        cloud_records: list[MissionRecord],
         tolerance_sec: int = 120,
     ) -> BackfillResult:
         """Correct local MissionStore records using cloud /missionhistory timestamps.
@@ -2683,8 +2651,8 @@ class MissionStore:
 
         Matches each local record against cloud records by end timestamp
         (±tolerance_sec), then corrects:
-          - started_at  — from cloud startTime
-          - ended_at    — from cloud timestamp
+          - started_at  — the cloud's start
+          - ended_at    — the cloud's end
           - duration_min — recomputed from corrected timestamps
           - id          — regenerated from corrected started_at
           - area_sqft   — from cloud sqft when local value is None
@@ -2696,7 +2664,7 @@ class MissionStore:
         is always reliably recorded at wall-clock time.
 
         Args:
-            cloud_records: raw cloud records, newest-first from API.
+            cloud_records: the cloud's missions, newest first.
             tolerance_sec: max seconds between local ended_at and cloud
                            timestamp to count as the same mission. Default 120 s
                            covers MQTT delivery lag and clock skew.
@@ -2709,11 +2677,10 @@ class MissionStore:
             return BackfillResult(corrected=0, enriched=0)
 
         # Build index of cloud records keyed by end timestamp for O(1) lookup.
-        cloud_by_end: dict[int, dict[str, Any]] = {}
+        cloud_by_end: dict[int, MissionRecord] = {}
         for cr in cloud_records:
-            ts = cr.get("timestamp")
-            if ts is not None:
-                cloud_by_end.setdefault(int(ts), cr)
+            if cr.end_ts is not None:
+                cloud_by_end.setdefault(cr.end_ts, cr)
 
         corrected = 0
         enriched = 0
@@ -2730,7 +2697,7 @@ class MissionStore:
             local_end_ts = int(ended_dt.timestamp())
 
             # Find nearest cloud record within tolerance
-            best_cr: dict[str, Any] | None = None
+            best_cr: MissionRecord | None = None
             best_delta = tolerance_sec + 1
             for cloud_ts, cr in cloud_by_end.items():
                 delta = abs(cloud_ts - local_end_ts)
@@ -2747,20 +2714,15 @@ class MissionStore:
                 # are merged, the robot's own times are not touched --
                 # unless Home Assistant never saw the end (C8).
                 twin_only = True
-                if _take_cloud_end(local, float(best_cr.get("timestamp") or 0)):
+                if _take_cloud_end(local, best_cr.end_ts or 0):
                     enriched += 1
 
-            cloud_start = best_cr.get("startTime")
-            cloud_end   = best_cr.get("timestamp")
+            cloud_start, cloud_end = best_cr.start_ts, best_cr.end_ts
             if not cloud_start or not cloud_end:
                 continue
 
-            new_started = datetime.fromtimestamp(
-                int(cloud_start), tz=timezone.utc
-            )
-            new_ended = datetime.fromtimestamp(
-                int(cloud_end), tz=timezone.utc
-            )
+            new_started = datetime.fromtimestamp(cloud_start, tz=timezone.utc)
+            new_ended = datetime.fromtimestamp(cloud_end, tz=timezone.utc)
 
             # Only correct if timestamps differ meaningfully (>5 min)
             old_started_str = local.started_at or ""
@@ -2847,7 +2809,7 @@ class MissionStore:
 
     def adopt_missing_from_cloud(
         self,
-        cloud_records: list[dict[str, Any]],
+        cloud_records: list[MissionRecord],
         *,
         now_ts: float | None = None,
         tolerance_sec: int = 120,
@@ -2918,12 +2880,8 @@ class MissionStore:
 
         adopted = 0
         for cloud in cloud_records:
-            if not isinstance(cloud, dict):
-                continue
-            try:
-                start = int(cloud["startTime"])
-                end = int(cloud["timestamp"])
-            except (KeyError, TypeError, ValueError):
+            start, end = cloud.start_ts, cloud.end_ts
+            if start is None or end is None:
                 continue
             if end < start or end < horizon or now - end < settle_sec:
                 continue
@@ -2941,7 +2899,7 @@ class MissionStore:
                 ended_at=datetime.fromtimestamp(end, tz=timezone.utc).isoformat(),
                 duration_min=max(0, round((end - start) / 60)),
                 result=result,
-                initiator=cloud.get("initiator") or "none",
+                initiator=cloud.initiator or "none",
                 error_code=error_code,
                 source="cloud",
             )
@@ -2965,9 +2923,9 @@ class MissionStore:
     def _cloud_twin_of(
         self,
         local: MissionRecord,
-        cloud_records: list[dict[str, Any]],
+        cloud_records: list[MissionRecord],
         tolerance_sec: int,
-    ) -> dict[str, Any] | None:
+    ) -> MissionRecord | None:
         """The cloud record of the mission `local` covers, found by its start.
 
         For the missions whose ends do not agree (_local_has_cloud_twin).
@@ -2988,15 +2946,11 @@ class MissionStore:
             and not _is_cloud_record(other)
             and (other_span := _span(other)) is not None
         ]
-        best: dict[str, Any] | None = None
+        best: MissionRecord | None = None
         best_delta = float("inf")
         for cr in cloud_records:
-            if not isinstance(cr, dict):
-                continue
-            try:
-                start = float(cr["startTime"])
-                end = float(cr["timestamp"])
-            except (KeyError, TypeError, ValueError):
+            start, end = cr.start_ts, cr.end_ts
+            if start is None or end is None:
                 continue
             if not _local_has_cloud_twin(
                 span, start, end, end_unknown=bool(local.end_unknown),

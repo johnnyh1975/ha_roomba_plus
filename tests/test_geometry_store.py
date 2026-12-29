@@ -33,6 +33,7 @@ from custom_components.roomba_plus.geometry_store import UserWall
 from custom_components.roomba_plus.const import GAP_THRESHOLD_MM
 from custom_components.roomba_plus.const import MAX_DOOR_WIDTH_MM
 from custom_components.roomba_plus.const import MIN_DOOR_WIDTH_MM
+from tests.mission_records import cloud_missions
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -819,7 +820,7 @@ class TestExtractTraversalPositions:
 
         aligner = _make_aligner()
         records = [_record_with_traversals(["1", "2"])] * 2  # only 2 missions
-        result = _extract_traversal_umf_positions(records, aligner, min_missions=3)
+        result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
         assert result == []
 
     def test_returns_candidates_after_min_missions(self):
@@ -828,7 +829,7 @@ class TestExtractTraversalPositions:
         candidates = [(500.0, 300.0), (1200.0, 800.0), (600.0, 1500.0)]
         aligner = _make_aligner(door_candidates=candidates)
         records = [_record_with_traversals(["1", "2"])] * 4  # 4 missions ≥ 3
-        result = _extract_traversal_umf_positions(records, aligner, min_missions=3)
+        result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
         assert len(result) == len(candidates)
         assert set(result) == set(candidates)
 

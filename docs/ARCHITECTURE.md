@@ -231,6 +231,10 @@ that nothing is known, never zero.
 - **A stored value that does not fit is kept, not read.** A key from a later version or a text where a
   number belongs goes to `unread` and is written back as it came. An entry without an id is left out,
   with a warning in the log.
+- **The names iRobot's cloud uses are read in one place** for Classic, `mission_from_history()`
+  (`mission_archive.py`). The cloud coordinator offers the result as `cloud_missions`, what the cloud
+  gave, and `missions`, what figures are worked out from: the same, or while the cloud gives none, the
+  stored missions it completed earlier.
 - **The archives hold the same record.** The Classic one (`mission_archive.py`) keeps each cloud
   mission under the keys its file always had (`from_archive`, `to_archive`), with the cloud's timeline as
   it came. A new reader takes what it needs from the timeline; the archive stores no extracts of it.

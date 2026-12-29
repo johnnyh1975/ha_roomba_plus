@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.mission_records import record_of
+from tests.mission_records import cloud_missions, record_of
 
 
 @pytest.fixture(autouse=True)
@@ -953,10 +953,10 @@ class TestExplainMission:
         store = _make_mission_store([])  # no local records
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
-        entry.runtime_data.cloud_coordinator.raw_records = [
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600,
              "durationM": 42, "sqft": 300.0, "dirt": 5},
-        ]
+        ])
         call = self._make_call(mission_id="c_1700000000")
         call.hass.config_entries.async_get_entry.return_value = entry
         ent_reg = MagicMock()
@@ -975,7 +975,7 @@ class TestExplainMission:
         store = _make_mission_store([])
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
-        entry.runtime_data.cloud_coordinator.raw_records = []
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([])
         call = self._make_call(mission_id="c_9999999999")
         call.hass.config_entries.async_get_entry.return_value = entry
         ent_reg = MagicMock()

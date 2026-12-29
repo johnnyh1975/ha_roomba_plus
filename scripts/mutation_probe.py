@@ -3351,7 +3351,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "P7", "a Prime robot gets no cloud-history analytics from its mission store (4.8-7)",
         "sensor_prime_analytics.py",
-        "    return [raw_record(r) for r in reversed(store.query(days))]\n",
+        "    return [as_measured(r) for r in reversed(store.query(days))]\n",
         "    return []\n",
         ("tests/test_sensor_prime_analytics.py",),
     ),
@@ -3889,7 +3889,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA49", "the archive loses the timeline of a mission (4.9.3, #348)",
         "mission_archive.py",
-        '        timeline=raw.get("timeline") or None,\n',
+        '        timeline=_of_type(raw.get("timeline"), dict),\n',
         "",
         ("tests/test_mission_archive.py",),
     ),
@@ -3927,6 +3927,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         'if cloud is not None and not cloud.ran_on_map(record, aligner.pmap_id or None):',
         'if cloud is None and aligner is None:',
         ("tests/test_sensor_rooms.py",),
+    ),
+    Mutation(
+        "AA55", "without a cloud history the stored missions' results are unreadable (4.9.3)",
+        "cloud_coordinator.py",
+        "            in_cloud_words(r) for r in reversed(self._mission_store.records)\n",
+        "            r for r in reversed(self._mission_store.records)\n",
+        ("tests/test_cloud_coordinator.py",),
+    ),
+    Mutation(
+        "AA56", "a robot that sends no evacuation count is shown with 0 (4.9.3)",
+        "mission_archive.py",
+        "    if not fin_events:\n        return None\n",
+        "",
+        ("tests/test_mission_archive.py",),
     ),
 )
 

@@ -197,7 +197,7 @@ Per-mission unified records. Source is cloud when credentials are configured and
 | `duration_min` | int | `durationM` or `doneM` | `duration_min` |
 | `run_min` | int / null | `runM` | Always null |
 | `area_sqft` | float / null | `sqft` | `area_sqft` |
-| `result` | string | `classified_result` | `result` |
+| `result` | string | From `done`, `done_raw` and `pauseId` | `result` |
 | `initiator` | string | `initiator` | `initiator` |
 | `zones` | array | Injected from local MissionStore | `zones` |
 | `error_code` | int / null | Computed from `pauseId` | `error_code` |

@@ -24,6 +24,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from .mission_archive import mission_from_history
 from .mission_record import MissionRecord
 from .position_room import PositionRoomTracker
 from .const import (
@@ -657,13 +658,11 @@ def _mission_recovered_after_stuck(
     if not mission_id:
         return None
 
-    for record in getattr(cc, "raw_records", None) or []:
-        if not isinstance(record, dict):
+    for record in cc.missions:
+        if record.cloud_id != mission_id:
             continue
-        if record.get("missionId") != mission_id:
-            continue
-        timeline = record.get("timeline")
-        if not isinstance(timeline, dict):
+        timeline = record.timeline
+        if timeline is None:
             return None
         # EITHER is enough: a pass finished after being freed, or a drive
         # home under its own power (mission_rules.recovered_after_stuck).
@@ -2909,7 +2908,7 @@ def _advance_room_on_drive_end(
 # The one genuinely independent, reliable signal for room
 # completion — `timeline.finEvents` room events with
 # status in ROOM_EVENT_DONE_STATUSES — comes from the cloud, not local MQTT. This
-# function checks it OPPORTUNISTICALLY: cloud_coordinator.raw_records
+# function checks it OPPORTUNISTICALLY: cloud_coordinator.cloud_missions
 # is whatever the existing periodic/event-triggered refreshes have
 # already cached (read-only, no new fetch triggered here) — if it
 # happens to already show every planned room done for the matching
@@ -2925,19 +2924,13 @@ def _cloud_confirms_all_rooms_done(
     cc = getattr(entry.runtime_data, "cloud_coordinator", None)
     if cc is None:
         return False
-    records = getattr(cc, "raw_records", None) or []
-    match: dict[str, Any] | None = None
-    for r in records:
-        start = r.get("startTime")
-        if start is not None and abs(int(start) - ms.mission_start_ts) <= 120:
-            match = r
-            break
-    if match is None:
+    match = next((
+        r for r in cc.cloud_missions
+        if r.start_ts is not None and abs(r.start_ts - ms.mission_start_ts) <= 120
+    ), None)
+    if match is None or match.timeline is None:
         return False
-    timeline = match.get("timeline")
-    if not isinstance(timeline, dict):
-        return False
-    fin_events = timeline.get("finEvents") or []
+    fin_events = match.timeline.get("finEvents") or []
     from .mission_store import MissionStore as _MS
     done_rids: set[str] = set()
     for ev in fin_events:
@@ -4309,7 +4302,7 @@ async def async_align(hass: HomeAssistant, aligner: Any, coordinator: Any) -> fl
     markers = getattr(aligner, "_geometry_store", None)
     if any(m.mission_count >= 2 for m in getattr(markers, "door_markers", None) or []):
         return conf
-    positions = _extract_traversal_umf_positions(coordinator.raw_records, aligner)
+    positions = _extract_traversal_umf_positions(coordinator.missions, aligner)
     if not positions:
         return conf
     aligner.set_bootstrap_markers(positions)
@@ -4348,7 +4341,7 @@ async def _async_realign(
 
 
 def _extract_traversal_umf_positions(
-    records: list[dict[str, Any]],
+    records: list[MissionRecord],
     aligner: Any,
     min_missions: int = 3,
 ) -> list[tuple[float, float]]:
@@ -4358,8 +4351,7 @@ def _extract_traversal_umf_positions(
         return []
     missions_with_traversals = 0
     for record in records:
-        timeline = record.get("timeline") or {}
-        fin_events = timeline.get("finEvents", [])
+        fin_events = (record.timeline or {}).get("finEvents") or []
         if any(e.get("type") == "traversal" for e in fin_events):
             missions_with_traversals += 1
         if missions_with_traversals >= min_missions:
@@ -4544,12 +4536,12 @@ async def _async_bootstrap_umf_aligner(
     if not getattr(aligner, "_door_candidates", []):
         await hass.async_add_executor_job(aligner.align)
 
-    positions = _extract_traversal_umf_positions(coordinator.raw_records, aligner)
+    positions = _extract_traversal_umf_positions(coordinator.missions, aligner)
 
     if not positions:
         blid = entry.data.get(CONF_BLID, "")
         oldest_ts = min(
-            (r.get("startTime") for r in coordinator.raw_records if r.get("startTime")),
+            (r.start_ts for r in coordinator.missions if r.start_ts),
             default=None,
         )
         if blid and oldest_ts:
@@ -4568,7 +4560,9 @@ async def _async_bootstrap_umf_aligner(
                     blid, before=oldest_ts, page_size=100
                 )
                 if older:
-                    positions = _extract_traversal_umf_positions(older, aligner)
+                    positions = _extract_traversal_umf_positions(
+                        [mission_from_history(r) for r in older if isinstance(r, dict)], aligner
+                    )
             except Exception as exc:  # noqa: BLE001
                 _LOGGER.debug("GS-SMART-UMF: paginated fetch failed — %s", exc)
 
@@ -4954,14 +4948,14 @@ def backfill_and_reassess(
     hass: HomeAssistant,
     config_entry: "RoombaConfigEntry",
     store: MissionStore,
-    raw_records: Any,
+    cloud_missions: list[MissionRecord],
 ) -> Any:
     """Merge the cloud's mission history into the store, then give the
     missions it filled in their second verdict. After every cloud refresh
     and at setup -- a mission that ended before a restart gets its numbers
     after it."""
     waiting = missions_waiting_for_cloud(store)
-    result = store.backfill_from_cloud(raw_records)
+    result = store.backfill_from_cloud(cloud_missions)
     if waiting and result.enriched:
         announce_reassessed_missions(hass, config_entry, store, waiting)
     return result
@@ -4988,11 +4982,11 @@ def make_cloud_refresh_callback(
         ms = config_entry.runtime_data.mission_store
         if ms is None:
             return
-        _bf = backfill_and_reassess(hass, config_entry, ms, cloud_coordinator.raw_records)
+        _bf = backfill_and_reassess(hass, config_entry, ms, cloud_coordinator.cloud_missions)
         # And the missions that were never recorded here (4.2.13) --
         # after backfill, so a mission recorded locally is paired first.
         _adopted = ms.adopt_missing_from_cloud(
-            cloud_coordinator.raw_records, since_ts=entry_created_ts(config_entry)
+            cloud_coordinator.cloud_missions, since_ts=entry_created_ts(config_entry)
         )
         # The cloud's rooms into the records' stored field (4.2.14).
         _names = region_names_across_maps(cloud_coordinator)

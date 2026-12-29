@@ -25,7 +25,7 @@ class TestDirtCauseFinallyHasItsInput:
             _raw_dirt_density_trend,
         )
 
-        return _raw_dirt_density_trend(self._records(dirt_series))
+        return _raw_dirt_density_trend(cloud_missions(self._records(dirt_series)))
 
     def test_a_dirtier_recent_window_reads_rising(self):
         assert self._trend([9] * 5 + [5] * 10) == "rising"
@@ -75,7 +75,7 @@ class TestDirtCauseFinallyHasItsInput:
 
 
 from unittest.mock import MagicMock
-from tests.mission_records import archive_of, record_of, records_of
+from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
 
 import pytest
 
@@ -168,8 +168,8 @@ def _make_history_coordinator(history: dict):
     """Return a fake coordinator whose data contains mission_history."""
     coordinator = MagicMock()
     coordinator.last_update_success = True
-    coordinator.data = {"mission_history": history, "pmaps": [], "mission_history_raw": []}
-    coordinator.raw_records = []
+    coordinator.data = {"mission_history": history, "pmaps": [], "missions": []}
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return coordinator
 
 
@@ -479,28 +479,28 @@ class TestCloudLastErrorCode:
             _rec(done="stuck", pause_id=17),            # error_17 — match
             _rec(done="stuck", pause_id=18),            # older error — not used
         ]
-        assert _raw_cloud_last_error_code(records) == 17
+        assert _raw_cloud_last_error_code(cloud_missions(records)) == 17
 
     def test_none_when_no_failed_missions(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_code
         records = [_rec(done="done")] * 3
-        assert _raw_cloud_last_error_code(records) is None
+        assert _raw_cloud_last_error_code(cloud_missions(records)) is None
 
     def test_none_when_empty(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_code
-        assert _raw_cloud_last_error_code([]) is None
+        assert _raw_cloud_last_error_code(cloud_missions([])) is None
 
     def test_stuck_with_pause_id_zero_returns_none(self):
         """stuck + pauseId=0 → classified as 'stuck', no specific code."""
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_code
         records = [_rec(done="stuck", pause_id=0)]
         # classified_result = "stuck", pause_id=0 → None
-        assert _raw_cloud_last_error_code(records) is None
+        assert _raw_cloud_last_error_code(cloud_missions(records)) is None
 
     def test_error_224_smart_map(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_code
         records = [_rec(done="stuck", pause_id=224)]
-        assert _raw_cloud_last_error_code(records) == 224
+        assert _raw_cloud_last_error_code(cloud_missions(records)) == 224
 
     def test_skips_cancelled_missions(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_code
@@ -509,7 +509,7 @@ class TestCloudLastErrorCode:
             _rec(done="cncl"),                           # cancelled — skip
             _rec(done="stuck", pause_id=6),             # error_6 — match
         ]
-        assert _raw_cloud_last_error_code(records) == 6
+        assert _raw_cloud_last_error_code(cloud_missions(records)) == 6
 
 
 class TestCloudLastErrorTime:
@@ -519,7 +519,7 @@ class TestCloudLastErrorTime:
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_time
         ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp()) - 3600
         records = [_rec(done="stuck", pause_id=17, timestamp=ts)]
-        result = _raw_cloud_last_error_time(records)
+        result = _raw_cloud_last_error_time(cloud_missions(records))
         assert result is not None
         assert isinstance(result, datetime.datetime)
         assert result == datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc)
@@ -528,11 +528,11 @@ class TestCloudLastErrorTime:
     def test_none_when_no_failed_missions(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_time
         records = [_rec(done="done", timestamp=1700000000)] * 3
-        assert _raw_cloud_last_error_time(records) is None
+        assert _raw_cloud_last_error_time(cloud_missions(records)) is None
 
     def test_none_when_empty(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_time
-        assert _raw_cloud_last_error_time([]) is None
+        assert _raw_cloud_last_error_time(cloud_missions([])) is None
 
     def test_uses_most_recent_error(self):
         import datetime
@@ -543,7 +543,7 @@ class TestCloudLastErrorTime:
             _rec(done="stuck", pause_id=17, timestamp=now - 3600),
             _rec(done="stuck", pause_id=18, timestamp=now - 7200),
         ]
-        result = _raw_cloud_last_error_time(records)
+        result = _raw_cloud_last_error_time(cloud_missions(records))
         expected = datetime.datetime.fromtimestamp(now - 3600, tz=datetime.timezone.utc)
         assert result == expected
 
@@ -560,7 +560,7 @@ class TestCloudLastErrorTime:
             _rec(done="done", timestamp=now - 3600),
             _rec(done="stuck", pause_id=17, timestamp=stale_ts),
         ]
-        assert _raw_cloud_last_error_time(records) is None
+        assert _raw_cloud_last_error_time(cloud_missions(records)) is None
 
     def test_state_code_none_when_only_failed_record_is_older_than_30_days(self):
         """event_counts_30d's headline STATE must agree with its error_time
@@ -574,7 +574,7 @@ class TestCloudLastErrorTime:
             _rec(done="done", timestamp=now - 3600),
             _rec(done="stuck", pause_id=17, timestamp=stale_ts),
         ]
-        assert _raw_cloud_last_error_code(records) is None
+        assert _raw_cloud_last_error_code(cloud_missions(records)) is None
 
     def test_state_code_and_attrs_recent_error_agree(self):
         """Within the 30-day window the newest failed record drives state,
@@ -591,9 +591,9 @@ class TestCloudLastErrorTime:
             _rec(done="done", timestamp=now - 7200),
             _rec(done="stuck", pause_id=17, timestamp=recent),
         ]
-        assert _raw_cloud_last_error_code(records) == 17
-        assert _raw_cloud_last_error_time(records) is not None
-        attrs = _raw_cloud_last_error_attrs(records)
+        assert _raw_cloud_last_error_code(cloud_missions(records)) == 17
+        assert _raw_cloud_last_error_time(cloud_missions(records)) is not None
+        attrs = _raw_cloud_last_error_attrs(cloud_missions(records))
         assert attrs.get("error_code") == 17
 
 
@@ -603,7 +603,7 @@ class TestCloudLastErrorAttrs:
     def test_returns_catalogue_fields(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_attrs
         records = [_rec(done="stuck", pause_id=17)]
-        attrs = _raw_cloud_last_error_attrs(records)
+        attrs = _raw_cloud_last_error_attrs(cloud_missions(records))
         assert attrs["error_code"] == 17
         assert attrs["source"] == "cloud_pauseId"
         assert "label" in attrs
@@ -613,12 +613,12 @@ class TestCloudLastErrorAttrs:
     def test_empty_when_no_errors(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_attrs
         records = [_rec(done="done")] * 3
-        assert _raw_cloud_last_error_attrs(records) == {}
+        assert _raw_cloud_last_error_attrs(cloud_missions(records)) == {}
 
     def test_error_code_none_for_stuck_no_pause_id(self):
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_attrs
         records = [_rec(done="stuck", pause_id=0)]
-        attrs = _raw_cloud_last_error_attrs(records)
+        attrs = _raw_cloud_last_error_attrs(cloud_missions(records))
         assert attrs.get("error_code") is None
 
     def test_empty_when_only_failed_record_is_older_than_30_days(self):
@@ -626,7 +626,7 @@ class TestCloudLastErrorAttrs:
         from custom_components.roomba_plus.sensor import _raw_cloud_last_error_attrs
         now = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
         records = [_rec(done="stuck", pause_id=17, timestamp=now - 31 * 86400)]
-        assert _raw_cloud_last_error_attrs(records) == {}
+        assert _raw_cloud_last_error_attrs(cloud_missions(records)) == {}
 
 
 # ============================================================================
@@ -659,7 +659,7 @@ def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
 
 def _make_coordinator(records=None, data=None):
     cc = MagicMock()
-    cc.raw_records = records or []
+    cc.missions = cc.cloud_missions = cloud_missions(records or [])
     cc.data = data or {}
     cc.last_update_success = True
     return cc
@@ -782,9 +782,9 @@ class TestCleaningAnalytics30dSensor:
         """#342 (@BookCatKid, j7): four missions, unknown since the start."""
         from custom_components.roomba_plus.cloud_coordinator import _aggregate_history
 
-        history = _aggregate_history([
+        history = _aggregate_history(cloud_missions([
             {"runM": m, "sqft": a} for m, a in ((11, 113), (10, 117), (11, 115), (12, 112))
-        ])
+        ]))
         s = _make_sensor_v270_consolidated_sensors(
             RoombaCleaningAnalytics30dSensor, data={"mission_history": history})
         assert s.native_value == 42.5
@@ -797,14 +797,14 @@ class TestAZeroIsAFigure:
     def test_no_recharge_is_no_share_of_recharging(self):
         from custom_components.roomba_plus.sensor_cloud import _raw_recharge_fraction
 
-        assert _raw_recharge_fraction([{"chrgM": 0, "durationM": 11}] * 5) == 0.0
+        assert _raw_recharge_fraction(cloud_missions([{"chrgM": 0, "durationM": 11}] * 5)) == 0.0
 
     def test_a_paused_mission_has_no_cleaning_speed(self):
         from custom_components.roomba_plus.sensor_cloud import _raw_cleaning_speed
 
         cleaned = {"runM": 10, "durationM": 10, "sqft": 100}
         paused = {"runM": 0, "durationM": 90, "sqft": 0}
-        assert _raw_cleaning_speed([cleaned, paused]) == _raw_cleaning_speed([cleaned])
+        assert _raw_cleaning_speed(cloud_missions([cleaned, paused])) == _raw_cleaning_speed(cloud_missions([cleaned]))
 
 
 # ============================================================================
@@ -905,17 +905,17 @@ class TestWifiQualityPct:
     def test_all_strongest_bucket_is_100_percent(self):
         # Every reading in index 0 (4 bars, strongest) → 100%
         records = [{"wlBars": [100, 0, 0, 0, 0]}]
-        assert _raw_wifi_quality_pct(records) == 100.0
+        assert _raw_wifi_quality_pct(cloud_missions(records)) == 100.0
 
     def test_all_weakest_bucket_is_0_percent(self):
         # Every reading in index 4 (no bars, weakest) → 0%
         records = [{"wlBars": [0, 0, 0, 0, 100]}]
-        assert _raw_wifi_quality_pct(records) == 0.0
+        assert _raw_wifi_quality_pct(cloud_missions(records)) == 0.0
 
     def test_middle_bucket_is_50_percent(self):
         # All in index 2 (two bars) → 50%
         records = [{"wlBars": [0, 0, 100, 0, 0]}]
-        assert _raw_wifi_quality_pct(records) == 50.0
+        assert _raw_wifi_quality_pct(cloud_missions(records)) == 50.0
 
     def test_single_brief_dip_does_not_collapse_to_0_percent(self):
         """The exact bug this fix addresses: a single brief dip into the
@@ -924,7 +924,7 @@ class TestWifiQualityPct:
         here, which the old code mislabelled as a percentage."""
         # Mostly strong signal (index 0), one weak reading (index 4).
         records = [{"wlBars": [99, 0, 0, 0, 1]}]
-        val = _raw_wifi_quality_pct(records)
+        val = _raw_wifi_quality_pct(cloud_missions(records))
         assert val is not None and val > 90.0, (
             "A single brief weak-signal blip must not collapse the "
             "percentage to near-zero — the weighted mean correctly "
@@ -938,21 +938,21 @@ class TestWifiQualityPct:
             {"wlBars": [0, 0, 0, 0, 100]},  # mission 2: 0%
         ]
         # Average of per-mission weighted means: (4.0 + 0.0) / 2 = 2.0 -> 50%
-        assert _raw_wifi_quality_pct(records) == 50.0
+        assert _raw_wifi_quality_pct(cloud_missions(records)) == 50.0
 
     def test_returns_none_on_empty_list(self):
-        assert _raw_wifi_quality_pct([]) is None
+        assert _raw_wifi_quality_pct(cloud_missions([])) is None
 
     def test_returns_none_when_no_valid_histograms(self):
         records = [{"wlBars": None}, {"wlBars": [70, 60, 80]}]  # invalid shapes
-        assert _raw_wifi_quality_pct(records) is None
+        assert _raw_wifi_quality_pct(cloud_missions(records)) is None
 
     def test_skips_non_5element_histograms_but_uses_valid_ones(self):
         records = [
             {"wlBars": [70, 60, 80]},          # invalid — skipped
             {"wlBars": [100, 0, 0, 0, 0]},      # valid — 100%
         ]
-        assert _raw_wifi_quality_pct(records) == 100.0
+        assert _raw_wifi_quality_pct(cloud_missions(records)) == 100.0
 
     def test_skips_all_zero_histogram(self):
         """A histogram present but summing to zero (no readings at all)
@@ -961,18 +961,18 @@ class TestWifiQualityPct:
             {"wlBars": [0, 0, 0, 0, 0]},        # no data — skipped
             {"wlBars": [100, 0, 0, 0, 0]},      # valid — 100%
         ]
-        assert _raw_wifi_quality_pct(records) == 100.0
+        assert _raw_wifi_quality_pct(cloud_missions(records)) == 100.0
 
     def test_result_is_rounded_to_1_decimal(self):
         records = [{"wlBars": [15, 25, 30, 20, 10]}]
-        result = _raw_wifi_quality_pct(records)
+        result = _raw_wifi_quality_pct(cloud_missions(records))
         assert result == round(result, 1)
 
     def test_single_record_with_one_mission_minimum(self):
         """Unlike stability (needs >=3 records), a single mission's
         quality estimate is still meaningful and must not return None."""
         records = [{"wlBars": [100, 0, 0, 0, 0]}]
-        assert _raw_wifi_quality_pct(records) is not None
+        assert _raw_wifi_quality_pct(cloud_missions(records)) is not None
 
 
 class TestWifiHealthSensorUsesQualityPct:
@@ -984,7 +984,7 @@ class TestWifiHealthSensorUsesQualityPct:
 
         coordinator = MagicMock()
         # A single brief dip — floor would be 0, quality_pct should be high.
-        coordinator.raw_records = [{"wlBars": [99, 0, 0, 0, 1]}]
+        coordinator.missions = coordinator.cloud_missions = cloud_missions([{"wlBars": [99, 0, 0, 0, 1]}])
 
         sensor = RoombaWifiHealthSensor.__new__(RoombaWifiHealthSensor)
         sensor._coordinator = coordinator
@@ -999,7 +999,7 @@ class TestWifiHealthSensorUsesQualityPct:
         from custom_components.roomba_plus.sensor import RoombaWifiHealthSensor
 
         coordinator = MagicMock()
-        coordinator.raw_records = [{"wlBars": [99, 0, 0, 0, 1]}]
+        coordinator.missions = coordinator.cloud_missions = cloud_missions([{"wlBars": [99, 0, 0, 0, 1]}])
 
         sensor = RoombaWifiHealthSensor.__new__(RoombaWifiHealthSensor)
         sensor._coordinator = coordinator
@@ -1014,7 +1014,7 @@ class TestWifiHealthSensorUsesQualityPct:
         from custom_components.roomba_plus.sensor import RoombaWifiHealthSensor
 
         coordinator = MagicMock()
-        coordinator.raw_records = [{"wlBars": [0, 100, 0, 0, 0]}] * 3
+        coordinator.missions = coordinator.cloud_missions = cloud_missions([{"wlBars": [0, 100, 0, 0, 0]}] * 3)
 
         sensor = RoombaWifiHealthSensor.__new__(RoombaWifiHealthSensor)
         sensor._coordinator = coordinator
@@ -1167,27 +1167,27 @@ class TestRecentCompletionRate:
     def test_all_completed(self):
         from custom_components.roomba_plus.sensor import _raw_completion_rate
         records = [_rec(done="done")] * 4
-        assert _raw_completion_rate(records) == 100.0
+        assert _raw_completion_rate(cloud_missions(records)) == 100.0
 
     def test_half_completed(self):
         from custom_components.roomba_plus.sensor import _raw_completion_rate
         records = [_rec(done="done")] * 2 + [_rec(done="stuck", pause_id=17)] * 2
-        assert _raw_completion_rate(records) == 50.0
+        assert _raw_completion_rate(cloud_missions(records)) == 50.0
 
     def test_none_when_empty(self):
         from custom_components.roomba_plus.sensor import _raw_completion_rate
-        assert _raw_completion_rate([]) is None
+        assert _raw_completion_rate(cloud_missions([])) is None
 
     def test_rounded_to_one_decimal(self):
         from custom_components.roomba_plus.sensor import _raw_completion_rate
         # 2 of 3 = 66.666...% → 66.7
         records = [_rec(done="done")] * 2 + [_rec(done="stuck")]
-        assert _raw_completion_rate(records) == 66.7
+        assert _raw_completion_rate(cloud_missions(records)) == 66.7
 
     def test_zero_percent(self):
         from custom_components.roomba_plus.sensor import _raw_completion_rate
         records = [_rec(done="stuck")] * 3
-        assert _raw_completion_rate(records) == 0.0
+        assert _raw_completion_rate(cloud_missions(records)) == 0.0
 
 
 class TestRecentRecharges:
@@ -1195,21 +1195,21 @@ class TestRecentRecharges:
     def test_sums_chrgs(self):
         from custom_components.roomba_plus.sensor import _raw_recharges
         records = [_rec(chrgs=2), _rec(chrgs=1), _rec(chrgs=0)]
-        assert _raw_recharges(records) == 3
+        assert _raw_recharges(cloud_missions(records)) == 3
 
     def test_none_when_empty(self):
         from custom_components.roomba_plus.sensor import _raw_recharges
-        assert _raw_recharges([]) is None
+        assert _raw_recharges(cloud_missions([])) is None
 
     def test_zero_recharges(self):
         from custom_components.roomba_plus.sensor import _raw_recharges
         records = [_rec(chrgs=0)] * 5
-        assert _raw_recharges(records) == 0
+        assert _raw_recharges(cloud_missions(records)) == 0
 
     def test_handles_missing_chrgs(self):
         from custom_components.roomba_plus.sensor import _raw_recharges
         records = [{"done": "done", "classified_result": "completed"}]
-        assert _raw_recharges(records) == 0
+        assert _raw_recharges(cloud_missions(records)) == 0
 
 
 class TestRecentEvacuations:
@@ -1217,16 +1217,16 @@ class TestRecentEvacuations:
     def test_sums_evacs(self):
         from custom_components.roomba_plus.sensor import _raw_evacuations
         records = [_rec(evacs=1), _rec(evacs=3), _rec(evacs=0)]
-        assert _raw_evacuations(records) == 4
+        assert _raw_evacuations(cloud_missions(records)) == 4
 
     def test_none_when_empty(self):
         from custom_components.roomba_plus.sensor import _raw_evacuations
-        assert _raw_evacuations([]) is None
+        assert _raw_evacuations(cloud_missions([])) is None
 
     def test_zero_evacuations(self):
         from custom_components.roomba_plus.sensor import _raw_evacuations
         records = [_rec(evacs=0)] * 3
-        assert _raw_evacuations(records) == 0
+        assert _raw_evacuations(cloud_missions(records)) == 0
 
 
 class TestRecentDirtEvents:
@@ -1234,16 +1234,16 @@ class TestRecentDirtEvents:
     def test_sums_dirt(self):
         from custom_components.roomba_plus.sensor import _raw_dirt_events
         records = [_rec(dirt=5), _rec(dirt=10), _rec(dirt=2)]
-        assert _raw_dirt_events(records) == 17
+        assert _raw_dirt_events(cloud_missions(records)) == 17
 
     def test_none_when_empty(self):
         from custom_components.roomba_plus.sensor import _raw_dirt_events
-        assert _raw_dirt_events([]) is None
+        assert _raw_dirt_events(cloud_missions([])) is None
 
     def test_zero_dirt(self):
         from custom_components.roomba_plus.sensor import _raw_dirt_events
         records = [_rec(dirt=0)] * 4
-        assert _raw_dirt_events(records) == 0
+        assert _raw_dirt_events(cloud_missions(records)) == 0
 
 
 # The three CloudLastError classes moved to test_sensor_cloud.py
@@ -1498,7 +1498,7 @@ async def test_it_detaches_what_it_attaches(cls, monkeypatch):
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
 def test_without_data_it_shows_nothing(cls):
-    cloud = SimpleNamespace(data=None, raw_records=[], last_update_success=False,
+    cloud = SimpleNamespace(data=None, missions=cloud_missions([]), cloud_missions=cloud_missions([]), last_update_success=False,
                             daily_dirt_density={}, regions=[], parts=[])
     e = _bare(cls, cloud=cloud)
     e._live_state = False
@@ -1534,7 +1534,7 @@ async def test_a_coordinator_update_rewrites_the_state(cls, monkeypatch):
 def test_with_empty_cloud_data_it_still_answers(cls):
     """The first refresh can succeed with nothing in it — a new account,
     a robot with no missions yet."""
-    cloud = SimpleNamespace(data={}, raw_records=[], last_update_success=True,
+    cloud = SimpleNamespace(data={}, missions=cloud_missions([]), cloud_missions=cloud_missions([]), last_update_success=True,
                             daily_dirt_density={}, regions=[], parts=[])
     e = _bare(cls, cloud=cloud)
     e._live_state = False
@@ -1566,12 +1566,12 @@ class TestTrendHelpers:
         assert sc._channel_to_band(channel) == band
 
     def test_an_error_record_without_a_time_has_no_time(self, monkeypatch):
-        monkeypatch.setattr(sc, "_cloud_last_error_record", lambda _r: {"timestamp": None})
-        assert sc._raw_cloud_last_error_time([]) is None
+        monkeypatch.setattr(sc, "_cloud_last_error_record", lambda _r: cloud_mission({}))
+        assert sc._raw_cloud_last_error_time(cloud_missions([])) is None
 
     def test_too_few_missions_give_an_unknown_trend(self):
-        assert sc._raw_cleaning_speed_trend([]) == "unknown"
-        assert sc._raw_dirt_density_trend([]) == "unknown"
+        assert sc._raw_cleaning_speed_trend(cloud_missions([])) == "unknown"
+        assert sc._raw_dirt_density_trend(cloud_missions([])) == "unknown"
 
     @pytest.mark.parametrize(("trend", "key", "usual", "catching_up"), [
         (sc._raw_dirt_density_trend, "dirt", 5, 50),
@@ -1591,10 +1591,10 @@ class TestTrendHelpers:
 
         since = [record(newest - i * day, catching_up) for i in range(3)]
         before = [record(newest - (12 + i) * day, usual) for i in range(12)]
-        assert trend(since + before) == "stable"
+        assert trend(cloud_missions(since + before)) == "stable"
         # Without the break the same cleans are a trend.
         no_break = [record(newest - (3 + i) * day, usual) for i in range(12)]
-        assert trend(since + no_break) in ("rising", "declining")
+        assert trend(cloud_missions(since + no_break)) in ("rising", "declining")
 
     def test_the_cleans_before_a_long_break_count(self):
         day = 86400
@@ -1602,9 +1602,11 @@ class TestTrendHelpers:
         records = [{"startTime": newest - i * day} for i in range(5)] + [
             {"startTime": newest - (20 + i) * day} for i in range(4)
         ]
+        records = cloud_missions(records)
         kept = sc._without_catch_up_cleans(records)
         assert kept == records[:2] + records[5:]
-        assert sc._without_catch_up_cleans([{}, *records]) == [{}, *kept]
+        no_time = cloud_mission({})
+        assert sc._without_catch_up_cleans([no_time, *records]) == [no_time, *kept]
 
 
 class TestTheHealthScoreOnPrime:

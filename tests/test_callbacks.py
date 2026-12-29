@@ -28,7 +28,7 @@ from custom_components.roomba_plus.const import CLEANING_PHASES
 from custom_components.roomba_plus.const import MISSION_END_PHASES
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.conftest import TEST_CONFIG_DIR, hass_mock, entry_mock
-from tests.mission_records import cloud_with_maps, record_of, records_of
+from tests.mission_records import cloud_missions, cloud_with_maps, record_of, records_of
 
 
 def _started(seconds_ago: int) -> int:
@@ -1711,7 +1711,7 @@ class TestCloudRoomFallback:
     never advance into the LAST planned room (AUTO-ADVANCE-ROOM's
     confidence gate requires cycle in (clean, quick), which flips to
     none/dock at exactly the moment the robot enters its last room).
-    cloud_coordinator.raw_records' finEvents (already-cached, no new
+    cloud_coordinator.cloud_missions' finEvents (already-cached, no new
     fetch) is checked as an opportunistic override before committing to
     the full 90s safety-cap wait.
     """
@@ -1744,12 +1744,12 @@ class TestCloudRoomFallback:
 
         cc = MagicMock()
         if cloud_room_events is None:
-            cc.raw_records = []
+            cc.missions = cc.cloud_missions = cloud_missions([])
         else:
-            cc.raw_records = [{
+            cc.missions = cc.cloud_missions = cloud_missions([{
                 "startTime": 1700000000,  # matches _msg()'s fixed mssnStrtTm
                 "timeline": {"finEvents": cloud_room_events},
-            }]
+            }])
         entry.runtime_data.cloud_coordinator = cc
 
         cb = make_mission_callback(hass, entry)
@@ -1842,7 +1842,7 @@ class TestCloudRoomFallback:
         """Sanity check: when the index-based check ALREADY says no
         unvisited rooms (idx at the last room), the cloud fallback is
         irrelevant and the mission confirms normally regardless of what
-        raw_records contains."""
+        cloud_missions contains."""
         captured = self._run(
             phases_nstuck=[("run", 0), ("charge", 0), ("charge", 0)],
             planned_rooms=["Kitchen", "Bedroom"],
@@ -3520,7 +3520,7 @@ class TestBootstrapUmfAlignerConstructsWhenMissing:
         }
         coordinator.regions = []
         coordinator.last_update_success = True
-        coordinator.raw_records = []
+        coordinator.missions = coordinator.cloud_missions = cloud_missions([])
 
         mock_aligner_instance = MagicMock()
         mock_aligner_instance.aligned = False  # low confidence -> should continue
@@ -5455,7 +5455,7 @@ class TestEndGateRoomChecksDirectly:
                regions=None, cloud=True):
         entry = MagicMock()
         if cloud:
-            entry.runtime_data.cloud_coordinator.raw_records = records or []
+            entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions(records or [])
         else:
             entry.runtime_data.cloud_coordinator = None
         mts = MagicMock()
@@ -5670,7 +5670,7 @@ def _align_env(hass, *, points=True, regions=True, geometry=True, aligner=None, 
     coordinator.umf_data = {"points2d": [{"x": 0}] if points else [], "regions": []}
     coordinator.regions = [{"id": "3"}] if regions else []
     coordinator.last_update_success = ok
-    coordinator.raw_records = []
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
     return entry, coordinator
 
 
@@ -5680,7 +5680,7 @@ def _refresh_env(*, ok=True, store=True, corrected=False, dtm=True):
     entry.entry_id = "e1"
     tasks = []
     entry.async_create_task = lambda _h, coro, **k: tasks.append(coro) or (coro.close() if hasattr(coro, "close") else None)
-    coordinator = MagicMock(last_update_success=ok, raw_records=[])
+    coordinator = MagicMock(last_update_success=ok, missions=cloud_missions([]), cloud_missions=cloud_missions([]))
     if store:
         ms = MagicMock()
         ms.backfill_from_cloud.return_value = SimpleNamespace(corrected=corrected, enriched=False)
@@ -5878,10 +5878,10 @@ def _home_with_doors(coordinator, *, missions=3):
                      "geometry": {"ids": [["p0", "p1", "p2", "p9"]]}}],
         "pmap_id": "map-a", "version_id": "v2",
     }
-    coordinator.raw_records = [
+    coordinator.missions = coordinator.cloud_missions = cloud_missions([
         {"startTime": n, "timeline": {"finEvents": [{"type": "traversal"}]}}
         for n in range(missions)
-    ]
+    ])
     return coordinator
 
 
@@ -5963,13 +5963,13 @@ class TestBootstrapAligner:
         aligner = MagicMock(aligned=False, _door_candidates=[1])
         entry, coordinator = _align_env(hass, aligner=aligner)
         entry.data = {CONF_BLID: "BLID1"}
-        coordinator.raw_records = [{"startTime": 500}, {"startTime": 300}]
+        coordinator.missions = coordinator.cloud_missions = cloud_missions([{"startTime": 500}, {"startTime": 300}])
         older = [{"startTime": 200, "nMssn": 7}]
         coordinator.api.get_mission_history_page = AsyncMock(return_value=older)
         coordinator.api.get_mission_history = AsyncMock(side_effect=AssertionError("Classic request"))
         monkeypatch.setattr(
             cb, "_extract_traversal_umf_positions",
-            lambda records, _aligner: ["door"] if records is older else [],
+            lambda records, _aligner: ["door"] if [r.number for r in records] == [7] else [],
         )
 
         await cb._async_bootstrap_umf_aligner(hass, entry, coordinator)
@@ -6029,13 +6029,13 @@ class TestRecoveredAfterStuck:
 
     def _entry(self, records=None, cc=True):
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator = SimpleNamespace(raw_records=records or []) if cc else None
+        entry.runtime_data.cloud_coordinator = SimpleNamespace(missions=cloud_missions(records or []), cloud_missions=cloud_missions(records or [])) if cc else None
         return entry
 
     def test_no_cloud_no_mission_id_or_no_timeline_is_unknown(self):
         assert cb._mission_recovered_after_stuck(self._entry(cc=False), {"missionId": "x"}, 1.0) is None
         assert cb._mission_recovered_after_stuck(self._entry(), {}, 1.0) is None
-        records = ["junk", {"missionId": "other"}, {"missionId": "x", "timeline": "odd"}]
+        records = [{"missionId": "other"}, {"missionId": "x", "timeline": "odd"}]
         assert cb._mission_recovered_after_stuck(self._entry(records), {"missionId": "x"}, 1.0) is None
 
 
@@ -6048,18 +6048,18 @@ class TestCloudConfirmationEdges:
 
     def test_no_record_near_the_start_confirms_nothing(self):
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{"startTime": 1}]
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{"startTime": 1}])
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is False
 
     def test_a_record_without_a_timeline_confirms_nothing(self):
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{"startTime": 1789975662, "timeline": None}]
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{"startTime": 1789975662, "timeline": None}])
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is False
 
     def test_non_room_events_are_ignored(self):
         entry = MagicMock()
-        entry.runtime_data.cloud_coordinator.raw_records = [{"startTime": 1789975662, "timeline": {
-            "finEvents": [{"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 0}}]}}]
+        entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{"startTime": 1789975662, "timeline": {
+            "finEvents": [{"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 0}}]}}])
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is True
 
 
@@ -6136,12 +6136,12 @@ class TestSmallHelpers:
         cb._remember_measured_room_time(entry, "Kitchen", 120)   # must not raise
 
     def test_traversals_need_two_door_candidates(self):
-        assert cb._extract_traversal_umf_positions([], SimpleNamespace(_door_candidates=[1])) == []
+        assert cb._extract_traversal_umf_positions(cloud_missions([]), SimpleNamespace(_door_candidates=[1])) == []
 
     def test_too_few_missions_with_traversals_give_nothing(self):
         aligner = SimpleNamespace(_door_candidates=[1, 2])
         records = [{"timeline": {"finEvents": [{"type": "traversal"}]}}]
-        assert cb._extract_traversal_umf_positions(records, aligner, min_missions=3) == []
+        assert cb._extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3) == []
 
     @pytest.mark.parametrize("value", [None, "", "garbage", 12345])
     def test_an_unreadable_start_has_no_weekday(self, value):
@@ -7606,7 +7606,7 @@ class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
         rd.robot_profile_store = None
         coordinator = MagicMock()
         coordinator.last_update_success = True
-        coordinator.raw_records = cloud
+        coordinator.missions = coordinator.cloud_missions = cloud_missions(cloud)
         coordinator.umf_data = {}
         coordinator.regions_by_pmap = {}
         coordinator.pmaps = []
