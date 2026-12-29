@@ -201,61 +201,21 @@ async def _async_seed_l5_from_archive(
     robot_profile_store: "RobotProfileStore",
     cloud_coordinator: IrobotCloudCoordinator | None,
 ) -> None:
-    """Seed per-room dirt index (L5) from full ARC1 archive history.
+    """Learn how dirty the rooms get from the archive's whole history, once.
 
-    L5-ARC (v2.8.0) — One-time bootstrap of room_dirt_index EMA over the
-    complete cloud mission history, replacing the cold-start behaviour where
-    L5 converges slowly from zero after a fresh install.
-
-    Processes records oldest-to-newest so the EMA weights recent missions most
-    heavily (same update rule as the incremental path).
-
-    Guards:
-      - Skips when room_dirt_index is already populated (avoid re-seeding).
-      - Skips when archive initial load is not yet complete.
-      - Skips when archive is empty.
-    """
-    if robot_profile_store.room_dirt_index:
-        return  # already seeded — incremental path handles new missions
-    if not mission_archive.initial_load_done:
-        return  # archive back-fill still running; will be seeded next restart
-    if mission_archive.record_count == 0:
+    Afterwards every refresh adds the new missions. While the archive is
+    still loading, the next start does it."""
+    if robot_profile_store.room_dirt or not mission_archive.initial_load_done:
         return
-
-    from .const import SQFT_TO_M2
-
-    seeded_count = 0
-    for record in mission_archive.records:
-        # The index has one figure per region id, read with the active
-        # map's room names.
-        if cloud_coordinator is not None and not cloud_coordinator.ran_on_map(record):
-            continue
-        for rid, data in (record.rooms_completed or {}).items():
-            # Bug-hunt (v2.8.0): this function is awaited directly inside
-            # async_setup_entry (not via hass.async_create_task) — an
-            # uncaught exception here fails integration setup entirely,
-            # not just this one feature. A corrupted/hand-edited persisted
-            # archive record could have a non-dict value for a room entry
-            # even though mission_archive.py's own writer always produces
-            # dicts; defend at the read boundary rather than trusting the
-            # storage file's shape forever.
-            if not isinstance(data, dict):
-                continue
-            passes = int(data.get("passes") or 0)
-            area_sqft = float(data.get("area") or 0)   # 'or 0' handles area=None
-            area_m2 = area_sqft * SQFT_TO_M2
-            if rid and passes > 0 and area_m2 > 0:
-                robot_profile_store.update_room_dirt_index(rid, passes, area_m2)
-                seeded_count += 1
-
-    if robot_profile_store.room_dirt_index:
+    if robot_profile_store.room_dirt.learn(
+        mission_archive.records,
+        cloud_coordinator.map_id_of if cloud_coordinator is not None
+        else lambda record: record.map_id or "",
+    ):
         await robot_profile_store.async_save(hass, entry_id)
         _LOGGER.info(
-            "L5-ARC: seeded room_dirt_index for %d room(s) from %d archive "
-            "mission(s) for entry %s",
-            len(robot_profile_store.room_dirt_index),
+            "Learned how dirty the rooms get from %d missions of the archive",
             mission_archive.record_count,
-            entry_id,
         )
 
 

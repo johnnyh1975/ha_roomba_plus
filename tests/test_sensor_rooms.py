@@ -77,6 +77,7 @@ class TestAFinishedMissionReadsOneHundred:
 
 
 from unittest.mock import MagicMock, patch  # noqa: E402
+from custom_components.roomba_plus.room_dirt import RoomDirt
 from tests.mission_records import archive_of, archived, cloud_missions, cloud_with_maps, record_of
 
 from tests.conftest import robot_mock  # noqa: E402
@@ -866,9 +867,12 @@ class TestRoomsOverdueSensor:
             RobotProfileStore,
         )
         rps = RobotProfileStore()
-        rps.room_dirt_index = {"7": 3.0, "9": 1.0}    # median 2.0
-        rps.room_dirt_velocity = {"7": 2.0, "9": 0.25}
+        rps.room_dirt = RoomDirt.from_dict({"up": {     # median 2.0
+            "7": {"index": 3.0, "counted_until": 1, "per_day": 2.0},
+            "9": {"index": 1.0, "counted_until": 1, "per_day": 0.25},
+        }})
         sensor = self._sensor([], rps=rps)
+        sensor._config_entry.runtime_data.cloud_coordinator.active_pmap_id = "up"
         attrs = sensor.extra_state_attributes
         # rid → display name resolved; Kitchen suggested daily (1.0 < 1.5)
         assert attrs["suggested_interval_days"] == {"Kitchen": 1.0, "Hall": 8.0}
@@ -1053,7 +1057,8 @@ class TestSuggestedIntervalsResolveAcrossMaps:
 
         data = MagicMock()
         rps = MagicMock()
-        rps.suggested_cleaning_interval_days.return_value = suggested
+        rps.room_dirt.suggested_days.return_value = suggested
+        data.cloud_coordinator.active_pmap_id = "MAP-A"
         data.robot_profile_store = rps
         ms = MagicMock()
         ms.rooms_overdue_merged.return_value = {}
@@ -1073,26 +1078,25 @@ class TestSuggestedIntervalsResolveAcrossMaps:
         attrs = self._attrs(
             active={"10": "Kitchen"},
             per_map={"MAP-B": {"2": "Pantry", "5": "Foyer"}},
-            suggested={"10": 3, "2": 7, "5": 14},
+            suggested={"MAP-A": {"10": 3}, "MAP-B": {"2": 7, "5": 14}, "GONE": {"9": 2}},
         )
 
-        assert "Pantry" in attrs["suggested_interval_days"]
-        assert "5" not in attrs["suggested_interval_days"]
+        assert attrs["suggested_interval_days"] == {"Kitchen": 3, "Pantry": 7, "Foyer": 14}
 
     def test_the_active_map_wins_a_collision(self):
         """It is the map the user is looking at."""
         attrs = self._attrs(
             active={"2": "Study"},
-            per_map={"MAP-B": {"2": "Pantry"}},
-            suggested={"2": 7},
+            per_map={"MAP-A": {"2": "Study"}, "MAP-B": {"2": "Study", "3": "Pantry"}},
+            suggested={"MAP-A": {"2": 7}, "MAP-B": {"2": 1, "3": 4}},
         )
 
-        assert "Study" in attrs["suggested_interval_days"]
+        assert attrs["suggested_interval_days"] == {"Study": 7, "Pantry": 4}
 
     def test_an_unknown_id_still_survives_as_itself(self):
         """Better a number than a dropped room."""
         attrs = self._attrs(
-            active={}, per_map={}, suggested={"99": 5},
+            active={}, per_map={}, suggested={"MAP-A": {"99": 5}},
         )
 
         assert attrs["suggested_interval_days"] == {"99": 5}

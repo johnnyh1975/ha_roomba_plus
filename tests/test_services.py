@@ -1255,6 +1255,7 @@ class TestAutoCleanDirtyRooms:
         from custom_components.roomba_plus.robot_profile_store import (
             RobotProfileStore,
         )
+        from custom_components.roomba_plus.room_dirt import RoomDirt
         entry = MagicMock()
         entry.options = {}
         data = entry.runtime_data
@@ -1274,7 +1275,11 @@ class TestAutoCleanDirtyRooms:
         ms = MissionStore(); ms._records = records
         data.mission_store = ms
         rps = RobotProfileStore()
-        rps.room_dirt_index = dirt_index or {}
+        rps.room_dirt = RoomDirt.from_dict({"up": {
+            rid: {"index": index, "counted_until": 1.0}
+            for rid, index in (dirt_index or {}).items()
+        }})
+        data.cloud_coordinator.active_pmap_id = "up"
         data.robot_profile_store = rps
         data.has_cloud = True
         data.cloud_coordinator.regions = [

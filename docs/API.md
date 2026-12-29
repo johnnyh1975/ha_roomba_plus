@@ -146,7 +146,7 @@ Day-aggregated view. Always available — uses local MissionStore, no cloud requ
 | `result` | string | Never | Dominant result: `error` > `stuck` > `completed` > `cancelled` > `none` |
 | `dirt_density` | float | Yes | Median dirt events/m² for the day. Null without cloud credentials or < 5 records. |
 | `relative_to_baseline` | float | Yes | `dirt_density / p30d_median`. 1.0 = average day; > 1.8 triggers `schedule_suboptimal` Repair Issue. |
-| `room_dirt_index` | object | Yes | Per-room dirtiness relative to household average (1.0 = average). Keys are region IDs. Null until ≥2 rooms indexed. |
+| `room_dirt_index` | object | Yes | Dirt of each room of the active map, relative to the average room of that map (1.0 = average). Keys are region IDs. Null until 2 rooms of the map have figures. |
 
 ```bash
 curl -H "Authorization: Bearer <token>" \

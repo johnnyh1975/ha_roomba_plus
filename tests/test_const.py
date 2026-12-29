@@ -1059,7 +1059,7 @@ class TestTheEndGateStillRequiresAFinishedPass:
 
 
 class TestTheDirtIndexDividesByRoomSize:
-    """`update_room_dirt_index` divides passes by the ROOM's area. Both the
+    """The dirt index divides passes by the ROOM's area. Both the
     live path and the archive seeding used `totalArea or area`. Since the
     firmware writes `totalArea` only from the second pass on, that gave the
     room size for a one-pass room and the covered union for a two-pass
@@ -1079,15 +1079,16 @@ class TestTheDirtIndexDividesByRoomSize:
             _async_update_robot_profile_store,
         )
         from custom_components.roomba_plus.const import SQFT_TO_M2
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
         from tests.test_callbacks import _make_callback_env
 
         hass, entry, _rec, mission_store = _make_callback_env()
-        rps = MagicMock()
-        rps.update_mission_stats.return_value = False
-        rps.finalize_correlation.return_value = False
+        entry.runtime_data.cloud_coordinator = None
+        rps = RobotProfileStore()
         rps.async_save = AsyncMock()
         mission_store.query.return_value = [record_of({
             "id": "m_1", "started_at": "2026-09-21T07:00:00+00:00",
+            "ended_at": "2026-09-21T08:00:00+00:00",
             "timeline": {"finEvents": [{"type": "room", "room": dict(self.TWO_PASSES)}]},
         })]
 
@@ -1095,9 +1096,9 @@ class TestTheDirtIndexDividesByRoomSize:
             _async_update_robot_profile_store(hass, entry, mission_store, rps)
         )
 
-        rid, passes, area_m2 = rps.update_room_dirt_index.call_args.args
-        assert (rid, passes) == ("19", 2)
-        assert area_m2 == pytest.approx(72 * SQFT_TO_M2)
+        assert rps.room_dirt.to_dict()[""]["19"]["index"] == pytest.approx(
+            2 / (72 * SQFT_TO_M2)
+        )
 
     def test_the_archive_seeds_with_the_room_size(self):
         from custom_components.roomba_plus.mission_archive import mission_from_history

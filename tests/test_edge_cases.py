@@ -20,7 +20,7 @@ from unittest.mock import patch
 import pytest
 
 from tests.conftest import robot_mock
-from tests.mission_records import archive_of, archived, cloud_missions
+from tests.mission_records import archive_of, archived, cloud_missions, iso
 from custom_components.roomba_plus.mission_archive import MissionArchive
 import asyncio
 from unittest.mock import AsyncMock
@@ -1108,11 +1108,11 @@ class TestL5ArcSeedingTypeSafety:
         with patch.object(RobotProfileStore, "async_save", new=AsyncMock()):
             await _async_seed_l5_from_archive(
                 MagicMock(), "entry1",
-                archive_of([{"nMssn": n, "rooms_completed": rooms}
+                archive_of([{"nMssn": n, "end_ts": iso(n * 86400), "rooms_completed": rooms}
                             for n, rooms in enumerate(stored, 1)]),
                 store, None,
             )
-        assert set(store.room_dirt_index) == seeded
+        assert set(store.room_dirt.to_dict().get("", {})) == seeded
 
 
 class TestArchiveSeedingDefenseInDepth:

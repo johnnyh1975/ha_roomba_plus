@@ -1428,6 +1428,15 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return len(self.regions_by_pmap) < 2
         return record.map_id == wanted
 
+    def map_id_of(self, record: MissionRecord) -> str | None:
+        """The map whose rooms the mission's region ids name.
+
+        Where the mission does not say it, the active one of a robot with
+        one map ("" while that has no id), and None for one with several."""
+        if record.map_id is not None:
+            return record.map_id
+        return (self.active_pmap_id or "") if len(self.regions_by_pmap) < 2 else None
+
     @property
     def active_user_pmapv_id(self) -> str | None:
         """Return the user_pmapv_id (map version) for the active pmap.
