@@ -157,7 +157,6 @@ class TestLastMissionSummarySensor:
             "result": "completed",
             "duration_min": 45,
             "area_sqft": 320.5,
-            "cleaning_passes": 1,
             "battery_start_pct": 100,
             "battery_end_pct": 72,
             "chrgs": 0,

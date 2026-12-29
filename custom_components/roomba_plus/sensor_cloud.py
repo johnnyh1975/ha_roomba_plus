@@ -279,6 +279,31 @@ def _raw_dirt_density(records: list[dict[str, Any]]) -> StateType:
     return round(_statistics.median(densities), 3)
 
 
+#: A break this long, and how many cleans after it, the trends leave out.
+_LONG_BREAK_SEC = 7 * 86400
+_CATCH_UP_CLEANS = 3
+
+
+def _without_catch_up_cleans(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`records` (newest first) without the first cleans after a long break:
+    they clear an abnormally dirty floor, which is no trend.
+
+    Newest first, the cleans after a break stand before it in the list.
+    A record without a time is kept and ends no break.
+    """
+    left_out: set[int] = set()
+    newer_ts: float | None = None
+    for i, record in enumerate(records):
+        ts_raw = record.get("startTime") or record.get("timestamp")
+        if not ts_raw:
+            continue
+        ts = float(ts_raw)
+        if newer_ts is not None and newer_ts - ts > _LONG_BREAK_SEC:
+            left_out.update(range(max(0, i - _CATCH_UP_CLEANS), i))
+        newer_ts = ts
+    return [r for i, r in enumerate(records) if i not in left_out]
+
+
 def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
     """Dirt density trend: rising / stable / falling / unknown.
 
@@ -297,31 +322,13 @@ def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
     Records must be newest-first (cloud API order), as there.
     """
     filtered: list[float] = []
-    prev_ts: float | None = None
-    skip_remaining = 0
-
-    for r in records:
-        ts_raw = r.get("startTime") or r.get("timestamp")
-        ts = float(ts_raw) if ts_raw else None
-        if ts is not None and prev_ts is not None:
-            # The first cleans after a long absence are catching-up runs
-            # on an abnormally dirty floor -- exactly the false "rising"
-            # this classifier must not report as brush wear.
-            if (prev_ts - ts) / 86400 > 7:
-                skip_remaining = 3
-        if skip_remaining > 0:
-            skip_remaining -= 1
-            if ts is not None:
-                prev_ts = ts
-            continue
+    for r in _without_catch_up_cleans(records):
         # Same formula as `_raw_dirt_density`, inline: a shared helper
         # for five lines would be a third place to keep in step.
         dirt = r.get("dirt")
         sqft = r.get("sqft")
         if dirt is not None and sqft and float(sqft) > 0:
             filtered.append(float(dirt) / (float(sqft) * SQFT_TO_M2))
-        if ts is not None:
-            prev_ts = ts
 
     if len(filtered) < 6:
         return "unknown"
@@ -405,31 +412,11 @@ def _raw_cleaning_speed_trend(records: list[dict[str, Any]]) -> StateType:
     """
     # Build speed series newest-first (records are already newest-first)
     filtered = []
-    prev_ts: float | None = None
-    skip_remaining = 0
-
-    for r in records:
-        ts_raw = r.get("startTime") or r.get("timestamp")
-        ts = float(ts_raw) if ts_raw else None
-
-        if prev_ts is not None and ts is not None:
-            gap_days = (prev_ts - ts) / 86400
-            if gap_days > 7:
-                skip_remaining = 3  # skip next 3 after the gap
-
-        if skip_remaining > 0:
-            skip_remaining -= 1
-            if ts is not None:
-                prev_ts = ts
-            continue
-
+    for r in _without_catch_up_cleans(records):
         sqft = r.get("sqft")
         run_m = first_known(r, "runM", "durationM")
         if sqft is not None and run_m and float(run_m) > 0:
             filtered.append(float(sqft) / float(run_m))
-
-        if ts is not None:
-            prev_ts = ts
 
     if len(filtered) < 6:
         return "unknown"

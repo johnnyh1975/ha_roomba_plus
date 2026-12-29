@@ -42,32 +42,6 @@ class TestDirtCauseFinallyHasItsInput:
     def test_too_few_records_is_unknown(self):
         assert self._trend([9, 5, 9]) == "unknown"
 
-    def test_the_gap_filter_matches_the_speed_trend_exactly(self):
-        """**Not a test of what the filter should do — a test that both
-        trends do the same thing.**
-
-        Walking newest-first, the filter skips the three records
-        *following* a gap in list order, which are the three *older*
-        ones. Whether that is the right end is a question about
-        `_raw_cleaning_speed_trend`, which has shipped that way since
-        v3.2 and is not being changed here.
-
-        What matters for the classification is that the two windows
-        agree: they are compared against each other, and a filter that
-        excluded different records in each would make the comparison
-        meaningless."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor_cloud
-
-        source = inspect.getsource(sensor_cloud)
-        speed = source.index("def _raw_cleaning_speed_trend")
-        dirt = source.index("def _raw_dirt_density_trend")
-        for fragment in ("> 7:", "skip_remaining = 3", "skip_remaining -= 1"):
-            assert fragment in source[speed:speed + 2500], fragment
-            assert fragment in source[dirt:dirt + 2500], fragment
-
-
     def test_rising_dirt_with_falling_speed_reads_as_brush_wear(self):
         """Debris the brush is not picking up: the sensor re-fires on
         the same mess and the robot slows down carrying it."""
@@ -83,19 +57,6 @@ class TestDirtCauseFinallyHasItsInput:
         )
 
         assert _classify_dirt_cause("rising", "stable") == "floor_dirty"
-
-    def test_the_sensor_surfaces_both(self):
-        """The wiring, not the parts — which is the half that was
-        missing three times over on the same day."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor_cloud
-
-        source = inspect.getsource(sensor_cloud)
-
-        assert 'attrs["dirt_trend"] = dirt_trend' in source
-        assert 'attrs["dirt_cause"] = _classify_dirt_cause(' in source
-
 
 # ============================================================================
 # CLOUD MISSION HISTORY -- the sensors and the field readers behind them.
@@ -767,6 +728,26 @@ class TestCleaningPerformanceSensor:
         # trend key should be present
         assert "trend" in attrs
         assert attrs["trend"] in ("improving", "stable", "declining", "unknown")
+
+    def test_the_first_cleans_after_a_holiday_are_no_brush_wear(self):
+        """More dirt, collected more slowly, reads as a worn brush: not in
+        the three cleans that follow two weeks away."""
+        day = 86400
+
+        def record(ago, dirt, sqft):
+            return {"done": "ok", "startTime": 1_700_000_000 - ago * day,
+                    "dirt": dirt, "sqft": sqft, "runM": 40}
+
+        def attributes(break_days):
+            records = [record(i, 60, 150) for i in range(3)]
+            records += [record(3 + break_days + i, 10, 300) for i in range(12)]
+            return _make_sensor_v270_consolidated_sensors(
+                RoombaCleaningPerformanceSensor, records=records).extra_state_attributes
+
+        after_a_holiday = attributes(14)
+        assert after_a_holiday["trend"] == after_a_holiday["dirt_trend"] == "stable"
+        assert "dirt_cause" not in after_a_holiday
+        assert attributes(0)["dirt_cause"] == "brush_wear"
 
     # test_f6a_check_not_rescheduled_when_trend_unchanged removed in v3.5.0:
     # the performance_degradation Repair Issue it guarded was deleted (the
@@ -1598,22 +1579,38 @@ class TestTrendHelpers:
         assert sc._raw_cleaning_speed_trend([]) == "unknown"
         assert sc._raw_dirt_density_trend([]) == "unknown"
 
-    def test_the_first_missions_after_a_long_pause_are_skipped(self):
-        """After more than a week without cleaning the floor is dirtier
-        than usual; those first missions would fake a rising trend."""
+    @pytest.mark.parametrize(("trend", "key", "usual", "catching_up"), [
+        (sc._raw_dirt_density_trend, "dirt", 5, 50),
+        (sc._raw_cleaning_speed_trend, "sqft", 100, 50),
+    ])
+    def test_the_first_three_cleans_after_a_long_break_are_left_out(
+        self, trend, key, usual, catching_up,
+    ):
+        """After more than a week the floor is dirtier than usual: those
+        cleans collect more and run slower without any trend. The filter
+        left out the three before the break instead."""
         day = 86400
-        records = []
-        ts = 2_000_000_000
-        for i in range(12):
-            records.append({"startTime": ts, "dirt": 5, "sqft": 100, "durationM": 30})
-            ts -= day
-        ts -= 10 * day   # a ten-day gap
-        for i in range(12):
-            records.append({"startTime": ts, "dirt": 50, "sqft": 100, "durationM": 30})
-            ts -= day
-        # The result is a trend word either way; the point is that the gap
-        # is handled without error and yields one of the known answers.
-        assert sc._raw_dirt_density_trend(records) in ("rising", "falling", "stable", "unknown")
+        newest = 2_000_000_000
+
+        def record(ts, value):
+            return {"startTime": ts, "dirt": 5, "sqft": 100, "runM": 30, key: value}
+
+        since = [record(newest - i * day, catching_up) for i in range(3)]
+        before = [record(newest - (12 + i) * day, usual) for i in range(12)]
+        assert trend(since + before) == "stable"
+        # Without the break the same cleans are a trend.
+        no_break = [record(newest - (3 + i) * day, usual) for i in range(12)]
+        assert trend(since + no_break) in ("rising", "declining")
+
+    def test_the_cleans_before_a_long_break_count(self):
+        day = 86400
+        newest = 2_000_000_000
+        records = [{"startTime": newest - i * day} for i in range(5)] + [
+            {"startTime": newest - (20 + i) * day} for i in range(4)
+        ]
+        kept = sc._without_catch_up_cleans(records)
+        assert kept == records[:2] + records[5:]
+        assert sc._without_catch_up_cleans([{}, *records]) == [{}, *kept]
 
 
 class TestTheHealthScoreOnPrime:
