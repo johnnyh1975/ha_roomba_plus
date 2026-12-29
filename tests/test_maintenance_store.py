@@ -932,62 +932,61 @@ class TestMidMissionAttributes:
 class TestCleaningSpeed:
     def test_basic_median(self):
         recs = _records(5, sqft=200, run_m=40)  # 200/40 = 5.0
-        assert _raw_cleaning_speed(recs) == round(5.0 * 0.0929, 2)  # 0.46 m²/min
+        assert _raw_cleaning_speed(cloud_missions(recs)) == round(5.0 * 0.0929, 2)  # 0.46 m²/min
 
     def test_skips_zero_run_m(self):
         recs = [{"sqft": 200, "runM": 0}]
-        assert _raw_cleaning_speed(recs) is None
+        assert _raw_cleaning_speed(cloud_missions(recs)) is None
 
     def test_skips_missing_sqft(self):
         recs = [{"runM": 40}]
-        assert _raw_cleaning_speed(recs) is None
+        assert _raw_cleaning_speed(cloud_missions(recs)) is None
 
     def test_uses_durationM_fallback(self):
         recs = [{"sqft": 100, "durationM": 50}]
-        result = _raw_cleaning_speed(recs)
+        result = _raw_cleaning_speed(cloud_missions(recs))
         assert result == round(2.0 * 0.0929, 2)  # 0.19 m²/min
 
     def test_empty_records(self):
-        assert _raw_cleaning_speed([]) is None
+        assert _raw_cleaning_speed(cloud_missions([])) is None
 
     def test_mixed_valid_invalid(self):
         recs = [{"sqft": 200, "runM": 40}, {"sqft": None}, {"runM": 0}]
-        assert _raw_cleaning_speed(recs) == round(5.0 * 0.0929, 2)  # 0.46 m²/min
+        assert _raw_cleaning_speed(cloud_missions(recs)) == round(5.0 * 0.0929, 2)  # 0.46 m²/min
 
 
 class TestDirtDensity:
     def test_basic_density(self):
         recs = _records(5, sqft=200, dirt=20)  # 20/200 = 0.1
-        assert _raw_dirt_density(recs) == round(0.1 / 0.0929, 3)  # 1.076 events/m²
+        assert _raw_dirt_density(cloud_missions(recs)) == round(0.1 / 0.0929, 3)  # 1.076 events/m²
 
     def test_skips_zero_sqft(self):
         recs = [{"dirt": 10, "sqft": 0}]
-        assert _raw_dirt_density(recs) is None
+        assert _raw_dirt_density(cloud_missions(recs)) is None
 
     def test_skips_missing_dirt(self):
         recs = [{"sqft": 200}]
-        assert _raw_dirt_density(recs) is None
+        assert _raw_dirt_density(cloud_missions(recs)) is None
 
     def test_empty(self):
-        assert _raw_dirt_density([]) is None
+        assert _raw_dirt_density(cloud_missions([])) is None
 
 class TestRechargeFraction:
     def test_basic_fraction(self):
         # chrgM=10, durationM=50 → 20%
         recs = _records(5, chrg_m=10, dur_m=50)
-        assert _raw_recharge_fraction(recs) == 20.0
+        assert _raw_recharge_fraction(cloud_missions(recs)) == 20.0
 
     def test_falls_back_to_local_recharge_min(self):
-        recs = [{"recharge_min": 10, "duration_min": 50}]
-        result = _raw_recharge_fraction(recs)
+        result = _raw_recharge_fraction([record_of({"recharge_min": 10, "duration_min": 50})])
         assert result == 20.0
 
     def test_skips_zero_duration(self):
         recs = [{"chrgM": 5, "durationM": 0}]
-        assert _raw_recharge_fraction(recs) is None
+        assert _raw_recharge_fraction(cloud_missions(recs)) is None
 
     def test_empty(self):
-        assert _raw_recharge_fraction([]) is None
+        assert _raw_recharge_fraction(cloud_missions([])) is None
 
 
 class TestCleaningSpeedTrend:
@@ -1005,24 +1004,24 @@ class TestCleaningSpeedTrend:
 
     def test_unknown_with_fewer_than_6_records(self):
         recs = self._make_records([5.0] * 5)
-        assert _raw_cleaning_speed_trend(recs) == "unknown"
+        assert _raw_cleaning_speed_trend(cloud_missions(recs)) == "unknown"
 
     def test_stable_similar_speeds(self):
         recs = self._make_records([5.0] * 15)
-        assert _raw_cleaning_speed_trend(recs) == "stable"
+        assert _raw_cleaning_speed_trend(cloud_missions(recs)) == "stable"
 
     def test_declining_trend(self):
         # Recent 5: ~3.0, older 10: ~6.0 → >10% decline
         recent = [3.0] * 5
         older  = [6.0] * 10
         recs = self._make_records(recent + older)
-        assert _raw_cleaning_speed_trend(recs) == "declining"
+        assert _raw_cleaning_speed_trend(cloud_missions(recs)) == "declining"
 
     def test_improving_trend(self):
         recent = [8.0] * 5
         older  = [4.0] * 10
         recs = self._make_records(recent + older)
-        assert _raw_cleaning_speed_trend(recs) == "improving"
+        assert _raw_cleaning_speed_trend(cloud_missions(recs)) == "improving"
 
     def test_gap_filter_excludes_post_gap_missions(self):
         """Records after a >7-day gap are excluded from trend calculation."""
@@ -1041,7 +1040,7 @@ class TestCleaningSpeedTrend:
         recs = recent + old_post_gap
         # Should be "unknown" (not enough records after gap filter) or at least
         # not "improving" (old high-speed records excluded)
-        result = _raw_cleaning_speed_trend(recs)
+        result = _raw_cleaning_speed_trend(cloud_missions(recs))
         assert result != "improving"
 
 class TestBatteryCapacityRetention:
@@ -2341,6 +2340,7 @@ class TestSeriesProfileIsTheFallback:
 # and the model is built from this store.
 
 from custom_components.roomba_plus import maintenance_model as mm  # noqa: E402
+from tests.mission_records import cloud_missions, record_of
 
 _NOW = datetime_v250_learning(2026, 10, 17, 12, 0, tzinfo=UTC)
 

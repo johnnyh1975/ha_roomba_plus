@@ -20,7 +20,7 @@ from unittest.mock import patch
 import pytest
 
 from tests.conftest import robot_mock
-from tests.mission_records import archive_of, archived
+from tests.mission_records import archive_of, archived, cloud_missions
 from custom_components.roomba_plus.mission_archive import MissionArchive
 import asyncio
 from unittest.mock import AsyncMock
@@ -211,7 +211,7 @@ class TestNMssn0Dedup:
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             result = asyncio.get_event_loop().run_until_complete(
-                arc.async_delta_update([{"nMssn": 0, "done": "done"}], hass, "e")
+                arc.async_delta_update(cloud_missions([{"nMssn": 0, "done": "done"}]), hass, "e")
             )
         assert result is False
         assert arc.record_count == 0
@@ -245,7 +245,7 @@ class TestNMssn0Dedup:
         with patch("custom_components.roomba_plus.mission_archive.Store",
                    return_value=store_mock):
             result = asyncio.get_event_loop().run_until_complete(
-                arc.async_delta_update([{"nMssn": -1, "done": "done"}], hass, "e")
+                arc.async_delta_update(cloud_missions([{"nMssn": -1, "done": "done"}]), hass, "e")
             )
         assert result is False
 
@@ -495,7 +495,7 @@ class TestDeltaUpdateNMssnTypeSafety:
             return_value=store_mock,
         ):
             result = await arc.async_delta_update(
-                [{"nMssn": "abc", "done": "done"}], hass, "entry"
+                cloud_missions([{"nMssn": "abc", "done": "done"}]), hass, "entry"
             )
         assert result is False
         assert arc.record_count == 0
@@ -518,7 +518,7 @@ class TestDeltaUpdateNMssnTypeSafety:
             return_value=store_mock,
         ):
             result = await arc.async_delta_update(
-                [{"nMssn": "42", "done": "done"}], hass, "entry"
+                cloud_missions([{"nMssn": "42", "done": "done"}]), hass, "entry"
             )
         assert result is True
         assert arc.record_count == 1
@@ -1587,7 +1587,7 @@ class TestArc1CloudCoordinatorWiring:
 
         mission_archive.async_delta_update.assert_awaited_once()
         seen_nmssns = [
-            r["nMssn"] for r in mission_archive.async_delta_update.await_args.args[0]
+            r.number for r in mission_archive.async_delta_update.await_args.args[0]
         ]
         assert seen_nmssns == [42, 43, 44]
 

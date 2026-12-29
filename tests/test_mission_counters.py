@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.roomba_plus.mission_counters import COUNTERS_WAIT_SEC, MissionCounters
 from tests.replay import EPOCH, Replay, smart_map
+from tests.mission_records import cloud_missions
 
 
 def _counts(number: int, ok: int, cancelled: int, failed: int) -> dict[str, int]:
@@ -173,8 +174,8 @@ class TestAPausedMissionGivenUp:
         await replay.at(3600.2, failed)
         store = entry.runtime_data.mission_store
         assert [r.result for r in store.records] == ["cancelled"]
-        store.backfill_from_cloud([{
+        store.backfill_from_cloud(cloud_missions([{
             "startTime": start, "timestamp": start + 3600, "done": "bat",
-            "done_raw": "bat", "pauseId": 0, "runM": 55, "sqft": 300, "durationM": 60}])
+            "done_raw": "bat", "pauseId": 0, "runM": 55, "sqft": 300, "durationM": 60}]))
         assert [r.result for r in store.records] == ["error"]
         await replay.unload()

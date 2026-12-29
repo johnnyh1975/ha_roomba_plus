@@ -216,7 +216,7 @@ def _cloud_answering(pmaps: list[dict[str, Any]]) -> type[IrobotCloudCoordinator
             self.last_update_success = True
 
         async def _async_update_data(self) -> dict[str, Any]:
-            return {"pmaps": pmaps, "mission_history_raw": [], "parts": {}, "umf": {}}
+            return {"pmaps": pmaps, "missions": [], "parts": {}, "umf": {}}
 
     return _Cloud
 

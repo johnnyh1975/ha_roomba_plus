@@ -20,6 +20,8 @@ from datetime import UTC, datetime
 import logging
 from typing import Any
 
+from .const import SQFT_TO_M2
+
 _LOGGER = logging.getLogger(__name__)
 
 #: The id prefix of a Prime mission (prime_mission_sync).
@@ -115,11 +117,24 @@ class MissionRecord:
     @property
     def start_ts(self) -> int | None:
         """When it started, as Unix seconds; a time without zone is UTC."""
-        try:
-            start = datetime.fromisoformat(self.started_at or "")
-        except ValueError:
+        return _unix_seconds(self.started_at)
+
+    @property
+    def end_ts(self) -> int | None:
+        """When it ended, as Unix seconds; a time without zone is UTC."""
+        return _unix_seconds(self.ended_at)
+
+    @property
+    def cleaning_min(self) -> float | None:
+        """The minutes it cleaned; the whole duration where only that is known."""
+        return self.duration_min if self.run_min is None else self.run_min
+
+    @property
+    def dirt_per_m2(self) -> float | None:
+        """Dirt events per square metre; None without a count or an area."""
+        if self.dirt is None or not self.sqft or self.sqft <= 0:
             return None
-        return int((start if start.tzinfo else start.replace(tzinfo=UTC)).timestamp())
+        return self.dirt / (self.sqft * SQFT_TO_M2)
 
     @property
     def map_id(self) -> str | None:
@@ -187,7 +202,7 @@ class MissionRecord:
             if not known.get(name):
                 known.pop(name, None)
         record = cls(id="c_0", **known)
-        record.id = f"c_{record.start_ts or 0}"
+        record.id = f"c_{record.start_ts or record.end_ts or 0}"
         return record
 
     def to_archive(self) -> dict[str, Any]:
@@ -210,6 +225,14 @@ class MissionRecord:
                 setattr(self, name, value)
                 took = True
         return took
+
+
+def _unix_seconds(iso: str | None) -> int | None:
+    try:
+        moment = datetime.fromisoformat(iso or "")
+    except ValueError:
+        return None
+    return int((moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp())
 
 
 def read_records(stored: Any) -> list[MissionRecord]:
@@ -267,6 +290,7 @@ _ARCHIVE_KEYS: dict[str, str] = {
     "error_code": "pause_id",
     **{name: _CLOUD_KEYS.get(name, name) for name in (
         "cloud_id", "paused_min", "cloud_recharge_min", "wifi_bars", "pmaps_info", "timeline",
+        "docked_at_start", "command",
     )},
     **{
         name: name for name in (

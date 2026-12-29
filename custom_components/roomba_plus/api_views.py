@@ -7,8 +7,8 @@ Query parameters:
   format: str  ("summary" | "records", default "summary")
             summary  -- day-aggregated DaySummary array (v0.1-beta card format,
                         always available, sourced from local MissionStore)
-            records  -- per-mission array (v1.0 card format, sourced from cloud
-                        raw_records when available, falls back to local
+            records  -- per-mission array (v1.0 card format, sourced from
+                        the cloud's missions when available, falls back to local
                         MissionStore records for robots without cloud credentials.
                         v2.10.2 -- when cloud IS the source, any local record
                         that never got a cloud merge match is unioned in too,
@@ -26,6 +26,7 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import datetime
 import logging
 from typing import TYPE_CHECKING, Any
@@ -269,175 +270,53 @@ def _room_coverage(
 
 
 def _cloud_record_to_unified(
-    record: dict[str, Any],
+    record: MissionRecord,
     names: dict[str, str] | None = None,
     by_pmap: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Convert a raw cloud /missionhistory record to the unified per-mission shape."""
-    start_ts = record.get("startTime")
-    end_ts   = record.get("timestamp")
-
-    started_at = (
-        datetime.datetime.fromtimestamp(int(start_ts), tz=datetime.timezone.utc).isoformat()
-        if start_ts else None
-    )
-    ended_at = (
-        datetime.datetime.fromtimestamp(int(end_ts), tz=datetime.timezone.utc).isoformat()
-        if end_ts else None
-    )
-
-    duration_min = int(record.get("durationM") or record.get("doneM") or 0)
-    run_min      = record.get("runM")
-    pause_id     = record.get("pauseId")
-    try:
-        pause_id_int = int(pause_id) if pause_id is not None else 0
-    except (TypeError, ValueError):
-        pause_id_int = 0
-    error_code = pause_id_int if pause_id_int > 0 else None
-
+    """A mission of the cloud's history in the unified per-mission shape."""
     return {
-        "id":           f"c_{start_ts}" if start_ts else f"c_{end_ts}",
-        "started_at":   started_at,
-        "ended_at":     ended_at,
-        "duration_min": duration_min,
-        "run_min":      int(run_min) if run_min is not None else None,
-        "area_sqft":    record.get("sqft"),
-        "result":       record.get("classified_result", "unknown"),
-        "initiator":    record.get("initiator", "none"),
+        "id":           record.id,
+        "started_at":   record.started_at,
+        "ended_at":     record.ended_at,
+        "duration_min": record.duration_min or 0,
+        "run_min":      record.run_min,
+        "area_sqft":    record.sqft,
+        "result":       record.result or "unknown",
+        "initiator":    record.initiator or "none",
         "zones":        [],   # F4a: populated by _inject_zones() below
-        "error_code":   error_code,
+        "error_code":   record.error_code,
         "ended_by":     None,                        # the cloud does not say
         **_LEFT_OUT_UNKNOWN,                         # _add_rooms_left_out()
-        "recharges":    record.get("chrgs"),
-        "evacuations":  record.get("evacs"),
-        "dirt_events":  record.get("dirt"),
-        "wifi_signal":  record.get("wlBars"),
+        **mission_counts(record),
+        "wifi_signal":  record.wifi_bars,
         "source":       "cloud",
         # v2.3.0 — from CR4 timeline merge; alignment_confidence injected in get()
-        "room_coverage":        _room_coverage(record.get("timeline"), record.get("pmaps_info"), names, by_pmap),
+        "room_coverage":        _room_coverage(record.timeline, record.pmaps_info, names, by_pmap),
         "alignment_confidence": None,
         # v3.2.1 — lifetime mission counter, the key of MissionPathView
-        # (/mission/{n_mssn}/path).  Unblocks card F4 (path replay): the
-        # card needs it per-row to build the replay request.  Every raw
-        # cloud record carries nMssn (see cloud_coordinator.py).
-        "n_mssn":       _safe_int(record.get("nMssn")),
+        # (/mission/{n_mssn}/path): the card needs it per row to build the
+        # replay request (card F4).
+        "n_mssn":       record.number,
     }
 
 
-def _cloud_record_to_explain_input(record: dict[str, Any]) -> MissionRecord:
-    """v3.3.1 EXPLAIN-CLOUD — convert a raw cloud /missionhistory record
-    to the minimal internal shape MissionStore.anomaly_reason()/
-    explain_mission() expect (duration_min, area_sqft, dirt, error_code).
+def _cloud_mission(data: "RoombaData", mission_id: str) -> MissionRecord | None:
+    """The cloud's mission behind a row of the mission list that has no
+    local record ("c_" and its start), for its explanation and its map.
 
-    NOT the same as _cloud_record_to_unified() (the REST-facing
-    format=records shape) — that one uses dirt_events (not dirt) and
-    carries no recharge_min/npicks_delta at all. This converter targets
-    explain_mission()'s field names directly instead of adding a second
-    translation hop through the REST shape.
-
-    recharge_min and npicks_delta are deliberately absent: both are
-    local-only telemetry (mid-mission recharge tracking, bin-lift pick
-    count) that a pure cloud-only record never carries. anomaly_reason()
-    already treats recharge_min as optional (skips the excessive_recharge
-    check when absent) and explain_mission() defaults npicks_delta to 0
-    (robot_lifted reads as False) — an honest "unknown" rather than a
-    fabricated "no", same documented-gap class as F22's stuck_count 3-7
-    null window.
+    None when the id is another kind or the mission has left the cloud's
+    window; the caller answers 404, as for any other unknown mission. The
+    area is given under the name of a local record too, which
+    MissionStore.explain_mission() reads. What only a local record knows
+    (recharge minutes, bin lifts) stays unknown.
     """
-    start_ts = record.get("startTime")
-    end_ts   = record.get("timestamp")
-    pause_id = record.get("pauseId")
-    try:
-        pause_id_int = int(pause_id) if pause_id is not None else 0
-    except (TypeError, ValueError):
-        pause_id_int = 0
-    return MissionRecord(
-        id=f"c_{start_ts}" if start_ts else f"c_{end_ts}",
-        duration_min=int(record.get("durationM") or record.get("doneM") or 0),
-        area_sqft=record.get("sqft"),
-        dirt=record.get("dirt"),
-        error_code=pause_id_int if pause_id_int > 0 else None,
+    if not mission_id.startswith("c_") or data.cloud_coordinator is None:
+        return None
+    found = next(
+        (r for r in data.cloud_coordinator.cloud_missions if r.id == mission_id), None
     )
-
-
-def _resolve_cloud_explain_record(
-    data: "RoombaData", mission_id: str
-) -> MissionRecord | None:
-    """v3.3.1 EXPLAIN-CLOUD — resolve a synthetic "c_{ts}" id (minted by
-    _cloud_record_to_unified() for cloud-only mission rows that never
-    made it into MissionStore._records) against the cloud coordinator's
-    raw /missionhistory cache, so cloud-source rows get Explain support
-    too. Mirrors the same startTime-then-timestamp precedence
-    _cloud_record_to_unified() uses when minting the id, so the reverse
-    lookup matches the same record it was minted from.
-
-    Returns None when unresolvable (no cloud coordinator, malformed id,
-    or no matching raw record — e.g. the cloud history window has since
-    rolled past that mission) — caller translates that into a 404, same
-    as any other unresolvable mission_id.
-    """
-    if not mission_id.startswith("c_") or data.cloud_coordinator is None:
-        return None
-    try:
-        target_ts = int(mission_id[len("c_"):])
-    except ValueError:
-        return None
-    for raw in data.cloud_coordinator.raw_records:
-        start_ts = raw.get("startTime")
-        end_ts   = raw.get("timestamp")
-        candidate_ts = start_ts if start_ts else end_ts
-        try:
-            if candidate_ts is not None and int(candidate_ts) == target_ts:
-                return _cloud_record_to_explain_input(raw)
-        except (TypeError, ValueError):
-            continue
-    return None
-
-
-def _resolve_cloud_mission_map_record(
-    data: "RoombaData", mission_id: str
-) -> MissionRecord | None:
-    """MISSION-MAP-CLOUD-ROWS — resolve a synthetic "c_{ts}" id (minted by
-    _cloud_record_to_unified() for cloud-only mission rows that never made
-    it into MissionStore._records) against the cloud coordinator's raw
-    /missionhistory cache, so cloud-source rows get Mission Map support
-    too. Mirrors _resolve_cloud_explain_record()'s same startTime-then-
-    timestamp precedence, so the reverse lookup matches the same record
-    the id was minted from — this was the same gap class EXPLAIN-CLOUD
-    (v3.3.1) fixed for /explain, never carried over to /mission-map.
-
-    Returns the minimal shape async_fetch_mission_map() actually reads
-    (id, pmaps_info, nMssn) — not the full unified shape, same rationale
-    as _cloud_record_to_explain_input() targeting its consumer directly
-    instead of adding a translation hop through the REST shape.
-
-    Returns None when unresolvable (no cloud coordinator, malformed id, or
-    no matching raw record) — caller translates that into a 404, same as
-    any other unresolvable record_id. A resolved record with no
-    pmaps_info (EPHEMERAL tier, or never merged) is NOT this function's
-    concern — that 404s correctly inside async_fetch_mission_map() itself,
-    same as any local record in that state.
-    """
-    if not mission_id.startswith("c_") or data.cloud_coordinator is None:
-        return None
-    try:
-        target_ts = int(mission_id[len("c_"):])
-    except ValueError:
-        return None
-    for raw in data.cloud_coordinator.raw_records:
-        start_ts = raw.get("startTime")
-        end_ts   = raw.get("timestamp")
-        candidate_ts = start_ts if start_ts else end_ts
-        try:
-            if candidate_ts is not None and int(candidate_ts) == target_ts:
-                return MissionRecord.from_dict({
-                    "id":         mission_id,
-                    "pmaps_info": raw.get("pmaps_info"),
-                    "nMssn":      raw.get("nMssn"),
-                })
-        except (TypeError, ValueError):
-            continue
-    return None
+    return replace(found, area_sqft=found.sqft) if found is not None else None
 
 
 def _prime_rooms(record: MissionRecord, names: dict[str, str] | None) -> list[str]:
@@ -492,7 +371,7 @@ def _local_record_to_unified(
         "alignment_confidence": None,
         # v3.2.1 — card F4 (path replay), see _cloud_record_to_unified.
         # Local records never get nMssn at creation (callbacks.py); it
-        # arrives via backfill_from_cloud() (_CLOUD_MERGE_SCALAR) — null
+        # arrives via backfill_from_cloud() (_FROM_CLOUD) — null
         # until enriched, which the card treats as "replay unavailable".
         "n_mssn":       _safe_int(record.number),
     }
@@ -771,10 +650,10 @@ class MissionHistoryView(RoombaPlusView):
             _names = prime_names_for_history(data)
         _by_pmap = (getattr(_cc, "regions_by_pmap", None) or {}) if _cc is not None else {}
 
-        if _cc is not None and _cc.data is not None and _cc.raw_records:
+        if _cc is not None and _cc.data is not None and _cc.cloud_missions:
             unified = [
                 _cloud_record_to_unified(r, _names, _by_pmap)
-                for r in _cc.raw_records
+                for r in _cc.cloud_missions
             ]
             # F4a -- inject zone names from local store into cloud records
             if local_zones_index:
@@ -872,7 +751,7 @@ class ExplainMissionView(RoombaPlusView):
         # this path.
         record_override = None
         if resolved_id is not None and resolved_id.startswith("c_"):
-            record_override = _resolve_cloud_explain_record(data, resolved_id)
+            record_override = _cloud_mission(data, resolved_id)
             if record_override is None:
                 return self.json_message("Mission not found", status_code=404)
 
@@ -1581,7 +1460,7 @@ async def _mission_map_payload(
         # None here means genuinely unresolvable (not merely no
         # pmaps_info — that 404s further down, inside
         # async_fetch_mission_map() itself).
-        record = _resolve_cloud_mission_map_record(data, record_id)
+        record = _cloud_mission(data, record_id)
     else:
         record = next(
             (r for r in ms.records if str(r.id) == record_id), None

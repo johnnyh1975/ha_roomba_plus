@@ -10,6 +10,7 @@ from homeassistant.helpers.storage import Store
 from hypothesis import given, strategies as st
 
 from custom_components.roomba_plus import cloud_map_store as cms
+from tests.mission_records import cloud_missions
 
 BLID = "0123456789ABCDEF"
 WHEN = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
@@ -17,7 +18,7 @@ DATA = {
     "pmaps": [{"pmap_id": "m1"}],
     "favorites": [{"favorite_id": "f1"}],
     "umf": {"points2d": [{"id": "1"}], "pmap_id": "m1"},
-    "mission_history_raw": [{"nMssn": 1}],
+    "missions": cloud_missions([{"nMssn": 1}]),
     "parts": {"parts": []},
 }
 

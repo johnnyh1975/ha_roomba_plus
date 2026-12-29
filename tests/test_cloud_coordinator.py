@@ -33,7 +33,6 @@ from custom_components.roomba_plus.dirt_threshold_manager import MIN_GAP_HOURS
 from custom_components.roomba_plus.dirt_threshold_manager import MIN_RECORDS
 from custom_components.roomba_plus.dirt_threshold_manager import TRIGGER_MULTIPLIER_DEFAULT
 from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
-from custom_components.roomba_plus.dirt_threshold_manager import _compute_dirt_density
 from custom_components.roomba_plus.const import CONF_DEMAND_CLEANING_ENABLED
 from custom_components.roomba_plus.const import CONF_DEMAND_MULTIPLIER
 from custom_components.roomba_plus.cloud_coordinator import _compute_daily_dirt_density
@@ -52,7 +51,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 _GOOD_DATA = {
     "pmaps": [],
     "mission_history": {},
-    "mission_history_raw": [],
+    "missions": [],
     "favorites": [],
     "automations": {},
     "umf": {},
@@ -93,7 +92,7 @@ def _make_coordinator(umf_data=None, raw_records=None):
     coord = IrobotCloudCoordinator.__new__(IrobotCloudCoordinator)
     coord.data = {
         "umf": umf_data or {},
-        "mission_history_raw": raw_records or [],
+        "missions": cloud_missions(raw_records or []),
         "pmaps": [],
     }
     return coord
@@ -436,129 +435,61 @@ class TestMissionHistoryNormalization:
             assert isinstance(result, dict), f"Expected dict for input {raw!r}, got {type(result)}"
 
 
-class TestClassifiedResultInRawRecords:
-    """classified_result field is pre-computed and stored in raw records."""
+class TestTheMissionsOfTheCloud:
+    """`cloud_missions` is what the cloud gave, `missions` what figures are
+    worked out from."""
 
-    def _make_raw_records(self, records: list) -> list:
-        """Simulate what the coordinator stores: records with classified_result."""
-        from custom_components.roomba_plus.mission_rules import classify_mission_result
-        return [
-            {**r, "classified_result": classify_mission_result(r)}
-            for r in records
-            if isinstance(r, dict)
-        ]
+    @staticmethod
+    def _with_store(hass, history, *stored):
+        from custom_components.roomba_plus.mission_store import MissionStore
 
-    def test_completed_record_has_classified_result(self):
-        records = self._make_raw_records([{"done": "done", "nMssn": 10, "sqft": 100}])
-        assert records[0]["classified_result"] == "completed"
+        c = _full(hass, get_mission_history={"return_value": history})
+        c._mission_store = MissionStore()
+        c._mission_store._records = [record_of(r) for r in stored]
+        return c
 
-    def test_user_cancelled_record(self):
-        records = self._make_raw_records([{"done": "cncl", "done_raw": "usrEnd"}])
-        assert records[0]["classified_result"] == "cancelled_by_user"
+    @pytest.mark.asyncio
+    async def test_the_history_becomes_missions(self, hass):
+        c = self._with_store(hass, [
+            {"nMssn": 5, "done": "ok", "startTime": 1700000000, "wlBars": [70, 30, 0, 0, 0]},
+            "bad", None,
+            {"nMssn": 4, "done": "stuck", "pauseId": 17},
+        ])
+        c.data = await c._async_update_data()
+        assert [(m.number, m.result, m.error_code) for m in c.missions] == [
+            (5, "completed", None), (4, "error_17", 17)]
+        assert c.missions == c.cloud_missions
+        assert c.missions[0].wifi_bars == [70, 30, 0, 0, 0]
 
-    def test_error_record_preserves_all_fields(self):
-        original = {
-            "done": "stuck",
-            "done_raw": "stuck",
-            "pauseId": 17,
-            "startTime": 1700000000,
-            "sqft": 80,
-            "wlBars": [55, 42, 3, 0, 0],
-        }
-        records = self._make_raw_records([original])
-        rec = records[0]
-        assert rec["classified_result"] == "error_17"
-        # All original fields preserved
-        for key, val in original.items():
-            assert rec[key] == val
+    @pytest.mark.asyncio
+    async def test_without_a_history_the_stored_missions_stand_in(self, hass):
+        """They were handed over under the store's names, which no sensor
+        read: the completion rate said 0 % and no error was found."""
+        from custom_components.roomba_plus import sensor_cloud as sc
 
-    def test_mixed_batch(self):
-        batch = [
-            {"done": "done", "nMssn": 5},
-            {"done": "cncl", "done_raw": "usrEnd"},
-            {"done": "stuck", "pauseId": 18},
-            {"done": "stuck", "pauseId": 0},
-            {"done": "cncl"},
-        ]
-        records = self._make_raw_records(batch)
-        assert [r["classified_result"] for r in records] == [
-            "completed",
-            "cancelled_by_user",
-            "error_18",
-            "stuck",
-            "cancelled",
-        ]
+        now = int(datetime.now(UTC).timestamp())
+        c = self._with_store(
+            hass, [],
+            {"id": "m_1", "result": "completed", "dirt": 4, "sqft": 100, "started_at": iso(now - 9000)},
+            {"id": "m_2", "result": "stuck_and_resumed", "chrgM": 0, "started_at": iso(now - 6000)},
+            {"id": "m_3", "result": "error", "error_code": 17, "wlBars": [1, 0, 0, 0, 0],
+             "started_at": iso(now - 3000), "ended_at": iso(now - 2000)},
+            {"id": "m_4", "result": "completed"},       # the cloud never knew it
+        )
+        c.data = await c._async_update_data()
 
+        assert c.cloud_missions == []
+        assert [m.id for m in c.missions] == ["m_3", "m_2", "m_1"]
+        assert sc._raw_completion_rate(c.missions) == 66.7
+        assert sc._raw_cloud_last_error_code(c.missions) == 17
+        assert list(c.daily_dirt_density.values()) == [pytest.approx(4 / (100 * 0.09290304))]
+        # The store's own records keep their results.
+        assert [r.result for r in c._mission_store.records][1:3] == ["stuck_and_resumed", "error"]
 
-class TestCoordinatorMissionHistoryRaw:
-    """_async_update_data stores raw records with classified_result field."""
-
-    def _make_raw_history(self, records):
-        """Simulate what _async_update_data stores in mission_history_raw."""
-        from custom_components.roomba_plus.mission_rules import classify_mission_result
-        return [
-            {**r, "classified_result": classify_mission_result(r)}
-            for r in records
-            if isinstance(r, dict)
-        ]
-
-    def test_all_records_get_classified_result(self):
-        records = [
-            {"done": "done",  "nMssn": 5, "sqft": 100},
-            {"done": "stuck", "pauseId": 17},
-            {"done": "cncl",  "done_raw": "usrEnd"},
-        ]
-        stored = self._make_raw_history(records)
-        assert len(stored) == 3
-        assert stored[0]["classified_result"] == "completed"
-        assert stored[1]["classified_result"] == "error_17"
-        assert stored[2]["classified_result"] == "cancelled_by_user"
-
-    def test_non_dict_records_filtered(self):
-        records = [{"done": "done"}, "bad", None, 42, {"done": "stuck"}]
-        stored = self._make_raw_history(records)
-        assert len(stored) == 2
-
-    def test_original_fields_preserved(self):
-        rec = {
-            "done": "done", "done_raw": "done", "startTime": 1700000000,
-            "timestamp": 1700003600, "sqft": 200, "runM": 55, "wlBars": [70, 65],
-        }
-        stored = self._make_raw_history([rec])
-        for key in rec:
-            assert stored[0][key] == rec[key]
-
-    def test_default_key_present_in_data(self):
-        """coordinator.data always has mission_history_raw key even when empty."""
-        # Simulate the coordinator data structure
-        data = {
-            "pmaps": [],
-            "mission_history": {},
-            "mission_history_raw": [],
-            "favorites": [],
-        }
-        assert "mission_history_raw" in data
-        assert isinstance(data["mission_history_raw"], list)
-
-    def test_raw_records_property_reads_from_data(self):
-        from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-
-        class _FakeCoord(IrobotCloudCoordinator):
-            def __init__(self, data_val):
-                self.data = data_val
-
-        records = [{"done": "done", "classified_result": "completed"}]
-        coord = _FakeCoord({"mission_history_raw": records})
-        assert coord.raw_records == records
-
-    def test_raw_records_empty_when_data_none(self):
-        from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
-
-        class _FakeCoord(IrobotCloudCoordinator):
-            def __init__(self):
-                self.data = None
-
-        assert _FakeCoord().raw_records == []
+    def test_none_before_the_first_fetch(self, hass):
+        c = self._with_store(hass, [], {"id": "m_1", "dirt": 1})
+        c.data = None
+        assert c.missions == [] and c.cloud_missions == []
 
 
 class TestUmfProperties:
@@ -654,7 +585,7 @@ class TestAsyncEvaluate:
     async def test_skips_when_disabled(self):
         mgr = _make_manager(options={CONF_DEMAND_CLEANING_ENABLED: False})
         coord = MagicMock()
-        coord.raw_records = _records([(10, 100)] * 6)
+        coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         mgr._entry.runtime_data.roomba_reported_state.return_value = {
             "cleanMissionStatus": {"cycle": "none"}
         }
@@ -666,7 +597,7 @@ class TestAsyncEvaluate:
     async def test_skips_when_robot_busy(self):
         mgr = _make_manager()
         coord = MagicMock()
-        coord.raw_records = _records([(10, 100)] * 6)
+        coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         # Robot is actively cleaning
         mgr._entry.runtime_data.roomba_reported_state.return_value = {
             "cleanMissionStatus": {"cycle": "clean"}
@@ -678,7 +609,7 @@ class TestAsyncEvaluate:
     async def test_skips_when_blocking_manager_queued(self):
         mgr = _make_manager()
         coord = MagicMock()
-        coord.raw_records = _records([(10, 100)] * 6)
+        coord.missions = coord.cloud_missions = cloud_missions(_records([(10, 100)] * 6))
         bm = MagicMock()
         bm.is_queued = True
         mgr._entry.runtime_data.blocking_manager = bm
@@ -691,7 +622,7 @@ class TestAsyncEvaluate:
         coord = MagicMock()
         # 5 baseline records + 1 hot record (2× density)
         baseline = _records([(5, 100)] * MIN_RECORDS)
-        coord.raw_records = [_make_record(10, 100)] + baseline
+        coord.missions = coord.cloud_missions = cloud_missions([_make_record(10, 100)] + baseline)
         mgr._entry.runtime_data.roomba_reported_state.return_value = {
             "cleanMissionStatus": {"cycle": "none"}
         }
@@ -709,7 +640,7 @@ class TestAsyncEvaluate:
         mgr = _make_manager()
         coord = MagicMock()
         baseline = _records([(5, 100)] * MIN_RECORDS)
-        coord.raw_records = [_make_record(10, 100)] + baseline
+        coord.missions = coord.cloud_missions = cloud_missions([_make_record(10, 100)] + baseline)
         mgr._entry.runtime_data.roomba_reported_state.return_value = {
             "cleanMissionStatus": {"cycle": "none"}
         }
@@ -725,7 +656,7 @@ class TestAsyncEvaluate:
         """async_evaluate must never propagate exceptions."""
         mgr = _make_manager()
         coord = MagicMock()
-        coord.raw_records = None  # triggers AttributeError inside
+        coord.missions = coord.cloud_missions = cloud_missions(None)  # triggers AttributeError inside
         # Should complete without raising
         await mgr.async_evaluate(coord, "test_entry")
 
@@ -768,7 +699,7 @@ class TestPerRefreshBackfillWiring:
         # Through the helper since 4.5.0, which gives the missions it
         # filled in their second verdict (roomba_plus_mission_reassessed).
         assert "backfill_and_reassess(hass, config_entry, ms," in body and (
-            "store.backfill_from_cloud(raw_records)" in inspect.getsource(backfill_and_reassess)
+            "store.backfill_from_cloud(cloud_missions)" in inspect.getsource(backfill_and_reassess)
         ), (
             "backfill_from_cloud() must be called on every cloud refresh — "
             "merge_latest_from_cloud()'s single-shot-no-retry design left "
@@ -803,7 +734,7 @@ class TestDailyDirtDensityCache:
             _raw_record(20.0, 100.0, ts_day1),   # day1: second record
             _raw_record(15.0, 100.0, ts_day2),   # day2
         ]
-        result = _compute_daily_dirt_density(records)
+        result = _compute_daily_dirt_density(cloud_missions(records))
         assert len(result) == 2
         # day1 median of [10/(100*SQFT_TO_M2), 20/(100*SQFT_TO_M2)]
         from custom_components.roomba_plus.const import SQFT_TO_M2
@@ -813,12 +744,12 @@ class TestDailyDirtDensityCache:
 
     def test_empty_records_returns_empty(self):
         """Empty record list must return empty dict."""
-        assert _compute_daily_dirt_density([]) == {}
+        assert _compute_daily_dirt_density(cloud_missions([])) == {}
 
     def test_records_without_dirt_skipped(self):
         """Records with no dirt field must be silently skipped."""
         records = [{"sqft": 100.0, "startTime": 1748736000}]
-        assert _compute_daily_dirt_density(records) == {}
+        assert _compute_daily_dirt_density(cloud_missions(records)) == {}
 
 
 class TestParseTimeEstimates:
@@ -927,14 +858,14 @@ class TestPmapLocalSeed:
                     "regions": [],
                 },
             }],
-            "mission_history_raw": [],
+            "missions": [],
         }
         assert coord.active_pmap_id == "real_cloud_pmap"
 
     def test_seed_skipped_when_cloud_data_present(self):
         """seed_pmap_id_from_local must not overwrite when data is already set."""
         coord = _make_coordinator_v250_coordinator()
-        coord.data = {"pmaps": [], "mission_history_raw": []}
+        coord.data = {"pmaps": [], "missions": []}
         coord._seeded_pmap_id = "existing_seed"
         coord.seed_pmap_id_from_local({"pmaps": [{"new_pmap": "v1"}]})
         # Seed must not have changed
@@ -2121,7 +2052,7 @@ class TestCloudUpdate:
     async def test_an_unexpected_history_error_leaves_history_empty(self, hass):
         c = _full(hass, get_mission_history={"side_effect": ValueError("odd payload")})
         data = await c._async_update_data()
-        assert data["mission_history_raw"] == []
+        assert data["missions"] == []
 
     @pytest.mark.asyncio
     async def test_an_expired_session_asks_for_reauthentication(self, hass):
@@ -2181,14 +2112,14 @@ class TestCloudUpdateShapes:
         c._mission_archive = MagicMock()
         c._mission_archive.async_delta_update = AsyncMock()
         data = await c._async_update_data()
-        fed = [r["nMssn"] for r in c._mission_archive.async_delta_update.await_args.args[0]]
+        fed = [r.number for r in c._mission_archive.async_delta_update.await_args.args[0]]
         assert fed == [1, 2]
-        assert [r["classified_result"] for r in data["mission_history_raw"]] == ["completed", "error_battery"]
+        assert [r.result for r in data["missions"]] == ["completed", "error_battery"]
 
     @pytest.mark.asyncio
     async def test_an_empty_history_list_is_empty_everywhere(self, hass):
         data = await _full(hass, get_mission_history={"return_value": []})._async_update_data()
-        assert data["mission_history"] == {} and data["mission_history_raw"] == []
+        assert data["mission_history"] == {} and data["missions"] == []
 
     @pytest.mark.asyncio
     async def test_an_older_dict_shaped_history_is_normalised(self, hass):
@@ -2280,7 +2211,7 @@ class TestPropertiesWithoutData:
 
     @pytest.mark.parametrize("name,empty", [
         ("parts", []), ("regions", []), ("zones", []),
-        ("raw_records", []),
+        ("missions", []), ("cloud_missions", []),
     ])
     def test_empty_when_there_is_no_data(self, hass, name, empty):
         c = _full(hass)
@@ -2307,13 +2238,13 @@ class TestDailyDirtDensity:
         from custom_components.roomba_plus.cloud_coordinator import _compute_daily_dirt_density
 
         ts = int(datetime(2026, 9, 21, 12, tzinfo=UTC).timestamp())
-        result = _compute_daily_dirt_density([
+        result = _compute_daily_dirt_density(cloud_missions([
             {"dirt": None, "sqft": 100, "startTime": ts},     # no dirt reading
             {"dirt": 5, "sqft": 0, "startTime": ts},          # no area
             {"dirt": 5, "sqft": 100},                          # no time
             {"dirt": 5, "sqft": 100, "startTime": 10**20},     # impossible time
             {"dirt": 10, "sqft": 100, "startTime": ts},
-        ])
+        ]))
         assert len(result) == 1
 
 
@@ -2528,11 +2459,11 @@ class TestAggregateHistory:
     """Tests for _aggregate_history — sums all individual mission records."""
 
     def test_empty_list_returns_empty(self):
-        assert _aggregate_history([]) == {}
+        assert _aggregate_history(cloud_missions([])) == {}
 
     def test_single_record_durationM(self):
         records = [{"durationM": 46, "done": True, "sqft": 174}]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 1
         assert result["runtimeStats"]["hr"] == 0
         assert result["runtimeStats"]["min"] == 46
@@ -2544,7 +2475,7 @@ class TestAggregateHistory:
             {"durationM": 60, "sqft": 200},
             {"durationM": 30, "sqft": 50},
         ]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 3
         assert result["runtimeStats"]["hr"] == 2   # 136 min = 2h16m
         assert result["runtimeStats"]["min"] == 16
@@ -2554,34 +2485,34 @@ class TestAggregateHistory:
         """#343 (@BookCatKid, j7): 90 minutes, all of them paused."""
         records = [{"runM": m, "durationM": d, "sqft": a} for m, d, a in (
             (11, 11, 113), (10, 10, 117), (11, 11, 115), (12, 12, 112), (0, 90, 0))]
-        assert _aggregate_history(records)["runtimeStats"] == {"hr": 0, "min": 44, "sqft": 457}
-        assert _aggregate_history(records[-1:])["runtimeStats"] == {"hr": 0, "min": 0, "sqft": 0}
+        assert _aggregate_history(cloud_missions(records))["runtimeStats"] == {"hr": 0, "min": 44, "sqft": 457}
+        assert _aggregate_history(cloud_missions(records[-1:]))["runtimeStats"] == {"hr": 0, "min": 0, "sqft": 0}
 
     def test_nMssn_from_record_not_len(self):
         """nMssn in each record is the LIFETIME count, not window size."""
         records = [{"durationM": 30, "nMssn": 414}] * 34
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 414  # lifetime, not 34
 
     def test_nMssn_fallback_to_len_when_absent(self):
         records = [{"durationM": 30}] * 34
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 34  # fallback
 
     def test_no_sqft_when_absent(self):
         records = [{"durationM": 46}, {"durationM": 30}]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert "sqft" not in result.get("runtimeStats", {})
 
     def test_handles_zero_duration(self):
         records = [{"durationM": 0, "sqft": 50}, {"durationM": 46}]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["runtimeStats"]["min"] == 46
 
-    def test_skips_non_dict_records(self):
-        records = [{"durationM": 46}, None, "bad", {"durationM": 30}]
-        result = _aggregate_history(records)
-        assert result["bbmssn"]["nMssn"] == 4  # counts all items
+    def test_without_a_number_the_missions_are_counted(self):
+        records = [{"durationM": 46}, {"durationM": 30}]
+        result = _aggregate_history(cloud_missions(records))
+        assert result["bbmssn"]["nMssn"] == 2  # no mission has a number
         assert result["runtimeStats"]["hr"] == 1
         assert result["runtimeStats"]["min"] == 16
 
@@ -2589,7 +2520,7 @@ class TestAggregateHistory:
         """Simulate 980 with 34 missions: nMssn=414 lifetime, avg 33 runM each."""
         records = [{"runM": 33, "durationM": 33, "sqft": 200,
                     "done": "done", "nMssn": 414}] * 34
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         # nMssn from record = lifetime total
         assert result["bbmssn"]["nMssn"] == 414
         # 34 * 33 = 1122 min = 18h42m (using runM)
@@ -2600,7 +2531,7 @@ class TestAggregateHistory:
     def test_runM_preferred_over_durationM(self):
         """runM (actual cleaning) preferred over durationM (incl. recharge)."""
         records = [{"runM": 40, "durationM": 85, "nMssn": 10}]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         # 40 min (runM), not 85 (durationM)
         assert result["runtimeStats"]["hr"] == 0
         assert result["runtimeStats"]["min"] == 40
@@ -2614,7 +2545,7 @@ class TestAggregateHistory:
             "nMssn": 414, "pauseId": 17, "pauseM": 0,
             "runM": 33, "saves": 1, "sqft": 237,
         }]
-        result = _aggregate_history(records)
+        result = _aggregate_history(cloud_missions(records))
         assert result["bbmssn"]["nMssn"] == 414
         assert result["runtimeStats"]["min"] == 33
         assert result["runtimeStats"]["sqft"] == 237
@@ -3127,7 +3058,7 @@ class TestUpdateFailureSuppression:
 # Field records, verbatim where it matters (ids shortened, BLIDs out).
 
 from custom_components.roomba_plus.cloud_coordinator import pmap_committed_version  # noqa: E402
-from tests.mission_records import cloud_with_maps, record_of
+from tests.mission_records import cloud_mission, cloud_missions, cloud_with_maps, iso, record_of
 
 
 def _field_pmap(pmap_id, *, active, creator, user, last_user, robot=None):
@@ -3382,7 +3313,7 @@ class TestAgainstTheFakeCloud:
             assert len([u for u in history if "maxReports=" in u]) == 1, history
             assert cloud.calls(r"^/v1/robots/0123456789ABCDEF/parts$") == 1
             assert [p["pmap_id"] for p in coordinator.data["pmaps"]] == ["D8MepS5KRD6DTWlG-g5IEw"]
-            assert [r["nMssn"] for r in coordinator.data["mission_history_raw"]] == [434, 433, 432]
+            assert [r.number for r in coordinator.data["missions"]] == [434, 433, 432]
         finally:
             await replay.unload()
 

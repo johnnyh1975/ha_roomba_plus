@@ -7,6 +7,7 @@ read. Phase sets stay in const (4.7-4).
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 from typing import Any, Final
 
@@ -108,6 +109,22 @@ def classify_mission_result(record: dict[str, Any]) -> str:
             done, done_raw, pause_id,
         )
     return "unknown"
+
+
+#: The mission store's results in the words of classify_mission_result().
+_CLOUD_WORDS: Final[dict[str, str]] = {
+    "stuck_and_resumed": "completed",
+    "stuck_and_abandoned": "stuck",
+}
+
+
+def in_cloud_words(record: MissionRecord) -> MissionRecord:
+    """A stored mission with its result as the cloud's history says it, for
+    the figures both are worked out for."""
+    result = record.result or "unknown"
+    if result == "error" and record.error_code:
+        result = f"error_{record.error_code}"
+    return replace(record, result=_CLOUD_WORDS.get(result, result))
 
 
 def mission_counts(record: MissionRecord) -> dict[str, Any]:
