@@ -796,7 +796,7 @@ class MissionArchive:
         error_in_mission: list[int] = []
         unknown_types: list[str] = []
         _known_types = {
-            "room", "traversal", "recharge", "evac",
+            "room", "traversal", "charge", "evac",
             "kidnap", "reloc", "disc", "error", "missionstart",
         }
 
@@ -834,7 +834,7 @@ class MissionArchive:
                     if rid and rid not in traversal_rids:
                         traversal_rids.append(rid)
 
-            elif ev_type == "recharge":
+            elif ev_type == "charge":
                 recharge_count += 1
             elif ev_type == "evac":
                 evac_count += 1
@@ -854,6 +854,10 @@ class MissionArchive:
 
         # ── WiFi signals from wlBars histogram ────────────────────────────
         wl_bars = raw.get("wlBars") if isinstance(raw.get("wlBars"), list) else None
+
+        # The robot's own count wins over the events.
+        if raw.get("chrgs") is not None:
+            recharge_count = _safe_int(raw["chrgs"])
 
         # ── Top-level fields ──────────────────────────────────────────────
         pause_id = int(raw.get("pauseId", 0) or 0)
@@ -966,7 +970,7 @@ class MissionArchive:
                     {k: str(v) for k, v in t_data.items() if k in ("srcRid", "dstRid")},
                 ])
 
-            elif ev_type in ("recharge", "evac", "kidnap", "reloc", "disc"):
+            elif ev_type in ("charge", "evac", "kidnap", "reloc", "disc"):
                 events.append([ev_type, {}])
 
             elif ev_type == "error":

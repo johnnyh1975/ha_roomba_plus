@@ -9,9 +9,12 @@ from __future__ import annotations
 
 
 
+import json
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
+from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -27,6 +30,19 @@ from custom_components.roomba_plus import mission_archive as ma
 from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.mission_store import MissionStore
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _histories(node: Any) -> list[dict[str, Any]]:
+    """Every mission history record with a timeline in a recording."""
+    if isinstance(node, list):
+        return [r for item in node for r in _histories(item)]
+    if not isinstance(node, dict):
+        return []
+    own = [node] if isinstance(node.get("timeline"), dict) and "chrgs" in node else []
+    return own + [r for item in node.values() for r in _histories(item)]
 
 
 _NOW_TS = int(datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC).timestamp())
@@ -236,10 +252,28 @@ class TestParseDerived:
         d = self.archive._parse_derived(raw)
         assert d["planned_room_order"] == ["19", "21"]
 
+    @pytest.mark.parametrize("name", [
+        "prime_x1_app_rooms_evac", "prime_mini_ha_room_stopped_sent_home",
+    ])
+    def test_recharges_of_recorded_histories(self, name):
+        """The events are called `charge`; `recharge` was counted, which no
+        history has. With and without the robot's own count, `chrgs`."""
+        text = (FIXTURES / "recordings" / f"{name}.json").read_text(encoding="utf-8")
+        recharged = [r for r in _histories(json.loads(text)) if r["chrgs"]]
+        assert recharged
+        for record in recharged:
+            assert self.archive._parse_derived(record)["recharge_count"] == record["chrgs"]
+            bare = {k: v for k, v in record.items() if k != "chrgs"}
+            assert self.archive._parse_derived(bare)["recharge_count"] == record["chrgs"]
+
+    def test_the_robots_own_recharge_count_wins(self):
+        raw = {**_raw(fin_events=[{"type": "charge"}]), "chrgs": 0}
+        assert self.archive._parse_derived(raw)["recharge_count"] == 0
+
     def test_recharge_kidnap_count(self):
         raw = _raw(fin_events=[
-            {"type": "recharge"},
-            {"type": "recharge"},
+            {"type": "charge"},
+            {"type": "charge"},
             {"type": "kidnap"},
         ])
         d = self.archive._parse_derived(raw)

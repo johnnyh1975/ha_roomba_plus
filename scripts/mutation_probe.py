@@ -3781,6 +3781,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            if name is None:\n",
         ("tests/test_prime_coordinator.py",),
     ),
+    Mutation(
+        "AA34", "the archive counts recharges under a name no history has (4.9.2)",
+        "mission_archive.py",
+        '            elif ev_type == "charge":\n',
+        '            elif ev_type == "recharge":\n',
+        ("tests/test_mission_archive.py",),
+    ),
+    Mutation(
+        "AA35", "the trends leave out the cleans before a long break, not after it (4.9.2)",
+        "sensor_cloud.py",
+        "            left_out.update(range(max(0, i - _CATCH_UP_CLEANS), i))\n",
+        "            left_out.update(range(i, i + _CATCH_UP_CLEANS))\n",
+        ("tests/test_sensor_cloud.py",),
+    ),
 )
 
 
