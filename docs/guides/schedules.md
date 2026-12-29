@@ -34,7 +34,7 @@ On Prime, each schedule has a switch to turn it on and off, and it is the target
 
 **Applies to:** Prime and Classic
 
-**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Per-room options go in `room_passes`, each `{name, two_pass, careful}` — a room's own two passes and Careful Drive — matched to the scheduled rooms by their resolved id, so a duplicate name, an id or a misspelling can no longer land an option on the wrong room; an option naming a room the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean. Careful Drive needs the robot's field for it to be confirmed first, or the schedule is refused rather than written without it.
+**On Classic**, name the rooms (by name, by slug, or by id as the REST list shows it) and they are cleaned in the order given. Per-room options go in `room_passes`, each `{name, two_pass, careful}` — a room's own two passes and Careful Drive — named like the rooms themselves; an option for a room that the schedule does not clean is refused. Updating the rooms keeps the options of a room that stays unless the call names new ones for it, and `rooms: []` turns the schedule back into a whole-home clean. Careful Drive needs the robot's field for it to be confirmed first, or the schedule is refused rather than written without it.
 
 The rest of this section describes a Prime schedule.
 

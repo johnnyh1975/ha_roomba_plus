@@ -86,7 +86,7 @@ from .models import (
     prime_names_on_map,
     prime_reported_map,
 )
-from .cloud_coordinator import committed_pmapv_id
+from .cloud_coordinator import committed_pmapv_id, user_made_pmapv_id
 from .robot_log import robot_logger
 from .prime_rest import prime_rest
 from .prime_start_choice import prime_suction_pick_level, prime_wetness_pick_level
@@ -3219,6 +3219,11 @@ def resolve_user_pmapv_id(
        @cburrell16's favourites (#183), @FJSoninC's j7+ and
        @ScenicSystemsLLC's two S9+ -- and the app keeps it current,
        since its own favourites run on it.
+       A SCHEDULE GIVES WAY TO A NEWER MAP (4.9.3). Roomba+ writes
+       schedules with rooms too (#336), and nobody renews their version
+       after a map edit. So where a schedule holds the newest stored
+       version, a newer one of the cloud goes first, if the user made it
+       (user_made_pmapv_id); the robot's own is always newer and fails.
     2. The cloud's committed version of THIS map (committed_pmapv_id;
        which field, and why never the robot's own: pmap_committed_version).
     3. Without cloud data, what the robot and the app have used for this
@@ -3240,8 +3245,13 @@ def resolve_user_pmapv_id(
         return None
     favorites = cloud_data.get("favorites") if isinstance(cloud_data, dict) else None
     failed = _version_that_failed(state, pmap_id)
+    stored = _app_stored_pmapv_id(state, pmap_id, favorites)
+    edited = user_made_pmapv_id(cloud_data, pmap_id)
+    from_schedule = stored != _app_stored_pmapv_id({}, pmap_id, favorites)
     candidates = (
-        ("app favourite/schedule", _app_stored_pmapv_id(state, pmap_id, favorites)),
+        ("cloud map, newer than the schedule",
+         edited if edited and stored and from_schedule and edited > stored else None),
+        ("app favourite/schedule", stored),
         ("cloud map", committed_pmapv_id(cloud_data, pmap_id)),
         ("robot state", _resolve_pmapv_id(state, pmap_id, favorites=favorites)),
     )
