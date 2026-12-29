@@ -66,9 +66,8 @@ def test_cleaned_rooms_are_listed_in_the_order_they_were_cleaned():
 def test_archived_visits_are_in_order_and_time_per_room_is_filled():
     derived = MissionArchive()._parse_derived({**_eva(), "startTime": 1790615250})
     assert [v["rid"] for v in derived["room_visits"]] == ["10", "16"]
-    # From arriving in room 10 to arriving in room 16; the last room has
-    # no next event to measure against.
-    assert MissionArchive.time_per_room(derived["room_visits"]) == {"10": 251}
+    # Uses each room's own ets - ts (matches timeline_room_seconds below).
+    assert MissionArchive.time_per_room(derived["room_visits"]) == {"10": 233, "16": 742}
     assert [p["rid"] for p in MissionArchive.mission_path(derived["room_visits"])] == ["10", "16"]
 
 

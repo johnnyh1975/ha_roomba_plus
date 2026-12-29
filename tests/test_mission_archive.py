@@ -196,7 +196,8 @@ class TestParseDerived:
     def test_room_visits_captures_rid_and_ts(self):
         """v3.2.0 ROOM-ACCESS — every room finEvent's (rid, ts) is kept,
         confirmed against the real PyRoomba r.json schema (see
-        MISSIONSTORE_FIELD_REGISTRY.md)."""
+        MISSIONSTORE_FIELD_REGISTRY.md). The next boundary event's ts
+        bounds an earlier room visit's optional ets."""
         raw = _raw(fin_events=[
             {"type": "room", "ts": 1696660084,
              "room": {"rid": "1", "status": 0, "passCount": 1, "totalArea": 174}},
@@ -205,9 +206,73 @@ class TestParseDerived:
         ])
         d = self.archive._parse_derived(raw)
         assert d["room_visits"] == [
-            {"rid": "1", "ts": 1696660084},
+            {"rid": "1", "ts": 1696660084, "ets": 1696660945},
             {"rid": "2", "ts": 1696660945},
         ]
+
+    def test_room_visits_retains_valid_ets(self):
+        """#349 — retain optional ets when numeric, finite, and >= ts."""
+        raw = _raw(fin_events=[
+            {"type": "room", "ts": 1797879669, "ets": 1797879919,
+             "room": {"rid": "15", "status": 0}},
+            {"type": "travel", "ts": 1797879919, "ets": 1797879924,
+             "travel": {"dest": "room", "rid": "3"}},
+            {"type": "room", "ts": 1797879924, "ets": 1797879951,
+             "room": {"rid": "3", "status": 0}},
+        ])
+        d = self.archive._parse_derived(raw)
+        assert d["room_visits"] == [
+            {"rid": "15", "ts": 1797879669, "ets": 1797879919},
+            {"rid": "3", "ts": 1797879924, "ets": 1797879951},
+        ]
+
+    def test_room_visits_drops_invalid_ets(self):
+        """#349 — keep legacy {rid, ts} shape when ets is absent or invalid
+        and there is no later boundary event."""
+        for bad_ets in (99, "bad", True, None, float("inf")):
+            raw = _raw(fin_events=[
+                {"type": "room", "ts": 100, "ets": bad_ets, "room": {"rid": "1", "status": 0}},
+            ])
+            assert self.archive._parse_derived(raw)["room_visits"] == [
+                {"rid": "1", "ts": 100},
+            ]
+        raw_eq = _raw(fin_events=[
+            {"type": "room", "ts": 600, "ets": 600, "room": {"rid": "6", "status": 0}},
+        ])
+        assert self.archive._parse_derived(raw_eq)["room_visits"] == [
+            {"rid": "6", "ts": 600, "ets": 600},
+        ]
+
+    def test_room_visits_caps_constant_mission_end_ets_at_next_boundary(self):
+        """PR #351 — older captures repeat the mission-end ets on every event;
+        cap each room visit at the next room/travel/charge/evac event's ts."""
+        mission_end = 1000
+        raw = _raw(fin_events=[
+            {"type": "room", "ts": 100, "ets": mission_end,
+             "room": {"rid": "1", "status": 0}},
+            {"type": "travel", "ts": 250, "ets": mission_end,
+             "travel": {"dest": "room", "rid": "2"}},
+            {"type": "room", "ts": 270, "ets": mission_end,
+             "room": {"rid": "2", "status": 0}},
+            {"type": "traversal", "ts": 350, "ets": mission_end,
+             "traversal": {"rid": "9"}},
+            {"type": "evac", "ts": 400, "ets": mission_end},
+            {"type": "room", "ts": 450, "ets": mission_end,
+             "room": {"rid": "3", "status": 0}},
+            {"type": "charge", "ts": 600, "ets": mission_end},
+            {"type": "room", "ts": 700, "ets": mission_end,
+             "room": {"rid": "4", "status": 0}},
+        ])
+        visits = self.archive._parse_derived(raw)["room_visits"]
+        assert visits == [
+            {"rid": "1", "ts": 100, "ets": 250},
+            {"rid": "2", "ts": 270, "ets": 400},
+            {"rid": "3", "ts": 450, "ets": 600},
+            {"rid": "4", "ts": 700, "ets": 1000},
+        ]
+        assert MissionArchive.time_per_room(visits) == {
+            "1": 150, "2": 130, "3": 150, "4": 300,
+        }
 
     def test_room_visits_preserves_original_order(self):
         """Order matters — time-per-room is derived from consecutive
@@ -353,6 +418,50 @@ class TestTimePerRoom:
         dwell times."""
         visits = [{"rid": "1", "ts": 100}, {"rid": "2", "ts": 100}]
         assert MissionArchive.time_per_room(visits) == {}
+
+    def test_single_room_with_ets(self):
+        """#349 — single-room mission 945 (Kitchen rid 15) uses ets - ts."""
+        raw = _raw(n_mssn=945, fin_events=[
+            {"type": "room", "ts": 1798512335, "ets": 1798512951,
+             "room": {"rid": "15", "status": 0}},
+        ])
+        visits = MissionArchive()._parse_derived(raw)["room_visits"]
+        assert MissionArchive.time_per_room(visits) == {"15": 616}
+
+    def test_multi_room_with_travel_and_final_room_ets(self):
+        """#349 — mission 933 excludes 5s of travel and includes final room."""
+        raw = _raw(n_mssn=933, fin_events=[
+            {"type": "room", "ts": 1797879669, "ets": 1797879919,
+             "room": {"rid": "15", "status": 0}},
+            {"type": "travel", "ts": 1797879919, "ets": 1797879924,
+             "travel": {"dest": "room", "rid": "3"}},
+            {"type": "room", "ts": 1797879924, "ets": 1797879951,
+             "room": {"rid": "3", "status": 0}},
+        ])
+        visits = MissionArchive()._parse_derived(raw)["room_visits"]
+        assert MissionArchive.time_per_room(visits) == {"15": 250, "3": 27}
+
+    def test_invalid_or_malformed_ets_never_negative(self):
+        """#349 — invalid/malformed ets does not produce negative durations."""
+        for bad_ets in (50, "bad", None, True, float("nan"), float("inf")):
+            visits = [{"rid": "1", "ts": 100, "ets": bad_ets}]
+            assert MissionArchive.time_per_room(visits) == {}
+
+    def test_legacy_entries_fall_back_to_next_ts(self):
+        """#349 — entries without valid ets fall back to next_ts - ts."""
+        visits = [
+            {"rid": "1", "ts": 100},
+            {"rid": "2", "ts": 160, "ets": 210},
+        ]
+        assert MissionArchive.time_per_room(visits) == {"1": 60, "2": 50}
+
+    def test_zero_duration_ets_ignored_without_fallback(self):
+        """#349 — valid ets == ts yields 0s (ignored), not next_ts - ts."""
+        visits = [
+            {"rid": "1", "ts": 100, "ets": 100},
+            {"rid": "2", "ts": 160, "ets": 200},
+        ]
+        assert MissionArchive.time_per_room(visits) == {"2": 40}
 
 
 class TestFindByNMssn:

@@ -2454,23 +2454,27 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
         coverage_by_room = gs.coverage_by_polygon(polygons) if gs is not None else {}
         stuck_by_room = gs.stuck_by_polygon(polygons) if gs is not None else {}
 
-        # Aggregate time-per-room across mission history, then normalise
-        # by each room's area to get seconds/m2 (comparable across
-        # differently-sized rooms).
+        # Average time-per-room across missions that recorded a positive
+        # time for that room, then normalise by room area to get
+        # seconds/m2 (so rooms cleaned more often aren't penalised).
         time_by_room: dict[str, int] = {}
+        missions_by_room: dict[str, int] = {}
         archive = data.mission_archive
         if archive is not None:
             from .mission_archive import MissionArchive
             for record in archive.all_derived_oldest_first():
                 visits = record.get("room_visits") or []
                 for rid, seconds in MissionArchive.time_per_room(visits).items():
-                    time_by_room[rid] = time_by_room.get(rid, 0) + seconds
+                    if seconds > 0:
+                        time_by_room[rid] = time_by_room.get(rid, 0) + seconds
+                        missions_by_room[rid] = missions_by_room.get(rid, 0) + 1
 
         time_per_area_by_room: dict[str, float] = {}
         for rid, seconds in time_by_room.items():
             area = areas_m2.get(rid)
-            if area and area > 0:
-                time_per_area_by_room[rid] = seconds / area
+            count = missions_by_room.get(rid, 0)
+            if area and area > 0 and count > 0:
+                time_per_area_by_room[rid] = (seconds / count) / area
 
         from .robot_profile_store import RobotProfileStore
         raw_scores = RobotProfileStore.room_accessibility_scores(
