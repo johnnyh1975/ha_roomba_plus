@@ -14,6 +14,7 @@ import datetime
 from typing import Any
 import pytest
 from datetime import timezone
+from custom_components.roomba_plus.room_dirt import RoomDirt
 from custom_components.roomba_plus.api_views import _local_record_to_unified
 from custom_components.roomba_plus.api_views import _VALID_FORMATS
 import math
@@ -2893,9 +2894,13 @@ class TestMoreHistoryBranches:
                "duration_min": 60})
         data = _make_runtime_data(mission_store=_make_mission_store([rec]))
         data.cloud_coordinator.daily_dirt_density = {}
-        data.robot_profile_store = MagicMock(room_dirt_relative=MagicMock(return_value={"3": 1.4}))
+        data.robot_profile_store = MagicMock(room_dirt=RoomDirt.from_dict({
+            "up": {"3": {"index": 3, "counted_until": 1}, "4": {"index": 1, "counted_until": 1}},
+            "down": {"3": {"index": 9, "counted_until": 1}},
+        }))
+        data.cloud_coordinator.active_pmap_id = "up"
         status, body = await _get(_hass_with(data), format="summary")
-        assert status == 200 and body[0]["room_dirt_index"] == {"3": 1.4}
+        assert status == 200 and body[0]["room_dirt_index"] == {"3": 1.5, "4": 0.5}
 
     @pytest.mark.asyncio
     async def test_hazards_are_named_by_room_when_the_map_is_aligned(self):

@@ -19,11 +19,12 @@ import statistics
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+from custom_components.roomba_plus.room_dirt import RoomDirt
 from typing import Any
 from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
-from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, record_of
+from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, iso, record_of
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -1196,6 +1197,7 @@ def _derived_v280_l5_arc(
     """Build a minimal derived record for testing."""
     return {
         "nMssn": n_mssn,
+        "end_ts": iso(n_mssn * 86400),
         "result": "completed",
         "rooms_completed": rooms or {},
     }
@@ -1297,6 +1299,11 @@ class TestSeedL3FromArchive:
         assert abs(ms.archive_baseline["duration_mean"] - 50.0) < 0.01
 
 
+def _index(rps: RobotProfileStore) -> dict[str, float]:
+    """The figure of each room of a robot whose map is not known."""
+    return {rid: room["index"] for rid, room in rps.room_dirt.to_dict().get("", {}).items()}
+
+
 class TestSeedL5FromArchive:
     async def _seed(
         self,
@@ -1320,36 +1327,14 @@ class TestSeedL5FromArchive:
         return rps, store_mock
 
     @pytest.mark.asyncio
-    async def test_only_missions_on_the_active_map_seed_the_index(self):
-        """Room 1 upstairs and room 1 downstairs shared one figure."""
-        from custom_components.roomba_plus import _async_seed_l5_from_archive
-
-        def _on(n, pmap_id, passes):
-            return {
-                "nMssn": n, "pmaps_info": [{"pmap_id": pmap_id}],
-                "rooms_completed": {"1": {"passes": passes, "area": 100.0}},
-            }
-
-        index = []
-        for missions in ([_on(1, "down", 1)], [_on(1, "down", 1), _on(2, "up", 9)]):
-            store = RobotProfileStore()
-            with patch.object(RobotProfileStore, "async_save", new=AsyncMock()):
-                await _async_seed_l5_from_archive(
-                    MagicMock(), "e", archive_of(missions), store,
-                    cloud_with_maps("up", "down"),
-                )
-            index.append(store.room_dirt_index)
-        assert index[0] and index[0] == index[1]
-
-    @pytest.mark.asyncio
     async def test_seeds_room_dirt_index(self):
         archive = _make_archive_v280_l5_arc([
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 1, "area": 150.0}}),
             _derived_v280_l5_arc(2, rooms={"19": {"passes": 2, "area": 150.0}}),
         ])
         rps, _ = await self._seed(archive)
-        assert "19" in rps.room_dirt_index
-        assert rps.room_dirt_index["19"] > 0
+        assert "19" in _index(rps)
+        assert _index(rps)["19"] > 0
 
     @pytest.mark.asyncio
     async def test_ema_oldest_first_ordering(self):
@@ -1378,20 +1363,20 @@ class TestSeedL5FromArchive:
             await _async_seed_l5_from_archive(hass, "e", archive_low, rps_low, None)
             await _async_seed_l5_from_archive(hass, "e", archive_high, rps_high, None)
 
-        assert rps_high.room_dirt_index["19"] > rps_low.room_dirt_index["19"]
+        assert _index(rps_high)["19"] > _index(rps_low)["19"]
 
     @pytest.mark.asyncio
     async def test_guard_already_seeded(self):
-        """Skips when room_dirt_index already has data."""
+        """Skips when the dirt figures already have data."""
         rps = _make_rps()
-        rps.room_dirt_index["19"] = 1.5  # pre-populated
+        rps.room_dirt = RoomDirt.from_dict({"": {"19": {"index": 1.5, "counted_until": 1}}})
 
         archive = _make_archive_v280_l5_arc([
             _derived_v280_l5_arc(1, rooms={"21": {"passes": 2, "area": 100.0}}),
         ])
         _, store_mock = await self._seed(archive, rps)
         # 21 should NOT have been added (guard hit)
-        assert "21" not in rps.room_dirt_index
+        assert "21" not in _index(rps)
         store_mock.async_save.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1402,7 +1387,7 @@ class TestSeedL5FromArchive:
             initial_load_done=False,
         )
         rps, store_mock = await self._seed(archive)
-        assert rps.room_dirt_index == {}
+        assert _index(rps) == {}
         store_mock.async_save.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1411,7 +1396,7 @@ class TestSeedL5FromArchive:
         archive = MissionArchive()
         archive._initial_load_done = True
         rps, store_mock = await self._seed(archive)
-        assert rps.room_dirt_index == {}
+        assert _index(rps) == {}
         store_mock.async_save.assert_not_called()
 
     @pytest.mark.asyncio
@@ -1421,7 +1406,7 @@ class TestSeedL5FromArchive:
             _derived_v280_l5_arc(1, rooms={"19": {"passes": 2, "area": 0.0}}),
         ])
         rps, _ = await self._seed(archive)
-        assert "19" not in rps.room_dirt_index
+        assert "19" not in _index(rps)
 
     @pytest.mark.asyncio
     async def test_saves_when_seeded(self):
@@ -1446,9 +1431,9 @@ class TestSeedL5FromArchive:
             }),
         ])
         rps, _ = await self._seed(archive)
-        assert "19" in rps.room_dirt_index
-        assert "21" in rps.room_dirt_index
-        assert "5" in rps.room_dirt_index
+        assert "19" in _index(rps)
+        assert "21" in _index(rps)
+        assert "5" in _index(rps)
 
 
 class TestUpdateRobotProfileStoreMissionStats:

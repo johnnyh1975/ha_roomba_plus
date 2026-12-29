@@ -449,9 +449,10 @@ class MissionHistoryView(RoombaPlusView):
             _room_dirt_relative: dict[str, float] | None = None
             _rps = getattr(data, "robot_profile_store", None)
             if _rps is not None:
-                rd = _rps.room_dirt_relative()
-                if rd:
-                    _room_dirt_relative = rd
+                _room_dirt_relative = _rps.room_dirt.relative(
+                    data.cloud_coordinator.active_pmap_id
+                    if data.cloud_coordinator is not None else None
+                ) or None
 
             result = [
                 {

@@ -4362,29 +4362,23 @@ async def _async_update_robot_profile_store(
     v2.6.0 L5/L6 — called after each successful cloud refresh.
     Moved from __init__.py to callbacks.py (SETUP-SPLIT Teil B, v3.0.0).
     """
-    from .const import SQFT_TO_M2
     changed = False
 
     # L3/L8: mission duration/area baseline
     if robot_profile_store.update_mission_stats(mission_store.query(days=30)):
         changed = True
 
-    # L5: per-room dirtiness from latest record's timeline
+    # Every mission whose timeline has come since the last refresh.
+    cloud = entry.runtime_data.cloud_coordinator
+    if robot_profile_store.room_dirt.learn(
+        mission_store.query(days=30),
+        cloud.map_id_of if cloud is not None else lambda record: record.map_id or "",
+    ):
+        changed = True
+
     records = mission_store.query(days=1)
     if records:
         latest = records[-1]
-        # Only on the active map: the index has one figure per region id,
-        # read with that map's room names.
-        cloud = entry.runtime_data.cloud_coordinator
-        on_map = cloud is None or cloud.ran_on_map(latest)
-        for room in reports(latest.events, ROOM) if on_map else ():
-            # The size of the room, not the floor of every pass: divided by
-            # that, a room cleaned twice would read less dirty.
-            area_m2 = (room.size or 0.0) * SQFT_TO_M2
-            if room.finished and room.passes and room.passes > 0 and area_m2 > 0:
-                robot_profile_store.update_room_dirt_index(room.region_id, room.passes, area_m2)
-                changed = True
-
         # v3.3.0 CROSS-CORR — pair the pending mission-start snapshot with
         # this record's cloud-enriched dirt count (the dirt field only
         # exists post-enrichment, never at local MQTT mission end).

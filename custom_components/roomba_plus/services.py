@@ -1812,7 +1812,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
     when:
     - it has >= _SMART_ORDER_MIN_MISSIONS recorded cleanings (the EMA is
       not trustworthy on thin data), AND
-    - its relative dirt (room_dirt_relative) is >= 1.0 — at or above
+    - its relative dirt (RoomDirt.relative) is >= 1.0 — at or above
       the household average. Below-average rooms are not "dirty rooms".
 
     No qualifying room -> WHOLE-HOUSE clean as the fallback (per spec):
@@ -1913,8 +1913,8 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
             visit_counts = ms.room_visit_counts(
                 region_map, None, regions_by_pmap_for(data)
             )
-            relative = rps.room_dirt_relative()          # rid-keyed
-            index = dict(rps.room_dirt_index)            # rid-keyed
+            cloud = data.cloud_coordinator
+            relative = rps.room_dirt.relative(cloud.active_pmap_id if cloud else None)
             qualifying = []
             for rid, rel in relative.items():
                 name = region_map.get(rid, rid)
@@ -1922,7 +1922,7 @@ async def async_handle_auto_clean_dirty_rooms(call: ServiceCall) -> None:
                     continue
                 if visit_counts.get(name, 0) < _SMART_ORDER_MIN_MISSIONS:
                     continue
-                qualifying.append((index.get(rid, 0.0), name))
+                qualifying.append((rel, name))
             qualifying.sort(reverse=True)                # dirtiest first
             candidates = [name for _, name in qualifying]
 

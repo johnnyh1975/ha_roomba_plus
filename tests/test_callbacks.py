@@ -3366,26 +3366,26 @@ class TestL5CorrelationFinalizeGlue:
             "2026-07-04T10:00:00+00:00", 7.0
         )
 
-    @pytest.mark.parametrize(("pmap_id", "learned"), [("down", 1), ("up", 0)])
-    def test_the_dirt_index_learns_from_the_active_map_only(self, pmap_id, learned):
+    def test_each_map_learns_its_own_dirt_figures(self):
         from custom_components.roomba_plus.callbacks import (
             _async_update_robot_profile_store,
         )
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
         hass, entry, _recorded, mission_store = _make_callback_env()
         entry.runtime_data.cloud_coordinator = cloud_with_maps("up", "down")
-        rps = MagicMock()
+        rps = RobotProfileStore()
         rps.async_save = AsyncMock()
-        mission_store.query.return_value = [record_of({
-            "id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
+        mission_store.query.return_value = records_of([{
+            "id": f"m_{pmap_id}", "ended_at": "2026-07-04T10:00:00+00:00",
             "pmaps_info": [{"pmap_id": pmap_id}],
             "timeline": {"finEvents": [
                 {"type": "room", "room": {"rid": "1", "status": 0, "passCount": 2, "area": 100}},
             ]},
-        })]
+        } for pmap_id in ("up", "down")])
         hass.loop.run_until_complete(
             _async_update_robot_profile_store(hass, entry, mission_store, rps)
         )
-        assert rps.update_room_dirt_index.call_count == learned
+        assert set(rps.room_dirt.to_dict()) == {"up", "down"}
 
     def test_missing_dirt_field_does_not_call_finalize(self):
         """Pre-enrichment records (dirt not yet merged) must not call
@@ -3397,6 +3397,7 @@ class TestL5CorrelationFinalizeGlue:
         hass, entry, _recorded, mission_store = _make_callback_env()
         rps = MagicMock()
         rps.update_mission_stats.return_value = False
+        rps.room_dirt.learn.return_value = False
         record = record_of({"id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
                   "timeline": {"finEvents": []}})
         mission_store.query.return_value = [record]
@@ -6102,7 +6103,6 @@ class TestProfileStoreLearning:
         await cb._async_update_robot_profile_store(hass, entry, ms, rps)
         rps.update_coverage_baseline.assert_called_once_with(0.8)
         rps.update_lifetime_sqft_tracking.assert_called_once_with(4000.0)
-        rps.update_room_dirt_index.assert_not_called(), "an unfinished pass teaches nothing"
 
 
 class TestSmallHelpers:
