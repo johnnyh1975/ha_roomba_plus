@@ -116,17 +116,20 @@ def _wall_and_door_mm(options: Mapping[str, Any] | None) -> tuple[float, float]:
 def _draw_polygon_walls(
     draw: Any,
     found: PolygonWalls,
-    to_px: Callable[[float, float], tuple[int, int]],
+    to_px: Callable[[float, float], tuple[float, float]],
     px_per_mm: float,
 ) -> None:
     """Walls as thick as set; a door as a thin line across its opening,
     an open passage as the opening alone."""
-    width = max(2, int(round(found.wall_mm * px_per_mm)))
+    width = max(2, round(found.wall_mm * px_per_mm))
     for wall in found.walls:
         draw.line([to_px(*wall.a), to_px(*wall.b)], fill=ROOMS_MAP_WALL, width=width)
     for opening in found.openings:
         if not opening.open:
-            draw.line([to_px(*opening.a), to_px(*opening.b)], fill=ROOMS_MAP_DOOR, width=2)
+            draw.line(
+                [to_px(*opening.a), to_px(*opening.b)],
+                fill=ROOMS_MAP_DOOR, width=2,
+            )
 
 
 #: Map attributes kept out of the recorder (4.5.0). Room outlines,

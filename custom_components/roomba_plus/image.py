@@ -274,6 +274,8 @@ async def async_setup_entry(
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         if data.prime_robot is not None:
             # TWO ENTITIES, not one replacing the other.
+            # Keep rooms_map as image/png for Home Assistant notifications;
+            # cleaning_map is the additive SVG view for sharp zooming.
             #
             # PrimeMapImage shows iRobot's own rendered PNG -- where the
             # robot ACTUALLY CLEANED. PrimeRoomsImage shows the floor

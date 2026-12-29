@@ -34,8 +34,10 @@ Pure and Home Assistant-free: areas and doors come in as plain values.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import chain, groupby
 import math
 import statistics
 
@@ -725,8 +727,16 @@ def polygon_walls(
     polygons: Mapping[str, Sequence[Point]],
     wall_mm: float = DEFAULT_WALL_MM,
     door_mm: float = DEFAULT_DOOR_MM,
+    *,
+    keep_short_walls: bool = False,
 ) -> PolygonWalls:
-    """Walls and openings of a map's room polygons (see above)."""
+    """Walls and openings of a map's room polygons (see above).
+
+    Continuous vector paths need the short edges retained to close the
+    perimeter. The minimum recognised doorway and wall overlap stay fixed.
+    """
+    min_edge = 0.0 if keep_short_walls else MIN_PIECE_MM / 2
+    min_wall = 0.0 if keep_short_walls else MIN_PIECE_MM
     edges: list[_Line] = []
     for room, poly in polygons.items():
         pts = [(float(x), float(y)) for x, y in poly]
@@ -741,7 +751,7 @@ def polygon_walls(
         out = -1.0 if area2 > 0 else 1.0
         for i, p in enumerate(pts):
             q = pts[(i + 1) % len(pts)]
-            if math.dist(p, q) >= MIN_PIECE_MM / 2:
+            if p != q and math.dist(p, q) >= min_edge:
                 edges.append(_Line(room, p, q, out))
 
     shared: list[list[tuple[float, float]]] = [[] for _ in edges]
@@ -757,10 +767,10 @@ def polygon_walls(
             if (e.n[0] * f.n[0] + e.n[1] * f.n[1]) * e.out * f.out >= 0:
                 continue
             lo, hi = max(0.0, min(s0, s1)), min(e.length, max(s0, s1))
-            if hi - lo < MIN_PIECE_MM:
+            if hi <= lo or hi - lo < min_wall:
                 continue
             shared[i].append((lo, hi))
-            if e.room < f.room:
+            if e.room < f.room and hi - lo >= MIN_PIECE_MM:
                 width = hi - lo
                 openings.append(PolygonOpening(
                     e.at(lo), e.at(hi), e.room, f.room,
@@ -771,7 +781,7 @@ def polygon_walls(
     pieces: list[tuple[_Line, float, float]] = []
     for e, spans in zip(edges, shared, strict=True):
         for a, b in _intervals_minus((0.0, e.length), _merge_intervals(spans)):
-            if b - a >= MIN_PIECE_MM:
+            if b - a >= min_wall:
                 pieces.append((e, a, b))
 
     # Two rooms' wall pieces a wall apart: one wall, halfway.
@@ -800,6 +810,102 @@ def polygon_walls(
             taken[j].append((min(fl0, fl1), max(fl0, fl1)))
     for (e, a, b), cut in zip(pieces, taken, strict=True):
         for x, y in _intervals_minus((a, b), _merge_intervals(cut)):
-            if y - x >= MIN_PIECE_MM:
+            if y - x >= min_wall:
                 walls.append(PolygonWall(e.at(x), e.at(y)))
     return PolygonWalls(tuple(walls), tuple(openings), wall_mm, door_mm)
+
+
+def join_polygon_walls(found: PolygonWalls) -> list[list[Point]]:
+    """Join inferred wall pieces for drawing without crossing known openings."""
+    return _join_wall_paths(
+        [[wall.a, wall.b] for wall in found.walls], found.openings, aligned_only=False,
+    )
+
+
+def join_floor_plan_walls(
+    paths: Iterable[Sequence[Point]], openings: Iterable[PolygonOpening],
+) -> list[list[Point]]:
+    """Connect short breaks between aligned ends of detailed floor-plan walls."""
+    lines = [[point for point, _ in groupby(path)] for path in paths]
+    open_lines = [line for line in lines if len(line) >= 2 and line[0] != line[-1]]
+    closed_lines = [line for line in lines if len(line) >= 2 and line[0] == line[-1]]
+    return closed_lines + _join_wall_paths(open_lines, openings, aligned_only=True)
+
+
+def _points_toward(end: Point, inside: Point, other: Point) -> bool:
+    """Limit a join to continuations within 20 degrees of a wall's end."""
+    dx, dy = end[0] - inside[0], end[1] - inside[1]
+    gx, gy = other[0] - end[0], other[1] - end[1]
+    return dx * gx + dy * gy >= math.cos(math.radians(20)) * math.hypot(dx, dy) * math.hypot(gx, gy)
+
+
+def _join_wall_paths(
+    lines: list[list[Point]], openings: Iterable[PolygonOpening], *, aligned_only: bool,
+) -> list[list[Point]]:
+    ends = [point for line in lines for point in (line[0], line[-1])]
+    adjacent = [point for line in lines for point in (line[1], line[-2])]
+    cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for index, (x, y) in enumerate(ends):
+        cells[math.floor(x / MIN_PIECE_MM), math.floor(y / MIN_PIECE_MM)].append(index)
+
+    def nearby(point: Point) -> Iterator[tuple[float, int]]:
+        col = math.floor(point[0] / MIN_PIECE_MM)
+        row = math.floor(point[1] / MIN_PIECE_MM)
+        for x in range(col - 1, col + 2):
+            for y in range(row - 1, row + 2):
+                for index in cells.get((x, y), ()):
+                    distance = math.dist(point, ends[index])
+                    if distance < MIN_PIECE_MM:
+                        yield distance, index
+
+    # Bridge short gaps only where both ends agree on a neighbour,
+    # away from openings.
+    protected = {
+        index
+        for opening in openings
+        for point in (opening.a, opening.b)
+        for _, index in nearby(point)
+    }
+    nearest: dict[int, int] = {}
+    for index, point in enumerate(ends):
+        candidates = sorted(
+            (distance, other)
+            for distance, other in nearby(point)
+            if other // 2 != index // 2
+            and (distance == 0 or (
+                index not in protected and other not in protected and (
+                    not aligned_only or (
+                        _points_toward(point, adjacent[index], ends[other])
+                        and _points_toward(ends[other], adjacent[other], point)
+                    )
+                )
+            ))
+        )
+        if candidates and (len(candidates) == 1 or candidates[0][0] < candidates[1][0]):
+            nearest[index] = candidates[0][1]
+    links = {index: other for index, other in nearest.items() if nearest.get(other) == index}
+    for index, other in links.items():
+        if index < other:
+            a, b = ends[index], ends[other]
+            ends[index] = ends[other] = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+
+    paths: list[list[Point]] = []
+    used: set[int] = set()
+    # Walk from free ends first. Any walls left over form closed loops.
+    free_ends = (index for index in range(len(ends)) if index not in links)
+    for start in chain(free_ends, range(0, len(ends), 2)):
+        if start // 2 in used:
+            continue
+        path = [ends[start]]
+        index = start
+        while index // 2 not in used:
+            used.add(index // 2)
+            tail = index ^ 1
+            interior = lines[index // 2][1:-1]
+            path.extend(reversed(interior) if index % 2 else interior)
+            path.append(ends[tail])
+            if tail not in links:
+                break
+            index = links[tail]
+        paths.append(path)
+    return paths

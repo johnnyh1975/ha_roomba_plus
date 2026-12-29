@@ -2,8 +2,71 @@
 from __future__ import annotations
 
 import pytest
+from hypothesis import given, strategies as st
 
-from custom_components.roomba_plus.room_layout import CELL_MM, cells_outlines
+from custom_components.roomba_plus.room_layout import (
+    CELL_MM,
+    MIN_PIECE_MM,
+    PolygonOpening,
+    PolygonWall,
+    PolygonWalls,
+    cells_outlines,
+    join_floor_plan_walls,
+    join_polygon_walls,
+    polygon_walls,
+)
+
+
+@given(step=st.integers(min_value=1, max_value=int(MIN_PIECE_MM) - 1))
+def test_vector_perimeter_preserves_short_vertices(step):
+    ring = [(0, 0), (1000, 0), (1000, 1000), (step, 1000), (0, 1000)]
+    found = polygon_walls({"room": ring}, keep_short_walls=True)
+    assert join_polygon_walls(found) == [[*ring, ring[0]]]
+    assert not found.openings
+
+
+@given(gap=st.integers(min_value=1, max_value=200), protected=st.booleans(), reverse=st.booleans())
+def test_detailed_wall_join_keeps_openings_and_non_aligned_ends(gap, protected, reverse):
+    left = [(0, 0), (1000, 0)]
+    right = [(1000 + gap, 0), (2000, 0), (2000, 800)]
+    neighbor = [(1000, 40), (2000, 40)]
+    openings = [PolygonOpening(left[-1], right[0], "a", "b", True)] if protected else []
+
+    joined = join_floor_plan_walls([left, right[::-1] if reverse else right, neighbor], openings)
+    assert neighbor in joined
+    if gap < MIN_PIECE_MM and not protected:
+        assert joined[0] == [left[0], (1000 + gap / 2, 0), *right[1:]]
+        assert len(joined) == 2
+    else:
+        assert len(joined) == 3
+
+
+@given(gap=st.integers(min_value=1, max_value=2 * int(MIN_PIECE_MM)), passage=st.booleans())
+def test_inferred_wall_join_bridges_short_gaps_but_preserves_openings(gap, passage):
+    corner = (1000, 0)
+    next_end = (1000, gap)
+    walls = (
+        PolygonWall((0, 0), corner),
+        PolygonWall((1000, gap + 1000), next_end),
+    )
+    found = PolygonWalls(walls, (), 150, 800)
+    if gap < MIN_PIECE_MM:
+        assert join_polygon_walls(found) == [[(0, 0), (1000, gap / 2), (1000, gap + 1000)]]
+    else:
+        assert join_polygon_walls(found) == [[wall.a, wall.b] for wall in walls]
+
+    opening = PolygonOpening(corner, next_end, "a", "b", passage)
+    assert join_polygon_walls(PolygonWalls(walls, (opening,), 150, 800)) == [
+        [wall.a, wall.b] for wall in walls
+    ]
+
+
+def test_inferred_wall_join_leaves_junctions_intact():
+    junction = (0, 0)
+    walls = tuple(PolygonWall(junction, end) for end in [(1000, 0), (0, 1000), (-1000, 0)])
+    assert join_polygon_walls(PolygonWalls(walls, (), 150, 800)) == [
+        [wall.a, wall.b] for wall in walls
+    ]
 
 
 def test_an_l_keeps_its_corners_only():
