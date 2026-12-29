@@ -4138,6 +4138,48 @@ MUTATIONS: tuple[Mutation, ...] = (
         'if False',
         ("tests/test_travel_rooms.py",),
     ),
+    Mutation(
+        "AA85", "a pause of 0 minutes stops the learning of room times (4.9.3)",
+        "room_times.py",
+        'not isinstance(pause, bool) and pause > 0:',
+        'not isinstance(pause, bool) and pause >= 0:',
+        ("tests/test_room_times.py",),
+    ),
+    Mutation(
+        "AA86", "the trend of the cleaning performance is that of the dirt (4.9.3)",
+        "sensor_cloud.py",
+        '"trend": speed_trend,',
+        '"trend": dirt_trend,',
+        ("tests/test_sensor_cloud.py",),
+    ),
+    Mutation(
+        "AA87", "the coverage is that of the oldest mission (4.9.3)",
+        "sensor_cloud.py",
+        'next((r.sqft for r in records if',
+        'next((r.sqft for r in reversed(records) if',
+        ("tests/test_sensor_cloud.py",),
+    ),
+    Mutation(
+        "AA88", "a new gentle mode for a scheduled room is lost (4.9.3)",
+        "classic_schedule_actions.py",
+        'if "gentle" in opt and gentle_key in built:',
+        'if False:',
+        ("tests/test_classic_schedule_rooms_replay.py",),
+    ),
+    Mutation(
+        "AA89", "a zone's settings go to the room with its number (4.9.3)",
+        "classic_schedule_actions.py",
+        'stored = inherit.get((kind, region_id))',
+        'stored = inherit.get((kind, region_id)) or inherit.get(("zid", region_id))',
+        ("tests/test_classic_schedule_rooms_replay.py",),
+    ),
+    Mutation(
+        "AA90", "an archived pause_id of 0 is an error (4.9.3)",
+        "mission_record.py",
+        'for name in ("number", "error_code"):',
+        'for name in ("number",):',
+        ("tests/test_mission_archive.py",),
+    ),
 )
 
 

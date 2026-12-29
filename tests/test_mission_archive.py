@@ -1647,3 +1647,32 @@ class TestRecentDerived:
         now = dt_util.utcnow().replace(tzinfo=None).isoformat()
         a = archive_of([{"start_ts": None}, {"start_ts": "garbage"}, {"start_ts": now}])
         assert len(a.recent(30)) == 1, "a naive timestamp is read as UTC"
+
+
+@pytest.mark.asyncio
+async def test_the_archive_of_4_9_2_is_read():
+    """A file that version wrote (tests/fixtures/README.md), then read,
+    completed by the cloud and stored again."""
+    import json
+    from pathlib import Path
+
+    fixtures = Path(__file__).parent / "fixtures"
+    written = json.loads((fixtures / "mission_archive_4_9_2.json").read_text())
+    history = json.loads((fixtures / "irobot_missionhistory_i3plus.json").read_text())
+    store = MagicMock()
+    store.async_load = AsyncMock(return_value=written)
+    store.async_save = AsyncMock()
+    with patch("custom_components.roomba_plus.mission_archive.Store", return_value=store):
+        archive = MissionArchive()
+        await archive.async_load(_make_hass(), "e")
+        assert [(r.number, r.result, r.error_code, r.sqft) for r in archive.records] == [
+            (431, "error_17", 17, 228.0), (432, "completed", None, 228.0), (433, "completed", None, 112.0),
+        ], "a pause_id of 0 is no error"
+        assert archive.initial_load_done and archive.cumulative_sqft == 568.0
+        assert [len(r.events) for r in archive.records] == [4, 0, 0], "it kept events of failures only"
+
+        await archive.async_delta_update(
+            cloud_missions(sorted(history, key=lambda r: r["startTime"])), _make_hass(), "e")
+    assert [r.number for r in archive.records] == [431, 432, 433, 434]
+    assert all(r.events for r in archive.records), "the cloud's record brings them back"
+    assert store.async_save.call_args.args[0]["last_nMssn"] == 434

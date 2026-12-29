@@ -9,6 +9,10 @@ backend that could agree with a mistake.
 """
 from __future__ import annotations
 
+import asyncio
+import datetime as dt
+import json
+
 import pytest
 
 from custom_components.roomba_plus import classic_schedule_actions as csa
@@ -152,5 +156,63 @@ async def test_a_staying_room_carries_its_whole_stored_params(
         assert one["regions"][0]["params"] == {
             "noAutoPasses": True, "twoPass": False, "operatingMode": 2,
         }, "one pass is not automatic"
+    finally:
+        await replay.unload()
+
+
+class _KeepsItsSchedule(FakeClassicRobot):
+    """Reports a written schedule back as it was sent. What a robot stores
+    of it no recording shows, so this belongs to the test."""
+
+    def __init__(self, blid: str) -> None:
+        super().__init__(blid)
+        self.written: list[dict] = []
+
+    async def publish(self, topic: str, payload: str) -> None:
+        await super().publish(topic, payload)
+        if topic == "delta":
+            state = json.loads(payload)["state"]
+            self.written.append(state)
+            asyncio.get_running_loop().call_soon(self.report, state)
+
+
+@pytest.mark.asyncio
+async def test_rooms_changed_in_a_schedule_reach_the_robot(
+    hass, monkeypatch, enable_custom_integrations
+):
+    """Create and update from the action to the message the robot gets: the
+    room that stays keeps what the iRobot app set, with the new passes and
+    gentle mode over it, and a zone keeps its own settings."""
+    robot = _KeepsItsSchedule(BLID)
+    replay = Replay(hass, monkeypatch, blid=BLID)
+    entry = await replay.setup(
+        {**REPORTED, "cleanSchedule2": []}, robot=robot,
+        cloud_pmaps=smart_map("map-1", [("3", "Foyer", 600), ("2", "Primary Bedroom", 600)]),
+    )
+    try:
+        made = await csa.async_create(hass, entry, {
+            "days": ["mon"], "time": dt.time(9, 0), "rooms": ["Foyer"],
+        })
+        assert made["confirmed"] is True
+        [stored] = robot.written[-1]["cleanSchedule2"]
+        assert [r["region_id"] for r in stored["cmd"]["regions"]] == ["3"]
+
+        app = {"noAutoPasses": True, "twoPass": True, "operatingMode": 2, "gentleMode": 0}
+        stored["cmd"]["regions"] = [
+            {"region_id": "3", "type": "rid", "params": app},
+            {"region_id": "2", "type": "zid", "params": {"operatingMode": 6}},
+        ]
+        robot.report({"cleanSchedule2": [stored]})
+        await csa.async_update(hass, entry, {
+            "schedule_id": "mon", "rooms": ["Primary Bedroom", "Foyer"],
+            "room_passes": [{"name": "Foyer", "two_pass": False, "gentle": True}],
+        })
+        [stored] = robot.written[-1]["cleanSchedule2"]
+        bedroom, foyer = stored["cmd"]["regions"]
+        assert (foyer["region_id"], foyer["params"]) == (
+            "3", {"noAutoPasses": True, "twoPass": False, "operatingMode": 2, "gentleMode": 1},
+        )
+        assert "operatingMode" not in bedroom["params"], "zone 2 is not room 2"
+        assert stored["start"] == {"day": [1], "hour": 9, "min": 0}
     finally:
         await replay.unload()

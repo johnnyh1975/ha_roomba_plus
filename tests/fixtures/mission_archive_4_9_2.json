@@ -1,0 +1,163 @@
+{
+ "version": 1,
+ "last_nMssn": 433,
+ "last_nMssn_start_ts": 1787560938,
+ "initial_load_done": true,
+ "paged_back_done": false,
+ "dedup_v1_done": false,
+ "derived": [
+  {
+   "nMssn": 433,
+   "start_ts": "2026-08-24T08:42:18+00:00",
+   "end_ts": "2026-08-24T08:57:50+00:00",
+   "duration_min": 15,
+   "run_min": 15,
+   "sqft": 112.0,
+   "dirt": 0,
+   "wl_floor": 3,
+   "wl_stability": 1.0,
+   "wifi_channel": 11,
+   "result": "completed",
+   "pause_id": 0,
+   "initiator": "localApp",
+   "pmap_id": null,
+   "pmapv_id": null,
+   "traversal_rids": [],
+   "room_visits": [],
+   "planned_room_order": [],
+   "rooms_completed": {},
+   "rooms_interrupted": [],
+   "recharge_count": 0,
+   "evac_count": 0,
+   "kidnap_count": 0,
+   "reloc_count": 0,
+   "disc_count": 1,
+   "error_in_mission": [],
+   "unknown_event_types": [
+    "start",
+    "travel"
+   ]
+  },
+  {
+   "nMssn": 432,
+   "start_ts": "2026-08-24T06:39:03+00:00",
+   "end_ts": "2026-08-24T07:19:57+00:00",
+   "duration_min": 40,
+   "run_min": 40,
+   "sqft": 228.0,
+   "dirt": 0,
+   "wl_floor": 2,
+   "wl_stability": 0.92,
+   "wifi_channel": 6,
+   "result": "completed",
+   "pause_id": 0,
+   "initiator": "localApp",
+   "pmap_id": null,
+   "pmapv_id": null,
+   "traversal_rids": [],
+   "room_visits": [],
+   "planned_room_order": [],
+   "rooms_completed": {},
+   "rooms_interrupted": [],
+   "recharge_count": 0,
+   "evac_count": 1,
+   "kidnap_count": 0,
+   "reloc_count": 0,
+   "disc_count": 1,
+   "error_in_mission": [],
+   "unknown_event_types": [
+    "start",
+    "travel"
+   ]
+  },
+  {
+   "nMssn": 431,
+   "start_ts": "2026-08-24T04:09:03+00:00",
+   "end_ts": "2026-08-24T04:49:57+00:00",
+   "duration_min": 40,
+   "run_min": 40,
+   "sqft": 228.0,
+   "dirt": 0,
+   "wl_floor": 2,
+   "wl_stability": 0.92,
+   "wifi_channel": 6,
+   "result": "error_17",
+   "pause_id": 17,
+   "initiator": "localApp",
+   "pmap_id": null,
+   "pmapv_id": null,
+   "traversal_rids": [],
+   "room_visits": [],
+   "planned_room_order": [],
+   "rooms_completed": {},
+   "rooms_interrupted": [],
+   "recharge_count": 0,
+   "evac_count": 1,
+   "kidnap_count": 0,
+   "reloc_count": 0,
+   "disc_count": 1,
+   "error_in_mission": [],
+   "unknown_event_types": [
+    "start",
+    "travel"
+   ]
+  }
+ ],
+ "timeline": [
+  [
+   [
+    "disc",
+    {}
+   ]
+  ],
+  [
+   [
+    "disc",
+    {}
+   ],
+   [
+    "evac",
+    {}
+   ]
+  ],
+  [
+   [
+    "disc",
+    {}
+   ],
+   [
+    "evac",
+    {}
+   ]
+  ]
+ ],
+ "raw": {
+  "431": [
+   {
+    "ts": 1787555967,
+    "ets": 1787555982,
+    "type": "evac"
+   },
+   {
+    "ts": 1787555919,
+    "ets": 1787555966,
+    "type": "travel",
+    "travel": {
+     "reason": 1,
+     "status": 0,
+     "dest": "dock"
+    }
+   },
+   {
+    "ts": 1787553564,
+    "ets": 1787555919,
+    "type": "disc"
+   },
+   {
+    "type": "start",
+    "ts": 1787553546
+   }
+  ]
+ },
+ "cumulative_sqft": 568.0
+}
