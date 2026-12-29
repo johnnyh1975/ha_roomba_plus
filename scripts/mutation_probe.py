@@ -3802,6 +3802,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         '_known_int(raw.get("dirt")) or None,',
         ("tests/test_mission_archive.py",),
     ),
+    Mutation(
+        "AA37", "the 30-day count leaves out a mission that got stuck and finished (4.9.3, #352)",
+        "mission_store.py",
+        'FINISHED_RESULTS: frozenset[str] = frozenset({"completed", "stuck_and_resumed"})',
+        'FINISHED_RESULTS: frozenset[str] = frozenset({"completed"})',
+        ("tests/test_entity_values.py",),
+    ),
+    Mutation(
+        "AA38", "a Prime mission's timer runs on after its end (4.9.3, #352)",
+        "prime_coordinator.py",
+        "            self._forget_the_finished_mission()\n",
+        "            pass\n",
+        ("tests/test_entity_values.py",),
+    ),
+    Mutation(
+        "AA39", "the plan of a clean just sent is forgotten while the robot is still docked (4.9.3)",
+        "prime_coordinator.py",
+        'if store is None or store.mission_id is None or _plan_is_pending(store):',
+        'if store is None or store.mission_id is None:',
+        ("tests/test_prime_coordinator.py",),
+    ),
 )
 
 

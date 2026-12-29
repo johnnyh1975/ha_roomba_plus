@@ -2285,3 +2285,35 @@ class TestAWatchErrorEndsWhenTheConnectionWorks:
 
         assert coordinator.last_update_success is ends
         assert coordinator.async_update_listeners.called is ends
+
+
+class TestTheMissionTimerAtTheEnd:
+    """The timer of a finished mission goes; a plan for a clean just sent
+    from Home Assistant stays while the robot is still on its dock."""
+
+    @staticmethod
+    def _status(cycle: str, phase: str) -> dict:
+        return {"cleanMissionStatus": {"cycle": cycle, "phase": phase, "nMssn": 7}}
+
+    async def test_a_finished_mission_goes_and_a_plan_waits(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        from tests.replay import PrimeReplay
+
+        robot = PrimeReplay(hass, monkeypatch)
+        entry = await robot.setup({"ro-currentstate": self._status("none", "charge")})
+        timer = entry.runtime_data.mission_timer_store
+
+        await robot.shadow(10, "ro-currentstate", self._status("clean", "run"))
+        assert timer.mission_id == "7"
+        await robot.shadow(600, "ro-currentstate", self._status("clean", "hmPostMsn"))
+        assert timer.mission_id == "7"
+        await robot.shadow(700, "ro-currentstate", self._status("none", "charge"))
+        assert timer.mission_id is None
+
+        timer.set_mission_plan(
+            mission_id="map-1:12", planned_rooms=["Kitchen"], total_estimated_sec=None,
+            hass=hass, entry_id=entry.entry_id)
+        await robot.shadow(710, "ro-currentstate", self._status("none", "charge"))
+        assert timer.planned_rooms == ["Kitchen"]
+        await robot.unload()

@@ -994,6 +994,8 @@ class MissionStore:
             ),
         }
 
+    #: The robot finished the mission, on its own or after getting stuck.
+    FINISHED_RESULTS: frozenset[str] = frozenset({"completed", "stuck_and_resumed"})
     # All result values that represent a stuck/failure event.
     STUCK_RESULTS: frozenset[str] = frozenset({
         "stuck", "stuck_and_resumed", "stuck_and_abandoned"

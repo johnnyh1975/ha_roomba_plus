@@ -1241,6 +1241,8 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             self._mission_estimate_sec = None
             if fields["battery_start_pct"] is not None or "estimated_duration_min" in fields:
                 mission_battery.keep_prime(data, number, fields)
+        if cycle == "none":
+            self._forget_the_finished_mission()
         if previous != "none" or cycle in ("none", "evac", ""):
             return
         mission_battery.note_start(data, level, status.get("nMssn"))
@@ -1261,6 +1263,17 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             manager.record_clean_event(dt_util.utcnow())
         except Exception:  # noqa: BLE001 -- a history entry must not stop the stream
             _LOGGER.debug("Prime: could not record the clean for presence", exc_info=True)
+
+    def _forget_the_finished_mission(self) -> None:
+        """Clear the mission timer once no mission runs, as on Classic.
+
+        Left as it was, the attributes of the progress sensor stayed and
+        their minutes ran on with the clock. A plan for a clean just sent
+        from here stays: its mission has not begun."""
+        store = getattr(self.entry.runtime_data, "mission_timer_store", None)
+        if store is None or store.mission_id is None or _plan_is_pending(store):
+            return
+        store.clear(self.hass, self.entry.entry_id)
 
     def _note_stuck(self, shadows: dict[str, Any]) -> None:
         """Fire `roomba_plus_stuck` when the robot reports `phase: stuck` (4.6.0).
