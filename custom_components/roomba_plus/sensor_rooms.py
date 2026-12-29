@@ -2143,7 +2143,6 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 "area_sqft": None,
                 "cleaned_rooms": None,
                 "room_coverage": None,
-                "cleaning_passes": None,
                 "battery_start_pct": None,
                 "battery_end_pct": None,
                 "battery_used_pct": None,
@@ -2182,7 +2181,6 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
                 store.latest_rooms_source() if cleaned_rooms is not None and store else None
             ),
             "room_coverage": room_coverage,
-            "cleaning_passes": rec.get("cleaning_passes"),
             # Read here since 3.1.0 and written since 4.6.0 (B12,
             # mission_battery.py): no record carried them before.
             "battery_start_pct": rec.get("battery_start_pct"),
