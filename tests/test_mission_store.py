@@ -6409,3 +6409,54 @@ class TestACancelledMissionIsNotCompleted:
             **_cloud_rec(1700000000, 1700005400), **self.CLOUD, "runM": 12, "sqft": 90}])
         assert store._records[0]["result"] == "cancelled"
         assert list(store.room_cleaning_history()) == ["Kitchen"]
+
+    @pytest.mark.parametrize(("cloud", "result", "code"), [
+        # What the mission archive calls cancelled, the store does too.
+        ({"done": "full"}, "cancelled", None),
+        ({"done": "inc"}, "cancelled", None),
+        ({"done": "schErr"}, "cancelled", None),
+        # With an error code the archive says error; not a cancelled one.
+        ({"done": "inc", "pauseId": 48}, "completed", None),
+        ({"done": "ok"}, "completed", None),
+        ({"done": "bat"}, "error", None),
+    ])
+    def test_the_archives_words_decide(self, cloud, result, code):
+        local = _local_rec(started_ts=1700000000, ended_ts=1700005400)
+        local["result"] = "completed"
+        store = _make_store([local])
+        store.backfill_from_cloud([{**_cloud_rec(1700000000, 1700005400), "pauseId": 0, **cloud}])
+        assert (local["result"], local.get("error_code")) == (result, code)
+
+
+class TestTheCloudSaysWhyItWasNotFinished:
+    """A mission is `cancelled` by the robot's counters (#339) until the
+    cloud says more; one cancelled for another reason stays."""
+
+    def _corrected(self, cloud, *, by_count=True, start=1700000000, end=1700005400):
+        local = _local_rec(started_ts=start, ended_ts=end)
+        local["result"] = "cancelled"
+        if by_count:
+            local["result_from_counters"] = True
+        store = _make_store([local])
+        store.backfill_from_cloud([{**_cloud_rec(1700000000, 1700005400), "pauseId": 0, **cloud}])
+        return local["result"], local.get("error_code")
+
+    @pytest.mark.parametrize(("cloud", "expected"), [
+        ({"done": "bat"}, ("error", None)),
+        ({"done": "bat", "pauseId": 46}, ("error", 46)),
+        ({"done": "stuck", "pauseId": 17}, ("error", 17)),
+        ({"done": "ok"}, ("completed", None)),
+        ({"done": "cncl", "done_raw": "usrEnd"}, ("cancelled", None)),
+        ({"done": "never-seen"}, ("cancelled", None)),
+    ])
+    def test_the_clouds_result_replaces_the_count(self, cloud, expected):
+        assert self._corrected(cloud) == expected
+
+    @pytest.mark.parametrize("done", ["bat", "ok"])
+    def test_another_reason_stays(self, done):
+        assert self._corrected({"done": done}, by_count=False) == ("cancelled", None)
+
+    def test_not_from_the_mission_before(self):
+        """Ended 80 s earlier, and the only one in the cloud so far."""
+        assert self._corrected(
+            {"done": "ok"}, start=1700005410, end=1700005480) == ("cancelled", None)

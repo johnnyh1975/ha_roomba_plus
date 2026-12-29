@@ -935,6 +935,10 @@ def _mission_already_terminal(entry: RoombaConfigEntry, mssn_strt_tm: int) -> bo
         return False
     from .mission_store import MissionStore
     candidate_id = f"m_{mssn_strt_tm}"
+    # Ended just now, its record still waiting for the robot's counters
+    # (#339): not in the store yet, and a late `run` opened it again.
+    if candidate_id in data.ended_missions_waiting:
+        return True
     now = dt_util.utcnow()
     for r in store.records:
         if (
@@ -1254,10 +1258,14 @@ async def async_record_mission(
     # recorded, and iRobot's history has nothing after 462. A real
     # mission ends with the area it cleaned, so one with an unknown start
     # is kept as long as it cleaned something.
+    # Not done by the robot's own count (#339): the counters were there
+    # when the mission ended. No other end is cancelled without a reason.
+    _cancelled_by_count = result_override == "cancelled" and not ended_by
+    if _cancelled_by_count:
+        record["result_from_counters"] = True
     _nothing_happened = (
-        # Or not done by the robot's own count (#339), which is no more a
-        # mission when it is this short.
-        (result == "completed" or (result_override == "cancelled" and not ended_by))
+        # Counted as not done, it is no more a mission when it is this short.
+        (result == "completed" or _cancelled_by_count)
         and not record.get("area_sqft")
         and nstuck_delta <= 0
         and npicks_delta <= 0
@@ -1282,12 +1290,21 @@ async def async_record_mission(
     # AFTER THE RECORD IS BUILT: what it is built from is reset for the
     # next mission while the counters are waited for.
     number = mission.get("nMssn")
+    waiting = entry.runtime_data.ended_missions_waiting
+
+    async def _store_counted() -> None:
+        try:
+            await _store()
+        finally:
+            waiting.discard(record["id"])
 
     def _counted() -> None:
         if counters.finished(number) is False:
             record["result"] = "cancelled"
-        entry.async_create_task(hass, _store())
+            record["result_from_counters"] = True
+        entry.async_create_task(hass, _store_counted())
 
+    waiting.add(record["id"])
     counters.when_known(hass, number, _counted)
 
 
