@@ -54,7 +54,7 @@
     "sensor.prime_dock_status": {"code": 301, "state": "dock_ready"},
     "sensor.prime_error": {"available_modes": ["vacuum"], "blocked_modes": ["mop"], "blocked_reason": "Unable to start mopping: attach Pad Plate", "blocking_faults": [290], "cond_not_ready": [290], "error_code": 0, "not_ready": 0, "state": "unknown"},
     "sensor.prime_failed_missions": {"state": "7"},
-    "sensor.prime_firmware_version": {"state": "None"},
+    "sensor.prime_firmware_version": {"state": "unknown"},
     "sensor.prime_mission_event": {"mission_id": "01M00000000000000000000105", "state": "fin"},
     "sensor.prime_navigation_resets": {"state": "39"},
     "sensor.prime_phase": {"cleaning": false, "dock_task": false, "state": "charging"},

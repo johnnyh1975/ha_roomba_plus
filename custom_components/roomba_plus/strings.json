@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Robot runtime counter may have reset",
-      "description": "The robot's operating-hours counter is lower than before, usually after a firmware update. The remaining time shown for these parts is therefore wrong: {parts}.\n\n**What to do:** press the button for each of them, for example “Maintenance – Confirm filter replacement”. Roomba+ then counts that part from now on as if it were new."
+      "description": "The robot's operating-hours counter is lower than before, usually after a firmware update. The remaining time shown for some parts is therefore wrong.\n\n**What to do:** press these buttons on the robot's device page: {parts}. Roomba+ then counts these parts from now on as if they were new."
     },
     "battery_contact_suspect": {
       "title": "{name}: Possible battery or dock contact problem",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name}: Dock contact trouble is increasing",
       "description": "**{name}** has had more dock contact trouble in the last {days} days than usual:\n\n- Contact interrupted: +{chatters} ({chatters_total} in its lifetime)\n- Slipped off the dock: +{knockoffs} ({knockoffs_total} in its lifetime)\n- Charge aborts: +{aborts} ({aborts_total} in its lifetime)\n- Battery communication errors: {smberr}\n\nThe robot counts these over its whole life; only the increase raises this issue.\n\n**Recommended actions:**\n1. Wipe the charging contacts on the robot and the dock with a slightly damp cloth, then let them dry, and mark the contacts cleaned: the count starts again from there.\n2. Make sure the dock stands on a flat, stable surface.\n3. If the robot keeps slipping off the dock, check for obstructions near the dock."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: No connection to the robot during a clean",
-      "description": "Roomba+ has heard nothing from the robot for {minutes} minutes, although it was cleaning.\n\n1. Look at the robot first: it may be stuck or paused.\n2. Check the Wi-Fi where the robot is, and the connection between the robot and Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: Smart Map update appears stuck",
@@ -2761,8 +2757,8 @@
           "description": "On an i-, s- or j-series robot, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         },
         "room_passes": {
-          "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
+          "name": "Rooms with their own settings",
+          "description": "Settings for single rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). They need rooms too. Locally connected (Classic) robots only; a robot with its schedule in the cloud refuses them."
         }
       }
     },
@@ -2811,8 +2807,8 @@
           "description": "On an i-, s- or j-series robot, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
         },
         "room_passes": {
-          "name": "Per-room options",
-          "description": "Options for individual rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). Locally-connected (Classic) robots only; a cloud-scheduled robot refuses these."
+          "name": "Rooms with their own settings",
+          "description": "Settings for single rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). They need rooms too. Locally connected (Classic) robots only; a robot with its schedule in the cloud refuses them."
         }
       }
     },
@@ -3256,16 +3252,16 @@
       "message": "No named rooms were found for this robot. Name the rooms in the iRobot app, then schedule them."
     },
     "schedule_room_backend_unavailable": {
-      "message": "This robot cannot target rooms, so a room schedule cannot be built."
+      "message": "Roomba+ knows no rooms of this robot, so it cannot put rooms in a schedule. If the robot can clean single rooms, add your iRobot account or name the rooms under Configure."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Per-room options need the rooms they apply to; name the rooms too."
+      "message": "Rooms with their own settings (room_passes) only go together with rooms: name the rooms there too."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "Per-room options name a room that is not in the schedule: {room}."
+      "message": "This room has its own settings (room_passes) but is not in the schedule: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Per-room options (room_passes: two_pass / gentle) are only supported on a locally-connected (Classic) robot; this robot schedules through the cloud, which has no field for them."
+      "message": "Rooms with their own settings (room_passes: two_pass / gentle) only work on a locally connected (Classic) robot. This robot's schedule is in the cloud, which has no field for them."
     }
   },
   "selector": {

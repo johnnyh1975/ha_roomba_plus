@@ -3652,15 +3652,30 @@ class TestCounterReset:
     was reset or its board replaced; the maintenance baselines are wrong."""
 
     @pytest.mark.asyncio
-    async def test_a_reset_counter_names_the_robot_and_the_affected_parts(self, hass):
+    async def test_a_reset_counter_names_the_robot_and_the_affected_parts(
+        self, hass, enable_custom_integrations
+    ):
         entry = MockConfigEntry(domain=DOMAIN, title="Upstairs")
         store = SimpleNamespace(filter_reset_hr=500, brush_reset_hr=100, battery_reset_hr=900)
         await rp.async_check_bbrun_reset(hass, entry, store, 300)
         issue = _issue(hass, f"maintenance_baselines_reset_{entry.entry_id}")
         assert issue is not None
         assert issue.translation_placeholders["name"] == "Upstairs"
-        assert "filter" in issue.translation_placeholders["parts"]
-        assert "brush" not in issue.translation_placeholders["parts"]
+        assert issue.translation_placeholders["parts"] == (
+            "Maintenance – Confirm filter replacement, Maintenance – Confirm battery replacement"
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_buttons_are_named_in_the_language_of_home_assistant(
+        self, hass, enable_custom_integrations
+    ):
+        """4.9.3: the text said "filter, brush, battery" in every language."""
+        hass.config.language = "de"
+        entry = MockConfigEntry(domain=DOMAIN, title="Oben")
+        store = SimpleNamespace(filter_reset_hr=100, brush_reset_hr=500, battery_reset_hr=100)
+        await rp.async_check_bbrun_reset(hass, entry, store, 300)
+        issue = _issue(hass, f"maintenance_baselines_reset_{entry.entry_id}")
+        assert issue.translation_placeholders["parts"] == "Wartung – Bürstenwechsel bestätigen"
 
     @pytest.mark.asyncio
     async def test_a_consistent_counter_clears_the_issue(self, hass):
@@ -4022,7 +4037,7 @@ class TestEveryRobotIssueNamesTheRobot:
         "battery_contact_suspect", "classic_robot_cloud_refused",
         "classic_robot_on_cloud", "dock_contact_health", "layout_change_detected",
         "maintenance_baselines_reset", "maintenance_error_care",
-        "maintenance_part_overdue", "map_retrain_stuck", "mqtt_watchdog",
+        "maintenance_part_overdue", "map_retrain_stuck",
         "mqtt_watchdog_cloud_connected", "mqtt_watchdog_cloud_disconnected",
         "mqtt_watchdog_cloud_unknown", "observed_zones_detected", "zones_need_naming",
     )

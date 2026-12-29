@@ -1052,7 +1052,8 @@ class PrimeFirmwareVersionSensor(IRobotEntity, SensorEntity):
         raw = coordinator.data.get("rw-software")
         if raw is None:
             return None
-        return str(SoftwareStatusShadow.from_json(raw).software_version)
+        version = SoftwareStatusShadow.from_json(raw).software_version
+        return None if version is None else str(version)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

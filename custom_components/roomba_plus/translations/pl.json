@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Licznik czasu pracy robota mógł zostać zresetowany",
-      "description": "Licznik godzin pracy robota wskazuje mniej niż wcześniej, zwykle po aktualizacji oprogramowania. Pozostały czas tych części jest więc błędny: {parts}.\n\n**Co zrobić:** dla każdej z nich naciśnij odpowiedni przycisk, na przykład „Konserwacja – Potwierdź wymianę filtra”. Roomba+ liczy wtedy tę część od teraz tak, jakby była nowa."
+      "description": "Licznik godzin pracy robota wskazuje mniej niż wcześniej, zwykle po aktualizacji oprogramowania. Pozostały czas niektórych części jest więc błędny.\n\n**Co zrobić:** naciśnij na stronie urządzenia robota te przyciski: {parts}. Roomba+ liczy wtedy te części od teraz tak, jakby były nowe."
     },
     "battery_contact_suspect": {
       "title": "{name}: Możliwy problem ze stykami akumulatora lub stacji dokującej",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name}: przybywa problemów ze stykami stacji",
       "description": "**{name}** miał w ostatnich {days} dniach więcej problemów ze stykami stacji dokującej niż zwykle:\n\n- Przerwany kontakt: +{chatters} (łącznie {chatters_total})\n- Zsunięcie ze stacji: +{knockoffs} (łącznie {knockoffs_total})\n- Przerwane ładowania: +{aborts} (łącznie {aborts_total})\n- Błędy komunikacji z akumulatorem: {smberr}\n\nRobot liczy te wartości przez cały okres użytkowania; to zgłoszenie wywołuje tylko ich wzrost.\n\n**Zalecane działania:**\n1. Przetrzyj styki ładowania robota i stacji lekko wilgotną ściereczką, pozwól im wyschnąć i oznacz styki jako wyczyszczone: od tego momentu liczenie zaczyna się od nowa.\n2. Upewnij się, że stacja stoi na płaskiej, stabilnej powierzchni.\n3. Jeśli robot nadal zsuwa się ze stacji, sprawdź, czy przy stacji nie ma przeszkód."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Brak połączenia z robotem podczas sprzątania",
-      "description": "Roomba+ nie otrzymuje nic od robota od {minutes} minut, choć robot właśnie sprzątał.\n\n1. Najpierw zajrzyj do robota: może utknął albo jest wstrzymany.\n2. Sprawdź Wi-Fi w miejscu, w którym stoi robot, oraz połączenie między robotem a Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: Aktualizacja Smart Map wydaje się zablokowana",
@@ -2742,7 +2738,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pokoi lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime nowy harmonogram wymaga istniejącego harmonogramu dla całego domu jako podstawy."
+          "description": "Nazwy pomieszczeń lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime nowy harmonogram wymaga istniejącego harmonogramu dla całego domu jako podstawy."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
@@ -2761,8 +2757,8 @@
           "description": "Na robocie serii i, s lub j dodaj sprzątanie w dniu, w którym sprząta już inny harmonogram, zamiast je odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         },
         "room_passes": {
-          "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i gentle (tryb delikatny). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
+          "name": "Pomieszczenia z własnymi ustawieniami",
+          "description": "Ustawienia pojedynczych pomieszczeń, dopasowane po nazwie: two_pass (dwa przejazdy) i gentle (tryb delikatny). Wymagają też rooms. Tylko w robotach połączonych lokalnie (Classic); robot z harmonogramem w chmurze je odrzuca."
         }
       }
     },
@@ -2792,7 +2788,7 @@
         },
         "rooms": {
           "name": "Pomieszczenia",
-          "description": "Nazwy pokoi lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime tylko w harmonogramie, który już sprząta cały dom."
+          "description": "Nazwy pomieszczeń lub identyfikatory jak map1/12, w kolejności sprzątania. Pusta lista: cały dom. Na Prime tylko w harmonogramie, który już sprząta cały dom."
         },
         "pad_wetness": {
           "name": "Wilgotność nakładki",
@@ -2811,8 +2807,8 @@
           "description": "Na robocie serii i, s lub j pozwól harmonogramowi przejąć dzień, w którym sprząta już inny, zamiast go odrzucać, o ile oba dzieli co najmniej trzy godziny. Ignorowane w starym formacie, który trzyma jedno sprzątanie dziennie."
         },
         "room_passes": {
-          "name": "Opcje dla pokoju",
-          "description": "Opcje dla poszczególnych pokoi, dopasowane po nazwie: two_pass (dwa przejazdy) i gentle (tryb delikatny). Tylko w robotach połączonych lokalnie (Classic); robot planowany przez chmurę je odrzuca."
+          "name": "Pomieszczenia z własnymi ustawieniami",
+          "description": "Ustawienia pojedynczych pomieszczeń, dopasowane po nazwie: two_pass (dwa przejazdy) i gentle (tryb delikatny). Wymagają też rooms. Tylko w robotach połączonych lokalnie (Classic); robot z harmonogramem w chmurze je odrzuca."
         }
       }
     },
@@ -2980,7 +2976,7 @@
       "message": "{entity_id} nie jest przełącznikiem harmonogramu. Wybierz przełącznik danego harmonogramu."
     },
     "schedule_unknown_rooms": {
-      "message": "Nieznany pokój/pokoje: {rooms}. Znane pokoje: {known}."
+      "message": "Nieznane pomieszczenia: {rooms}. Znane pomieszczenia: {known}."
     },
     "schedule_container_gone": {
       "message": "Grupa harmonogramów dla {schedule_id} już nie istnieje."
@@ -3253,19 +3249,19 @@
       "message": "{entity_id} nie ma zakończonych misji, z których wynika, czego potrzebują te pomieszczenia, ani szacunku czasu dla nich; podaj min_battery w procentach."
     },
     "schedule_no_rooms_configured": {
-      "message": "Nie znaleziono nazwanych pokoi dla tego robota. Nazwij pokoje w aplikacji iRobot, a następnie zaplanuj je."
+      "message": "Nie znaleziono nazwanych pomieszczeń dla tego robota. Nazwij pomieszczenia w aplikacji iRobot, a następnie dodaj je do harmonogramu."
     },
     "schedule_room_backend_unavailable": {
-      "message": "Ten robot nie potrafi sprzątać pojedynczych pokoi, więc nie można utworzyć harmonogramu dla pokoi."
+      "message": "Roomba+ nie zna żadnych pomieszczeń tego robota, więc nie może dodać pomieszczeń do harmonogramu. Jeśli robot potrafi sprzątać pojedyncze pomieszczenia, dodaj w Konfiguruj konto iRobot lub nazwij tam pomieszczenia."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Opcje dla pokoju wymagają pokoi, których dotyczą; podaj także pokoje."
+      "message": "Pomieszczenia z własnymi ustawieniami (room_passes) działają tylko razem z rooms: podaj pomieszczenia także tam."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "Opcje dla pokoju wskazują pokój, którego nie ma w harmonogramie: {room}."
+      "message": "To pomieszczenie ma własne ustawienia (room_passes), ale nie ma go w harmonogramie: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Opcje dla pokoju (room_passes: two_pass / gentle) są obsługiwane tylko w robocie połączonym lokalnie (Classic); ten robot planuje przez chmurę, która nie ma dla nich pola."
+      "message": "Pomieszczenia z własnymi ustawieniami (room_passes: two_pass / gentle) działają tylko w robocie połączonym lokalnie (Classic). Harmonogram tego robota jest w chmurze, która nie ma dla nich pola."
     }
   },
   "selector": {

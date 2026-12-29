@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Contatore runtime possibilmente azzerato",
-      "description": "Il contatore delle ore di funzionamento del robot segna meno di prima, di solito dopo un aggiornamento del firmware. Il tempo residuo mostrato per queste parti è quindi errato: {parts}.\n\n**Che cosa fare:** premi il pulsante di ciascuna, ad esempio «Manutenzione – Conferma sostituzione filtro». Da quel momento Roomba+ conta la parte come se fosse nuova."
+      "description": "Il contatore delle ore di funzionamento del robot segna meno di prima, di solito dopo un aggiornamento del firmware. Il tempo residuo mostrato per alcune parti è quindi errato.\n\n**Che cosa fare:** premi questi pulsanti nella pagina del dispositivo del robot: {parts}. Da quel momento Roomba+ conta queste parti come se fossero nuove."
     },
     "battery_contact_suspect": {
       "title": "{name}: Possibile problema di contatto batteria/base",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name}: i problemi ai contatti della base aumentano",
       "description": "**{name}** ha avuto più problemi del solito con i contatti della base negli ultimi {days} giorni:\n\n- Contatto interrotto: +{chatters} ({chatters_total} in tutta la sua vita)\n- Scivolato dalla base: +{knockoffs} ({knockoffs_total} in tutta la sua vita)\n- Ricariche interrotte: +{aborts} ({aborts_total} in tutta la sua vita)\n- Errori di comunicazione con la batteria: {smberr}\n\nIl robot conta questi valori per tutta la sua vita; solo il loro aumento genera questo problema.\n\n**Azioni consigliate:**\n1. Pulisci i contatti di ricarica del robot e della base con un panno leggermente umido, lasciali asciugare e segna i contatti come puliti: il conteggio riparte da lì.\n2. Assicurati che la base poggi su una superficie piana e stabile.\n3. Se il robot continua a scivolare dalla base, controlla che non ci siano ostacoli vicino alla base."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Nessuna connessione con il robot durante una pulizia",
-      "description": "Roomba+ non riceve nulla dal robot da {minutes} minuti, anche se stava pulendo.\n\n1. Guarda prima il robot: potrebbe essere bloccato o in pausa.\n2. Controlla il Wi-Fi nel punto in cui si trova il robot e la connessione tra il robot e Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: L'aggiornamento della Smart Map sembra bloccato",
@@ -2761,8 +2757,8 @@
           "description": "Su un robot delle serie i, s o j, aggiunge una pulizia in un giorno in cui pulisce già un altro programma, invece di rifiutarlo, purché le due siano distanti almeno tre ore. Ignorato sul vecchio formato, che tiene una pulizia al giorno."
         },
         "room_passes": {
-          "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
+          "name": "Stanze con impostazioni proprie",
+          "description": "Impostazioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Richiedono anche rooms. Solo su robot con connessione locale (Classic); un robot con il programma nel cloud le rifiuta."
         }
       }
     },
@@ -2811,8 +2807,8 @@
           "description": "Su un robot delle serie i, s o j, lascia che il programma acquisisca un giorno in cui pulisce già un altro, invece di rifiutarlo, purché le due siano distanti almeno tre ore. Ignorato sul vecchio formato, che tiene una pulizia al giorno."
         },
         "room_passes": {
-          "name": "Opzioni per stanza",
-          "description": "Opzioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Solo su robot con connessione locale (Classic); un robot che si pianifica tramite cloud le rifiuta."
+          "name": "Stanze con impostazioni proprie",
+          "description": "Impostazioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Richiedono anche rooms. Solo su robot con connessione locale (Classic); un robot con il programma nel cloud le rifiuta."
         }
       }
     },
@@ -2980,7 +2976,7 @@
       "message": "{entity_id} non è un interruttore di programmazione. Scegli l'interruttore della programmazione stessa."
     },
     "schedule_unknown_rooms": {
-      "message": "Stanza/e sconosciuta/e: {rooms}. Stanze conosciute: {known}."
+      "message": "Stanze sconosciute: {rooms}. Stanze note: {known}."
     },
     "schedule_container_gone": {
       "message": "Il gruppo di programmazione di {schedule_id} non esiste più."
@@ -3253,19 +3249,19 @@
       "message": "{entity_id} non ha missioni concluse che indichino di cosa hanno bisogno queste stanze, né una stima dei tempi; indica min_battery come percentuale."
     },
     "schedule_no_rooms_configured": {
-      "message": "Nessuna stanza con nome trovata per questo robot. Assegna un nome alle stanze nell'app iRobot, poi pianificale."
+      "message": "Nessuna stanza con nome trovata per questo robot. Assegna un nome alle stanze nell'app iRobot, poi aggiungile al programma."
     },
     "schedule_room_backend_unavailable": {
-      "message": "Questo robot non può pulire singole stanze, quindi non è possibile creare una pianificazione per stanza."
+      "message": "Roomba+ non conosce nessuna stanza di questo robot, quindi non può inserire stanze in un programma. Se il robot può pulire singole stanze, aggiungi il tuo account iRobot o assegna un nome alle stanze in Configura."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Le opzioni per stanza richiedono le stanze a cui si applicano; indica anche le stanze."
+      "message": "Le stanze con impostazioni proprie (room_passes) valgono solo insieme a rooms: indica le stanze anche lì."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "Le opzioni per stanza indicano una stanza che non è nella pianificazione: {room}."
+      "message": "Questa stanza ha impostazioni proprie (room_passes) ma non è nel programma: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Le opzioni per stanza (room_passes: two_pass / gentle) sono supportate solo su un robot con connessione locale (Classic); questo robot si pianifica tramite cloud, che non ha un campo per esse."
+      "message": "Le stanze con impostazioni proprie (room_passes: two_pass / gentle) funzionano solo su un robot con connessione locale (Classic). Il programma di questo robot è nel cloud, che non ha un campo per esse."
     }
   },
   "selector": {

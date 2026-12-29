@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Contador de tempo possivelmente reiniciado",
-      "description": "O contador de horas de funcionamento do robô marca menos do que antes, normalmente após uma atualização de firmware. O tempo restante mostrado para estas peças está por isso errado: {parts}.\n\n**O que fazer:** prime o botão de cada uma, por exemplo «Manutenção – Confirmar substituição de filtro». A partir daí, o Roomba+ conta essa peça como se fosse nova."
+      "description": "O contador de horas de funcionamento do robô marca menos do que antes, normalmente após uma atualização de firmware. O tempo restante mostrado para algumas peças está por isso errado.\n\n**O que fazer:** prima estes botões na página do dispositivo do robô: {parts}. A partir daí, o Roomba+ conta essas peças como se fossem novas."
     },
     "battery_contact_suspect": {
       "title": "{name}: Possível problema de contacto bateria/base",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name}: os problemas de contacto com a base estão a aumentar",
       "description": "**{name}** teve mais problemas com os contactos da base do que o habitual nos últimos {days} dias:\n\n- Contacto interrompido: +{chatters} ({chatters_total} em toda a sua vida)\n- Deslizou da base: +{knockoffs} ({knockoffs_total} em toda a sua vida)\n- Carregamentos interrompidos: +{aborts} ({aborts_total} em toda a sua vida)\n- Erros de comunicação com a bateria: {smberr}\n\nO robô conta estes valores durante toda a sua vida; só o aumento gera este problema.\n\n**Ações recomendadas:**\n1. Limpa os contactos de carga do robô e da base com um pano ligeiramente húmido, deixa secar e marca os contactos como limpos: a contagem recomeça a partir daí.\n2. Certifica-te de que a base está numa superfície plana e estável.\n3. Se o robô continuar a deslizar da base, verifica se há obstáculos perto da base."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Sem ligação ao robô durante uma limpeza",
-      "description": "O Roomba+ não recebe nada do robô há {minutes} minutos, embora estivesse a limpar.\n\n1. Vê primeiro o robô: pode estar preso ou em pausa.\n2. Verifica o Wi-Fi no local onde está o robô e a ligação entre o robô e o Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: A atualização do Smart Map parece estar parada",
@@ -2761,8 +2757,8 @@
           "description": "Num robô das séries i, s ou j, adiciona uma limpeza num dia em que outro agendamento já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
         },
         "room_passes": {
-          "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
+          "name": "Divisões com definições próprias",
+          "description": "Definições para divisões específicas, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Também precisam de rooms. Apenas em robôs com ligação local (Classic); um robô com o agendamento na nuvem rejeita-as."
         }
       }
     },
@@ -2811,8 +2807,8 @@
           "description": "Num robô das séries i, s ou j, permite que o agendamento ganhe um dia em que outro já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
         },
         "room_passes": {
-          "name": "Opções por divisão",
-          "description": "Opções para divisões individuais, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Apenas em robôs com ligação local (Classic); um robô agendado através da nuvem rejeita-as."
+          "name": "Divisões com definições próprias",
+          "description": "Definições para divisões específicas, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Também precisam de rooms. Apenas em robôs com ligação local (Classic); um robô com o agendamento na nuvem rejeita-as."
         }
       }
     },
@@ -2980,7 +2976,7 @@
       "message": "{entity_id} não é um interruptor de agendamento. Escolha o interruptor do próprio agendamento."
     },
     "schedule_unknown_rooms": {
-      "message": "Divisão(ões) desconhecida(s): {rooms}. Divisões conhecidas: {known}."
+      "message": "Divisões desconhecidas: {rooms}. Divisões conhecidas: {known}."
     },
     "schedule_container_gone": {
       "message": "O grupo de agendamento de {schedule_id} já não existe."
@@ -3253,19 +3249,19 @@
       "message": "{entity_id} não tem missões concluídas que indiquem o que estas divisões precisam, nem uma estimativa de tempo para elas; indique min_battery como percentagem."
     },
     "schedule_no_rooms_configured": {
-      "message": "Não foram encontradas divisões com nome para este robô. Dê nomes às divisões na aplicação iRobot e depois agende-as."
+      "message": "Não foram encontradas divisões com nome para este robô. Dê nomes às divisões na app iRobot e depois agende-as."
     },
     "schedule_room_backend_unavailable": {
-      "message": "Este robô não consegue limpar divisões específicas, por isso não é possível criar um agendamento por divisão."
+      "message": "O Roomba+ não conhece divisões deste robô, por isso não pode incluir divisões num agendamento. Se o robô conseguir limpar divisões específicas, adicione a sua conta iRobot ou dê nomes às divisões em Configurar."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "As opções por divisão precisam das divisões a que se aplicam; indique também as divisões."
+      "message": "As divisões com definições próprias (room_passes) só funcionam em conjunto com rooms: indique as divisões também aí."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "As opções por divisão indicam uma divisão que não está no agendamento: {room}."
+      "message": "Esta divisão tem definições próprias (room_passes), mas não está no agendamento: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "As opções por divisão (room_passes: two_pass / gentle) só são suportadas num robô com ligação local (Classic); este robô agenda através da nuvem, que não tem campo para elas."
+      "message": "As divisões com definições próprias (room_passes: two_pass / gentle) só funcionam num robô com ligação local (Classic). O agendamento deste robô está na nuvem, que não tem campo para elas."
     }
   },
   "selector": {

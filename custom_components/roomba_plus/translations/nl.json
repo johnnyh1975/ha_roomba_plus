@@ -2217,7 +2217,7 @@
     },
     "maintenance_baselines_reset": {
       "title": "{name}: Looptijdteller mogelijk gereset",
-      "description": "De bedrijfsurenteller van de robot staat lager dan eerst, meestal na een firmware-update. De resterende tijd van deze onderdelen klopt daardoor niet meer: {parts}.\n\n**Wat te doen:** druk voor elk onderdeel op de bijbehorende knop, bijvoorbeeld “Onderhoud – Filtervervanging bevestigen”. Roomba+ telt dat onderdeel dan vanaf nu alsof het nieuw is."
+      "description": "De bedrijfsurenteller van de robot staat lager dan eerst, meestal na een firmware-update. De resterende tijd van sommige onderdelen klopt daardoor niet meer.\n\n**Wat te doen:** druk op de apparaatpagina van de robot op deze knoppen: {parts}. Roomba+ telt deze onderdelen dan vanaf nu alsof ze nieuw zijn."
     },
     "battery_contact_suspect": {
       "title": "{name}: Mogelijk contactprobleem accu/dock",
@@ -2230,10 +2230,6 @@
     "dock_contact_health": {
       "title": "{name}: problemen met de dockcontacten nemen toe",
       "description": "**{name}** had de afgelopen {days} dagen meer problemen met de dockcontacten dan normaal:\n\n- Contact onderbroken: +{chatters} ({chatters_total} in totaal)\n- Van het dock gegleden: +{knockoffs} ({knockoffs_total} in totaal)\n- Afgebroken laadbeurten: +{aborts} ({aborts_total} in totaal)\n- Communicatiefouten met de accu: {smberr}\n\nDe robot telt deze waarden over zijn hele levensduur; alleen de toename leidt tot deze melding.\n\n**Aanbevolen acties:**\n1. Veeg de laadcontacten van de robot en het dock af met een licht vochtige doek, laat ze drogen en markeer de contacten als gereinigd: vanaf dan wordt opnieuw geteld.\n2. Zorg dat het dock op een vlakke, stabiele ondergrond staat.\n3. Als de robot van het dock blijft glijden, controleer dan op obstakels bij het dock."
-    },
-    "mqtt_watchdog": {
-      "title": "{name}: Geen verbinding met de robot tijdens een schoonmaakbeurt",
-      "description": "Roomba+ heeft al {minutes} minuten niets van de robot gehoord, terwijl hij aan het schoonmaken was.\n\n1. Kijk eerst bij de robot: misschien zit hij vast of staat hij op pauze.\n2. Controleer de wifi op de plek waar de robot staat, en de verbinding tussen de robot en Home Assistant."
     },
     "map_retrain_stuck": {
       "title": "{name}: Smart Map-update lijkt vast te lopen",
@@ -2350,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Kamernaam",
-          "description": "Eén ruimtenaam, een lijst of meerdere gescheiden door komma's: de namen die de ruimtekeuze toont, uit je iRobot-account of gegeven onder Configureren. Hoofd- en kleine letters maken niet uit."
+          "description": "Eén kamernaam, een lijst of meerdere gescheiden door komma's: de namen die de kamerkeuze toont, uit je iRobot-account of gegeven onder Configureren. Hoofd- en kleine letters maken niet uit."
         },
         "ordered": {
           "name": "Vaste volgorde",
@@ -2377,8 +2373,8 @@
           "description": "Hoe krachtig er gezogen wordt, alleen voor deze ronde. Prime-robots, tot de standen die de robot biedt; de instelling zuigkracht blijft zoals ze is."
         },
         "room_passes": {
-          "name": "Ruimtes met eigen instellingen",
-          "description": "In plaats van ruimtenaam: de ruimtes op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub, pad_wetness en gentle (Classic)."
+          "name": "Kamers met eigen instellingen",
+          "description": "In plaats van kamernaam: de kamers op volgorde, elk met eigen two_pass, cleaning_mode, smart_scrub, pad_wetness en gentle (Classic)."
         },
         "min_battery": {
           "name": "Minimale accu",
@@ -2741,7 +2737,7 @@
           "description": "Wekelijks, om de twee weken, maandelijks of eenmalig: een eenmalig schema wordt na afloop door de cloud verwijderd. Classic-robot: alleen wekelijks."
         },
         "rooms": {
-          "name": "Ruimtes",
+          "name": "Kamers",
           "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis. Op Prime heeft een nieuw schema daarvoor een schema voor het hele huis als basis nodig."
         },
         "pad_wetness": {
@@ -2761,8 +2757,8 @@
           "description": "Op een robot uit de i-, s- of j-serie een schoonmaak toevoegen op een dag waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
         },
         "room_passes": {
-          "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
+          "name": "Kamers met eigen instellingen",
+          "description": "Instellingen voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Ze hebben ook rooms nodig. Alleen bij lokaal verbonden (Classic-)robots; een robot met zijn schema in de cloud weigert ze."
         }
       }
     },
@@ -2791,7 +2787,7 @@
           "description": "Wekelijks, om de twee weken, maandelijks of eenmalig. Classic-robot: alleen wekelijks."
         },
         "rooms": {
-          "name": "Ruimtes",
+          "name": "Kamers",
           "description": "Kamernamen of kamer-ID's zoals map1/12, in schoonmaakvolgorde. Een lege lijst: het hele huis. Op Prime alleen voor een schema dat het al helemaal schoonmaakt."
         },
         "pad_wetness": {
@@ -2811,8 +2807,8 @@
           "description": "Op een robot uit de i-, s- of j-serie het schema een dag laten winnen waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
         },
         "room_passes": {
-          "name": "Opties per kamer",
-          "description": "Opties voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Alleen bij lokaal verbonden (Classic-)robots; een robot die via de cloud wordt gepland, weigert ze."
+          "name": "Kamers met eigen instellingen",
+          "description": "Instellingen voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Ze hebben ook rooms nodig. Alleen bij lokaal verbonden (Classic-)robots; een robot met zijn schema in de cloud weigert ze."
         }
       }
     },
@@ -3238,16 +3234,16 @@
       "message": "Op deze robot staat een dag aan of ontbreekt hij: laat de dag weg of verwijder het schema."
     },
     "schedule_rooms_two_maps": {
-      "message": "Een schema maakt de ruimtes van één kaart schoon; deze ruimtes liggen op meerdere."
+      "message": "Een schema maakt de kamers van één kaart schoon; deze kamers liggen op meerdere."
     },
     "schedule_rooms_whole_home": {
-      "message": "Dit schema maakt het hele huis schoon en accepteert hier geen ruimtes. Maak eerst in de iRobot-app een schema met ruimtes."
+      "message": "Dit schema maakt het hele huis schoon en accepteert hier geen kamers. Maak eerst in de iRobot-app een schema met kamers."
     },
     "schedule_whole_home_unsupported": {
-      "message": "Een schema dat het hele huis schoonmaakt, maak je in de iRobot-app; hier houdt een schema met ruimtes zijn ruimtes."
+      "message": "Een schema dat het hele huis schoonmaakt, maak je in de iRobot-app; hier houdt een schema met kamers zijn kamers."
     },
     "schedule_rooms_other_map": {
-      "message": "Deze ruimtes liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met ruimtes van die kaart."
+      "message": "Deze kamers liggen op een andere kaart dan het schema. Maak eerst in de iRobot-app een schema met kamers van die kaart."
     },
     "min_battery_unknown": {
       "message": "{entity_id} heeft geen afgeronde missies waaruit blijkt wat deze ruimtes nodig hebben, en geen tijdschatting ervoor; geef min_battery als percentage op."
@@ -3256,16 +3252,16 @@
       "message": "Er zijn geen benoemde kamers gevonden voor deze robot. Geef de kamers een naam in de iRobot-app en plan ze daarna."
     },
     "schedule_room_backend_unavailable": {
-      "message": "Deze robot kan geen afzonderlijke kamers aansturen, dus er kan geen kamerschema worden gemaakt."
+      "message": "Roomba+ kent geen kamers van deze robot en kan dus geen kamers in een schema zetten. Kan de robot afzonderlijke kamers schoonmaken, voeg dan onder Configureren je iRobot-account toe of geef de kamers daar een naam."
     },
     "schedule_room_passes_without_rooms": {
-      "message": "Opties per kamer hebben de bijbehorende kamers nodig; geef ook de kamers op."
+      "message": "Kamers met eigen instellingen (room_passes) werken alleen samen met rooms: geef de kamers ook daar op."
     },
     "schedule_room_passes_unknown_room": {
-      "message": "Opties per kamer noemen een kamer die niet in het schema staat: {room}."
+      "message": "Deze kamer heeft eigen instellingen (room_passes) maar staat niet in het schema: {room}."
     },
     "schedule_room_passes_cloud_only": {
-      "message": "Opties per kamer (room_passes: two_pass / gentle) worden alleen ondersteund bij een lokaal verbonden (Classic-)robot; deze robot plant via de cloud, die daar geen veld voor heeft."
+      "message": "Kamers met eigen instellingen (room_passes: two_pass / gentle) werken alleen bij een lokaal verbonden (Classic-)robot. Het schema van deze robot staat in de cloud, die daar geen veld voor heeft."
     }
   },
   "selector": {

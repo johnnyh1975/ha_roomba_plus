@@ -729,6 +729,19 @@ class TestPrimeSystemUptimeSensor:
         assert sensor.native_value == 7354
 
 
+class TestPrimeFirmwareVersionSensor:
+    @pytest.mark.parametrize(("shadow", "expected"), [
+        ({"softwareVer": "p25+1.2.3"}, "p25+1.2.3"),
+        ({}, None),  # until 4.9.3 the text "None"
+    ])
+    def test_a_missing_version_is_unknown(self, shadow, expected):
+        from custom_components.roomba_plus.sensor_prime import PrimeFirmwareVersionSensor
+
+        entry = _make_status_config_entry()
+        entry.runtime_data.prime_status_coordinator.data = {"rw-software": shadow}
+        assert PrimeFirmwareVersionSensor("BLID123", entry).native_value == expected
+
+
 class TestPrimeNavigationResetsSensor:
     def test_native_value_reflects_real_captured_value(self):
         from custom_components.roomba_plus.sensor_prime import PrimeNavigationResetsSensor

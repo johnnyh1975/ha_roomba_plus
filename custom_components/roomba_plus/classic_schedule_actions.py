@@ -137,7 +137,7 @@ def _refuse_what_it_cannot_hold(key: str, call: dict[str, Any], *, enabled: bool
             raise _unsupported(field)
     if call.get("room_passes") and not call.get("rooms"):
         raise ServiceValidationError(
-            "Per-room options need the rooms they apply to; name the rooms too.",
+            "Rooms with their own settings (room_passes) need rooms too.",
             translation_domain=DOMAIN,
             translation_key="schedule_room_passes_without_rooms",
         )
@@ -420,7 +420,7 @@ def _resolve_options(
         rid = matched[0] if matched else None
         if rid is None or rid not in room_ids:
             raise ServiceValidationError(
-                f"Per-room options name a room that is not in the schedule: "
+                f"A room with its own settings is not in the schedule: "
                 f"{name}.",
                 translation_domain=DOMAIN,
                 translation_key="schedule_room_passes_unknown_room",
@@ -517,8 +517,8 @@ async def _room_cmd(
     backend = room_cleaning.async_get_room_cleaning_backend(config_entry, hass)
     if backend is None:
         raise ServiceValidationError(
-            "This robot cannot target rooms, so a room schedule cannot be "
-            "built.", translation_domain=DOMAIN,
+            "Roomba+ knows no rooms of this robot: add the iRobot account or "
+            "name the rooms.", translation_domain=DOMAIN,
             translation_key="schedule_room_backend_unavailable",
         )
     available = await backend.available_rooms()
