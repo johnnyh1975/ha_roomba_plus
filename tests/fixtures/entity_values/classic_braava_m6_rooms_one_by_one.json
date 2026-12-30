@@ -116,7 +116,7 @@
     "sensor.zone_summary": {"clean_zones": 0, "keepout_zones": 0, "observed_zones": 0, "state": "0"}
   },
   "halfway": {
-    "binary_sensor.map_saving": {"not_ready_bitmask": 68, "state": "off"},
+    "binary_sensor.map_saving": {"not_ready_bitmask": 68, "state": "on"},
     "binary_sensor.mission_active": {"state": "off"},
     "binary_sensor.ready_for_mission": {"state": "off", "waiting_for": "map"},
     "sensor.battery": {"state": "93"},

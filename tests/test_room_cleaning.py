@@ -288,11 +288,11 @@ class TestPrimeRoomCleaning:
 
     @pytest.mark.asyncio
     async def test_a_robot_updating_its_map_is_not_sent_rooms(self):
-        """notReady 67: the ids may be about to change, so nothing goes
+        """notReady 68: the robot would drop the start, so nothing goes
         and the user is told why (mutmut, room_cleaning: the reason's
         key could be lost and no test noticed)."""
         from homeassistant.exceptions import ServiceValidationError
-        from custom_components.roomba_plus.const import MAP_UPDATING_NOT_READY
+        from custom_components.roomba_plus.mission_handoff import NOT_READY_MAP_LOADING
         from custom_components.roomba_plus.models import ConnectionType, RoombaData
         from custom_components.roomba_plus.room_cleaning import PrimeRoomCleaning
 
@@ -301,7 +301,7 @@ class TestPrimeRoomCleaning:
             blid="0123456789ABCDEF", prime_robot=robot, prime_rest=robot,
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=SimpleNamespace(data={"ro-currentstate": {
-                "cleanMissionStatus": {"notReady": MAP_UPDATING_NOT_READY}}}),
+                "cleanMissionStatus": {"notReady": NOT_READY_MAP_LOADING}}}),
         )
         backend = PrimeRoomCleaning(data, SimpleNamespace(runtime_data=data, options={}))
 
@@ -4246,7 +4246,7 @@ class TestMapUpdatingGuard:
     def test_prime_refuses_while_the_map_updates(self):
         b = _prime(versions=[])
         b._data.prime_status_coordinator = SimpleNamespace(
-            data={"ro-currentstate": {"cleanMissionStatus": {"notReady": rc.MAP_UPDATING_NOT_READY}}})
+            data={"ro-currentstate": {"cleanMissionStatus": {"notReady": 68}}})
         with pytest.raises(ServiceValidationError):
             b._raise_if_map_updating()
 
@@ -4256,8 +4256,8 @@ class TestMapUpdatingGuard:
         b._raise_if_map_updating()   # must not raise
 
     @pytest.mark.parametrize("not_ready,refused", [
-        (rc.MAP_UPDATING_NOT_READY, True), (0, False), ("odd", False)])
-    def test_classic_refuses_only_for_the_map_update_bit(self, not_ready, refused):
+        (39, True), (68, True), (67, False), (0, False), ("odd", False)])
+    def test_classic_refuses_only_while_the_map_is_saved_or_loaded(self, not_ready, refused):
         b = _classic()
         let_robot_report(b._data, {"cleanMissionStatus": {"notReady": not_ready}})
         if refused:
@@ -5299,16 +5299,16 @@ class TestARoomCleanFromTheActionToTheRobot:
     async def test_a_robot_updating_its_map_is_not_sent_rooms(
         self, hass, monkeypatch, aioclient_mock, enable_custom_integrations,
     ):
-        """notReady 67 on a Classic robot: the action fails with the
+        """notReady 68 on a Classic robot: the action fails with the
         reason and nothing reaches the robot."""
         from homeassistant.exceptions import ServiceValidationError
-        from custom_components.roomba_plus.const import MAP_UPDATING_NOT_READY
+        from custom_components.roomba_plus.mission_handoff import NOT_READY_MAP_LOADING
 
         replay, entry, robot, cloud = await self._set_up(hass, monkeypatch, aioclient_mock)
         try:
             idle = entry.runtime_data.roomba_reported_state()["cleanMissionStatus"]
-            assert idle.get("notReady") != MAP_UPDATING_NOT_READY
-            status = {**idle, "notReady": MAP_UPDATING_NOT_READY}
+            assert idle.get("notReady") != NOT_READY_MAP_LOADING
+            status = {**idle, "notReady": NOT_READY_MAP_LOADING}
             await replay.at(1, {"cleanMissionStatus": status})
             before = len(robot.commands)
             with pytest.raises(ServiceValidationError) as err:
