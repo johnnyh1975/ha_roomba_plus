@@ -348,14 +348,14 @@ because each covers a class of mistake that leaves every test passing.
 | `check_issue_ids.py` | A repair issue about one robot whose id does not carry its entry id. |
 | `check_silent_excepts.py` | A new `except Exception` that only passes, continues or returns. Modules that still have some keep their count, which may only go down. |
 | `check_source_tests.py` | A new test that reads the integration's source instead of running it: it passes with the behaviour broken. Test files that still have some keep their count, which may only go down. |
-| `check_package_rules.py` | What no single test can hold because the next module can break it: a store's private attribute used from outside, a plain function handed to Home Assistant's scheduler (it runs in a thread), a warning that does not name its cause, a copied function, two tests of one name. Each rule says why in the script. |
+| `check_package_rules.py` | What no single test can hold because the next module can break it: a store's private attribute used from outside, a plain function handed to Home Assistant's scheduler (it runs in a thread), a warning that does not name its cause, a copied function, two tests of one name, a name `runtime_data` does not have, a stored file that outlives its entry, a platform with a branch for Prime that Prime never sets up. Each rule says why in the script. |
 | `check_late_imports.py` | A late import with no stated reason. |
 | `check_vendor_value_tables.py` | An integration value table that disagrees with the vendor's enum. |
 | `check_service_schemas.py` | A field `services.yaml` advertises that its schema does not accept. |
 | `check_ci_pins_match_manifest.py`, `check_roombapy_prime_pin.py` | A workflow testing a different library version than users get. |
 | `check_translations.py` | A text missing from one of the eight translations, or a key Home Assistant rejects. |
 | `check_text_code_match.py` | An error or repair text with a placeholder the code does not pass, or a Configure menu path the dialog does not have, in any language. Found on its first run: the unnamed-zones notice named a menu entry that seven translations call something else. |
-| `check_text_use.py` | An error raised without a text of ours, an entity without a name or an icon, a class whose fixed name hides its translation, and a text or icon nothing uses any more. |
+| `check_text_use.py` | An error raised without a text of ours, an entity without a name or an icon, a class whose fixed name hides its translation, a menu entry without a label, and a text or icon nothing uses any more. |
 | `check_doc_names.py`, `check_markdown_links.py` | A name, menu path or link in the docs that the code does not have. |
 | `check_private_data.py` | A real address, MAC, robot id or account in an added line. |
 | `check_coverage_per_module.py` | A module below 95 % line coverage, counted exactly rather than rounded. |

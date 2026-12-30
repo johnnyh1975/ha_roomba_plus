@@ -17,9 +17,9 @@ from unittest.mock import MagicMock, patch
 
 from custom_components.roomba_plus.entity import IRobotEntity
 from types import SimpleNamespace
-import time
 from unittest.mock import AsyncMock
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 
 def _make_roomba(reported: dict) -> MagicMock:
@@ -233,131 +233,6 @@ class TestPrimeNeverRenamesItsOwnDevice:
         assert IRobotEntity._resolve_name({}, "31B8091056099") == "Roomba 6099"
 
 
-class TestEveryReaderOfConfigEntryIsGuaranteedOne:
-    """`IRobotEntity._config_entry` is declared non-Optional, which is a
-    cast: the parameter still defaults to None because 81 subclasses
-    call `super().__init__(roomba, blid)` and assign the field
-    themselves afterwards.
-
-    The declaration is only honest while every class that READS the
-    field is guaranteed to have one — directly, or through an inherited
-    `__init__`. This checks that, across the whole component, including
-    inheritance chains.
-
-    Without it, the cast would let mypy wave through a real None access
-    — the exact shape of six crashes found by hand this week.
-    """
-
-    @staticmethod
-    def _analyse():
-        import ast
-        import pathlib
-
-        info = {}
-        for p in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            for cls in [
-                n for n in ast.walk(ast.parse(p.read_text()))
-                if isinstance(n, ast.ClassDef)
-            ]:
-                init = next(
-                    (f for f in cls.body
-                     if isinstance(f, ast.FunctionDef) and f.name == "__init__"),
-                    None,
-                )
-                required = False
-                if init is not None:
-                    args = [a.arg for a in init.args.args][1:]
-                    ndef = len(init.args.defaults)
-                    optional = set(args[len(args) - ndef:]) if ndef else set()
-                    required = (
-                        "config_entry" in args and "config_entry" not in optional
-                    )
-                info[cls.name] = {
-                    "file": p.name,
-                    "bases": [
-                        b.id if isinstance(b, ast.Name) else getattr(b, "attr", "")
-                        for b in cls.bases
-                    ],
-                    "has_init": init is not None,
-                    "required": required,
-                    "sets": init is not None and (
-                        any(
-                            isinstance(n, ast.Attribute)
-                            and n.attr in ("_config_entry", "_entry")
-                            and isinstance(n.ctx, ast.Store)
-                            for n in ast.walk(init)
-                        )
-                        # Passing it straight to super() is the better
-                        # form and has to count: the base assigns it.
-                        or any(
-                            isinstance(n, ast.Call)
-                            and isinstance(n.func, ast.Attribute)
-                            and n.func.attr == "__init__"
-                            and (
-                                len(n.args) >= 3
-                                or "config_entry" in {k.arg for k in n.keywords}
-                            )
-                            for n in ast.walk(init)
-                        )
-                    ),
-                    "reads": any(
-                        isinstance(n, ast.Attribute)
-                        and n.attr in ("_config_entry", "_entry")
-                        and isinstance(n.ctx, ast.Load)
-                        for n in ast.walk(cls)
-                    ),
-                }
-        return info
-
-    @classmethod
-    def _guaranteed(cls, name, info, seen=None):
-        """A base class whose own parameter is OPTIONAL guarantees
-        nothing — that is exactly `IRobotEntity`, whose default is None.
-        Only `required and sets` counts, or inheriting from something
-        that has it."""
-        seen = seen or set()
-        if name in seen or name not in info:
-            return False
-        seen.add(name)
-        d = info[name]
-        if d["required"] and d["sets"]:
-            return True
-        if not d["has_init"]:
-            return any(cls._guaranteed(b, info, seen) for b in d["bases"])
-        return any(cls._guaranteed(b, info, seen) for b in d["bases"])
-
-    def test_no_class_reads_an_entry_it_may_not_have(self):
-        info = self._analyse()
-
-        #: CHECKED INDIVIDUALLY, both safe.
-        #:
-        #: `IRobotVacuum` takes the entry optionally and guards every
-        #: read with `if self._config_entry is not None`.
-        #: `PrimeRoomCleaning` is not an entity and does not read the
-        #: field at all -- it matches only because a subclass does.
-        known_safe = {"IRobotVacuum", "PrimeRoomCleaning"}
-
-        risky = [
-            f"{d['file']}:{n}"
-            for n, d in info.items()
-            if d["reads"] and not self._guaranteed(n, info) and n not in known_safe
-        ]
-
-        assert not risky, (
-            f"these read _config_entry without being guaranteed one: "
-            f"{risky} -- either pass it in, or the non-Optional "
-            f"declaration in IRobotEntity is no longer true"
-        )
-
-    def test_the_guard_is_actually_looking_at_something(self):
-        """A census that finds nothing to check passes vacuously."""
-        info = self._analyse()
-
-        readers = [n for n, d in info.items() if d["reads"]]
-
-        assert len(readers) >= 40
-
-
 # ── Merged from test_entity_cleanup.py ───────────────────────────────
 # Same module, and cleanup is entity behaviour rather than a topic of
 # its own.
@@ -457,76 +332,31 @@ class TestWhatMustNotBeTouched:
 
 
 class TestTheEntityUsesItsOwnDeviceEntry:
-    """4.1.3 shipped a call written from a method's NAME and broke every
-    entity on every robot for anyone on HA 2026.x:
+    """4.1.3 looked the device up with a call written from a method's name
+    and broke every entity on Home Assistant 2026.x (@ScenicSystemsLLC,
+    @mcrath1201). `device_entry` is on every version supported."""
 
-        TypeError: async_get_device_by_identifier() missing 1 required
-        positional argument: 'config_entry_id'
+    @pytest.mark.parametrize("own", [True, False])
+    async def test_the_name_goes_to_the_robots_device(self, hass, own) -> None:
+        """Its own when Home Assistant has set it, else the registered one."""
+        from homeassistant.helpers import device_registry as dr
 
-    339 entities across three robots (@ScenicSystemsLLC), 100+ across
-    two (@mcrath1201). The method does not exist in HA 2025.5, the
-    minimum supported here, so nothing in this test environment could
-    have called it.
+        from custom_components.roomba_plus.const import DOMAIN
 
-    THE REAL SIGNATURE, from Home Assistant's own migration note:
-
-        async_get_device_by_identifier((DOMAIN, serial), entry.entry_id)
-
-    Both positional, identifier first. But the same note gives better
-    advice than either version of the fix: inside an entity, prefer
-    `self.device_entry` over a registry lookup. That has been on
-    `Entity` for years, works on every supported release, and removes
-    the question entirely.
-    """
-
-    def test_the_entity_device_is_used_first(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.entity import IRobotEntity
-
-        source = inspect.getsource(IRobotEntity._async_update_device_name)
-
-        assert "device = self.device_entry" in source
-
-    def test_device_entry_exists_on_the_minimum_home_assistant(self) -> None:
-        """The whole point of preferring it. If a release ever drops it,
-        this fails here rather than in every user's log."""
-        from homeassistant.helpers.entity import Entity
-
-        assert hasattr(Entity, "device_entry")
-
-    def test_the_fallback_uses_the_call_that_works_everywhere(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus.entity import IRobotEntity
-
-        source = inspect.getsource(IRobotEntity._async_update_device_name)
-
-        assert "registry.async_get_device(" in source
-
-    def test_nothing_calls_the_unverifiable_method(self) -> None:
-        """Code lines only -- the name appears in the comment above,
-        which is where the next person needs to read why."""
-        import pathlib
-
-        component = (
-            pathlib.Path(__file__).parent.parent
-            / "custom_components"
-            / "roomba_plus"
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
+        registry = dr.async_get(hass)
+        entity = IRobotEntity(_make_roomba({"name": "Robbie"}), "BLID123", MagicMock())
+        entity.hass = hass
+        registered, other = (
+            registry.async_get_or_create(
+                config_entry_id=entry.entry_id, identifiers={(DOMAIN, identifier)}, name="Roomba")
+            for identifier in (entity.robot_unique_id, "other")
         )
-        offenders = []
-        for path in sorted(component.glob("*.py")):
-            for line in path.read_text(encoding="utf-8").splitlines():
-                stripped = line.strip()
-                if stripped.startswith(("#", "#:")):
-                    continue
-                if "async_get_device_by_identifier(" in stripped:
-                    offenders.append(f"{path.name}: {stripped[:60]}")
-
-        assert not offenders, (
-            "this signature cannot be verified against the minimum "
-            f"supported Home Assistant; calling it broke 4.1.3: {offenders}"
-        )
+        entity.device_entry = other if own else None
+        await entity._async_update_device_name()
+        names = [registry.async_get(d.id).name for d in (registered, other)]
+        assert names == (["Roomba", "Robbie"] if own else ["Robbie", "Roomba"])
 
 
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
@@ -673,28 +503,6 @@ class TestPrimeOnlyEntitiesGoWhenTheRobotMovesLocal:
         )
         assert (removed, gone) == (0, set())
 
-    def test_no_local_entity_carries_the_prime_marker(self):
-        """What the sweep relies on: the local path creates no entity
-        whose unique id carries `_prime_`, so nothing removed comes back.
-        Every such unique id in the code belongs to a Prime class."""
-        import pathlib
-        import re
-
-        base = pathlib.Path(__file__).parent.parent / "custom_components" / "roomba_plus"
-        offenders = []
-        for path in sorted(base.glob("*.py")):
-            current_class = ""
-            for line in path.read_text().splitlines():
-                m = re.match(r"class (\w+)", line)
-                if m:
-                    current_class = m.group(1)
-                if "_attr_unique_id" in line and "_prime_" in line:
-                    if "Prime" not in current_class:
-                        offenders.append(f"{path.name}: {current_class}")
-        assert not offenders, offenders
-
-
-
 class TestMaintenanceDiagnosticsHidden:
     """4.5.0 (E2): hide "last replaced", "wear rate" and "days until due"
     on request, and show them again -- never touching an entity the user
@@ -760,7 +568,7 @@ class TestMaintenanceEntitiesFollowTheEntries:
     every hour run."""
 
     async def _signals(self, monkeypatch, shows):
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus import entity as entity_mod
         from custom_components.roomba_plus.binary_sensor import RoombaMaintenanceDue

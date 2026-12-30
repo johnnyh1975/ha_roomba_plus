@@ -28,9 +28,8 @@ from custom_components.roomba_plus.device_trigger import (
     async_attach_trigger,
     async_get_triggers,
 )
+from tests.replay import PrimeReplay
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
-from homeassistant.exceptions import HomeAssistantError
 
 
 def _make_device(identifiers=None, primary_config_entry="entry_abc", config_entries=None):
@@ -356,184 +355,13 @@ class TestHealthScoreDropTrigger:
         hass.bus.async_listen.assert_not_called()
 
 
-class TestUnknownTriggerTypeDoesNotCrash:
-    """A stored automation can name a trigger this version does not have.
+class TestAnEntityThatIsOff:
 
-    `trigger_type` comes from whatever was written when the automation
-    was created. Rename or remove a trigger in a later release and that
-    string arrives here unchanged -- and a KeyError inside the attach
-    step breaks the user's automation with a traceback rather than a
-    message.
-
-    THIS IS THE THIRD INSTANCE of the same shape today. A status lookup
-    in the tooling raised KeyError on "FAIL", then again on "SKIP" after
-    the first was fixed at the call site instead of at the lookup. Found
-    here by grepping for the pattern rather than waiting for it to
-    happen -- and here the other end is somebody's automation."""
-
-    def test_the_lookup_has_a_fallback(self):
-        import inspect
-
-        from custom_components.roomba_plus import device_trigger
-
-        source = inspect.getsource(device_trigger.async_attach_trigger)
-
-        assert "}.get(trigger_type)" in source
-        assert "if event_type is None" in source
-
-    def test_it_warns_rather_than_failing_silently(self):
-        """Returning a no-op detach without a word would leave somebody
-        with an automation that never fires and no way to find out
-        why."""
-        import inspect
-
-        from custom_components.roomba_plus import device_trigger
-
-        source = inspect.getsource(device_trigger.async_attach_trigger)
-
-        assert "_LOGGER.warning" in source
-        assert "unknown trigger type" in source
-
-    def test_the_known_triggers_still_map(self):
-        import inspect
-
-        from custom_components.roomba_plus import device_trigger
-
-        source = inspect.getsource(device_trigger.async_attach_trigger)
-
-        for name in (
-            "TRIGGER_ROOM_COMPLETED",
-            "TRIGGER_MAP_RETRAIN_STARTED",
-            "TRIGGER_MAP_RETRAIN_COMPLETED",
-        ):
-            assert name in source
-
-
-class TestPrimeRobotsCanUseTheDeviceTriggers:
-    """The device triggers do not listen for events — they watch entity
-    STATE, found by `translation_key`. So Prime needed no trigger code at
-    all; it needed the entities the triggers look for.
-
-    **`phase` was the missing one**, and it is the most basic state
-    sensor there is. Without it, "when the robot starts cleaning" had
-    nothing to attach to on a Prime robot, and the trigger simply did not
-    appear in the automation editor — no error, no explanation.
-    """
-
-    def _keys_the_triggers_need(self):
-        import inspect
-        import re
-
-        from custom_components.roomba_plus import device_trigger
-
-        source = inspect.getsource(device_trigger)
-        return set(re.findall(
-            r'_find_entity\(hass, device_id, "([a-z_]+)"\)', source
-        ))
-
-    def _prime_keys(self):
-        import pathlib
-        import re
-
-        base = pathlib.Path("custom_components/roomba_plus")
-        keys: set[str] = set()
-        for name in ("sensor_prime.py", "binary_sensor.py"):
-            keys |= set(re.findall(
-                r'translation_key="([a-z_]+)"', (base / name).read_text()
-            ))
-        return keys
-
-    def test_every_trigger_source_exists_on_prime(self):
-        missing = sorted(self._keys_the_triggers_need() - self._prime_keys())
-
-        assert not missing, (
-            "these device triggers have nothing to watch on a Prime robot, "
-            f"so they will not appear in the automation editor: {missing}"
-        )
-
-    def test_phase_in_particular(self):
-        """Named on its own because it carries four of the triggers —
-        started, finished, docked and stuck all read it."""
-        assert "phase" in self._prime_keys()
-
-    def test_the_triggers_watch_state_rather_than_events(self):
-        """Worth pinning: it is why adding one sensor was the whole fix.
-        A move to events would need Prime to fire them, which it does
-        not."""
-        import inspect
-
-        from custom_components.roomba_plus import device_trigger
-
-        source = inspect.getsource(device_trigger)
-        assert "state_trigger.async_attach_trigger" in source
-
-
-# ── formerly tests/test_coverage_mid_gaps_3.py ──────────────────────────────────
-#
-# Mid-sized coverage gaps, third batch — quality scale, test-coverage.
-#
-# Prime schedules come from the cloud as nested, loosely typed structures.
-# The readers must skip what they cannot read, never guess a day or a time,
-# and never crash the switch that shows them.
-
-def _state_trigger_branches():
-    """(trigger constant, translation key) for every state-trigger branch,
-    read from the source — a branch added later is tested automatically."""
-    import ast
-    import pathlib
-
-    src = pathlib.Path("custom_components/roomba_plus/device_trigger.py").read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    fn = next(n for n in ast.walk(tree)
-              if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_attach_trigger")
-    out = []
-    for node in fn.body:
-        if not (isinstance(node, ast.If) and isinstance(node.test, ast.Compare)):
-            continue
-        rhs = node.test.comparators[0]
-        if not isinstance(rhs, ast.Name):
-            continue
-        call = next((c for c in ast.walk(node) if isinstance(c, ast.Call)
-                     and getattr(c.func, "id", "") == "_find_entity"), None)
-        if call is not None:
-            out.append((rhs.id, call.args[2].value))
-    return out
-
-
-class TestDeviceTriggerStateBranches:
-
-    BRANCHES = _state_trigger_branches()
-
-    def test_the_branches_were_found(self):
-        assert len(self.BRANCHES) >= 7
-
-    @pytest.mark.parametrize("const,key", _state_trigger_branches())
-    @pytest.mark.asyncio
-    async def test_each_attaches_a_state_trigger_on_its_entity(self, monkeypatch, const, key):
-        from custom_components.roomba_plus import device_trigger as dt
-
-        gesucht = []
-        monkeypatch.setattr(dt, "_find_entity",
-                            lambda _h, _d, k: gesucht.append(k) or f"sensor.robot_{k}")
-        attach = AsyncMock(return_value="detach")
-        monkeypatch.setattr(dt.state_trigger, "async_attach_trigger", attach)
-
-        result = await dt.async_attach_trigger(
-            MagicMock(), {"type": getattr(dt, const), "device_id": "d1"}, MagicMock(), {})
-
-        assert gesucht == [key]
-        assert result == "detach"
-        assert attach.await_args.args[1]["entity_id"] == [f"sensor.robot_{key}"]
-
-    @pytest.mark.parametrize("const,key", _state_trigger_branches())
-    @pytest.mark.asyncio
-    async def test_a_missing_entity_gives_a_harmless_detach(self, monkeypatch, const, key):
-        """The entity may be disabled; the automation must load anyway."""
-        from custom_components.roomba_plus import device_trigger as dt
-
-        monkeypatch.setattr(dt, "_find_entity", lambda *_a: None)
-        detach = await dt.async_attach_trigger(
-            MagicMock(), {"type": getattr(dt, const), "device_id": "d1"}, MagicMock(), {})
+    @pytest.mark.parametrize("trigger_type", sorted(TRIGGER_TYPES))
+    async def test_the_automation_loads_anyway(self, hass, trigger_type):
+        """The entity may be disabled, the device gone."""
+        detach = await async_attach_trigger(
+            hass, {"type": trigger_type, "device_id": "d1"}, MagicMock(), _trigger_info())
         assert detach() is None
 
 
@@ -567,7 +395,8 @@ class TestDeviceTriggerLookups:
         detach = await dt.async_attach_trigger(
             MagicMock(), {"type": "no_such_trigger", "device_id": "d1"}, MagicMock(), {})
         assert detach() is None
-        assert "unknown trigger type" in caplog.text
+        (said,) = [r for r in caplog.records if "unknown trigger type" in r.message]
+        assert said.levelname == "WARNING"
 
 
 class TestTheStateTriggersFireOnTheSensorsValues:
@@ -698,22 +527,80 @@ class TestOnlyTriggersThatCanFireAreOffered:
         types = {t["type"] for t in await async_get_triggers(hass, device.id)}
         assert types == TRIGGER_TYPES - {"start_blocked"}
 
-    async def test_start_blocked_fires_on_classic(self, hass, enable_custom_integrations):
+    @pytest.mark.parametrize(("trigger_type", "platform", "key", "states"), [
+        # The states a robot goes through; the trigger fires at the last
+        # and at none before.
+        ("cleaning_started", "sensor", "phase", ("charging", "running")),
+        ("cleaning_finished", "sensor", "phase", ("running", "sent_home", "charging")),
+        ("docked", "sensor", "phase", ("running", "charging")),
+        ("stuck", "sensor", "phase", ("running", "stuck")),
+        ("error", "sensor", "error", ("unknown", "Brushes need cleaning")),
+        ("bin_full", "binary_sensor", "bin_full", ("on", "off", "on")),
+        ("maintenance_due", "binary_sensor", "maintenance_due", ("off", "on")),
+        ("firmware_updated", "binary_sensor", "firmware_updated", ("off", "on")),
+        ("start_blocked", "binary_sensor", "start_blocked", ("off", "on")),
+        ("start_blocked", "binary_sensor", "prime_start_blocked", ("off", "on")),
+    ])
+    async def test_it_fires_when_its_entity_says_so(
+        self, hass, enable_custom_integrations, trigger_type, platform, key, states,
+    ):
+        device, ids = await self._device(hass, prime=key.startswith("prime"), keys=[(platform, key)])
+        hass.states.async_set(ids[key], states[0])
+        calls = await self._automation(hass, device, trigger_type)
+        for state in states[1:]:
+            assert calls == []
+            hass.states.async_set(ids[key], state)
+            await hass.async_block_till_done()
+        assert len(calls) == 1
+
+    @pytest.mark.parametrize("trigger_type", [
+        "room_completed", "map_retrain_started", "map_retrain_completed",
+    ])
+    async def test_it_fires_on_its_own_event_of_its_own_robot(
+        self, hass, enable_custom_integrations, trigger_type,
+    ):
+        device, _ = await self._device(hass, prime=False, keys=[])
+        calls = await self._automation(hass, device, trigger_type)
+        (entry,) = hass.config_entries.async_entries(DOMAIN)
+        events = ("room_completed", "map_retrain_started", "map_retrain_completed")
+        fired = []
+        for entry_id in ("another", entry.entry_id):
+            for event in events:
+                before = len(calls)
+                hass.bus.async_fire(f"roomba_plus_{event}", {"entry_id": entry_id})
+                await hass.async_block_till_done()
+                fired += [(event, entry_id)] * (len(calls) - before)
+        assert fired == [(trigger_type, entry.entry_id)]
+
+    async def test_a_prime_robots_own_entities_carry_them(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """The triggers find their entity by its translation key. `phase`
+        carries four of them and was missing on Prime: the editor did not
+        offer "when the robot starts cleaning", without a word."""
+        from homeassistant.helpers import device_registry as dr
+
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup(
+            {"ro-currentstate": {"batPct": 90}}, platforms=("sensor", "binary_sensor"))
+        (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        types = {t["type"] for t in await async_get_triggers(hass, device.id)}
+        assert types >= {
+            "cleaning_started", "cleaning_finished", "stuck", "docked", "error", "start_blocked",
+        }
+        await replay.unload()
+
+    @staticmethod
+    async def _automation(hass, device, trigger_type):
+        """The calls of a real automation with this trigger."""
         from homeassistant.setup import async_setup_component
         from pytest_homeassistant_custom_component.common import async_mock_service
 
-        device, ids = await self._device(hass, prime=False, keys=[
-            ("binary_sensor", "start_blocked"),
-        ])
-        entity_id = ids["start_blocked"]
-        hass.states.async_set(entity_id, "off")
         calls = async_mock_service(hass, "test", "fired")
         assert await async_setup_component(hass, "automation", {"automation": {
             "trigger": {"platform": "device", "domain": DOMAIN,
-                        "device_id": device.id, "type": "start_blocked"},
+                        "device_id": device.id, "type": trigger_type},
             "action": {"service": "test.fired"},
         }})
         await hass.async_block_till_done()
-        hass.states.async_set(entity_id, "on")
-        await hass.async_block_till_done()
-        assert len(calls) == 1
+        return calls

@@ -1182,6 +1182,26 @@ class TestTheRulesOfThePackage:
          "from custom_components.roomba_plus import _seed\n"),
         ("no_import_through_init", "patch('custom_components.roomba_plus.__init__.state')\n",
          "patch('custom_components.roomba_plus.state')\n"),
+        ("battery_contact_in_one_place", "data.was_charging = True\n", "x = data.was_charging\n"),
+        ("battery_contact_in_one_place", "data.charge_cycle_peaks.append(1)\n", "data.peaks.append(1)\n"),
+        ("phases_in_const", "_DOCK_PHASES = frozenset({'charge'})\n", "_DOCK_PHASES = DOCKED_PHASES\n"),
+        ("phases_in_const", "if phase in {'evac', 'run', 'hmMidMsn'}:\n    pass\n", "if phase in {'evac', 'run'}:\n    pass\n"),
+        ("hours_through_the_helper", "h = (state.get('bbrun') or {}).get('hr')\n", "h = lifetime_hours(state)\n"),
+        ("hours_through_the_helper", "h = state['bbrun']['hr']\n", "h = state['bbrun']['min']\n"),
+        ("prime_ids_in_prime_classes",
+         "class Dock:\n    def __init__(self):\n        self._attr_unique_id = f'{blid}_prime_dock'\n",
+         "class PrimeDock:\n    def __init__(self):\n        self._attr_unique_id = f'{blid}_prime_dock'\n"),
+        ("tasks_belong_to_the_entry", "self.hass.async_create_task(f())\n", "entry.async_create_task(hass, f())\n"),
+        ("calls_with_a_better_form", "hass.loop.call_soon_threadsafe(f)\n", "f()\n"),
+        ("calls_with_a_better_form", "registry.async_get_device_by_identifier(i)\n",
+         "registry.async_get_device(identifiers={i})\n"),
+        ("readers_have_an_entry",
+         "class A:\n    def __init__(self, config_entry=None):\n        self._config_entry = config_entry\n"
+         "    def f(self):\n        return self._config_entry.title\n",
+         "class A:\n    def __init__(self, config_entry):\n        self._config_entry = config_entry\n"
+         "class B(A):\n    def f(self):\n        return self._config_entry.title\n"),
+        ("tests_set_what_exists", "entry.runtime_data.vacuum = 1\n",
+         "entry.runtime_data.blid = 'a'\nentry.runtime_data.return_value\n"),
         ("runtime_checks_exist", "", "def test_the_stuck_end_recheck_runs_on_the_loop():\n    pass\n"),
     ])
     def test_a_rule_finds_its_fault(self, rule, fault, correct) -> None:
@@ -1192,6 +1212,37 @@ class TestTheRulesOfThePackage:
         both = "record_failure('a', e)\nrecord_success('a')\n"
         assert self._found("both_outcomes_recorded", one=both, two=both) == [
             "site 'a' is used in several modules: ['one.py', 'two.py']"]
+
+    DATA = "class RoombaData:\n    blid: str\n    def is_prime(self): ...\n"
+
+    def test_a_name_the_runtime_data_does_not_have(self) -> None:
+        def found(rule, code):
+            return self._found(rule, models=self.DATA, keeper=code)
+
+        assert found("runtime_data_has_the_name", "x = entry.runtime_data.bundle\n") == [
+            "keeper.py:1: RoombaData has no bundle"]
+        assert found("runtime_data_has_the_name", "x = runtime_data.blid, runtime_data.is_prime()\n") == []
+        assert found("runtime_data_is_used", "") == ["models.py: RoombaData.blid is used nowhere else"]
+        for use in ("x = data.blid\n", "RoombaData(blid='a')\n", "getattr(data, 'blid')\n"):
+            assert found("runtime_data_is_used", use) == []
+
+    def test_a_platform_for_prime_that_is_not_listed(self) -> None:
+        branch = "if kind is ConnectionType.CLOUD_ONLY:\n    pass\n"
+        assert self._found(
+            "prime_platforms_are_listed", sensor=branch, switch=branch, todo=branch, services=branch,
+            const="PRIME_PLATFORMS: list = [Platform.SENSOR]\n",
+        ) == ["switch.py: has a branch for Prime and is not in PRIME_PLATFORMS"]
+
+    @pytest.mark.parametrize(("source", "found"), [
+        ("key = f'roomba_plus_plan_{entry.entry_id}'\n", True),
+        ("KEY = 'roomba_plus_plan_{entry_id}'\n", True),
+        ("STORAGE_KEY_PREFIX = 'roomba_plus_plan'\n", True),
+        ("key = f'roomba_plus_map_{entry_id}'\n", False),
+        ("start(f(), name=f'roomba_plus_plan_{entry_id}')\n", False),
+    ])
+    def test_a_file_that_stays_behind(self, source, found) -> None:
+        listed = "_STORAGE_KEYS_TO_REMOVE: list = [('map', 'roomba_plus_map_{entry_id}')]\n"
+        assert bool(self._found("stored_files_are_removed", keeper=source, store=listed)) is found
 
     @pytest.mark.parametrize(("source", "found"), [
         ("def f(n): pass\nasync_track_time_interval(hass, f, t)", True),
@@ -1210,6 +1261,7 @@ class TestTheRulesOfThePackage:
     def test_a_finding_fails_the_check(self, tmp_path, monkeypatch, capsys) -> None:
         guard = _load("check_package_rules")
         (tmp_path / "keeper.py").write_text("x = store._records\n")
+        (tmp_path / "models.py").write_text("")
         monkeypatch.setattr(guard, "PACKAGE", tmp_path)
         monkeypatch.setattr(guard, "TEST_RULES", ())
         assert guard.main() == 1
@@ -1266,6 +1318,7 @@ class TestTextsAndIconsFitTheCode:
         ({"code": ("(IRobotEntity)", "(Entity)")}, "no suggested_object_id"),
         ({"code": ("['a']", "['a', 'b']")}, "selector.mode has no label for ['b']"),
         ({"more": "s.SelectOptionDict(value='a', label='A')\n"}, "a fixed label"),
+        ({"more": "menu.append('rooms')\n"}, "the menu entry rooms has no label"),
     ])
     def test_a_fault_is_found(self, change, finding) -> None:
         (found,) = self._found(**change)

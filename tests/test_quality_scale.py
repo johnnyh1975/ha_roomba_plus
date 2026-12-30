@@ -41,7 +41,6 @@ class TestTheQualityScaleFileIsTrue:
         """The README badge said Gold while the manifest declared
         nothing — a claim in the place Home Assistant does not read,
         and silence in the place it does."""
-        import json
         import pathlib
 
         manifest = json.loads(
@@ -95,11 +94,9 @@ class TestTheQualityScaleFileIsTrue:
         against another one — so the claim is checked the same way it was
         broken, rather than trusted.
 
-        Two things have to hold. The pinned library must actually define
-        coroutines, and this integration must not be putting them back in
-        a thread: a fully async dependency driven through
-        `async_add_executor_job()` is the same failure wearing a
-        different pin.
+        The pinned library must define coroutines. That none of them is put
+        back in a thread is what scripts/check_no_executor_coroutines.py
+        holds.
         """
         import inspect
         import pathlib
@@ -129,21 +126,6 @@ class TestTheQualityScaleFileIsTrue:
             f"pinned roombapy exposes these coroutines: {coroutines}"
         )
 
-        # AND WE MUST BE AWAITING THEM. The guard script is the real
-        # check; this asserts that it is passing, so the scale cannot
-        # claim `done` while a command is being run in a worker thread.
-        import subprocess
-        import sys
-
-        result = subprocess.run(
-            [sys.executable, "scripts/check_no_executor_coroutines.py"],
-            capture_output=True, text=True,
-        )
-        assert result.returncode == 0, (
-            "quality_scale.yaml claims async-dependency is done, but a "
-            f"roombapy coroutine is still run in an executor:\n{result.stdout}"
-        )
-
 
 class TestTheManifestKeysAreOrderedAsHassfestWants:
     """`domain`, `name`, then alphabetical.
@@ -154,7 +136,6 @@ class TestTheManifestKeysAreOrderedAsHassfestWants:
     """
 
     def test_domain_and_name_come_first(self):
-        import json
         import pathlib
 
         keys = list(json.loads(
@@ -166,7 +147,6 @@ class TestTheManifestKeysAreOrderedAsHassfestWants:
         assert keys[:2] == ["domain", "name"]
 
     def test_everything_else_is_alphabetical(self):
-        import json
         import pathlib
 
         keys = list(json.loads(
@@ -248,7 +228,6 @@ class TestTheDocumentedStateListIsComplete:
     """
 
     def test_every_state_appears_in_the_release_notes(self):
-        import json
         from pathlib import Path
 
         root = Path(__file__).resolve().parent.parent
@@ -263,40 +242,6 @@ class TestTheDocumentedStateListIsComplete:
         missing = [k for k in states if f"`{k}`" not in notes]
 
         assert not missing, f"undocumented status values: {missing}"
-
-
-class TestEveryMenuEntryHasALabel:
-    """@Thonno found the sixth item in the options menu had no visible
-    text. It opened the right submenu — only the label was missing.
-
-    `room_schedule` was offered by `config_flow.py` and absent from
-    `strings.json`, so Home Assistant had nothing to display and drew
-    an empty row. The existing translation checks compare files against
-    each other; nothing compared them against the code.
-    """
-
-    def test_no_menu_option_is_unnamed(self):
-        import json
-        import re
-        from pathlib import Path
-
-        root = Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
-        offered = set(
-            re.findall(r'menu\.append\("([a-z_0-9]+)"\)',
-                       (root / "config_flow.py").read_text(encoding="utf-8"))
-        )
-        # Every menu step's labels: the maintenance page (4.5.0) is a
-        # second menu, built the same way.
-        named = {
-            option
-            for step in json.loads((root / "strings.json").read_text(encoding="utf-8"))
-            ["options"]["step"].values()
-            for option in step.get("menu_options", {})
-        }
-
-        assert not (offered - named), (
-            f"menu entries with no label: {sorted(offered - named)}"
-        )
 
 
 class TestTheScaleMatchesTheRules:
@@ -330,7 +275,6 @@ class TestTheScaleMatchesTheRules:
 
     @staticmethod
     def _claimed():
-        import json
 
         return json.load(
             open(
@@ -400,7 +344,6 @@ class TestTheBadgeMatchesTheManifest:
 
     @staticmethod
     def _claimed() -> str:
-        import json
 
         return json.load(
             open(
@@ -516,7 +459,6 @@ class TestTheManifestNamesTheMqttLogger:
     Roomba+ (the same point was raised on home-assistant/core#184198)."""
 
     def test_the_aiomqtt_logger_is_declared(self):
-        import json
         import pathlib
 
         from aiomqtt.client import MQTT_LOGGER

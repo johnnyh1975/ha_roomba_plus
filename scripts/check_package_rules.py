@@ -23,6 +23,10 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from check_text_use import PLATFORMS
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "custom_components" / "roomba_plus"
 TESTS = ROOT / "tests"
@@ -303,6 +307,284 @@ def scheduled_on_the_loop(modules: Modules) -> list[str]:
     return found
 
 
+# -- the runtime data -------------------------------------------------------
+
+#: What a mock answers itself.
+OF_A_MOCK = {"return_value", "side_effect", "spec", "reset_mock"}
+
+#: One state machine, its rules kept in async_check_battery_contact_issue().
+BATTERY_CONTACT = {
+    "last_batpct_value", "last_batpct_at", "consecutive_battery_contact_anomaly",
+    "current_charge_cycle_peak", "charge_cycle_peaks", "was_charging",
+}
+
+
+def _of_runtime_data(modules: Modules, *, fields: bool = False) -> set[str]:
+    """The names RoombaData has, or only its fields."""
+    # The tests are read without the package beside them.
+    models = modules.get("models.py") or ast.parse(
+        (PACKAGE / "models.py").read_text(encoding="utf-8"))
+    return {
+        node.target.id if isinstance(node, ast.AnnAssign) else node.name
+        for data in _by_type(models)[ast.ClassDef]
+        if isinstance(data, ast.ClassDef) and data.name == "RoombaData"
+        for node in data.body
+        if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name))
+        or (isinstance(node, _FUNCTIONS) and not fields)
+    }
+
+
+def _runtime_names(modules: Modules, context: type[ast.expr_context]) -> Iterator[tuple[str, str]]:
+    """(place, name) of each `runtime_data.<name>`."""
+    for name, node in _nodes(modules, ast.Attribute):
+        owner = getattr(node.value, "attr", None) or getattr(node.value, "id", None)
+        if (
+            owner == "runtime_data" and isinstance(node.ctx, context)
+            and node.attr not in OF_A_MOCK and not node.attr.startswith("assert_")
+        ):
+            yield f"{name}:{node.lineno}", node.attr
+
+
+def runtime_data_has_the_name(modules: Modules) -> list[str]:
+    """What is read from or set on `runtime_data` is a field of RoombaData.
+    image_prime.py read `prime_live_bundle`, which nothing sets."""
+    known = _of_runtime_data(modules)
+    return [f"{where}: RoombaData has no {name}"
+            for where, name in _runtime_names(modules, ast.expr_context) if name not in known]
+
+
+def tests_set_what_exists(modules: Modules) -> list[str]:
+    """A test sets only what RoombaData has: a mock takes any name, and
+    eighteen tests set one that had been removed."""
+    known = _of_runtime_data(modules)
+    return [f"{where}: RoombaData has no {name}"
+            for where, name in _runtime_names(modules, ast.Store) if name not in known]
+
+
+def runtime_data_is_used(modules: Modules) -> list[str]:
+    """No field of RoombaData outlives its use. Two were computed at every
+    cloud update for a consumer that had been gone for two versions."""
+    others = {name: tree for name, tree in modules.items() if name != "models.py"}
+    used = {node.attr for _, node in _nodes(others, ast.Attribute)}
+    used |= {str(node.arg) for _, node in _nodes(others, ast.keyword)}
+    used |= {node.value for _, node in _nodes(others, ast.Constant) if isinstance(node.value, str)}
+    return [f"models.py: RoombaData.{name} is used nowhere else"
+            for name in sorted(_of_runtime_data(modules, fields=True) - used)]
+
+
+def battery_contact_in_one_place(modules: Modules) -> list[str]:
+    """The six fields of the battery contact check are written in
+    repairs.py only: a second writer breaks the rules between them."""
+    found = []
+    for name, node in _nodes(modules, ast.Attribute, ast.Call):
+        if isinstance(node, ast.Call):
+            target = node.func.value if _called(node) in {"append", "clear"} and (
+                isinstance(node.func, ast.Attribute)) else None
+        else:
+            target = node if isinstance(node.ctx, ast.Store) else None
+        if (
+            isinstance(target, ast.Attribute) and target.attr in BATTERY_CONTACT
+            and name not in {"repairs.py", "models.py"}
+        ):
+            found.append(f"{name}:{node.lineno}: .{target.attr} is written in repairs.py only")
+    return found
+
+
+# -- one place for a meaning ------------------------------------------------
+
+#: The labels Home Assistant shows, not the robot's phases.
+SETS_OF_LABELS = {"device_trigger.py"}
+
+
+def phases_in_const(modules: Modules) -> list[str]:
+    """A set of phases is defined in const.py, under a name that says which
+    question it answers. `_ON_DOCK_PHASES` was {charge, evac} in one module
+    and {charge} in another; and only const.py says why `evac` counts as
+    cleaning."""
+    found = []
+    for name, node in _nodes(modules, ast.Assign, ast.AnnAssign, ast.Set):
+        if name in {"const.py"} | SETS_OF_LABELS:
+            continue
+        if isinstance(node, ast.Set):
+            inside = {part.value for part in node.elts if isinstance(part, ast.Constant)}
+            if inside == {"run", "hmMidMsn", "evac"}:
+                found.append(f"{name}:{node.lineno}: that is CLEANING_PHASES in const.py")
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if isinstance(node.value, (ast.Set, ast.Call, ast.BinOp)) and any(
+            str(getattr(t, "id", None) or getattr(t, "attr", "")).endswith("_PHASES") for t in targets
+        ):
+            found.append(f"{name}:{node.lineno}: a set of phases of its own")
+    return found
+
+
+def hours_through_the_helper(modules: Modules) -> list[str]:
+    """The hours of `bbrun` are read by lifetime_hours() in const.py: a
+    j-series robot counts elsewhere, and maintenance read 0 there while
+    the sensor was right."""
+    found = []
+    for name, node in _nodes(modules, ast.Call, ast.Subscript):
+        if isinstance(node, ast.Call):
+            read = _called(node) == "get" and node.args and isinstance(node.func, ast.Attribute)
+            key, owner = (node.args[0], node.func.value) if read else (None, None)  # type: ignore[attr-defined]
+        else:
+            key, owner = node.slice, node.value
+        if (
+            name != "const.py" and isinstance(key, ast.Constant) and key.value == "hr"
+            and owner is not None and re.search(r"'bbrun'|_bbrun$", ast.unparse(owner))
+        ):
+            found.append(f"{name}:{node.lineno}: use lifetime_hours()")
+    return found
+
+
+#: Set up for Prime when their option is on (`_optional_platforms()`).
+WITH_AN_OPTION = {"calendar", "todo"}
+
+
+def prime_platforms_are_listed(modules: Modules) -> list[str]:
+    """A platform with a branch for Prime is in PRIME_PLATFORMS, or Home
+    Assistant never sets it up: binary_sensor.py and switch.py had one,
+    tested, that no Prime robot ever reached."""
+    listed = {
+        node.attr.lower()
+        for _, assign in _nodes({"const.py": modules.get("const.py", ast.Module([], []))}, ast.AnnAssign)
+        if getattr(assign.target, "id", "") == "PRIME_PLATFORMS"
+        for node in ast.walk(assign) if isinstance(node, ast.Attribute)
+    }
+    with_a_branch = {
+        name.removesuffix(".py")
+        for name, node in _nodes(modules, ast.Attribute) if node.attr == "CLOUD_ONLY"
+    }
+    return [f"{name}.py: has a branch for Prime and is not in PRIME_PLATFORMS"
+            for name in sorted(with_a_branch & set(PLATFORMS) - listed - WITH_AN_OPTION)]
+
+
+def prime_ids_in_prime_classes(modules: Modules) -> list[str]:
+    """Only a Prime class gives a unique id with `_prime_` in it: when a
+    robot moves to the local connection, the entities with one go."""
+    found = []
+    for name, owner in _nodes(modules, ast.ClassDef):
+        found += [
+            f"{name}:{node.lineno} {owner.name}: a unique id with `_prime_`"
+            for node in ast.walk(owner)
+            if isinstance(node, ast.Assign) and "Prime" not in owner.name
+            and any(getattr(t, "attr", getattr(t, "id", "")) == "_attr_unique_id" for t in node.targets)
+            and "_prime_" in ast.unparse(node.value)
+        ]
+    return found
+
+
+# -- what belongs to the entry ----------------------------------------------
+
+#: Calls with a better form, and why.
+NOT_CALLED = {
+    "call_soon_threadsafe": "every callback runs on the event loop",
+    "async_get_device_by_identifier":
+        "not in the oldest Home Assistant supported; its arguments broke every entity in 4.1.3",
+}
+
+#: Started without an entry, because its action has none.
+WITHOUT_AN_ENTRY = {("services.py", "_start_task")}
+
+
+def tasks_belong_to_the_entry(modules: Modules) -> list[str]:
+    """A task is started on the entry: one started on hass outlives a
+    reload, and saved a closed store or started a robot that was gone."""
+    allowed = {
+        id(call)
+        for name, function in _nodes(modules, *_FUNCTIONS) if (name, function.name) in WITHOUT_AN_ENTRY
+        for call in ast.walk(function)
+    }
+    return [
+        f"{name}:{node.lineno}: use entry.async_create_task"
+        for name, node in _nodes(modules, ast.Call)
+        if _called(node) == "async_create_task" and id(node) not in allowed
+        and isinstance(node.func, ast.Attribute)
+        and ast.unparse(node.func.value).rsplit(".", 1)[-1].endswith("hass")
+    ]
+
+
+def calls_with_a_better_form(modules: Modules) -> list[str]:
+    """Some calls work here and fail or do nothing on another Home
+    Assistant."""
+    return [f"{name}:{node.lineno}: {_called(node)}: {NOT_CALLED[_called(node)]}"
+            for name, node in _nodes(modules, ast.Call) if _called(node) in NOT_CALLED]
+
+
+_STORED = re.compile(r"(roomba_plus_[a-z_]+?)_\{[a-z_.]*entry_id\}")
+
+
+def stored_files_are_removed(modules: Modules) -> list[str]:
+    """Every file of an entry is in _STORAGE_KEYS_TO_REMOVE. The picture of
+    the map, a floor plan of someone's home, once stayed behind."""
+    removed: set[str] = set()
+    listed: set[int] = set()
+    for _, node in _nodes(modules, ast.AnnAssign):
+        if getattr(node.target, "id", "") == "_STORAGE_KEYS_TO_REMOVE":
+            for part in ast.walk(node):
+                listed.add(id(part))
+                if isinstance(part, ast.Constant) and (key := _STORED.fullmatch(str(part.value))):
+                    removed.add(key[1])
+    # A task's name looks the same.
+    listed |= {id(node.value) for _, node in _nodes(modules, ast.keyword) if node.arg == "name"}
+    stored: dict[str, str] = {}
+    for name, text in _nodes(modules, ast.JoinedStr, ast.Constant):
+        written = ast.unparse(text)[2:-1] if isinstance(text, ast.JoinedStr) else str(text.value)
+        if id(text) not in listed and (key := _STORED.fullmatch(written)):
+            stored[key[1]] = f"{name}:{text.lineno}"
+    for name, prefix in _nodes(modules, ast.Assign, ast.AnnAssign):
+        targets = prefix.targets if isinstance(prefix, ast.Assign) else [prefix.target]
+        if isinstance(prefix.value, ast.Constant) and any(
+            getattr(t, "id", "").endswith("STORAGE_KEY_PREFIX") for t in targets
+        ):
+            stored[str(prefix.value.value)] = f"{name}:{prefix.lineno}"
+    return [f"{where}: {key} stays behind when the entry is removed"
+            for key, where in stored.items() if key not in removed]
+
+
+#: Checked by hand. The vacuum takes the entry optionally and asks before
+#: each use; the other is no entity, only its subclasses read the entry.
+READS_IT_SAFELY = {"IRobotVacuum", "PrimeRoomCleaning"}
+
+
+def _takes_the_entry(init: ast.FunctionDef) -> bool:
+    """The entry is a parameter without a default, and is kept or passed on."""
+    arguments = [a.arg for a in init.args.args]
+    if "config_entry" not in arguments[:len(arguments) - len(init.args.defaults)]:
+        return False
+    return any(
+        (isinstance(n, ast.Attribute) and n.attr in ("_config_entry", "_entry")
+         and isinstance(n.ctx, ast.Store))
+        or (_called(n) == "__init__" and isinstance(n, ast.Call)
+            and (len(n.args) >= 3 or "config_entry" in {k.arg for k in n.keywords}))
+        for n in ast.walk(init)
+    )
+
+
+def readers_have_an_entry(modules: Modules) -> list[str]:
+    """A class that reads `_config_entry` is given one, itself or through a
+    base. The field is declared as never None, so mypy does not see the
+    difference; six crashes came from it."""
+    classes = {node.name: (name, node) for name, node in _nodes(modules, ast.ClassDef)}
+
+    def given(name: str, seen: frozenset[str] = frozenset()) -> bool:
+        if name in seen or name not in classes:
+            return False
+        node = classes[name][1]
+        return any(
+            isinstance(f, ast.FunctionDef) and f.name == "__init__" and _takes_the_entry(f)
+            for f in node.body
+        ) or any(given(getattr(b, "attr", getattr(b, "id", "")), seen | {name}) for b in node.bases)
+
+    return [
+        f"{module}:{node.lineno} {name}: reads _config_entry and may have none"
+        for name, (module, node) in classes.items()
+        if name not in READS_IT_SAFELY and not given(name) and any(
+            isinstance(n, ast.Attribute) and n.attr in ("_config_entry", "_entry")
+            and isinstance(n.ctx, ast.Load) for n in ast.walk(node))
+    ]
+
+
 # -- the tests --------------------------------------------------------------
 
 
@@ -358,9 +640,13 @@ PACKAGE_RULES: tuple[Rule, ...] = (
     store_privates, success_after_the_risk, both_outcomes_recorded,
     timestamps_catch_overflow, empty_text_is_not_none, warnings_name_their_cause,
     defined_once, no_copied_functions, scheduled_on_the_loop,
+    runtime_data_has_the_name, runtime_data_is_used, battery_contact_in_one_place,
+    phases_in_const, hours_through_the_helper, prime_platforms_are_listed,
+    prime_ids_in_prime_classes, tasks_belong_to_the_entry, calls_with_a_better_form,
+    stored_files_are_removed, readers_have_an_entry,
 )
 TEST_RULES: tuple[Rule, ...] = (
-    no_test_hides_another, no_import_through_init, runtime_checks_exist,
+    no_test_hides_another, no_import_through_init, runtime_checks_exist, tests_set_what_exists,
 )
 
 

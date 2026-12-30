@@ -14,8 +14,6 @@ from custom_components.roomba_plus.const import DOMAIN
 from unittest.mock import patch
 from custom_components.roomba_plus import _STORAGE_KEYS_TO_REMOVE
 from custom_components.roomba_plus import async_remove_entry
-import time
-import statistics
 from custom_components.roomba_plus.mission_archive import MissionArchive
 from custom_components.roomba_plus.mission_store import MissionStore
 from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
@@ -25,6 +23,7 @@ from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
 from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, iso, record_of
+from tests.replay import Replay
 from tests.runtime_data import runtime_data
 
 
@@ -179,15 +178,18 @@ class TestRepairIssuesAreClearedOnUnload:
         left = {issue_id for (domain, issue_id) in ir.async_get(hass).issues if domain == DOMAIN}
         assert left == {f"furniture_{staying.entry_id}_1_2"}
 
-    def test_unload_actually_calls_it(self):
+    async def test_unloading_the_entry_clears_them(self, hass, monkeypatch, enable_custom_integrations):
         """A helper nothing calls clears nothing."""
-        import inspect
+        from homeassistant.helpers import issue_registry as ir
 
-        from custom_components.roomba_plus import async_unload_entry
-
-        assert "_async_clear_repair_issues" in inspect.getsource(
-            async_unload_entry
+        _ok, entry = await _setup(hass, monkeypatch)
+        issue = f"battery_contact_suspect_{entry.entry_id}"
+        ir.async_create_issue(
+            hass, DOMAIN, issue, is_fixable=False,
+            severity=ir.IssueSeverity.WARNING, translation_key="battery_contact_suspect",
         )
+        await _teardown(hass, entry)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
 
 
 class TestTheTlsContextIsBuiltOffTheLoop:
@@ -212,40 +214,27 @@ class TestTheTlsContextIsBuiltOffTheLoop:
     Home Assistant's own loop protection sees it.
     """
 
-    def test_the_cache_is_warmed_before_the_client_is_built(self) -> None:
-        import inspect
+    async def test_it_is_built_in_a_thread_before_the_client(self, hass, monkeypatch) -> None:
+        import threading
 
-        import custom_components.roomba_plus as integration
+        from custom_components.roomba_plus import _phase_connect
 
-        source = inspect.getsource(integration._phase_connect)
+        seen: list[tuple[str, bool]] = []
 
-        warm = source.index("_warm_tls_context")
-        build = source.index("_async_connect_client(")
+        def note(what, result=None):
+            seen.append((what, threading.current_thread() is threading.main_thread()))
+            return result
 
-        assert warm < build, "the context must be cached before construction"
-
-    def test_the_warm_up_runs_in_the_executor(self) -> None:
-        import inspect
-
-        import custom_components.roomba_plus as integration
-
-        source = inspect.getsource(integration._phase_connect)
-
-        assert "async_add_executor_job(_warm_tls_context)" in source
-
-    def test_a_failure_to_warm_is_not_fatal(self) -> None:
-        """The fallback is a log line, not a failed setup: the
-        constructor would build the context itself and Home Assistant
-        would warn again. A warning beats a robot that will not set up.
-        """
-        import inspect
-
-        import custom_components.roomba_plus as integration
-
-        source = inspect.getsource(integration._warm_tls_context)
-
-        assert "except Exception" in source
-        assert "raise" not in source
+        robot = _robot_mock({"name": "Robbie"})
+        monkeypatch.setattr(init_mod, "_warm_tls_context", lambda: note("context"))
+        monkeypatch.setattr(init_mod, "RoombaClient", lambda *_a, **_k: note("client", robot))
+        monkeypatch.setattr(init_mod, "async_connect_or_timeout",
+                            AsyncMock(return_value={ROOMBA_SESSION: robot, CONF_NAME: "Robbie"}))
+        entry = MockConfigEntry(domain=DOMAIN, version=25,
+                                data={"blid": "B", "host": "192.0.2.10", "password": "pw"})
+        entry.add_to_hass(hass)
+        await _phase_connect(_SetupContext(hass=hass, config_entry=entry))
+        assert seen == [("context", False), ("client", True)]
 
 
 class TestNoErrorLookupOpensAFile:
@@ -278,47 +267,6 @@ class TestNoErrorLookupOpensAFile:
         monkeypatch.setattr(type(table._TABLE), "read_text", no_reading)
         assert error_label(2, prime=False) == "Brushes need cleaning"
         assert error_label(3, prime=True)  # Prime falls back to it
-
-
-class TestSavingAnEntityOptionTakesEffect:
-    """Options that decide whether an entity EXISTS are read once, when
-    the platform sets up. Changing one and saving therefore does nothing
-    until the integration happens to reload for another reason.
-
-    @chairstacker enabled "Separate sensor per room and zone" and the
-    entities never appeared. The option was saved correctly; nothing
-    asked for them to be built.
-
-    The map options are deliberately excluded: they are read on every
-    render and take effect on the next frame. The test for membership is
-    "read at setup time", not "affects what the user sees".
-    """
-
-    def test_entity_creating_options_trigger_a_reload(self) -> None:
-        import inspect
-
-        import custom_components.roomba_plus as module
-
-        source = inspect.getsource(module._async_reload_on_options_change)
-
-        for option in (
-            "CONF_ENABLE_SCHEDULE_CALENDAR",
-            "CONF_REGION_SENSORS",
-            "CONF_BLOCKING_SENSORS",
-        ):
-            assert option in source, option
-
-    def test_render_time_options_are_not_included(self) -> None:
-        """Reloading an entry to change a map colour would be a heavy
-        answer to a light question."""
-        import inspect
-
-        import custom_components.roomba_plus as module
-
-        source = inspect.getsource(module._async_reload_on_options_change)
-
-        for option in ("CONF_MAP_ROOM_LABELS", "CONF_MAP_CLEAN_ZONES"):
-            assert option not in source, option
 
 
 # ── formerly tests/test_coverage_init.py ────────────────────────────────────────
@@ -741,7 +689,6 @@ class TestClassicSetupEndToEnd:
 
     @pytest.mark.asyncio
     async def test_an_old_roombapy_is_not_ready_with_an_explanation(self, hass, monkeypatch):
-        from homeassistant.exceptions import ConfigEntryNotReady
 
         from custom_components.roomba_plus import repairs
 
@@ -999,29 +946,6 @@ class TestStorageKeyRegistry:
         25 (4.9.2): the account's rooms, maps and floor plan,
         `roomba_plus_cloud_maps_<entry>`."""
         assert len(_STORAGE_KEYS_TO_REMOVE) == 25
-
-    def test_every_store_of_an_entry_is_removed_with_it(self):
-        """Every per-entry storage key in the code is in the removal
-        list. The capability store (4.7.0b3) was not, and the count
-        above, the backup test and the delayed-save check all read the
-        list itself, so none of them could see what it lacked."""
-        import pathlib
-        import re
-
-        src = pathlib.Path(init_mod.__file__).parent
-        found: set[str] = set()
-        for path in src.glob("*.py"):
-            text = path.read_text(encoding="utf-8")
-            for m in re.finditer(r'(?<!name=)f"(roomba_plus_[a-z_]+?)_\{[a-z_.]*entry_id\}"', text):
-                found.add(m.group(1))
-            for m in re.finditer(r'STORAGE_KEY_PREFIX\s*(?::\s*\w+\s*)?=\s*"(roomba_plus_[a-z_]+)"', text):
-                found.add(m.group(1))
-            for m in re.finditer(r'"(roomba_plus_[a-z_]+)_\{entry_id\}"', text):
-                found.add(m.group(1))
-        removed = {t.removesuffix("_{entry_id}") for _l, t in _STORAGE_KEYS_TO_REMOVE}
-
-        assert "roomba_plus_capabilities" in found
-        assert found - removed == set()
 
     def test_no_duplicate_keys(self):
         templates = [k for _, k in _STORAGE_KEYS_TO_REMOVE]
@@ -1595,183 +1519,36 @@ class TestUpdateRobotProfileStoreMissionStats:
         store_mock.async_save.assert_not_called()
 
 
-class TestCleanupRemovedRepairsDispatched:
-    """v3.5.0 Repairs redesign bug-hunt fix — source guard for
-    async_cleanup_removed_repairs's dispatch.
+class TestSetupRemovesTheRepairsOfOlderVersions:
 
-    _phase_finalize is too heavy to call directly in a unit test (real
-    platform forwarding, HTTP view registration, service registration) —
-    same reasoning as TestMqttStampCallbackRegisteredBeforePlatforms above.
-    This guards against the exact bug class this project has already found
-    twice before (v3.2.0 bug-hunt: repair checks built, tested standalone,
-    but never actually wired into anything the running integration calls):
-    confirms the cleanup call is actually present in _phase_finalize's
-    source, not just that async_cleanup_removed_repairs itself works when
-    called directly (TestCleanupRemovedRepairs in test_repairs.py already
-    covers that).
-    """
+    async def test_a_notice_no_version_raises_any_more_goes(self, hass, monkeypatch, enable_custom_integrations):
+        """Someone who comes from before 3.5.0 would keep it for good."""
+        from homeassistant.helpers import issue_registry as ir
 
-    def test_cleanup_dispatched_from_phase_finalize(self):
-        from pathlib import Path
-        import custom_components.roomba_plus as pkg
+        for key in ("stuck_pattern", "battery_contact_suspect"):
+            ir.async_create_issue(hass, DOMAIN, key, is_fixable=False,
+                                  severity=ir.IssueSeverity.WARNING, translation_key=key)
+        _ok, entry = await _setup(hass, monkeypatch)
+        await hass.async_block_till_done()
+        left = {issue_id for (domain, issue_id) in ir.async_get(hass).issues if domain == DOMAIN}
+        assert "stuck_pattern" not in left
+        assert "battery_contact_suspect" in left
+        await _teardown(hass, entry)
 
-        src = (Path(pkg.__file__).parent / "__init__.py").read_text()
-        finalize_idx = src.find("async def _phase_finalize")
-        assert finalize_idx != -1, "_phase_finalize not found in __init__.py"
 
-        # Slice to just this function's body (up to the next top-level def)
-        next_def_idx = src.find("\nasync def ", finalize_idx + 1)
-        if next_def_idx == -1:
-            next_def_idx = src.find("\ndef ", finalize_idx + 1)
-        body = src[finalize_idx:next_def_idx if next_def_idx != -1 else None]
+class TestTheTimeOfAMessageIsNotedFirst:
 
-        assert "async_cleanup_removed_repairs" in body, (
-            "_phase_finalize no longer dispatches "
-            "async_cleanup_removed_repairs — users upgrading from a "
-            "pre-v3.5.0 install would be left with permanently stuck "
-            "stale Repair Issues (see async_cleanup_removed_repairs's "
-            "own docstring in repairs.py for the full rationale)"
+    async def test_before_any_entity_listens(self, hass, monkeypatch, enable_custom_integrations):
+        """roombapy calls its listeners in the order they came. Noted after
+        the entities (3.2.1), the message that ends a silence was judged
+        by the time of the one before it: a moment of "Problem"."""
+        replay = Replay(hass, monkeypatch)
+        entry = await replay.setup(
+            {"name": "Robbie", "cap": {"pose": 1}},
+            before_platforms={"pose": {"point": {"x": 0, "y": 0}, "theta": 0}},
         )
-        # Scheduling, without pinning WHO schedules it. This read
-        # "hass.async_create_task" until the task moved to the config
-        # entry (so it is cancelled on unload and its exceptions are
-        # logged) — a change with no bearing on what this test is for.
-        assert "async_create_task" in body
-
-
-class TestMqttStampCallbackRegisteredBeforePlatforms:
-    """v3.2.1 — source-order guard for the watchdog race fix.
-
-    The entire point of make_mqtt_stamp_callback is that it runs BEFORE
-    any entity's on_message callback; roombapy invokes callbacks in
-    registration order, and entities register theirs during platform
-    setup.  If a future refactor moves the registration below
-    async_forward_entry_setups, the false-"Problem"-blip race silently
-    returns with every test still green — hence this explicit guard on
-    the source order itself (same style as the locale-slug guard in test_translations.py).
-    """
-
-    def test_stamp_registration_precedes_platform_forwarding(self):
-        from pathlib import Path
-        import custom_components.roomba_plus as pkg
-
-        src = (Path(pkg.__file__).parent / "__init__.py").read_text()
-        stamp_idx = src.find("make_mqtt_stamp_callback(config_entry)")
-        forward_idx = src.find(
-            "await hass.config_entries.async_forward_entry_setups"
-        )
-        assert stamp_idx != -1, "stamp callback registration missing from __init__.py"
-        assert forward_idx != -1
-        assert stamp_idx < forward_idx, (
-            "make_mqtt_stamp_callback must be registered BEFORE "
-            "async_forward_entry_setups — entities register their "
-            "on_message callbacks during platform setup, and roombapy "
-            "calls callbacks in registration order (v3.2.1 watchdog fix)"
-        )
-
-
-class TestOutlineSyncRecomputePrecedesFreezeSnapshot:
-    """v3.2.1 FIELD FIX — source-order guard, same style as
-    TestMqttStampCallbackRegisteredBeforePlatforms above.
-
-    outline_store.recompute_sync() must run BEFORE the room-seg recompute
-    block (which contains the FreezeSnapshotStore trigger) in image.py's
-    mission-end handler — otherwise the freeze snapshot reads a stale
-    (previous-mission, or on the very first-ever snapshot, empty)
-    contour. Field-confirmed: the first FreezeSnapshotStore snapshot
-    captured outline_points=0 for exactly this ordering reason. A future
-    refactor that moves recompute_sync() below the room-seg block would
-    silently reintroduce the bug with every test still green — hence
-    this explicit guard on the source order itself.
-    """
-
-    def test_recompute_sync_call_precedes_room_seg_block(self):
-        from pathlib import Path
-        import custom_components.roomba_plus as pkg
-
-        src = (Path(pkg.__file__).parent / "image.py").read_text()
-        sync_idx = src.find("_gdata.outline_store.recompute_sync(")
-        # 4.5.0: the room-seg block schedules the segmentation (executor)
-        # and its follow-ups, the freeze snapshot among them.
-        room_seg_idx = src.find("self._async_segment_rooms_after_mission(")
-        assert sync_idx != -1, "outline_store.recompute_sync() call missing from image.py"
-        assert room_seg_idx != -1
-        assert sync_idx < room_seg_idx, (
-            "outline_store.recompute_sync() must be called BEFORE the "
-            "room-seg recompute block — the FreezeSnapshotStore trigger "
-            "inside that block reads outline_store.contour_points and "
-            "must see THIS mission's fresh value, not a stale one "
-            "(v3.2.1 field-confirmed: first-ever snapshot had "
-            "outline_points=0 because of this exact ordering bug)"
-        )
-
-    def test_later_outline_call_site_saves_not_recomputes(self):
-        """The second (later) outline call site must call async_save(),
-        NOT async_recompute() — calling the latter there too would
-        silently double-increment OutlineStore.mission_count for the
-        same mission (recompute_sync() already ran once, earlier)."""
-        from pathlib import Path
-        import custom_components.roomba_plus as pkg
-
-        src = (Path(pkg.__file__).parent / "image.py").read_text()
-        sync_idx = src.find("_gdata.outline_store.recompute_sync(")
-        # Search for the LATER outline_store call site, after the sync one.
-        later_section = src[sync_idx + 1:]
-        assert "_gdata.outline_store.async_save(" in later_section, (
-            "expected a later outline_store.async_save() call for "
-            "persistence after the synchronous recompute_sync() above"
-        )
-        assert "_gdata.outline_store.async_recompute(" not in later_section, (
-            "a second async_recompute() call for the same mission would "
-            "double-increment mission_count on top of the recompute_sync() "
-            "call already made earlier in the same mission"
-        )
-
-
-class TestDockContactConfirmedPrecedesMissionEnd:
-    """v3.2.1 DOCK-ANCHOR — source-order guard, same style as
-    TestOutlineSyncRecomputePrecedesFreezeSnapshot above.
-
-    _handle_dock_contact_confirmed() MUST be called before
-    _handle_mission_end() in image.py's message handler — a real bug,
-    caught before shipping: _handle_mission_end() feeds GridStore/
-    RoomSegStore/OutlineStore via grid_store.update_from_mission(
-    self._mission_points, ...) as a SINGLE, one-shot call. If the
-    dock-anchor correction ran after that call (as it did in the first
-    version of this feature), the most important case this mechanism
-    exists for — a stuck-buffered segment resolving exactly at the
-    mission's final dock contact — would have its correction reach only
-    the live map, never the stores, for that mission's contribution. A
-    future refactor that moves the call order back would silently
-    reintroduce this with every other test still green — hence this
-    explicit guard on the source order itself.
-    """
-
-    def test_dock_contact_confirmed_call_precedes_mission_end_call(self):
-        from pathlib import Path
-        import custom_components.roomba_plus as pkg
-
-        # Since 4.9-1 the end comes from MissionFlow: _end_mission settles
-        # the dock contact (_settle_dock_contact_at_end, which confirms it)
-        # before it hands the mission to _handle_mission_end.
-        src = (Path(pkg.__file__).parent / "image.py").read_text()
-        body = src[src.find("    def _end_mission(self, phase: str) -> None:"):]
-        body = body[: body.find("\n    def ", 10)]
-        dock_idx = body.find("self._settle_dock_contact_at_end(phase)")
-        end_idx = body.find("self._handle_mission_end(phase)")
-        settle = src[src.find("    def _settle_dock_contact_at_end(self, phase: str) -> None:"):]
-        settle = settle[: settle.find("\n    def ", 10)]
-        assert "self._handle_dock_contact_confirmed()" in settle
-        assert dock_idx != -1, "_settle_dock_contact_at_end() call missing from _end_mission"
-        assert end_idx != -1
-        assert dock_idx < end_idx, (
-            "_handle_dock_contact_confirmed() must be called BEFORE "
-            "_handle_mission_end() — the latter feeds GridStore/RoomSeg/"
-            "Outline via a single one-shot grid_store.update_from_mission() "
-            "call and must see the ALREADY-corrected _mission_points, not "
-            "a stale pre-correction version (v3.2.1 field-confirmed: this "
-            "exact ordering bug was caught before shipping)"
-        )
+        assert entry.runtime_data.last_mqtt_message_ts
+        await replay.unload()
 
 
 class TestOptionalPlatforms:
@@ -1976,6 +1753,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
             ({"correlation_entities": ["sensor.humidity"]},
              {"correlation_entities": ["sensor.humidity"]}, False),
             ({}, {"correlation_entities": []}, False),
+            ({}, {"blocking_sensors": ["binary_sensor.door"]}, True),
         ):
             config_entry = MagicMock()
             config_entry.data = data
@@ -1988,7 +1766,12 @@ class TestReloadOnOptionsChangeIncludesCalendar:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "key", ["presence_scheduling_enabled", "demand_cleaning_enabled", "obstacle_review"]
+        "key", [
+            "presence_scheduling_enabled", "demand_cleaning_enabled", "obstacle_review",
+            # @chairstacker: "Separate sensor per room and zone" was on
+            # and no sensor came.
+            "region_sensors", "maintenance_calendar",
+        ]
     )
     async def test_a_manager_built_at_setup_reloads_when_switched(self, key):
         """4.5.0: both managers exist only when their switch was on at
@@ -2049,7 +1832,8 @@ class TestReloadOnOptionsChangeIncludesCalendar:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("key", "value"),
-        [("map_rotation", "270"), ("map_size_px", 800), ("map_scale_mm_per_px", 20.0)],
+        [("map_rotation", "270"), ("map_size_px", 800), ("map_scale_mm_per_px", 20.0),
+         ("map_room_labels", False), ("map_clean_zones", True)],
     )
     async def test_the_map_canvas_options_reach_the_map_without_a_reload(self, key, value):
         """4.4.1, @frnchfrgg: rotation, size and scale build the cleaning
@@ -3314,41 +3098,6 @@ class TestMapFontsFromTheConfigFolder:
         monkeypatch.setattr("custom_components.roomba_plus.find_fallback_fonts", broken)
         await _async_setup_map_fonts(hass)
         assert mr.fallback_font_names() == []
-
-
-class TestBackgroundWorkIsBoundToTheEntry:
-    """4.5.0: work started with `hass.async_create_task` outlived an
-    unload or reload -- a store save on a closing store, a presence or
-    blocking timer starting a robot of an integration that was gone.
-    Started on the entry, an unload waits for it (or, for the long timers,
-    cancels it)."""
-
-    @staticmethod
-    def _calls(pattern):
-        import re
-        from pathlib import Path
-
-        import custom_components.roomba_plus as pkg
-
-        found = []
-        for path in sorted(Path(pkg.__file__).parent.glob("*.py")):
-            for n, line in enumerate(path.read_text().splitlines(), 1):
-                code = line.split("#", 1)[0]
-                if re.search(pattern, code) and not code.strip().startswith(('"', "'")):
-                    found.append(f"{path.name}:{n}")
-        return found
-
-    def test_no_task_is_started_on_hass(self):
-        found = self._calls(r"\bhass\.async_create_task\(")
-        # The one exception: clean_sequence when neither entity has an
-        # entry, which a validated call cannot reach.
-        assert [f for f in found if not f.startswith("services.py:")] == [], found
-        assert len(found) == 1, found
-
-    def test_no_thread_bridge_is_left(self):
-        """Every callback runs on the event loop since roombapy 2.x and
-        roombapy-prime 0.5.0; call_soon_threadsafe only deferred them."""
-        assert self._calls(r"call_soon_threadsafe\(") == []
 
 
 class TestTheReloadBaselineIsSeeded:
