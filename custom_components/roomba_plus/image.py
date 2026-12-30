@@ -2612,7 +2612,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         real bug first.
 
         The constraints, collected here because they were previously
-        discoverable only by reading all fourteen comment blocks below:
+        discoverable only by reading the comment block of every step:
 
           1. Clear the checkpoint BEFORE the "nothing to process"
              early-return. A checkpoint may legitimately hold zero pose
@@ -2632,14 +2632,10 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
              that redundancy existed until v3.2.1 and produced two
              independent drift vectors.
 
-        WHY THIS IS A COMMENT AND NOT STRUCTURE. Splitting these steps
-        into named methods was considered and rejected: the
-        dependencies do not flow through values but through SEVEN
-        shared stores as side effects. A signature cannot express "this
-        must run after GridStore already contains the current mission",
-        so extraction would move the constraint further from the code
-        that depends on it, not closer. The ordering is the contract;
-        it needs stating, not hiding.
+        The steps depend on each other through the stores they write to,
+        not through values, so their order stands in this method and in
+        _feed_learning_stores() alone. A step of its own does not call
+        the next one.
 
         The step-order test in test_image.py enforces points 2 and 3.
         """
@@ -2680,35 +2676,92 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
         self._refresh_terminal_mission_images()
         if not self._mission_points:
-            # A requested path never fills _mission_points (see
-            # _handle_live_position), so without this it would be lost on
-            # the next restart, when a shadow path is kept. Read through
-            # getattr: several tests build this entity without a renderer.
-            _renderer_now = self._renderer
-            if (
-                self._position_source == POSITION_SOURCE_REQUEST
-                and _renderer_now is not None
-                and _renderer_now.has_data
-                and self._config_entry is not None
-            ):
-                self._config_entry.async_create_task(
-                    self.hass, self._async_save_map_state()
-                )
-            elif (
-                _renderer_now is not None
-                and not _renderer_now.has_data
-                and self._config_entry is not None
-                and not reports_local_pose(roomba_reported_state(self.vacuum))
-            ):
-                # A ROBOT WITHOUT A POSE THAT DREW NOTHING THIS TIME --
-                # option off, or it never answered. Its map is the cloud's
-                # record of this mission now; a path saved from an earlier
-                # one would come back on the next restart and hide it.
-                self._config_entry.async_create_task(
-                    self.hass, self._async_clear_map_state()
-                )
+            self._keep_or_clear_map_without_poses()
             return
 
+        self._update_doors_and_drift(ending_phase)
+
+        # Persist renderer state so the map survives an HA restart
+        _renderer = self._renderer
+        if _renderer and _renderer.has_data:
+            self._config_entry.async_create_task(
+                self.hass, self._async_save_map_state()
+            )
+
+        # F-EPHEMERAL — Room outline recompute moved AFTER the GridStore
+        # update below (v3.2.1 redesign): it now derives directly from
+        # GridStore.cells, so it must run once that store already
+        # includes this just-finished mission's cells. See the block
+        # after "Update GridStore for coverage heatmap".
+
+        # NOT A MISSION THAT STARTED AWAY FROM THE DOCK. Positions count
+        # from where a mission starts, so such a mission lands in the grid
+        # turned and shifted against every other: a tester's 980 on 27
+        # August started off the dock, its whole path turned by about 95
+        # degrees, and 23% of the cells it left lay outside his house --
+        # two phantom areas that stayed. The live picture still shows it;
+        # only what Roomba+ learns from (grid, areas, doors) leaves it out.
+        # Unknown (no phase seen before the start) counts as on the dock,
+        # as every mission did before.
+        _learn_from_mission = (
+            self._mission_started_on_dock is not False
+        )
+        if not _learn_from_mission and self._config_entry is not None:
+            _LOGGER.info(
+                "Map: mission started away from the dock; not adding it to "
+                "the coverage grid or the areas"
+            )
+            _rt = self._config_entry.runtime_data
+            _kept_out = _rt.missions_kept_out_of_grid
+            _rt.missions_kept_out_of_grid = (
+                _kept_out if isinstance(_kept_out, int) else 0
+            ) + 1
+
+        # Update GridStore for coverage heatmap (all pose-capable robots)
+        if (
+            self._config_entry is not None
+            and self._mission_points
+            and self._renderer is not None
+            and _learn_from_mission
+        ):
+            _gdata = self._config_entry.runtime_data
+            if _gdata.grid_store is not None:
+                self._feed_learning_stores(_gdata, self._renderer)
+
+        self._forget_mission()
+
+    def _keep_or_clear_map_without_poses(self) -> None:
+        """What to keep of the map after a mission without a recorded path."""
+        # A requested path never fills _mission_points (see
+        # _handle_live_position), so without this it would be lost on
+        # the next restart, when a shadow path is kept. Read through
+        # getattr: several tests build this entity without a renderer.
+        _renderer_now = self._renderer
+        if (
+            self._position_source == POSITION_SOURCE_REQUEST
+            and _renderer_now is not None
+            and _renderer_now.has_data
+            and self._config_entry is not None
+        ):
+            self._config_entry.async_create_task(
+                self.hass, self._async_save_map_state()
+            )
+        elif (
+            _renderer_now is not None
+            and not _renderer_now.has_data
+            and self._config_entry is not None
+            and not reports_local_pose(roomba_reported_state(self.vacuum))
+        ):
+            # A ROBOT WITHOUT A POSE THAT DREW NOTHING THIS TIME --
+            # option off, or it never answered. Its map is the cloud's
+            # record of this mission now; a path saved from an earlier
+            # one would come back on the next restart and hide it.
+            self._config_entry.async_create_task(
+                self.hass, self._async_clear_map_state()
+            )
+
+    def _update_doors_and_drift(self, ending_phase: str) -> None:
+        """What the geometry store takes from this mission."""
         # Drift is detected and corrected at the dock contact, before this
         # method runs (_handle_dock_contact_confirmed). What remains here is
         # the self-healing check below, on geometry_store's own history.
@@ -2768,277 +2821,256 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         self.hass, _data.geometry_store.async_save(self.hass, self._config_entry.entry_id)
                     )
 
-        # Persist renderer state so the map survives an HA restart
-        _renderer = self._renderer
-        if _renderer and _renderer.has_data:
-            self._config_entry.async_create_task(
-                self.hass, self._async_save_map_state()
-            )
+    def _feed_learning_stores(self, _gdata: Any, renderer: MapRenderer) -> None:
+        """Feed the finished mission to the stores that learn from it.
 
-        # F-EPHEMERAL — Room outline recompute moved AFTER the GridStore
-        # update below (v3.2.1 redesign): it now derives directly from
-        # GridStore.cells, so it must run once that store already
-        # includes this just-finished mission's cells. See the block
-        # after "Update GridStore for coverage heatmap".
-
-        # NOT A MISSION THAT STARTED AWAY FROM THE DOCK. Positions count
-        # from where a mission starts, so such a mission lands in the grid
-        # turned and shifted against every other: a tester's 980 on 27
-        # August started off the dock, its whole path turned by about 95
-        # degrees, and 23% of the cells it left lay outside his house --
-        # two phantom areas that stayed. The live picture still shows it;
-        # only what Roomba+ learns from (grid, areas, doors) leaves it out.
-        # Unknown (no phase seen before the start) counts as on the dock,
-        # as every mission did before.
-        _learn_from_mission = (
-            self._mission_started_on_dock is not False
+        ORDER-SENSITIVE, see _handle_mission_end(): the grid first, then
+        what is derived from it, then the trajectory store.
+        """
+        # ANCHOR WHAT THE DOCK COULD NOT VERIFY.
+        #
+        # Segments before a discontinuity are unverified by the
+        # dock measurement, and _interpolate_and_correct_segment
+        # deliberately leaves them where they are. They were
+        # nonetheless being stamped into the accumulated grid at
+        # exactly those unverified positions -- permanently, and
+        # invisibly.
+        #
+        # So this is not a new risk over the status quo: it
+        # replaces "stamp at an arbitrary wrong offset" with
+        # "stamp at a checked offset, or not at all". Both
+        # outcomes beat what happened before.
+        #
+        # AND NOT WHAT NO DOCK VERIFIED (4.5.0): a stretch after a
+        # robot was carried back is kept out (_keep_unverified).
+        _learned_runs = _without_ranges(
+            _anchored_runs(
+                self._mission_points,
+                renderer._breaks,
+                _gdata.grid_store,
+            ),
+            self._unverified_ranges,
         )
-        if not _learn_from_mission and self._config_entry is not None:
-            _LOGGER.info(
-                "Map: mission started away from the dock; not adding it to "
-                "the coverage grid or the areas"
-            )
-            _rt = self._config_entry.runtime_data
-            _kept_out = _rt.missions_kept_out_of_grid
-            _rt.missions_kept_out_of_grid = (
-                _kept_out if isinstance(_kept_out, int) else 0
-            ) + 1
+        _points_for_grid, _grid_breaks = _run_points(
+            self._mission_points, _learned_runs
+        )
+        _mission_key = str(self._mission_start_ts or "")
+        #: This mission's learned stretches, for the doors (4.5.0).
+        _learned_paths = [(
+            _mission_key,
+            [
+                [(x + dx, y + dy) for x, y in self._mission_points[a:b]]
+                for a, b, dx, dy in _learned_runs
+            ],
+        )] if _learned_runs else []
+        if _points_for_grid:
+            self._feed_grid(_gdata, renderer, _points_for_grid, _grid_breaks)
+        # v3.4.0 GS-SMART-COVERAGE — stamp this mission's nMssn as
+        # "already fed into GridStore via the live path". Shared
+        # watermark with the cloud-backfill path (callbacks.py):
+        # whichever path processes a mission first claims it here,
+        # so the other path's candidate filter skips it — this is
+        # the actual real-pose robots' path, so it runs (and
+        # therefore claims the mission) BEFORE any cloud refresh
+        # would otherwise re-process the same mission from UMF
+        # data. mission_stats comes from IRobotEntity (entity.py).
+        _gdata.grid_store.record_processed_nmssn(
+            self.mission_stats.get("nMssn")
+        )
+        self._config_entry.async_create_task(
+            self.hass, _gdata.grid_store.async_save(self.hass, self._config_entry.entry_id)
+        )
 
-        # Update GridStore for coverage heatmap (all pose-capable robots)
+        # v3.2.1 FIELD FIX — outline recompute's PURE, synchronous
+        # half runs HERE, right after GridStore has this mission's
+        # cells, unconditionally (matches the prior always-run
+        # behaviour, not gated on room-seg's _recomputed below).
+        # Moved out of the async-only path further down: anything
+        # reading outline_store.contour_points later in THIS same
+        # mission (the freeze-snapshot block below, inside the
+        # room-seg branch) needs the fresh value available
+        # immediately, not after an async_recompute() coroutine
+        # merely gets SCHEDULED as a task -- a scheduled coroutine
+        # is not a completed one. Field-
+        # confirmed gap: the very first FreezeSnapshotStore
+        # snapshot captured outline_points=0 for exactly this
+        # reason. Persistence (async_save) still happens further
+        # down, unchanged in spirit — see recompute_sync()'s
+        # docstring in outline_store.py for the full rationale.
         if (
-            self._config_entry is not None
-            and self._mission_points
-            and self._renderer is not None
-            and _learn_from_mission
+            self._map_capability == MapCapability.EPHEMERAL
+            and _gdata.outline_store is not None
         ):
-            _gdata = self._config_entry.runtime_data
-            if _gdata.grid_store is not None:
-                # L7 (v2.7.0): compute local (weekday, hour) from mission start here
-                # so grid_store.py stays HA-free (no homeassistant imports).
-                _stuck_wh: tuple[int, int] | None = None
-                _stuck_day: int | None = None
-                _start_ts = self._mission_start_ts
-                if _start_ts:
-                    try:
-                        _parsed = dt_util.parse_datetime(_start_ts)
-                        if _parsed is not None:
-                            _local = dt_util.as_local(_parsed)
-                            _stuck_wh = (_local.weekday(), _local.hour)
-                            _stuck_day = epoch_day(_local.date())
-                    except Exception:  # noqa: BLE001
-                        pass
-                # ANCHOR WHAT THE DOCK COULD NOT VERIFY.
-                #
-                # Segments before a discontinuity are unverified by the
-                # dock measurement, and _interpolate_and_correct_segment
-                # deliberately leaves them where they are. They were
-                # nonetheless being stamped into the accumulated grid at
-                # exactly those unverified positions -- permanently, and
-                # invisibly.
-                #
-                # So this is not a new risk over the status quo: it
-                # replaces "stamp at an arbitrary wrong offset" with
-                # "stamp at a checked offset, or not at all". Both
-                # outcomes beat what happened before.
-                #
-                # AND NOT WHAT NO DOCK VERIFIED (4.5.0): a stretch after a
-                # robot was carried back is kept out (_keep_unverified).
-                _learned_runs = _without_ranges(
-                    _anchored_runs(
-                        self._mission_points,
-                        self._renderer._breaks,
-                        _gdata.grid_store,
-                    ),
-                    self._unverified_ranges,
-                )
-                _points_for_grid, _grid_breaks = _run_points(
-                    self._mission_points, _learned_runs
-                )
-                _mission_key = str(self._mission_start_ts or "")
-                #: This mission's learned stretches, for the doors (4.5.0).
-                _learned_paths = [(
-                    _mission_key,
-                    [
-                        [(x + dx, y + dy) for x, y in self._mission_points[a:b]]
-                        for a, b, dx, dy in _learned_runs
-                    ],
-                )] if _learned_runs else []
-            if _gdata.grid_store is not None and _points_for_grid:
-                _gdata.grid_store.update_from_mission(
-                    _points_for_grid,
-                    self._stuck_mission_points,
-                    stuck_wh=_stuck_wh,
-                    stuck_day=_stuck_day,
-                    # v2.9.0 (DISK-FILL) — mark each pose point's actual
-                    # swept footprint, not just its single centre cell.
-                    # _cfg.robot_diameter_mm is already set correctly per
-                    # robot tier (see __init__.py's map_capability-based
-                    # selection) — grid_store.py stays HA-free by taking
-                    # a plain float here rather than importing the
-                    # tier-detection logic itself.
-                    # `self._renderer` is checked at the top of this
-                    # block, thirty lines up -- far enough that mypy has
-                    # lost the narrowing by here. Read through a local
-                    # rather than adding a second check for a condition
-                    # already excluded.
-                    robot_radius_mm=self._renderer._cfg.robot_diameter_mm / 2,
-                    # THE RENDERER ALREADY KNOWS WHERE CONTINUITY BROKE.
+            _gdata.outline_store.recompute_sync(_gdata.grid_store.cells)
+
+        self._start_room_segmentation(_gdata, _learned_paths)
+
+        # F-EPHEMERAL — Room outline (v3.2.1 redesign): recompute
+        # from the same just-updated GridStore.cells room-seg reads
+        # above, unconditionally (not gated on _recomputed — the
+        # outline is a cheap pure dict pass, unlike room-seg's
+        # watershed pipeline, so there's no cost reason to skip it
+        # on missions where segmentation itself didn't change).
+        # v3.2.1 — persistence only: the actual recompute (contour
+        # points + mission_count) already happened synchronously
+        # right after the GridStore update above, unconditionally,
+        # so this just needs to save that already-current state —
+        # NOT call async_recompute() again, which would recompute
+        # (harmless) but ALSO increment mission_count a second
+        # time for the same mission (not harmless: would silently
+        # double-count mission_count against MIN_MISSIONS_TO_SHOW).
+        if (
+            self._map_capability == MapCapability.EPHEMERAL
+            and _gdata.outline_store is not None
+        ):
+            self._config_entry.async_create_task(
+                self.hass, _gdata.outline_store.async_save(self.hass, self._config_entry.entry_id)
+            )
+
+        self._record_trajectory(_gdata, _mission_key, _learned_runs)
+        _LOGGER.debug(
+            "GridStore: updated from mission — %d pose pts, %d stuck pts",
+            len(self._mission_points), len(self._stuck_mission_points),
+        )
+
+    def _feed_grid(
+        self,
+        _gdata: Any,
+        renderer: MapRenderer,
+        _points_for_grid: list[tuple[float, float]],
+        _grid_breaks: set[int],
+    ) -> None:
+        """Add the mission's learned stretches to the coverage grid."""
+        # L7 (v2.7.0): compute local (weekday, hour) from mission start here
+        # so grid_store.py stays HA-free (no homeassistant imports).
+        _stuck_wh: tuple[int, int] | None = None
+        _stuck_day: int | None = None
+        _start_ts = self._mission_start_ts
+        if _start_ts:
+            try:
+                _parsed = dt_util.parse_datetime(_start_ts)
+                if _parsed is not None:
+                    _local = dt_util.as_local(_parsed)
+                    _stuck_wh = (_local.weekday(), _local.hour)
+                    _stuck_day = epoch_day(_local.date())
+            except Exception:  # noqa: BLE001
+                pass
+        _gdata.grid_store.update_from_mission(
+            _points_for_grid,
+            self._stuck_mission_points,
+            stuck_wh=_stuck_wh,
+            stuck_day=_stuck_day,
+            # v2.9.0 (DISK-FILL) — mark each pose point's actual
+            # swept footprint, not just its single centre cell.
+            # _cfg.robot_diameter_mm is already set correctly per
+            # robot tier (see __init__.py's map_capability-based
+            # selection) — grid_store.py stays HA-free by taking
+            # a plain float here rather than importing the
+            # tier-detection logic itself.
+            robot_radius_mm=renderer._cfg.robot_diameter_mm / 2,
+            # THE RENDERER ALREADY KNOWS WHERE CONTINUITY BROKE.
+            #
+            # Without this the grid fell back to a plain distance
+            # rule (1200 mm), which cannot separate fast driving
+            # at a slow message rate from a small relocalisation
+            # -- the exact ambiguity the self-calibrating
+            # threshold was built to resolve. Passing the marks
+            # replaces a guessed constant with the decision that
+            # was already made against this robot's own stream.
+            #
+            # Index-aligned because nothing is dropped any more:
+            # every pose reaches both _points and _mission_points,
+            # so a break index means the same position in both.
+            # Where stretches were left out or anchored apart
+            # (4.5.0), each learned stretch starts a new run.
+            breaks=_grid_breaks,
+            # A room or zone mission is no evidence about the
+            # rest of the house (4.5.4).
+            whole_home=_mission_was_whole_home(_gdata),
+        )
+
+    def _start_room_segmentation(
+        self, _gdata: Any, _learned_paths: list[Any]
+    ) -> None:
+        """Derive the areas anew from the grid, in the executor."""
+        # ROOM-SEG — recompute room/door segmentation from the
+        # just-updated GridStore. EPHEMERAL only (SMART robots get
+        # authoritative room data from the cloud already).
+        #
+        # OFF THE EVENT LOOP (4.5.0). The watershed pipeline took
+        # about 0.1 s on a real 980 grid (2,000 cells) and about
+        # 1.5 s on a simulated 270 m² home, all of it on the loop:
+        # the method was written when it ran on roombapy's MQTT
+        # thread, and since roombapy 2.x it does not. What it needs
+        # from this mission is read here, synchronously, before
+        # the trajectory store records the mission below; the
+        # segmentation itself runs in the executor, and the
+        # follow-ups (save, naming repair, doors, freeze snapshot)
+        # run once it is back.
+        if (
+            self._map_capability == MapCapability.EPHEMERAL
+            and _gdata.room_seg_store is not None
+        ):
+            _recent_paths = (
+                _gdata.trajectory_store.learned_paths()
+                if _gdata.trajectory_store is not None
+                and hasattr(_gdata.trajectory_store, "learned_paths")
+                else []
+            )
+            self._config_entry.async_create_task(
+                self.hass,
+                self._async_segment_rooms_after_mission(
+                    _gdata,
+                    unconfirmed_before=len(_gdata.room_seg_store.unconfirmed_rooms),
+                    driven_before=_driven_door_ids(_gdata.room_seg_store),
+                    # Rooms derived after a single mission come from
+                    # the sparsest map the robot will ever produce,
+                    # and this algorithm family splits rooms at
+                    # unvisited thresholds. On this robot's own
+                    # archives: 7 rooms after one mission, 6 after
+                    # four, 5 once coverage settled.
                     #
-                    # Without this the grid fell back to a plain distance
-                    # rule (1200 mm), which cannot separate fast driving
-                    # at a slow message rate from a small relocalisation
-                    # -- the exact ambiguity the self-calibrating
-                    # threshold was built to resolve. Passing the marks
-                    # replaces a guessed constant with the decision that
-                    # was already made against this robot's own stream.
-                    #
-                    # Index-aligned because nothing is dropped any more:
-                    # every pose reaches both _points and _mission_points,
-                    # so a break index means the same position in both.
-                    # Where stretches were left out or anchored apart
-                    # (4.5.0), each learned stretch starts a new run.
-                    breaks=_grid_breaks,
-                    # A room or zone mission is no evidence about the
-                    # rest of the house (4.5.4).
-                    whole_home=_mission_was_whole_home(_gdata),
-                )
-            if _gdata.grid_store is not None:
-                # v3.4.0 GS-SMART-COVERAGE — stamp this mission's nMssn as
-                # "already fed into GridStore via the live path". Shared
-                # watermark with the cloud-backfill path (callbacks.py):
-                # whichever path processes a mission first claims it here,
-                # so the other path's candidate filter skips it — this is
-                # the actual real-pose robots' path, so it runs (and
-                # therefore claims the mission) BEFORE any cloud refresh
-                # would otherwise re-process the same mission from UMF
-                # data. mission_stats comes from IRobotEntity (entity.py).
-                _gdata.grid_store.record_processed_nmssn(
-                    self.mission_stats.get("nMssn")
-                )
-                self._config_entry.async_create_task(
-                    self.hass, _gdata.grid_store.async_save(self.hass, self._config_entry.entry_id)
-                )
+                    # The missions THIS GRID learned from (4.5.0),
+                    # not the robot's lifetime count: after the grid
+                    # was emptied, that count let the first mission
+                    # cut the areas.
+                    missions_seen=_gdata.grid_store.missions_learned,
+                    # Which doors a path went through (4.5.0).
+                    paths=[*_recent_paths, *_learned_paths],
+                    learned_paths=list(_learned_paths),
+                ),
+                name="roomba_plus_room_segmentation",
+            )
 
-                # v3.2.1 FIELD FIX — outline recompute's PURE, synchronous
-                # half runs HERE, right after GridStore has this mission's
-                # cells, unconditionally (matches the prior always-run
-                # behaviour, not gated on room-seg's _recomputed below).
-                # Moved out of the async-only path further down: anything
-                # reading outline_store.contour_points later in THIS same
-                # mission (the freeze-snapshot block below, inside the
-                # room-seg branch) needs the fresh value available
-                # immediately, not after an async_recompute() coroutine
-                # merely gets SCHEDULED as a task -- a scheduled coroutine
-                # is not a completed one. Field-
-                # confirmed gap: the very first FreezeSnapshotStore
-                # snapshot captured outline_points=0 for exactly this
-                # reason. Persistence (async_save) still happens further
-                # down, unchanged in spirit — see recompute_sync()'s
-                # docstring in outline_store.py for the full rationale.
-                if (
-                    self._map_capability == MapCapability.EPHEMERAL
-                    and _gdata.outline_store is not None
-                ):
-                    _gdata.outline_store.recompute_sync(_gdata.grid_store.cells)
+    def _record_trajectory(
+        self, _gdata: Any, _mission_key: str, _learned_runs: list[LearnedRun]
+    ) -> None:
+        """Keep the mission's path among the last ones."""
+        # v3.2.1 — MissionTrajectoryStore: record this mission's raw
+        # pose points (same self._mission_points GridStore just
+        # consumed above) into the bounded last-N-missions window,
+        # BEFORE they're cleared below. Same EPHEMERAL gate as
+        # OutlineStore — see mission_trajectory_store.py docstring.
+        if (
+            self._map_capability == MapCapability.EPHEMERAL
+            and _gdata.trajectory_store is not None
+        ):
+            _gdata.trajectory_store.record_mission(
+                _mission_key, self._mission_points,
+                # Was never passed: every stored trajectory had an
+                # empty `ended_at` (a tester's backup).
+                ended_at=dt_util.now().isoformat(),
+                thetas_deg=self._mission_thetas,
+                # What the grid learned from (4.5.0), so that a
+                # later recompute checks doors against it.
+                learned_runs=[list(r) for r in _learned_runs],
+            )
+            self._config_entry.async_create_task(
+                self.hass, _gdata.trajectory_store.async_save(self.hass, self._config_entry.entry_id)
+            )
 
-                # ROOM-SEG — recompute room/door segmentation from the
-                # just-updated GridStore. EPHEMERAL only (SMART robots get
-                # authoritative room data from the cloud already).
-                #
-                # OFF THE EVENT LOOP (4.5.0). The watershed pipeline took
-                # about 0.1 s on a real 980 grid (2,000 cells) and about
-                # 1.5 s on a simulated 270 m² home, all of it on the loop:
-                # the method was written when it ran on roombapy's MQTT
-                # thread, and since roombapy 2.x it does not. What it needs
-                # from this mission is read here, synchronously, before
-                # the trajectory store records the mission below; the
-                # segmentation itself runs in the executor, and the
-                # follow-ups (save, naming repair, doors, freeze snapshot)
-                # run once it is back.
-                if (
-                    self._map_capability == MapCapability.EPHEMERAL
-                    and _gdata.room_seg_store is not None
-                ):
-                    _recent_paths = (
-                        _gdata.trajectory_store.learned_paths()
-                        if _gdata.trajectory_store is not None
-                        and hasattr(_gdata.trajectory_store, "learned_paths")
-                        else []
-                    )
-                    self._config_entry.async_create_task(
-                        self.hass,
-                        self._async_segment_rooms_after_mission(
-                            _gdata,
-                            unconfirmed_before=len(_gdata.room_seg_store.unconfirmed_rooms),
-                            driven_before=_driven_door_ids(_gdata.room_seg_store),
-                            # Rooms derived after a single mission come from
-                            # the sparsest map the robot will ever produce,
-                            # and this algorithm family splits rooms at
-                            # unvisited thresholds. On this robot's own
-                            # archives: 7 rooms after one mission, 6 after
-                            # four, 5 once coverage settled.
-                            #
-                            # The missions THIS GRID learned from (4.5.0),
-                            # not the robot's lifetime count: after the grid
-                            # was emptied, that count let the first mission
-                            # cut the areas.
-                            missions_seen=_gdata.grid_store.missions_learned,
-                            # Which doors a path went through (4.5.0).
-                            paths=[*_recent_paths, *_learned_paths],
-                            learned_paths=list(_learned_paths),
-                        ),
-                        name="roomba_plus_room_segmentation",
-                    )
-
-                # F-EPHEMERAL — Room outline (v3.2.1 redesign): recompute
-                # from the same just-updated GridStore.cells room-seg reads
-                # above, unconditionally (not gated on _recomputed — the
-                # outline is a cheap pure dict pass, unlike room-seg's
-                # watershed pipeline, so there's no cost reason to skip it
-                # on missions where segmentation itself didn't change).
-                # v3.2.1 — persistence only: the actual recompute (contour
-                # points + mission_count) already happened synchronously
-                # right after the GridStore update above, unconditionally,
-                # so this just needs to save that already-current state —
-                # NOT call async_recompute() again, which would recompute
-                # (harmless) but ALSO increment mission_count a second
-                # time for the same mission (not harmless: would silently
-                # double-count mission_count against MIN_MISSIONS_TO_SHOW).
-                if (
-                    self._map_capability == MapCapability.EPHEMERAL
-                    and _gdata.outline_store is not None
-                ):
-                    self._config_entry.async_create_task(
-                        self.hass, _gdata.outline_store.async_save(self.hass, self._config_entry.entry_id)
-                    )
-
-                # v3.2.1 — MissionTrajectoryStore: record this mission's raw
-                # pose points (same self._mission_points GridStore just
-                # consumed above) into the bounded last-N-missions window,
-                # BEFORE they're cleared below. Same EPHEMERAL gate as
-                # OutlineStore — see mission_trajectory_store.py docstring.
-                if (
-                    self._map_capability == MapCapability.EPHEMERAL
-                    and _gdata.trajectory_store is not None
-                ):
-                    _gdata.trajectory_store.record_mission(
-                        _mission_key, self._mission_points,
-                        # Was never passed: every stored trajectory had an
-                        # empty `ended_at` (a tester's backup).
-                        ended_at=dt_util.now().isoformat(),
-                        thetas_deg=self._mission_thetas,
-                        # What the grid learned from (4.5.0), so that a
-                        # later recompute checks doors against it.
-                        learned_runs=[list(r) for r in _learned_runs],
-                    )
-                    self._config_entry.async_create_task(
-                        self.hass, _gdata.trajectory_store.async_save(self.hass, self._config_entry.entry_id)
-                    )
-                _LOGGER.debug(
-                    "GridStore: updated from mission — %d pose pts, %d stuck pts",
-                    len(self._mission_points), len(self._stuck_mission_points),
-                )
-
+    def _forget_mission(self) -> None:
+        """Empty what was collected during the mission."""
         self._mission_points = []
         self._mission_thetas = []
         self._stuck_mission_points = []

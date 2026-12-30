@@ -844,8 +844,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X71', 'a cloud-path stuck is dated by the UTC day (review 4.9.0b1 round 2, F6)',
         'image.py',
-        '                            _stuck_day = epoch_day(_local.date())\n',
-        '                            _stuck_day = int(_parsed.timestamp() // 86400)\n',
+        "                    _stuck_day = epoch_day(_local.date())\n",
+        "                    _stuck_day = int(_parsed.timestamp() // 86400)\n",
         ('tests/test_image.py',),
     ),
     Mutation(
