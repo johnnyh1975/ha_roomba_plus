@@ -25,6 +25,36 @@ What the status entities say, what the controls do, and how to collect what a pr
 - **Charging mid-mission**: the robot went back to top up and will carry on. Separate from plain charging, so an automation reacting to charging does not fire mid-clean.
 - **No contact**: the robot was away from its dock and nothing has arrived for over an hour. On the dock silence is normal and the status stays. Every other entity still shows its last value, which may be days old.
 
+**Every state of *Status*.** An automation compares the value; the text is what Home Assistant shows in English.
+
+| Value | Shown as |
+|---|---|
+| `base_unplugged` | Base unplugged |
+| `cancelled` | Canceled |
+| `charging` | Charging |
+| `charging_mid_mission` | Charging mid-mission |
+| `docking_mid_mission` | Docking mid-mission |
+| `drying_pad` | Drying pad |
+| `emptying_bin` | Emptying bin |
+| `idle` | Idle |
+| `mission_completed` | Mission completed |
+| `new_mission` | New mission |
+| `no_contact` | No contact |
+| `not_responding` | Not responding |
+| `paused` | Paused |
+| `recharging` | Recharging |
+| `refilling_tank` | Refilling tank |
+| `resumed` | Resumed |
+| `returning_after_mission` | Returning after mission |
+| `running` | Running |
+| `sent_home` | Sent home |
+| `sent_to_charge` | Sent to charge |
+| `stopped` | Stopped |
+| `stuck` | Stuck |
+| `unknown` | Unknown |
+| `updating_map` | Updating map |
+| `washing_pad` | Washing pad |
+
 **Prime: cleaning or a dock task.** The phase sensor carries two attributes that are never both true:
 
 ```

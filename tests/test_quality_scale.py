@@ -217,16 +217,10 @@ class TestRuntimeDataReadsAreReal:
 
 
 class TestTheDocumentedStateListIsComplete:
-    """@Thonno updated his dashboard from b1's release notes and found
-    the list of values was not there — only `charging` was named, as an
-    example of the breaking change.
+    """An automation compares the value of *Status*, so each one is written
+    down where people look it up."""
 
-    A breaking change to an entity's state is only actionable if every
-    value is written down somewhere. A list that silently falls behind
-    `strings.json` is worse than none, because it looks authoritative.
-    """
-
-    def test_every_state_appears_in_the_release_notes(self):
+    def test_every_state_is_in_the_reference(self):
         from pathlib import Path
 
         root = Path(__file__).resolve().parent.parent
@@ -234,11 +228,9 @@ class TestTheDocumentedStateListIsComplete:
             (root / "custom_components" / "roomba_plus" / "strings.json")
             .read_text(encoding="utf-8")
         )["entity"]["sensor"]["phase"]["state"]
-        notes = (root / "release-notes" / "v4.0.0b2.md").read_text(
-            encoding="utf-8"
-        )
+        page = (root / "docs" / "reference" / "status-and-controls.md").read_text(encoding="utf-8")
 
-        missing = [k for k in states if f"`{k}`" not in notes]
+        missing = [k for k in states if f"| `{k}` | " not in page]
 
         assert not missing, f"undocumented status values: {missing}"
 
