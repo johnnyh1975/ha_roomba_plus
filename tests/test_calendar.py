@@ -772,6 +772,11 @@ class TestAFailedReadDoesNotCostTheCalendarEntity:
         assert cal._cached_occurrences == ["previous"]
         cal.async_write_ha_state.assert_not_called()
 
+    async def test_a_recompute_that_worked_is_shown(self):
+        cal = self._calendar()
+        await cal._async_recompute()
+        cal.async_write_ha_state.assert_called_once()
+
 
 class TestCalendarEventsCanBeEdited:
     """Without UPDATE_EVENT, Home Assistant shows no save button, so

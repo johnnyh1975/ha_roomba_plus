@@ -810,11 +810,9 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         # over them: the coordinator reads the schedule, which is where
         # a name the user set for scheduling would live. The bundle
         # fills the gaps rather than winning them.
-        stored = self._config_entry.runtime_data.prime_room_names
-        if isinstance(stored, dict):
-            for rid, name in stored.items():
-                if name and str(rid) not in names:
-                    names[str(rid)] = name
+        for rid, name in self._config_entry.runtime_data.prime_room_names.items():
+            if name and str(rid) not in names:
+                names[str(rid)] = name
 
         # EVERY MAP, NOT JUST THE ONE BEING DRAWN.
         #

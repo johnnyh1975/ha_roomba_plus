@@ -325,6 +325,7 @@ class TestRoombaMapImageAttrs:
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         entity = self._entity(aligner=aligner, renderer=renderer)
         # Mock cloud_coordinator.regions for icon lookup
+        entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
         entity._config_entry.runtime_data.cloud_coordinator.regions = [
             {"id": "r1", "region_type": "kitchen"}
         ]
@@ -361,6 +362,7 @@ class TestRoombaMapImageAttrs:
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         entity = self._entity(aligner=aligner, renderer=renderer)
         entity._config_entry.options = {}
+        entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
         entity._config_entry.runtime_data.cloud_coordinator.regions = [
             {"id": "r1", "name": "Salon", "region_type": "living_room"}
         ]
@@ -378,6 +380,7 @@ class TestRoombaMapImageAttrs:
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         entity = self._entity(aligner=aligner, renderer=renderer)
         entity._config_entry.options = {CONF_SMART_ZONE_ALIASES: {"r1": "Cooking"}}
+        entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
         entity._config_entry.runtime_data.cloud_coordinator.regions = [
             {"id": "r1", "region_type": "kitchen"}
         ]
@@ -532,6 +535,7 @@ class TestZoneOverlayAndFurnitureRoombaMapImage:
         entity = built(RoombaMapImage)
         entity._config_entry = entry_mock()
         entity._config_entry.runtime_data.umf_aligner = aligner
+        entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
         entity._config_entry.runtime_data.cloud_coordinator.regions = []
         entity._config_entry.runtime_data.cloud_coordinator.observed_zone_centroids = []
         entity._config_entry.runtime_data.cloud_coordinator.keepout_zones = []
@@ -641,6 +645,7 @@ class TestZoneOverlayAndFurnitureRoombaRoomsImage:
         roomba.master_state = {"state": {"reported": {}}}
         entity = RoombaRoomsImage(roomba, "0123456789ABCDEF", entry_mock())
         entity._config_entry.runtime_data.umf_aligner = aligner
+        entity._config_entry.runtime_data.cloud_coordinator = MagicMock()
         entity._config_entry.runtime_data.cloud_coordinator.regions = []
         entity._config_entry.runtime_data.cloud_coordinator.observed_zone_centroids = []
         entity._config_entry.runtime_data.cloud_coordinator.keepout_zones = []
@@ -5756,11 +5761,10 @@ class TestARobotCarriedBackIsNotDrift:
         assert len(store.missions[0]["points"]) == 20
 
     def test_a_door_driven_without_a_recompute_is_saved(self):
-        from custom_components.roomba_plus.image import _driven_door_ids, _missions_learned
+        from custom_components.roomba_plus.image import _driven_door_ids
 
         assert _driven_door_ids(MagicMock(driven_doors=[MagicMock(id="door_1")])) == {"door_1"}
         assert _driven_door_ids(MagicMock(driven_doors=[])) == set()
-        assert _missions_learned(MagicMock(missions_learned=True)) is None
         entry = self._ended([])
         entry.runtime_data.room_seg_store.note_paths.assert_called_once()
 

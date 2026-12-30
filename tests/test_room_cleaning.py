@@ -36,7 +36,9 @@ class TestBackendSelection:
         entry.runtime_data.prime_robot = prime_robot
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
         entry.runtime_data.map_capability = map_capability
-        entry.runtime_data.has_cloud = has_cloud
+        set_cloud(entry.runtime_data, has_cloud)
+        if prime_robot is None:
+            entry.runtime_data.roomba = classic_client()
         return entry
 
     def test_a_prime_robot_gets_the_prime_backend(self):

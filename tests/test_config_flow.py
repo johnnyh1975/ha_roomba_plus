@@ -1126,8 +1126,8 @@ def _flow(options=None, regions=None, capability="smart", has_cloud=True):
     entry = entry_mock()
     entry.options = options or {}
     data = entry.runtime_data
-    data.map_capability.value = capability
-    data.has_cloud = has_cloud
+    data.map_capability = MapCapability(capability)
+    set_cloud(data, has_cloud)
     if not has_cloud:
         data.cloud_coordinator = None
     else:
@@ -1357,7 +1357,7 @@ class TestMaintenancePage:
     async def test_demand_cleaning_is_offered_on_prime(self):
         """4.5.0: Prime robots never saw the entry."""
         flow = self._flow()
-        flow._config_entry.runtime_data.has_cloud = False
+        set_cloud(flow._config_entry.runtime_data, False)
         flow._config_entry.runtime_data.prime_robot = None
         assert "demand_cleaning" not in (await flow.async_step_init())["menu_options"]
         flow._config_entry.runtime_data.prime_robot = prime_client()
@@ -1366,7 +1366,7 @@ class TestMaintenancePage:
     @pytest.mark.asyncio
     async def test_both_generations_get_it_in_the_menu(self):
         flow = self._flow()
-        flow._config_entry.runtime_data.has_cloud = False
+        set_cloud(flow._config_entry.runtime_data, False)
         result = await flow.async_step_init()
         assert "maintenance" in result["menu_options"]
         flow._config_entry.runtime_data.maintenance = None
@@ -2100,9 +2100,9 @@ class TestSaveZoneEditsAtomic:
         flow._config_entry.options = dict(options or {})
         data = flow._config_entry.runtime_data
         if cloud_regions is None:
-            data.has_cloud = False
+            set_cloud(data, False)
         else:
-            data.has_cloud = True
+            set_cloud(data, True)
             data.cloud_coordinator.regions = cloud_regions
         return flow
 
@@ -2965,8 +2965,9 @@ class TestSmallHelpers:
 def _smart(flow, *, has_cloud=True, regions=None, state=None):
     data = flow._config_entry.runtime_data
     data.map_capability = MapCapability.SMART
-    data.has_cloud = has_cloud
+    set_cloud(data, has_cloud)
     data.cloud_coordinator.regions = regions or []
+    data.roomba = classic_client()
     data.roomba.master_state = {"state": {"reported": state or {}}}
     return flow
 
@@ -2998,6 +2999,7 @@ class TestOptionsMenu:
     @pytest.mark.asyncio
     async def test_presence_scheduling_is_offered_when_the_robot_supports_hold(self):
         flow = _make_options_flow()
+        flow._config_entry.runtime_data.roomba = classic_client()
         flow._config_entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"schedHold": False}}}
         result = await flow.async_step_init()
@@ -3153,6 +3155,7 @@ class TestManualZoneNaming:
     @pytest.mark.asyncio
     async def test_without_a_smart_map_it_just_closes(self):
         flow = _make_options_flow()
+        flow._config_entry.runtime_data.roomba = classic_client()
         flow._config_entry.runtime_data.roomba.master_state = {"state": {"reported": {"cap": {}}}}
         result = await flow.async_step_smart_zones_manual()
         assert result["type"] == "create_entry"
@@ -4343,6 +4346,7 @@ class TestLivePositionOption:
 
         flow = _make_options_flow()
         flow._config_entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+        flow._config_entry.runtime_data.roomba = classic_client()
         flow._config_entry.runtime_data.roomba.master_state = {
             "state": {"reported": reported}
         }
@@ -4397,6 +4401,7 @@ class TestLivePositionOptionNeedsTheMap:
         flow = _make_options_flow()
         flow._config_entry.options = {"map_enabled": False}
         flow._config_entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+        flow._config_entry.runtime_data.roomba = classic_client()
         flow._config_entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
         flow.async_show_form = MagicMock(side_effect=lambda **kw: kw)
         result = await flow.async_step_settings(None)
@@ -4560,8 +4565,8 @@ class TestAnUnknownSkuTakesThePrimePath:
 
 
 class TestSettingsWallsAndDoors:
-    """4.5.0: wall thickness and door width for the 900-series layout,
-    right after the map rotation; not offered to other robots."""
+    """4.5.0: wall thickness and door width for the drawn layout, right
+    after the map rotation; not offered to a robot without a map."""
 
     @pytest.mark.asyncio
     async def test_a_900_series_is_asked(self):
@@ -4586,7 +4591,7 @@ class TestSettingsWallsAndDoors:
     async def test_other_robots_are_not(self):
         from custom_components.roomba_plus.const import CONF_WALL_THICKNESS_CM
 
-        flow, entry = _flow()
+        flow, entry = _flow(capability="none")
         with patch.object(RoombaPlusOptionsFlow, "config_entry", new=entry, create=True):
             result = await flow.async_step_settings(None)
         assert CONF_WALL_THICKNESS_CM not in [k.schema for k in result["data_schema"].schema]
@@ -4632,7 +4637,8 @@ class TestEveryMenuEntryIsReachable:
         flow = _make_options_flow()
         data = flow._config_entry.runtime_data
         data.map_capability = getattr(MapCapability, capability)
-        data.has_cloud = cloud
+        set_cloud(data, cloud)
+        data.maintenance = MagicMock()
         data.prime_robot = prime_client() if prime else None
         flow.hass.config_entries.async_entries = MagicMock(
             return_value=[MagicMock()] if rest980 else []
@@ -4737,7 +4743,8 @@ class TestObstacleReviewOption:
 
         flow = _make_options_flow()
         flow._config_entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
-        flow._config_entry.runtime_data.has_cloud = cloud
+        set_cloud(flow._config_entry.runtime_data, cloud)
+        flow._config_entry.runtime_data.roomba = classic_client()
         flow._config_entry.runtime_data.roomba.master_state = {
             "state": {"reported": {"sku": sku, "cap": {"pose": 2}}}
         }

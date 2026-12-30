@@ -440,7 +440,7 @@ async def async_setup_entry(
                 # seen -- rooms and zones together, which is what makes
                 # this cover zones at all.
                 names = data.prime_room_names
-                if not isinstance(names, dict) or not names:
+                if not names:
                     return
                 for region_id, region_name in sorted(names.items()):
                     key = str(region_id)

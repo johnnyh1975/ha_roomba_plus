@@ -729,13 +729,13 @@ def _make_smart_config_entry(*, zone_data, two_pass_state=False, global_two_pass
     config_entry.options = {"smart_zone_data": zone_data}
     data = config_entry.runtime_data
     data.map_capability = MapCapability.SMART
-    data.has_cloud = False
-    data.roomba_reported_state.return_value = {
+    set_cloud(data, False)
+    let_robot_report(data, {
         "lastCommand": {"pmap_id": "map_a", "user_pmapv_id": "ts1"},
         "cleanMissionStatus": {"notReady": 0},
         "noAutoPasses": False,
         "twoPass": two_pass_state,
-    }
+    })
     data.roomba.send_command = AsyncMock()
     return config_entry
 

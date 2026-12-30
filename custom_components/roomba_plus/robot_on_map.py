@@ -122,7 +122,7 @@ def robot_on_map(entry: RoombaConfigEntry, state: dict[str, Any]) -> RobotOnMap 
         return published
     data = loaded_data(entry)
     live = data.live_position if data is not None else None
-    return _requested(entry, data, live) if isinstance(live, LivePositionStream) else None
+    return _requested(entry, data, live) if live is not None else None
 
 
 def vacuum_position(entry: RoombaConfigEntry, state: dict[str, Any], frame: Any) -> dict[str, float] | None:

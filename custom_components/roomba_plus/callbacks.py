@@ -26,7 +26,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .mission_archive import mission_from_history
 from .mission_record import ERROR_RESULTS, MissionRecord
-from .position_room import PositionRoomTracker
 from .const import (
     door_width_mm,
     lifetime_hours,
@@ -44,7 +43,7 @@ from .mission_rules import (
 from .area_resolver import async_room_area_fields
 from . import mission_battery
 from .mission_estimate import overhead_sec
-from .battery_estimate import BatteryClock, estimated_level
+from .battery_estimate import estimated_level
 from .battery_wait import robot_rate
 from . import travel_rooms
 from .mission_started import fire_mission_started
@@ -245,7 +244,7 @@ def _start_position_rooms(entry: RoombaConfigEntry) -> None:
     if runtime is None or runtime.room_seg_store is None:
         return
     tracker = runtime.position_room if runtime is not None else None
-    if isinstance(tracker, PositionRoomTracker):
+    if tracker is not None:
         tracker.reset()
 
 
@@ -266,7 +265,7 @@ def _rooms_seen_by_position(entry: RoombaConfigEntry, zones: list[str]) -> list[
     if runtime is None or runtime.room_seg_store is None:
         return None
     tracker = runtime.position_room if runtime is not None else None
-    if not isinstance(tracker, PositionRoomTracker) or tracker.last_in_room is None:
+    if tracker is None or tracker.last_in_room is None:
         return None
     return [room for room in tracker.visited if room in zones]
 
@@ -315,8 +314,6 @@ def _learn_the_last_room(entry: RoombaConfigEntry, ms: _MissionState, mission: d
     try:
         _reported = entry.runtime_data.roomba_reported_state()
     except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
-        _reported = {}
-    if not isinstance(_reported, dict):
         _reported = {}
     _remember_measured_room_time(
         entry, room, seconds,
@@ -435,8 +432,6 @@ def _remember_measured_room_time(
         if profile is None:
             return
         cache = profile.room_estimate_cache
-        if cache is None:
-            return
         # THE SAME KEY THE LOOKUP USES, or the write is unreachable.
         #
         # `cached_room_seconds()` searches by the prefix
@@ -737,7 +732,7 @@ def _resume_level(entry: RoombaConfigEntry) -> int | None:
     (mission_battery.py)."""
     data = entry.runtime_data
     clock = data.battery_clock
-    if not isinstance(clock, BatteryClock) or not clock.regular or not clock.charge_per_min:
+    if not clock.regular or not clock.charge_per_min:
         return None
     store: MissionStore | None = data.mission_store
     return estimated_level(
@@ -834,8 +829,6 @@ def _note_mission_start_command(
     whether the start message carried it or it came from earlier state.
     """
     log = entry.runtime_data.mission_start_commands
-    if log is None:
-        return
     mission = _merged_top_level(entry, reported, "cleanMissionStatus")
     command = _merged_top_level(entry, reported, "lastCommand")
     started = mission.get("mssnStrtTm")
@@ -1895,7 +1888,7 @@ def _announce(entry: "RoombaConfigEntry", event: Any) -> None:
     """Hand a decision to the entry's MissionFlow (mission_flow.py)."""
     data = loaded_data(entry)
     flow = data.mission_flow if data is not None else None
-    if isinstance(flow, MissionFlow):
+    if flow is not None:
         flow.announce(event)
 
 
@@ -1935,7 +1928,7 @@ def _resume_kept_mission(
         return
     data = loaded_data(entry)
     flow = data.mission_flow if data is not None else None
-    if not isinstance(flow, MissionFlow):
+    if flow is None:
         return
     over = candidate_cycle in (None, "", "none") or candidate_cycle in _NON_MISSION_CYCLES
     kept = flow.resumable(candidate_mission_start_ts, mission.get("nMssn"), over=over)
@@ -2057,7 +2050,7 @@ def _update_room_progress(
                 ms.current_mission_scope = _capture_scope(entry, {})
             if _is_new_mission or _replanned:
                 _position_room = entry.runtime_data.position_room
-                if isinstance(_position_room, PositionRoomTracker):
+                if _position_room is not None:
                     _position_room.reset()
                 ms.plan_command_time = _held_time
                 ms.plan_built = True
@@ -2547,7 +2540,7 @@ def _confirm_mission_end(
         ms.start_initiator = None
         ms.ended_while_away_at = 0.0
         _flow_ended = entry.runtime_data.mission_flow
-        if isinstance(_flow_ended, MissionFlow):
+        if _flow_ended is not None:
             _flow_ended.forget()
         ms.mission_start_ts = 0
         ms.ran_in_room = False
@@ -2582,7 +2575,7 @@ def _position_rooms_active(entry: "RoombaConfigEntry") -> bool:
     """Whether room tracking follows the robot's position (4.4.0)."""
     data = loaded_data(entry)
     tracker = data.position_room if data is not None else None
-    return isinstance(tracker, PositionRoomTracker) and tracker.active()
+    return tracker is not None and tracker.active()
 
 
 def _apply_position_room(
@@ -2744,8 +2737,6 @@ def _advance_room_on_drive_end(
                 try:
                     _reported = entry.runtime_data.roomba_reported_state()
                 except Exception:  # noqa: BLE001 -- only the mode's fallback is lost
-                    _reported = {}
-                if not isinstance(_reported, dict):
                     _reported = {}
                 _remember_measured_room_time(
                     entry, _finished_room, _measured,
@@ -3029,7 +3020,7 @@ def make_mission_callback(
     # The entry's MissionFlow, made at setup so that its listeners (the
     # cloud catch-up, the map) can subscribe before the first message.
     flow = entry.runtime_data.mission_flow
-    if not isinstance(flow, MissionFlow):
+    if flow is None:
         # Setup makes it first; without it, nothing subscribed before
         # this point hears the mission.
         _LOGGER.debug("Mission callback: no MissionFlow at setup, making one")
@@ -3053,7 +3044,7 @@ def make_mission_callback(
     # room display (_apply_position_room).
     data = loaded_data(entry)
     _position_room = data.position_room if data is not None else None
-    if isinstance(_position_room, PositionRoomTracker):
+    if _position_room is not None:
         entry.async_on_unload(
             _position_room.add_listener(
                 lambda previous, room: _apply_position_room(
@@ -3322,7 +3313,7 @@ def make_mission_callback(
             )
         # THE TIME IT STANDS STILL IS NOT PROGRESS (#337): paused, or stuck.
         _mts_standing = entry.runtime_data.mission_timer_store
-        if isinstance(_mts_standing, MissionTimerStore) and ms.had_cleaning_phase:
+        if _mts_standing is not None and ms.had_cleaning_phase:
             _mts_standing.note_standing(
                 _cycle_open and phase in ("stop", "stuck"), hass, entry.entry_id,
             )
@@ -3376,7 +3367,7 @@ def make_mission_callback(
         # message's error and stuck are in (review, C3).
         if ms.had_cleaning_phase:
             _flow_to_keep = entry.runtime_data.mission_flow
-            if isinstance(_flow_to_keep, MissionFlow):
+            if _flow_to_keep is not None:
                 _flow_to_keep.keep(entry.runtime_data.mission_battery)
 
         # v2.6.3 A — use had_cleaning_phase instead of last_phase guard so that
@@ -3755,7 +3746,7 @@ def make_mission_callback(
         not at all. Called once the platforms are set up, so the map
         hears of it."""
         flow = entry.runtime_data.mission_flow
-        if ms.had_cleaning_phase or not isinstance(flow, MissionFlow) or flow.kept is None:
+        if ms.had_cleaning_phase or flow is None or flow.kept is None:
             return
         cached_state = entry.runtime_data.roomba_reported_state()
         if "cleanMissionStatus" not in cached_state:
@@ -4116,7 +4107,7 @@ def make_mission_complete_callback(
         _schedule(1, CLOUD_CATCHUP_FIRST_DELAY_SEC)
 
     flow = entry.runtime_data.mission_flow
-    if isinstance(flow, MissionFlow):
+    if flow is not None:
         entry.async_on_unload(flow.add_listener(_on_mission_event))
 
     return _on_mission_event

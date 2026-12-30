@@ -75,8 +75,6 @@ from .entity import IRobotEntity
 from .models import ConnectionType, MapCapability, RoombaConfigEntry
 from .command_record import record_command
 from .mission_store import MissionStore
-from .mission_timer_store import MissionTimerStore
-from .position_room import PositionRoomTracker
 from .services import (
     _in_open_cycle,
     _mission_snapshot,
@@ -1784,7 +1782,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         mts = data.mission_timer_store if data is not None else None
         idx = how.get("index")
         if (
-            not isinstance(mts, MissionTimerStore)
+            mts is None
             or not isinstance(idx, int)
             or len(mts.planned_rooms) != how.get("of")
         ):
@@ -1804,7 +1802,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             if mts.mission_id != mission or mts.current_room_idx != idx:
                 return  # another mission, or a position moved it
             tracker = data.position_room if data is not None else None
-            if isinstance(tracker, PositionRoomTracker) and tracker.still_in(skipped):
+            if tracker is not None and tracker.still_in(skipped):
                 return  # the robot is where it was: the skip was not taken
             nxt = mts.next_unvisited_after(idx)
             if nxt is not None and mts.move_to_room(nxt, self.hass, entry_id):

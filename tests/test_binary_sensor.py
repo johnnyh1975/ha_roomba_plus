@@ -10,7 +10,7 @@ from __future__ import annotations
 
 
 from tests.config_entries import make_entry
-from tests.runtime_data import prime_data, runtime_data
+from tests.runtime_data import prime_data, runtime_data, set_cloud
 import pytest
 
 from tests.clients import classic_client
@@ -153,9 +153,6 @@ def _mqtt_stale_sensor(
     entry.entry_id = "test_entry"
     entry.title = "Upstairs"
     entry.runtime_data.last_mqtt_message_ts = last_mqtt_message_ts
-    # Derived on RoombaData: a MagicMock would answer with a
-    # MagicMock, not a number.
-    entry.runtime_data.silence_reference_ts = last_mqtt_message_ts
     entry.runtime_data.last_run_transition_ts = last_run_transition_ts
 
     s = RoombaMqttStale.__new__(RoombaMqttStale)
@@ -265,9 +262,6 @@ class TestMqttWatchdogRepairIssue:
              patch.object(bs_mod.ir, "async_delete_issue") as mock_delete:
             # Fresh message just arrived — no longer stale.
             s._entry.runtime_data.last_mqtt_message_ts = now
-            # Derived on RoombaData: a MagicMock would answer with a
-            # MagicMock, not a number.
-            s._entry.runtime_data.silence_reference_ts = now
             tmock.time.return_value = now
             s._async_watchdog_tick(None)
 
@@ -609,9 +603,6 @@ class TestMqttStampCallback:
     def _entry(self):
         entry = entry_mock()
         entry.runtime_data.last_mqtt_message_ts = 0.0
-        # Derived on RoombaData: a MagicMock would answer with a
-        # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = 0.0
         entry.runtime_data.last_run_transition_ts = 0.0
         return entry
 
@@ -1378,6 +1369,7 @@ class TestBinStatusNullRegression:
 
 def _make_prime_status_entry(ro_currentstate: dict | None = None) -> MagicMock:
     config_entry = entry_mock()
+    config_entry.runtime_data.prime_status_coordinator = MagicMock()
     config_entry.runtime_data.prime_status_coordinator.data = (
         {"ro-currentstate": ro_currentstate} if ro_currentstate is not None else None
     )
@@ -1495,6 +1487,7 @@ class TestAsyncSetupEntryCloudOnlyBranchBinarySensor:
         # tankPresent has to be reported for the tank sensor to appear
         # at all -- see TestAsyncSetupEntryTankSensorGating for why the
         # gate moved off the mop capability flag.
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"tankPresent": True, "bin": {"present": True}}
         }
@@ -1510,12 +1503,10 @@ class TestAsyncSetupEntryCloudOnlyBranchBinarySensor:
         # Six since quiet hours: like the start-blocked sensor it is
         # created unconditionally -- any household can carry quiet
         # hours, and one that has none reports an empty list.
-        # Twelve since 4.6.0: mission active, mid-mission recharge and
-        # firmware updated always, and -- because a MagicMock entry has
-        # a maintenance store, a demand manager and a truthy option --
-        # maintenance due, start blocked and demand clean blocked. The
-        # gates are tested in TestSharedBinarySensorsOnPrime.
-        assert len(created) == 12
+        # Ten since 4.6.0: mission active, mid-mission recharge and
+        # firmware updated always. Those with a gate are tested in
+        # TestSharedBinarySensorsOnPrime.
+        assert len(created) == 10
         assert any(isinstance(e, PrimeQuietHoursSensor) for e in created)
         assert any(isinstance(e, PrimeStartBlockedSensor) for e in created)
         assert any(isinstance(e, PrimeBinPresentSensor) for e in created)
@@ -1542,6 +1533,7 @@ class TestAsyncSetupEntryTankSensorGating:
         entry = entry_mock()
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blid = "BLID123"
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = (
             {"ro-currentstate": current_state} if current_state is not None else None
         )
@@ -2315,6 +2307,7 @@ class TestSharedBinarySensorsOnPrime:
         data = entry.runtime_data
         data.connection_type = ConnectionType.CLOUD_ONLY
         data.blid = "BLID123"
+        data.prime_status_coordinator = MagicMock()
         data.prime_status_coordinator.data = shadows or {"ro-currentstate": {}}
         data.maintenance_store = MagicMock() if maintenance else None
         data.dirt_threshold_manager = MagicMock() if demand else None
@@ -2350,6 +2343,16 @@ class TestSharedBinarySensorsOnPrime:
         )
         assert not {"maintenance_due", "start_blocked", "demand_clean_blocked"} & set(keys)
         assert {"mission_active", "mid_mission_recharge", "firmware_updated"} <= set(keys)
+
+    @pytest.mark.parametrize("cloud", [True, False])
+    async def test_a_classic_robot_needs_the_cloud_for_demand_cleaning(self, cloud):
+        entry = entry_mock()
+        entry.options = {}
+        entry.runtime_data.roomba = classic_client()
+        entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
+        entry.runtime_data.dirt_threshold_manager = MagicMock()
+        set_cloud(entry.runtime_data, cloud)
+        assert ("demand_clean_blocked" in await self._keys(entry)) is cloud
 
     async def test_mission_state_from_the_shadow(self):
         def status(cycle, phase):
@@ -2477,6 +2480,7 @@ class TestPrimeBinSensorOnlyForARobotThatReportsIt:
         entry.entry_id = config.entry_id
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blid = "0123456789ABCDEF"
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = (
             None if current_state is None else {"ro-currentstate": current_state}
         )

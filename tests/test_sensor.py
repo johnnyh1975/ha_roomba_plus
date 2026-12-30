@@ -1724,6 +1724,7 @@ class TestSensorSetupEntryCloud:
     @pytest.mark.parametrize(("has", "sensors"), [
         ({}, set()),
         ({"presence_manager": MagicMock()}, {"RoombaOptimalCleanWindow"}),
+        ({"obstacle_review": MagicMock()}, {"RoombaObstacleReviewSensor"}),
         ({"umf_aligner": MagicMock()},
          {"RoombaRoomAreasSensor", "RoombaRoomAccessibilityScoresSensor", "RoombaRelocalisationRateSensor"}),
     ])
@@ -1737,7 +1738,7 @@ class TestSensorSetupEntryCloud:
         with patch.object(sensor_mod, "roomba_reported_state", return_value={}):
             await sensor_mod.async_setup_entry(MagicMock(), entry, lambda new, **_: created.extend(new))
         assert {type(e).__name__ for e in created} & {
-            "RoombaOptimalCleanWindow", "RoombaRoomAreasSensor",
+            "RoombaOptimalCleanWindow", "RoombaObstacleReviewSensor", "RoombaRoomAreasSensor",
             "RoombaRoomAccessibilityScoresSensor", "RoombaRelocalisationRateSensor",
         } == sensors
 
@@ -2671,6 +2672,7 @@ class TestSmartMapSensorsAreCreated:
         reported = {"sku": "R980020"}
         if bbrst:
             reported["bbrstinfo"] = {"nNavRst": 1}
+        d.roomba = classic_client()
         d.roomba.master_state = {"state": {"reported": reported}}
         entry.options = {CONF_CORRELATION_ENTITIES: ["sensor.dust"]} if correlation else {}
         added: list = []

@@ -67,7 +67,6 @@ from .care_guides import (
 )
 from .care_guides import guide_id as care_guide_id
 from .geometry_utils import raw_pose_mm_to_map
-from .maintenance_store import MaintenanceStore
 from .parts_catalog import help_url_for
 from .robot_log import robot_logger
 from .reported_state import loaded_data, roomba_reported_state
@@ -1518,7 +1517,7 @@ async def async_check_dock_health(
     # the last DOCK_WINDOW_DAYS days; marking the contacts cleaned starts
     # the count again. A robot seen for the first time has no increase.
     store = data.maintenance_store
-    if not isinstance(store, MaintenanceStore):
+    if store is None:
         return
     increase, days, changed = store.note_dock_counters(totals, dt_util.now())
     if changed:
