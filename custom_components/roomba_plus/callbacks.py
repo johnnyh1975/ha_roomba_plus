@@ -1753,12 +1753,12 @@ def make_map_updating_callback(
     hass: Any,
     entry: RoombaConfigEntry,
 ) -> Any:
-    """The function that tells repairs.py whether the robot is updating its Smart
-    Map (`notReady` 67). How long that lasts and when to say so is decided there.
+    """The function that tells repairs.py whether the robot works on its Smart
+    Map (`NOT_READY_MAP_WORK`). How long that lasts and when to say so is decided there.
 
     For Smart Map robots only; the number means something else elsewhere.
     """
-    from .const import MAP_UPDATING_NOT_READY
+    from .mission_handoff import NOT_READY_MAP_WORK
 
     def _on_roomba_message(json_data: dict[str, Any]) -> None:
         reported = json_data.get("state", {}).get("reported", {})
@@ -1766,8 +1766,7 @@ def make_map_updating_callback(
         if mission is None:
             return
         not_ready = mission.get("notReady", 0) or 0
-        # Compared as a number: `notReady` is not a bit mask.
-        map_updating = not_ready == MAP_UPDATING_NOT_READY
+        map_updating = not_ready in NOT_READY_MAP_WORK
 
         from .repairs import async_check_map_retrain_workflow
         async_check_map_retrain_workflow(hass, entry, map_updating)

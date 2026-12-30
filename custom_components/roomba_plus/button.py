@@ -55,9 +55,9 @@ from .const import (
     care_reminders_enabled,
     IROBOT_PART_ROLE_CLEAN_BASE_BAG,
     IROBOT_PART_ROLE_SIDE_BRUSH,
-    MAP_UPDATING_NOT_READY,
 )
 from .entity import IRobotEntity
+from .mission_handoff import NOT_READY_MAP_WORK
 from .models import ConnectionType, RoombaConfigEntry
 from .robot_log import robot_logger
 
@@ -922,21 +922,14 @@ class SmartZoneButton(IRobotEntity, ButtonEntity):
                 translation_key="no_zone_selected",
             )
 
-        # Guard: reject if the robot is currently updating its Smart Map.
-        #
-        # EQUALITY, not a bit test -- notReady is a scalar index into a
-        # readiness enum, and 67 is the value that means DownloadingMap.
-        # This carried a bare 64, which is why the first sweep for the
-        # named constant missed it: eight unrelated states share that
-        # bit, so an expired subscription blocked a zone clean with a
-        # message about a map update. See const.MAP_UPDATING_NOT_READY.
+        # Why: docs/development/room-commands.md#a-robot-that-works-on-its-map-takes-no-rooms
         not_ready: int = self.vacuum_state.get(
             "cleanMissionStatus", {}
         ).get("notReady", 0)
-        if not_ready == MAP_UPDATING_NOT_READY:
+        if not_ready in NOT_READY_MAP_WORK:
             robot_logger(_LOGGER, self._config_entry).warning(
-                "SmartZoneButton: robot is updating Smart Map (notReady=%d) — "
-                "wait for map update to complete before starting a zone clean",
+                "SmartZoneButton: robot works on its Smart Map (notReady=%s) — "
+                "wait until it is done before starting a zone clean",
                 not_ready,
             )
             raise ServiceValidationError(

@@ -35,14 +35,13 @@ from .const import (
     lifetime_hours,
     CONSUMABLE_ROLES,
     CONF_BLOCKING_SENSORS,
-    MAP_UPDATING_NOT_READY,
     DOMAIN,
     MAINTENANCE_ACTION_SLUGS,
     MQTT_WATCHDOG_SECONDS,
     MQTT_WATCHDOG_START_GRACE_SECONDS,
 )
 from .entity import IRobotEntity, forget_withheld_entity, mission_in_progress
-from .mission_handoff import ReadyForMission
+from .mission_handoff import NOT_READY_MAP_WORK, ReadyForMission
 from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_reported_state
 from .sensor_prime import _blocking_faults, get_localized_error_entry
@@ -50,12 +49,6 @@ from .prime_schedule_switch import prime_quiet_hours_windows
 from .stuck import fire_stuck
 
 PARALLEL_UPDATES = 0
-
-#: CORRECTED (a22). notReady is not a bitmask -- it is a scalar index,
-#: and 67 means DownloadingMap. A local copy of the same magic number is
-#: why the first sweep for the shared constant did not reach this file:
-#: grepping for the name finds call sites, not duplicated values.
-_NOT_READY_MAP_SAVING: int = MAP_UPDATING_NOT_READY
 
 
 def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
@@ -641,13 +634,13 @@ class RoombaMapSavingStatus(IRobotEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return True while the robot is saving its Smart Map."""
+        """On while the robot saves its Smart Map or loads it again."""
         not_ready: int = (
             roomba_reported_state(self.vacuum)
             .get("cleanMissionStatus", {})
             .get("notReady") or 0
         )
-        return not_ready == _NOT_READY_MAP_SAVING
+        return not_ready in NOT_READY_MAP_WORK
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

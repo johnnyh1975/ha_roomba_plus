@@ -1813,38 +1813,6 @@ INTEGRATION_HEALTH_GOOD_THRESHOLD: Final[int] = 80
 # returns. Higher = healthier.
 HEALTH_BAND_RANK: Final[dict[str, int]] = {"critical": 0, "degraded": 1, "healthy": 2}
 
-# CORRECTED (APK analysis of iRobot Home 7.18.0, 3 August 2026).
-#
-# This said "cleanMissionStatus.notReady is a bitmask; bit 64 means Smart
-# Map updating". It is not a bitmask. The app decodes it as a scalar
-# index into a 73-entry readiness enum, with an offset:
-#
-#     mReadyState = jsonInt <= 10 ? values()[jsonInt] : values()[jsonInt - 3]
-#
-# Indexing an enum by the value would be meaningless if it were a mask.
-#
-# CONFIRMED FROM THE FIELD, independently and later: @AlakazipLabs
-# watched the field switch from 1 (cliff) straight to 15 (insufficient
-# charge) as the battery fell past about 15 per cent -- one code
-# replacing another, never both together. A mask would have carried
-# them at once.
-#
-# WHERE THE 64 CAME FROM: wire value 67 decodes to `DownloadingMap` --
-# literally "the map is being updated". The intent was right and the
-# mechanism was inferred. But `67 & 64` is true, and so is `64 & 64`,
-# `65 & 64` and every value from 64 to 71:
-#
-#     64 FleetDisabled          68 OffDock
-#     65 SubscriptionExpired    69 TankLeaking
-#     66 DeadNavigationBoard    70/71 fluid level sensor broken
-#
-# So a user with an expired subscription was told to wait for a map
-# update -- a wrong reason they cannot act on, which is exactly what the
-# guard's own error message set out to avoid.
-#
-#: The wire value that means "Smart Map updating". A scalar, not a mask.
-MAP_UPDATING_NOT_READY: Final[int] = 67
-
 
 def decode_not_ready(raw: object) -> int | None:
     """`cleanMissionStatus.notReady` as the app reads it.

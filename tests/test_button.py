@@ -18,7 +18,7 @@ from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
 from types import SimpleNamespace
 from custom_components.roomba_plus import button as btn
 from custom_components.roomba_plus import room_cleaning
-from custom_components.roomba_plus.const import MAP_UPDATING_NOT_READY
+from custom_components.roomba_plus.mission_handoff import NOT_READY_MAP_LOADING
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.roomba_plus import button_prime
@@ -452,7 +452,7 @@ class TestCleanZoneButton:
     @pytest.mark.parametrize("state,pmapv,key", [
         ({}, "v7", "no_zone_selected"),                                     # nothing to go on
         ({"lastCommand": {"pmap_id": "p1", "regions": [{"region_id": "5"}]},
-          "cleanMissionStatus": {"notReady": MAP_UPDATING_NOT_READY}}, "v7", "map_updating"),
+          "cleanMissionStatus": {"notReady": NOT_READY_MAP_LOADING}}, "v7", "map_updating"),
     ], ids=["no_zone", "map_updating"])
     @pytest.mark.asyncio
     async def test_a_missing_piece_is_refused_with_a_reason_and_sends_nothing(self, monkeypatch, state, pmapv, key):

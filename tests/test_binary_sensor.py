@@ -513,7 +513,6 @@ class TestMqttWatchdogStartGrace:
 
 from custom_components.roomba_plus.binary_sensor import (
     RoombaMapSavingStatus,
-    _NOT_READY_MAP_SAVING,
 )
 
 
@@ -668,18 +667,12 @@ class TestMqttStampCallback:
             assert entry.runtime_data.last_run_transition_ts == 200.0
 
 
-class TestNotReadyConstant:
-    def test_value_is_the_map_updating_state(self):
-        assert _NOT_READY_MAP_SAVING == 67
-
-
 # ── is_on ─────────────────────────────────────────────────────────────────────
 
 class TestMapSavingIsOn:
-    def test_on_for_the_map_updating_state(self):
-        """67 is DownloadingMap. This used to feed 64 and test a bit."""
-        sensor = _make_sensor(not_ready=67)
-        assert sensor.is_on is True
+    @pytest.mark.parametrize("wire", [39, 68])
+    def test_on_while_the_map_is_saved_and_loaded_again(self, wire):
+        assert _make_sensor(not_ready=wire).is_on is True
 
     def test_off_when_not_ready_is_zero(self):
         sensor = _make_sensor(not_ready=0)
@@ -693,10 +686,10 @@ class TestMapSavingIsOn:
 
     def test_off_for_states_that_merely_share_bit_64(self):
         """The correction. notReady is a scalar index, so 64 through 71
-        are eight distinct states and only 67 is the map one -- 64 is
-        FleetDisabled, 65 SubscriptionExpired, 69 TankLeaking. Under the
+        are eight distinct states and only 68 is the map one -- 64 is
+        FleetDisabled, 67 a dead camera board, 69 off the dock. Under the
         old bit test every one of them turned this sensor on."""
-        for wire in (64, 65, 66, 68, 69, 70, 71):
+        for wire in (64, 65, 66, 67, 69, 70, 71):
             assert _make_sensor(not_ready=wire).is_on is False, wire
 
     def test_off_for_unrelated_states(self):
@@ -713,7 +706,7 @@ class TestMapSavingIsOn:
         assert sensor.is_on is False
 
     def test_scalar_values(self):
-        """Exhaustive: exactly one value turns this on.
+        """Exhaustive: exactly two values turn this on.
 
         The old version asserted `bool(v & 64)` across the same range --
         128 of 256 values. That is the bug written as a test: it agreed
@@ -726,7 +719,7 @@ class TestMapSavingIsOn:
                 "state": {"reported": {"cleanMissionStatus": {"notReady": value}}}
             }
             sensor = RoombaMapSavingStatus(roomba, "blid")
-            assert sensor.is_on == (value == 67), f"notReady={value}"
+            assert sensor.is_on == (value in (39, 68)), f"notReady={value}"
 
 
 # ── extra_state_attributes ────────────────────────────────────────────────────
@@ -842,7 +835,7 @@ class TestMapSavingAutomationScenario:
     def test_sequence_off_on_off(self):
         """Robot idle → map saving → map save complete."""
         idle   = self._sensor_with_state(0)
-        saving = self._sensor_with_state(67)
+        saving = self._sensor_with_state(39)
         done   = self._sensor_with_state(0)
 
         assert idle.is_on is False
