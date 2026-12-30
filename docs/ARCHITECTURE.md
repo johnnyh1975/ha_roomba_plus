@@ -209,6 +209,8 @@ corrected in one was missed in the next. The open mission is kept across a resta
 | `mission_request.py` | What a Classic mission was asked to clean, on which map, and by which command |
 | `room_plan.py` | The rooms a Classic mission is planned to clean, and how long they should take |
 | `mission_end.py` | What a Classic mission is recorded as when it is over, and who hears of it |
+| `cloud_catch_up.py` | Asking the cloud for its report of a mission that just ended |
+| `cloud_refresh.py` | What a refresh of the cloud's data sets off |
 | `mission_handoff.py` | Will the robot take the next mission? (*Ready for a new mission*: docked, map saved and loaded again) |
 | `battery_estimate.py` | The battery between two reports of a robot that reports about every 12 minutes |
 | `mission_battery.py` | What a mission used, added up by leg across a recharge |

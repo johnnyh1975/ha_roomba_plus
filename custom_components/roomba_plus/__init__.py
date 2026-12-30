@@ -55,16 +55,18 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
-from .callbacks import (
+from .cloud_catch_up import make_mission_complete_callback
+from .cloud_refresh import (
     async_align,
     backfill_and_reassess,
     entry_created_ts,
+    make_cloud_refresh_callback,
+)
+from .callbacks import (
     make_map_changed_callback,
     make_map_retrain_callback,
     make_map_updating_callback,
     make_mission_callback,
-    make_mission_complete_callback,
-    make_cloud_refresh_callback,
 )
 from .room_cleaning import region_names_across_maps
 from .prime_room_map import async_restore_prime_room_names

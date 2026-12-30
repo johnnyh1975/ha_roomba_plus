@@ -1042,9 +1042,7 @@ class TestTheDirtIndexDividesByRoomSize:
     def test_the_live_path_uses_the_room_size(self):
         from unittest.mock import AsyncMock
 
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_robot_profile_store,
-        )
+        from custom_components.roomba_plus.cloud_refresh import _async_update_robot_profile_store
         from custom_components.roomba_plus.const import SQFT_TO_M2
         from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
         from tests.mission_stubs import callback_env

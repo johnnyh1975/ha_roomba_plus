@@ -547,7 +547,7 @@ _FIRST_MAP = "the robot reported its first saved map"
 #: How long a robot whose Clean Base answered after setup must report no
 #: mission before the entry is reloaded: longer than the mission end
 #: (two end signals, seconds apart) and the first two cloud catch-ups after
-#: it (callbacks.CLOUD_CATCHUP_FIRST_DELAY_SEC + _SECOND_DELAY_SEC, 690 s),
+#: it (cloud_catch_up.CLOUD_CATCHUP_FIRST_DELAY_SEC + _SECOND_DELAY_SEC, 690 s),
 #: which a reload would cancel. The later asks of C12 (up to 2700 s) are
 #: cancelled by this one reload when the report is that late: once per
 #: installation, and the report then comes with the next mission. The wait starts on the dock: the

@@ -72,7 +72,7 @@ _SEGMENT_SUFFIX_RE = re.compile(r"_r\d+$")
 # Replay pulses (stale MQTT re-delivery of a terminal event) arrive within
 # seconds of the terminal record; a genuine 980/900-series multi-recharge
 # segment resume happens after minutes of charging. Mirrors callbacks.py's
-# _CLOUD_CATCHUP_MISSION_MATCH_SEC (120 s).
+# CLOUD_CATCHUP_MISSION_MATCH_SEC (120 s).
 _MISSION_REPLAY_MATCH_SEC = 120
 
 #: How long after it ended a cloud mission may be recorded from the cloud

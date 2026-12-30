@@ -640,7 +640,7 @@ class TestRecordedDocks:
         await replay.unload()
 
     def test_the_reload_waits_out_the_cloud_catch_up(self):
-        from custom_components.roomba_plus.callbacks import (
+        from custom_components.roomba_plus.cloud_catch_up import (
             CLOUD_CATCHUP_FIRST_DELAY_SEC,
             CLOUD_CATCHUP_SECOND_DELAY_SEC,
         )
