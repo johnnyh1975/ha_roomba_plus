@@ -1587,9 +1587,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X178', 'the charge stretch counts a recharge the robot already gave minutes for (4.9-1, S3)',
         'callbacks.py',
-        "            mission_battery.note_resume(entry.runtime_data, _resume_level(entry))\n"
+        "            mission_battery.note_resume(entry.runtime_data, mission_battery.level_after_recharge(entry))\n"
         "        if ms.charge_stretch_recharging and not ms.recharge_counted_by_robot:\n",
-        "            mission_battery.note_resume(entry.runtime_data, _resume_level(entry))\n"
+        "            mission_battery.note_resume(entry.runtime_data, mission_battery.level_after_recharge(entry))\n"
         "        if ms.charge_stretch_recharging:\n",
         ('tests/test_callbacks.py',),
     ),
@@ -1774,9 +1774,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X204', 'mission_completed fires for a mission that ended long before Home Assistant came back (C8)',
-        'callbacks.py',
-        '    if not ended_while_away:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
-        '    if True:\n        hass.bus.async_fire(\n            EVENT_MISSION_COMPLETED,',
+        "mission_end.py",
+        '    if not ended_while_away:\n        _fire_mission_completed(',
+        '    if True:\n        _fire_mission_completed(',
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1788,9 +1788,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X206', 'a mission ended while away takes the battery level after charging (C8)',
-        'callbacks.py',
-        '        data, None if ended_at_ts else _battery_level(entry, reported),\n',
-        '        data, _battery_level(entry, reported),\n',
+        "mission_end.py",
+        "        data, None if ended_at_ts else mission_battery.level_now(entry, reported),\n",
+        "        data, mission_battery.level_now(entry, reported),\n",
         ('tests/test_callbacks.py',),
     ),
     Mutation(
@@ -1907,10 +1907,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X223', 'a mission recorded after a long absence is not marked (review of 4.9.0b5, B1)',
-        'callbacks.py',
+        "mission_end.py",
         '        record.end_unknown = True\n',
         '        pass\n',
-        ('tests/test_recorded_missions.py', 'tests/test_callbacks.py'),
+        ('tests/test_recorded_missions.py', 'tests/test_mission_end.py'),
     ),
     Mutation(
         'X224', "the robot's state at connect is not read for a kept mission (review of 4.9.0b5, S1)",
@@ -1942,10 +1942,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X228', 'a recharge can be longer than its mission (review of 4.9.0b5, S3)',
-        'callbacks.py',
+        "mission_end.py",
         '    recharge_min = min(recharge_min, duration_min) if start_ts else recharge_min\n',
         '\n',
-        ('tests/test_callbacks.py',),
+        ('tests/test_mission_end.py',),
     ),
     Mutation(
         'X229', 'a drive home for a full bin is taken for the battery (review of 4.9.0b5, S2)',
@@ -3149,52 +3149,52 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         'X400', 'an error record keeps no phase',
-        "callbacks.py",
+        "mission_end.py",
         '    phase_at_error: str | None = phase if error_code else None\n',
         '    phase_at_error: str | None = None\n',
-        ("tests/test_callbacks.py",),
+        ("tests/test_mission_end.py",),
     ),
     Mutation(
         'X401', 'a stuck without a code becomes last error 0',
-        "callbacks.py",
-        '        data.last_error_code = error_code if error_code else None\n',
-        '        data.last_error_code = error_code\n',
-        ("tests/test_callbacks.py",),
+        "mission_end.py",
+        '        error_code=error_code if error_code else None,\n',
+        '        error_code=error_code,\n',
+        ('tests/test_mission_end.py',),
     ),
     Mutation(
         'X402', 'a run of 30 s with nothing done is dropped',
-        "callbacks.py",
+        "mission_end.py",
         '    if _nothing_happened and (not start_ts or elapsed_sec < 30):\n',
         '    if _nothing_happened and (not start_ts or elapsed_sec <= 30):\n',
-        ("tests/test_callbacks.py",),
+        ("tests/test_mission_end.py",),
     ),
     Mutation(
         'X403', 'the estimate is rounded to whole minutes',
-        "callbacks.py",
+        "mission_end.py",
         '        record.estimated_duration_min = round((float(_estimate) + overhead_sec(data)) / 60, 1)\n',
         '        record.estimated_duration_min = round((float(_estimate) + overhead_sec(data)) / 60)\n',
-        ("tests/test_callbacks.py",),
+        ("tests/test_mission_end.py",),
     ),
     Mutation(
         'X404', 'one skipped slot is not reset by a completed mission',
-        "callbacks.py",
+        "mission_end.py",
         '        if data.maintenance_store.consecutive_skips > 0:\n',
         '        if data.maintenance_store.consecutive_skips > 1:\n',
-        ("tests/test_callbacks.py",),
+        ("tests/test_mission_end.py",),
     ),
     Mutation(
         'X405', 'the mission-completed event leaves out why it ended',
-        "callbacks.py",
-        '                "ended_by": record.ended_by,\n',
-        '                "ended_by": None,\n',
-        ("tests/test_callbacks.py",),
+        "mission_end.py",
+        "            \"ended_by\": record.ended_by,\n",
+        "            \"ended_by\": None,\n",
+        ("tests/test_mission_end.py",),
     ),
     Mutation(
         'X406', 'a replayed end goes on as a mission and announces it again',
-        "callbacks.py",
+        "mission_end.py",
         '            async_dispatcher_send(hass, mission_store_changed_signal(_blid))\n        return\n    if not await data.mission_store.async_append(record):\n',
         '            async_dispatcher_send(hass, mission_store_changed_signal(_blid))\n    if not await data.mission_store.async_append(record):\n',
-        ("tests/test_callbacks.py",),
+        ("tests/test_mission_end.py",),
     ),
     Mutation(
         'X407', 'the first firmware version seen counts as an update',

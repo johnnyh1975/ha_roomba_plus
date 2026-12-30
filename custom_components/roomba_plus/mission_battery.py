@@ -29,13 +29,17 @@ Fields on the stored mission: `battery_start_pct`, `battery_end_pct`,
 """
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, Any
 
+from .battery_estimate import estimated_level
+from .battery_wait import robot_rate
 from .const import SQFT_TO_M2
 from .mission_record import MissionRecord
 
 if TYPE_CHECKING:
-    from .models import RoombaData
+    from .mission_store import MissionStore
+    from .models import RoombaConfigEntry, RoombaData
 
 #: How many finished Prime missions keep their figures until the history
 #: sync stores them. The sync runs after every mission end.
@@ -169,3 +173,47 @@ def take_prime(data: RoombaData, record: MissionRecord) -> None:
     fields = done.pop(str(number), None)
     if isinstance(fields, dict):
         apply(record, fields)
+
+
+def level_now(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
+    """The battery now, for a mission's start and end level (B12).
+
+    CARRIED FORWARD FROM THE LAST REPORT (4.9.0, battery_estimate.py):
+    Classic reports the level about every 12 minutes, and a mission that
+    started or ended between two reports took one up to 12 minutes old.
+    @msva17's room 0 started on a reported 42 % that had been 33 % for
+    minutes (#286). Else `batPct` of this message, else the robot's last
+    known one.
+    """
+    data = entry.runtime_data
+    store: MissionStore | None = data.mission_store
+    estimate = estimated_level(
+        data, time.time(), robot_rate(store.records if store is not None else []),
+    )
+    if estimate is not None:
+        return estimate
+    value = reported.get("batPct")
+    if value is not None:
+        return value
+    roomba = entry.runtime_data.roomba
+    master = getattr(roomba, "master_state", None) or {}
+    if not isinstance(master, dict):
+        return None
+    return ((master.get("state") or {}).get("reported") or {}).get("batPct")
+
+
+def level_after_recharge(entry: RoombaConfigEntry) -> int | None:
+    """The level a Classic robot leaves a recharge at, or None.
+
+    Only from the battery clock with a charging rate: the last report
+    during a charge is up to 12 minutes old, and that much charge
+    uncounted would make the second leg of a mission look cheap
+    (mission_battery.py)."""
+    data = entry.runtime_data
+    clock = data.battery_clock
+    if not clock.regular or not clock.charge_per_min:
+        return None
+    store: MissionStore | None = data.mission_store
+    return estimated_level(
+        data, time.time(), robot_rate(store.records if store is not None else []),
+    )

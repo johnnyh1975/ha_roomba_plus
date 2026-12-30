@@ -871,14 +871,14 @@ class TestStuckPatternEvent:
 class TestStuckRecovery:
     def test_stuck_and_resumed_result_value(self):
         """stuck_and_resumed is a valid result string."""
-        # Verify our callbacks can produce this value — check via callbacks module
-        from custom_components.roomba_plus import callbacks
-        assert hasattr(callbacks, "async_record_mission")
+        # Verify the mission's end can produce this value
+        from custom_components.roomba_plus import mission_end
+        assert hasattr(mission_end, "async_record_mission")
 
     @pytest.mark.asyncio
     async def test_result_override_accepted_in_async_record_mission(self):
         """async_record_mission accepts result_override param."""
-        from custom_components.roomba_plus.callbacks import async_record_mission
+        from custom_components.roomba_plus.mission_end import async_record_mission
         import inspect
         sig = inspect.signature(async_record_mission)
         assert "result_override" in sig.parameters

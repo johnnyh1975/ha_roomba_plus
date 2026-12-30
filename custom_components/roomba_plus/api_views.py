@@ -1307,7 +1307,7 @@ class DailyDigestView(RoombaPlusView):
 
         Both bbrun_hr and battery_cycles are monotonically-increasing
         snapshots of the robot's lifetime counters, captured at mission end
-        (NOT per-mission deltas — see callbacks.py async_record_mission()).
+        (NOT per-mission deltas — see mission_end.py async_record_mission()).
         Because these counters only change DURING a mission, the increase
         over a calendar day equals (latest value among that day's records)
         minus (latest value among all records strictly before that day) —
