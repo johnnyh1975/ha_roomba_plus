@@ -2346,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Kamernaam",
-          "description": "Eén kamernaam, een lijst of meerdere gescheiden door komma's: de namen die de kamerkeuze toont, uit je iRobot-account of gegeven onder Configureren. Hoofd- en kleine letters maken niet uit."
+          "description": "Eén kamernaam, een lijst of meerdere gescheiden door komma's: de namen van de kamerkeuze, uit je iRobot-account of gegeven onder Configureren. Hoofd- en kleine letters maken niet uit."
         },
         "ordered": {
           "name": "Vaste volgorde",
@@ -2378,7 +2378,7 @@
         },
         "min_battery": {
           "name": "Minimale accu",
-          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het te leren van eerdere schoonmaakbeurten. De robot wacht op het station; de actie keert meteen terug."
         },
         "max_wait": {
           "name": "Langste wachttijd",
@@ -2420,7 +2420,7 @@
         },
         "min_battery": {
           "name": "Minimale accu",
-          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het af te leiden uit wat deze ruimtes eerder gebruikten. De robot wacht op het station; de actie keert meteen terug."
+          "description": "Pas starten als de accu minstens zo vol is: een percentage, of auto om het te leren van eerdere schoonmaakbeurten. De robot wacht op het station; de actie keert meteen terug."
         },
         "max_wait": {
           "name": "Langste wachttijd",
@@ -2754,11 +2754,11 @@
         },
         "allow_same_day": {
           "name": "Zelfde dag toestaan",
-          "description": "Op een robot uit de i-, s- of j-serie een schoonmaak toevoegen op een dag waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
+          "description": "Sta een tweede schoonmaak toe op een dag met een ander schema, minstens drie uur uit elkaar. Alleen i-, s- en j-serie; oudere robots houden één schoonmaak per dag en negeren dit."
         },
         "room_passes": {
           "name": "Kamers met eigen instellingen",
-          "description": "Instellingen voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Ze hebben ook rooms nodig. Alleen bij lokaal verbonden (Classic-)robots; een robot met zijn schema in de cloud weigert ze."
+          "description": "Instellingen voor afzonderlijke kamers, op naam: two_pass (twee veegbeurten) en gentle (zachte modus). De kamers moeten ook in rooms staan. Alleen lokaal verbonden (Classic-)robots."
         }
       }
     },
@@ -2804,11 +2804,11 @@
         },
         "allow_same_day": {
           "name": "Zelfde dag toestaan",
-          "description": "Op een robot uit de i-, s- of j-serie het schema een dag laten winnen waarop al een ander schema schoonmaakt, in plaats van die te weigeren, zolang de twee minstens drie uur uit elkaar liggen. Genegeerd bij de oude indeling, die één schoonmaak per dag houdt."
+          "description": "Sta een tweede schoonmaak toe op een dag met een ander schema, minstens drie uur uit elkaar. Alleen i-, s- en j-serie; oudere robots houden één schoonmaak per dag en negeren dit."
         },
         "room_passes": {
           "name": "Kamers met eigen instellingen",
-          "description": "Instellingen voor afzonderlijke kamers, op naam gekoppeld: two_pass (twee veegbeurten) en gentle (zachte modus). Ze hebben ook rooms nodig. Alleen bij lokaal verbonden (Classic-)robots; een robot met zijn schema in de cloud weigert ze."
+          "description": "Instellingen voor afzonderlijke kamers, op naam: two_pass (twee veegbeurten) en gentle (zachte modus). De kamers moeten ook in rooms staan. Alleen lokaal verbonden (Classic-)robots."
         }
       }
     },

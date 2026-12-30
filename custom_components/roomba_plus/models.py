@@ -188,6 +188,11 @@ class RoombaData:
     #: for 61 hours. This narrows the question; it does not settle it.
     sent_commands: list[dict[str, Any]] = field(default_factory=list)
 
+    #: The number of the mission a Prime robot was told to stop, in a tuple
+    #: as a robot may give none. Until it reports the end, its status still
+    #: reads as paused.
+    prime_stopped_mission: tuple[Any] | None = None
+
     prime_room_names: dict[str, str] = field(default_factory=dict)
 
     #: {region_id: p2map_id} for whatever is in `prime_room_names`.

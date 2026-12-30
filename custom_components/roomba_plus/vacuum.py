@@ -30,7 +30,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import METRIC_SYSTEM
 
 from .reported_state import loaded_data, roomba_reported_state
-from .prime_commands import _send_confirmed, paused_mission
+from .prime_commands import _send_confirmed, note_verb, paused_mission
 from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
 from .parts_catalog import help_url_for
@@ -1390,6 +1390,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
 
         if self._connection_type is ConnectionType.CLOUD_ONLY:
             await _send_confirmed(self._prime_robot, verb)
+            note_verb(self._config_entry, verb)
             return
         await self.vacuum.send_command(verb)
 

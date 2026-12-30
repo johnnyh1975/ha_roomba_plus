@@ -2346,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Raumname",
-          "description": "Ein Raumname, eine Liste davon oder mehrere durch Kommas getrennt: die Namen, die die Raumauswahl zeigt, aus deinem iRobot-Konto oder unter Konfigurieren vergeben. Groß- und Kleinschreibung spielt keine Rolle."
+          "description": "Ein Raumname, eine Liste oder mehrere durch Kommas getrennt: die Namen der Raumauswahl, aus deinem iRobot-Konto oder unter Konfigurieren vergeben. Groß- und Kleinschreibung ist egal."
         },
         "ordered": {
           "name": "Geordnete Reihenfolge",
@@ -2378,7 +2378,7 @@
         },
         "min_battery": {
           "name": "Mindestakku",
-          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus früheren Reinigungen zu lernen. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
         },
         "max_wait": {
           "name": "Längste Wartezeit",
@@ -2438,7 +2438,7 @@
         },
         "min_battery": {
           "name": "Mindestakku",
-          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus dem bisherigen Verbrauch dieser Räume zu ermitteln. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
+          "description": "Erst starten, wenn der Akku mindestens so voll ist: eine Prozentzahl, oder auto, um es aus früheren Reinigungen zu lernen. Der Roboter wartet in der Basis; die Aktion kehrt sofort zurück."
         },
         "max_wait": {
           "name": "Längste Wartezeit",
@@ -2754,11 +2754,11 @@
         },
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
-          "description": "Auf einem Roboter der i-, s- oder j-Serie eine Reinigung an einem Tag hinzufügen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
+          "description": "Eine zweite Reinigung an einem Tag mit einem anderen Zeitplan erlauben, mindestens drei Stunden auseinander. Nur i-, s- und j-Serie; ältere Roboter halten eine Reinigung pro Tag und ignorieren dies."
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
-          "description": "Einstellungen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Sie brauchen auch rooms. Nur bei lokal verbundenen (Classic-)Robotern; ein Roboter mit Zeitplan in der Cloud lehnt sie ab."
+          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Die Räume müssen auch in rooms stehen. Nur lokal verbundene (Classic-)Roboter."
         }
       }
     },
@@ -2804,11 +2804,11 @@
         },
         "allow_same_day": {
           "name": "Gleicher Tag erlaubt",
-          "description": "Auf einem Roboter der i-, s- oder j-Serie den Zeitplan einen Tag hinzugewinnen lassen, an dem schon ein anderer Zeitplan reinigt, statt ihn abzulehnen, sofern beide mindestens drei Stunden auseinanderliegen. Beim alten Format, das eine Reinigung pro Tag hält, wird dies ignoriert."
+          "description": "Eine zweite Reinigung an einem Tag mit einem anderen Zeitplan erlauben, mindestens drei Stunden auseinander. Nur i-, s- und j-Serie; ältere Roboter halten eine Reinigung pro Tag und ignorieren dies."
         },
         "room_passes": {
           "name": "Räume mit eigenen Einstellungen",
-          "description": "Einstellungen für einzelne Räume, über den Namen zugeordnet: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Sie brauchen auch rooms. Nur bei lokal verbundenen (Classic-)Robotern; ein Roboter mit Zeitplan in der Cloud lehnt sie ab."
+          "description": "Einstellungen für einzelne Räume, nach Namen: two_pass (zwei Reinigungsdurchgänge) und gentle (sanfter Modus). Die Räume müssen auch in rooms stehen. Nur lokal verbundene (Classic-)Roboter."
         }
       }
     },
