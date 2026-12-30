@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 import asyncio
 from dataclasses import replace
 
@@ -40,14 +41,14 @@ from custom_components.roomba_plus.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
 from tests.clients import classic_client
 from tests.mission_records import archive_of, archived, record_of
-from tests.runtime_data import runtime_data
+from tests.runtime_data import let_robot_report, runtime_data
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
 
 
 def _make_entry(mission_store=None, maintenance_store=None):
-    entry = MagicMock()
+    entry = make_entry()
     # v3.5.1 bug-hunt fix — see TestErrorRecurrence._entry's comment further
     # down for the full explanation (module-level _event_armed state in
     # repairs.py can leak between tests if entry_id is left to MagicMock's
@@ -158,10 +159,10 @@ def _make_config_entry(bbchg: dict):
     The maintenance store is a real one (the dock check keeps its counter
     history there, 4.7.0b3); only its save is replaced.
     """
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "test_entry"
     entry.title = "Upstairs"
-    entry.runtime_data.roomba_reported_state.return_value = {"bbchg": bbchg}
+    let_robot_report(entry.runtime_data, {"bbchg": bbchg})
     store = MaintenanceStore()
     store.async_save = AsyncMock()
     entry.runtime_data.maintenance_store = store
@@ -171,9 +172,9 @@ def _make_config_entry(bbchg: dict):
 async def _dock_rise(hass, entry, before: dict, after: dict):
     """The dock check twice on one day: first with `before` (which only
     starts the history), then with `after`."""
-    entry.runtime_data.roomba_reported_state.return_value = {"bbchg": before}
+    let_robot_report(entry.runtime_data, {"bbchg": before})
     await async_check_dock_health(hass, entry)
-    entry.runtime_data.roomba_reported_state.return_value = {"bbchg": after}
+    let_robot_report(entry.runtime_data, {"bbchg": after})
     await async_check_dock_health(hass, entry)
 
 
@@ -453,7 +454,7 @@ def _make_contact_entry(batpct=None, phase=""):
     relies on it. Provides every runtime_data attribute the contact-issue
     check reads.
     """
-    entry = MagicMock()
+    entry = make_entry()
     entry.title = "Upstairs"
     rd = entry.runtime_data
     rd.roomba_reported_state = MagicMock(
@@ -733,9 +734,10 @@ class TestMissionAnomalyEvent:
     below were never directly tested at all."""
 
     def _entry(self, consecutive_anomalous=0, mission_store=True):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
         if mission_store:
+            entry.runtime_data.mission_store = MagicMock()
             entry.runtime_data.mission_store.consecutive_anomalous = consecutive_anomalous
         else:
             entry.runtime_data.mission_store = None
@@ -796,7 +798,7 @@ class TestStuckPatternEvent:
     TestMissionAnomalyEvent's docstring for how this was found."""
 
     def _entry(self, grid_store=None, aligner=None):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
         entry.title = "Test Robot"
         entry.runtime_data.grid_store = grid_store
@@ -924,7 +926,7 @@ class TestErrorRecurrence:
         return ms
 
     def _entry(self, ms, aligner=None, archive=None):
-        entry = MagicMock()
+        entry = make_entry()
         # v3.5.1 bug-hunt fix (real CI failure): entry_id must be an
         # explicit, per-call-unique string, not left to MagicMock's default
         # object-identity representation. _event_armed (repairs.py) is
@@ -976,7 +978,7 @@ class TestErrorRecurrence:
         ms    = self._ms_with_errors(15, 3)
         entry = self._entry(ms)
         entry.runtime_data.prime_robot = None
-        entry.runtime_data.roomba_reported_state.return_value = {"sku": "R980020"}
+        let_robot_report(entry.runtime_data, {"sku": "R980020"})
         entry.runtime_data.help_catalogue = {"error15": "https://help.example/5743.html"}
         hass  = MagicMock()
         hass.config.language = "en"
@@ -1011,7 +1013,7 @@ class TestErrorRecurrence:
     @pytest.mark.asyncio
     async def test_no_mission_store_no_crash(self):
         from custom_components.roomba_plus.repairs import async_check_error_recurrence
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.mission_store   = None
         entry.runtime_data.mission_archive = None
         await async_check_error_recurrence(MagicMock(), entry)  # no exception
@@ -1095,7 +1097,7 @@ class TestErrorRecurrenceArchivePreferred:
         return archive
 
     def _entry(self, ms=None, archive=None, aligner=None):
-        entry = MagicMock()
+        entry = make_entry()
         # v3.5.1 bug-hunt fix — see TestErrorRecurrence._entry's comment for
         # the full explanation. This is the exact class/test a real CI run
         # caught this in (test_archive_used_when_it_has_records).
@@ -1190,7 +1192,7 @@ class TestCancellationRecurrence:
     cancelled or cancelled_by_user — never surfaced anywhere."""
 
     def _entry(self, ms=None, archive=None):
-        entry = MagicMock()
+        entry = make_entry()
         # v3.5.1 bug-hunt fix — see TestErrorRecurrence._entry's comment.
         entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
         entry.runtime_data.mission_store   = ms
@@ -1527,11 +1529,11 @@ class TestDockHealthRepairIssue:
     @pytest.mark.asyncio
     async def test_skipped_when_bbchg_absent(self):
         """No bbchg key at all → function returns early."""
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "test"
-        entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(entry.runtime_data, {
             "bbchg3": {"estCap": 2488}
-        }
+        })
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir") as mock_ir:
             await async_check_dock_health(hass, entry)
@@ -1567,7 +1569,7 @@ class TestCloudStaleEvent:
         return cc
 
     def _make_entry(self):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = f"test_entry_cloud_stale_{uuid.uuid4().hex}"
         return entry
 
@@ -1660,12 +1662,12 @@ class TestComputeIntegrationHealth:
     """v2.9.0 (INTEG-HEALTH) — _compute_integration_health() scoring logic."""
 
     def _make_entry(self, entry_id="test_health_entry"):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = entry_id
         entry.runtime_data.last_mqtt_message_ts = 0.0
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = 0.0
+        entry.runtime_data.last_mqtt_message_ts = 0.0
         entry.runtime_data.mission_archive = None
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.mission_store = None
@@ -1731,7 +1733,7 @@ class TestComputeIntegrationHealth:
         entry.runtime_data.last_mqtt_message_ts = _ts
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = _ts
+        entry.runtime_data.last_mqtt_message_ts = _ts
         hass = MagicMock()
         registry = MagicMock()
         registry.issues = {}
@@ -1752,7 +1754,7 @@ class TestComputeIntegrationHealth:
         entry.runtime_data.last_mqtt_message_ts = time.time() - 600  # 10 min ago
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = time.time() - 600
+        entry.runtime_data.last_mqtt_message_ts = time.time() - 600
         hass = MagicMock()
         registry = MagicMock()
         registry.issues = {}
@@ -1829,7 +1831,7 @@ class TestComputeIntegrationHealth:
         entry.runtime_data.last_mqtt_message_ts = time.time() - 30 * 3600
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = time.time() - 30 * 3600
+        entry.runtime_data.last_mqtt_message_ts = time.time() - 30 * 3600
         hass = MagicMock()
         registry = MagicMock()
 
@@ -1878,7 +1880,7 @@ class TestHealthChangeEvent:
     def _make_sensor(self, hass):
         from custom_components.roomba_plus.sensor import RoombaIntegrationHealthSensor
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "test_entry"
         entry.title = "Test Robot"
         sensor = RoombaIntegrationHealthSensor(MagicMock(), "blid123", entry)
@@ -1987,7 +1989,7 @@ class TestRoombaFirmwareUpdated:
         from custom_components.roomba_plus.binary_sensor import RoombaFirmwareUpdated
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.last_firmware_version = last_fw
         entry.runtime_data.firmware_updated_at = updated_at
         s = RoombaFirmwareUpdated.__new__(RoombaFirmwareUpdated)
@@ -2036,7 +2038,7 @@ class TestMapRetrainWorkflow:
         repairs_mod._map_updating_since.clear()
 
     def _make_entry(self, entry_id=None):
-        entry = MagicMock()
+        entry = make_entry()
         # v3.5.1 bug-hunt fix — see TestErrorRecurrence._entry's comment.
         # map_retrain_in_progress also uses _fire_once/_event_armed, so this
         # class has the same latent cross-test leakage risk a real CI run
@@ -2150,7 +2152,7 @@ class TestTheCollectiveOverdueIssueIsGone:
     def test_it_is_removed(self):
         from custom_components.roomba_plus.repairs import async_remove_maintenance_due_issue
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         hass = MagicMock()
         with patch("custom_components.roomba_plus.repairs.ir.async_delete_issue") as delete:
@@ -2197,7 +2199,7 @@ class TestMakeMapUpdatingCallback:
         check = self._patched_check()
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
         cb(self._msg(67))
@@ -2231,7 +2233,7 @@ class TestMakeMapUpdatingCallback:
         check = self._patched_check()
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
         cb(self._msg(34))  # "Not ready" but NOT the map-updating bit
@@ -2244,7 +2246,7 @@ class TestMakeMapUpdatingCallback:
         check = self._patched_check()
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
         cb({"state": {"reported": {}}})
@@ -2266,7 +2268,7 @@ class TestMakeMapUpdatingCallback:
 
 def _parse_zone_input(raw: str, unlabelled: list[str]) -> dict[str, str]:
     """The names the dialog saves for what was typed into its text box."""
-    entry = MagicMock(options={"discovered_zone_ids": unlabelled}, title="Robbie")
+    entry = make_entry(options={"discovered_zone_ids": unlabelled}, title="Robbie")
     entry.runtime_data = runtime_data(
         roomba=classic_client(master_state={"state": {"reported": {"lastCommand": {"pmap_id": "p1"}}}}))
     flow = rp.SmartZoneNamingRepairFlow(entry)
@@ -2537,12 +2539,12 @@ class TestIntegrationHealthPlainStatus:
     """PLAIN-STATUS (v3.1.0) — status_text/recommendation on integration_health."""
 
     def _make_entry(self, entry_id="test_plain_status_entry"):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = entry_id
         entry.runtime_data.last_mqtt_message_ts = 0.0
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = 0.0
+        entry.runtime_data.last_mqtt_message_ts = 0.0
         entry.runtime_data.mission_archive = None
         entry.runtime_data.cloud_coordinator = None
         return entry
@@ -3831,7 +3833,7 @@ class TestClassicRobotOnTheCloud:
     works, the reason it looks frozen when the cloud refuses its status."""
 
     def _entry(self):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "entry1"
         entry.title = "Main"
         return entry
@@ -3939,9 +3941,9 @@ class TestDockHealthLooksAtWhatIsRisingNow:
         return datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc) + timedelta(days=day)
 
     async def _dock(self, hass, entry, day: int, **counts):
-        entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(entry.runtime_data, {
             "bbchg": dict(self.LIFETIME, **counts),
-        }
+        })
         with patch("custom_components.roomba_plus.repairs.dt_util.now",
                    return_value=self._at(day)):
             await async_check_dock_health(hass, entry)
@@ -4070,7 +4072,7 @@ class TestEventsStayFiredOverARestart:
             cell: {"slot": slot, "count": 9, "last_day": 20_000}
             for cell, slot in (patterns or {}).items()
         }
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = f"test_entry_{uuid.uuid4().hex}"
         entry.title = "Test Robot"
         entry.runtime_data.grid_store = gs

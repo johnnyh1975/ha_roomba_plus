@@ -13,6 +13,7 @@ robot would have broken every entity's setup, not just one.
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock, patch
 
 from custom_components.roomba_plus.entity import IRobotEntity
@@ -75,9 +76,10 @@ class TestPrimeDeviceInfo:
     correctly for Prime."""
 
     def _make_prime_config_entry(self, title="Bogdana", serial_info=None, software_shadow=None):
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.title = title
         config_entry.runtime_data.prime_serial_info = serial_info
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = (
             {"rw-software": software_shadow} if software_shadow is not None else {}
         )
@@ -247,7 +249,7 @@ def _run(entries, *, prefix, live):
     )
 
     registry = MagicMock()
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.entry_id = "abc"
 
     with patch(
@@ -473,7 +475,7 @@ class TestPrimeOnlyEntitiesGoWhenTheRobotMovesLocal:
         )
 
         registry = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.entry_id = "abc"
         config_entry.data = {"blid": blid} if blid else {}
         with patch(
@@ -556,7 +558,7 @@ class TestANewInstallationIsLean:
 
         from custom_components.roomba_plus import button as btn
 
-        entry = MagicMock()
+        entry = make_entry()
         for cls in (btn.BatteryResetButton, btn.WheelCleaningResetButton,
                     btn.ContactCleaningResetButton, btn.BinCleaningResetButton):
             assert cls(MagicMock(), "B", entry).entity_registry_enabled_default is False, cls
@@ -663,7 +665,7 @@ class TestDeviceInfoAsADataclass:
 
     def test_a_prime_robot(self, monkeypatch):
         cls = self._dataclass_device_info(monkeypatch)
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.title = "Robbie"
         config_entry.runtime_data.prime_serial_info = SimpleNamespace(
             serial_number=None, sku="V185020", family=None
@@ -699,7 +701,7 @@ class TestPrimeTwinsGetTheClassicId:
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
-        entry = MagicMock()
+        entry = make_entry()
         phase = PrimePhaseSensor("0123456789ABCDEF", entry)
         assert phase.unique_id == "roomba_plus_0123456789ABCDEF_prime_phase"
         assert phase.suggested_object_id == "phase"

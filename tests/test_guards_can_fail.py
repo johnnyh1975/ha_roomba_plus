@@ -1236,6 +1236,8 @@ class TestTheRulesOfThePackage:
         ("clients_have_real_names", "robot = MagicMock()\n", "robot = prime_client()\nhass = MagicMock()\n"),
         ("clients_have_real_names", "entry.runtime_data.roomba = MagicMock()\n", "vacuum = classic_client()\n"),
         ("clients_have_real_names", "Checker(api=AsyncMock())\n", "Checker(api=cloud_client())\n"),
+        ("entries_have_real_names", "sensor._config_entry = MagicMock()\n", "entry = make_entry()\n"),
+        ("entries_have_real_names", "Checker(entry=MagicMock())\n", "registry_entries = MagicMock()\n"),
         ("tests_set_what_exists", "entry.runtime_data.vacuum = 1\n",
          "entry.runtime_data.blid = 'a'\nentry.runtime_data.return_value\n"),
         ("runtime_checks_exist", "", "def test_the_stuck_end_recheck_runs_on_the_loop():\n    pass\n"),

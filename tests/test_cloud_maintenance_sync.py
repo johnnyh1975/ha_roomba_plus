@@ -11,6 +11,7 @@ daredevil+2.6.0) — see tests/fixtures/irobot_parts_i3plus.json.
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -357,7 +358,7 @@ class TestSensorsPreferCloud:
         desc = next(d for d in SENSORS if d.key == key)
         sensor = RoombaSensor.__new__(RoombaSensor)
         sensor.entity_description = desc
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
         sensor._config_entry = entry

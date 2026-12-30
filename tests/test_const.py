@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 import datetime
 
 from homeassistant.util import dt as dt_util
@@ -954,7 +955,8 @@ class TestTheEndGateStillRequiresAFinishedPass:
 
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 1, 58), _room("20", 0, 90)]},
@@ -970,7 +972,8 @@ class TestTheEndGateStillRequiresAFinishedPass:
 
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 0, 58), _room("20", 0, 90)]},
@@ -990,7 +993,8 @@ class TestTheEndGateStillRequiresAFinishedPass:
 
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", skipped, 3), _room("20", 0, 90)]},
@@ -1011,7 +1015,8 @@ class TestTheEndGateStillRequiresAFinishedPass:
 
         ms = _MissionState()
         ms.mission_start_ts = 1789975662
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{
             "startTime": 1789975662,
             "timeline": {"finEvents": [_room("1", 0, 58), _room("20", closing, 40)]},
@@ -1132,7 +1137,7 @@ def _make_cloud_only_config_entry() -> MagicMock:
     branches on, e.g. prime_status_coordinator -- an accidentally
     "truthy" auto-generated MagicMock there would mask whether that
     guard is real)."""
-    config_entry = MagicMock()
+    config_entry = make_entry()
     # The maintenance list is opt-in (CONF_ENABLE_MAINTENANCE_LIST,
     # default off), so a realistic entry for THIS check is one where the
     # user asked for it -- otherwise the class reads as unreachable when

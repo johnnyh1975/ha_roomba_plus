@@ -8,6 +8,8 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from custom_components.roomba_plus.models import MapCapability
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -33,12 +35,12 @@ def _make_roomba(reported: dict) -> MagicMock:
 
 
 def _make_entry(reported: dict) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.version = 22
     entry.title = "Roomba 980 - OG"
     entry.data = {}
     entry.options = {}
-    entry.runtime_data.map_capability.value = "ephemeral"
+    entry.runtime_data.map_capability = MapCapability("ephemeral")
     entry.runtime_data.renderer = None
     entry.runtime_data.room_seg_store = None
     entry.runtime_data.robot_profile = None
@@ -100,7 +102,7 @@ class TestCloudOnlyDiagnostics:
     def _make_cloud_only_entry(self) -> MagicMock:
         from custom_components.roomba_plus.models import ConnectionType
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.version = 22
         entry.title = "Bogdana"
         entry.data = {}
@@ -109,8 +111,10 @@ class TestCloudOnlyDiagnostics:
         entry.runtime_data.roomba = None
         entry.runtime_data.prime_household_id = "hh1"
         entry.runtime_data.prime_serial_info = MagicMock(sku="G185020", family="Roomba Combo")
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.last_update_success = True
         entry.runtime_data.prime_status_coordinator.data = {"rw-software": {}, "ro-currentstate": {}}
+        entry.runtime_data.prime_coordinator = MagicMock()
         entry.runtime_data.prime_coordinator.last_update_success = True
         entry.runtime_data.prime_coordinator.data = MagicMock()
         return entry
@@ -172,12 +176,13 @@ class TestPrimeCapabilityReport:
     def _entry(self, cap=None, dock_cap=None):
         from custom_components.roomba_plus.prime_coordinator import PrimeStatusCoordinator
 
-        entry = MagicMock()
+        entry = make_entry()
         data = {}
         if cap is not None:
             data[PrimeStatusCoordinator.CLASSIC_SHADOW_KEY] = {"cap": cap}
         if dock_cap is not None:
             data["ro-currentstate"] = {"dock": {"cap": dock_cap}}
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = data or None
         return entry
 
@@ -222,10 +227,12 @@ class TestPrimeMissionStatus:
     topic."""
 
     def _entry(self, mission_status=None, detected_pad=None):
-        entry = MagicMock()
+        entry = make_entry()
         if mission_status is None and detected_pad is None:
+            entry.runtime_data.prime_status_coordinator = MagicMock()
             entry.runtime_data.prime_status_coordinator.data = None
         else:
+            entry.runtime_data.prime_status_coordinator = MagicMock()
             entry.runtime_data.prime_status_coordinator.data = {
                 "ro-currentstate": {
                     "cleanMissionStatus": mission_status or {},
@@ -1266,7 +1273,7 @@ class TestTheBlidSurvivesNowhere:
             async_get_config_entry_diagnostics,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.data = {"blid": blid}
         with patch(
             "custom_components.roomba_plus.diagnostics._build_diagnostics",

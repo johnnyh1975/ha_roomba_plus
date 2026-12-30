@@ -9,6 +9,8 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
+from tests.runtime_data import prime_data, runtime_data
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -47,7 +49,7 @@ def _records(pairs: list[tuple[float, float]]) -> list[dict]:
 def _make_manager(options: dict | None = None) -> DirtThresholdManager:
     """Build a DirtThresholdManager with minimal mocking."""
     hass = MagicMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = options if options is not None else {CONF_DEMAND_CLEANING_ENABLED: True}
     entry.entry_id = "test_entry"
     entry.runtime_data = MagicMock()
@@ -62,7 +64,7 @@ def _make_manager(options: dict | None = None) -> DirtThresholdManager:
 
 def _make_dtm() -> DirtThresholdManager:
     hass = MagicMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {}
     return DirtThresholdManager(hass, entry)
 
@@ -712,8 +714,11 @@ class TestExplainMissionRecordOverride:
 def _dtm(hass, options=None, **runtime):
     from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
 
-    entry = MagicMock()
+    entry = make_entry(runtime_data=prime_data() if "prime_robot" in runtime else runtime_data())
     entry.options = options or {}
+    # One client stands for the robot and the REST client.
+    if "prime_robot" in runtime:
+        runtime.setdefault("prime_rest", runtime["prime_robot"])
     for k, v in runtime.items():
         setattr(entry.runtime_data, k, v)
     return DirtThresholdManager(hass, entry)

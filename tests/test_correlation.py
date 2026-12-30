@@ -1,6 +1,7 @@
 """Dirt against outside sensors on Prime (4.8-10)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,7 +12,7 @@ from tests.mission_records import record_of
 
 
 def _entry(entity_ids):
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {"correlation_entities": entity_ids}
     entry.runtime_data.robot_profile_store = RobotProfileStore()
     entry.saves = []
@@ -65,6 +66,6 @@ async def test_the_snapshot_is_saved_and_a_failed_save_is_no_error(hass, fails):
     from custom_components.roomba_plus.correlation import _async_save
 
     store = MagicMock(async_save=AsyncMock(side_effect=OSError if fails else None))
-    entry = MagicMock(entry_id="e1")
+    entry = make_entry(entry_id="e1")
     await _async_save(hass, entry, store)
     store.async_save.assert_awaited_once_with(hass, "e1")

@@ -1,5 +1,6 @@
 """Sensor helper behaviour, including readiness decoding."""
 
+from tests.config_entries import make_entry
 import datetime
 from unittest.mock import MagicMock, patch
 
@@ -1016,7 +1017,7 @@ class TestSixtyEightIsSettledThreeWaysOver:
 
 def _ent(state=None, *, mission_store="unset", maintenance_store="unset", hr=100, options=None, **rt):
     e = SimpleNamespace(vacuum_state=state or {}, run_stats={"hr": hr})
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry()
     e._config_entry.options = options or {}
     runtime = e._config_entry.runtime_data
     if mission_store != "unset":
@@ -1264,9 +1265,9 @@ class TestAMissionTheArchiveHasNoRecordOf:
             if source:
                 record.source = source
             assert mission_store.append_validated(record)
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "0123456789ABCDEF"
-        entry.runtime_data.silence_reference_ts = 0.0
+        entry.runtime_data.last_mqtt_message_ts = 0.0
         entry.runtime_data.mission_archive = archive
         entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.mission_store = mission_store if store else None

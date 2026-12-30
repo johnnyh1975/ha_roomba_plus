@@ -47,9 +47,11 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 3. **Build objects through their constructors in tests.** Setting
    private attributes by hand on an object made without `__init__` hid a
    missing attribute that broke presence scheduling on every Prime robot.
-   A config entry's runtime data comes from `runtime_data()`
-   (`tests/runtime_data.py`), the real `RoombaData`: it refuses a field that
-   does not exist.
+   A config entry comes from `make_entry()` (`tests/config_entries.py`) and
+   its runtime data from `runtime_data()`, or `prime_data()` for a Prime
+   robot (`tests/runtime_data.py`): the real `RoombaData`, which refuses a
+   field that does not exist and gives a mock of a store or coordinator the
+   real one's names.
    An entity comes from `built()` (`tests/entities.py`), which runs its
    constructor.
 4. **A task started with `async_create_task` catches what it can

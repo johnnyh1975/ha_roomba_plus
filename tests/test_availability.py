@@ -8,6 +8,7 @@ ever tied its availability to the connection.
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import asyncio
 from datetime import timedelta
 from typing import Any
@@ -675,6 +676,7 @@ class TestAnUnreadableConstatusIsNotAnOutage:
         from custom_components.roomba_plus.binary_sensor import PrimeRobotConnectivitySensor
 
         e = PrimeRobotConnectivitySensor.__new__(PrimeRobotConnectivitySensor)
-        e._config_entry = MagicMock()
+        e._config_entry = make_entry()
+        e._config_entry.runtime_data.prime_status_coordinator = MagicMock()
         e._config_entry.runtime_data.prime_status_coordinator.data = {"rw-constatus": raw}
         assert e.is_on is erwartet

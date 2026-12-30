@@ -21,6 +21,7 @@ for.
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -29,7 +30,7 @@ from roombapy_prime.models.schedules_dnd import SchedulesResponse
 from types import SimpleNamespace
 from homeassistant.exceptions import HomeAssistantError
 from tests.clients import prime_client
-from tests.runtime_data import runtime_data
+from tests.runtime_data import prime_data, runtime_data
 
 
 def _schedule_json(schedule_id="s1", name="Weekdays", enabled=True, deleted=False,
@@ -53,7 +54,7 @@ def _response(containers):
 
 
 def _entry(containers=None, raises=False):
-    entry = MagicMock()
+    entry = make_entry(runtime_data=prime_data())
     entry.runtime_data.blid = "BLID"
     entry.runtime_data.prime_household_id = "HH"
     robot = entry.runtime_data.prime_robot
@@ -543,10 +544,11 @@ class TestConcurrentTogglesDoNotOverwriteEachOther:
                 state[schedule.schedule_id] = schedule.options.enabled
             writes.append(dict(state))
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "E1"
         entry.runtime_data.blid = "BLID"
         entry.runtime_data.prime_household_id = "HH"
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_schedules = AsyncMock(side_effect=slow_read)
         entry.runtime_data.prime_rest.update_schedules = AsyncMock(side_effect=record)
         return entry, state, writes
@@ -1104,8 +1106,6 @@ class TestTheLabelFollowsTheSchedule:
     _DAYS = {1: "Mon", 2: "Tue", 5: "Fri"}
 
     def _switch_and_apply(self, first, second):
-        from unittest.mock import MagicMock
-
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
         from custom_components.roomba_plus.prime_schedule_switch import (
@@ -1115,7 +1115,7 @@ class TestTheLabelFollowsTheSchedule:
         def parsed(options):
             return HouseholdSchedule.from_json({"schedule_id": "S1", "options": options})
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.blid = "B"
         coordinator = entry.runtime_data.prime_schedule_coordinator
         coordinator.room_names = self._ROOMS
@@ -1160,13 +1160,12 @@ class TestTheLabelFollowsTheSchedule:
     def test_the_unique_id_never_moves(self):
         """A label that follows the schedule must not drag the entity id
         with it -- automations point at the entity."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.prime_schedule_switch import (
             PrimeScheduleSwitch,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "B"
         switch = PrimeScheduleSwitch(entry, "c1", "S1", "whatever")
         before = switch.unique_id
@@ -1191,15 +1190,13 @@ class TestQuietHoursAreNotCleaningSchedules:
     """
 
     def _switches(self, options):
-        from unittest.mock import MagicMock
-
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
         from custom_components.roomba_plus.prime_schedule_switch import (
             build_prime_schedule_switches,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "BLID"
         parsed = HouseholdSchedule.from_json({"schedule_id": "S1", "options": options})
         return build_prime_schedule_switches(entry, [("C1", [parsed])])
@@ -1231,7 +1228,6 @@ class TestQuietHoursAreNotCleaningSchedules:
 
     def test_another_robot_s_schedule_is_its_own_robot_s_switch(self):
         """Decided 8.12.: robot A's switch turned robot B's schedule off."""
-        from unittest.mock import MagicMock
 
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
 
@@ -1239,7 +1235,7 @@ class TestQuietHoursAreNotCleaningSchedules:
             build_prime_schedule_switches,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "0123456789ABCDEF"
         schedules = [
             HouseholdSchedule.from_json({"schedule_id": sid, "options": {**self._CLEAN, **extra}})
@@ -1340,7 +1336,7 @@ class TestScheduleSwitchEntity:
         from custom_components.roomba_plus.prime_schedule_switch import PrimeScheduleSwitch
 
         s = PrimeScheduleSwitch.__new__(PrimeScheduleSwitch)
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_schedule_coordinator = coordinator
         s._container_id, s._schedule_id = "c1", "s1"
         s._refresh_label = MagicMock()

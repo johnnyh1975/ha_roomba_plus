@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 import sys
 import types
 import pytest
@@ -1634,11 +1635,10 @@ class TestMigrationV24ToV25MatchesRealEntity:
     """
 
     def test_real_class_unique_id_matches_migration_expectation(self):
-        from unittest.mock import MagicMock
         from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
         roomba = classic_client()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         blid = "REALBLID123"
         tracker = RoombaDeviceTracker(roomba, blid, config_entry)
 
@@ -1655,11 +1655,10 @@ class TestMigrationV24ToV25MatchesRealEntity:
         matches on) is NOT what determines the visible entity_id here,
         so a locale-dependent entity_id has no bearing on whether the
         migration finds the right entity."""
-        from unittest.mock import MagicMock
         from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
         roomba = classic_client()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         tracker = RoombaDeviceTracker(roomba, "REALBLID123", config_entry)
         assert tracker.suggested_object_id is None
 

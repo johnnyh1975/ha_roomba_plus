@@ -12,8 +12,8 @@ the only test in the library used `{"minutes": 30}`, invented; the real
 key is `estimate` with the unit beside it.
 """
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 from tests.conftest import entry_mock
@@ -195,7 +195,6 @@ class TestTheScheduleSModeSelectsTheEstimate:
 
     def _end(self, mode):
         import datetime as dt
-        from unittest.mock import MagicMock
 
         from roombapy_prime.models import TimeEstimates
 
@@ -265,13 +264,12 @@ class TestTheGateGetsALowerBoundNotAForecast:
     @staticmethod
     def _lower_bound(by_region, planned, rooms=None):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.sensor_rooms import (
             shortest_plausible_room_seconds,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_time_estimates = SimpleNamespace(
             by_region=by_region
         )
@@ -341,9 +339,8 @@ class TestRememberedEstimatesSurviveTheCloudGoingQuiet:
     @staticmethod
     def _entry(by_region, cache=None):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_time_estimates = SimpleNamespace(
             by_region=by_region
         )

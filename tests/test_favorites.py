@@ -7,6 +7,7 @@ run_favorite action reaches them without a platform module.
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -27,9 +28,11 @@ def _favorite(fav_id="f1", name="Evening", commands=None, robot="BLID"):
 
 
 def _entry(favorites=None):
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.blid = "BLID"
+    entry.runtime_data.prime_rest = prime_client()
     entry.runtime_data.prime_rest.get_favorites = AsyncMock(return_value=favorites or [])
+    entry.runtime_data.prime_robot = prime_client()
     entry.runtime_data.prime_robot.send_routine_command_via_cmd_topic = AsyncMock(return_value=True)
     return entry
 

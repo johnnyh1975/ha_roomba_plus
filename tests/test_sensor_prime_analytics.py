@@ -1,6 +1,7 @@
 """Mission analytics on Prime from the mission store (4.8-7)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import datetime
 from unittest.mock import MagicMock
 
@@ -42,7 +43,7 @@ def _entry(*records: dict) -> MagicMock:
     store = MissionStore()
     for record in records:
         assert store.append_validated(record)
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.mission_store = store
     return entry
 

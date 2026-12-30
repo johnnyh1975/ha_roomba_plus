@@ -19,6 +19,8 @@
 # ============================================================================
 
 
+from tests.runtime_data import set_cloud
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 from tests.clients import classic_client
 from tests.mission_records import archive_of, cloud_mission, cloud_missions, record_of, records_of
@@ -45,7 +47,7 @@ from custom_components.roomba_plus.sensor_cloud import (
 # Copied from test_sensors.py with the block above.
 def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
     """Return a minimal mock config entry."""
-    entry = MagicMock()
+    entry = make_entry()
     entry.unique_id = "test_blid"
     entry.options = {}
     entry.data = {"blid": "test_blid"}
@@ -420,7 +422,7 @@ def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
 
 
 def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
-    entry = MagicMock()
+    entry = make_entry()
     rd = MagicMock()
     rd.has_cloud = cloud_coordinator is not None
     rd.cloud_coordinator = cloud_coordinator
@@ -621,9 +623,9 @@ def _make_sensor_v280_bat_arch(cls, archive: MissionArchive | None, available: b
     sensor._roomba = classic_client()
     sensor._attr_unique_id = f"roomba_plus_testblid_{cls.entity_description.key}"
 
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.runtime_data.mission_archive = archive
-    config_entry.runtime_data.has_cloud = available
+    set_cloud(config_entry.runtime_data, available)
 
     coordinator = MagicMock()
     coordinator.last_update_success = True
@@ -946,7 +948,7 @@ def _make_health_trend_sensor(rps):
     from custom_components.roomba_plus.sensor import RoombaHealthScoreTrendSensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.robot_profile_store = rps
     sensor = RoombaHealthScoreTrendSensor.__new__(RoombaHealthScoreTrendSensor)
     sensor._roomba = roomba
@@ -1087,7 +1089,7 @@ CLASSES = _classes()
 
 def _bare(cls, *, cloud):
     e = cls.__new__(cls)
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry()
     e._config_entry.options = {}
     e._entry = e._config_entry
     e._blid = "CLOUDSENS1"
@@ -1108,7 +1110,7 @@ class TestHealthScore:
 
     def _sensor(self, records, rps):
         s = sc.RoombaRobotHealthSensor.__new__(sc.RoombaRobotHealthSensor)
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
         data = s._config_entry.runtime_data
         store = MagicMock()
         store.query.return_value = records_of(records)
@@ -1203,7 +1205,7 @@ def test_with_empty_cloud_data_it_still_answers(cls):
                             daily_dirt_density={}, regions=[], parts=[])
     e = _bare(cls, cloud=cloud)
     e._live_state = False
-    e._config_entry.runtime_data.has_cloud = True
+    set_cloud(e._config_entry.runtime_data, True)
     from custom_components.roomba_plus.mission_archive import MissionArchive
 
     e._config_entry.runtime_data.mission_archive = MissionArchive()   # real and empty
@@ -1242,7 +1244,7 @@ class TestTheHealthScoreOnPrime:
                 "ended_at": end.isoformat(), "duration_min": 50, "area_sqft": 500,
                 "result": "stuck" if n % 6 == 0 else "completed",
             }))
-        entry = MagicMock()
+        entry = make_entry()
         data = entry.runtime_data
         data.mission_store = store
         data.robot_profile_store = RobotProfileStore()

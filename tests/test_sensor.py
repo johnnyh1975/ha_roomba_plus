@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 import datetime
 import pytest
 
@@ -66,7 +67,7 @@ from custom_components.roomba_plus.sensor import _parse_netinfo_addr
 from tests.clients import classic_client
 from tests.entities import built
 from tests.mission_records import archive_of, archived, cloud_missions, record_of
-from tests.runtime_data import runtime_data
+from tests.runtime_data import runtime_data, set_cloud
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -234,7 +235,7 @@ def _make_coordinator(records=None, data=None):
 
 
 def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
-    entry = MagicMock()
+    entry = make_entry()
     rd = MagicMock()
     rd.has_cloud = cloud_coordinator is not None
     rd.cloud_coordinator = cloud_coordinator
@@ -293,9 +294,9 @@ def _make_sensor_v280_bat_arch(cls, archive: MissionArchive | None, available: b
     sensor._roomba = classic_client()
     sensor._attr_unique_id = f"roomba_plus_testblid_{cls.entity_description.key}"
 
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.runtime_data.mission_archive = archive
-    config_entry.runtime_data.has_cloud = available
+    set_cloud(config_entry.runtime_data, available)
 
     coordinator = MagicMock()
     coordinator.last_update_success = True
@@ -1564,7 +1565,7 @@ class TestNextFromScheduleV1:
 
 def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
     """Return a minimal mock config entry."""
-    entry = MagicMock()
+    entry = make_entry()
     entry.unique_id = "test_blid"
     entry.options = {}
     entry.data = {"blid": "test_blid"}
@@ -1655,7 +1656,7 @@ class TestSensorSetupEntryCloud:
     """Verify async_setup_entry creates cloud sensors when has_cloud is True."""
 
     def _make_entry(self, has_cloud: bool):
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
@@ -1775,7 +1776,7 @@ def _make_reloc_sensor(rps=None):
     from custom_components.roomba_plus.sensor import RoombaRelocalisationRateSensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = MagicMock()
+    entry = make_entry()
     rd = MagicMock()
     rd.robot_profile_store = rps
     entry.runtime_data = rd
@@ -1920,7 +1921,7 @@ class TestConsumablePartsAppearWhenDiscovered:
         data.prime_parts_coordinator.async_add_listener = (
             lambda cb: listeners.append(cb) or (lambda: None)
         )
-        entry = MagicMock()
+        entry = make_entry()
 
         _add_discovered_parts(MagicMock(), data, entry, lambda gen: added.extend(gen))
         return data, added, listeners
@@ -2672,11 +2673,9 @@ class TestMaintenanceStatusSensor:
     """4.5.0: one entity for every maintenance entry, both generations."""
 
     def _sensor(self, tracker):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.sensor import RoombaMaintenanceStatusSensor
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(maintenance=tracker)
         return RoombaMaintenanceStatusSensor(None, "BLID1", entry)
 
@@ -2727,8 +2726,9 @@ class TestSharedSensorsOnPrime:
     def _entry(shadows):
         from unittest.mock import MagicMock
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "B"
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = shadows
         return entry
 
@@ -2831,8 +2831,7 @@ def test_a_prime_robot_with_a_mission_store_gets_the_analytics():
     data.mission_store = MissionStore()
     data.maintenance_store = None
     data.mission_timer_store = None
-    entry = MagicMock()
-    entry.runtime_data = data
+    entry = make_entry(options={"correlation_entities": True}, runtime_data=data)
     added: list = []
     _add_prime_mission_sensors(data, entry, added.extend)
     keys = {getattr(e, "_key", None) or e.entity_description.key for e in added}

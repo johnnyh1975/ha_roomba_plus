@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 import sys
 import os
 import types
@@ -1407,7 +1408,7 @@ class TestReviewRemainderErrorPaths:
         coord = _make_coordinator_v240_coordinator()
         coord._api = None
         coord.hass = MagicMock()
-        coord.config_entry = MagicMock(entry_id="E1")
+        coord.config_entry = make_entry(entry_id="E1")
         coord._entry_id = "E1"
         coord._username, coord._password = "user@example.com", "pass123"
         with patch(
@@ -1528,7 +1529,7 @@ def _full(hass, **api):
     c._seeded_pmap_id = None
     c.daily_dirt_density = None
     c.data = None
-    c.config_entry = MagicMock()
+    c.config_entry = make_entry()
     return c
 
 
@@ -1844,7 +1845,7 @@ def _not_logged_in(hass, acquire):
     c = _full(hass)
     c._api = None
     c._username, c._password = "user@example.com", "pw"
-    c.config_entry = MagicMock(entry_id="E1")
+    c.config_entry = make_entry(entry_id="E1")
     c._entry_id = "E1"
     return c, patch(
         "custom_components.roomba_plus.cloud_coordinator.async_acquire", new=acquire

@@ -5,6 +5,7 @@ entity classes rather than routed through the existing SENSORS/
 RoombaSensor machinery (sensor_core.py)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -29,14 +30,15 @@ from custom_components.roomba_plus.entity import IRobotEntity
 from tests.clients import prime_client
 from tests.entities import built
 from tests.mission_records import record_of
-from tests.runtime_data import runtime_data
+from tests.runtime_data import prime_data, runtime_data
 
 
 def _make_settings_config_entry(rw_settings: dict | None = None) -> MagicMock:
     """For the RobotSettings-backed sensors (suction_level) -- a
     separate named shadow (rw-settings) from the CurrentStateShadow-
     backed sensors above."""
-    config_entry = MagicMock()
+    config_entry = make_entry()
+    config_entry.runtime_data.prime_status_coordinator = MagicMock()
     config_entry.runtime_data.prime_status_coordinator.data = (
         {"rw-settings": rw_settings} if rw_settings is not None else None
     )
@@ -48,7 +50,8 @@ def _make_status_config_entry(ro_currentstate: dict | None = None) -> MagicMock:
     runtime_hours) -- a separate coordinator attribute
     (prime_status_coordinator) from PrimeMissionEventSensor's own
     prime_coordinator, see prime_coordinator.py's own docstring for why."""
-    config_entry = MagicMock()
+    config_entry = make_entry()
+    config_entry.runtime_data.prime_status_coordinator = MagicMock()
     config_entry.runtime_data.prime_status_coordinator.data = (
         {"ro-currentstate": ro_currentstate} if ro_currentstate is not None else None
     )
@@ -92,10 +95,11 @@ class TestPrimeRuntimeHoursSensor:
 
     @staticmethod
     def _sensor(current, stats=None):
-        config_entry = MagicMock()
+        config_entry = make_entry()
         data = {"ro-currentstate": current}
         if stats is not None:
             data["ro-stats"] = stats
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = data
         return PrimeRuntimeHoursSensor("BLID123", config_entry)
 
@@ -149,7 +153,8 @@ class TestPrimeRuntimeHoursSensorHides:
         data = {"ro-currentstate": current}
         if stats is not None:
             data["ro-stats"] = stats
-        config_entry = MagicMock()
+        config_entry = make_entry()
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = data
         sensor = PrimeRuntimeHoursSensor("BLID123", config_entry)
         registry = er.async_get(hass)
@@ -244,7 +249,8 @@ def _make_mission_timeline_report(event_type: str, **event_kwargs):
 
 
 def _make_config_entry() -> MagicMock:
-    config_entry = MagicMock()
+    config_entry = make_entry()
+    config_entry.runtime_data.prime_coordinator = MagicMock()
     config_entry.runtime_data.prime_coordinator.data = None
     config_entry.runtime_data.prime_coordinator.last_update_success = True
     config_entry.runtime_data.prime_coordinator.last_exception = None
@@ -360,7 +366,6 @@ class TestAsyncSetupEntryCloudOnlyBranch:
     @pytest.mark.asyncio
     async def test_adds_every_prime_sensor(self):
         from custom_components.roomba_plus import sensor as sensor_mod
-        from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.sensor_prime import (
             PrimeBatterySensor,
             PrimeCanceledMissionsSensor,
@@ -382,8 +387,9 @@ class TestAsyncSetupEntryCloudOnlyBranch:
             PrimeTotalMissionsSensor,
         )
 
-        entry = MagicMock()
-        entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        entry = make_entry(runtime_data=prime_data(
+            mission_store=MagicMock(), maintenance_store=MagicMock(), robot_profile_store=MagicMock(),
+            mission_timer_store=MagicMock(), presence_manager=MagicMock(), maintenance=MagicMock()), options={"correlation_entities": True})
         entry.runtime_data.blid = "BLID123"
         created = []
 
@@ -420,8 +426,8 @@ class TestAsyncSetupEntryCloudOnlyBranch:
         # last_mission_area read only the mission store, which Prime
         # fills. (The shared shadow sensors are added later, when their
         # field arrives, and are not counted here.)
-        # 43 with the raw-state sensor and the optimal clean window (a
-        # MagicMock entry has a presence manager).
+        # 43 with the raw-state sensor and the optimal clean window (the
+        # entry has a presence manager).
         # 46 with last error code and time and the last mission summary.
         # 49 with the three presence sensors, which read the gaps between
         # stored missions.
@@ -432,7 +438,7 @@ class TestAsyncSetupEntryCloudOnlyBranch:
         # 67 with the Classic analytics on the mission store (4.8-7:
         # stuck count and four cloud-history sensors), the health score
         # and its trend (4.8-8), room areas and accessibility (4.8-9),
-        # the dirt correlation (a MagicMock entry has options) and the
+        # the dirt correlation (its option is on) and the
         # next clean (4.8-10).
         assert len(created) == 67, (
             "rooms-overdue was added for Prime: it reads the mission "
@@ -471,11 +477,12 @@ class TestAsyncSetupEntryCapabilityGating:
     def _entry_with_cap(self, cap: dict, dock_cap: dict | None = None):
         from custom_components.roomba_plus.prime_coordinator import PrimeStatusCoordinator
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blid = "BLID123"
         classic_reported: dict = {"cap": cap}
         current_state_reported: dict = {"dock": {"cap": dock_cap}} if dock_cap is not None else {}
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             PrimeStatusCoordinator.CLASSIC_SHADOW_KEY: classic_reported,
             "ro-currentstate": current_state_reported,
@@ -628,7 +635,8 @@ def _make_stats_config_entry(ro_stats: dict | None = None) -> MagicMock:
     cycles, uptime, nav resets) -- confirmed with REAL VALUES this
     session (chairstacker's raw_shadows.json), see StatsShadow's own
     docstring."""
-    config_entry = MagicMock()
+    config_entry = make_entry()
+    config_entry.runtime_data.prime_status_coordinator = MagicMock()
     config_entry.runtime_data.prime_status_coordinator.data = (
         {"ro-stats": ro_stats} if ro_stats is not None else None
     )
@@ -636,7 +644,8 @@ def _make_stats_config_entry(ro_stats: dict | None = None) -> MagicMock:
 
 
 def _make_configinfo_config_entry(ro_configinfo: dict | None = None) -> MagicMock:
-    config_entry = MagicMock()
+    config_entry = make_entry()
+    config_entry.runtime_data.prime_status_coordinator = MagicMock()
     config_entry.runtime_data.prime_status_coordinator.data = (
         {"ro-configinfo": ro_configinfo} if ro_configinfo is not None else None
     )
@@ -783,7 +792,8 @@ class TestPrimeErrorSensor:
     def _entity(self, **status):
         from custom_components.roomba_plus.sensor_prime import PrimeErrorSensor
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": status}
         }
@@ -892,7 +902,8 @@ class TestPrimeErrorSensor:
     def test_none_when_no_coordinator_data_yet(self):
         from custom_components.roomba_plus.sensor_prime import PrimeErrorSensor
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = None
         sensor = PrimeErrorSensor("BLID123", config_entry)
 
@@ -1376,12 +1387,10 @@ class TestThePhaseOptionsMatchTheVendorEnum:
     }
 
     def _options(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         entity = built(PrimePhaseSensor)
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         return set(PrimePhaseSensor.options.fget(entity))
 
     def test_every_vendor_phase_is_offered(self):
@@ -1429,14 +1438,12 @@ class TestUnfinishedRoomsAreVisible:
     """
 
     def _attrs(self, scores, names=None):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.sensor_prime import (
             PrimeMissionEventSensor,
         )
 
         entity = object.__new__(PrimeMissionEventSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_clean_scores=scores, prime_room_names=names or {}
         )
@@ -1501,12 +1508,12 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
         fake clock. A bare int means ("run", level), so the freeze cases
         read unchanged."""
         from types import SimpleNamespace
-        from unittest.mock import MagicMock, PropertyMock, patch
+        from unittest.mock import PropertyMock, patch
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         entity = built(PrimePhaseSensor)
-        entity._config_entry = MagicMock(runtime_data=runtime_data())
+        entity._config_entry = make_entry(runtime_data=runtime_data())
         readings = []
         clock = {"now": 1000.0}
         with patch(
@@ -1549,12 +1556,11 @@ class TestAFrozenShadowIsNotReportedAsCleaning:
     def test_stale_is_a_declared_option(self):
         """An ENUM value outside `options` takes the entity down, which
         would replace one silent failure with another."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         entity = built(PrimePhaseSensor)
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
 
         assert "not_responding" in PrimePhaseSensor.options.fget(entity)
 
@@ -1620,7 +1626,7 @@ class TestTheVendorTextArrivesAsAttributes:
         from custom_components.roomba_plus.sensor_prime import PrimeErrorSensor
 
         entity = object.__new__(PrimeErrorSensor)
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         if with_hass:
             entity.hass = MagicMock()
             entity.hass.config.language = language
@@ -1920,14 +1926,14 @@ class TestTheInitiatorSensorSeparatesTwoQuestions:
     @staticmethod
     def _sensor(mission_initiator, last_command=None):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock, PropertyMock, patch
+        from unittest.mock import PropertyMock, patch
 
         from custom_components.roomba_plus.sensor_prime import (
             PrimeJobInitiatorSensor,
         )
 
         sensor = PrimeJobInitiatorSensor.__new__(PrimeJobInitiatorSensor)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         state = SimpleNamespace(
             clean_mission_status=SimpleNamespace(initiator=mission_initiator)
         )
@@ -2098,7 +2104,8 @@ class TestPrimeConsumableParts:
         from custom_components.roomba_plus.sensor_prime import PrimeConsumablePartSensor
 
         part = MagicMock(part_id=part_id, **fields)
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_parts_coordinator = MagicMock()
         entry.runtime_data.prime_parts_coordinator.data = {part_id: part}
 
         sensor = object.__new__(PrimeConsumablePartSensor)
@@ -2144,7 +2151,8 @@ class TestPrimeConsumableParts:
 
         from custom_components.roomba_plus.sensor_prime import PrimeConsumablePartSensor
 
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_parts_coordinator = MagicMock()
         entry.runtime_data.prime_parts_coordinator.data = {}
         sensor = object.__new__(PrimeConsumablePartSensor)
         sensor._config_entry = entry
@@ -2180,9 +2188,10 @@ class TestPrimeRegionLastCleanedSensor:
             PrimeRegionLastCleanedSensor,
         )
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         # The sensor reads the detailed form since 4.2.21 (end and time
         # spent); these tests are about the lookup, so no time spent.
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.region_last_cleaned_details.return_value = {
             key: {"ended_at": value, "seconds": None} for key, value in history.items()
         }
@@ -2295,7 +2304,7 @@ class TestTheMissionStatusNamesItsRoom:
         )
 
         sensor = PrimeMissionEventSensor.__new__(PrimeMissionEventSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = names
         sensor._config_entry = entry
 
@@ -2311,6 +2320,7 @@ class TestTheMissionStatusNamesItsRoom:
         report.event = [event]
         report.mission_id = "m1"
         # `_report` is a property reading the coordinator, not a field.
+        entry.runtime_data.prime_coordinator = MagicMock()
         entry.runtime_data.prime_coordinator.data = report
         return sensor.extra_state_attributes
 
@@ -2376,7 +2386,7 @@ class TestBothGenerationsReportTheSameStates:
         # same seam).
         from types import SimpleNamespace
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             last_mqtt_message_ts=last_ts,
             prime_status_coordinator=SimpleNamespace(),
@@ -2427,12 +2437,10 @@ class TestBothGenerationsReportTheSameStates:
         ) == "running"
 
     def test_both_new_states_are_offered_as_options(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         sensor = built(PrimePhaseSensor)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
 
         assert "charging_mid_mission" in sensor.options
         assert "no_contact" in sensor.options
@@ -2460,9 +2468,10 @@ class TestAPrimeRegionSensorFindsItsTimestamp:
         s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
         s._region_id = "107"
         s._pmap_id = pmap_id
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         # The sensor reads the detailed form since 4.2.21 (end and time
         # spent); these tests are about the lookup, so no time spent.
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.region_last_cleaned_details.return_value = {
             key: {"ended_at": value, "seconds": None} for key, value in history.items()
         }
@@ -2519,7 +2528,7 @@ class TestSilenceThatPredatesTheRestart:
         from custom_components.roomba_plus.sensor_prime import PrimePhaseSensor
 
         sensor = built(PrimePhaseSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             last_mqtt_message_ts=last_ts,
             setup_ts=setup_ts,
@@ -2593,7 +2602,7 @@ def _sensor_classes():
 
 def _without_data(cls):
     e = cls.__new__(cls)
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry(runtime_data=prime_data())
     rt = e._config_entry.runtime_data
     for name in ("prime_status_coordinator", "prime_coordinator", "prime_stats_coordinator",
                  "prime_mission_coordinator", "prime_software_coordinator"):
@@ -2631,7 +2640,7 @@ async def test_it_attaches_to_its_coordinators(cls, monkeypatch):
     so a removed entity does not keep receiving updates."""
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
     e = cls.__new__(cls)
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry(runtime_data=prime_data())
     e._blid = "PRIMESENS01"
     e.hass = MagicMock()
     e.async_on_remove = MagicMock()
@@ -2672,7 +2681,7 @@ class TestTheRoomSensorsExistOnARealPrimeEntry:
         from custom_components.roomba_plus import sensor as sensor_mod
         from custom_components.roomba_plus.models import RoombaData
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         entry.runtime_data = RoombaData(
             blid="BLID123",
@@ -2754,7 +2763,8 @@ class TestTheRegionSensorSaysHowLongItTook:
         s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
         s._region_id = "11"
         s._pmap_id = None
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.region_last_cleaned_details.return_value = details
         s._config_entry = entry
         return s
@@ -2843,8 +2853,7 @@ class TestTheStreamSensors:
     """B16 (4.6.0): when each Prime cloud stream last spoke, to the minute."""
 
     def _sensor(self, seen):
-
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_stream_seen=seen)
         return sp.PrimeStreamSeenSensor("PRIMESENS01", entry, "timeline")
 
@@ -2924,7 +2933,8 @@ class TestPrimeNextClean:
             })
             for n, (hour, enabled) in enumerate(days_enabled)
         ]
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_schedule_coordinator = MagicMock()
         entry.runtime_data.prime_schedule_coordinator.data = [("hs1", schedules)]
         return entry
 
@@ -2956,8 +2966,9 @@ class TestPrimeNextClean:
                 "commands": [{"command": "start"}],
             }})
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "0123456789ABCDEF"
+        entry.runtime_data.prime_schedule_coordinator = MagicMock()
         entry.runtime_data.prime_schedule_coordinator.data = [("hs1", [
             schedule("mine", "0123456789ABCDEF", False), schedule("theirs", "ABCDEF1234567890", True),
         ])]

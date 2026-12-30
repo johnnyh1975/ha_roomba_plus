@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -1374,7 +1375,7 @@ class TestClassicRoomDataDetection:
         data = MagicMock(
             cloud_coordinator=MagicMock(data=coordinator_data) if has_coordinator else None
         )
-        entry = MagicMock(options={"smart_zone_data": zone_data} if zone_data else {})
+        entry = make_entry(options={"smart_zone_data": zone_data} if zone_data else {})
         return _classic_has_room_data(data, entry)
 
     def test_stored_zone_data_alone_is_enough(self):
@@ -1696,7 +1697,7 @@ class TestTheMissionPlanReachesTheTimerStore:
         }
         data.mission_timer_store = MissionTimerStore()
         data.hass_ref = MagicMock()
-        entry = MagicMock(entry_id="e1")
+        entry = make_entry(entry_id="e1")
         return PrimeRoomCleaning(data, entry, MagicMock()), data.mission_timer_store
 
     @pytest.mark.asyncio
@@ -1963,7 +1964,7 @@ class TestClassicMopParamsMatchTheCapture:
         backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
-        backend._config_entry = MagicMock()
+        backend._config_entry = make_entry()
         backend._config_entry.options = {}
         backend._hass = hass_mock()
         backend._roomba = classic_client()
@@ -2290,7 +2291,7 @@ class TestEveryRoomWasAlsoOfferedAsAZone:
         backend.available_rooms = AsyncMock(return_value=rooms)
         backend._named_regions_across_maps = AsyncMock(return_value={})
         backend._region_map_ids = {}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = names
         backend._config_entry = entry
         return backend
@@ -2373,7 +2374,7 @@ class TestAdamvigsRoomsAndZones:
         data.has_cloud = True
         data.cloud_coordinator = self._cloud()
         backend._data = data
-        backend._config_entry = MagicMock()
+        backend._config_entry = make_entry()
         backend._config_entry.options = {}
         return backend
 
@@ -2454,7 +2455,7 @@ class TestClassicOffersEveryMapToo:
         # `_cloud` is a property reading `_data.cloud_coordinator`;
         # setting it directly raises.
         backend._data = data
-        backend._config_entry = MagicMock()
+        backend._config_entry = make_entry()
         backend._config_entry.options = {}
         # The rest of `clean_segments` needs these; the decode half is
         # what these tests are about.
@@ -2718,7 +2719,7 @@ class TestTheRobotSaysWhichRegionsAreZones:
         backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
-        backend._config_entry = MagicMock()
+        backend._config_entry = make_entry()
         backend._config_entry.runtime_data.prime_room_names = {}
         backend._all_map_ids = AsyncMock(return_value=["MAP-A"])
         backend._current_map_id = AsyncMock(return_value="MAP-A")
@@ -2957,7 +2958,7 @@ class TestTheServiceKnowsTheRoomsTheDisplayShows:
         backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = (
             self.HIS_ROOMS if names is None else names
         )
@@ -3048,7 +3049,7 @@ class TestTheNameFallbackDoesNotUndoTheZoneFix:
         backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = names
         entry.options = {"discovered_zone_ids": list(zone_ids)}
         backend._config_entry = entry
@@ -3264,7 +3265,7 @@ class TestTheServiceRemembersWhatTheButtonRemembers:
         backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = {}
         entry.options = {}
         backend._config_entry = entry
@@ -3511,7 +3512,7 @@ class TestAZoneIsCleanableByName:
         backend = PrimeRoomCleaning(MagicMock())
         backend._data = MagicMock()
         backend._data.blid = "BLID1"
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = {}
         entry.options = {}
         backend._config_entry = entry
@@ -3888,7 +3889,7 @@ def _classic(*, regions=None, by_pmap=None, active="p1", pmapv="v7", labels=None
             {"active_pmapv_details": {"active_pmapv": {"pmap_id": active, "pmapv_id": pmapv}}}
         ] if pmapv and active else []},
     )
-    b._config_entry = MagicMock()
+    b._config_entry = make_entry()
     b._config_entry.options = {"smart_zone_labels": labels or {}}
     b._data.roomba_reported_state.return_value = {}
     b._data.roomba = classic_client()
@@ -4122,7 +4123,7 @@ class TestSelectedCleaningMode:
     def _entry(self, hass, *, entity_id="select.robbie_mode", state=None):
         # Like a real ConfigEntry: no `hass` of its own. A MagicMock
         # answering `entry.hass` hid that the mode was never read.
-        entry = MagicMock()
+        entry = make_entry()
         del entry.hass
         entry.runtime_data.hass_ref = hass
         entry.runtime_data.blid = "B1"
@@ -4358,7 +4359,8 @@ class TestOneVersionForEveryRoomCommand:
         assert rc.resolve_user_pmapv_id(state, None, None) is None
 
     def test_cloud_data_is_read_defensively(self):
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.data = {"pmaps": []}
         assert rc.cloud_data_of(entry) == {"pmaps": []}
         entry.runtime_data.cloud_coordinator.data = MagicMock()
@@ -4388,7 +4390,8 @@ class TestOneVersionForEveryRoomCommand:
                             "user_pmapv_id": self._BAD, "regions": [{"region_id": "3"}]},
             "cleanMissionStatus": {"error": 224},
         }
-        b._config_entry = MagicMock()
+        b._config_entry = make_entry()
+        b._config_entry.runtime_data.cloud_coordinator = MagicMock()
         b._config_entry.runtime_data.cloud_coordinator.data = self._cloud()
 
         await b.async_press()
@@ -5781,7 +5784,7 @@ class TestClassicRoomsOfTheOtherMap:
 async def test_a_zone_stored_for_another_map_goes_out_as_that_maps_zone() -> None:
     """4.9.1, I39: it went out as the room of its number. A number that is
     a room there too stays the room."""
-    entry = MagicMock(options={"smart_zone_data": {
+    entry = make_entry(options={"smart_zone_data": {
         "7": {"name": "Rug", "pmap_id": "MAP-B"},
         "8": {"name": "Attic", "pmap_id": "MAP-B"},
     }})

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
 from typing import Any
@@ -181,7 +182,7 @@ def _make_hass_with_entry(
         hass.config_entries.async_get_entry.return_value = None
         return hass, None
 
-    entry = MagicMock()
+    entry = make_entry()
     entry.domain = DOMAIN
     entry.data = {"blid": "abc_blid_123"}
     entry.entry_id = entry_id
@@ -475,7 +476,7 @@ class TestRecordsUnionWithLocal:
 
     @staticmethod
     def _make_entry(cloud_raw_records, local_records, entry_id="abc123"):
-        entry = MagicMock()
+        entry = make_entry()
         entry.domain = DOMAIN
         entry.data = {"blid": "abc_blid_123"}
         entry.entry_id = entry_id
@@ -2053,7 +2054,7 @@ class TestMissionMapViews:
 
     def _entry(self, records, umf=None, side_effect=None):
         from custom_components.roomba_plus.mission_store import MissionStore
-        entry = MagicMock()
+        entry = make_entry()
         entry.domain = "roomba_plus"
         data = entry.runtime_data
         ms = MissionStore(); ms._records = records_of(records)
@@ -2061,9 +2062,11 @@ class TestMissionMapViews:
         data.blid = "BLID1"
         data.mission_map_cache = {}
         if side_effect is not None:
+            data.cloud_coordinator = MagicMock()
             data.cloud_coordinator.api.get_pmap_umf = AsyncMock(
                 side_effect=side_effect)
         else:
+            data.cloud_coordinator = MagicMock()
             data.cloud_coordinator.api.get_pmap_umf = AsyncMock(
                 return_value=umf or {})
         return entry
@@ -2171,7 +2174,7 @@ class TestMissionMapViews:
 class TestMissionMapViewsGlue:
     def _entry_with_aligner(self, umf, room_polys=None):
         from custom_components.roomba_plus.mission_store import MissionStore
-        entry = MagicMock()
+        entry = make_entry()
         entry.domain = "roomba_plus"
         data = entry.runtime_data
         ms = MissionStore()
@@ -2182,7 +2185,9 @@ class TestMissionMapViewsGlue:
         data.mission_store = ms
         data.blid = "BLID1"
         data.mission_map_cache = {}
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.api.get_pmap_umf = AsyncMock(return_value=umf)
+        data.umf_aligner = MagicMock()
         data.umf_aligner.aligned = True
         data.umf_aligner.rid_to_name.return_value = {"7": "Kitchen"}
         data.umf_aligner.room_polygons_umf = room_polys or {
@@ -2224,7 +2229,7 @@ class TestMissionMapViewsGlue:
     @pytest.mark.asyncio
     async def test_json_view_maps_error_status(self):
         from custom_components.roomba_plus.api_views import MissionMapJsonView
-        entry = MagicMock()
+        entry = make_entry()
         entry.domain = "roomba_plus"
         entry.runtime_data.mission_store = None
         view = MissionMapJsonView()
@@ -2243,7 +2248,7 @@ class TestMissionMapViewsGlue:
     @pytest.mark.asyncio
     async def test_png_view_maps_error_status(self):
         from custom_components.roomba_plus.api_views import MissionMapPngView
-        entry = MagicMock()
+        entry = make_entry()
         entry.domain = "roomba_plus"
         entry.runtime_data.mission_store = None
         view = MissionMapPngView()
@@ -2326,7 +2331,7 @@ class TestHouseholdSummaryView:
         maintenance_store: MaintenanceStore | None = None,
         has_robot_profile_store: bool = True,
     ) -> MagicMock:
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = entry_id
         entry.title = name
         entry.options = {}

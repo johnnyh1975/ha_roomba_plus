@@ -9,8 +9,9 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 from tests.clients import classic_client, prime_client
-from tests.runtime_data import runtime_data
+from tests.runtime_data import runtime_data, set_cloud
 import pytest
 
 import tests.conftest
@@ -396,7 +397,7 @@ class TestSelectKeeputAttrs:
         cc = MagicMock()
         cc.keepout_zones = keepout_zones
         cc.data = {"pmaps": []}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
         entity._config_entry = entry
         return entity
@@ -463,12 +464,12 @@ class TestZoneSelectNotCreatedForEphemeral:
         from custom_components.roomba_plus.select import async_setup_entry
 
         hass = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = map_capability
         config_entry.runtime_data.room_seg_store = room_seg_store
-        config_entry.runtime_data.has_cloud = False
+        set_cloud(config_entry.runtime_data, False)
 
         added: list = []
         def fake_add_entities(entities, *a, **kw):
@@ -507,12 +508,12 @@ class TestZoneSelectNotCreatedForEphemeral:
         )
 
         hass = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = MapCapability.SMART
         config_entry.runtime_data.room_seg_store = None
-        config_entry.runtime_data.has_cloud = False
+        set_cloud(config_entry.runtime_data, False)
 
         added: list = []
         def fake_add_entities(entities, *a, **kw):
@@ -541,12 +542,12 @@ class TestZoneCleanButtonNotCreatedForEphemeral:
         from custom_components.roomba_plus.button import async_setup_entry
 
         hass = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = map_capability
         config_entry.runtime_data.room_seg_store = room_seg_store
-        config_entry.runtime_data.has_cloud = False
+        set_cloud(config_entry.runtime_data, False)
 
         added: list = []
         def fake_add_entities(entities, *a, **kw):
@@ -605,11 +606,11 @@ class TestActivePmapvDetailsNullRegression:
         from custom_components.roomba_plus.models import MapCapability
 
         hass = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = MapCapability.SMART
-        config_entry.runtime_data.has_cloud = True
+        set_cloud(config_entry.runtime_data, True)
         cc = MagicMock()
         cc.active_pmap_id = "p1"
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
@@ -647,7 +648,7 @@ class TestActivePmapvDetailsNullRegression:
         cc = MagicMock()
         cc.keepout_zones = []
         cc.data = {"pmaps": [{"active_pmapv_details": None}]}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
         entity._config_entry = entry
 
@@ -670,7 +671,7 @@ class TestActivePmapvDetailsNullRegression:
 
 def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
     """Return a minimal mock config entry."""
-    entry = MagicMock()
+    entry = make_entry()
     entry.unique_id = "test_blid"
     entry.options = {}
     entry.data = {"blid": "test_blid"}
@@ -1567,14 +1568,14 @@ class TestClassicSelectSetup:
 
         state = {"noAutoPasses": False, "twoPass": False, "carpetBoost": True, "vacHigh": False,
                  "padWetness": {"disposable": 1, "reusable": 1}, "cap": {"carpetBoost": 1}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         data = entry.runtime_data
         data.connection_type = ConnectionType.LOCAL_PUSH
         data.roomba = _robot(state)
         data.blid = "B"
         data.map_capability = None
-        data.has_cloud = False
+        set_cloud(data, False)
         added = []
         await sel.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
         names = {type(e).__name__ for e in added}
@@ -1585,13 +1586,13 @@ class TestClassicSelectSetup:
     async def test_a_robot_reporting_nothing_gets_none_of_them(self, hass, monkeypatch):
         from custom_components.roomba_plus.models import ConnectionType
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         data = entry.runtime_data
         data.connection_type = ConnectionType.LOCAL_PUSH
         data.roomba = _robot({})
         data.blid = "B"
-        data.has_cloud = False
+        set_cloud(data, False)
         added = []
         await sel.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
         assert not {"CleaningPassesSelect", "DisposablePadWetnessSelect"} & {type(e).__name__ for e in added}
@@ -1607,11 +1608,11 @@ class TestAnUnsupportedCarpetBoostIsRemoved:
         from custom_components.roomba_plus.select import async_setup_entry
 
         hass = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.blid = "TESTBLID"
         config_entry.runtime_data.map_capability = None
         config_entry.runtime_data.room_seg_store = None
-        config_entry.runtime_data.has_cloud = False
+        set_cloud(config_entry.runtime_data, False)
         with patch("custom_components.roomba_plus.select.roomba_reported_state", return_value=state), \
              patch("custom_components.roomba_plus.select.async_remove_entities_by_suffix") as remove:
             asyncio.get_event_loop().run_until_complete(
@@ -1739,7 +1740,7 @@ class TestPrimeLevelsFollowTheRobot:
         monkeypatch.setattr(select_prime, "_robot_sku", lambda _e: None)
         data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client(),
                           connection_type=ConnectionType.CLOUD_ONLY)
-        entry = MagicMock(runtime_data=data, options={}, data={})
+        entry = make_entry(runtime_data=data, options={}, data={})
         added = []
         await async_setup_entry(hass, entry, lambda ents, *_a, **_k: added.extend(ents))
         return {getattr(e.entity_description, "key", None): e for e in added if hasattr(e, "entity_description")}

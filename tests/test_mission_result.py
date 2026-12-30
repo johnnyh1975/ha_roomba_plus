@@ -1,6 +1,7 @@
 """How a mission ended, as a type, with the rooms it left out (4.6.0)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from dataclasses import replace
 from unittest.mock import MagicMock
 
@@ -143,9 +144,10 @@ class TestTheEventFollowsTheMissionEnd:
 
     @staticmethod
     def _entry(hass, record):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "E1"
         entry.title = "Robo"
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.find_by_id = (
             lambda mid: record if mid == record.id else None
         )

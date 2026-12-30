@@ -1,6 +1,7 @@
 """iRobot's parts catalogue and the guide link per part (I4)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -96,10 +97,11 @@ class TestTheSensorsShowTheGuide:
     def test_a_prime_part(self):
         from custom_components.roomba_plus.sensor_prime import PrimeConsumablePartSensor
 
-        entry = MagicMock()
+        entry = make_entry()
         part = SimpleNamespace(part_id="67", count_type="minutes", count_used=10,
                                minutes_remaining=100, count_remaining=100,
                                counter_category="replacement")
+        entry.runtime_data.prime_parts_coordinator = MagicMock()
         entry.runtime_data.prime_parts_coordinator.data = {"67": part}
         entry.runtime_data.parts_catalogue = pc.parse_catalogue(CATALOGUE)
         sensor = PrimeConsumablePartSensor("B", "67", entry)
@@ -114,7 +116,7 @@ class TestTheSensorsShowTheGuide:
         description = next(d for d in SENSORS if d.consumable_role == "filter")
         sensor = RoombaSensor.__new__(RoombaSensor)
         sensor.entity_description = description
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         store = MagicMock()
         store.cloud_part_by_role.return_value = {"part_id": 67}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 import math
 from dataclasses import dataclass
 from dataclasses import field
@@ -775,27 +776,27 @@ class TestUmfVersionChanged:
     def test_no_version_in_coordinator(self):
         coord = MagicMock()
         coord.umf_data = {}
-        entry = MagicMock()
+        entry = make_entry()
         assert self._fn()(coord, entry) is False
 
     def test_same_version_no_change(self):
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1"}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.umf_aligner = _make_aligner()
         assert self._fn()(coord, entry) is False
 
     def test_different_version_returns_true(self):
         coord = MagicMock()
         coord.umf_data = {"version_id": "v2"}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.umf_aligner = _make_aligner()
         assert self._fn()(coord, entry) is True
 
     def test_no_aligner_returns_true(self):
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1"}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.umf_aligner = None
         assert self._fn()(coord, entry) is True
 
@@ -804,7 +805,7 @@ class TestUmfVersionChanged:
         timestamp, and two maps can share one."""
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1", "pmap_id": "map-b"}
-        entry = MagicMock()
+        entry = make_entry()
         aligner = _make_aligner()
         aligner.pmap_id = "map-a"
         entry.runtime_data.umf_aligner = aligner
@@ -813,7 +814,7 @@ class TestUmfVersionChanged:
     def test_the_same_map_and_version_is_no_change(self):
         coord = MagicMock()
         coord.umf_data = {"version_id": "v1", "pmap_id": "map-a"}
-        entry = MagicMock()
+        entry = make_entry()
         aligner = _make_aligner()
         aligner.pmap_id = "map-a"
         entry.runtime_data.umf_aligner = aligner

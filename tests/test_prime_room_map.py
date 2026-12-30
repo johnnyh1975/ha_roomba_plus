@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,7 +16,7 @@ from custom_components.roomba_plus import prime_room_map
 from tests.clients import prime_client
 from tests.entities import built
 from tests.conftest import hass_mock
-from tests.runtime_data import runtime_data
+from tests.runtime_data import prime_data, runtime_data
 
 
 def _pixels(img):
@@ -45,7 +46,7 @@ def _room(room_id, name, ring, simplified=None):
 
 
 def _entry(rooms=None, raises=False):
-    entry = MagicMock()
+    entry = make_entry(runtime_data=prime_data())
     robot = entry.runtime_data.prime_robot
     entry.runtime_data.prime_rest = robot
     if raises:
@@ -199,7 +200,7 @@ class TestRoomsThatCannotBeDrawn:
             async_build_prime_room_polygons,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_robot = None
         entry.runtime_data.prime_rest = entry.runtime_data.prime_robot
 
@@ -298,7 +299,7 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity._rendered_for_map_version = rendered_for
         entity._rendered_map_id = rendered_map
         entity._blid = "BLID"
-        entry = MagicMock()
+        entry = make_entry()
         if maps is None:
             maps = (
                 [{"p2map_id": "M1", "active_p2mapv_id": version}] if version else []
@@ -368,7 +369,8 @@ class TestTheRoomMapIsRefreshedOnlyWhenItChanges:
         entity._names = {"room": "Kitchen"}
         entity._last_settings = {"room": {"suction_level": 2}}
         entity._floor_plan = SimpleNamespace(borders=[[(0.0, 0.0)]])
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
+        entity._config_entry.runtime_data.prime_rest = prime_client()
         entity._config_entry.runtime_data.prime_rest.get_active_map_versions = AsyncMock(
             return_value=[]
         )
@@ -485,11 +487,11 @@ class TestFloorPlanFromTheMapBundle:
     the shapes those captures actually contained."""
 
     def _plan(self, parsed):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, patch
 
         import asyncio
 
-        entry = MagicMock()
+        entry = make_entry()
         robot = entry.runtime_data.prime_robot
         entry.runtime_data.prime_rest = robot
         robot.get_map_geojson_link = AsyncMock(return_value={"map_url": "https://x"})
@@ -513,7 +515,7 @@ class TestFloorPlanFromTheMapBundle:
         MultiPolygon, which nests one level deeper than Polygon. Reading
         it as Polygon would take the first RING as a coordinate pair and
         produce nonsense."""
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, patch
 
         from custom_components.roomba_plus.prime_room_map import (
             async_build_prime_floor_plan,
@@ -528,7 +530,8 @@ class TestFloorPlanFromTheMapBundle:
         }]}}
         if include_interior:
             parsed["borders"]["features"][0]["geometry"]["coordinates"][0].append(interior)
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             return_value={"map_url": "https://x"}
         )
@@ -550,7 +553,7 @@ class TestFloorPlanFromTheMapBundle:
         already has three other `type` keys around it. And filtered
         rather than taking everything: colouring hard floor as carpet is
         worse than drawing nothing."""
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, patch
 
         from custom_components.roomba_plus.prime_room_map import (
             async_build_prime_floor_plan,
@@ -563,7 +566,8 @@ class TestFloorPlanFromTheMapBundle:
             {"geometry": {"type": "Polygon", "coordinates": [ring]},
              "properties": {"type": "hardfloor"}},
         ]}}
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             return_value={"map_url": "https://x"}
         )
@@ -580,7 +584,7 @@ class TestFloorPlanFromTheMapBundle:
     async def test_the_dock_carries_an_orientation(self):
         """Confirmed from the capture's key list. Means a rendered dock
         can point the right way rather than being a dot."""
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, patch
 
         from custom_components.roomba_plus.prime_room_map import (
             async_build_prime_floor_plan,
@@ -590,7 +594,8 @@ class TestFloorPlanFromTheMapBundle:
             "geometry": {"type": "Point", "coordinates": [1.5, -2.0]},
             "properties": {"orientation": 1.57},
         }]}}
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             return_value={"map_url": "https://x"}
         )
@@ -607,13 +612,14 @@ class TestFloorPlanFromTheMapBundle:
     async def test_a_bundle_failure_costs_only_the_floor_plan(self):
         """It is a second cloud call, separate from the room polygons on
         purpose: the rooms are what the map is for."""
-        from unittest.mock import AsyncMock, MagicMock
+        from unittest.mock import AsyncMock
 
         from custom_components.roomba_plus.prime_room_map import (
             async_build_prime_floor_plan,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_map_geojson_link = AsyncMock(
             side_effect=RuntimeError("boom")
         )
@@ -855,7 +861,7 @@ class TestTheTrailIsClearedPerMission:
         coordinator = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         coordinator.hass = hass_mock()
         coordinator._trail_mission_id = previous
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         entry.runtime_data.prime_positions = positions
         entry.runtime_data.mission_timer_store = MagicMock()
@@ -982,7 +988,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_positions = []
         entry.runtime_data.prime_trail_started_at = None
         entity = PrimeRoomsImage("PB", entry, hass)
@@ -1338,7 +1344,6 @@ class TestTrailCountersMeasureSurvival:
 
     def _feed(self, samples):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
@@ -1347,7 +1352,7 @@ class TestTrailCountersMeasureSurvival:
             prime_positions=[],
             live_map_stats={"position_points": 0},
         )
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data = data
         entity._feed_trail(SimpleNamespace(updates=samples))
         return data
@@ -1425,13 +1430,11 @@ class TestWatcherFailuresReachDiagnostics:
     """
 
     def _entity(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
         entity._blid = "BLID"
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data = runtime_data(
             live_map_stats={"watch_failures": 0}
         )
@@ -1472,13 +1475,12 @@ class TestWatcherFailuresReachDiagnostics:
     def test_missing_stats_do_not_raise(self):
         """This runs inside a background task -- an exception here would
         kill the very loop that is already failing."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
         entity._blid = "B"
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data = runtime_data(live_map_stats=None)
 
         entity._record_watch_failure("boom", 5.0)
@@ -1513,7 +1515,7 @@ class TestTheVersionCheckWatchesTheMapOnScreen:
         entity._rendered_for_map_version = rendered_version
         entity._rendered_map_id = rendered_map
         entity._async_refresh_rooms = AsyncMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_status_coordinator = MagicMock(
             data={"ro-currentstate": {
                 "p2maps": self._MAPS if maps is None else maps,
@@ -1601,15 +1603,13 @@ class TestTrailPointsAreActuallyAppended:
     """
 
     def _feed(self, cur_path):
-        from unittest.mock import MagicMock
-
         from roombapy_prime.models.livemap import PositionUpdateMessage
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
         data = runtime_data(prime_positions=[], live_map_stats={})
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data = data
         entity._trail_mission_id = None
         entity._feed_trail(PositionUpdateMessage.from_json({"cur_path": cur_path}))
@@ -1643,13 +1643,12 @@ class TestTrailPointsAreActuallyAppended:
         """Still runs inside a coordinator callback -- a shape that
         cannot be unpacked must be counted, not thrown."""
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
         data = runtime_data(prime_positions=[], live_map_stats={})
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data = data
         entity._trail_mission_id = None
 
@@ -1679,7 +1678,7 @@ class TestTheImageFollowsTheSelection:
         entity = PrimeRoomsImage("BLID", MagicMock(), hass_mock())
         entity.hass = hass_mock()
         entity._blid = "B"
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_selected_map_id=selected)
         entity._config_entry = entry
         return entity
@@ -1730,7 +1729,7 @@ class TestTheTrailClearsOnANewMissionNumber:
         coordinator = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         coordinator._trail_mission_id = None
         coordinator.hass = hass_mock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "E"
         entry.runtime_data = runtime_data(
             prime_positions=[(1.0, 2.0, 0.0)] * points,
@@ -1812,14 +1811,13 @@ class TestTheDockIsDrawnWhereItWasSeen:
 
     def _image(self, *, observed=None, bundle=(1000.0, 2000.0, 0.0)):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         entity = built(PrimeRoomsImage)
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_observed_dock=observed)
         entity._config_entry = entry
         entity._floor_plan = SimpleNamespace(dock=bundle)
@@ -1858,7 +1856,7 @@ class TestTheDockIsLearnedWhileCharging:
         coordinator = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         coordinator._trail_mission_id = "m1"
         coordinator.hass = hass_mock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "E"
         entry.runtime_data = runtime_data(
             prime_positions=positions,
@@ -2090,13 +2088,12 @@ class TestTheRobotIsDrawnOnlyOnItsOwnMap:
     @staticmethod
     def _image(plan_id, live_id):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
 
         image = built(PrimeRoomsImage)
         image._floor_plan = SimpleNamespace(p2map_id=plan_id)
-        image._config_entry = MagicMock()
+        image._config_entry = make_entry()
         # ON THE ENTITY, not on runtime_data. The first version of this
         # test set `runtime_data.prime_live_bundle` -- which nothing in
         # production writes -- so it agreed with a check that read the
@@ -2138,13 +2135,13 @@ class TestZoneNamesReachTheRenderedMap:
     @staticmethod
     def _plan(*, rooms_layer, stored_names):
         import asyncio
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, patch
 
         from custom_components.roomba_plus.prime_room_map import (
             async_build_prime_floor_plan,
         )
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.prime_room_names = stored_names
         robot = entry.runtime_data.prime_robot
         entry.runtime_data.prime_rest = robot
@@ -2311,7 +2308,6 @@ class TestZonesAreActuallyDrawn:
     @staticmethod
     def _rendered(zone_polygons):
         import io
-        from unittest.mock import MagicMock
 
         from PIL import Image
 
@@ -2322,7 +2318,7 @@ class TestZonesAreActuallyDrawn:
         entity._renderer = None
         entity._names = {}
         entity._last_settings = {}
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.options = {}
         # Explicit empties: a MagicMock returns a Mock for every
         # attribute, and the renderer unpacks these.
@@ -2498,7 +2494,7 @@ class TestAMapOptionSavedIsAMapRedrawn:
         entity.async_write_ha_state = MagicMock()
         entity._attr_image_last_updated = None
         listeners: list = []
-        entry = MagicMock()
+        entry = make_entry()
         entry.add_update_listener = lambda cb: listeners.append(cb) or (lambda: None)
         entity._config_entry = entry
 
@@ -2522,8 +2518,6 @@ class TestThePrimeRoomsMapMarksDoors:
             (2000.0, 0.0), (1100.0, 0.0), (1100.0, -150.0), (0.0, -150.0)]
 
     def _image(self, floor_plan=()):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.image import PrimeRoomsImage
         from custom_components.roomba_plus.prime_room_map import PrimeFloorPlan
 
@@ -2531,7 +2525,7 @@ class TestThePrimeRoomsMapMarksDoors:
         entity._renderer = None
         entity._names = {}
         entity._last_settings = {}
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.options = {}
         entity._config_entry.runtime_data.prime_positions = []
         entity._polygons = {"1": self.ROOM, "2": self.HALL}

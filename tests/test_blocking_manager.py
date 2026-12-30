@@ -3,6 +3,7 @@
 Tests the pure synchronous logic that doesn't require a live HA event loop.
 Async paths (queue, timeout) are tested with AsyncMock where needed.
 """
+from tests.config_entries import make_entry
 import asyncio
 import pytest
 
@@ -514,7 +515,7 @@ class TestNonBinarySensorBlockers:
 def _bm(hass, **runtime):
     from custom_components.roomba_plus.blocking_manager import BlockingManager
 
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "e1"
     for k, v in runtime.items():
         setattr(entry.runtime_data, k, v)

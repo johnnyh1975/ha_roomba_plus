@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 import pytest
 from tests.clients import classic_client, prime_client
 from tests.mission_records import cloud_missions, record_of
-from tests.runtime_data import runtime_data
+from tests.runtime_data import let_robot_report, runtime_data, set_cloud
 
 
 @pytest.fixture(autouse=True)
@@ -40,14 +41,14 @@ def _make_entity_registry_entry(config_entry_id: str) -> MagicMock:
 
 
 def _make_config_entry(entry_id="entry1", title="Test Robot", maintenance_store=None):
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = entry_id
     entry.title = title
     entry.runtime_data.maintenance_store = maintenance_store or MagicMock()
     entry.runtime_data.maintenance_store.async_save = AsyncMock()
-    entry.runtime_data.roomba_reported_state.return_value = {
+    let_robot_report(entry.runtime_data, {
         "bbrun": {"hr": 42}, "runtimeStats": {},
-    }
+    })
     return entry
 
 
@@ -370,6 +371,7 @@ class TestHandleSmartStartConnectionTypeBranching:
         data.connection_type, data.roomba = ConnectionType.CLOUD_ONLY, None
         data.blocking_manager, data.sent_commands = None, []
         data.prime_robot = prime_client()
+        data.prime_status_coordinator = MagicMock()
         data.prime_status_coordinator.data = {"ro-currentstate": {"cleanMissionStatus": {"phase": "stop", "cycle": "clean"}}}
         hass.config_entries.async_get_entry.return_value = entry
         with self._patch_entity_registry("entry1"):
@@ -579,7 +581,7 @@ class TestTheBatteryResetActionForgetsTheOldPack:
         profile = RobotProfileStore()
         profile.last_estcap_mah = 436.0
         profile.async_save = AsyncMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.robot_profile_store = profile
         await async_forget_old_battery(MagicMock(), entry)
         assert profile.last_estcap_mah is None
@@ -1029,6 +1031,7 @@ class TestExplainMission:
         store = _make_mission_store([])  # no local records
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([
             {"startTime": 1700000000, "timestamp": 1700003600,
              "durationM": 42, "sqft": 300.0, "dirt": 5},
@@ -1051,6 +1054,7 @@ class TestExplainMission:
         store = _make_mission_store([])
         entry = _make_config_entry(entry_id="e1")
         entry.runtime_data.mission_store = store
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([])
         call = self._make_call(mission_id="c_9999999999")
         call.hass.config_entries.async_get_entry.return_value = entry
@@ -1158,14 +1162,15 @@ class TestCleanOverdueRooms:
 
     def _entry(self, tier, records=None, options=None):
         from custom_components.roomba_plus.mission_store import MissionStore
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         data = entry.runtime_data
+        data.roomba = classic_client()
         data.map_capability = tier
         ms = MissionStore()
         ms._records = records or []
         data.mission_store = ms
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.regions = [
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
         ]
@@ -1269,8 +1274,9 @@ class TestCleanOverdueRooms:
             for i, day in enumerate((10, 12, 14, 16))
         ])
         data = entry.runtime_data
-        data.has_cloud, data.cloud_coordinator = False, None
+        data.cloud_coordinator = None
         data.connection_type = ConnectionType.CLOUD_ONLY
+        data.prime_robot = data.prime_rest = prime_client()
         data.prime_room_names = {"10": "Kitchen"}
         data.prime_former_room_names = {"19": "Raum1"}
         hass = hass_mock()
@@ -1331,7 +1337,7 @@ class TestAutoCleanDirtyRooms:
             RobotProfileStore,
         )
         from custom_components.roomba_plus.room_dirt import RoomDirt
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         data = entry.runtime_data
         # A CLASSIC entry: `prime_robot` is None, not a MagicMock.
@@ -1354,9 +1360,10 @@ class TestAutoCleanDirtyRooms:
             rid: {"index": index, "counted_until": 1.0}
             for rid, index in (dirt_index or {}).items()
         }})
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.active_pmap_id = "up"
         data.robot_profile_store = rps
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.regions = [
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
         ]
@@ -1613,9 +1620,10 @@ class TestSeamSensorService:
             async_handle_clean_overdue_rooms,
         )
         from custom_components.roomba_plus.mission_store import MissionStore
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {"room_schedule": {"Kitchen": "daily"}}
         data = entry.runtime_data
+        data.roomba = classic_client()
         data.map_capability = MapCapability.SMART
         ms = MissionStore()
         # Kitchen (rid 7): 4 visits, 5 days since last → overdue at daily
@@ -1627,8 +1635,9 @@ class TestSeamSensorService:
         ]
         data.mission_store = ms
         # Cloud regions EMPTY (degraded window) — UMF aligner resolves
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.regions = []
+        data.umf_aligner = MagicMock()
         data.umf_aligner.aligned = True
         data.umf_aligner.rid_to_name.return_value = {"7": "Kitchen"}
         hass = hass_mock()
@@ -1670,10 +1679,10 @@ def _make_backup_hass(tmp_path):
 
 
 def _make_backup_config_entry(entry_id="e1", blid="ABC123"):
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = entry_id
     entry.runtime_data.blid = blid
-    entry.runtime_data.map_capability.value = "EPHEMERAL"
+    entry.runtime_data.map_capability = MapCapability("ephemeral")
     return entry
 
 
@@ -1869,9 +1878,7 @@ class TestPrimeBackupsCaptureTheCloud:
     """
 
     def _entry(self, robot=None, household="HH"):
-        from unittest.mock import MagicMock
-
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_household_id=household
         )
@@ -1900,6 +1907,25 @@ class TestPrimeBackupsCaptureTheCloud:
         snapshot = await _async_prime_snapshot(self._entry(self._robot()))
 
         assert set(snapshot) == {"map_versions", "favorites", "schedules"}
+
+    @pytest.mark.asyncio
+    async def test_the_backup_holds_them(self, tmp_path):
+        import zipfile
+
+        from custom_components.roomba_plus.services import async_handle_create_backup
+
+        hass = _make_backup_hass(tmp_path)
+        entry = _make_backup_config_entry()
+        entry.runtime_data = self._entry(self._robot()).runtime_data
+        call = MagicMock(hass=hass, data={"entity_id": "vacuum.test"})
+        with _wire_entity_lookup(hass, entry), patch(
+            "custom_components.roomba_plus.services.Store.async_load", AsyncMock(return_value={"records": []})
+        ):
+            result = await async_handle_create_backup(call)
+
+        assert "prime_cloud" in result["included_stores"]
+        with zipfile.ZipFile(result["path"]) as zf:
+            assert any("prime_cloud" in name for name in zf.namelist())
 
     @pytest.mark.asyncio
     async def test_one_failure_does_not_cost_the_others(self):
@@ -2325,7 +2351,7 @@ class TestASwallowedCommandIsReported:
             _async_warn_if_swallowed,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.roomba = classic_client()
         with patch(
             "custom_components.roomba_plus.command_watch.roomba_reported_state",
@@ -2346,7 +2372,7 @@ class TestASwallowedCommandIsReported:
         from custom_components.roomba_plus.command_watch import FrozenStateDetector
         from custom_components.roomba_plus.models import ConnectionType
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "E1"
         entry.title = "Robo"
         entry.options = options or {}
@@ -2354,6 +2380,7 @@ class TestASwallowedCommandIsReported:
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.command_watches = deque(maxlen=20)
         entry.runtime_data.frozen_state = FrozenStateDetector()
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": status, "batPct": battery},
         }
@@ -2476,7 +2503,7 @@ class TestASwallowedCommandIsReported:
 
         from custom_components.roomba_plus import services
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = MappingProxyType(options)
         resend = MagicMock()
         with patch.object(services, "_async_warn_if_swallowed", MagicMock()) as watch:
@@ -2488,13 +2515,12 @@ class TestASwallowedCommandIsReported:
         """4.3.2: the paused-robot blind spot. No accepted case has ever
         been seen, so before and after go into the diagnostics."""
         import logging
-        from collections import deque
         from unittest.mock import MagicMock, patch
 
         from custom_components.roomba_plus.services import _async_warn_if_swallowed
 
-        entry = MagicMock()
-        entry.runtime_data.region_starts_in_open_cycle = deque(maxlen=10)
+        entry = make_entry()
+        entry.runtime_data.roomba = classic_client()
         before = {"cycle": "clean", "phase": "stop", "nMssn": 488}
         after = {
             "cleanMissionStatus": {"cycle": "clean", "phase": "run", "nMssn": 488},
@@ -2526,7 +2552,7 @@ class TestASwallowedCommandIsReported:
 
         from custom_components.roomba_plus.services import _async_warn_if_swallowed
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.region_starts_in_open_cycle = deque(maxlen=10)
         with patch(
             "custom_components.roomba_plus.command_watch.roomba_reported_state",
@@ -2641,7 +2667,7 @@ class TestASwallowedCommandIsReported:
             _async_warn_if_swallowed,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         with patch(
             "custom_components.roomba_plus.command_watch.roomba_reported_state",
             side_effect=RuntimeError("no state"),
@@ -2911,7 +2937,7 @@ class TestServiceGuard:
         from custom_components.roomba_plus.const import DOMAIN
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.domain = DOMAIN
         entry.state = getattr(ConfigEntryState, state)
         hass.config_entries.async_get_entry.return_value = entry
@@ -3546,7 +3572,7 @@ class TestRetryMissedRooms:
         store.find_by_id.side_effect = lambda mid: next(
             (r for r in records if r.id == mid), None
         )
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.mission_store = store
         call.hass.config_entries.async_get_entry.return_value = config_entry
         call.hass.services.async_call = AsyncMock()
@@ -3638,7 +3664,7 @@ class TestSendWatched:
         monkeypatch.setattr(svc, "watch_for_swallowed_command", watch)
         monkeypatch.setattr(svc, "_mission_snapshot", lambda _e: self._closed())
         send = AsyncMock(return_value=True)
-        hass, entry = MagicMock(), MagicMock()
+        hass, entry = make_entry(), MagicMock()
         assert await svc.async_send_watched(hass, entry, "favorite", send) is True
         send.assert_awaited_once()
         assert watch.call_args.args == (hass, entry, "favorite", self._closed(), send)
@@ -3676,9 +3702,9 @@ class TestSendWatched:
         monkeypatch.setattr(svc, "async_run_favorite", AsyncMock(return_value=True))
         monkeypatch.setattr(svc, "async_run_classic_favorite", AsyncMock(return_value=True))
         for connection in (ConnectionType.CLOUD_ONLY, ConnectionType.LOCAL_PUSH):
-            config_entry = MagicMock()
+            config_entry = make_entry()
             config_entry.runtime_data.connection_type = connection
-            config_entry.runtime_data.has_cloud = True
+            set_cloud(config_entry.runtime_data, True)
             call = MagicMock()
             call.data = {"favorite_id": "f1", "entity_id": ["vacuum.r"]}
             call.hass.config_entries.async_get_entry.return_value = config_entry
@@ -3793,7 +3819,7 @@ class TestTheResponseActions:
 
     @staticmethod
     def _entry(runtime=True):
-        entry = MagicMock()
+        entry = make_entry()
         if not runtime:
             entry.runtime_data = None
         return entry
@@ -3849,6 +3875,7 @@ async def test_prefix_change_during_the_command_watch_never_resends(monkeypatch)
     from custom_components.roomba_plus import command_watch, services
     entry = TestASwallowedCommandIsReported._prime_entry(
         {'cycle': 'none', 'phase': 'charge', 'notReady': 0, 'error': 0})
+    entry.runtime_data.prime_robot = prime_client()
     entry.runtime_data.prime_robot.topic_prefix_changed = False
     resend = AsyncMock()
     hass = MagicMock()
@@ -3872,6 +3899,7 @@ async def test_entry_unload_cancels_the_old_command_watch_without_replay(hass, m
 
     observed = TestASwallowedCommandIsReported._prime_entry(
         {'cycle': 'none', 'phase': 'charge', 'notReady': 0, 'error': 0})
+    observed.runtime_data.prime_robot = prime_client()
     observed.runtime_data.prime_robot.topic_prefix_changed = False
     entry = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
     entry.add_to_hass(hass)
@@ -3904,6 +3932,7 @@ async def test_a_watch_ended_by_a_prefix_change_records_why(monkeypatch, caplog,
     from custom_components.roomba_plus import command_watch, services
     entry = TestASwallowedCommandIsReported._prime_entry(
         {'cycle': 'none', 'phase': 'charge', 'notReady': 0, 'error': 0})
+    entry.runtime_data.prime_robot = prime_client()
     entry.runtime_data.prime_robot.topic_prefix_changed = False
     hass = MagicMock()
 
@@ -4075,7 +4104,7 @@ class TestASuctionLevelForOneRun:
         monkeypatch.setattr(services, "suction_levels",
                             lambda _entry: {1: "low", 2: "light"})
         backend = MagicMock(spec=PrimeRoomCleaning)
-        backend._config_entry = MagicMock()
+        backend._config_entry = make_entry()
         backend._data = MagicMock()
         backend.available_rooms = AsyncMock(return_value={"Kitchen": "11", "Hall": "13"})
         backend.clean_rooms = AsyncMock()
@@ -4226,6 +4255,7 @@ class TestAStartWaitsForTheBattery:
         )
         entry.runtime_data.blocking_manager = None
         entry.runtime_data.battery_wait = None
+        entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.records = list(records)
         entry.runtime_data.roomba.send_command = AsyncMock()
         entry.runtime_data.cloud_coordinator = cloud

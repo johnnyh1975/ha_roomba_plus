@@ -4,6 +4,7 @@ No test_button.py existed before this; button.py had zero test coverage
 across the project. Scoped here to the one class touched by the
 ZoneStore -> RoomSegStore swap, not a full audit of every button class.
 """
+from tests.config_entries import make_entry
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -33,7 +34,7 @@ from custom_components.roomba_plus.button import _cloud_part_reset_buttons
 from custom_components.roomba_plus.const import IROBOT_PART_ROLE_CLEAN_BASE_BAG
 from custom_components.roomba_plus.const import IROBOT_PART_ROLE_SIDE_BRUSH
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
-from tests.runtime_data import runtime_data
+from tests.runtime_data import runtime_data, set_cloud
 
 
 class TestMaintenanceResetButtonCurrentHrNullRegression:
@@ -59,7 +60,7 @@ class TestDockButtonAvailability:
 
     def _button(self, key, *, dock=None, cycle=None):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock, PropertyMock, patch
+        from unittest.mock import PropertyMock, patch
 
         from custom_components.roomba_plus.button_prime import (
             PRIME_DOCK_COMMANDS,
@@ -69,7 +70,7 @@ class TestDockButtonAvailability:
         command = next(c for c in PRIME_DOCK_COMMANDS if c.key == key)
         button = PrimeDockButton.__new__(PrimeDockButton)
         button._command = command
-        button._config_entry = MagicMock()
+        button._config_entry = make_entry()
         state = SimpleNamespace(
             dock=SimpleNamespace(**dock) if dock is not None else None,
             mission=SimpleNamespace(cycle=cycle),
@@ -157,7 +158,7 @@ class TestDockButtonAvailability:
 
 def _make_config_entry(has_cloud: bool = False, favorites=None, pmaps=None):
     """Return a minimal mock config entry."""
-    entry = MagicMock()
+    entry = make_entry()
     entry.unique_id = "test_blid"
     entry.options = {}
     entry.data = {"blid": "test_blid"}
@@ -373,7 +374,7 @@ def _zone_button(monkeypatch, *, pickers=(), state=None, options=None, pmapv="v7
     b = btn.SmartZoneButton.__new__(btn.SmartZoneButton)
     b.hass = MagicMock()
     b._blid = "B"
-    b._config_entry = MagicMock()
+    b._config_entry = make_entry()
     b._config_entry.options = options or {}
     b.vacuum = classic_client(send_command=AsyncMock())
     b.vacuum_state = state or {}
@@ -483,7 +484,7 @@ class TestCloudPartReset:
         cc = MagicMock()
         cc.api.set_robot_part_counter = AsyncMock(side_effect=error, return_value=result or {})
         cc.async_request_refresh = AsyncMock()
-        b._config_entry = MagicMock()
+        b._config_entry = make_entry()
         b._config_entry.runtime_data.cloud_coordinator = cc
         b._config_entry.runtime_data.blid = "B"
         b._maintenance_store = lambda: store
@@ -642,13 +643,14 @@ class TestClassicButtonSetup:
         state = {"lastCommand": {"command": "start"}, "cap": {"pmaps": 1}, "pmaps": [{"p1": "v1"}]}
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         # The favourite check runs on the entry (4.5.0); run what it hands.
         entry_tasks_via_hass(entry, hass)
         data = entry.runtime_data
         data.connection_type = ConnectionType.LOCAL_PUSH
-        data.roomba, data.blid, data.has_cloud = roomba, "B", True
+        data.roomba, data.blid = roomba, "B"
+        set_cloud(data, True)
         data.cloud_coordinator.data = {"favorites": [
             {"favorite_id": "f1", "name": "Mine", "commanddefs": []},
             {"favorite_id": "f2", "name": "Other robot's", "commanddefs": []}]}
@@ -737,7 +739,7 @@ class TestMaintenanceResetButtons:
         b._maintenance_store = lambda: store
         b._current_hr = lambda: 222
         b._save = AsyncMock()
-        b.hass, b._config_entry = MagicMock(), MagicMock()
+        b.hass, b._config_entry = make_entry(), MagicMock()
         await b.async_press()
         store.reset_pad.assert_called_once_with(222)
         assert fired == [("pad", 222)]
@@ -761,7 +763,7 @@ class TestMaintenanceResetButtons:
         b._maintenance_store = lambda: store
         b._current_hr = lambda: 900
         b._save = AsyncMock()
-        b.hass, b._config_entry = MagicMock(), MagicMock()
+        b.hass, b._config_entry = make_entry(), MagicMock()
         b._config_entry.runtime_data.robot_profile_store = profile
         await b.async_press()
         assert store.baseline_estcap is None
@@ -812,7 +814,7 @@ class TestResetButtonsRefreshTheSensors:
         b = btn.FilterResetButton.__new__(btn.FilterResetButton)
         b._blid = "B"
         b.hass = MagicMock()
-        b._config_entry = MagicMock()
+        b._config_entry = make_entry()
         b._maintenance_store = lambda: MagicMock(async_save=AsyncMock())
         await b._save()
         assert sent == [maintenance_changed_signal("B")]
@@ -848,11 +850,12 @@ def _store(parts: list[dict] | None = None) -> MaintenanceStore:
 
 
 def _entry(store: MaintenanceStore | None, *, cloud: bool = True) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     data = entry.runtime_data
     data.blid = "BLID1"
     data.maintenance_store = store
     if cloud:
+        data.cloud_coordinator = MagicMock()
         data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
             return_value={"num_parts": 1, "parts": [{"part_id": "36", "counter": 0}]}
         )
@@ -1160,10 +1163,11 @@ _J_SERIES_STATE = {
 
 
 def _j_entry(store: MaintenanceStore) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.blid = "BLID1"
     entry.runtime_data.maintenance_store = store
     # No cloud part record: the push must skip, as it does for these robots.
+    entry.runtime_data.cloud_coordinator = MagicMock()
     entry.runtime_data.cloud_coordinator.api.set_robot_part_counter = AsyncMock(
         return_value={"num_parts": 0}
     )
@@ -1218,11 +1222,12 @@ class TestCareCleaningButtons:
         state = {"sku": sku}
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {"care_reminders": True} if care else {}
         data = entry.runtime_data
         data.connection_type = ConnectionType.LOCAL_PUSH
-        data.roomba, data.blid, data.has_cloud = roomba, "B", False
+        data.roomba, data.blid = roomba, "B"
+        set_cloud(data, False)
         added = []
         await btn.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
         return [type(e).__name__ for e in added]
@@ -1292,11 +1297,12 @@ class TestPadButtonOnlyWithAPad:
         state = {"sku": sku}
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": state}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         data = entry.runtime_data
         data.connection_type = ConnectionType.LOCAL_PUSH
-        data.roomba, data.blid, data.has_cloud = roomba, "PADB", False
+        data.roomba, data.blid = roomba, "PADB"
+        set_cloud(data, False)
         added = []
         await btn.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
         return [type(e).__name__ for e in added]

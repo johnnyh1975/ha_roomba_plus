@@ -11,6 +11,7 @@ right. What it could not distinguish is a failure that has NEVER
 succeeded -- and that is a defect, not a hiccup.
 """
 
+from tests.config_entries import make_entry
 import pytest
 from tests.clients import prime_client
 from tests.runtime_data import runtime_data
@@ -189,7 +190,6 @@ class TestTheSitesThatWereActuallyBroken:
 
     def test_a_broken_favourite_read_is_reported(self):
         import asyncio
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.button_prime import (
             async_favorites_attribute,
@@ -200,7 +200,7 @@ class TestTheSitesThatWereActuallyBroken:
 
         robot = prime_client()
         robot.get_favorites.side_effect = KeyError("favoriteid")
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, blid="B")
 
         for _ in range(2):

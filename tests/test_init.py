@@ -1,3 +1,4 @@
+from tests.config_entries import make_entry
 from dataclasses import replace
 import asyncio
 from unittest.mock import AsyncMock
@@ -136,7 +137,7 @@ class TestRepairIssuesAreClearedOnUnload:
         )
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "abc123"
 
         with patch(
@@ -907,7 +908,7 @@ class TestPresenceAtSetup:
 # doesn't prevent the rest from being attempted.
 
 def _make_entry(entry_id: str = "test_entry_123"):
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = entry_id
     return entry
 
@@ -1435,7 +1436,7 @@ class TestUpdateRobotProfileStoreMissionStats:
 
     @staticmethod
     def _make_entry(entry_id: str = "e"):
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = entry_id
         entry.runtime_data.grid_store = None  # skip L6 cleanly
         # Real dict (not a bare MagicMock) for the J section's
@@ -1443,6 +1444,7 @@ class TestUpdateRobotProfileStoreMissionStats:
         # auto-configured __float__ would otherwise make float(_sqft)
         # silently succeed with a fake value instead of hitting the
         # "no sqft reading" None path this test class wants.
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
         return entry
 
@@ -1562,7 +1564,7 @@ class TestOptionalPlatforms:
         from custom_components.roomba_plus import _optional_platforms
         from homeassistant.const import Platform
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {}
 
         assert _optional_platforms(config_entry) == [Platform.CALENDAR]
@@ -1571,7 +1573,7 @@ class TestOptionalPlatforms:
         from custom_components.roomba_plus import _optional_platforms
         from custom_components.roomba_plus.const import CONF_ENABLE_SCHEDULE_CALENDAR
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: False}
 
         assert _optional_platforms(config_entry) == []
@@ -1581,7 +1583,7 @@ class TestOptionalPlatforms:
         from custom_components.roomba_plus.const import CONF_ENABLE_SCHEDULE_CALENDAR
         from homeassistant.const import Platform
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: True}
 
         assert _optional_platforms(config_entry) == [Platform.CALENDAR]
@@ -1597,7 +1599,7 @@ class TestRemoveCalendarEntityIfDisabled:
         from custom_components.roomba_plus import _remove_switched_off_optional_entities
         from custom_components.roomba_plus.const import CONF_ENABLE_SCHEDULE_CALENDAR
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: False}
         config_entry.entry_id = "entry1"
 
@@ -1623,7 +1625,7 @@ class TestRemoveCalendarEntityIfDisabled:
         installations are left untouched."""
         from custom_components.roomba_plus import _remove_switched_off_optional_entities
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         # Both optional platforms on: the to-do list is opt-in (4.0.0a30)
         # and cleared like the calendar when it is off. Care reminders on
         # too (4.3.2), or their entities are swept.
@@ -1649,7 +1651,7 @@ class TestEachCalendarLeavesWithItsOwnOption:
     def _run(self, options):
         from custom_components.roomba_plus import _remove_switched_off_optional_entities
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {"enable_maintenance_list": True, "care_reminders": True, **options}
         config_entry.entry_id = "entry1"
         rows = [
@@ -1678,7 +1680,7 @@ class TestEachCalendarLeavesWithItsOwnOption:
 
         from custom_components.roomba_plus import _optional_platforms
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {"enable_schedule_calendar": False, "maintenance_calendar": True}
         assert Platform.CALENDAR in _optional_platforms(entry)
         entry.options = {"enable_schedule_calendar": False}
@@ -1692,7 +1694,7 @@ class TestCareReminderEntitiesLeaveWithTheOption:
     def _run(self, options):
         from custom_components.roomba_plus import _remove_switched_off_optional_entities
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {"enable_maintenance_list": True, **options}
         config_entry.entry_id = "entry1"
         rows = [
@@ -1732,7 +1734,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         accident, when another field of the same form differed."""
         from custom_components.roomba_plus import _async_reload_on_options_change
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}
         config_entry.options = {"enable_maintenance_list": True}
         config_entry.entry_id = "entry1"
@@ -1756,7 +1758,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
             ({}, {"correlation_entities": []}, False),
             ({}, {"blocking_sensors": ["binary_sensor.door"]}, True),
         ):
-            config_entry = MagicMock()
+            config_entry = make_entry()
             config_entry.data = data
             config_entry.options = options
             config_entry.entry_id = "entry1"
@@ -1785,7 +1787,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
             ({key: True}, {key: False}, True),
             ({}, {key: False}, False),
         ):
-            config_entry = MagicMock()
+            config_entry = make_entry()
             config_entry.data = data
             config_entry.options = options
             config_entry.entry_id = "entry1"
@@ -1798,7 +1800,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
     async def test_switching_care_reminders_on_reloads(self):
         from custom_components.roomba_plus import _async_reload_on_options_change
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}
         config_entry.options = {"care_reminders": True}
         config_entry.entry_id = "entry1"
@@ -1813,7 +1815,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         at the robot's next message."""
         import custom_components.roomba_plus as pkg
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}
         config_entry.options = {"pets_in_household": True}
         config_entry.entry_id = "entry1"
@@ -1843,7 +1845,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         applies them when it hears of the save."""
         import custom_components.roomba_plus as pkg
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}
         config_entry.options = {key: value}
         config_entry.entry_id = "entry1"
@@ -1863,7 +1865,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         its default in .options is no change."""
         from custom_components.roomba_plus import _async_reload_on_options_change
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}
         config_entry.options = {
             "enable_schedule_calendar": True,
@@ -1884,7 +1886,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         from custom_components.roomba_plus import _async_reload_on_options_change
         from custom_components.roomba_plus.const import CONF_ENABLE_SCHEDULE_CALENDAR
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}  # never synced before -- an existing installation
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: False}
         config_entry.entry_id = "entry1"
@@ -1905,7 +1907,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         True looks like a change even though nothing meaningful did."""
         from custom_components.roomba_plus import _async_reload_on_options_change
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {}
         config_entry.options = {}  # both resolve to the same default -- no real change
         config_entry.entry_id = "entry1"
@@ -1921,7 +1923,7 @@ class TestReloadOnOptionsChangeIncludesCalendar:
         from custom_components.roomba_plus import _async_reload_on_options_change
         from custom_components.roomba_plus.const import CONF_ENABLE_SCHEDULE_CALENDAR
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.data = {CONF_ENABLE_SCHEDULE_CALENDAR: False}  # already synced
         config_entry.options = {CONF_ENABLE_SCHEDULE_CALENDAR: False}
         config_entry.entry_id = "entry1"
@@ -3111,7 +3113,7 @@ class TestTheReloadBaselineIsSeeded:
         from custom_components.roomba_plus import _seed_reload_baseline
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.data = {"blid": "B"}
         entry.options = {"presence_scheduling_enabled": True, "demand_cleaning_enabled": False}
         _seed_reload_baseline(hass, entry)
@@ -3124,7 +3126,7 @@ class TestTheReloadBaselineIsSeeded:
         from custom_components.roomba_plus import _seed_reload_baseline
 
         hass = MagicMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.data = {"presence_scheduling_enabled": False}
         entry.options = {"presence_scheduling_enabled": True}
         _seed_reload_baseline(hass, entry)
@@ -3137,7 +3139,7 @@ class TestTheReloadBaselineIsSeeded:
             _seed_reload_baseline,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         entry.data = {}
         entry.options = {"demand_cleaning_enabled": True}
@@ -3157,7 +3159,7 @@ class TestTheReloadBaselineIsSeeded:
         from custom_components.roomba_plus.const import CONF_CONNECTION_TYPE
         from custom_components.roomba_plus.models import ConnectionType
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.data = {CONF_CONNECTION_TYPE: ConnectionType.CLOUD_ONLY.value}
         with patch.object(pkg, "_seed_reload_baseline") as seed, \
                 patch.object(pkg, "_async_setup_entry_prime", AsyncMock(return_value=True)):

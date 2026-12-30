@@ -8,6 +8,8 @@ returning None — see _resolve_ephemeral_tier_room's docstring).
 """
 from __future__ import annotations
 
+from custom_components.roomba_plus.models import MapCapability
+from tests.config_entries import make_entry
 import math
 
 from unittest.mock import MagicMock, patch
@@ -29,8 +31,8 @@ def _make_tracker(map_capability_value: str = "smart"):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
 
-    entry = MagicMock()
-    entry.runtime_data.map_capability.value = map_capability_value
+    entry = make_entry()
+    entry.runtime_data.map_capability = MapCapability(map_capability_value)
 
     tracker = RoombaDeviceTracker(roomba, "TESTBLID", entry)
     tracker.vacuum_state = {}
@@ -347,7 +349,6 @@ class TestPrimeReadsItsPhaseFromTheShadow:
     @staticmethod
     def _tracker(phase):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.device_tracker import (
@@ -362,7 +363,7 @@ class TestPrimeReadsItsPhaseFromTheShadow:
         )
         tracker.hass = hass_mock()
         tracker.hass.config.language = 'en'
-        tracker._config_entry = MagicMock()
+        tracker._config_entry = make_entry()
         tracker._config_entry.runtime_data = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=coordinator,
@@ -448,7 +449,7 @@ class TestZonesReachTheTrackerCache:
 
         tracker = built(RoombaDeviceTracker)
         tracker._prime_rooms = {}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = zone_names
         tracker._config_entry = entry
         tracker.hass = hass_mock()
@@ -755,7 +756,7 @@ class TestTheDockWorkingIsNotTheRobotCleaning:
         tracker._prime_rooms = {}
         tracker.hass = hass_mock()
         tracker.hass.config.language = "en"
-        tracker._config_entry = MagicMock()
+        tracker._config_entry = make_entry()
         tracker._config_entry.runtime_data = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=SimpleNamespace(
@@ -808,7 +809,7 @@ class TestTheTrackerListensWhereItReads:
         tracker._prime_rooms = {}
         tracker.hass = hass_mock()
         tracker.async_on_remove = MagicMock()
-        tracker._config_entry = MagicMock()
+        tracker._config_entry = make_entry()
         tracker._config_entry.runtime_data = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=status,
@@ -843,7 +844,7 @@ def _tracker(prime_rooms=None):
     from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
     t = built(RoombaDeviceTracker)
-    t._config_entry = MagicMock()
+    t._config_entry = make_entry()
     t.hass = MagicMock()
     t._prime_rooms = dict(prime_rooms or {})
     return t
@@ -887,6 +888,7 @@ class TestTrackerAreaResolution:
 
         t = _tracker()
         t._config_entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
+        t._config_entry.runtime_data.cloud_coordinator = MagicMock()
         t._config_entry.runtime_data.cloud_coordinator.regions = [
             {"name": "Hall", "pmap_id": "p1", "id": "2"},
             {"name": "Kitchen", "pmap_id": "p1", "id": "3"},
@@ -923,6 +925,7 @@ class TestRequestedPosition:
         entry.runtime_data.mission_timer_store = None
         entry.runtime_data.live_position = self._stream(x, y)
         entry.runtime_data.live_position.turn_rad = turn_rad
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = umf
         entry.runtime_data.path_turn = None
         entry.runtime_data.umf_aligner = aligner
@@ -1022,7 +1025,7 @@ def test_the_room_is_the_one_of_the_map_the_robot_is_on():
     data.prime_room_names_by_map = {"M1": {"10": "Dining Room"}, "M2": {"10": "Master Bedroom"}}
     data.prime_coordinator = SimpleNamespace(data=SimpleNamespace(
         event=[SimpleNamespace(room=SimpleNamespace(region_id="10"))]))
-    entry = MagicMock(runtime_data=data, options={}, entry_id="E", title="R")
+    entry = make_entry(runtime_data=data, options={}, entry_id="E", title="R")
     tracker = RoombaDeviceTracker(None, "0123456789ABCDEF", entry)
     tracker._prime_rooms = {"Dining Room": "M1/10"}
     assert tracker._resolve_prime_room(data) == "Master Bedroom"

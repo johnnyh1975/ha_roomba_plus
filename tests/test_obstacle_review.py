@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.clients import classic_client
+from tests.config_entries import make_entry
 from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -90,13 +92,16 @@ class TestTheSummaryHoldsCountsOnly:
 
 
 def _entry(hass: Any, *, api: Any, n_mssn: Any = 685, entry_id: str = "e1") -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = entry_id
     entry.options = {"obstacle_review": True}
     entry.runtime_data.blid = "0123456789ABCDEF"
+    entry.runtime_data.roomba = classic_client()
+    entry.runtime_data.mission_store = MagicMock()
     entry.runtime_data.mission_store.find_by_id.side_effect = (
         lambda mission_id: record_of({"id": mission_id, "nMssn": n_mssn}) if mission_id == "m1" else None
     )
+    entry.runtime_data.cloud_coordinator = MagicMock()
     entry.runtime_data.cloud_coordinator.api = api
     entry.async_create_task.side_effect = lambda h, coro, name=None: h.async_create_task(coro)
     return entry
