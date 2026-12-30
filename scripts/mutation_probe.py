@@ -78,12 +78,12 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        if mts is not None:\n            try:\n"
         "                await mts.async_save(hass, config_entry.entry_id)\n"
         "            except Exception:  # noqa: BLE001\n                _LOGGER.debug(\n"
-        "                    # NOT INSTRUMENTED",
+        "                    # Not counted by record_failure",
         "        mts = None\n"
         "        if mts is not None:\n            try:\n"
         "                await mts.async_save(hass, config_entry.entry_id)\n"
         "            except Exception:  # noqa: BLE001\n                _LOGGER.debug(\n"
-        "                    # NOT INSTRUMENTED",
+        "                    # Not counted by record_failure",
         ("tests/test_init.py", "tests/test_prime_setup.py"),
     ),
     Mutation(

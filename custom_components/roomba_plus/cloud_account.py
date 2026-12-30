@@ -1,50 +1,6 @@
-"""One iRobot cloud login per account, shared by every robot on it.
+"""One login per iRobot account, shared by every robot on it.
 
-UNTIL 4.3 EVERY CONFIG ENTRY LOGGED IN ON ITS OWN. A household with
-three robots on one account ran the full Gigya + iRobot login three
-times, and a Home Assistant restart fired all three within a second.
-iRobot limits how many sessions an account may hold and locks an
-account after too many attempts; @jpatchMC's account locked with two
-Prime robots, @ScenicSystemsLLC lost the rooms of all three of his
-Classic robots at once after a restart. Neither was proven to be the
-login multiplier, but the multiplier made both more likely, and the
-login response already lists every robot on the account.
-
-WHAT IS SHARED. roombapy-prime's CloudAccount is one login plus the
-REST clients it hands out; the clients relog through the account, so a
-403 seen by two robots at once costs one login, not two. This module
-keeps one CloudAccount per set of credentials for as long as a config
-entry uses it:
-
-  * async_acquire() -- the account for these credentials, logging in
-    only if no entry holds it yet. Entries that start together wait for
-    one login instead of each running their own.
-  * async_release() -- an entry is done with it (unload). The last one
-    out drops the account.
-  * async_offer() -- the config flow has just logged in to validate the
-    credentials; the entry it creates takes that login instead of
-    running a second one moments later. This replaces the single-use
-    blid bridge (_prime_login_bridge.py) that did the same for Prime
-    only.
-
-KEYED BY USERNAME, PASSWORD AND COUNTRY. Two entries with the same
-account but different passwords (one of them outdated) do not share: the
-outdated one fails its own login and asks for reauthentication, as it
-did before. The key is a hash, so hass.data never holds the password in
-a readable form; the CloudAccount itself keeps it for relogin, exactly
-as every client did before.
-
-A FAILED LOGIN ANSWERS FOR A MOMENT. When the account is locked, three
-entries starting together must not make three attempts against it.
-A failure is handed to anyone asking for the same credentials within
-FAILURE_REUSE_SECONDS instead of a new attempt.
-
-PRIME RENEWS THROUGH THE ACCOUNT (4.3.0b6). A Prime robot is built by
-CloudAccount.prime_robot() and renews its MQTT token through the account
-(roombapy-prime 0.5.0b2): a fresh login another robot just made is taken,
-not repeated. b1 to b5 shared only the first login.
-
-IN MEMORY ONLY. Nothing here is written to disk.
+Why: docs/development/account.md
 """
 from __future__ import annotations
 
@@ -67,17 +23,13 @@ _LOGGER = logging.getLogger(__name__)
 #: hass.data key of the registry.
 DATA_KEY = f"{DOMAIN}_cloud_accounts"
 
-#: How long an account handed over by the config flow waits for an
-#: entry to take it. The entry is created seconds after the flow's
-#: login; this only bounds a flow that was abandoned halfway.
+#: Only for a dialog that was abandoned halfway.
 OFFER_TTL_SECONDS = 600.0
 
 #: How long a failed login answers for the same credentials.
 FAILURE_REUSE_SECONDS = 30.0
 
-#: A Prime robot needs an MQTT token with at least this much life left.
-#: Its own refresh loop relogs five minutes before expiry; a token
-#: handed over closer to that than this is replaced first.
+#: Its own renewal starts five minutes before the end.
 PRIME_TOKEN_MARGIN_SECONDS = 600.0
 
 
@@ -106,10 +58,8 @@ class _Slot:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     account: CloudAccount | None = None
     entries: set[str] = field(default_factory=set)
-    #: Coroutines inside async_acquire() for this slot, waiting or
-    #: working. asyncio.Lock.locked() is False for the moment the lock
-    #: passes from one waiter to the next, so it cannot tell whether
-    #: somebody is about to use the slot; this can.
+    #: Who is waiting or working. `Lock.locked()` is False for the moment the lock passes from
+    #: one to the next.
     busy: int = 0
     offered_at: float | None = None
     #: When the account last logged in, as far as this module knows --
@@ -177,17 +127,11 @@ def async_peek(
 def async_offer(
     hass: HomeAssistant, account: CloudAccount, username: str, password: str
 ) -> None:
-    """Hands a login the config flow has just made to the entry that is
-    about to start with these credentials.
+    """Hand a login the config flow has just made to the entries that start next.
 
-    ALWAYS TAKEN, even when an entry already holds an account for these
-    credentials: the flow's login is the newest there is. Entries that
-    hold the older one keep it -- their clients relog on their own -- and
-    every entry that starts from now on gets this one. The cases that
-    need it: a reauthentication or an options save with the SAME
-    password, where the entry reloads and would otherwise log in again
-    seconds after the flow did; and a second Prime robot added an hour
-    after the first, whose token in the older login has expired."""
+    Always taken, as the newest there is: after a new password or saved options, the entry would
+    log in again seconds later. An entry that holds the older one keeps it.
+    """
     now = time.monotonic()
     slots = _slots(hass)
     _prune(slots, now)
@@ -210,15 +154,12 @@ async def async_acquire(
     *,
     mqtt_blid: str | None = None,
 ) -> CloudAccount:
-    """The account for these credentials, shared with every other entry
-    that holds it. Logs in only when nobody does.
+    """The account for these credentials; logs in only when nobody holds it.
 
-    `mqtt_blid`: a Prime robot about to open MQTT with this login's
-    token. Its token must have PRIME_TOKEN_MARGIN_SECONDS left, or the
-    account logs in again first -- once, for every robot waiting.
-
-    Raises the library's CloudError subclasses. The caller releases with
-    async_release() when its entry unloads."""
+    `mqtt_blid`: a Prime robot whose token must be valid for PRIME_TOKEN_MARGIN_SECONDS more.
+    Raises the library's CloudError subclasses. Release with async_release().
+    Why: docs/development/account.md#one-login-for-all-robots
+    """
     slots = _slots(hass)
     _prune(slots, time.monotonic())
     slot = slots.setdefault(_key(username, password, cloud_country(hass)), _Slot())
@@ -267,14 +208,11 @@ async def _async_account(
 
 
 async def _async_fresh_for_mqtt(slot: _Slot, account: CloudAccount, blid: str) -> None:
-    """Logs the account in again when its MQTT token for `blid` is about
-    to expire. Called under the slot's lock, so robots starting together
-    share the one new login.
+    """Log in again when the token for `blid` is about to expire. Under the slot's lock.
 
-    A token without an expiry is judged by the login's age instead, as
-    far as this module knows it. A relogin that fails answers for the
-    others just like a failed login: against a locked account, every
-    attempt extends the lock."""
+    A token without an expiry is judged by the login's age. A failure answers for the others
+    like a failed login.
+    """
     remaining = account.login_result.token_for_blid(blid).seconds_until_expiry()
     if remaining is None:
         age = time.monotonic() - slot.login_at
@@ -332,12 +270,10 @@ def async_release(hass: HomeAssistant, entry_id: str) -> None:
 
 @callback
 def async_diagnostics(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
-    """This entry's share of its account, for the diagnostics download.
+    """This entry's share of its account, for the diagnostics.
 
-    WHAT A BETA REPORT ABOUT SHARED LOGINS NEEDS, AND NOTHING THAT
-    IDENTIFIES THE ACCOUNT: no address, no password, and not the slot's
-    hash either -- with the address known, a hash of the password is
-    something to guess against."""
+    Why: docs/development/account.md#never-written-down
+    """
     now = time.monotonic()
     for slot in _slots(hass).values():
         if entry_id not in slot.entries:
@@ -376,8 +312,7 @@ def _robot_count(account: CloudAccount | None) -> int | None:
 
 
 def _conflict_count(account: CloudAccount | None) -> int | None:
-    """How many robots the login names as owned by another account
-    (4.4.4, roombapy-prime 0.7.1) -- a count, never the ids."""
+    """How many robots the login names as owned by another account. Never their ids."""
     if account is None:
         return None
     conflicted: Any = getattr(account.login_result, "conflicted_robots", ())
@@ -385,11 +320,10 @@ def _conflict_count(account: CloudAccount | None) -> int | None:
 
 
 def _log_login(account: CloudAccount) -> None:
-    """Which robots and which fields came back -- THE FIELD NAMES, NEVER
-    THE VALUES. A robot record carries the robot's cloud password in
-    plaintext; this line once printed a whole one, and debug logs get
-    attached to issues (@ScenicSystemsLLC spotted it and did not paste
-    the value)."""
+    """Which robots and which fields came back, never the values.
+
+    Why: docs/development/account.md#never-written-down
+    """
     robots: Any = account.login_result.raw.get("robots", {})
     if not isinstance(robots, dict):
         robots = {}

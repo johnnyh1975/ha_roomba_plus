@@ -42,7 +42,6 @@ class Counts(NamedTuple):
 #: What each module still has. Lower a number when you shorten one; a
 #: module without a long comment or docstring leaves the table.
 KNOWN: dict[str, Counts] = {
-    "__init__.py": Counts(56, 20),
     "api_views.py": Counts(17, 18),
     "area_resolver.py": Counts(1, 7),
     "availability.py": Counts(1, 2),
@@ -59,10 +58,8 @@ KNOWN: dict[str, Counts] = {
     "care_guides.py": Counts(2, 3),
     "classic_schedule_actions.py": Counts(7, 6),
     "classic_schedule_write.py": Counts(5, 7),
-    "cloud_account.py": Counts(1, 4),
     "cloud_catch_up.py": Counts(0, 2),
     "cloud_coordinator.py": Counts(19, 28),
-    "cloud_errors.py": Counts(0, 3),
     "cloud_map_store.py": Counts(0, 1),
     "cloud_refresh.py": Counts(9, 9),
     "command_record.py": Counts(0, 2),
@@ -85,7 +82,6 @@ KNOWN: dict[str, Counts] = {
     "geometry_utils.py": Counts(0, 3),
     "grid_store.py": Counts(0, 2),
     "legacy_zone_migration.py": Counts(0, 1),
-    "local_password.py": Counts(0, 1),
     "log_ring.py": Counts(0, 1),
     "logbook.py": Counts(1, 1),
     "maintenance_model.py": Counts(6, 6),

@@ -20,9 +20,10 @@ here go into detail.
 | [Prime robots](prime-robots.md) | how their state is read and kept, what happens after an outage, what the cloud is asked for |
 | [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |
 | [Diagnostics](diagnostics.md) | what a download holds, what is taken out of it, how to read it |
+| [The iRobot account](account.md) | when a login is made, what a rejected one does, where a robot's local password comes from |
+| [Home Assistant](home-assistant.md) | how an entry is set up, reloaded and removed |
 
-More topics follow, one at a time: schedules, and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
-comments of its modules.
+Schedules follow. Until then, their reasons are in the comments of their modules.
 
 What iRobot's cloud and the Prime robots send is described in roombapy-prime, in
 [docs/protocol](https://github.com/johnnyh1975/roombapy-prime/tree/main/docs/protocol). What users

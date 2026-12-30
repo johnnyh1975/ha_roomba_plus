@@ -10,6 +10,7 @@ How Roomba+ knows how long a part lasts, and which part a number of the cloud st
 |---|---|
 | change something: which function, which tests | [Before you change something](#before-you-change-something) |
 | know where an interval comes from | [How long a part lasts](#how-long-a-part-lasts) |
+| know what counts before the first change | [Counting starts today](#counting-starts-today) |
 | know when a cleaning task is due | [Cleaning goes by the calendar](#cleaning-goes-by-the-calendar) |
 | know which part an id is | [The cloud's parts have numbers only](#the-clouds-parts-have-numbers-only) |
 
@@ -20,6 +21,7 @@ More is still in the comments of [`maintenance_store.py`](../../custom_component
 | To change … | Function | Tests |
 |---|---|---|
 | where an interval comes from | `interval_hours` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py) | `TestMaintenanceThresholds`, `TestSeriesProfileIsTheFallback` in [`test_maintenance_store.py`](../../tests/test_maintenance_store.py) |
+| what a part starts with | `_phase_data` in [`__init__.py`](../../custom_components/roomba_plus/__init__.py) | `TestPhaseDataSeedsAndWiresManagers`, `TestTheCloudsPartCountersBecomeTheBaseline` in [`test_init.py`](../../tests/test_init.py) |
 | which part an id is | `_CLASSIC_PART_SERIES`, `part_role` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestMaintenanceCloudValues`, `TestPartsTheRobotDoesNotHave` in [`test_maintenance_store.py`](../../tests/test_maintenance_store.py) |
 | the cleaning tasks | `CARE_TASKS` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestCareReminders` in [`test_maintenance_store.py`](../../tests/test_maintenance_store.py) |
 
@@ -45,6 +47,21 @@ iRobot's advice in months is shown beside it and never counted: the counters mea
 **Seen on:** i3+: filter 52.4 h, side brush 156.5 h, main brushes 312.4 h, bag 28.7 h. j9+: main brushes 312.7 h.
 
 **Code:** `interval_hours` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py), `maintenance_profile_hours` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
+## Counting starts today
+
+**Applies to:** Classic.
+
+When Roomba+ first meets a robot that has run for hours, it takes every part as new. Nothing else is known: the last change
+may have been yesterday, in iRobot's app. This is done once, and never for a part whose change was recorded.
+
+If the account counts the part, its counter replaces this start with every report, unless a change recorded here is
+newer. Neither is entered as a change, because the learned interval is made of changes the user confirmed.
+
+**Tried before:** counting from hour 0. An i3+ with 294 hours was due for everything on the first day, and a 980 showed its side brush
+2,102 hours overdue.
+
+**Code:** `_phase_data`, `_phase_cloud` in [`__init__.py`](../../custom_components/roomba_plus/__init__.py), `hydrate_from_cloud_parts` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py).
 
 ## Cleaning goes by the calendar
 
