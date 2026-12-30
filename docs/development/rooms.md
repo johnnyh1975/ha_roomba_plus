@@ -4,8 +4,8 @@
 
 How Roomba+ knows which room the robot is in, when a room is done, and how long it takes.
 
-**Applies to:** Classic robots, unless a rule says otherwise. A Prime robot names its room itself, in the
-timeline it sends while it cleans (`_show_room` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py)).
+**Applies to:** Classic robots, unless a rule says otherwise. A Prime robot names its room itself, see
+[On a Prime robot](#on-a-prime-robot).
 
 | You want to … | |
 |---|---|
@@ -16,6 +16,7 @@ timeline it sends while it cleans (`_show_room` in [`prime_coordinator.py`](../.
 | know why a room is or is not recorded as cleaned | [Which rooms were cleaned](#which-rooms-were-cleaned) |
 | know where the time of a room comes from | [How long a room takes](#how-long-a-room-takes) |
 | know how the percentage and the time left are made | [Progress and the time left](#progress-and-the-time-left) |
+| know how a Prime robot's room gets here | [On a Prime robot](#on-a-prime-robot) |
 
 Which rooms a stored mission names is in [Missions](missions.md#rooms-asked-for-and-rooms-cleaned-are-kept-apart).
 How a 900-series robot gets rooms at all is in
@@ -441,6 +442,53 @@ goes on.
 **Seen on:** j7+, #286: 100 % during a recharge.
 
 **Code:** `native_value` of `RoombaMissionProgress` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+## On a Prime robot
+
+**Applies to:** Prime robots.
+
+### The timeline says where the robot is
+
+Its newest entry counts, if it says a place: a room, a drive to a room, or the end of the mission. Three others look like
+a change of room and are none:
+
+| Entry | Why the room stays |
+|---|---|
+| `traversal`, a region crossed on the way | the robot does not clean there |
+| a drive to the dock with reason 11 | it washes its pads and comes back |
+| an entry that began before the one shown | the last room is sent once more before it is closed |
+
+In a mission with a plan, a drive to a planned room shows it already. In one without, a room is added when the robot is
+in it, because a drive can still end elsewhere. The clock never moves the display. A region without a name is left out, unless it
+is in the plan.
+
+**Seen on:** #280: on the way to its first room a robot crossed two others, and the second room was shown after 50 seconds.
+Roomba Mini: still in the hall while the display was in the bedroom.
+
+**Code:** `_follow_robot`, `_event_places_robot`, `_show_room` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py).
+
+### A room finished is not a room left
+
+`roomba_plus_room_completed` needs both: the robot says the room is done, and it is somewhere else. Rooms that were stopped
+or skipped are left as well, and one with two passes can be done twice.
+
+**Code:** `FinishedRooms` in [`prime_finished_rooms.py`](../../custom_components/roomba_plus/prime_finished_rooms.py).
+
+### The plan comes from the command that started the mission
+
+A mission from the app, a schedule or Home Assistant has its rooms in the robot's last command. The command counts if
+it is a start and lies within ten minutes of the mission's, because its time comes from another clock. Without such a command the plan is empty, and
+the timeline fills it.
+
+The plan of the mission before always goes. Only one that Home Assistant has just written for this start stays, while its
+command has not come back yet.
+
+Zones have their names only in the command. The map has none for them.
+
+**Seen on:** #259: three rooms from the app had no plan, and a room of an old mission was shown for hours. One account:
+eight zones, all without a name in the map.
+
+**Code:** `_plan_new_mission`, `_regions_of_start`, `prime_region_names_from_command` in [`prime_coordinator.py`](../../custom_components/roomba_plus/prime_coordinator.py).
 
 ---
 
