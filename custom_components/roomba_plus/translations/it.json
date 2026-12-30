@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "send_command non è ancora supportato per i robot cloud (V4/Prime). Usa invece le azioni standard dell'aspirapolvere (avvia, pausa, ferma, torna alla base, localizza)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "Il ripristino di questa parte viene registrato nel cloud iRobot e la connessione al cloud non è disponibile. Non è stato ripristinato nulla."
-    },
     "cloud_part_unknown": {
       "message": "Il cloud iRobot non elenca la parte {part} per questo robot, quindi il suo contatore non può essere ripristinato lì."
-    },
-    "cloud_part_reset_failed": {
-      "message": "Il cloud iRobot non ha ripristinato il contatore. {reason} Il contatore locale è rimasto invariato."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "Il cloud iRobot ha accettato la richiesta ma non ha confermato il ripristino. Il contatore locale è rimasto invariato."
     },
     "no_last_mission": {
       "message": "Il robot non ha segnalato alcun comando di pulizia precedente da ripetere."

@@ -44,6 +44,11 @@ def _hydrated(current_hr: int = 300) -> MaintenanceStore:
     return store
 
 
+def _left(store: MaintenanceStore, role: str, current_hr: int) -> int:
+    """The hours left the sensors show, from the cloud's counter."""
+    return int(store.role_usage(role, current_hr, {})[1])
+
+
 class TestRoleLookup:
     def test_every_fixture_part_resolves_to_a_role(self):
         roles = {part_role(p["part_id"]) for p in _parts()}
@@ -87,8 +92,8 @@ class TestTheJSeriesParts:
         """"~112 HRS LEFT" on the brushes; the filter used up."""
         store = MaintenanceStore()
         store.hydrate_from_cloud_parts(self._J9, 1556)
-        assert store.cloud_remaining_hours(IROBOT_PART_ROLE_MAIN_BRUSH) == 112
-        assert store.cloud_remaining_hours(IROBOT_PART_ROLE_FILTER) == 0
+        assert _left(store, IROBOT_PART_ROLE_MAIN_BRUSH, 1556) == 112
+        assert _left(store, IROBOT_PART_ROLE_FILTER, 1556) == 0
 
 
 class TestEveryClassicSeries:
@@ -105,7 +110,7 @@ class TestEveryClassicSeries:
     def test_the_i7_screen_is_reproduced(self):
         store = MaintenanceStore()
         store.hydrate_from_cloud_parts(self._I7, 1500)
-        assert {role: store.cloud_remaining_hours(role) for role in (
+        assert {role: _left(store, role, 1500) for role in (
             IROBOT_PART_ROLE_FILTER, IROBOT_PART_ROLE_SIDE_BRUSH,
             IROBOT_PART_ROLE_MAIN_BRUSH, IROBOT_PART_ROLE_CLEAN_BASE_BAG,
         )} == {
@@ -140,28 +145,7 @@ class TestCloudRemainingHours:
         ],
     )
     def test_converts_cloud_minutes_to_hours(self, role, expected_hours):
-        assert _hydrated().cloud_remaining_hours(role) == expected_hours
-
-    def test_none_for_role_the_robot_does_not_report(self):
-        store = MaintenanceStore()
-        store.hydrate_from_cloud_parts(
-            [p for p in _parts() if p["part_id"] != "36"], 300
-        )
-        assert store.cloud_remaining_hours(IROBOT_PART_ROLE_SIDE_BRUSH) is None
-
-    def test_none_before_any_hydration(self):
-        assert MaintenanceStore().cloud_remaining_hours(
-            IROBOT_PART_ROLE_FILTER
-        ) is None
-
-    def test_none_when_counter_is_not_minute_based(self):
-        """A non-minute counter cannot be divided into hours, so it must
-        report nothing rather than a wrong number."""
-        odd = dict(_parts()[0])
-        odd["count_type"] = "missions"
-        store = MaintenanceStore()
-        store.hydrate_from_cloud_parts([odd], 300)
-        assert store.cloud_remaining_hours(part_role(odd["part_id"])) is None
+        assert _left(_hydrated(), role, 300) == expected_hours
 
     def test_part_lookup_returns_the_record(self):
         rec = _hydrated().cloud_part_by_role(IROBOT_PART_ROLE_FILTER)

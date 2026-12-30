@@ -201,7 +201,6 @@ class TestWhichGuide:
     def test_the_robot_context(self, sku, prime, series, underside, bin_):
         ctx = cg.robot_context(sku, prime)
         assert (ctx.series, ctx.underside, ctx.bin) == (series, underside, bin_)
-        assert cg.variant_for(sku, prime) == underside
 
     def test_the_dock_from_the_parts_the_robot_has(self):
         from custom_components.roomba_plus.models import ConnectionType

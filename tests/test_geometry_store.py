@@ -234,19 +234,6 @@ class TestGeometryStoreDrift:
         gs.record_drift(0.5, 0.5)  # hypot ≈ 0.71 < 1.0
         assert gs.cumulative_drift_mm == pytest.approx(0.0)
 
-    def test_reset_drift(self):
-        gs = GeometryStore()
-        gs.cumulative_drift_mm = 250.0
-        gs.reset_drift()
-        assert gs.cumulative_drift_mm == pytest.approx(0.0)
-
-    def test_reset_drift_then_accumulate(self):
-        gs = GeometryStore()
-        gs.record_drift(200.0, 0.0)
-        gs.reset_drift()
-        gs.record_drift(50.0, 0.0)
-        assert gs.cumulative_drift_mm == pytest.approx(50.0)
-
 
 class TestDriftAutoWindow:
     """DRIFT-AUTO (v3.1.0) — sliding window replaces lifetime-sum trigger."""

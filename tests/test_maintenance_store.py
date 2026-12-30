@@ -230,18 +230,18 @@ class TestMaintenanceStoreDefaults:
         """Without any reset, remaining = threshold - lifetime_hours."""
         store = MaintenanceStore()
         # Robot has run 100 h, threshold 200 h → 100 h remaining
-        assert store.filter_remaining(100, 200) == 100
+        assert store.remaining_hours("filter", 100, 200) == 100
 
     def test_brush_remaining_no_reset(self):
         store = MaintenanceStore()
-        assert store.brush_remaining(50, 150) == 100
+        assert store.remaining_hours("main_brush", 50, 150) == 100
 
     def test_remaining_clamped_at_zero(self):
         """Remaining must never go negative."""
         store = MaintenanceStore()
         # Robot has run more hours than the threshold
-        assert store.filter_remaining(300, 200) == 0
-        assert store.brush_remaining(300, 150) == 0
+        assert store.remaining_hours("filter", 300, 200) == 0
+        assert store.remaining_hours("main_brush", 300, 150) == 0
 
 
 class TestMaintenanceStoreReset:
@@ -249,12 +249,12 @@ class TestMaintenanceStoreReset:
         store = MaintenanceStore()
         store.reset_filter(current_hr=400)
         # 50 hours after reset, threshold 200 → 150 remaining
-        assert store.filter_remaining(450, 200) == 150
+        assert store.remaining_hours("filter", 450, 200) == 150
 
     def test_reset_brush_restarts_counter(self):
         store = MaintenanceStore()
         store.reset_brush(current_hr=300)
-        assert store.brush_remaining(300, 150) == 150
+        assert store.remaining_hours("main_brush", 300, 150) == 150
 
     def test_reset_battery_stores_hr(self):
         store = MaintenanceStore()
@@ -267,13 +267,13 @@ class TestMaintenanceStoreReset:
         store.reset_filter(100)
         store.reset_filter(300)
         # From hr=300, threshold=200 → 200 remaining at hr=300
-        assert store.filter_remaining(300, 200) == 200
+        assert store.remaining_hours("filter", 300, 200) == 200
 
     def test_filter_remaining_after_reset_exact(self):
         """At threshold hours after reset, remaining = 0."""
         store = MaintenanceStore()
         store.reset_filter(200)
-        assert store.filter_remaining(400, 200) == 0
+        assert store.remaining_hours("filter", 400, 200) == 0
 
 
 class TestMaintenanceStoreDueItems:
@@ -331,7 +331,7 @@ class TestMaintenanceStoreDueItems:
         """Past threshold, still clamped at 0."""
         store = MaintenanceStore()
         store.reset_filter(200)
-        assert store.filter_remaining(500, 200) == 0
+        assert store.remaining_hours("filter", 500, 200) == 0
 
     def _cloud_part(self, part_id, *, count_used=0, count_remaining=100,
                      count_type="minutes", last_updated_ts=1700000000):
@@ -461,8 +461,8 @@ class TestMaintenanceStoreSerialisation:
         assert store2.filter_reset_hr  == 100
         assert store2.brush_reset_hr   == 200
         assert store2.battery_reset_hr == 300
-        assert store2.filter_remaining(250, 200) == 50
-        assert store2.brush_remaining(350, 200) == 50
+        assert store2.remaining_hours("filter", 250, 200) == 50
+        assert store2.remaining_hours("main_brush", 350, 200) == 50
 
     def test_load_missing_keys_defaults_to_zero(self):
         """Partial data (missing keys) must not crash."""
@@ -628,8 +628,8 @@ class TestSerialisationRoundTrip:
         assert store2.brush_reset_at == store.brush_reset_at
         assert store2.battery_reset_at == store.battery_reset_at
         # Calculations still correct
-        assert store2.filter_remaining(250, 200) == 50
-        assert store2.brush_remaining(350, 200) == 50
+        assert store2.remaining_hours("filter", 250, 200) == 50
+        assert store2.remaining_hours("main_brush", 350, 200) == 50
 
     def test_reset_at_is_valid_iso_after_round_trip(self):
         store = MaintenanceStore()
@@ -790,10 +790,10 @@ class TestMaintenanceDueLogic:
         store.filter_reset_hr = filter_reset_hr
         store.brush_reset_hr = brush_reset_hr
         items = []
-        if store.filter_remaining(current_hr, filter_threshold) == 0:
+        if store.remaining_hours("filter", current_hr, filter_threshold) == 0:
             items.append("filter")
         brush_key = "pad" if is_mop_device else "brush"
-        if store.brush_remaining(current_hr, brush_threshold) == 0:
+        if store.remaining_hours("main_brush", current_hr, brush_threshold) == 0:
             items.append(brush_key)
         return items
 
@@ -1072,9 +1072,9 @@ class TestSelfCalibratingMaintenance:
         ms.reset_filter(10)
         ms.reset_filter(70)   # learned = 60h interval; filter_reset_hr = 70
         # 10h after last reset: 60 - 10 = 50h remaining
-        assert ms.filter_remaining(current_hr=80, threshold=120) == 50
+        assert ms.remaining_hours("filter", current_hr=80, threshold=120) == 50
         # 60h after last reset: exactly at boundary → 0h remaining
-        assert ms.filter_remaining(current_hr=130, threshold=120) == 0
+        assert ms.remaining_hours("filter", current_hr=130, threshold=120) == 0
 
     def test_filter_remaining_round_not_truncate(self):
         """round() not int() — fractional learned hours round to nearest integer."""
@@ -1084,9 +1084,9 @@ class TestSelfCalibratingMaintenance:
         ms.reset_filter(60)   # filter_reset_hr = 60, learned = 60h
         ms.reset_filter(120)  # filter_reset_hr = 120, learned = median([60,60]) = 60
         # 60h after last reset (hr=180): remaining = 60 - 60 = 0 (at boundary)
-        assert ms.filter_remaining(current_hr=180, threshold=120) == 0
+        assert ms.remaining_hours("filter", current_hr=180, threshold=120) == 0
         # 59h after last reset: 1h remaining
-        assert ms.filter_remaining(current_hr=179, threshold=120) == 1
+        assert ms.remaining_hours("filter", current_hr=179, threshold=120) == 1
 
     def test_brush_reset_history_populated(self):
         ms = MaintenanceStore()
@@ -1331,7 +1331,7 @@ class TestMaintenanceColdStartBaseline:
 
 class TestSymmetricLocalResetSlots:
     """All four maintenance roles go through the same local-slot mechanism
-    (IROBOT_PART_ROLE_TO_STORE_SLOT / reset_baseline_for_role) — side_brush
+    (CONSUMABLE_ROLES / reset_baseline_for_role) — side_brush
     and clean_base_bag are symmetric with filter/main_brush, not a special
     cloud-only case."""
 
@@ -1369,7 +1369,7 @@ class TestSymmetricLocalResetSlots:
     def test_hydration_populates_local_slots_for_all_four_roles(self):
         """hydrate_from_cloud_parts() reconstructs reset_hr/reset_at for
         side_brush/clean_base_bag exactly as it already does for
-        filter/main_brush — same code path, extended IROBOT_PART_ROLE_TO_STORE_SLOT."""
+        filter/main_brush — same code path, extended CONSUMABLE_ROLES."""
         store = MaintenanceStore()
         store.hydrate_from_cloud_parts([
             {"part_id": "35", "count_used": 600, "count_remaining": 3000,
@@ -1700,16 +1700,6 @@ class TestMaintenanceCloudValues:
         assert _iso_from_epoch(0) is None
 
     @pytest.mark.parametrize("record,erwartet", [
-        ({"count_type": "minutes", "minutes_remaining": 600}, 10),   # older field name
-        ({"count_type": "minutes"}, None),                           # neither field
-        ({"count_type": "minutes", "count_remaining": "abc"}, None),  # garbage
-    ])
-    def test_remaining_hours(self, record, erwartet):
-        s = _store()
-        s.cloud_parts = {"p": {"role": "r", **record}}
-        assert s.cloud_remaining_hours("r") == erwartet
-
-    @pytest.mark.parametrize("record,erwartet", [
         ({"count_type": "minutes", "count_used": 60, "minutes_remaining": 540}, 10),
         ({"count_type": "minutes", "count_used": 60}, None),
         ({"count_type": "minutes", "count_used": "x", "count_remaining": 1}, None),
@@ -1838,7 +1828,7 @@ class TestLearnedLifespanIgnoresWhatIsNotALifespan:
         store.reset_filter(0)
         store.reset_filter(1556)
         assert store.learned_filter_hours is None
-        assert store.filter_remaining(current_hr=1556, threshold=60) == 60
+        assert store.remaining_hours("filter", current_hr=1556, threshold=60) == 60
 
     @pytest.mark.parametrize(
         ("slot", "role", "default"),

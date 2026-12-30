@@ -164,12 +164,6 @@ class MissionTrajectoryStore:
     def mission_count(self) -> int:
         return len(self._missions)
 
-    def last_n(self, n: int) -> list[dict[str, Any]]:
-        """Most recent n missions, newest-last (same order as .missions)."""
-        if n <= 0:
-            return []
-        return list(self._missions)[-n:]
-
 
 def _clean_runs(raw: Any, n_points: int) -> list[list[float]]:
     """Learned stretches as [start, end, dx, dy], with the turn at the end if

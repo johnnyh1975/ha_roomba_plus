@@ -26,12 +26,16 @@ def _clean():
     reset_for_tests()
 
 
-def _swallow(site, fail=True):
-    from custom_components.roomba_plus.structural_failures import swallow
+def _attempt(site, fail=True):
+    from custom_components.roomba_plus.structural_failures import (
+        record_failure,
+        record_success,
+    )
 
-    with swallow(site):
-        if fail:
-            raise TypeError("missing 1 required positional argument")
+    if fail:
+        record_failure(site)
+    else:
+        record_success(site)
 
 
 class TestAPathThatNeverWorksBecomesLoud:
@@ -43,7 +47,7 @@ class TestAPathThatNeverWorksBecomesLoud:
             diagnostic_info,
         )
 
-        _swallow("history import")
+        _attempt("history import")
 
         assert "history import" in diagnostic_info()
 
@@ -51,8 +55,8 @@ class TestAPathThatNeverWorksBecomesLoud:
         import logging
 
         with caplog.at_level(logging.WARNING):
-            _swallow("history import")
-            _swallow("history import")
+            _attempt("history import")
+            _attempt("history import")
 
         assert "never once succeeded" in caplog.text
 
@@ -64,7 +68,7 @@ class TestAPathThatNeverWorksBecomesLoud:
 
         with caplog.at_level(logging.WARNING):
             for _ in range(20):
-                _swallow("history import")
+                _attempt("history import")
 
         assert caplog.text.count("never once succeeded") == 1
 
@@ -76,9 +80,9 @@ class TestAPathThatHasWorkedStaysQuiet:
         import logging
 
         with caplog.at_level(logging.WARNING):
-            _swallow("cloud read", fail=False)
+            _attempt("cloud read", fail=False)
             for _ in range(10):
-                _swallow("cloud read")
+                _attempt("cloud read")
 
         assert "never once succeeded" not in caplog.text
 
@@ -87,9 +91,9 @@ class TestAPathThatHasWorkedStaysQuiet:
             diagnostic_info,
         )
 
-        _swallow("cloud read", fail=False)
-        _swallow("cloud read")
-        _swallow("cloud read")
+        _attempt("cloud read", fail=False)
+        _attempt("cloud read")
+        _attempt("cloud read")
 
         assert diagnostic_info() == {}
 
@@ -98,8 +102,8 @@ class TestAPathThatHasWorkedStaysQuiet:
             diagnostic_info,
         )
 
-        _swallow("cloud read")
-        _swallow("cloud read", fail=False)
+        _attempt("cloud read")
+        _attempt("cloud read", fail=False)
 
         assert diagnostic_info() == {}
 
@@ -113,31 +117,11 @@ class TestSitesAreIndependent:
         )
 
         with caplog.at_level(logging.WARNING):
-            _swallow("broken", fail=True)
-            _swallow("broken", fail=True)
-            _swallow("healthy", fail=False)
+            _attempt("broken", fail=True)
+            _attempt("broken", fail=True)
+            _attempt("healthy", fail=False)
 
         assert list(diagnostic_info()) == ["broken"]
-
-
-class TestTheExceptionStillDoesNotEscape:
-    """Whatever else changes, the caller must not start seeing
-    exceptions it never saw before -- that would turn a quiet defect into
-    a broken entity."""
-
-    def test_nothing_propagates(self):
-        _swallow("anything")
-        _swallow("anything")
-        _swallow("anything")
-
-    def test_a_success_path_runs_to_the_end(self):
-        from custom_components.roomba_plus.structural_failures import swallow
-
-        reached = []
-        with swallow("fine"):
-            reached.append(1)
-
-        assert reached == [1]
 
 
 class TestTheSitesThatWereActuallyBroken:
@@ -214,7 +198,7 @@ class TestTheSitesThatWereActuallyBroken:
             _structural_diagnostics,
         )
 
-        _swallow("some path")
-        _swallow("some path")
+        _attempt("some path")
+        _attempt("some path")
 
         assert "some path" in _structural_diagnostics()

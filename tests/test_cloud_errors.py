@@ -190,8 +190,3 @@ class TestTheReasonAsASentence:
         with patch.object(cloud_errors, "async_get_translations", side_effect=RuntimeError("x")):
             text = await cloud_errors.async_reason_text(hass, RestServerError("x", 503))
         assert text == "server_error"
-
-    def test_no_message_names_an_exception_class_any_more(self):
-        texts = _load(None)["exceptions"]
-        assert "{error}" not in texts["cloud_part_reset_failed"]["message"]
-        assert "{reason}" in texts["cloud_part_reset_failed"]["message"]

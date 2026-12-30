@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "send_command is not supported for cloud (V4/Prime) robots yet. Use the standard vacuum actions instead (start, pause, stop, return to base, locate)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "Resetting this part is recorded with iRobot's cloud, and the cloud connection is not available. Nothing was reset."
-    },
     "cloud_part_unknown": {
       "message": "iRobot's cloud does not list the part {part} for this robot, so its counter cannot be reset there."
-    },
-    "cloud_part_reset_failed": {
-      "message": "iRobot's cloud did not reset the counter. {reason} The local counter was left unchanged."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "iRobot's cloud accepted the request but did not confirm the reset. The local counter was left unchanged."
     },
     "no_last_mission": {
       "message": "The robot has not reported a previous cleaning command to repeat."

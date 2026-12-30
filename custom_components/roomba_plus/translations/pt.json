@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "O send_command ainda não é suportado para robôs na nuvem (V4/Prime). Use antes as ações normais do aspirador (iniciar, pausar, parar, regressar à base, localizar)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "A reposição desta peça é registada na nuvem iRobot e a ligação à nuvem não está disponível. Nada foi reposto."
-    },
     "cloud_part_unknown": {
       "message": "A nuvem iRobot não lista a peça {part} para este robô, por isso o seu contador não pode ser reposto lá."
-    },
-    "cloud_part_reset_failed": {
-      "message": "A nuvem iRobot não repôs o contador. {reason} O contador local ficou inalterado."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "A nuvem iRobot aceitou o pedido, mas não confirmou a reposição. O contador local ficou inalterado."
     },
     "no_last_mission": {
       "message": "O robô não comunicou nenhum comando de limpeza anterior para repetir."

@@ -318,15 +318,6 @@ class GeometryStore:
         mean = sum(self.recent_drifts_mm) / len(self.recent_drifts_mm)
         return mean < _RECENT_DRIFT_RECOVERY_MM
 
-    def reset_drift(self) -> None:
-        """Forget the drift, after the user confirmed the layout."""
-        _LOGGER.debug(
-            "GeometryStore: drift reset (was %.0f mm cumulative, window=%s)",
-            self.cumulative_drift_mm, self.recent_drifts_mm,
-        )
-        self.cumulative_drift_mm = 0.0
-        self.recent_drifts_mm = []
-
 
     def apply_user_edit(self, payload: dict[str, Any]) -> None:
         """Replace all the user drew by a checked payload. Leaves the found doors alone and

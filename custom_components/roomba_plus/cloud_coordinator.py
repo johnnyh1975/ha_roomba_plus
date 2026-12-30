@@ -83,7 +83,6 @@ _UMF_RETRY_LIMIT = 6
 _MIN_UNAVAILABLE = timedelta(minutes=2)
 
 
-
 def _normalize_mission_history(raw: dict[str, Any]) -> dict[str, Any]:
     """Normalize a raw /missionhistory record into a consistent shape.
 
@@ -1719,15 +1718,6 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "keepout":  len(self.keepout_zones),
             "observed": len(self.observed_zone_centroids),
         }
-
-    @property
-    def zone_id_set(self) -> set[str]:
-        """IA74-ZONE full (v2.7.0) — return set of clean zone IDs from active pmap.
-
-        Used by async_clean_segments to distinguish zone segments (zid type)
-        from room segments (rid type) when processing CLEAN_AREA segment IDs.
-        """
-        return {z["id"] for z in self.zones if z.get("id")}
 
     async def _robot_version_orientation(
         self,

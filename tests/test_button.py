@@ -189,7 +189,6 @@ def _make_roomba():
 # tests in this file still use them.
 
 
-
 def _fav_button(favorite):
     entry = _make_config_entry(has_cloud=True)
     roomba = _make_roomba()
@@ -471,76 +470,6 @@ class TestCleanZoneButton:
         p = _sent(b)
         assert p["pmap_id"] == "p2" and p["regions"][0]["region_id"] == "3"
         assert "user_pmapv_id" not in p
-
-
-class TestCloudPartReset:
-
-    def _b(self, *, record, result=None, error=None):
-        b = btn._CloudPartResetButton.__new__(btn._CloudPartResetButton)
-        b._cloud_role = next(iter(btn.IROBOT_PART_ROLE_TO_STORE_SLOT))
-        slot = btn.IROBOT_PART_ROLE_TO_STORE_SLOT[b._cloud_role]
-        store = MagicMock()
-        store.cloud_part_by_role.return_value = record
-        cc = MagicMock()
-        cc.api.set_robot_part_counter = AsyncMock(side_effect=error, return_value=result or {})
-        cc.async_request_refresh = AsyncMock()
-        b._config_entry = make_entry()
-        b._config_entry.runtime_data.cloud_coordinator = cc
-        b._config_entry.runtime_data.blid = "B"
-        b._maintenance_store = lambda: store
-        b._current_hr = lambda: 321
-        b._save = AsyncMock()
-        return b, store, cc, slot
-
-    @pytest.mark.asyncio
-    async def test_a_confirmed_cloud_reset_resets_the_local_counter_too(self):
-        b, store, cc, slot = self._b(record={"part_id": "p7"}, result={"num_parts": 1})
-        await b.async_press()
-        cc.api.set_robot_part_counter.assert_awaited_once_with("B", "p7", 0)
-        getattr(store, f"reset_{slot}").assert_called_once_with(321)
-        b._save.assert_awaited_once()
-        cc.async_request_refresh.assert_awaited_once()
-
-    @pytest.mark.parametrize("kw,key", [
-        ({"record": None}, "cloud_part_unknown"),                                   # cloud knows no such part
-        ({"record": {"part_id": ""}}, "cloud_part_unknown"),                        # part without an id
-        ({"record": {"part_id": "p7"}, "error": RuntimeError()}, "cloud_part_reset_failed"),
-        ({"record": {"part_id": "p7"}, "result": {"num_parts": 0}}, "cloud_part_reset_not_confirmed"),
-    ], ids=["no_part", "no_id", "cloud_error", "not_confirmed"])
-    @pytest.mark.asyncio
-    async def test_without_confirmation_the_local_counter_is_left(self, kw, key):
-        b, store, _cc, slot = self._b(**kw)
-        with pytest.raises(HomeAssistantError) as exc_info:
-            await b.async_press()
-        assert exc_info.value.translation_key == key
-        getattr(store, f"reset_{slot}").assert_not_called()
-        b._save.assert_not_awaited()
-
-
-class TestCloudPartResetSaysWhy:
-
-    @pytest.mark.asyncio
-    async def test_the_message_carries_the_reason_as_a_sentence(self, monkeypatch):
-        """Until 4.3 the placeholder held the exception's class name --
-        "RestServerError" in a German sentence."""
-        from roombapy_prime import RestServerError
-
-        from custom_components.roomba_plus import cloud_errors
-
-        b, _store, _cc, _slot = TestCloudPartReset()._b(
-            record={"part_id": "p7"}, error=RestServerError("x", 503)
-        )
-        seen = []
-
-        async def reason_text(hass, exc):
-            seen.append(exc)
-            return "SENTENCE."
-
-        monkeypatch.setattr(cloud_errors, "async_reason_text", reason_text)
-        with pytest.raises(HomeAssistantError) as exc_info:
-            await b.async_press()
-        assert exc_info.value.translation_placeholders == {"reason": "SENTENCE."}
-        assert isinstance(seen[0], RestServerError)
 
 
 class TestRepeatLastMission:
@@ -978,15 +907,6 @@ class TestUniqueIdsAndRoles:
         button = _button(CleanBaseBagResetButton, _entry(_store()))
         assert button._attr_translation_key == "reset_clean_base_bag"
 
-    def test_neither_carries_a_cloud_role_any_more(self):
-        """`_cloud_role` belonged to `_CloudPartResetButton`, which put
-        the cloud write first and returned before touching the local
-        store if it failed. Both buttons now derive from
-        `_MaintenanceResetButton`: local write, then a best-effort cloud
-        report — the order FilterResetButton has always used."""
-        for cls in (SideBrushResetButton, CleanBaseBagResetButton):
-            assert not hasattr(cls, "_cloud_role")
-
 
 class TestPressWritesTheCloudCounter:
     @pytest.mark.asyncio
@@ -1049,13 +969,9 @@ class TestPressWritesTheCloudCounter:
 class TestPressFailureHandling:
     """A cloud outage must not cost the user their local reset.
 
-    The old contract was the reverse: `_CloudPartResetButton` recorded
-    the replacement with iRobot FIRST and returned before touching the
-    local store if that failed, warning "could not record replacement".
-    That made the whole feature unavailable to Classic robots, which
-    never receive consumable_parts at all.
+    A Classic robot never receives consumable_parts at all.
 
-    Both buttons now follow FilterResetButton: write locally, save, then
+    Both buttons follow FilterResetButton: write locally, save, then
     report to the cloud best-effort. `_async_push_part_reset_to_cloud`
     catches its own exceptions, so a press never raises either way.
     """

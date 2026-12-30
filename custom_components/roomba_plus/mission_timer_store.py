@@ -72,7 +72,6 @@ class MissionTimerStore:
         #: `{"room", "seconds", "accepted", "reason"}`, accepted always True.
         self.learned_rooms: list[dict[str, Any]] = []
         self._room_listeners: list[Callable[[], None]] = []
-        self.recharge_positions: list[int] = []
         self.snapshot_ts: float = 0.0
         self._last_phase_ts: float = 0.0
         # run_sec when the current room was entered.
@@ -120,7 +119,6 @@ class MissionTimerStore:
             self.total_estimated_sec  = data.get("total_estimated_sec")
             self.planned_rooms        = data.get("planned_rooms") or []
             self.current_room_idx     = int(data.get("current_room_idx", 0))
-            self.recharge_positions   = data.get("recharge_positions") or []
             self.room_entered_run_sec = float(data.get("room_entered_run_sec", 0))
             self.room_estimates_sec  = data.get("room_estimates_sec") or []
             self.visited_rooms = [
@@ -161,7 +159,6 @@ class MissionTimerStore:
             "total_estimated_sec": self.total_estimated_sec,
             "planned_rooms":       self.planned_rooms,
             "current_room_idx":    self.current_room_idx,
-            "recharge_positions":  self.recharge_positions,
             "room_entered_run_sec": self.room_entered_run_sec,
             "room_estimates_sec":  self.room_estimates_sec,
             "visited_rooms":       self.visited_rooms,
@@ -234,7 +231,6 @@ class MissionTimerStore:
             self.run_sec             = 0.0
             self.current_room_idx    = 0
             self.room_progress_observed = False
-            self.recharge_positions  = []
             self._last_phase_ts      = 0.0
             self.room_entered_run_sec = 0.0
             self.visited_rooms       = []
@@ -265,12 +261,6 @@ class MissionTimerStore:
         """Fill in estimates that were missing at the start; nothing else changes."""
         self.total_estimated_sec = total_estimated_sec
         self.room_estimates_sec  = room_estimates_sec or []
-        self._schedule_save(hass, entry_id)
-
-    def on_recharge(self, hass: HomeAssistant, entry_id: str) -> None:
-        """Note in which room the robot broke off to recharge."""
-        if self.current_room_idx not in self.recharge_positions:
-            self.recharge_positions.append(self.current_room_idx)
         self._schedule_save(hass, entry_id)
 
     def note_standing(self, standing: bool, hass: HomeAssistant, entry_id: str) -> None:
@@ -315,7 +305,6 @@ class MissionTimerStore:
             self.current_room_idx = 0
             self.room_progress_observed = False
             self.room_entered_run_sec = 0.0
-            self.recharge_positions = []
             self.visited_rooms = []
             self.room_from_position = False
             self.rooms_from_positions = False
@@ -503,7 +492,6 @@ class MissionTimerStore:
         self.total_estimated_sec = None
         self.planned_rooms       = []
         self.current_room_idx    = 0
-        self.recharge_positions  = []
         self.room_entered_run_sec = 0.0
         self.room_estimates_sec  = []
         self.visited_rooms       = []

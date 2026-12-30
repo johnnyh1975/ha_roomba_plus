@@ -20,7 +20,7 @@ class TestInitialState:
         assert store.rooms == []
         assert store.doors == []
         assert store.outline_points == []
-        assert store.has_snapshot is False
+        assert not store.snapshotted_at
 
     def test_due_immediately_when_never_snapshotted(self):
         store = FreezeSnapshotStore()
@@ -63,7 +63,7 @@ class TestSnapshot:
         assert store.doors == doors
         assert store.outline_points == [[100.0, 200.0], [300.0, 400.0]]
         assert store.snapshotted_at == "2026-07-02T12:00:00"
-        assert store.has_snapshot is True
+        assert store.snapshotted_at
 
     def test_overwrites_previous_snapshot(self):
         store = FreezeSnapshotStore()
@@ -116,7 +116,7 @@ class TestPersistence:
         store_mock.async_load = AsyncMock(return_value=None)
         with patch("homeassistant.helpers.storage.Store", return_value=store_mock):
             await store.async_load(MagicMock(), "e1")
-        assert store.has_snapshot is False
+        assert not store.snapshotted_at
 
     @pytest.mark.asyncio
     async def test_wrong_version_discarded(self):
@@ -141,4 +141,4 @@ class TestPersistence:
             await store.async_load(MagicMock(), "e1")
         assert store.rooms == []
         assert store.outline_points == []
-        assert store.has_snapshot is False
+        assert not store.snapshotted_at

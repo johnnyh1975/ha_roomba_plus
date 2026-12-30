@@ -118,26 +118,6 @@ class TestThetaStorage:
         assert store.missions[0]["thetas"] == []
 
 
-class TestLastN:
-    def test_last_n_returns_most_recent(self):
-        store = MissionTrajectoryStore()
-        for i in range(5):
-            store.record_mission(f"m{i}", [(float(i), 0.0)])
-        last2 = store.last_n(2)
-        assert [m["mission_key"] for m in last2] == ["m3", "m4"]
-
-    def test_last_n_larger_than_available_returns_all(self):
-        store = MissionTrajectoryStore()
-        store.record_mission("m1", [(0.0, 0.0)])
-        assert len(store.last_n(10)) == 1
-
-    def test_last_n_zero_or_negative_returns_empty(self):
-        store = MissionTrajectoryStore()
-        store.record_mission("m1", [(0.0, 0.0)])
-        assert store.last_n(0) == []
-        assert store.last_n(-1) == []
-
-
 class TestPersistence:
     @pytest.mark.asyncio
     async def test_save_load_roundtrip(self):

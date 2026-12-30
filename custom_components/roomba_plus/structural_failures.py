@@ -32,9 +32,7 @@ anything can fail for reasons that resolve themselves.
 
 from __future__ import annotations
 
-import contextlib
 import logging
-from collections.abc import Iterator
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -82,30 +80,6 @@ def record_failure(site: str, detail: str = "") -> bool:
         site, entry[0], f" Detail: {detail}" if detail else "",
     )
     return True
-
-
-@contextlib.contextmanager
-def swallow(site: str, detail: str = "") -> Iterator[None]:
-    """Swallows an exception, but not silently forever.
-
-    Drop-in for the `try/except Exception: _LOGGER.debug(...)` this
-    project has thirty-eight of. Transient failures stay at DEBUG;
-    a path that has never worked says so once, at WARNING.
-
-    Deliberately catches Exception rather than a narrow set. The point
-    is not to be selective about what goes wrong -- it is to notice that
-    something ALWAYS goes wrong here.
-    """
-    try:
-        yield
-    except Exception:  # noqa: BLE001
-        # The traceback goes to DEBUG either way -- the warning says
-        # THAT something is structurally broken, the debug line says
-        # what. Someone acting on the warning needs both.
-        record_failure(site, detail)
-        _LOGGER.debug("roomba_plus: %s failed", site, exc_info=True)
-    else:
-        record_success(site)
 
 
 def diagnostic_info() -> dict[str, dict[str, Any]]:

@@ -44,7 +44,6 @@ from typing import TYPE_CHECKING, Any, Literal
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
-from roombapy_prime.auth import is_classic_sku
 
 from .const import (
     CLEAN_BASE_SEEN_KEY,
@@ -144,11 +143,6 @@ class RobotCapabilities:
         """Persistent maps: a Classic robot reporting `pmaps`, or Prime."""
         return self.map_tier is MapCapability.SMART
 
-    @property
-    def offers_fan_speed(self) -> bool:
-        """The vacuum card's speed control: Prime suction, Classic carpet boost."""
-        return self.is_prime or self.carpet_boost
-
     def setup_view(self) -> dict[str, str]:
         """What setup decides from: generation, map tier, kind, dock."""
         return {
@@ -157,18 +151,6 @@ class RobotCapabilities:
             "kind": self.kind,
             "dock": self.dock,
         }
-
-
-def generation_for_sku(sku: str | None) -> Generation:
-    """Classic only for an SKU known to be Classic; anything else is Prime.
-
-    DECIDED 28.11. (4.7-6, "im Zweifel Prime"). Classic is the closed,
-    older generation and its table is complete; every new model is
-    Prime. An SKU in neither table is far more likely a new Prime robot
-    than a missed Classic one, and a Classic robot that reports no SKU
-    can still be added by hand.
-    """
-    return "classic" if is_classic_sku(sku) else "prime"
 
 
 def _kind(reported: Mapping[str, Any], sku: str | None) -> Kind:

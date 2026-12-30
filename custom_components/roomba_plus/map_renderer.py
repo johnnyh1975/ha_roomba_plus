@@ -370,8 +370,6 @@ class MapRenderer:
             self._last_png = None
         _LOGGER.debug("MapRenderer: mission reset")
 
-    # Not used any more; see _allowed_step_mm.
-    _MAX_POSE_JUMP_MM: float = 500.0
     #: The least speed taken, and the one before enough steps are known. The robot
     #: drives about 300 mm/s.
     _MAX_SPEED_MM_S: float = 350.0

@@ -3068,17 +3068,8 @@
     "send_command_prime_unsupported": {
       "message": "send_command nie jest jeszcze obsługiwane dla robotów chmurowych (V4/Prime). Użyj zamiast tego standardowych akcji odkurzacza (start, pauza, stop, powrót do stacji, lokalizuj)."
     },
-    "cloud_part_reset_unavailable": {
-      "message": "Reset tej części jest zapisywany w chmurze iRobot, a połączenie z chmurą jest niedostępne. Nic nie zostało zresetowane."
-    },
     "cloud_part_unknown": {
       "message": "Chmura iRobot nie wymienia części {part} dla tego robota, więc nie można tam zresetować jej licznika."
-    },
-    "cloud_part_reset_failed": {
-      "message": "Chmura iRobot nie zresetowała licznika. {reason} Licznik lokalny pozostał bez zmian."
-    },
-    "cloud_part_reset_not_confirmed": {
-      "message": "Chmura iRobot przyjęła żądanie, ale nie potwierdziła resetu. Licznik lokalny pozostał bez zmian."
     },
     "no_last_mission": {
       "message": "Robot nie zgłosił wcześniejszego polecenia sprzątania do powtórzenia."
