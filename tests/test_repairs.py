@@ -3614,7 +3614,10 @@ class TestNewRoomsNotice:
         ):
             form = await flow.async_step_init()
         assert form["type"] == "form"
-        assert {str(k) for k in form["data_schema"].schema} == {"Area 1", "Area 4"}
+        # The number stands in the field: the dialog shows no label for it.
+        assert {
+            str(k): v.config["prefix"] for k, v in form["data_schema"].schema.items()
+        } == {"Area 1": "1:", "Area 4": "4:"}
         assert form["description_placeholders"] == {
             "map": "![map](/x)", "robot": "Upstairs", "zone_ids": "1, 4",
         }

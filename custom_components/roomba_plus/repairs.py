@@ -553,7 +553,13 @@ class AreaNamingRepairFlow(_FixFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(area_field(room.id), default=room.name or vol.UNDEFINED): str
+                    # The number inside the field: a repair dialog shows no
+                    # label for a field strings.json does not name.
+                    vol.Optional(
+                        area_field(room.id), default=room.name or vol.UNDEFINED,
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(prefix=f"{area_number(room.id)}:")
+                    )
                     for room in unnamed
                 }
             ),
