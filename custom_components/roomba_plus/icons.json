@@ -647,9 +647,6 @@
       "prime_autoevac_frequency": {
         "default": "mdi:delete-empty"
       },
-      "smart_zones_need_naming": {
-        "default": "mdi:map-marker-question-outline"
-      },
       "prime_zone_select": {
         "default": "mdi:floor-plan"
       },
@@ -706,9 +703,6 @@
       "prime_schedule": {
         "default": "mdi:calendar-clock"
       },
-      "prime_not_connected": {
-        "default": "mdi:lan-disconnect"
-      },
       "prime_quiet_hours_active": {
         "default": "mdi:sleep"
       }
@@ -731,9 +725,6 @@
       },
       "cleaning_map": {
         "default": "mdi:map-marker-path"
-      },
-      "zones_need_naming": {
-        "default": "mdi:map-marker-question-outline"
       }
     },
     "binary_sensor": {
@@ -818,9 +809,6 @@
     "calendar": {
       "schedule": {
         "default": "mdi:calendar-clock"
-      },
-      "calendar_room_not_found": {
-        "default": "mdi:calendar-remove-outline"
       },
       "maintenance": {
         "default": "mdi:wrench-clock"

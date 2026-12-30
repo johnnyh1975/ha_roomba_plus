@@ -66,7 +66,6 @@ KNOWN: dict[str, int] = {
     "test_prime_schedule_switch.py": 3,
     "test_prime_setup.py": 3,
     "test_quality_scale.py": 5,
-    "test_repo_shape_guards.py": 15,
     "test_robot_profile_store.py": 1,
     "test_room_cleaning.py": 3,
     "test_select.py": 6,
@@ -76,10 +75,8 @@ KNOWN: dict[str, int] = {
     "test_sensor_prime.py": 2,
     "test_sensor_rooms.py": 8,
     "test_services.py": 2,
-    "test_stage0_guards.py": 17,
     "test_switch.py": 7,
     "test_todo.py": 2,
-    "test_translations.py": 18,
     "test_withheld_features.py": 2,
 }
 

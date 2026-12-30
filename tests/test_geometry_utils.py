@@ -94,3 +94,13 @@ class TestLabelPoint:
         u_shape = [(0, 0), (30, 0), (30, 30), (20, 30), (20, 10), (10, 10), (10, 30), (0, 30)]
         for poly in (l_shape, u_shape):
             assert point_in_polygon(*label_point(poly), poly)
+
+
+class TestPointInPolygon:
+    def test_it_still_answers_the_obvious_cases(self):
+        from custom_components.roomba_plus.geometry_utils import point_in_polygon
+
+        square = [(0, 0), (10, 0), (10, 10), (0, 10)]
+
+        assert point_in_polygon(5, 5, square) is True
+        assert point_in_polygon(15, 5, square) is False
