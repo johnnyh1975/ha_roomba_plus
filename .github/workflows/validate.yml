@@ -518,6 +518,11 @@ jobs:
       - name: Check no new silent broad except
         run: python3 scripts/check_silent_excepts.py
 
+      # A function of hundreds of lines is hard to change safely; the
+      # count of those of 100 and of 200 code lines may only go down (#352).
+      - name: Check no new large function
+        run: python3 scripts/check_function_size.py
+
       # A test that looks for a line in the source passes with the
       # behaviour broken; the count may only go down (#352).
       - name: Check no new test reads the source
