@@ -6029,11 +6029,11 @@ class TestTheCloudMergeIsShownAtOnce:
         await robot.unload()
         key = f"roomba_plus_missions_{entry.entry_id}"
         hass_storage[key] = {"version": 1, "key": key, "data": {"records": [{
-            "id": "m_1750000000", "result": "completed",
-            "started_at": "2025-06-15T15:06:40+00:00", "ended_at": "2025-06-15T15:36:40+00:00",
+            "id": "m_1787800000", "result": "completed",
+            "started_at": "2026-08-27T03:06:40+00:00", "ended_at": "2026-08-27T03:36:40+00:00",
             "last_cleaned_rooms": ["Salon", "Kuchnia"],
             "timeline": {"finEvents": [
-                {"type": "room", "ts": 1750000100, "ets": 1750001000,
+                {"type": "room", "ts": 1787800100, "ets": 1787801000,
                  "room": {"rid": "4", "status": 0, "area": 100, "totalArea": 100}},
             ]},
         }]}}
