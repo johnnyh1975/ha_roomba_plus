@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 import sys
 import os
 import types
@@ -699,62 +698,6 @@ class TestAsyncEvaluate:
         coord.missions = coord.cloud_missions = cloud_missions(None)  # triggers AttributeError inside
         # Should complete without raising
         await mgr.async_evaluate(coord, "test_entry")
-
-
-class TestPerRefreshBackfillWiring:
-    """v2.9.0 — _on_cloud_refresh_complete must call backfill_from_cloud()
-    on EVERY cloud refresh, not merge_latest_from_cloud() (single-shot,
-    only ever tried the newest record once, no retry). Root cause of
-    Thonno's stale last_cleaned_rooms report: if that one attempt missed
-    (e.g. local ended_at drifted outside the ±120s match tolerance — more
-    likely while a mission's end confirmation was delayed, see the v2.8.7
-    stuck-mission fix), the record's timeline/analytics fields stayed
-    missing forever, since nothing else ever revisited that record until
-    the next HA restart's one-time backfill_from_cloud() pass.
-
-    __init__.py's _on_cloud_refresh_complete is a closure nested inside
-    async_setup_entry — not independently importable/callable — so this
-    is a source-text check (same technique already used in
-    test_presence_manager.py's record_clean_event placement test) rather
-    than an execution test.
-    """
-
-    def _init_source(self) -> str:
-        import inspect
-        import custom_components.roomba_plus.callbacks as cb_mod
-        return inspect.getsource(cb_mod)
-
-    def _refresh_handler_body(self) -> str:
-        src = self._init_source()
-        idx = src.find("def _on_cloud_refresh_complete()")
-        assert idx != -1, "_on_cloud_refresh_complete definition not found in callbacks.py"
-        return src[idx:idx + 3000]
-
-    def test_backfill_from_cloud_is_called_in_refresh_handler(self):
-        import inspect
-
-        from custom_components.roomba_plus.callbacks import backfill_and_reassess
-
-        body = self._refresh_handler_body()
-        # Through the helper since 4.5.0, which gives the missions it
-        # filled in their second verdict (roomba_plus_mission_reassessed).
-        assert "backfill_and_reassess(hass, config_entry, ms," in body and (
-            "store.backfill_from_cloud(cloud_missions)" in inspect.getsource(backfill_and_reassess)
-        ), (
-            "backfill_from_cloud() must be called on every cloud refresh — "
-            "merge_latest_from_cloud()'s single-shot-no-retry design left "
-            "records permanently missing their timeline/analytics fields "
-            "whenever its one match attempt failed (Thonno's stale "
-            "last_cleaned_rooms report)"
-        )
-
-    def test_save_gated_on_corrected_or_enriched(self):
-        """Must check BOTH corrected and enriched (matching the existing
-        startup backfill_from_cloud() call's check) — not just one,
-        otherwise a timestamp-only correction with no field enrichment
-        would silently never get persisted."""
-        body = self._refresh_handler_body()
-        assert "_bf.corrected or _bf.enriched" in body
 
 
 class TestDailyDirtDensityCache:
@@ -1544,84 +1487,6 @@ class TestActivePmapvDetailsNullRegression:
         assert result and result[0]["pmap_id"] == "p2"
 
 
-class TestOneFailingSubFetchKeepsTheRest:
-    """@ScenicSystemsLLC (a39): a ValueError from mission history
-    escaped the handler — which catches CloudApiError, ClientError and
-    TimeoutError, not ValueError — and killed the coroutine **after**
-    pmaps and favourites had been fetched.
-
-    Python returns nothing from a raising function, so both were thrown
-    away every cycle. Favourite buttons went unavailable and every room
-    map went blank, on three robots.
-    """
-
-    def test_the_history_fetch_is_isolated(self):
-        import inspect
-
-        from custom_components.roomba_plus import cloud_coordinator
-
-        source = inspect.getsource(cloud_coordinator)
-        i = source.find("raw_history = await self.api.get_mission_history")
-        assert i > 0
-
-        before = source[max(0, i - 600):i]
-        assert "try:" in before, (
-            "the history fetch must be isolated -- a malformed response "
-            "there discards pmaps and favourites already fetched"
-        )
-
-    def test_network_errors_still_propagate(self):
-        """A ClientError means the cloud is unreachable, and the outer
-        handler turns that into the grace period that keeps the last
-        good data. Swallowing it here would replace a working recovery
-        with an empty result."""
-        import inspect
-
-        from custom_components.roomba_plus import cloud_coordinator
-
-        source = inspect.getsource(cloud_coordinator)
-        i = source.find("raw_history = await self.api.get_mission_history")
-        block = source[i:i + 400]
-
-        assert "raise" in block
-        assert "aiohttp.ClientError" in block
-
-
-class TestMissionHistoryIsNotWrappedInDict:
-    """a39 declared `dict[str, Any]` and wrapped the response in
-    `dict()` to match the annotation. The endpoint returns a list of
-    mission records, so every refresh raised `dictionary update
-    sequence element #0 has length 31; 2 is required`.
-
-    The caller checks `isinstance(raw_history, list)` — the shape was
-    documented in the code that reads it, and the annotation contradicted
-    it.
-    """
-
-    def test_the_response_is_returned_unwrapped(self):
-        import inspect
-
-        from roombapy_prime import ClassicRestClient
-
-        source = inspect.getsource(ClassicRestClient.get_mission_history)
-
-        assert "dict(await" not in source, (
-            "the endpoint returns a list of records; dict() reads each "
-            "one as a key/value pair and raises"
-        )
-
-    def test_the_consumer_expects_a_list(self):
-        """If this ever stops being true, the annotation above is wrong
-        rather than the wrapper."""
-        import inspect
-
-        from custom_components.roomba_plus import cloud_coordinator
-
-        source = inspect.getsource(cloud_coordinator)
-
-        assert "isinstance(raw_history, list)" in source
-
-
 # ── formerly tests/test_coverage_cloud_coordinator.py ───────────────────────────
 #
 # cloud_coordinator.py — quality scale, test-coverage.
@@ -2087,9 +1952,33 @@ class TestCloudUpdate:
 
     @pytest.mark.asyncio
     async def test_an_unexpected_history_error_leaves_history_empty(self, hass):
-        c = _full(hass, get_mission_history={"side_effect": ValueError("odd payload")})
+        """@ScenicSystemsLLC (a39): only the history. The maps and
+        favourites fetched before it went with it, and every room map and
+        favourite button on three robots was gone."""
+        c = _full(
+            hass, get_mission_history={"side_effect": ValueError("odd payload")},
+            get_pmaps={"return_value": [_pmap()]},
+            get_favorites={"return_value": [{"favorite_id": "f1", "name": "Evening"}]},
+        )
         data = await c._async_update_data()
         assert data["missions"] == []
+        assert data["pmaps"] == [_pmap()]
+        assert [f["favorite_id"] for f in data["favorites"]] == ["f1"]
+
+    @pytest.mark.asyncio
+    async def test_the_log_names_the_historys_fields_and_no_values(self, hass, caplog):
+        """A record carries the robot's id and the names of rooms."""
+        from tests.fake_irobot_cloud import load_fixture
+
+        records = load_fixture("irobot_missionhistory_i3plus.json")
+        c = _full(hass, get_mission_history={"return_value": records})
+        with caplog.at_level("DEBUG", logger="custom_components.roomba_plus.cloud_coordinator"):
+            await c._async_update_data()
+        (said,) = [m for m in caplog.messages if "field_coverage" in m]
+        assert f"raw_history len={len(records)}" in said
+        assert f"'robot_id': '{len(records)}/{len(records)}'" in said
+        assert records[0]["robot_id"] not in caplog.text
+        assert records[0]["missionId"] not in said
 
     @pytest.mark.asyncio
     async def test_an_expired_session_asks_for_reauthentication(self, hass):
@@ -2850,13 +2739,6 @@ class TestTheCommittedVersionIsTheActiveOne:
         assert committed_pmapv_id(data, None) is None
         assert committed_pmapv_id(MagicMock(), "A") is None
 
-    def test_the_umf_fetch_reads_the_same_version(self):
-        """The geometry shown is the map the robot localises against."""
-        import inspect
-
-        source = inspect.getsource(IrobotCloudCoordinator)
-        assert "version_id = pmap_committed_version(pmap)" in source
-
     def test_the_version_report_survives_junk(self):
         from custom_components.roomba_plus.cloud_coordinator import pmap_version_report
 
@@ -2967,16 +2849,6 @@ class TestWhereTheRobotsFrameSitsInTheMap:
         assert umf_typed_poses(junk)["dock"] == []
         assert umf_pose_report(None) is None
         assert umf_pose_report({}) is None
-
-    def test_the_fetched_umf_carries_them(self):
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(IrobotCloudCoordinator._fetch_active_umf)
-        assert "poses = umf_typed_poses(maps)" in source
-        assert '"poses":      poses,' in source
-        assert 'umf_pose_report(cc.data.get("umf"))' in inspect.getsource(diagnostics)
 
 
 # ── formerly tests/test_cloud_api.py (removed in 4.3 with cloud_api.py) ───────
@@ -3248,7 +3120,6 @@ class TestHowFarTheAppTurnedTheMap:
                     self._umf(None, 1.0), self._umf(True, 1.0),
                     self._umf(float("nan"), 1.0), self._umf("3", 1.0)):
             assert umf_user_turn_rad(umf) == 0.0, umf
-
 
 
 class TestRegionNamesByType:

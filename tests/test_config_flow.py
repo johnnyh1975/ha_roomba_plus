@@ -8,7 +8,6 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 import asyncio
 import logging
 from pathlib import Path
@@ -398,19 +397,6 @@ class TestAsyncStepZonesEphemeral:
         # Empty fields: an unnamed area has nothing to pre-fill.
         for key in result["data_schema"].schema:
             assert key.default is vol.UNDEFINED
-
-    def test_the_map_draws_the_number_the_form_asks_for(self):
-        """The map renderer spells `area_number` out instead of
-        importing it; the two must not drift."""
-        import inspect
-
-        from custom_components.roomba_plus import map_renderer
-        from custom_components.roomba_plus.room_seg_store import area_number
-
-        assert area_number("room_12") == "12"
-        assert 'room.name or room.id.removeprefix("room_")' in inspect.getsource(
-            map_renderer
-        )
 
     @pytest.mark.asyncio
     async def test_submitting_names_renames_rooms(self):
@@ -1067,14 +1053,15 @@ class TestTheRemovedConnectionOptions:
     that does nothing.
     """
 
-    def test_neither_option_is_offered(self) -> None:
-        from custom_components.roomba_plus import config_flow
+    @pytest.mark.asyncio
+    async def test_neither_option_is_offered(self) -> None:
+        flow, entry = _flow(options={"continuous": False, "delay": 5})
+        with patch.object(RoombaPlusOptionsFlow, "config_entry", new=entry, create=True):
+            form = await flow.async_step_settings(None)
 
-        source = inspect.getsource(config_flow.RoombaPlusOptionsFlow)
-        form = source[source.index('step_id="settings"'):]
-
-        assert "CONF_CONTINUOUS" not in form
-        assert "CONF_DELAY" not in form
+        offered = {str(key.schema) for key in form["data_schema"].schema}
+        assert offered, "the form asks for something"
+        assert not offered & {"continuous", "delay"}
 
     def test_neither_is_still_labelled(self) -> None:
         """A label for a field that does not exist reads, to anyone
@@ -1091,19 +1078,6 @@ class TestTheRemovedConnectionOptions:
                 keys = settings.get(section, {})
                 assert "continuous" not in keys, f"{name}: {section}.continuous"
                 assert "delay" not in keys, f"{name}: {section}.delay"
-
-    def test_a_stored_false_is_reported_once(self) -> None:
-        """Someone who deliberately turned the persistent connection off
-        gets it back without asking. The new behaviour is the one that
-        was recommended, but it is still a silent change to a setting
-        they chose -- so it goes in their log."""
-        import custom_components.roomba_plus as integration
-
-        # In `_phase_connect`, where the client is built -- not in
-        # `async_setup_entry`, which delegates the phases.
-        source = inspect.getsource(integration._phase_connect)
-
-        assert "config_entry.options.get(CONF_CONTINUOUS) is False" in source
 
 
 # ── Merged from test_config_flow_v330.py ─────────────────────────────
@@ -1338,7 +1312,7 @@ class TestMaintenancePage:
         from custom_components.roomba_plus import config_flow as cf
 
         strings = json.loads(
-            (Path(cf.__file__).parent / "strings.json").read_text(encoding="utf-8")
+            Path("custom_components/roomba_plus/strings.json").read_text(encoding="utf-8")
         )
         states = strings["entity"]["sensor"]["maintenance_status"]["state"]
         table = {
@@ -1652,27 +1626,30 @@ class TestAWrongLibrarySaysSo:
     integration's flow with no entry ever created.
     """
 
-    def test_the_flow_imports_defensively(self) -> None:
-        import inspect
+    def test_both_modules_load_with_the_wrong_library(self) -> None:
+        """In its own process: the library is wrong from the start there,
+        as after Home Assistant installed the 1.x the built-in integration
+        asks for."""
+        import subprocess
+        import sys
 
-        from custom_components.roomba_plus import config_flow
-
-        source = inspect.getsource(config_flow)
-
-        assert "ROOMBAPY_IMPORT_ERROR" in source
-        assert "except ImportError" in source
-
-    def test_the_flow_aborts_with_the_reason(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import config_flow
-
-        source = inspect.getsource(
-            config_flow.RoombaPlusConfigFlow.async_step_user
+        done = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", (
+                "import sys, types\n"
+                "old = types.ModuleType('roombapy')\n"
+                "old.__path__ = []\n"
+                "sys.modules['roombapy'] = old\n"
+                "import custom_components.roomba_plus as integration\n"
+                "from custom_components.roomba_plus import config_flow\n"
+                "print(integration.ROOMBAPY_IMPORT_ERROR)\n"
+                "print(config_flow.ROOMBAPY_IMPORT_ERROR)\n"
+            )],
+            capture_output=True, text=True, timeout=60, check=False,
         )
-
-        assert 'reason="wrong_roombapy"' in source
-        assert '"error": ROOMBAPY_IMPORT_ERROR' in source
+        assert done.returncode == 0, done.stderr
+        reasons = done.stdout.splitlines()
+        assert len(reasons) == 2
+        assert all("cannot import name" in reason and "roombapy" in reason for reason in reasons)
 
     def test_the_abort_text_names_the_conflict_and_the_remedy(self) -> None:
         """Naming the fault without naming what to do about it is what
@@ -1715,29 +1692,6 @@ class TestAWrongLibrarySaysSo:
         assert "A workaround, if you do not use the built-in integration" in text
         guide = pathlib.Path("docs/troubleshooting/installing.md").read_text(encoding="utf-8")
         assert "### A workaround, if you do not use the built-in integration" in guide
-
-    def test_setup_fails_with_the_reason_too(self) -> None:
-        """An existing install that breaks after an update never reaches
-        the config flow."""
-        import inspect
-
-        from custom_components import roomba_plus
-
-        source = inspect.getsource(roomba_plus)
-
-        assert "ROOMBAPY_IMPORT_ERROR is not None" in source
-
-    def test_the_repair_fires_on_the_library(self) -> None:
-        import inspect
-
-        from custom_components.roomba_plus import repairs
-
-        source = inspect.getsource(
-            repairs.async_check_core_roomba_conflict
-        )
-
-        assert "_wrong_library" in source
-        assert "not _conflicting and not _wrong_library" in source
 
 
 class TestPresenceSchedulingOptionsStep:
@@ -4685,10 +4639,8 @@ class TestEveryMenuEntryIsReachable:
         import json
         from pathlib import Path
 
-        from custom_components.roomba_plus import config_flow as cf
-
         listed = set(
-            json.loads((Path(cf.__file__).parent / "strings.json").read_text(encoding="utf-8"))
+            json.loads(Path("custom_components/roomba_plus/strings.json").read_text(encoding="utf-8"))
             ["options"]["step"]["init"]["menu_options"]
         )
         offered: set[str] = set()

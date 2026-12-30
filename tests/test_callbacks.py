@@ -7848,6 +7848,63 @@ async def test_a_cloud_refresh_asks_demand_cleaning_to_evaluate(
         await replay.unload()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["times", "wifi", "nothing"])
+async def test_what_a_cloud_refresh_adds_to_a_mission_is_stored(
+    hass, monkeypatch, aioclient_mock, enable_custom_integrations, missing,
+):
+    """v2.9.0, @Thonno: a mission is filled in from the cloud at every
+    refresh, not only once, and either half alone is written to disk: the
+    times, or the fields only the cloud has. With nothing new there is
+    nothing to write."""
+    from tests.fake_classic_robot import FakeClassicRobot
+    from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+    from tests.mission_records import record_of
+    from tests.replay import Replay
+
+    cloud = i3plus_cloud()
+    cloud.install(aioclient_mock)
+    replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
+    entry = await replay.setup(
+        idle_on_the_i3plus_map(), cloud=cloud, robot=FakeClassicRobot(I3PLUS_BLID))
+    try:
+        coordinator = entry.runtime_data.cloud_coordinator
+        store = entry.runtime_data.mission_store
+        newest = coordinator.cloud_missions[0]
+        ended = datetime.datetime.fromtimestamp(newest.end_ts, datetime.UTC).isoformat()
+        began = datetime.datetime.fromtimestamp(newest.start_ts, datetime.UTC).isoformat()
+        record = record_of({
+            "id": f"m_{newest.start_ts}", "nMssn": newest.number, "started_at": began,
+            "ended_at": ended, "duration_min": 10, "result": "completed",
+        })
+        store._records.append(record)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert record.wifi_bars == newest.wifi_bars, "filled in by the first refresh"
+
+        saves = []
+        real_save = store.async_save
+
+        async def _save(*args, **kwargs):
+            saves.append(1)
+            await real_save(*args, **kwargs)
+
+        monkeypatch.setattr(store, "async_save", _save)
+        if missing == "times":
+            # As a 980 leaves it: no start, so the end stands for both.
+            record.started_at, record.duration_min = ended, 0
+        elif missing == "wifi":
+            record.wifi_bars = None
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        assert (record.started_at, record.duration_min) == (began, 10)
+        assert record.wifi_bars == newest.wifi_bars
+        assert len(saves) == (0 if missing == "nothing" else 1)
+    finally:
+        await replay.unload()
+
+
 class TestNothingOfAMissionOutlivesIt:
     """Once a mission has ended, the entry's MissionState is a fresh one,
     but for what belongs to the robot or to the last command rather than

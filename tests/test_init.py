@@ -866,6 +866,29 @@ class TestUnloadNeverFails:
         bm.cancel_queue.assert_called_once()
 
 
+class TestTheConnectionOptionThatIsGone:
+    """Someone who turned the persistent connection off gets it back
+    since 4.2 without being asked: that is said in their log."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("options", "said"), [
+        ({"continuous": False}, 1), ({"continuous": True}, 0), ({}, 0),
+    ])
+    async def test_only_a_stored_false_is_reported(self, hass, monkeypatch, caplog, options, said):
+        from custom_components.roomba_plus import _phase_connect, _SetupContext
+
+        robot = _robot_mock({"name": "Robbie"})
+        monkeypatch.setattr(init_mod, "RoombaClient", MagicMock(return_value=robot))
+        monkeypatch.setattr(init_mod, "async_connect_or_timeout",
+                            AsyncMock(return_value={ROOMBA_SESSION: robot, CONF_NAME: "Robbie"}))
+        entry = MockConfigEntry(domain=DOMAIN, version=25, options=options,
+                                data={"blid": "B", "host": "192.0.2.10", "password": "pw"})
+        entry.add_to_hass(hass)
+        with caplog.at_level("INFO"):
+            await _phase_connect(_SetupContext(hass=hass, config_entry=entry))
+        assert caplog.text.count("had the persistent connection turned off") == said
+
+
 class TestDiscoveredZonesBackfill:
 
     @pytest.mark.asyncio

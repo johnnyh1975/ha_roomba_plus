@@ -3078,6 +3078,17 @@ class TestTheBuiltInRoombaFromHomeAssistant2026_11:
         assert issues == {}
 
     @pytest.mark.asyncio
+    async def test_the_wrong_library_alone_is_reported(self, hass, monkeypatch):
+        """@bandit254: discovery loaded the built-in integration's setup
+        dialog, and with it the old library, without any entry."""
+        import sys
+        import types
+
+        monkeypatch.setitem(sys.modules, "roombapy", types.ModuleType("roombapy"))
+        issues = await self._check(hass, shares=False, core_ids=[])
+        assert set(issues) == {"core_roomba_conflict"}
+
+    @pytest.mark.asyncio
     async def test_before_2026_11_it_is_the_library_notice(self, hass):
         issues = await self._check(hass, shares=False, core_ids=["FEDCBA9876543210"])
         assert set(issues) == {"core_roomba_conflict"}

@@ -2897,12 +2897,16 @@ class TestTheWholeDownload:
             await replay.unload()
 
     @staticmethod
-    async def _classic(hass, monkeypatch, freezer, aioclient_mock, prepare=None):
+    async def _classic(hass, monkeypatch, freezer, aioclient_mock, prepare=None, umf=None):
         from custom_components.roomba_plus.diagnostics import async_get_config_entry_diagnostics
-        from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
+        from tests.fake_irobot_cloud import (
+            I3PLUS_BLID, I3PLUS_MAP, I3PLUS_MAP_VERSION, i3plus_cloud, idle_on_the_i3plus_map,
+        )
         from tests.replay import Replay
 
         cloud = i3plus_cloud()
+        if umf is not None:
+            cloud.umf[(I3PLUS_BLID, I3PLUS_MAP, I3PLUS_MAP_VERSION)] = umf
         cloud.install(aioclient_mock)
         replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
         entry = await replay.setup(idle_on_the_i3plus_map(), cloud=cloud)
@@ -2950,6 +2954,23 @@ class TestTheWholeDownload:
         (versions,) = cloud["pmap_versions"]
         assert versions["committed_version_used"] == I3PLUS_MAP_VERSION
         assert cloud["umf_zone_shapes"]["observed_zones"]["count"] == 0
+
+    async def test_a_classic_file_has_the_headings_in_the_map(
+        self, hass, monkeypatch, freezer, aioclient_mock, enable_custom_integrations,
+    ):
+        """4.3.3, @catongates: from the map iRobot serves to the file,
+        headings and distances, never positions. The answer is a mission's
+        map of an i3+, the only UMF there is a capture of."""
+        from tests.fake_irobot_cloud import load_fixture
+
+        file = await self._classic(
+            hass, monkeypatch, freezer, aioclient_mock,
+            umf=load_fixture("irobot_mission_umf_i3plus.json"),
+        )
+        poses = file["cloud"]["umf_poses"]
+        assert poses["start"] == [{"ori_rad": -1.4859, "from_origin_mm": 0}]
+        assert poses["end"] == [{"ori_rad": -1.527, "from_origin_mm": 53}]
+        assert "x_mm" not in str(poses)
 
     async def test_a_prime_file(
         self, hass, monkeypatch, freezer, enable_custom_integrations,
