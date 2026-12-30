@@ -671,10 +671,12 @@ class _FakeBackend:
         key = csa.commands.GENTLE_PARAM_KEY
         regions = []
         for index, rid in enumerate(room_ids):
-            params: dict[str, Any] = {"noAutoPasses": False, "twoPass": False}
             tp = two_pass[index] if isinstance(two_pass, list) else None
-            if tp is not None:
-                params["twoPass"] = bool(tp)
+            # Mirror region_params_payload: an explicit pass turns
+            # noAutoPasses on for that region; none keeps it off.
+            params: dict[str, Any] = {
+                "noAutoPasses": tp is not None, "twoPass": bool(tp),
+            }
             gm = gentle[index] if isinstance(gentle, list) else None
             if gm is not None:
                 params[key] = 1 if gm else 0
