@@ -27,6 +27,8 @@ from homeassistant.components.repairs import RepairsFlow
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .maintenance_model import MaintenanceTracker
+    from .cloud_coordinator import IrobotCloudCoordinator
     from .models import RoombaConfigEntry, RoombaData
 
 
@@ -1555,7 +1557,7 @@ async def async_check_dock_health(
 async def async_check_cloud_stale(
     hass: HomeAssistant,
     config_entry: "RoombaConfigEntry",
-    cloud_coordinator: Any,
+    cloud_coordinator: IrobotCloudCoordinator,
 ) -> None:
     """CLOUD-STALE (v2.8.3) — fire cloud_stale event on sustained cloud
     staleness, unless the cause is an auth failure.
@@ -1605,8 +1607,8 @@ async def async_check_cloud_stale(
     entry_id = config_entry.entry_id
 
     if (
-        not getattr(cloud_coordinator, "last_update_success", True)
-        and isinstance(getattr(cloud_coordinator, "last_exception", None), ConfigEntryAuthFailed)
+        not cloud_coordinator.last_update_success
+        and isinstance(cloud_coordinator.last_exception, ConfigEntryAuthFailed)
     ):
         # HA's own native reauth Repair already covers this root cause —
         # and only while it's the coordinator's CURRENT failure state, not
@@ -1614,7 +1616,7 @@ async def async_check_cloud_stale(
         _disarm(entry_id, "cloud_stale")
         return
 
-    last_success = getattr(cloud_coordinator, "last_success_time", None)
+    last_success = cloud_coordinator.last_success_time
 
     if last_success is None:
         # No successful fetch yet in this HA session — not an error (startup).
@@ -1846,7 +1848,7 @@ class MaintenanceRepairFlow(RepairsFlow):
         data = loaded_data(entry)
         return data.maintenance if data is not None else None
 
-    async def _placeholders(self, tracker: Any) -> dict[str, str]:
+    async def _placeholders(self, tracker: MaintenanceTracker) -> dict[str, str]:
         """The issue's own placeholders, and the whole guide -- drawing,
         why, how, what not to do -- where the issue shows only its link;
         an overdue part's interval and its source, an error's cause."""
@@ -1860,7 +1862,7 @@ class MaintenanceRepairFlow(RepairsFlow):
         entry_id = str(self._data.get("entry_id", ""))
         if self._overdue:
             item = tracker.item(str(self._data.get("item_id", "")))
-            guide = getattr(item, "guide_id", None)
+            guide = item.guide_id if item is not None else None
             placeholders["interval"] = interval_text(item, wording) or ""
         else:
             guide = care_guide_id("check", str(self._data.get("task", "")))
@@ -1880,7 +1882,7 @@ class MaintenanceRepairFlow(RepairsFlow):
             )
         return placeholders
 
-    def _choices(self, tracker: Any) -> list[str]:
+    def _choices(self, tracker: MaintenanceTracker) -> list[str]:
         if not self._overdue:
             return list(ERROR_CARE_CHOICES)
         item = tracker.item(str(self._data.get("item_id", "")))
@@ -1922,7 +1924,7 @@ class MaintenanceRepairFlow(RepairsFlow):
             description_placeholders=placeholders,
         )
 
-    async def _apply(self, tracker: Any, choice: str) -> None:
+    async def _apply(self, tracker: MaintenanceTracker, choice: str) -> None:
         if not self._overdue:
             task = str(self._data.get("task", ""))
             if choice == "cleaned" and tracker.item(f"clean.{task}") is not None:

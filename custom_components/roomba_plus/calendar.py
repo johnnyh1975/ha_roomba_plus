@@ -797,7 +797,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         schedule data this entity exists for does not depend on it.
         """
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        names = dict(getattr(coordinator, "room_names", None) or {})
+        names = dict((coordinator.room_names if coordinator is not None else None) or {})
 
         # THE MAP BUNDLE KNOWS NAMES THE COORDINATOR DOES NOT.
         #
@@ -840,7 +840,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         cleans. The schedule coordinator's names win, as they do above."""
         data = self._config_entry.runtime_data
         coordinator = data.prime_schedule_coordinator
-        by_schedule = getattr(coordinator, "room_names_by_map", None)
+        by_schedule = coordinator.room_names_by_map if coordinator is not None else None
         found = {
             f"{map_id}/{rid}": name
             for source in (prime_names_by_map(data), by_schedule)
@@ -857,13 +857,13 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
 
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         stored: dict[tuple[str | None, str], Any] = {}
-        for _cid, schedules in getattr(coordinator, "data", None) or []:
+        for _cid, schedules in (coordinator.data if coordinator is not None else None) or []:
             for schedule in schedules:
                 for command in getattr(schedule.options, "commands", None) or []:
                     for region in _regions_of(command):
                         key = (command_map(command), str(region.get("region_id")))
                         stored.setdefault(key, region.get("type"))
-        rooms = getattr(coordinator, "room_names_by_map", None) or {}
+        rooms = (coordinator.room_names_by_map if coordinator is not None else None) or {}
         zone_ids = {
             str(z) for z in self._config_entry.options.get("discovered_zone_ids") or ()
         }
@@ -888,7 +888,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         on_map = next(
             (
                 found
-                for _cid, schedules in getattr(coordinator, "data", None) or []
+                for _cid, schedules in (coordinator.data if coordinator is not None else None) or []
                 for schedule in schedules
                 if schedule_id and schedule.schedule_id == schedule_id
                 for command in getattr(schedule.options, "commands", None) or []
@@ -1387,7 +1387,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         edit that never mentioned recurrence should do.
         """
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        for _container_id, container in getattr(coordinator, "data", None) or []:
+        for _container_id, container in (coordinator.data if coordinator is not None else None) or []:
             for schedule in container or []:
                 if getattr(schedule, "schedule_id", None) != uid:
                     continue
@@ -1430,7 +1430,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
 
     def _room_names(self) -> dict[str, str]:
         coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
-        names = getattr(coordinator, "room_names", None)
+        names = coordinator.room_names if coordinator is not None else None
         merged: dict[str, str] = dict(names) if isinstance(names, dict) else {}
 
         # ZONES TOO, NOT JUST ROOMS.

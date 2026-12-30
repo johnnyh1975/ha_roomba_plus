@@ -435,7 +435,7 @@ class TestTheViews:
             connection_type=ConnectionType.LOCAL_PUSH,
             reported={"sku": "R980020"},
             maintenance=SimpleNamespace(items=[SimpleNamespace(
-                guide_id="replace_main_brush", guide_url="https://example.com/b",
+                part="main_brush", guide_id="replace_main_brush", guide_url="https://example.com/b",
             )]),
         )
         ctx, link = cg._entry_context(hass, entry.entry_id, "clean_brushes")

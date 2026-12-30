@@ -1155,7 +1155,7 @@ class CloudSmartZoneSelect(IRobotEntity, SelectEntity):
         zone_room: dict[str, str] = {}
         try:
             aligner = self._config_entry.runtime_data.umf_aligner
-            if aligner is not None and getattr(aligner, "pmap_id", self._pmap_id) in (
+            if aligner is not None and aligner.pmap_id in (
                 "", self._pmap_id,
             ):
                 room_name_by_id = {

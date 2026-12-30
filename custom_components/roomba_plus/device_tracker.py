@@ -266,7 +266,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # Prime, which is where the vacuum entity reads it.
         if data.connection_type is ConnectionType.CLOUD_ONLY:
             coordinator = data.prime_status_coordinator
-            shadows = getattr(coordinator, "data", None) or {}
+            shadows = (coordinator.data if coordinator is not None else None) or {}
             _status = (
                 (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus")
                 or {}
@@ -532,7 +532,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         traversal, travel, room, travel, evac, fin.
         """
         coordinator = data.prime_coordinator
-        report = getattr(coordinator, "data", None)
+        report = coordinator.data if coordinator is not None else None
         if report is None:
             return None
 

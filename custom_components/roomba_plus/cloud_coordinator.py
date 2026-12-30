@@ -923,7 +923,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:
             self.update_interval = _CLOUD_LOGIN_RETRY
             raise
-        if getattr(self, "_unloaded", False):
+        if self._unloaded:
             # The entry unloaded while this waited for the account's
             # login. A refresh requested by a button runs outside the
             # entry's tasks, so unloading does not cancel it; without
@@ -1400,7 +1400,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         is available (pre-first-fetch window).
         """
         if not self.data:
-            return getattr(self, "_seeded_pmap_id", None)
+            return self._seeded_pmap_id
         # WHAT THIS IS NOT: where the robot currently is.
         #
         # It picks the map with the most recent version timestamp --
@@ -1417,7 +1417,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # `cleanMissionStatus.p2mapId` -- see `where_the_robot_is()`.
         return (
             newest_pmap_id(self.data.get("pmaps", []))
-            or getattr(self, "_seeded_pmap_id", None)
+            or self._seeded_pmap_id
         )
 
     def ran_on_map(self, record: MissionRecord, pmap_id: str | None = None) -> bool:
@@ -1879,7 +1879,7 @@ class IrobotCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 state = {}
             if isinstance(state, dict) and state:
                 return state
-        seeded = getattr(self, "_seeded_state", None)
+        seeded = self._seeded_state
         return seeded if isinstance(seeded, dict) else {}
 
     async def _fetch_active_umf(

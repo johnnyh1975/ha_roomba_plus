@@ -67,7 +67,7 @@ def _estimate(entry: Any, room: str) -> int | None:
 
 def _cache(data: RoombaData) -> dict[str, float]:
     profile = data.robot_profile_store
-    cache = getattr(profile, "room_estimate_cache", None)
+    cache = profile.room_estimate_cache if profile is not None else None
     return cache if isinstance(cache, dict) else {}
 
 
@@ -90,7 +90,7 @@ def rooms_read_at(data: RoombaData) -> str | None:
     Without the cloud they are the last ones it named, days old perhaps;
     a card can say so. None without an account's rooms, and on Prime,
     whose room names are read again every 15 minutes."""
-    read_at = getattr(data.cloud_coordinator, "maps_read_at", None)
+    read_at = data.cloud_coordinator.maps_read_at if data.cloud_coordinator is not None else None
     return read_at.isoformat() if isinstance(read_at, datetime.datetime) else None
 
 
@@ -128,7 +128,7 @@ def _rooms_known_as(hass: HomeAssistant, entry: RoombaConfigEntry) -> list[tuple
         # names alone left out the rooms named in Roomba+ and listed a
         # room under a name `clean_room` sends elsewhere.
         cloud = data.cloud_coordinator
-        regions = [r for r in getattr(cloud, "regions", None) or [] if isinstance(r, dict)]
+        regions = [r for r in (cloud.regions if cloud is not None else None) or [] if isinstance(r, dict)]
         by_id = {str(r.get("id") or r.get("region_id") or ""): r for r in regions}
         options = getattr(entry, "options", None) or {}
         for rid, name, _kind in classic_region_names(regions, [], options):
@@ -164,7 +164,7 @@ def _names_for(data: RoombaData, map_id: str | None) -> dict[str, str]:
     """{region id: name} for a record's room ids: its map's, then every map's."""
     names = prime_names_for_history(data, map_id)
     cloud = data.cloud_coordinator
-    for by_map in (getattr(cloud, "regions_by_pmap", None) or {}).values():
+    for by_map in ((cloud.regions_by_pmap if cloud is not None else None) or {}).values():
         if isinstance(by_map, dict):
             for rid, name in by_map.items():
                 names.setdefault(str(rid), str(name))

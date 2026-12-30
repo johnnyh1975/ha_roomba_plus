@@ -490,7 +490,7 @@ def _hold(hass: HomeAssistant, data: RoombaData, reported: dict[str, Any], *, pr
     off, and that is the hold shown. No switch holds them.
     """
     manager = data.presence_manager
-    managed = bool(getattr(manager, "is_managed_hold", False))
+    managed = bool(manager.is_managed_hold if manager is not None else False)
     if prime:
         return {"on": managed, "source": "presence_manager" if managed else None, "entity_id": None}
     on = bool(reported.get("schedHold", False))
@@ -546,11 +546,11 @@ def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str
     if fmt == FORMAT_PRIME:
         reported = prime_reported_state(data)
         coordinator = data.prime_schedule_coordinator
-        containers = getattr(coordinator, "data", None)
+        containers = coordinator.data if coordinator is not None else None
         if containers is None:
             raise SchedulesNotLoaded
-        room_names = dict(getattr(coordinator, "room_names", None) or {})
-        by_map = dict(getattr(coordinator, "room_names_by_map", None) or {})
+        room_names = dict((coordinator.room_names if coordinator is not None else None) or {})
+        by_map = dict((coordinator.room_names_by_map if coordinator is not None else None) or {})
         zones = prime_zone_names(data)
         everything = _all_schedules(containers)
         owner = schedule_owner(everything, data.blid)

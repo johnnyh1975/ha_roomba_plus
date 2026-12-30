@@ -1,4 +1,5 @@
-"""The integration's runtime data is read by its fields, not by `getattr`.
+"""Runtime data, stores and coordinators are read by their fields, not by
+`getattr`.
 
 WHY.
 
@@ -20,8 +21,15 @@ WHAT COUNTS.
 for it (`_NAMES`), and `getattr(<entry>, "runtime_data", ...)`, which is
 `loaded_data()`.
 
-A RATCHET. `KNOWN` holds the reads left, all with a name that comes from
-a table and is not known here. A module may only go down.
+THE STORES AND COORDINATORS IN IT (`_CLASSES`) are read the same way. They
+sit in variables of any name, so what counts there is the name read:
+`getattr(<anything>, "planned_rooms", ...)`, where one of these classes
+has a `planned_rooms`. Some of these names exist elsewhere too (`data`
+of a config entry, `mission_id` of a Prime report); such a read is in
+`KNOWN_FIELDS` like any other.
+
+A RATCHET. `KNOWN` and `KNOWN_FIELDS` hold the reads left. In `KNOWN` the
+field's name comes from a table. A module may only go down.
 """
 
 from __future__ import annotations
@@ -42,6 +50,31 @@ KNOWN: dict[str, int] = {
     "prime_start_choice.py": 1,  # _standing_pick: the pick by its field name
     "reported_state.py": 1,  # loaded_data() itself
     "services.py": 1,  # restore_backup: the stores in _BACKUP_STORES
+}
+
+#: The stores and coordinators whose attributes are read by name.
+_CLASSES = {
+    "GeometryStore", "GridStore", "IrobotCloudCoordinator", "MaintenanceStore",
+    "MapRenderer", "MissionArchive", "MissionStore", "MissionTimerStore",
+    "MissionTrajectoryStore", "PrimeCoordinator", "PrimePartsCoordinator",
+    "PrimeScheduleCoordinator", "PrimeStatusCoordinator", "RobotProfileStore",
+    "RoomSegStore", "UmfAligner",
+}
+
+#: Reads of a name one of `_CLASSES` has, per module: of other objects
+#: with the same name, and of `object` parameters.
+KNOWN_FIELDS: dict[str, int] = {
+    "callbacks.py": 2,
+    "capabilities.py": 2,
+    "care_guides.py": 2,
+    "entity_cleanup.py": 1,
+    "image_prime.py": 7,
+    "position_room.py": 1,
+    "prime_coordinator.py": 2,
+    "prime_finished_rooms.py": 1,
+    "prime_mission_sync.py": 3,
+    "robot_on_map.py": 1,
+    "room_layout.py": 2,
 }
 
 
@@ -69,20 +102,58 @@ def guarded_reads(path: Path) -> list[int]:
     )
 
 
+def own_fields(package: Path) -> set[str]:
+    """Every method and attribute of the stores and coordinators."""
+    names: set[str] = set()
+    for path in package.glob("*.py"):
+        for cls in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(cls, ast.ClassDef) or cls.name not in _CLASSES:
+                continue
+            for node in ast.walk(cls):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    names.add(node.name)
+                elif (
+                    isinstance(node, ast.Attribute)
+                    and isinstance(node.ctx, ast.Store)
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id == "self"
+                ):
+                    names.add(node.attr)
+    return names
+
+
+def field_reads(path: Path, fields: set[str]) -> list[int]:
+    """Line numbers of the `getattr` reads of one of these names."""
+    return sorted(
+        node.lineno
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) >= 2
+        and isinstance(node.args[1], ast.Constant)
+        and node.args[1].value in fields
+    )
+
+
 def problems(package: Path) -> list[str]:
     found: list[str] = []
     modules = {path.name: path for path in package.glob("*.py")}
+    fields = own_fields(package)
     for name, path in sorted(modules.items()):
-        lines = guarded_reads(path)
-        allowed = KNOWN.get(name, 0)
-        if len(lines) > allowed:
-            where = ", ".join(str(n) for n in lines)
-            found.append(f"{name}: {len(lines)} (lines {where}), {allowed} allowed")
-        elif len(lines) < allowed:
-            found.append(f"{name}: {len(lines)}, KNOWN says {allowed}; lower it")
+        for table, known, lines in (
+            ("KNOWN", KNOWN, guarded_reads(path)),
+            ("KNOWN_FIELDS", KNOWN_FIELDS, field_reads(path, fields)),
+        ):
+            allowed = known.get(name, 0)
+            if len(lines) > allowed:
+                where = ", ".join(str(n) for n in lines)
+                found.append(f"{name}: {len(lines)} (lines {where}), {table} allows {allowed}")
+            elif len(lines) < allowed:
+                found.append(f"{name}: {len(lines)}, {table} says {allowed}; lower it")
     found.extend(
-        f"KNOWN lists {name}, which does not exist any more"
-        for name in sorted(set(KNOWN) - set(modules))
+        f"a table lists {name}, which does not exist any more"
+        for name in sorted((set(KNOWN) | set(KNOWN_FIELDS)) - set(modules))
     )
     return found
 
@@ -90,9 +161,9 @@ def problems(package: Path) -> list[str]:
 def main() -> int:
     found = problems(PACKAGE)
     if not found:
-        print("Runtime data is read by its fields.")
+        print("Runtime data, stores and coordinators are read by their fields.")
         return 0
-    print("Runtime data read with getattr:\n")
+    print("Our own data read with getattr:\n")
     for line in found:
         print(f"  {line}")
     print(

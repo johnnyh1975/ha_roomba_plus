@@ -20,7 +20,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -39,6 +39,9 @@ from .room_times import learn_from_records, record_cleaning_mode, record_region_
 from .const import extract_region_id, SQFT_TO_M2
 from .mission_battery import per_m2
 from .mission_timeline import ROOM, recovered_after_stuck, reports
+
+if TYPE_CHECKING:
+    from .const import RobotProfile
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1761,7 +1764,7 @@ class MissionStore:
         times again. Kept for REGION_INDEX_TTL_S, and dropped at once
         when a record is added or filled in.
         """
-        cache = getattr(self, "_region_index_cache", None)
+        cache = self._region_index_cache
         now = time.monotonic()
         if (
             cache is not None
@@ -2356,7 +2359,7 @@ class MissionStore:
         self,
         record: MissionRecord,
         stats: dict[str, Any],
-        profile: Any = None,
+        profile: RobotProfile | None = None,
     ) -> str | None:
         """v3.2.0 ANOMALY-EXPLAIN — same four conditions as is_anomalous()
         (which now delegates here), but returns WHICH one triggered instead
@@ -2418,7 +2421,7 @@ class MissionStore:
         # intentionally skipped to avoid flagging legitimate partial room
         # cleans (e.g. single-room scheduled clean) as anomalous.
         if profile is not None and area is not None and stats["area_mean"] is None:
-            typical = getattr(profile, "typical_coverage_sqft", None)
+            typical = profile.typical_coverage_sqft
             if typical is not None and typical > 0:
                 typical_m2 = typical * SQFT_TO_M2
                 if area * SQFT_TO_M2 < typical_m2 * 0.4:
@@ -2430,7 +2433,7 @@ class MissionStore:
         self,
         record: MissionRecord,
         stats: dict[str, Any],
-        profile: Any = None,
+        profile: RobotProfile | None = None,
     ) -> bool:
         """Return True when a record is statistically anomalous.
 

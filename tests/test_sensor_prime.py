@@ -2939,7 +2939,7 @@ class TestTheRegionSensorSaysHowLongItTook:
     def test_end_to_end_from_a_real_store(self):
         from custom_components.roomba_plus.mission_store import MissionStore
 
-        store = MissionStore.__new__(MissionStore)
+        store = MissionStore()
         store._records = [record_of({
             "id": "p_M1", "ended_at": "2026-08-21T10:00:00+00:00",
             "rooms_cleaned": ["11"],

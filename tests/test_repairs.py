@@ -3741,7 +3741,7 @@ class TestMaintenanceRepairFlow:
         entry.add_to_hass(hass)
         tracker = MagicMock()
         tracker.item.side_effect = lambda item_id: (
-            None if item_id.startswith("clean.") and not clean_item else SimpleNamespace(id=item_id)
+            None if item_id.startswith("clean.") and not clean_item else SimpleNamespace(id=item_id, guide_id=None)
         )
         tracker.can_mark_cleaned.return_value = can_clean
         for name in ("async_done", "async_snooze", "async_never_repair", "async_close_error_issue"):

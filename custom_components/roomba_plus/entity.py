@@ -228,7 +228,7 @@ class IRobotEntity(Entity):
         data = config_entry.runtime_data
         serial_info = data.prime_serial_info
         status_coordinator = data.prime_status_coordinator
-        coordinator_data = getattr(status_coordinator, "data", None) or {}
+        coordinator_data = (status_coordinator.data if status_coordinator is not None else None) or {}
         software_shadow = coordinator_data.get("rw-software") or {}
 
         return {

@@ -632,7 +632,7 @@ class TestZonesAreDrawnAndNamed:
 
         from custom_components.roomba_plus import image_prime as image
 
-        assert 'getattr(floor_plan, "zone_polygons", None)' in (
+        assert 'floor_plan.zone_polygons' in (
             inspect.getsource(image)
         )
 

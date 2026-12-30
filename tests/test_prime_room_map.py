@@ -928,7 +928,7 @@ class TestTheTrailIsClearedPerMission:
             PrimeStatusCoordinator,
         )
 
-        coordinator = object.__new__(PrimeStatusCoordinator)
+        coordinator = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         coordinator.hass = hass_mock()
         coordinator._trail_mission_id = previous
         entry = MagicMock()
@@ -1907,7 +1907,7 @@ class TestTheTrailClearsOnANewMissionNumber:
             PrimeStatusCoordinator,
         )
 
-        coordinator = object.__new__(PrimeStatusCoordinator)
+        coordinator = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         coordinator._trail_mission_id = None
         coordinator.hass = hass_mock()
         entry = MagicMock()
@@ -2035,7 +2035,7 @@ class TestTheDockIsLearnedWhileCharging:
             PrimeStatusCoordinator,
         )
 
-        coordinator = object.__new__(PrimeStatusCoordinator)
+        coordinator = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         coordinator._trail_mission_id = "m1"
         coordinator.hass = hass_mock()
         entry = MagicMock()

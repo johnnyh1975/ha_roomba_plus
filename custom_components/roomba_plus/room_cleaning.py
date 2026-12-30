@@ -195,7 +195,7 @@ def match_room_names(
 
 
 def classic_room_segments(
-    cloud: Any, maps: list[str], floor_label: str | None, segment: Any
+    cloud: IrobotCloudCoordinator, maps: list[str], floor_label: str | None, segment: Any
 ) -> list[Any]:
     """The rooms of `maps` as Clean Area segments, `{pmap_id}_{region_id}`.
 
@@ -209,7 +209,7 @@ def classic_room_segments(
     A name is offered once, the first map listed winning: the caller
     puts the map most likely right first.
     """
-    by_type = getattr(cloud, "region_names_by_type", None)
+    by_type = cloud.region_names_by_type
     by_type = by_type if isinstance(by_type, dict) else {}
     seen_names: set[str] = set()
     out: list[Any] = []
@@ -227,10 +227,10 @@ def classic_room_segments(
     return out
 
 
-def classic_zone_segments(cloud: Any, active_pmap_id: str, segment: Any) -> list[Any]:
+def classic_zone_segments(cloud: IrobotCloudCoordinator, active_pmap_id: str, segment: Any) -> list[Any]:
     """The active map's zones as Clean Area segments, `{pmap_id}_zid_{id}`
     (IA74-ZONE full, v2.7.0); the zone type is the group in HA's dialog."""
-    zones = getattr(cloud, "zones", None)
+    zones = cloud.zones
     out: list[Any] = []
     for zone in zones if isinstance(zones, list) else []:
         zid = zone.get("id")
@@ -251,7 +251,7 @@ class _SegmentId(NamedTuple):
     group: str | None
 
 
-def classic_segment_ids(cloud: Any, saved_ids: Iterable[str]) -> set[str] | None:
+def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str]) -> set[str] | None:
     """The segment ids a Classic robot offers now for the maps of
     `saved_ids` -- what the change check compares the saved mapping with.
 
@@ -267,10 +267,10 @@ def classic_segment_ids(cloud: Any, saved_ids: Iterable[str]) -> set[str] | None
     made on one floor is not "changed" because the robot went to the
     other. None while the account's maps are not read.
     """
-    active = getattr(cloud, "active_pmap_id", None)
+    active = cloud.active_pmap_id
     if not active:
         return None
-    by_type = getattr(cloud, "region_names_by_type", None)
+    by_type = cloud.region_names_by_type
     by_type = by_type if isinstance(by_type, dict) else {}
     known = [active, *(m for m in by_type if m != active)]
     room_maps: set[str] = set()
@@ -286,7 +286,7 @@ def classic_segment_ids(cloud: Any, saved_ids: Iterable[str]) -> set[str] | None
     ids = {s.id for s in classic_room_segments(cloud, maps, None, _SegmentId)}
     if not ids:
         # As get_segments(): without per-map names, the active map's list.
-        regions = getattr(cloud, "regions", None)
+        regions = cloud.regions
         ids = {
             f"{active}_{r['id']}"
             for r in (regions if isinstance(regions, list) else [])
@@ -549,7 +549,7 @@ def raise_if_prime_start_blocked(
     from roombapy_prime.models import CurrentStateShadow  # noqa: PLC0415
 
     coordinator = data.prime_status_coordinator if data is not None else None
-    shadows = getattr(coordinator, "data", None)
+    shadows = coordinator.data if coordinator is not None else None
     raw = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
     if not isinstance(raw, dict):
         return
@@ -659,6 +659,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 "PrimeRoomCleaning built for an entry with no Prime robot"
             )
         self._robot = data.prime_robot
+        #: Map documents fetched during one `get_segments()` listing, which
+        #: clears it; `_map_metadata()` fills it.
+        self._map_meta_cache: dict[str, Any] = {}
+        #: The rooms of the last listing that found any.
+        self._last_known_rooms: dict[str, str] = {}
         # Optional, and only needed to record the mission plan. Kept
         # optional rather than required because several call sites build
         # this backend for read-only use -- listing rooms needs neither.
@@ -1036,7 +1041,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         if rooms:
             self._last_known_rooms = dict(rooms)
             self._same_name_rooms = same_name
-        elif getattr(self, "_last_known_rooms", None):
+        elif self._last_known_rooms:
             _LOGGER.debug(
                 "roomba_plus: no rooms resolved for %s; using the %d from "
                 "the last successful lookup",
@@ -1128,11 +1133,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
     _SEGMENT_PREFIX = "rid_"
 
-    #: Map documents fetched during one `get_segments()` listing.
-    #: Declared here so both readers share one type; `get_segments()`
-    #: clears it, and `_map_metadata()` fills it lazily.
-    _map_meta_cache: dict[str, Any]
-
     #: {region_id: p2map_id}, filled while reading region names.
     #: A class-level default because tests build this backend past
     #: __init__, and `get_segments()` reads it before anything has
@@ -1176,7 +1176,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # never set `_robot`; so does any caller that only wants the
         # stored zone data. An AttributeError here would turn a missing
         # optional source into a failed segment listing.
-        robot = getattr(self, "_robot", None)
+        robot = self._robot
         if robot is None:
             return {}
 
@@ -1274,13 +1274,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         for one listing and cannot go stale between them -- a map
         retrained in the app is picked up the next time the dialog opens.
         """
-        cache: dict[str, Any] | None = getattr(self, "_map_meta_cache", None)
-        if cache is None:
-            cache = {}
-            self._map_meta_cache = cache
-        if p2map_id not in cache:
-            cache[p2map_id] = await prime_rest(self._data).get_map_metadata(p2map_id)
-        return cache[p2map_id]
+        if p2map_id not in self._map_meta_cache:
+            self._map_meta_cache[p2map_id] = await prime_rest(self._data).get_map_metadata(p2map_id)
+        return self._map_meta_cache[p2map_id]
 
     async def _version_regions(self, p2map_id: str, version: str) -> dict[str, str]:
         """{region id: name} of one map version, rooms and zones. The
@@ -1347,7 +1343,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         on before someone presses the button. A raw p2map id means
         nothing to a person; "Upstairs" does.
         """
-        rest = prime_rest(getattr(self, "_data", None))
+        rest = prime_rest(self._data)
         if rest is None:
             return {}
         try:
@@ -1427,7 +1423,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         # zone mapped under a room's prefix would collide with a room of
         # the same id.
         known = {seg.id for seg in segments}
-        entry = getattr(self, "_config_entry", None)
+        entry = self._config_entry
 
         # THREE LAYERS, WIDEST LAST-RESORT FIRST.
         #
@@ -2157,7 +2153,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             cloud = self._cloud
         except Exception:  # noqa: BLE001
             return {}
-        if cloud is None or not getattr(cloud, "data", None):
+        if cloud is None or not cloud.data:
             return {}
         names: dict[str, str] = {}
         for pmap in cloud.data.get("pmaps", []) or []:
@@ -2202,7 +2198,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         self._pmap_by_region = {}
         self._type_by_region = {}
         rooms: dict[str, str] = {}
-        active = getattr(self._data.cloud_coordinator, "active_pmap_id", None)
+        active = self._data.cloud_coordinator.active_pmap_id if self._data.cloud_coordinator is not None else None
         self.bare_map = str(active) if active else None
 
         zone_data: dict[str, Any] = self._config_entry.options.get(CONF_SMART_ZONE_DATA, {})
@@ -2229,7 +2225,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                     f"{ZID_PREFIX}{rid}" if kind == "zid" else rid, name,
                     str(coordinator.active_pmap_id or ""),
                 ))
-        typed = getattr(coordinator, "region_names_by_type", None)
+        typed = coordinator.region_names_by_type if coordinator is not None else None
 
         def _others(pmap_id: str, names: dict[str, str]) -> list[tuple[str, str]]:
             """(id, name) of another map's rooms, then its zones; a zone
@@ -2661,7 +2657,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         # promises.
         def _region_type(index: int, rid: str) -> str:
             """The id's own type where it carries one, else the lookup."""
-            return types[index] or getattr(self, "_type_by_region", {}).get(rid, "rid")
+            return types[index] or self._type_by_region.get(rid, "rid")
 
         params = classic_region_start(
             [(rid, _region_type(i, rid)) for i, rid in enumerate(room_ids)],
@@ -2815,7 +2811,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         # THE ACTIVE MAP GOES FIRST so its names win a duplicate --
         # "Hallway" upstairs and downstairs is ordinary, and the floor
         # the robot is on is the reading that is right more often.
-        _by_type = getattr(self._cloud, "region_names_by_type", None)
+        _by_type = self._cloud.region_names_by_type
         by_map: dict[str, Any] = dict(_by_type) if isinstance(_by_type, dict) else {}
         # SAME RULE AS THE ROOM LIST. This offers rooms and zones from
         # every map the cloud knows; a robot can only clean the one it
@@ -2913,7 +2909,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             # of the map id, so match against known maps instead.
             for candidate in (
                 active_pmap_id,
-                *(m for m in (getattr(self._cloud, "regions_by_pmap", None) or {})),
+                *(m for m in (self._cloud.regions_by_pmap or {})),
             ):
                 marker = f"{candidate}_"
                 if seg_id.startswith(marker):
@@ -2993,7 +2989,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         current_regions = self._cloud.regions
         _segment_map = next(iter(by_map), active_pmap_id)
         _regions_on_that_map = (
-            getattr(self._cloud, "regions_by_pmap", None) or {}
+            self._cloud.regions_by_pmap or {}
         ).get(_segment_map) or {}
         current_region_ids: set[str] = {
             str(r["id"]) for r in current_regions if r.get("id")
@@ -3367,7 +3363,7 @@ def cloud_data_of(entry: RoombaConfigEntry) -> Any:
     """
     runtime = loaded_data(entry)
     coordinator = runtime.cloud_coordinator if runtime is not None else None
-    data = getattr(coordinator, "data", None)
+    data = coordinator.data if coordinator is not None else None
     return data if isinstance(data, dict) else None
 
 
@@ -3469,7 +3465,7 @@ def _resolve_pmapv_id(
 
 
 def region_names_across_maps(
-    cloud_coordinator: Any, prefer_pmap_id: str | None = None
+    cloud_coordinator: IrobotCloudCoordinator | None, prefer_pmap_id: str | None = None
 ) -> dict[str, str]:
     """{region_id: name} from every map the account holds.
 
@@ -3519,7 +3515,7 @@ def region_names_across_maps(
     # active map's.
     if prefer_pmap_id:
         _preferred = (
-            getattr(cloud_coordinator, "regions_by_pmap", None) or {}
+            cloud_coordinator.regions_by_pmap or {}
         ).get(prefer_pmap_id) or {}
         for region_id, region_name in _preferred.items():
             if region_id and region_name:
@@ -3529,7 +3525,7 @@ def region_names_across_maps(
         for r in source or []:
             if r.get("id") and r.get("name"):
                 names.setdefault(str(r["id"]), str(r["name"]))
-    by_map = getattr(cloud_coordinator, "regions_by_pmap", None) or {}
+    by_map = cloud_coordinator.regions_by_pmap or {}
     for regions in by_map.values():
         for region_id, region_name in regions.items():
             if region_id and region_name:
@@ -3555,14 +3551,14 @@ class CommandRegionNames:
     keeps a coordinator without per-type names working.
     """
 
-    def __init__(self, cloud_coordinator: Any, pmap_id: str | None = None) -> None:
+    def __init__(self, cloud_coordinator: IrobotCloudCoordinator | None, pmap_id: str | None = None) -> None:
         self._cc = cloud_coordinator
         self._pmap_id = pmap_id
-        typed = getattr(cloud_coordinator, "region_names_by_type", None)
+        typed = cloud_coordinator.region_names_by_type if cloud_coordinator is not None else None
         self._typed: dict[str, dict[str, dict[str, str]]] = (
             typed if isinstance(typed, dict) else {}
         )
-        active = getattr(cloud_coordinator, "active_pmap_id", None)
+        active = cloud_coordinator.active_pmap_id if cloud_coordinator is not None else None
         order = [p for p in (pmap_id, active) if isinstance(p, str) and p in self._typed]
         self._order = order + [p for p in self._typed if p not in order]
         self._fallback: dict[str, str] | None = None
@@ -3591,7 +3587,7 @@ class CommandRegionNames:
 
 
 def region_names_for_command(
-    cloud_coordinator: Any, regions: list[Any], pmap_id: str | None = None
+    cloud_coordinator: IrobotCloudCoordinator, regions: list[Any], pmap_id: str | None = None
 ) -> list[str]:
     """CommandRegionNames(...).names(regions) -- see there (4.5.0)."""
     return CommandRegionNames(cloud_coordinator, pmap_id).names(regions)
@@ -3615,7 +3611,7 @@ def smart_rooms_to_name(runtime_data: RoombaData | None, options: Any) -> list[s
     Hidden rooms are left out, as everywhere else.
     """
     aligner = runtime_data.umf_aligner if runtime_data is not None else None
-    polygons = getattr(aligner, "room_polygons_umf", None)
+    polygons = aligner.room_polygons_umf if aligner is not None else None
     if not isinstance(polygons, dict) or not polygons:
         return []
     account = region_names_across_maps(

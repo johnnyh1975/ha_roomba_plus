@@ -138,6 +138,8 @@ from .reported_state import loaded_data, roomba_reported_state
 from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
+    from .maintenance_store import MaintenanceStore
+    from .cloud_coordinator import IrobotCloudCoordinator
     pass
 
 _LOGGER = logging.getLogger(__name__)
@@ -1073,8 +1075,8 @@ def _classic_zone_ids(config_entry: RoombaConfigEntry, names: list[str]) -> list
 
     coordinator = config_entry.runtime_data.cloud_coordinator
     available: dict[str, str] = {}
-    if coordinator is not None and getattr(coordinator, "data", None) is not None:
-        regions = getattr(coordinator, "regions", None)
+    if coordinator is not None and coordinator.data is not None:
+        regions = coordinator.regions
         rooms = [str(r.get("id") or "") for r in regions if isinstance(r, dict)] if isinstance(
             regions, list) else []
         reachable = {
@@ -1769,7 +1771,7 @@ def _route_optimize_order(
     if len(room_names) < 2:
         return room_names
     aligner = data.umf_aligner
-    if aligner is None or not getattr(aligner, "aligned", False):
+    if aligner is None or not aligner.aligned:
         return room_names
     try:
         centroids_by_rid = aligner.room_centroids_umf()
@@ -1984,7 +1986,7 @@ _RESET_PART_TO_CLOUD_ROLE: dict[str, str] = {
 }
 
 
-def _unknown_replacement_parts(store: Any) -> list[str]:
+def _unknown_replacement_parts(store: MaintenanceStore) -> list[str]:
     """Ids the cloud counts down in minutes until a replacement, as it does
     the filter and brushes, and that no role is known for."""
     return sorted(
@@ -2131,7 +2133,7 @@ def reset_hours(data: RoombaData) -> int | None:
     otherwise."""
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         coordinator = data.prime_status_coordinator
-        meter, why = prime_runtime_hours(getattr(coordinator, "data", None))
+        meter, why = prime_runtime_hours(coordinator.data if coordinator is not None else None)
         return meter if meter is not None and why is None else None
     return lifetime_hours(data.roomba_reported_state())
 
@@ -2344,11 +2346,11 @@ def _retry_not_here(entity_id: str, rooms: list[str]) -> ServiceValidationError:
 
 
 def _classic_rooms_on_map(
-    cloud: Any, entity_id: str, on_map: str | None, rooms: list[str], seen: set[str],
+    cloud: IrobotCloudCoordinator | None, entity_id: str, on_map: str | None, rooms: list[str], seen: set[str],
 ) -> list[str]:
     """A Classic mission's rooms, recorded by name, as ids on its map.
     `seen`: every room the mission names."""
-    maps = getattr(cloud, "region_names_by_type", None)
+    maps = cloud.region_names_by_type if cloud is not None else None
     if not isinstance(maps, dict) or len(maps) < 2:
         return rooms
     if not on_map:
@@ -2361,7 +2363,7 @@ def _classic_rooms_on_map(
         if len(homes) != 1:
             raise _retry_not_here(entity_id, rooms)
         on_map = homes[0]
-    if on_map == getattr(cloud, "active_pmap_id", None):
+    if on_map == (cloud.active_pmap_id if cloud is not None else None):
         return rooms
     by_name: dict[str, str] = {}
     for kind, prefix in (("rid", ""), ("zid", "zid_")):
@@ -2460,8 +2462,8 @@ async def async_handle_exclude_mission_from_learning(call: ServiceCall) -> dict[
         )
     data: RoombaData = config_entry.runtime_data
     profile = data.robot_profile_store
-    cache = getattr(profile, "room_estimate_cache", None)
-    runs = getattr(profile, "room_runs", None)
+    cache = profile.room_estimate_cache if profile is not None else None
+    runs = profile.room_runs if profile is not None else None
     store: MissionStore | None = data.mission_store
     record = store.find_by_id(mission_id) if store is not None else None
     keys = mission_keys(record) if record is not None else set()

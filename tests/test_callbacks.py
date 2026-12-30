@@ -4983,7 +4983,9 @@ class TestMeasuredRoomTimesAverage:
     def _store():
         from types import SimpleNamespace
 
-        profile = SimpleNamespace(room_estimate_cache={})
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+
+        profile = RobotProfileStore()
         return profile, SimpleNamespace(
             runtime_data=runtime_data(robot_profile_store=profile)
         )
@@ -5009,14 +5011,13 @@ class TestMeasuredRoomTimesAverage:
     def test_each_figure_is_noted_for_the_mission(self) -> None:
         """B9 (4.6.0): what room tracking learned goes on the mission
         record, through the timer store."""
-        from types import SimpleNamespace
-
         from custom_components.roomba_plus.callbacks import (
             _remember_measured_room_time,
         )
+        from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 
         profile, entry = self._store()
-        entry.runtime_data.mission_timer_store = SimpleNamespace(learned_rooms=[])
+        entry.runtime_data.mission_timer_store = MissionTimerStore()
         _remember_measured_room_time(entry, "Hall", 123.44, mode=2)
         assert entry.runtime_data.mission_timer_store.learned_rooms == [
             {"room": "Hall", "seconds": 123.4, "accepted": True, "reason": None},
@@ -6573,6 +6574,7 @@ class TestAReachedRoomIsNotACleanedRoom:
             runtime_data=runtime_data(
                 mission_timer_store=SimpleNamespace(
                     planned_rooms=["Kitchen", "Office"], current_room_idx=1,
+                    skipped_rooms=[], skipped_rids=[], learned_rooms=[],
                     clear=lambda *_a: None,
                 ),
                 mission_store=None,
@@ -6646,7 +6648,9 @@ class TestTheCloudMergeIsShownAtOnce:
         store = MagicMock()
         store.learn_room_times.return_value = (1, 1)
         entry = SimpleNamespace(runtime_data=runtime_data(
-            robot_profile_store=SimpleNamespace(room_estimate_cache={}, room_times_learned=[]),
+            robot_profile_store=SimpleNamespace(
+                room_estimate_cache={}, room_times_learned=[], room_runs=[], room_runs_seeded=True,
+            ),
             roomba=SimpleNamespace(master_state=None),  # reading the state raises
         ))
         assert learn_room_times_from_store(entry, store, {}, None) == (1, 1)

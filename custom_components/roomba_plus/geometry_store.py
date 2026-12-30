@@ -30,10 +30,13 @@ import math
 import statistics
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+
+if TYPE_CHECKING:
+    from .room_seg_store import RoomSegStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -343,7 +346,7 @@ class GeometryStore:
                     marker_id, cx, cy,
                 )
 
-    def update_from_room_seg_store(self, room_seg_store: Any) -> None:
+    def update_from_room_seg_store(self, room_seg_store: RoomSegStore) -> None:
         """EPHEMERAL path — sync door_markers 1:1 from RoomSegStore.doors.
 
         Deliberately bypasses update_from_midpoints()'s own spatial-
@@ -364,12 +367,8 @@ class GeometryStore:
         existing_by_id = {m.id: m for m in self.door_markers}
         synced: list[DoorMarker] = []
         # THE DRIVEN DOORS ONLY (4.5.0): two areas touching across a wall
-        # are not a door. RoomSegStore.driven_doors; a store without it
-        # (an older stand-in) gives all of them.
-        seg_doors = getattr(room_seg_store, "driven_doors", None)
-        if not isinstance(seg_doors, list):
-            seg_doors = room_seg_store.doors
-        for seg_door in seg_doors:
+        # are not a door.
+        for seg_door in room_seg_store.driven_doors:
             gm_id = f"rs_{seg_door.id}"  # namespaced — can't collide with dm_N ids
             existing = existing_by_id.get(gm_id)
             if existing is not None:

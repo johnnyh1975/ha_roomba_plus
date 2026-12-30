@@ -3233,7 +3233,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         coordinator = data.cloud_coordinator
         if coordinator is None:
             return self.async_abort(reason="naming_needs_account")
-        if getattr(coordinator, "data", None) is None:
+        if coordinator.data is None:
             return self.async_abort(reason="account_rooms_not_loaded")
 
         options = self.config_entry.options
@@ -3248,10 +3248,10 @@ class RoombaPlusOptionsFlow(OptionsFlow):
             # form showed: the floor plan's (4.5.4, displayed_pmap), which
             # with one map is the active map. An aligner from before 4.5.4
             # names no map; then the active one, as before.
-            shown = getattr(data.umf_aligner, "pmap_id", None)
+            shown = data.umf_aligner.pmap_id if data.umf_aligner is not None else None
             pmap_id = (
                 shown if isinstance(shown, str) and shown
-                else str(getattr(coordinator, "active_pmap_id", "") or "")
+                else str(coordinator.active_pmap_id or "")
             )
             for rid in unnamed:
                 label = str(user_input.get(f"Room {rid}", "")).strip()

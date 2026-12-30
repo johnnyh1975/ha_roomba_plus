@@ -869,13 +869,6 @@ class TestGeometryStoreUpdateFromRoomSegStore:
         gs.update_from_room_seg_store(rss)
         assert len(gs.door_markers) == 1
 
-    def test_a_stand_in_without_driven_doors_gives_all(self):
-        gs = GeometryStore()
-        rss = MagicMock(spec=["doors"])
-        rss.doors = self._make_room_seg_store_with_door(500.0, 300.0).doors
-        gs.update_from_room_seg_store(rss)
-        assert len(gs.door_markers) == 1
-
     def test_marker_id_uses_rs_namespace_prefix(self):
         """Confirms the namespacing itself, rather than artificially
         mixing both paths in one call sequence -- in production only one

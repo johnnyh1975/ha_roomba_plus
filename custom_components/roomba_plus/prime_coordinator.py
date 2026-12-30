@@ -83,6 +83,7 @@ from .prime_rest import prime_rest
 from .reported_state import loaded_data
 
 if TYPE_CHECKING:
+    from .mission_timer_store import MissionTimerStore
     from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
@@ -498,7 +499,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         """
         try:
             store = self.entry.runtime_data.mission_timer_store
-            if store is None or getattr(store, "mission_id", None) is None:
+            if store is None or store.mission_id is None:
                 return
             name = self._room_name(region_id)
             if name is None and region_id in store.planned_rooms:
@@ -844,6 +845,12 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         )
         self.blid = blid
         self.prime_robot = prime_robot
+        #: One import of the mission history at a time.
+        self._history_sync_running = False
+        #: Whether this coordinator saw a mission run since the last import.
+        self._watched_a_mission = False
+        #: The mission number of the last status update.
+        self._last_seen_nmssn: int | None = None
         #: THE CLASS THAT READS THIS IS NOT THE CLASS THAT SET IT.
         #
         #: `_note_phase_for_timer` lives here and touches
@@ -1106,7 +1113,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         two syncs racing would double-count nothing but would waste a
         round trip each time.
         """
-        if getattr(self, "_history_sync_running", False):
+        if self._history_sync_running:
             return
         if self.config_entry is None:
             return
@@ -1147,7 +1154,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             # mission this coordinator watched run, so a backlog synced
             # after a restart does not start a room.
             dtm = entry.runtime_data.dirt_threshold_manager
-            watched = getattr(self, "_watched_a_mission", False)
+            watched = self._watched_a_mission
             if added and watched and dtm is not None:
                 self._watched_a_mission = False
                 try:
@@ -1223,9 +1230,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             mission_battery.note_level(data, level)
             # B11 (4.6.0): the estimate the run was given, while there is
             # one -- the timer store forgets it when the mission ends.
-            estimate = getattr(
-                data.mission_timer_store, "total_estimated_sec", None,
-            )
+            estimate = data.mission_timer_store.total_estimated_sec if data.mission_timer_store is not None else None
             if isinstance(estimate, (int, float)) and not isinstance(estimate, bool) and estimate > 0:
                 self._mission_estimate_sec = float(estimate)
         elif previous not in (None, "none") and cycle == "none":
@@ -1300,7 +1305,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self.hass.bus.async_fire(EVENT_STUCK, {
             "entry_id": self.entry.entry_id,
             "name": self.entry.title,
-            "last_room": getattr(timer, "current_room", None),
+            "last_room": (timer.current_room if timer is not None else None),
             "phase": phase,
             "error": status.get("error") or None,
             "stuck_count": None,
@@ -1309,7 +1314,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         })
 
     def _plan_new_mission(
-        self, store: Any, mission_id: str, status: dict[str, Any], *, keep: bool
+        self, store: MissionTimerStore, mission_id: str, status: dict[str, Any], *, keep: bool
     ) -> None:
         """The plan of a mission that has just started (#259).
 
@@ -1444,8 +1449,8 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             # without firing twice for the same run.
             mission_number = status.get("nMssn")
             if isinstance(mission_number, int):
-                previous = getattr(self, "_last_seen_nmssn", None)
-                if previous is not None and mission_number != previous:
+                last_number = self._last_seen_nmssn
+                if last_number is not None and mission_number != last_number:
                     self._schedule_mission_history_sync()
                 self._last_seen_nmssn = mission_number
 
@@ -1508,7 +1513,7 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 # "run" with the same mission and should keep its trail.
                 new_mission = (
                     mission_id != "prime"
-                    and getattr(store, "mission_id", None) != mission_id
+                    and store.mission_id != mission_id
                 )
                 sent_from_here = new_mission and _plan_is_pending(store)
                 store.on_phase_run(mission_id, self.hass, self.entry.entry_id)
@@ -1625,7 +1630,7 @@ def _dock_reports_itself(config_entry: RoombaConfigEntry) -> bool:
     explicit `known: false` suppresses.
     """
     coordinator = config_entry.runtime_data.prime_status_coordinator
-    state = (getattr(coordinator, "data", None) or {}).get("ro-currentstate") or {}
+    state = ((coordinator.data if coordinator is not None else None) or {}).get("ro-currentstate") or {}
     dock = state.get("dock")
     if not isinstance(dock, dict) or "known" not in dock:
         return True
@@ -1933,6 +1938,8 @@ class PrimeScheduleCoordinator(DataUpdateCoordinator[list[tuple[str, list[Any]]]
         #: number, the newest map's. A schedule's rooms are named from its
         #: own map's table.
         self.room_names_by_map: dict[str, dict[str, str]] = {}
+        #: The household's quiet hours; None until read, or without any.
+        self.quiet_hours: Any = None
 
         #: {0..6: abbreviation}, in iRobot's numbering (0 = Sunday).
         #:
@@ -2172,7 +2179,7 @@ def prime_reported_state(data: RoombaData) -> dict[str, Any]:
     the diagnostics.
     """
     coordinator = data.prime_status_coordinator
-    shadows = getattr(coordinator, "data", None)
+    shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict):
         return {}
 
@@ -2201,7 +2208,7 @@ def prime_reported_state(data: RoombaData) -> dict[str, Any]:
     # A drive home with no mission reads as none, so Mission active and
     # the start and elapsed time sensors say so (4.9.1).
     status = merged.get("cleanMissionStatus")
-    if isinstance(status, dict) and getattr(coordinator, "driving_home_only", False) is True:
+    if isinstance(status, dict) and (coordinator.driving_home_only if coordinator is not None else False) is True:
         merged["cleanMissionStatus"] = {**status, "cycle": "none"}
     return merged
 
@@ -2304,13 +2311,13 @@ def prime_region_names_from_command(data: RoombaData) -> dict[str, str]:
     return names
 
 
-def _plan_is_pending(store: Any) -> bool:
+def _plan_is_pending(store: MissionTimerStore) -> bool:
     """Whether the timer holds a plan Home Assistant wrote for a start it
     sent, not yet tied to a mission number: room_cleaning keys it
     `<map>:<regions>`, a mission number has no colon."""
-    mission_id = getattr(store, "mission_id", None)
+    mission_id = store.mission_id
     return isinstance(mission_id, str) and ":" in mission_id and bool(
-        getattr(store, "planned_rooms", None)
+        store.planned_rooms
     )
 
 
@@ -2393,7 +2400,7 @@ def note_prime_firmware(data: RoombaData) -> None:
     the update itself.
     """
     coordinator = data.prime_status_coordinator
-    shadows = getattr(coordinator, "data", None)
+    shadows = coordinator.data if coordinator is not None else None
     if not isinstance(shadows, dict):
         return
     raw = shadows.get("rw-software")

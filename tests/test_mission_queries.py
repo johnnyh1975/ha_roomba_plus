@@ -27,7 +27,10 @@ def _data(prime=False, records=(), **extra):
         prime_room_map_ids={},
         cloud_coordinator=None,
         mission_store=SimpleNamespace(records=records_of(list(records))),
-        robot_profile_store=SimpleNamespace(room_estimate_cache=cache, mission_duration_mean_sec=3600),
+        robot_profile_store=SimpleNamespace(
+            room_estimate_cache=cache, mission_duration_mean_sec=3600,
+            mission_overhead_sec=None, whole_home_mean_sec=None,
+        ),
         reported={},
     )
     for key, value in extra.items():

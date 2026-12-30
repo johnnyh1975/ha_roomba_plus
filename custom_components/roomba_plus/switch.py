@@ -98,8 +98,8 @@ async def _async_add_prime_schedule_switches(
             str(switch.unique_id): switch
             for switch in build_prime_schedule_switches(
                 config_entry, coordinator.data or [],
-                getattr(coordinator, "room_names", None),
-                getattr(coordinator, "weekday_names", None),
+                coordinator.room_names,
+                coordinator.weekday_names,
             )
         }
 
@@ -118,7 +118,7 @@ async def _async_add_prime_schedule_switches(
         # difference between a rule and a coincidence. Deleting a user's
         # switches because the cloud hiccuped would be the worst thing
         # in this file.
-        if not getattr(coordinator, "last_update_success", True):
+        if not coordinator.last_update_success:
             return
 
         # THE REGISTRY IS THE SOURCE, NOT THE `known` SET.

@@ -750,7 +750,15 @@ class TestRuntimeDataIsReadByItsFields:
         (tmp_path / "keeper.py").write_text(f"def f(entry, data):\n    return {line}\n")
         monkeypatch.setattr(guard, "PACKAGE", tmp_path)
         monkeypatch.setattr(guard, "KNOWN", {"keeper.py": known} if known else {})
+        monkeypatch.setattr(guard, "KNOWN_FIELDS", {})
         return guard.main()
+
+    def test_it_reports_a_store_read_under_any_variable_name(self, tmp_path, monkeypatch) -> None:
+        (tmp_path / "grid_store.py").write_text(
+            "class GridStore:\n    def __init__(self):\n        self.cells = {}\n"
+        )
+        assert self._run(tmp_path, monkeypatch, 'getattr(entry, "cells", None)') == 1
+        assert self._run(tmp_path, monkeypatch, 'getattr(entry, "colour", None)') == 0
 
     @pytest.mark.parametrize("line", [
         'getattr(data, "mission_store", None)',

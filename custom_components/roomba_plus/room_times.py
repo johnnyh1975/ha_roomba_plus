@@ -33,11 +33,14 @@ says nothing about the job).
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .mission_record import MissionRecord
 from . import capabilities
 from .mission_timeline import ROOM, TimelineEvent, visits
+
+if TYPE_CHECKING:
+    from .robot_profile_store import RobotProfileStore
 
 #: A room taking less than this is not a room clean (a doorway strip, a
 #: skipped room); more than this is a stuck robot or a lost event.
@@ -707,7 +710,7 @@ def seed_runs(
 
 
 def learn_into(
-    store: Any, profile: Any,
+    store: Any, profile: RobotProfileStore | None,
     names: dict[str, str], by_pmap: dict[str, dict[str, str]] | None,
     default_mode: str | None,
 ) -> tuple[int, int]:
@@ -716,15 +719,15 @@ def learn_into(
     of missions learned before (seed_runs). Returns (figures learned,
     missions added or runs seeded) -- either non-zero means the profile
     store needs saving. (0, 0) for a profile without the fields."""
-    cache = getattr(profile, "room_estimate_cache", None)
-    learned_keys = getattr(profile, "room_times_learned", None)
-    runs = getattr(profile, "room_runs", None)
+    cache = profile.room_estimate_cache if profile is not None else None
+    learned_keys = profile.room_times_learned if profile is not None else None
+    runs = profile.room_runs if profile is not None else None
     if not isinstance(cache, dict) or not isinstance(learned_keys, list):
         return 0, 0
     if not isinstance(runs, list):
         return learn_via(store, cache, learned_keys, names, by_pmap, default_mode)
     seeded = 0
-    if getattr(profile, "room_runs_seeded", True) is False and (names or by_pmap):
+    if profile is not None and profile.room_runs_seeded is False and (names or by_pmap):
         try:
             found = store.seed_room_runs(cache, learned_keys, names, by_pmap, default_mode)
         except Exception:  # noqa: BLE001 -- runs only make missions removable

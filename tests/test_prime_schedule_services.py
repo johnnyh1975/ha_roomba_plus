@@ -1048,7 +1048,7 @@ class TestResolveRoomsCoverage:
     def _entry(self):
         entry = MagicMock()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(
-            room_names={"11": "Kitchen", "13": "Hall"})
+            room_names={"11": "Kitchen", "13": "Hall"}, room_names_by_map={})
         return entry
 
     def test_rooms_by_name_ignoring_case_and_by_id(self):
@@ -1307,7 +1307,7 @@ class TestRoomsReview49:
     @staticmethod
     def _entry(room_names=None):
         entry = MagicMock()
-        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {})
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {}, room_names_by_map={})
         return entry
 
     def test_a_name_with_a_slash_is_a_name(self):
@@ -1407,7 +1407,7 @@ class TestRoomsReview49Round2:
     @staticmethod
     def _entry(room_names=None):
         entry = MagicMock()
-        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {})
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {}, room_names_by_map={})
         return entry
 
     def test_a_zone_given_by_number_stays_a_zone(self):
@@ -1488,7 +1488,7 @@ class TestRoomsReview49Round2Code:
     @staticmethod
     def _entry():
         entry = MagicMock()
-        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={"11": "Kitchen"})
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={"11": "Kitchen"}, room_names_by_map={})
         return entry
 
     @staticmethod
@@ -1613,7 +1613,7 @@ class TestARoomAddedTakesTheSchedulesSettings:
     @staticmethod
     def _entry():
         entry = MagicMock()
-        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={})
+        entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={}, room_names_by_map={})
         return entry
 
     @staticmethod
