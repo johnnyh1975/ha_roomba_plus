@@ -185,7 +185,7 @@ over: [From roomba_rest980](MIGRATING.md#from-roomba_rest980).
 | Observed obstacle zone overlay | ✅ orange circles | ❌ | ❌ |
 | Observed zone visibility | ✅ | ❌ | ✅ rendered on map ★ |
 | Per-room history | ✅ last cleaned per room, time spent, typical time over the last 10 cleans, charging excluded ★ | ❌ | ❌ |
-| HA area mapping (`vacuum.clean_area`) | ✅ HA 2026.3+, Smart Map with the account, and Prime | ❌ | ❌ |
+| HA area mapping (`vacuum.clean_area`) | ✅ HA 2026.3+, Smart Map and Prime | ❌ | ❌ |
 | Automatic room detection (900-series) | ✅ distance transform and watershed over the coverage of three or more missions ★ | ❌ | ❌ |
 | Door-width calibration | ✅ ★ | ❌ | ❌ |
 | xiaomi-vacuum-map-card support | ✅ `calibration_points` + `rooms` on both map entities, and a Roomba+ platform in the card ★ | ❌ | ✅ calibration + rooms on floor plan ★ |

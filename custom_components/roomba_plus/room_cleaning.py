@@ -1564,6 +1564,14 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
 
 
+    def _maps_of_saved_zone_data(self) -> list[str]:
+        """The maps the names stored in Roomba+ belong to."""
+        saved = self._config_entry.options.get(CONF_SMART_ZONE_DATA) or {}
+        return list(dict.fromkeys(
+            str(meta["pmap_id"]) for meta in saved.values()
+            if isinstance(meta, dict) and meta.get("pmap_id")
+        ))
+
     def _segments_from_saved_zone_data(self) -> list[Any]:
         """Segments from the names stored in Roomba+, where a map is stored too."""
         try:
@@ -1582,7 +1590,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             pmap_id = meta.get("pmap_id")
             if not name or not pmap_id:
                 continue
-            out.append(Segment(id=f"{pmap_id}/{rid}", name=str(name)))
+            out.append(Segment(id=f"{pmap_id}_{rid}", name=str(name)))
         if out:
             _LOGGER.debug(
                 "async_get_segments: cloud unavailable -- offering %d "
@@ -1649,24 +1657,21 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         name given to it.
         Why: docs/development/room-commands.md#home-assistants-areas-are-kept-working
         """
-        active_pmap_id = self._cloud.active_pmap_id
-        if not active_pmap_id:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="no_valid_segments",
-            )
+        # Without an account, the maps the names were stored for.
+        cloud = self._data.cloud_coordinator
+        maps = self._maps_of_saved_zone_data() if cloud is None else (
+            [cloud.active_pmap_id, *(cloud.regions_by_pmap or {})]
+            if cloud.active_pmap_id else []
+        )
         region_ids: list[str] = []
         # Why: docs/development/room-commands.md#one-command-goes-to-one-map
         by_map: dict[str, list[str]] = {}
         for seg_id in segment_ids:
             # Compared with the known maps: a map id may contain "_".
-            for candidate in (
-                active_pmap_id,
-                *(m for m in (self._cloud.regions_by_pmap or {})),
-            ):
-                marker = f"{candidate}_"
-                if seg_id.startswith(marker):
-                    by_map.setdefault(candidate, []).append(seg_id[len(marker):])
+            for candidate in maps:
+                # "/" is in older mappings, saved without an account.
+                if seg_id.startswith((f"{candidate}_", f"{candidate}/")):
+                    by_map.setdefault(candidate, []).append(seg_id[len(candidate) + 1:])
                     break
             else:
                 robot_logger(_LOGGER, self._config_entry).warning(
@@ -1711,10 +1716,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
         # Zones keep their numbers. An id counts as known on its own map, but can be
         # looked up by name on the active one only.
-        current_regions = self._cloud.regions
-        _segment_map = next(iter(by_map), active_pmap_id)
+        current_regions = cloud.regions if cloud is not None else []
+        _segment_map = next(iter(by_map))
         _regions_on_that_map = (
-            self._cloud.regions_by_pmap or {}
+            (cloud.regions_by_pmap if cloud is not None else None) or {}
         ).get(_segment_map) or {}
         current_region_ids: set[str] = {
             str(r["id"]) for r in current_regions if r.get("id")
@@ -1762,13 +1767,14 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
         # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
         user_pmapv_id: str | None = resolve_user_pmapv_id(
-            self._data.roomba_reported_state(), self._cloud.data, _segment_map,
+            self._data.roomba_reported_state(),
+            cloud.data if cloud is not None else None, _segment_map,
         )
         if user_pmapv_id is None:
             robot_logger(_LOGGER, self._config_entry).warning(
                 "async_clean_segments: user_pmapv_id not found in cloud or "
                 "state.pmaps for pmap %s — sending command without version ID",
-                active_pmap_id,
+                _segment_map,
             )
 
         # Automatic passes, whatever the robot is set to.
@@ -1789,9 +1795,11 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._config_entry, "start (regions)",
             params,
         )
+        if cloud is None:
+            return
         # To show the new state sooner; may fail.
         try:
-            await self._cloud.async_refresh()
+            await cloud.async_refresh()
             record_success("post-command cloud refresh")
         except Exception:  # noqa: BLE001
             record_failure("post-command cloud refresh")

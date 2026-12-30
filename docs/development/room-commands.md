@@ -179,6 +179,9 @@ the list, for the maps the saved ids name.
 After a new mapping run rooms can have new numbers. A saved segment whose number is gone is looked up by the
 name given to it in Roomba+; without one it is skipped, with a warning.
 
+Without an iRobot account the list is made of the names stored in Roomba+, with the same ids. They are sent as
+they are, since there is nothing to compare them with.
+
 **Code:** `classic_segment_ids`, `classic_room_segments`, `clean_segments` in [`room_cleaning.py`](../../custom_components/roomba_plus/room_cleaning.py).
 
 ## The map and its version

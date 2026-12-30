@@ -65,7 +65,7 @@ The cleaning mode chosen on the vacuum (the *Cleaning mode* select) applies to e
 
 ## Clean by Home Assistant area
 
-**Applies to:** Smart Map robots with the iRobot account · Prime · **Needs:** Home Assistant 2026.3
+**Applies to:** Smart Map robots · Prime · **Needs:** Home Assistant 2026.3
 
 `vacuum.clean_area` is Home Assistant's own action for cleaning by area, the same areas your lights and heating use. On an older Home Assistant, `roomba_plus.clean_room` does the same without any setup.
 
@@ -76,7 +76,7 @@ The cleaning mode chosen on the vacuum (the *Cleaning mode* select) applies to e
 3. Match each of the robot's rooms to a Home Assistant area.
 4. Save.
 
-The left side of the dialog lists the robot's rooms with their names from the iRobot account, grouped by floor if you set a floor label under Configure. The right side is your Home Assistant areas. You match them yourself: room names and area names differ by language and spelling, and a wrong automatic match, cleaning the wrong room, would be worse than none. It takes about a minute. If the robot retrains its map later, Home Assistant asks you to confirm the mapping again.
+The left side of the dialog lists the robot's rooms with their names from the iRobot account, grouped by floor if you set a floor label under Configure. Without an account it lists the rooms you named by number under Configure → Rooms & zones. The right side is your Home Assistant areas. You match them yourself: room names and area names differ by language and spelling, and a wrong automatic match, cleaning the wrong room, would be worse than none. It takes about a minute. If the robot retrains its map later, Home Assistant asks you to confirm the mapping again.
 
 On a Prime robot, two rooms of the same name on one map are both listed, one of them with its number, such as *Bathroom* and *Bathroom (13)*. Naming them apart in the iRobot app makes them easier to tell.
 
