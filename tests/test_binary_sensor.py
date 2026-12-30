@@ -509,27 +509,29 @@ class TestMqttWatchdogStartGrace:
         )
 
 
-# ── RoombaMapSavingStatus tests (merged from test_map_saving_sensor.py) ───────
+# ── Map saving tests (merged from test_map_saving_sensor.py) ───────
 
 from custom_components.roomba_plus.binary_sensor import (
-    RoombaMapSavingStatus,
+    REPORTED_STATE_SENSORS,
+    ReportedStateSensor,
 )
 
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _make_sensor(not_ready: int = 0) -> RoombaMapSavingStatus:
+def _reported(key: str, state: dict) -> ReportedStateSensor:
+    """The sensor of `REPORTED_STATE_SENSORS` with this key on a robot with `state`."""
     roomba = classic_client()
-    roomba.master_state = {
-        "state": {
-            "reported": {
-                "cleanMissionStatus": {"notReady": not_ready},
-                "pmaps": [{"abc": "v1"}],
-            }
-        }
-    }
-    return RoombaMapSavingStatus(roomba, "test_blid")
+    roomba.master_state = {"state": {"reported": state}}
+    [description] = [d for d in REPORTED_STATE_SENSORS if d.key == key]
+    return ReportedStateSensor(roomba, "test_blid", description)
+
+
+def _make_sensor(not_ready: int = 0) -> ReportedStateSensor:
+    return _reported("map_saving", {
+        "cleanMissionStatus": {"notReady": not_ready}, "pmaps": [{"abc": "v1"}],
+    })
 
 
 # ── Constant ──────────────────────────────────────────────────────────────────
@@ -679,9 +681,7 @@ class TestMapSavingIsOn:
         assert sensor.is_on is False
 
     def test_off_when_cleanmissionstatus_absent(self):
-        roomba = classic_client()
-        roomba.master_state = {"state": {"reported": {}}}
-        sensor = RoombaMapSavingStatus(roomba, "blid")
+        sensor = _reported("map_saving", {})
         assert sensor.is_on is False
 
     def test_off_for_states_that_merely_share_bit_64(self):
@@ -697,11 +697,7 @@ class TestMapSavingIsOn:
         assert sensor.is_on is False
 
     def test_off_when_not_ready_is_none(self):
-        roomba = classic_client()
-        roomba.master_state = {
-            "state": {"reported": {"cleanMissionStatus": {"notReady": None}}}
-        }
-        sensor = RoombaMapSavingStatus(roomba, "blid")
+        sensor = _reported("map_saving", {"cleanMissionStatus": {"notReady": None}})
         # None treated as 0 via `or 0` guard — sensor must return False
         assert sensor.is_on is False
 
@@ -714,11 +710,7 @@ class TestMapSavingIsOn:
         robot's own app.
         """
         for value in range(256):
-            roomba = classic_client()
-            roomba.master_state = {
-                "state": {"reported": {"cleanMissionStatus": {"notReady": value}}}
-            }
-            sensor = RoombaMapSavingStatus(roomba, "blid")
+            sensor = _reported("map_saving", {"cleanMissionStatus": {"notReady": value}})
             assert sensor.is_on == (value in (39, 68)), f"notReady={value}"
 
 
@@ -770,12 +762,12 @@ class TestMapSavingMetadata:
     def test_device_class_update(self):
         from homeassistant.components.binary_sensor import BinarySensorDeviceClass
         sensor = _make_sensor()
-        assert sensor._attr_device_class == BinarySensorDeviceClass.UPDATE
+        assert sensor.device_class == BinarySensorDeviceClass.UPDATE
 
     def test_entity_category_diagnostic(self):
         from homeassistant.const import EntityCategory
         sensor = _make_sensor()
-        assert sensor._attr_entity_category == EntityCategory.DIAGNOSTIC
+        assert sensor.entity_category == EntityCategory.DIAGNOSTIC
 
 
 # ── async_setup_entry routing ─────────────────────────────────────────────────
@@ -799,7 +791,7 @@ class TestMapSavingSetupEntry:
         with patch.object(bs_mod, "roomba_reported_state", return_value=state):
             await bs_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
-        map_saving = [e for e in created if isinstance(e, RoombaMapSavingStatus)]
+        map_saving = [e for e in created if e.translation_key == "map_saving"]
         assert len(map_saving) == 1
 
     @pytest.mark.asyncio
@@ -820,7 +812,7 @@ class TestMapSavingSetupEntry:
         with patch.object(bs_mod, "roomba_reported_state", return_value=state):
             await bs_mod.async_setup_entry(MagicMock(), entry, sync_add)
 
-        map_saving = [e for e in created if isinstance(e, RoombaMapSavingStatus)]
+        map_saving = [e for e in created if e.translation_key == "map_saving"]
         assert len(map_saving) == 0
 
 
@@ -829,7 +821,7 @@ class TestMapSavingSetupEntry:
 class TestMapSavingAutomationScenario:
     """Realistic sequence: map save starts, then completes."""
 
-    def _sensor_with_state(self, not_ready: int) -> RoombaMapSavingStatus:
+    def _sensor_with_state(self, not_ready: int) -> ReportedStateSensor:
         return _make_sensor(not_ready)
 
     def test_sequence_off_on_off(self):
@@ -1333,27 +1325,49 @@ class TestLayoutChangeDetected:
         assert sensor.device_class == BinarySensorDeviceClass.PROBLEM
 
 
-class TestBinStatusNullRegression:
-    """v3.4.2 NULL-REGRESSION — bin: null must not crash RoombaBinFullStatus/
-    RoombaBinPresentStatus, same confirmed-real bug class as elsewhere in
-    this codebase (see test_edge_cases.py)."""
+class TestReportedStateSensors:
+    """What each sensor of the table says for what a Classic robot reports."""
 
-    def _entity(self, cls, reported: dict):
-        roomba = classic_client()
-        roomba.master_state = {"state": {"reported": reported}}
-        entity = cls.__new__(cls)
-        entity.vacuum = roomba
-        return entity
+    @pytest.mark.parametrize(("key", "on", "off", "without"), [
+        ("bin_full", {"bin": {"full": True}}, {"bin": {"full": False}}, False),
+        ("bin_present", {"bin": {"present": True}}, {"bin": {"present": False}}, True),
+        ("mop_ready", {"mopReady": {"tankPresent": False, "lidClosed": True}},
+         {"mopReady": {"tankPresent": True, "lidClosed": True}}, False),
+        ("mop_ready", {"mopReady": {"tankPresent": True, "lidClosed": False}},
+         {"mopReady": {"tankPresent": True, "lidClosed": True}}, False),
+        ("mop_tank_present", {"mopReady": {"tankPresent": True}}, {"mopReady": {"tankPresent": False}}, True),
+        ("mop_lid_closed", {"mopReady": {"lidClosed": False}}, {"mopReady": {"lidClosed": True}}, False),
+        ("mop_lid_open", {"lidOpen": True}, {"lidOpen": False}, False),
+        ("mop_tank_present_direct", {"tankPresent": True}, {"tankPresent": False}, True),
+    ])
+    def test_state_and_what_moves_it(self, key, on, off, without):
+        sensor = _reported(key, on)
+        assert sensor.is_on is True
+        assert _reported(key, off).is_on is False
+        assert _reported(key, {}).is_on is without
+        [part] = on
+        assert _reported(key, {part: None}).is_on in (True, False)  # an explicit null does not raise
+        assert sensor.new_state_filter({part: {}}) is True
+        assert sensor.new_state_filter({"batPct": 80}) is False
+        assert sensor.unique_id == f"{sensor.robot_unique_id}_{key}"
+        assert (sensor.translation_key, sensor.entity_category) == (key, "diagnostic")
 
-    def test_bin_full_status_survives_explicit_null_bin(self):
-        from custom_components.roomba_plus.binary_sensor import RoombaBinStatus
-        entity = self._entity(RoombaBinStatus, {"bin": None})
-        assert entity.is_on is False
+    @pytest.mark.parametrize(("state", "expected"), [
+        ({}, set()),
+        ({"bin": None}, set()),
+        ({"bin": {"full": False, "present": True}}, {"bin_full", "bin_present"}),
+        ({"mopReady": {"tankPresent": True}}, {"mop_ready", "mop_tank_present", "mop_lid_closed"}),
+        ({"lidOpen": False}, {"mop_lid_open"}),
+        ({"tankPresent": True}, {"mop_tank_present_direct"}),
+        ({"pmaps": [{"abc": "v1"}]}, {"map_saving"}),
+    ])
+    def test_a_robot_gets_what_it_reports(self, state, expected):
+        assert {d.key for d in REPORTED_STATE_SENSORS if d.exists(state)} == expected
 
-    def test_bin_present_status_survives_explicit_null_bin(self):
-        from custom_components.roomba_plus.binary_sensor import RoombaBinPresentStatus
-        entity = self._entity(RoombaBinPresentStatus, {"bin": None})
-        assert entity.is_on is True   # defaults to "present" when unknown
+    def test_the_mop_problem_says_which(self):
+        sensor = _reported("mop_ready", {"mopReady": {"tankPresent": False, "lidClosed": True}})
+        assert sensor.extra_state_attributes == {"tank_present": False, "lid_closed": True}
+        assert _reported("bin_full", {}).extra_state_attributes is None
 
 
 # ── V4/Prime bin/tank presence ──────────────────────────────────────────────
@@ -1702,7 +1716,7 @@ class TestTankSensorGatedOnTheField:
             if isinstance(e, binary_sensor.PrimeTankPresentSensor)
         ]
         assert tank, "a robot reporting tankPresent got no tank sensor"
-        assert tank[0]._attr_entity_registry_enabled_default is not False, (
+        assert tank[0].entity_registry_enabled_default is True, (
             "the tank sensor was registered disabled because cap.scrub is 0 -- "
             "scrub is about scrubbing, tankPresent is about having a tank"
         )
@@ -2087,7 +2101,8 @@ def _classic_classes():
     return sorted(
         (c for n, c in inspect.getmembers(bs, inspect.isclass)
          if c.__module__ == bs.__name__ and issubclass(c, BinarySensorEntity)
-         and issubclass(c, IRobotEntity) and not n.startswith(("Prime", "_"))),
+         and issubclass(c, IRobotEntity) and not n.startswith(("Prime", "_"))
+         and c is not ReportedStateSensor),
         key=lambda c: c.__name__,
     )
 
@@ -2103,15 +2118,18 @@ def _build(cls, reported):
     for name in ("dirt_threshold_manager", "blocking_manager", "presence_manager",
                  "firmware_updated_at", "last_firmware_version"):
         setattr(entry.runtime_data, name, None)
-    params = inspect.signature(cls.__init__).parameters
-    args = [roomba, "CLASSICBIN1"] + ([entry] if "config_entry" in params else [])
-    e = cls(*args)
+    if isinstance(cls, bs.ReportedStateDescription):
+        e = ReportedStateSensor(roomba, "CLASSICBIN1", cls)
+    else:
+        params = inspect.signature(cls.__init__).parameters
+        e = cls(roomba, "CLASSICBIN1", *([entry] if "config_entry" in params else []))
     e._config_entry = entry
     e.hass = MagicMock()
     return e
 
 
-CLASSIC = _classic_classes()
+#: The classes, and the table that says what else there is.
+CLASSIC = [*_classic_classes(), *REPORTED_STATE_SENSORS]
 
 
 class TestPrimeStartBlocked:
@@ -2179,7 +2197,7 @@ def test_the_classic_classes_were_found():
     assert len(CLASSIC) >= 15
 
 
-@pytest.mark.parametrize("cls", CLASSIC, ids=lambda c: c.__name__)
+@pytest.mark.parametrize("cls", CLASSIC, ids=lambda c: getattr(c, "key", None) or c.__name__)
 def test_no_report_yet_never_raises(cls):
     """A freshly set-up robot has reported nothing yet."""
     e = _build(cls, {})
@@ -2188,7 +2206,7 @@ def test_no_report_yet_never_raises(cls):
     assert attrs is None or isinstance(attrs, dict)
 
 
-@pytest.mark.parametrize("cls", CLASSIC, ids=lambda c: c.__name__)
+@pytest.mark.parametrize("cls", CLASSIC, ids=lambda c: getattr(c, "key", None) or c.__name__)
 def test_a_typical_report_never_raises(cls):
     reported = {"bin": {"present": True, "full": False}, "mopReady": {"tankPresent": True, "lidClosed": True},
                 "cleanMissionStatus": {"phase": "charge", "notReady": 0, "cycle": "none"},
@@ -2401,10 +2419,9 @@ async def _noop_added(self):
 
 
 def test_the_direct_tank_sensor_starts_disabled():
-    """4.8-3: Robot water tank covers it, so off on new setups."""
-    from custom_components.roomba_plus.binary_sensor import RoombaMopTankPresentDirect
-
-    assert RoombaMopTankPresentDirect.entity_description.entity_registry_enabled_default is False
+    """*Robot water tank* covers it, so off on new setups."""
+    assert [d.key for d in REPORTED_STATE_SENSORS if not d.entity_registry_enabled_default] == [
+        "mop_tank_present_direct"]
 
 
 class TestReadyForAMission:

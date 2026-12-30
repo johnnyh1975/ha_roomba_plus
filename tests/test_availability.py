@@ -233,10 +233,7 @@ EXPECTED_LIVE_CLASSES = {
     "IRobotVacuum", "RoombaDeviceTracker", "RoombaMissionProgress",
     # 4.6.0 (B5): current room and estimated end, both generations.
     "_RunningMissionSensor",
-    "RoombaBinStatus", "RoombaBinPresentStatus",
-    "RoombaMopReadyStatus", "RoombaMopTankPresentStatus",
-    "RoombaMopLidClosedStatus", "RoombaMopLidOpen", "RoombaMopTankPresentDirect",
-    "RoombaMapSavingStatus", "RoombaStartBlocked",
+    "ReportedStateSensor", "RoombaStartBlocked",
     "RoombaMidMissionRecharge", "RoombaMissionActive", "RoombaReadyForMission",
     # Buttons that send a command to the robot: a press it cannot receive
     # would do nothing. Maintenance resets write local stores and stay.

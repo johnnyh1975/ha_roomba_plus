@@ -47,7 +47,7 @@ KNOWN: dict[str, Counts] = {
     "area_resolver.py": Counts(1, 7),
     "availability.py": Counts(1, 2),
     "battery_wait.py": Counts(0, 1),
-    "binary_sensor.py": Counts(17, 26),
+    "binary_sensor.py": Counts(11, 21),
     "blocking_manager.py": Counts(3, 2),
     "blueprint_install.py": Counts(0, 1),
     "button.py": Counts(18, 7),
