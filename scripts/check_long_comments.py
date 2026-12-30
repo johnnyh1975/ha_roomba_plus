@@ -87,7 +87,6 @@ KNOWN: dict[str, Counts] = {
     "geometry_store.py": Counts(0, 1),
     "geometry_utils.py": Counts(0, 3),
     "grid_store.py": Counts(0, 2),
-    "image.py": Counts(100, 43),
     "legacy_zone_migration.py": Counts(0, 1),
     "local_password.py": Counts(0, 1),
     "log_ring.py": Counts(0, 1),

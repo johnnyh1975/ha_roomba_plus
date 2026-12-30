@@ -46,6 +46,7 @@ flowchart LR
 | where a mission is split | `split_into_segments` in [`trajectory_segments.py`](../../custom_components/roomba_plus/trajectory_segments.py) | `TestSeveralBreaksInOneMission` in [`test_trajectory_segments.py`](../../tests/test_trajectory_segments.py) |
 | how a part finds its place | `anchor_segment` in [`segment_anchoring.py`](../../custom_components/roomba_plus/segment_anchoring.py) | `TestFindingTheOffset`, `TestRefusingRatherThanGuessing` in [`test_segment_anchoring.py`](../../tests/test_segment_anchoring.py) |
 | what the stored map learns from | `_anchored_runs` in [`image.py`](../../custom_components/roomba_plus/image.py), `LearnedRun` in [`segment_anchoring.py`](../../custom_components/roomba_plus/segment_anchoring.py) | `TestAnchoringBeforeTheGrid` in [`test_image.py`](../../tests/test_image.py) |
+| how the way is corrected at the dock | `_handle_dock_contact_confirmed`, `_interpolate_and_correct_segment` in [`image.py`](../../custom_components/roomba_plus/image.py) | `TestDockAnchorBuffering`, `TestPickupIsNotDrift`, `TestSeveralPickupsInOneMission`, `TestARobotCarriedBackIsNotDrift`, `TestTheDockContactMeasuresAtTheDock` in [`test_image.py`](../../tests/test_image.py) |
 | when a robot is asked | `_evaluate` in [`live_position.py`](../../custom_components/roomba_plus/live_position.py) | `TestWhenItAsks` in [`test_live_position.py`](../../tests/test_live_position.py) |
 | when asking stops | `_stalled`, `_give_up`, `_new_leg_after` in [`live_position.py`](../../custom_components/roomba_plus/live_position.py) | `TestWhenItGivesUp`, `TestARobotThatHasAnsweredStalls` in [`test_live_position.py`](../../tests/test_live_position.py) |
 | which answers are dropped | `_on_the_map` in [`live_position.py`](../../custom_components/roomba_plus/live_position.py) | `TestAnswersFromTheRobotsOwnFrame` in [`test_live_position.py`](../../tests/test_live_position.py), with two recorded missions |
@@ -85,6 +86,62 @@ The search goes 3 m each way and in steps of 15 degrees. A robot is mostly set d
 a wider search finds more wrong places.
 
 **Code:** `anchor_segment` in [`segment_anchoring.py`](../../custom_components/roomba_plus/segment_anchoring.py), `_anchored_runs` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### Drift grows, a lift happens at once
+
+The last position at the dock should be the dock. What it is off by is corrected in the way since the last contact.
+How, depends on the reason:
+
+| The robot … | Correction |
+|---|---|
+| drove by itself | nothing at the start, all of it at the end, evenly in between: drift grows on the way |
+| was lifted (`bbrun.nPicks` rose during the mission) | the same for every position since the last jump; those before stay |
+| was not lifted, but is off by more than 1.5 m | none: that is no drift. The part stays in the live picture and out of the stored map |
+
+The turn is corrected as well once the robot's heading in the dock is known: from at least five dockings that
+agree within 5 degrees. A docking after the robot was stuck does not count for it. The start of a mission does.
+
+**Seen on:** 980: drift of 0.2 and 0.5 m; and once 6.2 m, where the robot was carried back without counting it.
+
+**Code:** `_compute_dock_correction`, `_interpolate_and_correct_segment`, `_carried_back` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### After being stuck, positions wait for the dock
+
+A stuck robot is often freed by hand, and set down a little differently. What it reports then fits together, but no
+longer fits what came before. Nothing in its messages tells that apart from a robot that freed itself. So the
+positions after a stuck event are held back until the next contact with the dock, corrected there, and only then
+added. If the mission ends without one, they are left out. The live picture shows them all along.
+
+**Code:** `on_message`, `_handle_pose` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### The contact is measured at the dock
+
+A contact counts after two messages at least 2 seconds apart: between two rooms some robots report `charge`
+for 21 ms. It is then measured against a position sent *at* the dock, or within 50 cm of it. If there is none
+yet, Roomba+ waits up to 5 minutes, and a mission that ended meanwhile waits too. Without one nothing is
+corrected.
+
+**Tried before:** the last position known. A 980 sends none on its way home, so its last one was 3.0 and 7.6 m away,
+and most of a mission was taken for a robot that had been carried. At the dock it was 0.17 and 0.10 m off.
+
+**Code:** `_wait_for_dock_pose`, `_settle_dock_contact_at_end` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### A mission that began elsewhere is not learned
+
+Positions are counted from where a mission starts. One that starts away from the dock is turned and moved against all
+others, so it is shown live but does not reach the stored map. The phase before the start tells: `charge` means
+the dock, anything else does not. When nothing was seen before, the dock is assumed.
+
+**Seen on:** 980: a mission turned by 95 degrees; 23 % of its floor lay outside the home and made two areas that stayed.
+
+**Code:** `_mission_start_on_dock`, `_handle_mission_end` in [`image.py`](../../custom_components/roomba_plus/image.py).
+
+### The robot's axes are swapped, once
+
+The robot's x is Roomba+'s y, and it counts in centimetres. Both are changed where a position comes in, and nowhere else,
+so everything stored is in millimetres and in the same coordinates.
+
+**Code:** `pose_point_to_map_mm` in [`geometry_utils.py`](../../custom_components/roomba_plus/geometry_utils.py), `_handle_pose` in [`image.py`](../../custom_components/roomba_plus/image.py).
 
 ## Asking for a position
 
