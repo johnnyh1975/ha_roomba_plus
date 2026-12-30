@@ -182,6 +182,40 @@ def _prime_map_points(
 _MAP_SAVE_DELAY_SECONDS = 60
 
 
+def _prime_bundle_paths(layer: Any) -> list[tuple[str, list[tuple[float, float]]]]:
+    """The paths of a trajectory layer in millimetres, each with its mode."""
+    bundle_paths: list[tuple[str, list[tuple[float, float]]]] = []
+    for feature in _prime_map_features(layer):
+        geometry = feature.get("geometry")
+        if not isinstance(geometry, dict):
+            continue
+        kind = geometry.get("type")
+        coordinates = geometry.get("coordinates")
+        if kind == "LineString" or kind is None:
+            paths = [coordinates]
+        elif kind == "MultiLineString" and isinstance(coordinates, list):
+            paths = coordinates
+        else:
+            continue
+        mode = _prime_map_mode(feature)
+        for path in paths:
+            points = _prime_map_points(path, 2, METRES_TO_MM)
+            if points:
+                bundle_paths.append((mode, points))
+    return bundle_paths
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _RoomsCanvas:
+    """The picture being drawn, and the transform from map to picture."""
+
+    img: Any
+    draw: Any
+    #: From millimetres on the map to pixels.
+    to_px: Any
+    mm_per_px: float
+
+
 def _prime_map_storage_key(entry_id: str) -> str:
     """Separate from the Classic key: different contents entirely (a PNG
     rather than renderer state), and a robot never switches generation,
@@ -1528,8 +1562,68 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     def _render_png(self) -> bytes:
         """Draws the polygons, reusing the Classic renderer's transform."""
-        from PIL import Image, ImageDraw  # noqa: PLC0415
+        canvas = self._rooms_canvas()
+        show_live = self._show_live_overlay
+        show_room_fills = self._include_live
+        live_bundle = self._live_bundle or {} if show_live else {}
+        # A known manifest mismatch rules out coverage and trajectories as
+        # well as live positions. Older bundles may not have a manifest.
+        mission_layers = live_bundle if self._live_position_belongs_here() else {}
 
+        # LAYER ORDER MATTERS, bottom to top: rooms, coverage, structural
+        # floor plan, then furniture and borders.
+        #
+        # Carpet over rooms because it is a property OF a room, and a
+        # room drawn on top would hide it. Walls over both because they
+        # bound everything. The dock over walls because it sits against
+        # one. Labels last so nothing covers them.
+        if show_room_fills:
+            self._draw_room_fills(canvas)
+        self._draw_carpet(canvas)
+        self._draw_coverage(canvas, mission_layers.get("coverage"))
+        if not show_room_fills:
+            self._draw_rooms_without_floor_plan(canvas)
+        self._draw_zone_outlines(canvas)
+        self._draw_walls(canvas)
+        self._draw_furniture_and_borders(canvas)
+
+        # Position packets can be newer than the bundle, which can still
+        # describe the previous mission. Keep the live trail during a run.
+        # After the cycle closes, only a fresh bundle can take over.
+        positions = (
+            self._config_entry.runtime_data.prime_positions or []
+            if show_live and self._live_position_belongs_here()
+            else []
+        )
+        bundle_paths = _prime_bundle_paths(mission_layers.get("trajectories"))
+        draw_live_trail = bool(positions)
+        if draw_live_trail and self._closed_with_fresh_bundle():
+            draw_live_trail = not any(
+                mode in ("vacuuming", "mopping", "combo") for mode, _ in bundle_paths
+            )
+        if not draw_live_trail:
+            for mode, points in bundle_paths:
+                canvas.draw.line([canvas.to_px(x, y) for x, y in points],
+                                 fill=_PRIME_TRAJECTORY_COLORS[mode], width=2)
+
+        if show_live:
+            self._draw_optional_zones(canvas, live_bundle)
+        self._draw_hazards(canvas, live_bundle)
+        if draw_live_trail and len(positions) >= 2:
+            self._draw_live_trail(canvas, positions)
+        if show_live:
+            self._draw_dock(canvas)
+        if positions:
+            self._draw_robot(canvas, positions[-1])
+        self._draw_labels(canvas)
+
+        buf = io.BytesIO()
+        canvas.img.save(buf, format="PNG")
+        return buf.getvalue()
+
+    def _rooms_canvas(self) -> _RoomsCanvas:
+        """An empty picture, and the transform that fits the rooms on it."""
+        from PIL import Image, ImageDraw  # noqa: PLC0415
 
         if self._renderer is None:
             self._renderer = MapRenderer(RendererConfig(), None, None)
@@ -1557,46 +1651,53 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         size = self._renderer._cfg.size_px  # noqa: SLF001
         img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
-        draw = ImageDraw.Draw(img)
+        return _RoomsCanvas(
+            img=img,
+            draw=ImageDraw.Draw(img),
+            to_px=self._renderer._mm_to_px_fit,  # noqa: SLF001
+            mm_per_px=1.0 / max(self._renderer._fit_scale, 1e-6),  # noqa: SLF001
+        )
 
-        to_px = self._renderer._mm_to_px_fit  # noqa: SLF001
-        show_live = self._show_live_overlay
-        show_room_fills = self._include_live
-        live_bundle = self._live_bundle or {} if show_live else {}
-        # A known manifest mismatch rules out coverage and trajectories as
-        # well as live positions. Older bundles may not have a manifest.
-        mission_layers = live_bundle if self._live_position_belongs_here() else {}
+    def _draw_room_fills(self, canvas: _RoomsCanvas) -> None:
+        """Each room in its colour."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
-        # LAYER ORDER MATTERS, bottom to top: rooms, coverage, structural
-        # floor plan, then furniture and borders.
-        #
-        # Carpet over rooms because it is a property OF a room, and a
-        # room drawn on top would hide it. Walls over both because they
-        # bound everything. The dock over walls because it sits against
-        # one. Labels last so nothing covers them.
-        if show_room_fills:
-            room_outline = (
-                None
-                if getattr(self._floor_plan, "floor_plan", ())
-                else (100, 149, 237)
+        room_outline = (
+            None
+            if getattr(self._floor_plan, "floor_plan", ())
+            else (100, 149, 237)
+        )
+        for idx, ring in enumerate(self._polygons.values()):
+            draw.polygon(
+                [to_px(x, y) for x, y in ring],
+                outline=room_outline,
+                fill=ROOM_FILL_PALETTE[idx % len(ROOM_FILL_PALETTE)],
             )
-            for idx, ring in enumerate(self._polygons.values()):
-                draw.polygon(
-                    [to_px(x, y) for x, y in ring],
-                    outline=room_outline,
-                    fill=ROOM_FILL_PALETTE[idx % len(ROOM_FILL_PALETTE)],
-                )
+
+    def _draw_carpet(self, canvas: _RoomsCanvas) -> None:
+        """The outlines of the carpets."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
         for ring in self._floor_plan.carpet:
             # Outline only, no fill: a filled overlay would flatten the
             # per-room colours that keep adjacent rooms distinguishable.
             draw.polygon([to_px(x, y) for x, y in ring], outline=(150, 120, 80))
 
+    def _draw_coverage(self, canvas: _RoomsCanvas, layer: Any) -> None:
+        """What the mission cleaned, one colour per cleaning mode."""
+        from PIL import Image, ImageDraw  # noqa: PLC0415
+
+        img = canvas.img
+        draw = canvas.draw
+        to_px = canvas.to_px
+
         # The live bundle is the data the app uses for cleaned coverage,
         # trajectories and hazards. Keep the static-map fit: these layers
         # share its coordinate frame and must not move the room layout.
         coverage_by_mode: dict[str, list[dict[str, Any]]] = {}
-        for feature in _prime_map_features(mission_layers.get("coverage")):
+        for feature in _prime_map_features(layer):
             coverage_by_mode.setdefault(_prime_map_mode(feature), []).append(feature)
         for mode, color in _PRIME_COVERAGE_COLORS.items():
             for feature in coverage_by_mode.get(mode, []):
@@ -1631,18 +1732,24 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                             mask_draw.polygon([to_px(x, y) for x, y in hole], fill=0)
                     img.paste(color, mask=mask)
 
+    def _draw_rooms_without_floor_plan(self, canvas: _RoomsCanvas) -> None:
+        """The rooms' outlines, where no floor plan draws the walls."""
+        draw = canvas.draw
+        to_px = canvas.to_px
+
         # Older bundles have room regions but no detailed floor plan.
         # Keep that static image useful without pretending it has walls.
-        if not show_room_fills and not getattr(self._floor_plan, "floor_plan", ()):
+        if not getattr(self._floor_plan, "floor_plan", ()):
             for ring in self._polygons.values():
                 draw.polygon(
                     [to_px(x, y) for x, y in ring], outline=ROOMS_MAP_WALL, width=2
                 )
 
-        # `rooms` marks where the robot can clean.  `floorPlan` is the
-        # detailed saved-map geometry the iRobot app uses for interior
-        # walls and doorways.  It shares the map coordinate system, so it
-        # must use the same fit transform rather than a second registration.
+    def _draw_zone_outlines(self, canvas: _RoomsCanvas) -> None:
+        """The outlines of the clean zones."""
+        draw = canvas.draw
+        to_px = canvas.to_px
+
         # ZONES ON TOP, OUTLINED, NEVER FILLED.
         #
         # A clean zone sits inside a room. Filled, it would hide the
@@ -1659,6 +1766,15 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             if len(points) >= 2:
                 draw.line(points + [points[0]], fill=(120, 190, 255), width=2)
 
+    def _draw_walls(self, canvas: _RoomsCanvas) -> None:
+        """The walls and doors, from the floor plan and from the rooms."""
+        draw = canvas.draw
+        to_px = canvas.to_px
+
+        # `rooms` marks where the robot can clean.  `floorPlan` is the
+        # detailed saved-map geometry the iRobot app uses for interior
+        # walls and doorways.  It shares the map coordinate system, so it
+        # must use the same fit transform rather than a second registration.
         for ring in getattr(self._floor_plan, "floor_plan", ()):
             points = [to_px(x, y) for x, y in ring]
             draw.line(points, fill=ROOMS_MAP_WALL, width=2)
@@ -1676,8 +1792,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 found = dataclasses.replace(found, walls=())
             _draw_polygon_walls(
                 draw, found, to_px,
-                1.0 / max(self._renderer._fit_scale, 1e-6),  # noqa: SLF001
+                canvas.mm_per_px,
             )
+
+    def _draw_furniture_and_borders(self, canvas: _RoomsCanvas) -> None:
+        """The outlines of furniture and borders."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
         # Furniture is useful context, but an outline keeps it from hiding
         # the selectable room colours or live cleaning coverage.
@@ -1699,42 +1820,12 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # geometry without covering anything.
             draw.polygon([to_px(x, y) for x, y in ring], outline=(90, 90, 90))
 
-        # Position packets can be newer than the bundle, which can still
-        # describe the previous mission. Keep the live trail during a run.
-        # After the cycle closes, only a fresh bundle can take over.
-        positions = (
-            self._config_entry.runtime_data.prime_positions or []
-            if show_live and self._live_position_belongs_here()
-            else []
-        )
-        bundle_paths: list[tuple[str, list[tuple[float, float]]]] = []
-        for feature in _prime_map_features(mission_layers.get("trajectories")):
-            geometry = feature.get("geometry")
-            if not isinstance(geometry, dict):
-                continue
-            kind = geometry.get("type")
-            coordinates = geometry.get("coordinates")
-            if kind == "LineString" or kind is None:
-                paths = [coordinates]
-            elif kind == "MultiLineString" and isinstance(coordinates, list):
-                paths = coordinates
-            else:
-                continue
-            mode = _prime_map_mode(feature)
-            for path in paths:
-                points = _prime_map_points(path, 2, METRES_TO_MM)
-                if points:
-                    bundle_paths.append((mode, points))
-
-        draw_live_trail = bool(positions)
-        if draw_live_trail and self._closed_with_fresh_bundle():
-            draw_live_trail = not any(
-                mode in ("vacuuming", "mopping", "combo") for mode, _ in bundle_paths
-            )
-        if not draw_live_trail:
-            for mode, points in bundle_paths:
-                draw.line([to_px(x, y) for x, y in points],
-                          fill=_PRIME_TRAJECTORY_COLORS[mode], width=2)
+    def _draw_optional_zones(
+        self, canvas: _RoomsCanvas, live_bundle: dict[str, Any]
+    ) -> None:
+        """The zones ticked in the options."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
         # ZONES, EACH BEHIND ITS OWN TICK BOX and all off by default.
         #
@@ -1748,7 +1839,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # different questions -- where the robot should go, where it must
         # not, and where it must not mop -- and wanting keep-out zones on
         # screen does not imply wanting clean zones too.
-        options = self._config_entry.options if show_live else {}
+        options = self._config_entry.options
         # ZONES COME FROM WHICHEVER BUNDLE HAS THEM.
         #
         # The live bundle arrives on a map-update message -- only while a
@@ -1759,65 +1850,15 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         #
         # The floor plan's bundle is fetched whenever the room map is
         # built and carries the same three files.
-        def _live_bundle_matches_plan() -> bool:
-            """Whether the live bundle describes the map being drawn.
-
-            UNKNOWN COUNTS AS MATCHING, deliberately. A robot with one
-            map is the common case and its live bundle is always the
-            right one; refusing it because a manifest lacks an id would
-            take working zones away from every single-map household to
-            fix a multi-map one.
-
-            THE PERSISTED BUNDLE CARRIES NO MANIFEST -- the store keeps
-            coverage, trajectories and hazard only. It carries no zone
-            layers either, so after a reload `_zone_layer` falls through
-            to the saved floor plan and this check never decides
-            anything. It matters during a live mission, which is exactly
-            when the wrong map's zones could be drawn.
-            """
-            plan_id = getattr(self._floor_plan, "p2map_id", None)
-            if not plan_id:
-                return True
-            manifest = live_bundle.get("manifest")
-            if not isinstance(manifest, dict):
-                return True
-            live_id = manifest.get("pmap_id") or manifest.get("p2map_id")
-            if not live_id:
-                return True
-            return str(live_id) == str(plan_id)
-
-        def _zone_layer(name: str) -> Any:
-            # THE LIVE BUNDLE ONLY WINS FOR THE MAP IT BELONGS TO.
-            #
-            # It arrives on a map-update message during a mission, so it
-            # describes whichever map the robot is DRIVING -- which is
-            # not necessarily the one the dropdown selected.
-            #
-            # @chairstacker selected Master_Bathroom while a Whole_House
-            # mission ran and saw Whole_House's clean and keep-out
-            # boundaries drawn over the bathroom floor plan. His summary
-            # was exact: two sets of maps switching properly, one set of
-            # zones that is either on or off.
-            #
-            # Preferring live unconditionally was right while a robot had
-            # one map. With several it draws the wrong zones on the right
-            # floor plan, which is worse than drawing none -- a boundary
-            # in the wrong place invites trusting it.
-            if _live_bundle_matches_plan():
-                layer = live_bundle.get(name)
-                if layer:
-                    return layer
-            return (getattr(self._floor_plan, "zone_layers", None) or {}).get(name)
-
         if options.get(CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES):
             self._draw_zone_layer(
-                draw, to_px, _zone_layer("cleanZones"),
+                draw, to_px, self._zone_layer(live_bundle, "cleanZones"),
                 outline=(120, 200, 120),
             )
             # Ad-hoc zones are clean zones the user drew for one run.
             # Same colour, because they mean the same thing to a reader.
             self._draw_zone_layer(
-                draw, to_px, _zone_layer("adHocCleanZones"),
+                draw, to_px, self._zone_layer(live_bundle, "adHocCleanZones"),
                 outline=(120, 200, 120),
             )
 
@@ -1828,7 +1869,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             # only two real values are KeepOutZone and NoMopZone -- a
             # virtual wall is a KeepOutZone with a thin geometry, not a
             # third type.
-            for feature in (_zone_layer("policyZones") or {}).get("features") or []:
+            for feature in (self._zone_layer(live_bundle, "policyZones") or {}).get("features") or []:
                 zone_type = str(
                     (feature.get("properties") or {}).get("type") or ""
                 )
@@ -1849,6 +1890,64 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     else (200, 160, 220),
                 )
 
+    def _live_bundle_matches_plan(self, live_bundle: dict[str, Any]) -> bool:
+        """Whether the live bundle describes the map being drawn.
+
+        UNKNOWN COUNTS AS MATCHING, deliberately. A robot with one
+        map is the common case and its live bundle is always the
+        right one; refusing it because a manifest lacks an id would
+        take working zones away from every single-map household to
+        fix a multi-map one.
+
+        THE PERSISTED BUNDLE CARRIES NO MANIFEST -- the store keeps
+        coverage, trajectories and hazard only. It carries no zone
+        layers either, so after a reload `_zone_layer` falls through
+        to the saved floor plan and this check never decides
+        anything. It matters during a live mission, which is exactly
+        when the wrong map's zones could be drawn.
+        """
+        plan_id = getattr(self._floor_plan, "p2map_id", None)
+        if not plan_id:
+            return True
+        manifest = live_bundle.get("manifest")
+        if not isinstance(manifest, dict):
+            return True
+        live_id = manifest.get("pmap_id") or manifest.get("p2map_id")
+        if not live_id:
+            return True
+        return str(live_id) == str(plan_id)
+
+    def _zone_layer(self, live_bundle: dict[str, Any], name: str) -> Any:
+        """The zones of one kind, for the map being drawn."""
+        # THE LIVE BUNDLE ONLY WINS FOR THE MAP IT BELONGS TO.
+        #
+        # It arrives on a map-update message during a mission, so it
+        # describes whichever map the robot is DRIVING -- which is
+        # not necessarily the one the dropdown selected.
+        #
+        # @chairstacker selected Master_Bathroom while a Whole_House
+        # mission ran and saw Whole_House's clean and keep-out
+        # boundaries drawn over the bathroom floor plan. His summary
+        # was exact: two sets of maps switching properly, one set of
+        # zones that is either on or off.
+        #
+        # Preferring live unconditionally was right while a robot had
+        # one map. With several it draws the wrong zones on the right
+        # floor plan, which is worse than drawing none -- a boundary
+        # in the wrong place invites trusting it.
+        if self._live_bundle_matches_plan(live_bundle):
+            layer = live_bundle.get(name)
+            if layer:
+                return layer
+        return (getattr(self._floor_plan, "zone_layers", None) or {}).get(name)
+
+    def _draw_hazards(
+        self, canvas: _RoomsCanvas, live_bundle: dict[str, Any]
+    ) -> None:
+        """A triangle at each obstacle the robot reported."""
+        draw = canvas.draw
+        to_px = canvas.to_px
+
         for feature in (live_bundle.get("hazard") or {}).get("features") or []:
             coords = (feature.get("geometry") or {}).get("coordinates") or []
             try:
@@ -1859,6 +1958,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             except (TypeError, ValueError, IndexError):
                 continue
             draw.regular_polygon((px, py, 8), 3, fill=(240, 150, 60))
+
+    def _draw_live_trail(
+        self, canvas: _RoomsCanvas, positions: list[Any]
+    ) -> None:
+        """The path of the running mission."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
         # THE TRAIL, on top of the floor plan and under the labels.
         #
@@ -1887,25 +1993,29 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # Same rule as the zones, same fail-open contract: an unknown
         # map id counts as matching, because a single-map household must
         # not lose its live position to fix a multi-map one.
-        if draw_live_trail and len(positions) >= 2:
-            trail: list[tuple[float, float]] = []
-            previous: tuple[float, float] | None = None
-            for x_mm, y_mm, _deg in positions:
-                # Same 500 mm jump rejection the Classic renderer uses.
-                # A relocalisation would otherwise draw a straight line
-                # across the whole home.
-                if previous is not None:
-                    dx, dy = x_mm - previous[0], y_mm - previous[1]
-                    if (dx * dx + dy * dy) ** 0.5 > 500.0:
-                        if len(trail) >= 2:
-                            draw.line(trail, fill=(120, 200, 255), width=2)
-                        trail = []
-                        previous = (x_mm, y_mm)
-                        continue
-                trail.append(to_px(x_mm, y_mm))
-                previous = (x_mm, y_mm)
-            if len(trail) >= 2:
-                draw.line(trail, fill=(120, 200, 255), width=2)
+        trail: list[tuple[float, float]] = []
+        previous: tuple[float, float] | None = None
+        for x_mm, y_mm, _deg in positions:
+            # Same 500 mm jump rejection the Classic renderer uses.
+            # A relocalisation would otherwise draw a straight line
+            # across the whole home.
+            if previous is not None:
+                dx, dy = x_mm - previous[0], y_mm - previous[1]
+                if (dx * dx + dy * dy) ** 0.5 > 500.0:
+                    if len(trail) >= 2:
+                        draw.line(trail, fill=(120, 200, 255), width=2)
+                    trail = []
+                    previous = (x_mm, y_mm)
+                    continue
+            trail.append(to_px(x_mm, y_mm))
+            previous = (x_mm, y_mm)
+        if len(trail) >= 2:
+            draw.line(trail, fill=(120, 200, 255), width=2)
+
+    def _draw_dock(self, canvas: _RoomsCanvas) -> None:
+        """A square where the dock stands."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
         # SEEN BEATS REMEMBERED -- and `_dock_position()` was written to
         # say so and never called.
@@ -1920,7 +2030,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # because nothing invoked it. Found by listing private helpers
         # whose name appears exactly once in the component.
         dock_xy = self._dock_position()
-        if show_live and dock_xy is not None:
+        if dock_xy is not None:
             # THE SAME WHITE RING AS THE ROBOT, for the same reason.
             #
             # The dock reads clearly against the trail (a difference of
@@ -1945,6 +2055,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 fill=(200, 200, 90), outline=(255, 255, 255), width=2,
             )
 
+    def _draw_robot(self, canvas: _RoomsCanvas, position: Any) -> None:
+        """A circle at the robot, with a line to where it faces."""
+        draw = canvas.draw
+        to_px = canvas.to_px
+
         # THE ROBOT LAST, and with a ring around it.
         #
         # Two testers independently reported the marker "not working" on
@@ -1964,30 +2079,34 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # trail, coverage fill, a room, or the dock. Drawing the robot
         # after the dock matters for the same reason: a docked robot used
         # to disappear underneath it.
-        if positions:
-            x_mm, y_mm, heading = positions[-1]
-            px, py = to_px(x_mm, y_mm)
-            # BIG ENOUGH TO SURVIVE BEING SCALED DOWN.
-            #
-            # At radius 7 this was fourteen pixels on a 600-pixel
-            # render: under six on a 250-pixel dashboard card, and about
-            # four and a half on the card @chairstacker screenshotted.
-            # At that size a two-pixel ring is half a pixel, so contrast
-            # had nothing left to work with -- which is why he still
-            # could not make out the robot after the colour was fixed.
-            #
-            # Radius 11 gives twenty-two pixels, roughly nine on a
-            # 250-pixel card. Large enough to read, small enough not to
-            # swallow a room on a compact map.
-            draw.ellipse(
-                (px - 11, py - 11, px + 11, py + 11),
-                fill=(20, 110, 220), outline=(255, 255, 255), width=3,
-            )
-            radians = math.radians(heading)
-            draw.line(
-                (px, py, px + math.cos(radians) * 20, py - math.sin(radians) * 20),
-                fill=(255, 255, 255), width=4,
-            )
+        x_mm, y_mm, heading = position
+        px, py = to_px(x_mm, y_mm)
+        # BIG ENOUGH TO SURVIVE BEING SCALED DOWN.
+        #
+        # At radius 7 this was fourteen pixels on a 600-pixel
+        # render: under six on a 250-pixel dashboard card, and about
+        # four and a half on the card @chairstacker screenshotted.
+        # At that size a two-pixel ring is half a pixel, so contrast
+        # had nothing left to work with -- which is why he still
+        # could not make out the robot after the colour was fixed.
+        #
+        # Radius 11 gives twenty-two pixels, roughly nine on a
+        # 250-pixel card. Large enough to read, small enough not to
+        # swallow a room on a compact map.
+        draw.ellipse(
+            (px - 11, py - 11, px + 11, py + 11),
+            fill=(20, 110, 220), outline=(255, 255, 255), width=3,
+        )
+        radians = math.radians(heading)
+        draw.line(
+            (px, py, px + math.cos(radians) * 20, py - math.sin(radians) * 20),
+            fill=(255, 255, 255), width=4,
+        )
+
+    def _draw_labels(self, canvas: _RoomsCanvas) -> None:
+        """The names of rooms and zones, where the option asks for them."""
+        draw = canvas.draw
+        to_px = canvas.to_px
 
         # ROOM LABELS ARE OFF BY DEFAULT, which reads backwards until you
         # know what Classic does: it removed its own in v2.7.3 because
@@ -2008,62 +2127,59 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # @chairstacker: "no room shading colors and no names at all
         # (even room names are gone)". The shading is the deliberate
         # half; the names are this.
-        if self._config_entry.options.get(
+        if not self._config_entry.options.get(
             CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS
         ):
+            return
 
-            # ZONES CARRY NAMES TOO, and were drawn without them.
-            #
-            # The floor plan keeps zones in their own collection,
-            # deliberately: a zone sits INSIDE a room, so the two cannot
-            # share a fill pass without one hiding the other. The label
-            # pass inherited that separation without needing it -- it
-            # walked rooms only, so a zone got an outline and no name,
-            # and a user looking for "Foyer Zone" on the map found a
-            # blue rectangle (@chairstacker and a tester).
-            #
-            # Dimmer than a room label, because a zone label sits on top
-            # of the room label it overlaps.
-            _labelled = [
-                (self._polygons, (230, 230, 230)),
-                (self._zone_polygons or {}, (150, 195, 230)),
-            ]
-            for _rings, _colour in _labelled:
-                for room_id, ring in _rings.items():
-                    name = self._names.get(room_id)
-                    if not ring:
-                        continue
-                    if not name:
-                        # AN UNNAMED ZONE IS EXACTLY THE ONE YOU NEED TO
-                        # FIND.
-                        #
-                        # The repair notice asks you to name zones by
-                        # number, and until you do, the map skipped them
-                        # for having no name -- so the only place that
-                        # could show you where zone 23 is was the one
-                        # place that refused to draw it.
-                        #
-                        # A tester: "Nothing shows me where these new
-                        # zones might be relative to existing landmarks
-                        # that I would recognize on a map."
-                        #
-                        # Drawing the bare id closes that loop: the
-                        # notice names a number, the map shows the same
-                        # number in a room you recognise.
-                        name = str(room_id).rsplit("/", 1)[-1]
-                        if name.startswith("zid_"):
-                            name = name[4:]
-                    cx = sum(x for x, _ in ring) / len(ring)
-                    cy = sum(y for _, y in ring) / len(ring)
-                    draw.text(
-                        to_px(cx, cy), name, fill=_colour,
-                        anchor="mm", font=label_font(name, LABEL_FONT),
-                        stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
-                    )
-
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        return buf.getvalue()
+        # ZONES CARRY NAMES TOO, and were drawn without them.
+        #
+        # The floor plan keeps zones in their own collection,
+        # deliberately: a zone sits INSIDE a room, so the two cannot
+        # share a fill pass without one hiding the other. The label
+        # pass inherited that separation without needing it -- it
+        # walked rooms only, so a zone got an outline and no name,
+        # and a user looking for "Foyer Zone" on the map found a
+        # blue rectangle (@chairstacker and a tester).
+        #
+        # Dimmer than a room label, because a zone label sits on top
+        # of the room label it overlaps.
+        _labelled = [
+            (self._polygons, (230, 230, 230)),
+            (self._zone_polygons or {}, (150, 195, 230)),
+        ]
+        for _rings, _colour in _labelled:
+            for room_id, ring in _rings.items():
+                name = self._names.get(room_id)
+                if not ring:
+                    continue
+                if not name:
+                    # AN UNNAMED ZONE IS EXACTLY THE ONE YOU NEED TO
+                    # FIND.
+                    #
+                    # The repair notice asks you to name zones by
+                    # number, and until you do, the map skipped them
+                    # for having no name -- so the only place that
+                    # could show you where zone 23 is was the one
+                    # place that refused to draw it.
+                    #
+                    # A tester: "Nothing shows me where these new
+                    # zones might be relative to existing landmarks
+                    # that I would recognize on a map."
+                    #
+                    # Drawing the bare id closes that loop: the
+                    # notice names a number, the map shows the same
+                    # number in a room you recognise.
+                    name = str(room_id).rsplit("/", 1)[-1]
+                    if name.startswith("zid_"):
+                        name = name[4:]
+                cx = sum(x for x, _ in ring) / len(ring)
+                cy = sum(y for _, y in ring) / len(ring)
+                draw.text(
+                    to_px(cx, cy), name, fill=_colour,
+                    anchor="mm", font=label_font(name, LABEL_FONT),
+                    stroke_width=2, stroke_fill=ROOMS_MAP_LABEL_STROKE,
+                )
 
     async def async_image(self) -> bytes | None:
         """Re-reads only when the robot's map version has moved.
