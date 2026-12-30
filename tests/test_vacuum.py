@@ -1710,6 +1710,7 @@ class TestSendVerbIsSharedByTheUniformActions:
         v = built(IRobotVacuum)
         v._connection_type = connection_type
         v._prime_robot = AsyncMock()
+        v._config_entry = MagicMock()
         # Both clients are async now -- the Prime one always was, the
         # local one since roombapy 2.x. A MagicMock here made the two
         # branches of this very test behave differently for a reason
@@ -3448,6 +3449,47 @@ class TestPausedResume:
             assert await start() == [("resume",)]
             await replay.shadow(states[1][0], "ro-currentstate", states[1][1])
             assert await start() == [("start",)]
+        finally:
+            await replay.unload()
+
+    @pytest.mark.asyncio
+    async def test_a_prime_mission_just_stopped_is_not_resumed(
+        self, hass, monkeypatch, enable_custom_integrations,
+    ):
+        """`stop` and at once `start` is a new clean: the robot's status
+        still reads as paused, and `resume` went out."""
+        from tests.entity_values import PRIME_SKUS, load_recording
+        from tests.replay import PrimeReplay
+
+        recording = load_recording("prime_mini_ha_room_stopped_sent_home.json")
+        at, paused = next(
+            (m["t"], m["reported"]) for m in recording["messages"]
+            if m.get("shadow") == "ro-currentstate"
+            and m["reported"].get("cleanMissionStatus", {}).get("phase") == "stop"
+        )
+        replay = PrimeReplay(hass, monkeypatch)
+        await replay.setup_from(recording, sku=PRIME_SKUS["f"], platforms=("vacuum",))
+
+        async def verbs(*services: str) -> list[str]:
+            replay.robot.calls = []
+            for service in services:
+                await hass.services.async_call(
+                    "vacuum", service, {"entity_id": "vacuum.prime"}, blocking=True)
+            return [args[0] for name, args, _kw in replay.robot.calls
+                    if name == "send_simple_command"]
+
+        try:
+            await replay.shadow(at, "ro-currentstate", paused)
+            assert await verbs("stop", "start") == ["stop", "start"]
+            # A pause after the stop is one to resume again.
+            assert await verbs("stop", "pause", "start") == ["stop", "pause", "resume"]
+            # So is a later mission, begun elsewhere and paused.
+            await verbs("stop")
+            status = paused["cleanMissionStatus"]
+            await replay.shadow(at + 60, "ro-currentstate", {
+                **paused, "cleanMissionStatus": {**status, "nMssn": status["nMssn"] + 1},
+            })
+            assert await verbs("start") == ["resume"]
         finally:
             await replay.unload()
 

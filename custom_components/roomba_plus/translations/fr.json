@@ -2346,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Nom de la pièce",
-          "description": "Un nom de pièce, une liste de noms ou plusieurs séparés par des virgules : les noms qu'affiche la sélection de pièce, issus de votre compte iRobot ou donnés sous Configurer. Majuscules et minuscules n'importent pas."
+          "description": "Un nom de pièce, une liste ou plusieurs séparés par des virgules : les noms de la sélection de pièce, issus de votre compte iRobot ou donnés sous Configurer. La casse n'importe pas."
         },
         "ordered": {
           "name": "Séquence ordonnée",
@@ -2378,7 +2378,7 @@
         },
         "min_battery": {
           "name": "Batterie minimale",
-          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces pièces ont consommé auparavant. Le robot attend sur sa base ; l'action rend la main aussitôt."
+          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour l'apprendre des nettoyages précédents. Le robot attend sur sa base ; l'action rend la main aussitôt."
         },
         "max_wait": {
           "name": "Attente maximale",
@@ -2420,7 +2420,7 @@
         },
         "min_battery": {
           "name": "Batterie minimale",
-          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour le déduire de ce que ces pièces ont consommé auparavant. Le robot attend sur sa base ; l'action rend la main aussitôt."
+          "description": "Ne démarrer que lorsque la batterie atteint au moins ce niveau : un pourcentage, ou auto pour l'apprendre des nettoyages précédents. Le robot attend sur sa base ; l'action rend la main aussitôt."
         },
         "max_wait": {
           "name": "Attente maximale",
@@ -2754,11 +2754,11 @@
         },
         "allow_same_day": {
           "name": "Autoriser le même jour",
-          "description": "Sur un robot des séries i, s ou j, ajoute un nettoyage un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
+          "description": "Autorise un second nettoyage un jour déjà pris par un autre programme, à trois heures d'écart au moins. Séries i, s et j uniquement ; les robots plus anciens n'en gardent qu'un par jour et l'ignorent."
         },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
-          "description": "Réglages de certaines pièces, associés par nom : two_pass (deux passages) et gentle (mode doux). Ils ont aussi besoin de rooms. Uniquement sur les robots connectés en local (Classic) ; un robot dont le programme est dans le cloud les refuse."
+          "description": "Réglages de certaines pièces, par nom : two_pass (deux passages) et gentle (mode doux). Les pièces doivent aussi figurer dans rooms. Robots connectés en local (Classic) uniquement."
         }
       }
     },
@@ -2804,11 +2804,11 @@
         },
         "allow_same_day": {
           "name": "Autoriser le même jour",
-          "description": "Sur un robot des séries i, s ou j, laisse le programme gagner un jour qu'un autre programme nettoie déjà, au lieu de le refuser, tant que les deux sont espacés d'au moins trois heures. Ignoré sur l'ancien format, qui ne garde qu'un nettoyage par jour."
+          "description": "Autorise un second nettoyage un jour déjà pris par un autre programme, à trois heures d'écart au moins. Séries i, s et j uniquement ; les robots plus anciens n'en gardent qu'un par jour et l'ignorent."
         },
         "room_passes": {
           "name": "Pièces avec leurs propres réglages",
-          "description": "Réglages de certaines pièces, associés par nom : two_pass (deux passages) et gentle (mode doux). Ils ont aussi besoin de rooms. Uniquement sur les robots connectés en local (Classic) ; un robot dont le programme est dans le cloud les refuse."
+          "description": "Réglages de certaines pièces, par nom : two_pass (deux passages) et gentle (mode doux). Les pièces doivent aussi figurer dans rooms. Robots connectés en local (Classic) uniquement."
         }
       }
     },

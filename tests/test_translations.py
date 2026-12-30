@@ -1676,6 +1676,11 @@ def test_field_help_has_at_most_30_words() -> None:
         for step, body in _texts("strings")["options"]["step"].items()
         for field, text in (body.get("data_description") or {}).items()
         if len(text.split()) > 30
+    } | {
+        f"{action}.{field}": len(text["description"].split())
+        for action, body in _texts("strings")["services"].items()
+        for field, text in body.get("fields", {}).items()
+        if len(text["description"].split()) > 30
     }
     assert long == {}
 

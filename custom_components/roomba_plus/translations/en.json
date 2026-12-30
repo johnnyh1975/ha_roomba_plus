@@ -2346,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Room name",
-          "description": "One room name, a list of them, or several separated by commas: the names the room select shows, from your iRobot account or given under Configure. Upper and lower case do not matter."
+          "description": "One room name, a list, or several separated by commas: the names the room select shows, from your iRobot account or given under Configure. Case does not matter."
         },
         "ordered": {
           "name": "Ordered sequence",
@@ -2378,7 +2378,7 @@
         },
         "min_battery": {
           "name": "Minimum battery",
-          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+          "description": "Start only once the battery is at least this high: a percentage, or auto to learn it from earlier cleans. The robot waits docked; the action returns at once."
         },
         "max_wait": {
           "name": "Longest wait",
@@ -2420,7 +2420,7 @@
         },
         "min_battery": {
           "name": "Minimum battery",
-          "description": "Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once."
+          "description": "Start only once the battery is at least this high: a percentage, or auto to learn it from earlier cleans. The robot waits docked; the action returns at once."
         },
         "max_wait": {
           "name": "Longest wait",
@@ -2754,11 +2754,11 @@
         },
         "allow_same_day": {
           "name": "Allow same day",
-          "description": "On an i-, s- or j-series robot, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
+          "description": "Allow a second clean on a day with another schedule, at least three hours apart. i-, s- and j-series only; older robots hold one clean a day and ignore this."
         },
         "room_passes": {
           "name": "Rooms with their own settings",
-          "description": "Settings for single rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). They need rooms too. Locally connected (Classic) robots only; a robot with its schedule in the cloud refuses them."
+          "description": "Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode). The rooms must be in rooms too. Locally connected (Classic) robots only."
         }
       }
     },
@@ -2804,11 +2804,11 @@
         },
         "allow_same_day": {
           "name": "Allow same day",
-          "description": "On an i-, s- or j-series robot, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day."
+          "description": "Allow a second clean on a day with another schedule, at least three hours apart. i-, s- and j-series only; older robots hold one clean a day and ignore this."
         },
         "room_passes": {
           "name": "Rooms with their own settings",
-          "description": "Settings for single rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). They need rooms too. Locally connected (Classic) robots only; a robot with its schedule in the cloud refuses them."
+          "description": "Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode). The rooms must be in rooms too. Locally connected (Classic) robots only."
         }
       }
     },

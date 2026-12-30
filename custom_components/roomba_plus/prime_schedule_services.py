@@ -810,7 +810,6 @@ async def async_update_schedule_from_calendar(
     data = config_entry.runtime_data
     call_data = {
         "entity_id": "",  # supplied below; _prime_entry_for is bypassed
-        "name": name,
         # THE WHOLE DAY LIST, NOT THE EDITED OCCURRENCE'S DAY.
         #
         # Home Assistant hands us one occurrence. @DaRealGuGu edited the
@@ -823,9 +822,12 @@ async def async_update_schedule_from_calendar(
         # list IS recurrence. Only an explicit rrule may replace it.
         "days": [_WEEKDAY_TO_WIRE[weekday]],  # replaced below once target is known
         "time": _time(hour=hour, minute=minute),
-        "frequency": frequency,
         "operating_mode": operating_mode,
     }
+    # Empty when neither the edit nor the stored schedule names one: the
+    # schedule keeps its own.
+    if frequency:
+        call_data["frequency"] = frequency
     # ONLY WHEN THERE ARE ROOMS. The key's presence is what triggers the
     # room rewrite, so setting it to None asked _resolve_rooms to
     # iterate nothing -- the create path already only sets it when

@@ -2346,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Nome da divisão",
-          "description": "Um nome de divisão, uma lista ou vários separados por vírgulas: os nomes que a seleção de divisões mostra, da sua conta iRobot ou dados em Configurar. Maiúsculas e minúsculas não importam."
+          "description": "Um nome de divisão, uma lista ou vários separados por vírgulas: os nomes da seleção de divisões, da sua conta iRobot ou dados em Configurar. Maiúsculas e minúsculas não importam."
         },
         "ordered": {
           "name": "Sequência ordenada",
@@ -2378,7 +2378,7 @@
         },
         "min_battery": {
           "name": "Bateria mínima",
-          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a aprender com limpezas anteriores. O robô espera na base; a ação regressa de imediato."
         },
         "max_wait": {
           "name": "Espera máxima",
@@ -2420,7 +2420,7 @@
         },
         "min_battery": {
           "name": "Bateria mínima",
-          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a calcular a partir do que estas divisões gastaram antes. O robô espera na base; a ação regressa de imediato."
+          "description": "Iniciar só quando a bateria estiver pelo menos neste nível: uma percentagem, ou auto para a aprender com limpezas anteriores. O robô espera na base; a ação regressa de imediato."
         },
         "max_wait": {
           "name": "Espera máxima",
@@ -2754,11 +2754,11 @@
         },
         "allow_same_day": {
           "name": "Permitir o mesmo dia",
-          "description": "Num robô das séries i, s ou j, adiciona uma limpeza num dia em que outro agendamento já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
+          "description": "Permite uma segunda limpeza num dia com outro agendamento, com pelo menos três horas de intervalo. Apenas séries i, s e j; os robôs mais antigos mantêm uma limpeza por dia e ignoram isto."
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
-          "description": "Definições para divisões específicas, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Também precisam de rooms. Apenas em robôs com ligação local (Classic); um robô com o agendamento na nuvem rejeita-as."
+          "description": "Definições para divisões específicas, por nome: two_pass (duas passagens) e gentle (modo suave). As divisões também têm de estar em rooms. Apenas robôs com ligação local (Classic)."
         }
       }
     },
@@ -2804,11 +2804,11 @@
         },
         "allow_same_day": {
           "name": "Permitir o mesmo dia",
-          "description": "Num robô das séries i, s ou j, permite que o agendamento ganhe um dia em que outro já limpa, em vez de o recusar, desde que as duas estejam a pelo menos três horas de distância. Ignorado no formato antigo, que mantém uma limpeza por dia."
+          "description": "Permite uma segunda limpeza num dia com outro agendamento, com pelo menos três horas de intervalo. Apenas séries i, s e j; os robôs mais antigos mantêm uma limpeza por dia e ignoram isto."
         },
         "room_passes": {
           "name": "Divisões com definições próprias",
-          "description": "Definições para divisões específicas, associadas pelo nome: two_pass (duas passagens) e gentle (modo suave). Também precisam de rooms. Apenas em robôs com ligação local (Classic); um robô com o agendamento na nuvem rejeita-as."
+          "description": "Definições para divisões específicas, por nome: two_pass (duas passagens) e gentle (modo suave). As divisões também têm de estar em rooms. Apenas robôs com ligação local (Classic)."
         }
       }
     },

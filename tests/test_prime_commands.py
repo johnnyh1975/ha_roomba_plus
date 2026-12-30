@@ -16,6 +16,7 @@ def _entry(status, connection_type=ConnectionType.CLOUD_ONLY):
     return SimpleNamespace(runtime_data=runtime_data(
         connection_type=connection_type, roomba=None, prime_robot=None,
         prime_status_coordinator=SimpleNamespace(data=shadows),
+        prime_stopped_mission=None,
     ))
 
 

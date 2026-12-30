@@ -94,7 +94,7 @@ Target: a Roomba+ vacuum.
 
 | Field | Required | What it is | Example |
 |---|---|---|---|
-| `room_name` |  | **Room name.** One room name, a list of them, or several separated by commas: the names the room select shows, from your iRobot account or given under Configure. Upper and lower case do not matter. | `Kitchen` |
+| `room_name` |  | **Room name.** One room name, a list, or several separated by commas: the names the room select shows, from your iRobot account or given under Configure. Case does not matter. | `Kitchen` |
 | `ordered` |  | **Ordered sequence.** Clean rooms in the order supplied rather than letting the robot choose. |  |
 | `cleaning_mode` |  | **Cleaning mode.** Vacuum, mop or both, for this run only. Empty: what the Cleaning mode select shows. |  |
 | `two_pass` |  | **Two passes.** Two passes over each room, for this run only. Empty: the robot's own setting. |  |
@@ -102,7 +102,7 @@ Target: a Roomba+ vacuum.
 | `pad_wetness` |  | **Pad wetness.** How wet the pad is, for this run only. Robots that mop; on Prime up to the levels the robot offers. |  |
 | `suction_level` |  | **Suction level.** How strongly it vacuums, for this run only. Prime robots, up to the levels the robot offers; the suction level setting stays as it is. |  |
 | `room_passes` |  | **Rooms with their own settings.** Instead of room name: the rooms in order, each with its own two_pass, cleaning_mode, smart_scrub, pad_wetness and gentle (Classic). | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
-| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to learn it from earlier cleans. The robot waits docked; the action returns at once. | `auto` |
 | `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
 | `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 
@@ -162,11 +162,11 @@ Target: a Roomba+ vacuum.
 | `time` | Yes | **Time.** When the mission starts, in the robot's time zone. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once: a one-off schedule is deleted by the cloud after it ran. A Classic robot: weekly only. |  |
 | `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. On Prime, a new one needs a whole-home schedule to start from. | `["Kitchen", "Hallway"]` |
-| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). They need rooms too. Locally connected (Classic) robots only; a robot with its schedule in the cloud refuses them. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
+| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode). The rooms must be in rooms too. Locally connected (Classic) robots only. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, per room. Overrides the robot's own setting for this schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Create it switched on, or off to switch it on later. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
-| `allow_same_day` |  | **Allow same day.** On an i-, s- or j-series robot, add a clean on a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day. |  |
+| `allow_same_day` |  | **Allow same day.** Allow a second clean on a day with another schedule, at least three hours apart. i-, s- and j-series only; older robots hold one clean a day and ignore this. |  |
 
 ## `roomba_plus.debug_capture_get`
 
@@ -457,7 +457,7 @@ Target: a Roomba+ vacuum.
 |---|---|---|---|
 | `rooms` |  | **Rooms.** Rooms to clean, by name, on robots that clean by room. Empty: the whole home. |  |
 | `override_blocking` |  | **Ignore blocking sensors.** Start at once, even if a blocking sensor is on. |  |
-| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to work it out from what these rooms used before. Docked robots wait for it; the action returns at once. | `auto` |
+| `min_battery` |  | **Minimum battery.** Start only once the battery is at least this high: a percentage, or auto to learn it from earlier cleans. The robot waits docked; the action returns at once. | `auto` |
 | `max_wait` |  | **Longest wait.** How long a start may wait for the battery, in minutes. |  |
 | `after_max_wait` |  | **When the wait is over.** Start anyway, or give the start up. |  |
 
@@ -477,11 +477,11 @@ Target: a Roomba+ switch or vacuum.
 | `time` |  | **Time.** A new start time. |  |
 | `frequency` |  | **Frequency.** Weekly, every two weeks, monthly or once. A Classic robot: weekly only. |  |
 | `rooms` |  | **Rooms.** Room names, or room IDs such as map1/12, in cleaning order. An empty list: the whole home. On Prime, only for a schedule that already cleans it. | `["Kitchen", "Hallway"]` |
-| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, matched by name: two_pass (two cleaning passes) and gentle (gentle mode). They need rooms too. Locally connected (Classic) robots only; a robot with its schedule in the cloud refuses them. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
+| `room_passes` |  | **Rooms with their own settings.** Settings for single rooms, by name: two_pass (two cleaning passes) and gentle (gentle mode). The rooms must be in rooms too. Locally connected (Classic) robots only. | `[{"name": "Kitchen", "two_pass": true}, {"name": "Hallway"}]` |
 | `pad_wetness` |  | **Pad wetness.** 1 to 3, for every room of the schedule. Prime only. |  |
 | `enabled` |  | **Enabled.** Switch the schedule on or off. |  |
 | `replace_day` |  | **Replace day.** On a Classic robot, take over a day another schedule already cleans on. Without it, such a day is refused. |  |
-| `allow_same_day` |  | **Allow same day.** On an i-, s- or j-series robot, let the schedule gain a day another schedule already cleans on, instead of refusing it, as long as the two are at least three hours apart. Ignored on the legacy format, which holds one clean a day. |  |
+| `allow_same_day` |  | **Allow same day.** Allow a second clean on a day with another schedule, at least three hours apart. i-, s- and j-series only; older robots hold one clean a day and ignore this. |  |
 
 ---
 

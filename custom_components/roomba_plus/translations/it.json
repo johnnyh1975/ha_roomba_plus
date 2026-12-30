@@ -2346,7 +2346,7 @@
       "fields": {
         "room_name": {
           "name": "Nome stanza",
-          "description": "Un nome di stanza, un elenco o più nomi separati da virgole: i nomi mostrati dalla selezione delle stanze, dal tuo account iRobot o assegnati in Configura. Maiuscole e minuscole non contano."
+          "description": "Un nome di stanza, un elenco o più nomi separati da virgole: i nomi della selezione delle stanze, dal tuo account iRobot o assegnati in Configura. Maiuscole e minuscole non contano."
         },
         "ordered": {
           "name": "Sequenza ordinata",
@@ -2378,7 +2378,7 @@
         },
         "min_battery": {
           "name": "Batteria minima",
-          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per impararlo dalle pulizie precedenti. Il robot attende alla base; l'azione ritorna subito."
         },
         "max_wait": {
           "name": "Attesa massima",
@@ -2420,7 +2420,7 @@
         },
         "min_battery": {
           "name": "Batteria minima",
-          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per ricavarlo da quanto hanno consumato prima queste stanze. Il robot attende alla base; l'azione ritorna subito."
+          "description": "Avvia solo quando la batteria è almeno a questo livello: una percentuale, oppure auto per impararlo dalle pulizie precedenti. Il robot attende alla base; l'azione ritorna subito."
         },
         "max_wait": {
           "name": "Attesa massima",
@@ -2754,11 +2754,11 @@
         },
         "allow_same_day": {
           "name": "Consenti lo stesso giorno",
-          "description": "Su un robot delle serie i, s o j, aggiunge una pulizia in un giorno in cui pulisce già un altro programma, invece di rifiutarlo, purché le due siano distanti almeno tre ore. Ignorato sul vecchio formato, che tiene una pulizia al giorno."
+          "description": "Consente una seconda pulizia in un giorno con un altro programma, ad almeno tre ore di distanza. Solo serie i, s e j; i robot più vecchi tengono una pulizia al giorno e lo ignorano."
         },
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
-          "description": "Impostazioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Richiedono anche rooms. Solo su robot con connessione locale (Classic); un robot con il programma nel cloud le rifiuta."
+          "description": "Impostazioni per singole stanze, per nome: two_pass (due passaggi) e gentle (modalità delicata). Le stanze devono essere anche in rooms. Solo robot con connessione locale (Classic)."
         }
       }
     },
@@ -2804,11 +2804,11 @@
         },
         "allow_same_day": {
           "name": "Consenti lo stesso giorno",
-          "description": "Su un robot delle serie i, s o j, lascia che il programma acquisisca un giorno in cui pulisce già un altro, invece di rifiutarlo, purché le due siano distanti almeno tre ore. Ignorato sul vecchio formato, che tiene una pulizia al giorno."
+          "description": "Consente una seconda pulizia in un giorno con un altro programma, ad almeno tre ore di distanza. Solo serie i, s e j; i robot più vecchi tengono una pulizia al giorno e lo ignorano."
         },
         "room_passes": {
           "name": "Stanze con impostazioni proprie",
-          "description": "Impostazioni per singole stanze, abbinate per nome: two_pass (due passaggi) e gentle (modalità delicata). Richiedono anche rooms. Solo su robot con connessione locale (Classic); un robot con il programma nel cloud le rifiuta."
+          "description": "Impostazioni per singole stanze, per nome: two_pass (due passaggi) e gentle (modalità delicata). Le stanze devono essere anche in rooms. Solo robot con connessione locale (Classic)."
         }
       }
     },
