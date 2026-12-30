@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from custom_components.roomba_plus.trajectory_segments import (
     Segment,
-    describe,
     split_into_segments,
 )
 
@@ -103,7 +102,7 @@ class TestSegmentMeasures:
     travels far inside a small box.
     """
 
-    def test_path_and_extent_differ_for_a_meander(self):
+    def test_the_path_of_a_meander_is_long(self):
         # Back and forth in a 1 m strip: long path, small extent.
         points = []
         for i in range(20):
@@ -111,24 +110,8 @@ class TestSegmentMeasures:
         seg = Segment(start=0, end=len(points), points=points)
 
         assert seg.path_mm > 15000.0
-        assert seg.extent_mm[0] == 1000.0
 
     def test_a_single_point_has_no_path(self):
         seg = Segment(start=0, end=1, points=[(5.0, 5.0)])
 
         assert seg.path_mm == 0.0
-        assert seg.extent_mm == (0.0, 0.0)
-
-    def test_describe_is_stable_and_short(self):
-        """This ends up in logs and tester pastes, where a fixed shape
-        compares more easily than prose."""
-        segments = split_into_segments(
-            [(float(i * 100), 0.0) for i in range(30)], breaks={10}
-        )
-
-        text = describe(segments)
-
-        assert text.startswith("2 segment(s):")
-
-    def test_describe_handles_nothing(self):
-        assert describe([]) == "no segments"

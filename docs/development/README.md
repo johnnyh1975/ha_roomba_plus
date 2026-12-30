@@ -11,7 +11,9 @@ here go into detail.
 | [Missions](missions.md) | when a mission starts and ends, how it ended, what is stored, what the cloud adds |
 | [Rooms](rooms.md) | which room the robot is in, which rooms count as cleaned, how long a room takes |
 | [Room commands](room-commands.md) | which rooms are offered, what their ids mean, which map and version a command carries |
+| [Positions](positions.md) | where the robot is, which positions are trusted, when a robot is asked for one |
 | [Maps](maps.md) | the grid of a robot without a map, its areas, doors and walls |
+| [Map pictures](map-pictures.md) | how maps are drawn, where the parts of a Prime map come from, when a picture is made anew |
 | [Starts that wait](waiting-starts.md) | when a robot is ready for its next mission, how much battery it needs, the battery level between two reports |
 
 More topics follow, one at a time: schedules, maintenance, what Classic robots report,
@@ -26,7 +28,7 @@ see is explained in the [user documentation](../README.md).
 
 | A reason that … | goes |
 |---|---|
-| concerns one place in the code | in a comment there, three lines at most |
+| concerns one place in the code | there, in a comment of three lines or a docstring of six at most |
 | holds in several places, or needs more room | on the page of its topic, as a rule; the code points to it |
 | is about what the cloud or a Prime robot sends | to roombapy-prime, `docs/protocol/` |
 | tells how the code got here: versions, dates, who reported it | in the commit and the release notes |

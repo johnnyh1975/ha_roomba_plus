@@ -1,24 +1,9 @@
-"""The map the naming forms show (4.2.19).
+"""The picture of the map in the forms that ask for room names: without it nobody can
+tell which room a number is.
 
-THE NUMBERS NEED A PICTURE. Both naming forms ask for a name per number,
-and nothing in Home Assistant showed which room a number is: the iRobot
-app shows no ids, and a 980 keeps no map at all (a tester). Sending the
-user to the iRobot app to find out is not an answer either -- everything
-needed to name a room has to be visible in the integration itself.
-
-Home Assistant renders Markdown images in a flow's description (Homematic
-IP, webOS and the HomeKit pairing code all do this). An `<img>` cannot
-send an auth header, so the form gets a SIGNED path to an authenticated
-view -- `async_sign_path`, the same mechanism Home Assistant uses for
-media and camera snapshots -- and the view renders the robot's own map:
-
-- Smart Map robots: the rooms map, every room labelled, unnamed ones
-  with their number.
-- Robots without a Smart Map (900-series): the Cleaning path map, whose
-  areas carry the number their naming field is labelled with.
-
-No map, no form: a form asking for names that cannot be told apart is
-the thing this replaces.
+An `<img>` in a form sends no login, so the form holds a signed path to a view
+that needs one. The view draws the rooms map of a Smart Map robot, or the
+numbered areas of a 900-series.
 """
 from __future__ import annotations
 
@@ -39,8 +24,8 @@ from .reported_state import loaded_data
 
 NAMING_MAP_URL = "/api/roomba_plus/{entry_id}/naming_map.png"
 
-#: Long enough to read the form and type a dozen names; a dialog left
-#: open longer shows a broken image, and reopening it signs a new link.
+#: Time to read the form and type a dozen names. Opening it again makes a new
+#: link.
 LINK_LIFETIME = timedelta(minutes=30)
 
 
@@ -66,7 +51,7 @@ def _map_entity(hass: HomeAssistant, entry: Any) -> Any | None:
     if entity_id is None:
         return None
     component = hass.data.get(IMAGE_COMPONENT)
-    # A disabled entity is in the registry but was never added.
+    # Disabled entities are in the registry only.
     return component.get_entity(entity_id) if component is not None else None
 
 
@@ -93,10 +78,8 @@ async def async_naming_map_png(hass: HomeAssistant, entry: Any) -> bytes | None:
 
 
 class NamingMapView(RoombaPlusView):
-    """GET /api/roomba_plus/{entry_id}/naming_map.png
-
-    Authenticated. The naming forms reach it through a signed path, so
-    no access token ever appears in a form.
+    """GET /api/roomba_plus/{entry_id}/naming_map.png, with a login or a signed path: no
+    token ever stands in a form.
     """
 
     url = NAMING_MAP_URL

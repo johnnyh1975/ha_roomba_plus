@@ -1,40 +1,7 @@
-"""Places an unanchored segment by matching its coverage against known coverage.
+"""Finds where a part of a mission belongs, by matching the floor it covers with
+known floor, and says None rather than something doubtful.
 
-WHY THIS EXISTS.
-
-The dock verifies the position of one segment: the one that ends at the
-dock. Everything before a discontinuity is unverified by that
-measurement, so `_interpolate_and_correct_segment` deliberately leaves
-it alone. Those segments hold real coverage that currently cannot enter
-the accumulated grid, because writing them at an unknown offset is how a
-grid gets smeared permanently.
-
-THE APPROACH.
-
-Take the cells a segment covers, slide and turn that pattern against
-cells already known to be correct, and keep the placement where the two
-overlap most. No feature has to be recognised and no correspondence has
-to be guessed — the whole pattern carries the fit, which is why this is
-the safer of the two anchoring methods.
-
-WHAT IT REFUSES TO DO.
-
-A wrong placement folds the map onto itself, and no later mission
-repairs that. So this returns `None` rather than a doubtful answer in
-three cases, each checked separately below: too little overlap to mean
-anything, a winner no better than its runner-up, and a segment too small
-to carry a pattern at all.
-
-Refusing is cheap. An unanchored segment still shows in the live view,
-where it is honest about position being uncertain; it simply does not
-enter the grid. A wrong anchor corrupts data that nothing else will fix.
-
-WHAT IT IS NOT.
-
-A simplified landmark alignment of the sort the robot runs internally,
-with a handful of cells instead of thousands of visual features. Worth
-saying plainly: this reconstructs coarsely what the firmware does not
-export.
+Why: docs/development/positions.md#the-dock-proves-only-the-last-part
 """
 
 from __future__ import annotations
@@ -43,29 +10,23 @@ import math
 from dataclasses import dataclass
 from typing import NamedTuple
 
-#: Mirrors grid_store.CELL_SIZE_MM.
+#: As in GridStore.
 CELL_SIZE_MM = 150.0
 
-#: How far a placement is searched, in cells. A robot that was picked up
-#: is normally set down in the same or an adjoining room, not across the
-#: house -- and a wider search does not merely cost time, it admits more
-#: false candidates for the ambiguity check to reject.
+#: How far to look, in cells. A robot is mostly set down near where it was picked
+#: up, and a wider search finds more wrong places.
 SEARCH_RADIUS_CELLS = 20
 
-#: Rotations tried, in degrees. Coarse on purpose: a finer sweep
-#: multiplies both cost and the number of near-equal candidates, and the
-#: grid's own 150 mm resolution puts a floor on how much precision is
-#: meaningful anyway.
+#: Turns tried. Finer steps cost more and give more places that fit nearly as
+#: well, while a cell is 15 cm anyway.
 ROTATIONS_DEG = (0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180,
                  195, 210, 225, 240, 255, 270, 285, 300, 315, 330, 345)
 
-#: Below this many overlapping cells a match means nothing -- two small
-#: blobs overlap somewhere almost regardless of where they belong.
+#: Fewer cells than this overlap nearly anywhere.
 MIN_OVERLAP_CELLS = 40
 
-#: The winner must beat the runner-up by this factor. A pattern that
-#: fits two places nearly equally has not identified either of them, and
-#: picking one would be a coin toss with the map as the stake.
+#: The best place must beat the next one by this factor. Else neither is known to
+#: be right.
 MIN_MARGIN = 1.25
 
 
@@ -132,12 +93,8 @@ def _rotated(
     points: list[tuple[float, float]], degrees: float,
     about: tuple[float, float] | None = None,
 ) -> list[tuple[float, float]]:
-    """Turn about `about`, else about the segment's own centroid.
-
-    The search turns about the centroid, not the origin: rotating about the dock would
-    couple the turn to how far away the segment happens to lie, so the
-    same angle would displace a distant segment much further and the
-    translation search would have to cover that too.
+    """Turn about `about`, else about the middle of the points: turned about the dock,
+    a part far away would move much further with the same angle.
     """
     if degrees == 0:
         return points
@@ -161,12 +118,8 @@ def anchor_segment(
     min_overlap_cells: int = MIN_OVERLAP_CELLS,
     min_margin: float = MIN_MARGIN,
 ) -> Placement | None:
-    """Best placement of `segment_points` against `known_cells`, or None.
-
-    `None` means "not established", never "no offset". A caller must not
-    read it as zero: an unanchored segment stays out of the grid, and
-    treating it as already-correct would put it in at whatever offset it
-    happened to have.
+    """The best place of `segment_points` on `known_cells`. None means that no place is
+    known, not that the part is where it belongs.
     """
     if len(segment_points) < 2 or not known_cells:
         return None
@@ -193,9 +146,8 @@ def anchor_segment(
     if best[0] < min_overlap_cells:
         return None
 
-    # The runner-up has to be a genuinely DIFFERENT placement. Neighbouring
-    # offsets of the true one score almost as well by construction, and
-    # comparing against those would reject every correct answer.
+    # The next best has to be another place: neighbours of the right one fit almost
+    # as well.
     runner_up = next(
         (
             s

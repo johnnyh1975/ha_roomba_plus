@@ -248,46 +248,13 @@ MQTT pose
 ```
 
 Robots that report no pose of their own can draw a path from positions requested about once a
-second (`live_position.py`). Those positions are in the cloud map's frame, but the map's own angle
-was wrong on some robots, which is why their turn is a setting (`live_path_turn`).
-
-### Three position sources, one problem, no shared pipeline
-
-| Source | Robots | Frame, unit | Who corrects | When the frame is lost | Feeds |
-|---|---|---|---|---|---|
-| Pose in the shadow (`image.py::_handle_pose`) | 900-series | the dock's, cm | Roomba+, backwards from the next dock contact (dock anchor) | after a stuck event: buffered until the dock | live view, room by position, stored grid, outline, room segmentation |
-| Requested position (`live_position.py`) | Smart Map Classic (i, j, s) | the cloud map's, m, turned | the robot itself (vSLAM) | after a tank refill a j9+ answered in its own frame near the origin until it found its map: those answers are dropped (#271) | live view, room by position, device tracker, turn learning; no stored data |
-| Live map stream (`image_prime.py`) | Prime | the cloud map's, m | the robot itself | not observed | the trail on the rooms map |
-
-All three face the same problem: a robot loses its frame for a while. What differs is who knows the
-truth. A 900-series has only its dock frame, so Roomba+ has to correct the stretch since the last
-dock contact itself, with the heading it has learned at the dock. A Smart Map robot finds its map
-again and its later answers are right, so only the interval has to be bridged. The consumers differ
-as well. A shared pipeline would wrap strategies that share almost no code, and what the paths do
-share already is shared: the renderer's breaks and one step length, `const.MAX_PLAUSIBLE_STEP_MM`.
-
-**Discontinuities are marked, never dropped.** A pose that could not plausibly follow the previous
-one is kept, and the index is recorded as a break. Discarding it used to leave the previous pose as
-the comparison anchor, so every later real position measured against a stale point — a cascade
-confirmed in the field. Everything drawn respects the breaks: the path line, and since 4.7.0b7 the
-cleaned area under it. The breaks are saved with the path; a path saved before has every jump above
-the step ceiling (3 m) found again on restore.
+second (`live_position.py`). Where each kind of robot gets its position from, and which positions
+are trusted, is on the page [Positions](development/positions.md).
 
 **The plausibility threshold measures itself.** `_allowed_step_mm` combines the median of recent
 message intervals with a high percentile of observed step speeds. Both are robust statistics on
 purpose: an average would be pulled upward by the very stalls and jumps the check exists to catch.
 The constants that remain are fallbacks for the first few poses of a mission.
-
-**Segments are the unit of trust.** `trajectory_segments.py` splits a mission at its breaks. Within a
-segment the frame is consistent, so interpolating between poses and stamping along the path are
-meaningful; across segments neither is, until the two frames have been related.
-
-**Anchoring decides what reaches the grid.** The dock verifies the position of the segment that ends
-there. Earlier segments are matched against known coverage by `segment_anchoring.py`, which slides
-and turns the pattern and returns `None` unless one placement clearly wins. A refused segment is left
-out of the stored grid — it still draws in the live view. This asymmetry is deliberate: a missing
-segment costs coverage the next mission re-drives, a misplaced one corrupts an accumulated map that
-nothing repairs.
 
 **Rooms without positions.** Robots without a position learn which room they are in from phases
 and drives (`callbacks.py`). On some robots a drive inside a room looks like a drive into the next;
@@ -339,7 +306,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_text_code_match.py` | An error or repair text with a placeholder the code does not pass, or a Configure menu path the dialog does not have, in any language. Found on its first run: the unnamed-zones notice named a menu entry that seven translations call something else. |
 | `check_text_use.py` | An error raised without a text of ours, an entity without a name or an icon, a class whose fixed name hides its translation, a menu entry without a label, and a text or icon nothing uses any more. |
 | `check_doc_pointers.py` | A comment that points to a page or heading that does not exist, and a page of `docs/development/` that names a function, module or recording that does not. |
-| `check_long_comments.py` | A new comment of more than three lines or docstring of more than twenty: a long reason goes on a page of `docs/development/`. Modules that still have some keep their count, which may only go down. |
+| `check_long_comments.py` | A new comment of more than three lines or docstring of more than six: a long reason goes on a page of `docs/development/`. Modules that still have some keep their count, which may only go down. |
 | `check_doc_names.py`, `check_markdown_links.py` | A name, menu path or link in the docs that the code does not have. |
 | `check_private_data.py` | A real address, MAC, robot id or account in an added line. |
 | `check_coverage_per_module.py` | A module below 95 % line coverage, counted exactly rather than rounded. |

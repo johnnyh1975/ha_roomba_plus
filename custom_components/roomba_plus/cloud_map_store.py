@@ -1,24 +1,10 @@
-"""The rooms and maps of a Classic robot's iRobot account, kept locally (4.9.2).
+"""The rooms and maps of a Classic robot's iRobot account, kept locally, so that a
+restart while the cloud cannot be reached still has rooms.
 
-A START WITHOUT THE CLOUD HAD NO ROOMS. Everything a room command, the
-rooms map or a favourite button needs comes from the account, and it was
-in memory only: a restart while iRobot's cloud was unreachable left the
-robot without rooms until the cloud answered, although nothing about them
-had changed (@ScenicSystemsLLC lost those of three robots at once,
-@liblit was asked to name seven zones his account had long named).
-
-What is kept is what the cloud said last: the maps with their rooms and
-versions, the favourites and the floor plan, with the time they were
-read. The coordinator starts from it and goes on asking the cloud, so a
-start without the cloud looks like an outage while running, where the
-last data stays too.
-
-NOT KEPT: mission history (the mission store has it), part counters and
-automations. An old one would be read as a current one.
-
-The floor plan is a plan of somebody's home. It stays in Home
-Assistant's own storage directory and is removed with the entry, or when
-the entry no longer has an account.
+Holds what the cloud said last, with the time: maps, rooms, versions, favourites
+and the floor plan. Not the history (the mission store has it), part counters or
+automations: old ones would pass for current ones. Removed with the entry, or when
+it has no account any more.
 """
 from __future__ import annotations
 
@@ -35,12 +21,10 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY_PREFIX = "roomba_plus_cloud_maps"
 
-#: Home Assistant's own file version. Stays 1: raising it without a
-#: migration function makes the setup fail (outline_store.py).
+#: Home Assistant's own file version: stays 1, see outline_store.py.
 _HA_STORE_VERSION = 1
 
-#: Ours. A file written under another one is ignored and rewritten by the
-#: next cloud read.
+#: Ours. Another version is ignored and written anew with the next read.
 PAYLOAD_VERSION = 1
 
 
