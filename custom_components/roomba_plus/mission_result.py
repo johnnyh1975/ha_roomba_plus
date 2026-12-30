@@ -1,30 +1,13 @@
-"""How a mission ended, as one event with a type (4.6.0, A5 and B3).
+"""How a mission ended, as the event `roomba_plus_mission_result`, with a type
+an automation can choose and the rooms left out.
 
-`roomba_plus_mission_completed` fires at every mission end with a
-`result` field, and `event.<robot>_mission_completed` mirrors it with one
-event type. An automation that wants "the run left rooms out" or "it got
-stuck and gave up" has to read the payload and know the result values,
-and the rooms a run skipped or never reached are in the stored record
-but in no event at all (Thonno's skips, #178).
+- `completed`: every requested room cleaned, as far as is known
+- `completed_with_skips`: done, but rooms were skipped or not reached
+- `cancelled`: stopped by someone, or never started (`blocked_timeout`)
+- `stuck_abandoned`: stuck and not resumed
+- `error`: ended on an error
 
-`roomba_plus_mission_result` carries the same mission with a type an
-automation can pick in the editor, and the rooms:
-
-- `completed`: done, every requested room cleaned as far as is known;
-- `completed_with_skips`: done, but rooms were skipped by command or
-  never reached;
-- `cancelled`: stopped by someone, or a start that never happened
-  (`blocked_timeout`);
-- `stuck_abandoned`: stuck and not resumed;
-- `error`: ended on an error.
-
-Nothing that already exists changes: the mission-completed event and its
-entity stay as they are (versionsplan: events only additive).
-
-NOT REACHED is only claimed where the rooms the robot cleaned were
-observed. A record whose rooms are still the request (`rooms_source`
-`requested` or `awaiting_cloud`) says nothing about rooms not reached;
-listing every requested room as missed would be a guess dressed as data.
+Why: docs/development/missions.md#a-room-is-only-called-missed-when-the-rooms-were-observed
 """
 from __future__ import annotations
 
@@ -63,12 +46,8 @@ _GUESSED_ROOMS = frozenset({ROOMS_REQUESTED, ROOMS_AWAITING_CLOUD})
 
 
 def _cleaned_rooms(record: MissionRecord) -> set[str] | None:
-    """The rooms the mission cleaned, None where nothing observed them.
-
-    AN EMPTY LIST IS AN ANSWER only where the robot's own room events gave
-    it: a Prime record carries `rooms_cleaned` once its timeline has a
-    room, a Classic one says `cloud`. A mission stopped in its first room
-    cleaned none and left all of them out.
+    """The rooms the mission cleaned, None where nothing observed them. An empty
+    list is an answer only from the robot's own room events.
     """
     if record.rooms_source in _GUESSED_ROOMS:
         return None
@@ -90,8 +69,7 @@ def mission_outcome(record: MissionRecord | None) -> dict[str, Any] | None:
         return None
     result = record.result
     skipped = [str(r) for r in record.skipped_rooms or []]
-    # PRIME (4.6.0): the regions of the start and the regions the
-    # timeline cleaned, both as region ids; Classic keeps room names.
+    # Prime: both as region ids; Classic keeps names.
     requested = [
         str(r) for r in (record.zones or record.requested_region_ids or [])
     ]
@@ -117,9 +95,7 @@ def mission_outcome(record: MissionRecord | None) -> dict[str, Any] | None:
         "missed_rooms": missed,
         "requested_rooms": requested,
         "error_code": record.error_code,
-        # Why it ended before it was done, without an error: a cancel by
-        # the robot's battery is not one by the user (review of 4.9.0b5,
-        # C2). `low_battery` or None.
+        # `low_battery` or None: not cancelled by the user.
         "ended_by": record.ended_by,
     }
 
@@ -129,13 +105,9 @@ _ERROR_TYPES = frozenset({"error", "stuck_abandoned"})
 
 
 def last_error(records: Iterable[MissionRecord] | None) -> tuple[Any, str | None] | None:
-    """(error code, end time) of the newest mission that ended in error.
+    """(error code, end time) of the newest mission that ended in error, or None.
 
-    The Prime source of `last_error_code` and `last_error_at` (4.6.0).
-    Classic keeps both from its own mission end (callbacks.py), by the
-    stored result; a Prime record has no `error` or `stuck` result, only
-    `unknown` with the error the timeline raised, which `mission_outcome`
-    already reads as an error. None when no mission ended that way.
+    For Prime; Classic keeps both from its own mission end.
     """
     for record in reversed(list(records or [])):
         outcome = mission_outcome(record)
@@ -145,10 +117,8 @@ def last_error(records: Iterable[MissionRecord] | None) -> tuple[Any, str | None
 
 
 def note_last_error(data: RoombaData | None) -> None:
-    """Set `last_error_code`/`last_error_at` from the stored missions.
-
-    Leaves them as they are when no stored mission ended in error: the
-    last error stays until there is a newer one, as on Classic.
+    """Set `last_error_code` and `last_error_at` from the stored missions; the last
+    error stays until there is a newer one.
     """
     if data is None or data.mission_store is None:
         return
@@ -157,8 +127,7 @@ def note_last_error(data: RoombaData | None) -> None:
     if found is None:
         return
     data.last_error_code, data.last_error_at = found
-    # THE ROOM, where the mission was sent to exactly one: then that is
-    # where it failed. A mission sent to several says nothing about which.
+    # The room only for a mission sent to exactly one: else nobody knows which.
     record = next(
         (r for r in reversed(records) if r.ended_at == found[1]), None
     )
@@ -169,11 +138,8 @@ def note_last_error(data: RoombaData | None) -> None:
 
 
 def named_rooms(data: RoombaData | None, record: MissionRecord | None, rooms: list[str]) -> list[str]:
-    """Room names for the rooms of `record`, as Classic records carry them.
-
-    A Prime record keeps region ids (4.6.0); they are named from the
-    maps (`prime_names_for_history`), and an id without a name stays an id.
-    Classic records are returned as they are.
+    """Names for the rooms of a Prime record, which keeps region ids; an id
+    without a name stays an id. Classic records have names already.
     """
     if record is None or record.zones or not (
         # A whole-home mission asked for no room and can still skip one.
@@ -196,16 +162,11 @@ def rooms_to_retry(record: MissionRecord | None) -> list[str]:
 
 
 def rooms_left_out(data: RoombaData | None, record: MissionRecord | None) -> list[str] | None:
-    """The rooms `retry_missed_rooms` would clean, by name (Card I35).
+    """The rooms `retry_missed_rooms` would clean, by name: one answer for the
+    action, the sensor and the history.
 
-    ONE ANSWER for the action, the last mission's sensor and the mission
-    history, so that what is shown is what the action does.
-
-    `[]` only where it is known that no room is missing: a mission sent to
-    rooms that ran to its end, with the rooms observed. None where the
-    robot does not say: a whole-home mission, rooms still waiting for the
-    cloud, or a mission ended early whose last room counts as cleaned as
-    far as it got.
+    [] only when no room is missing for certain. None for a whole-home mission,
+    while rooms wait for the cloud, and for a mission that ended early.
     """
     rooms = named_rooms(data, record, rooms_to_retry(record))
     if rooms or record is None:
@@ -225,11 +186,8 @@ def rooms_left_out(data: RoombaData | None, record: MissionRecord | None) -> lis
 def async_setup_mission_result(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
     """Fire `roomba_plus_mission_result` after this robot's mission ends.
 
-    Listens to the mission-completed event both generations fire after
-    the record is stored (callbacks.py, prime_mission_sync.py). A Prime
-    sync that added more than one mission (the first one after setup
-    adds the whole history) is a backfill, not a mission that just
-    ended, and gets no result event.
+    Not when a Prime sync adds several missions: that is the history, not a
+    mission that just ended.
     """
 
     @callback

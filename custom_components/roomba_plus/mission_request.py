@@ -25,21 +25,13 @@ def requested_room_names(
     entry: RoombaConfigEntry,
     reported: dict[str, Any],
 ) -> list[str]:
-    """Resolve zone names at mission start for all robot types.
-
-    ROOM-SEG Stage 6 — EPHEMERAL branch backed by RoomSegStore, not
-    ZoneStore (deleted — gap heuristic proved unreliable, see
-    ROOM_SEGMENTATION_NOTES.md).
-    """
+    """The names of the rooms or zones the mission was started for."""
     from .models import MapCapability
 
     data: RoombaData = entry.runtime_data
     if data.room_seg_store:                      # EPHEMERAL
-        # NOT THE HIDDEN ONES, and EACH NAME ONCE. Hiding an area is how a
-        # bogus one is put away (a tester's 980: an area outside the house
-        # from a mission that started off the dock), so it must not be
-        # recorded as cleaned. And several areas may carry one name to
-        # make one room of them; the mission cleaned that room once.
+        # Without the hidden ones, which are areas put away as wrong, and each name
+        # once: several areas can make one room.
         return list(dict.fromkeys(
             r.name for r in data.room_seg_store.rooms.values()
             if r.confirmed and not r.hidden
@@ -55,10 +47,8 @@ def requested_room_names(
             if isinstance(r, dict) and r.get("region_id")
         ]
         if regions and data.cloud_coordinator:
-            # BY THE COMMAND'S MAP AND EACH REGION'S TYPE (4.5.0). Across
-            # every map, because a mission can target a map the robot is
-            # not using -- but a zone and a room may share a number, and
-            # so may two maps' rooms; the command says which it meant.
+            # By the command's map and each region's type: ids repeat across maps, and
+            # between rooms and zones.
             command = mission_command(last_cmd, held)
             pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
             return region_names_for_command(
@@ -82,7 +72,7 @@ def requested_map(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str | N
 
 
 def requested_scope(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str:
-    """`rooms` or `whole_home` for the mission starting now (4.3.4)."""
+    """`rooms` or `whole_home` for the mission starting now."""
     from .models import MapCapability
 
     data: RoombaData = entry.runtime_data
@@ -114,11 +104,11 @@ def _command_summary(command: Any) -> dict[str, Any]:
 def note_start_command(
     entry: RoombaConfigEntry, reported: dict[str, Any], scope: str
 ) -> None:
-    """Keep which command a starting mission found (4.3.4).
+    """Keep which command a starting mission found (RoombaData.mission_start_commands).
 
-    See RoombaData.mission_start_commands. `command_age_sec` is how long
-    before the mission's start the command was sent; `in_this_message`
-    whether the start message carried it or it came from earlier state.
+    `in_this_message` says whether the start message carried it.
+
+    Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     log = entry.runtime_data.mission_start_commands
     mission = merged_top_level(entry, reported, "cleanMissionStatus")
@@ -158,9 +148,9 @@ def cached_last_command(entry: RoombaConfigEntry) -> Any:
 
 
 def hold_command(entry: RoombaConfigEntry, command: Any) -> None:
-    """Keep the last command that was not given inside a mission (4.3.5).
+    """Keep the last command that was not given inside a mission.
 
-    See RoombaData.mission_command and mission_rules.mission_command().
+    Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     data = loaded_data(entry)
     if (

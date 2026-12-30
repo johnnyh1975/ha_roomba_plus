@@ -343,6 +343,19 @@ which the cloud has no times at all.
 
 **Code:** `shortest_plausible_room_seconds`, `cached_room_seconds` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
 
+### The time outside the rooms is learned per robot
+
+Leaving the dock, the drives between rooms and the way home are in no room's time. They take about the same in
+every mission, so they count most in a short one. The time is what a mission took without its recharges, less
+the time in its rooms by the cloud's timeline: the median of the last ten missions, at most 10 minutes, and 3
+minutes until there is one.
+
+A mission with a room skipped or not finished teaches nothing.
+
+**Seen on:** j7+, #286: rooms of two minutes took five and six.
+
+**Code:** `overhead_sec` in [`mission_estimate.py`](../../custom_components/roomba_plus/mission_estimate.py).
+
 ### Three clocks run during a mission
 
 | Clock | What it counts | Used for |

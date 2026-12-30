@@ -1,18 +1,8 @@
-"""Answers for scripts and Assist: rooms, missions, a plan (4.6.0, B6, B8).
+"""Answers of the actions `get_rooms`, `get_missions`, `get_mission` and
+`plan_clean`.
 
-`get_rooms`, `get_missions`, `get_mission` and `plan_clean` are response
-actions (`response_variable:` in a script). Until 4.6.0 a script that
-wanted "which rooms does the robot know" or "what did the last run do"
-had to read a sensor's attributes, which change shape between sensors
-and are recorded with every state change. These read the stores and
-answer once.
-
-BOTH GENERATIONS, ONE SHAPE. Rooms come from the Classic cloud regions
-or the Prime room names; missions from the mission store, which both
-fill. A field a generation does not know is None, never missing.
-
-NOTHING HERE TALKS TO THE CLOUD: every answer is what Roomba+ already
-holds, so a call is cheap and works with the account offline.
+One shape for both generations: a field a generation does not know is None,
+never missing. Nothing here asks the cloud, so an answer works offline.
 """
 from __future__ import annotations
 
@@ -72,44 +62,33 @@ def _cache(data: RoombaData) -> dict[str, float]:
 
 
 def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
-    """The rooms and zones the robot knows, with area and estimate.
-
-    `[{"id", "name", "map_id", "type", "area_id", "area_name",
-    "estimate_sec", "estimate_quality"}]`. Classic from the cloud's
-    regions of the active map (`type` is the cloud's region type); Prime
-    from the room names of its maps (`type` None: Prime keeps rooms and
-    zones in one id set). Empty for a robot without a room map.
+    """The rooms and zones the robot knows, with area and estimate; empty without
+    a room map. `type` is the cloud's region type, None on Prime, which keeps
+    rooms and zones under one set of ids.
     """
     return [room for room, _known_as in _rooms_known_as(hass, entry)]
 
 
 def rooms_read_at(data: RoombaData) -> str | None:
-    """When a Classic robot's rooms and maps were read from the account
-    (4.9.2), as an ISO time.
-
-    Without the cloud they are the last ones it named, days old perhaps;
-    a card can say so. None without an account's rooms, and on Prime,
-    whose room names are read again every 15 minutes."""
+    """When a Classic robot's rooms were read from the account, as an ISO time:
+    without the cloud they are the last ones it named. None on Prime.
+    """
     read_at = data.cloud_coordinator.maps_read_at if data.cloud_coordinator is not None else None
     return read_at.isoformat() if isinstance(read_at, datetime.datetime) else None
 
 
 def _rooms_known_as(hass: HomeAssistant, entry: RoombaConfigEntry) -> list[tuple[dict[str, Any], str]]:
-    """`rooms_of`, each with the name the mission records and the
-    estimates know it by (the account's on Classic, the shown one on
-    Prime)."""
+    """`rooms_of`, each with the name the records and estimates know it by."""
     data = entry.runtime_data
     state = reported_state(data)
-    # Docked, a robot reports no mode; its learned times are kept under
-    # what it is (a vacuum vacuums), as callbacks.py learns them (#286).
+    # A docked robot reports no mode; its times are kept under its default one.
     mode = current_cleaning_mode(state) or robot_default_mode(state)
     cache = _cache(data)
     #: id, the name shown, map, type, and the name the area mapping and
     #: the estimates know the room by (the account's on Classic).
     rows: list[tuple[str, str, Any, Any, str]] = []
     if data.connection_type is ConnectionType.CLOUD_ONLY:
-        # EACH MAP'S OWN ROOMS (#321): the same number is a room on each
-        # of two floors, under two names.
+        # Each map's own rooms: ids repeat across maps.
         maps = data.prime_room_map_ids or {}
         by_map = prime_names_by_map(data)
         regions_known = [
@@ -124,20 +103,15 @@ def _rooms_known_as(hass: HomeAssistant, entry: RoombaConfigEntry) -> list[tuple
             if name:
                 rows.append((str(rid), str(name), map_id, None, str(name)))
     else:
-        # The room select's rooms, by its names (#292): the account's
-        # names alone left out the rooms named in Roomba+ and listed a
-        # room under a name `clean_room` sends elsewhere.
+        # The rooms and names of the room select, the ones `clean_room` takes.
         cloud = data.cloud_coordinator
         regions = [r for r in (cloud.regions if cloud is not None else None) or [] if isinstance(r, dict)]
         by_id = {str(r.get("id") or r.get("region_id") or ""): r for r in regions}
         options = getattr(entry, "options", None) or {}
         for rid, name, _kind in classic_region_names(regions, [], options):
             region = by_id.get(rid) or {}
-            # LOOKED UP BY THE ACCOUNT'S NAME. Only the shown name changed
-            # (#292); area mappings and estimates still know a region by
-            # the account's name, and the shown one found another room's
-            # -- "Living Room" got region 6's estimate (review, B1). A
-            # region the account has no name for has none of either.
+            # Areas and estimates know a region by the account's name. The name shown
+            # can be another room's there.
             rows.append((
                 rid, name, region.get("pmap_id"), region.get("region_type"),
                 str(region.get("name") or ""),
@@ -193,7 +167,7 @@ def mission_summary(data: RoombaData, record: MissionRecord) -> dict[str, Any]:
 
 
 def mission_detail(data: RoombaData, record: MissionRecord) -> dict[str, Any]:
-    """mission_summary() plus the battery and what the run taught (B9, B12)."""
+    """mission_summary() with the battery and what the run taught."""
     out = mission_summary(data, record)
     for key in (
         "battery_start_pct", "battery_end_pct", "battery_recharged",
@@ -208,9 +182,8 @@ def mission_detail(data: RoombaData, record: MissionRecord) -> dict[str, Any]:
         if "room" not in row:
             row["room"] = names.get(str(row.get("room_id")), row.get("room_id"))
     out["room_learning"] = rows
-    # Where the figures came from: the cloud's room events (Classic with
-    # an account, and every Prime mission), or room tracking as the run
-    # went (Classic without one), which takes every room it measures.
+    # Where the times came from: the cloud's room events, or room tracking on a
+    # Classic robot without an account.
     out["room_learning_source"] = (
         None if not rows
         else "room_tracking" if rows and "room" in (learning or [{}])[0]
@@ -256,21 +229,11 @@ def plan_clean(
     *,
     end_by: datetime.datetime | None = None,
 ) -> dict[str, Any]:
-    """What a clean would take, started now, without starting it (B8).
+    """What a clean would take if started now, without starting it.
 
-    ROOMS IN THE ORDER GIVEN, each with its estimate and how good that is
-    (estimate_quality). The total is their sum and the robot's fixed time
-    per mission (4.9.0, mission_estimate: leaving the dock, the drives,
-    the way home), and None when any room has no estimate -- a total that
-    leaves a room out would look complete. A whole-home plan (no rooms)
-    is what sensor_rooms.whole_home_estimate_sec() says: the home's rooms
-    and the fixed time, else the robot's whole-home runs.
-
-    NOT IN IT: a recharge on the way. `past_error` says how far the recent
-    missions' estimates were off, recharges left out.
-
-    `end_by`: whether the plan ends by then (`fits`); None when the total
-    is not known.
+    The total is the rooms' estimates and the time outside the rooms, and None
+    when one room has none: it would look complete. A recharge is not in it.
+    `fits` says whether it ends by `end_by`.
     """
     data = entry.runtime_data
     now = dt_util.utcnow()
@@ -310,10 +273,8 @@ def plan_clean(
 
         total = whole_home_estimate_sec(entry)
         scope = "whole_home"
-    # WHAT `min_battery: auto` WOULD WAIT FOR (Card I34), by the same
-    # rule, so a dialog can say it before the start. None where the rule
-    # knows nothing -- the start would be refused then -- and for a room
-    # list with a name the robot does not know.
+    # What `min_battery: auto` would wait for, by the same rule; None where the
+    # start would be refused.
     estimates = {key.name: room["estimate_sec"] for key, room in zip(keys, planned, strict=True)}
 
     def _minutes(room: Room) -> float | None:

@@ -1,48 +1,7 @@
-"""The battery between two reports (4.9.0, #286).
+"""The battery level between two reports, for waiting starts and a mission's
+use. The battery sensor keeps the reported value.
 
-CLASSIC REPORTS THE LEVEL ABOUT EVERY 12 MINUTES. The i- and j-series and
-the Braava jet m6 send `batPct` every 724 to 830 seconds whether it
-changed or not. A start that waits for a level, and a mission's use from
-its start and end level, read a figure up to 12 minutes old: @msva17's
-room 0 started on a reported 42 % that had been 33 % for minutes, and
-went home to recharge in the middle of the room (#286); while charging,
-a start could come up to 12 minutes late.
-
-ONLY FOR A ROBOT THAT REPORTS ON A CLOCK. The Combo Essential reports
-each point as it changes (every ~3 minutes, one point apart), and the
-600 series in steps of ten at no fixed time: no report there says the
-level has not moved a point, or nothing that a clock could carry. So a
-robot is carried forward once its last REGULAR_REPORTS intervals all lay
-between REGULAR_MIN_SEC and REGULAR_MAX_SEC.
-
-SO THE LEVEL IS CARRIED FORWARD from the last report through what the
-robot has done since: cleaning or driving takes the robot's own use per
-minute, charging adds the rate its reports on the dock showed.
-Without a measured charging rate nothing is added, so a start never
-comes earlier than the reports allow. Past MAX_CARRY_MIN without a report
-the last one stands: something else is wrong then.
-
-ONCE ON A CLOCK, ON A CLOCK (4.9.0rc4). Two intervals take 25 minutes
-after a restart or a night on the dock, and @msva17's first two rooms of
-the day were both measured from stale reports. So what the clock learned
-is kept per robot (RobotProfileStore.battery_clock): a robot seen
-reporting on a clock stays so until REGULAR_REPORTS intervals in a row
-come shorter than REGULAR_MIN_SEC, and the charging rate is kept too. A
-report of the level it already had, sooner than that, is a resend (the
-whole state after a reconnect), not a report.
-
-THE CHARGING RATE IS THE STEADY ONE (4.9.1, @msva17, #286). In the
-recordings of nine robots every one charges at one rate up to about
-90 % (an i8 at 0.96 to 1.02 from 15 to 88) and slows down above it:
-0.34 from 95 to 99, 0.04 on the last point. The rate was the newest
-interval's, so the end of each full charge left a low one behind (0.82
-for a robot that charges at 1.05), and the next waiting start waited
-longer than it had to. Only intervals that end by STEADY_LEVEL teach
-now, the rate is the median of the last RATES_KEPT, and it carries the
-level no further than STEADY_LEVEL: above it the reports decide.
-
-The battery sensor keeps the reported value. This is for the waiting
-start (`min_battery`) and a mission's battery use.
+Why: docs/development/waiting-starts.md#the-level-between-two-reports
 """
 
 from __future__ import annotations
@@ -57,19 +16,17 @@ if TYPE_CHECKING:
 DRAINING: Final = frozenset({"run", "hmMidMsn", "hmPostMsn", "hmUsrDock"})
 #: The phase in which it charges.
 CHARGING: Final = "charge"
-#: The use per minute until the robot's missions have taught its own:
-#: between @msva17's j9+ (0.75) and j7+ (1.2).
+#: Until the robot's missions have taught its own; j7+ 1.2, j9+ 0.75.
 DEFAULT_DRAIN_PER_MIN: Final = 1.0
 #: How far a report is carried forward.
 MAX_CARRY_MIN: Final = 30.0
 #: A charging interval shorter than this teaches no rate.
 MIN_RATE_INTERVAL_SEC: Final = 60.0
-#: The level up to which robots charge at one rate (module text).
+#: Why: docs/development/waiting-starts.md#the-charging-rate-comes-from-below-90-percent
 STEADY_LEVEL: Final = 90.0
 #: How many charging intervals the rate is the median of.
 RATES_KEPT: Final = 5
-#: A robot reporting on a clock: its last REGULAR_REPORTS intervals all
-#: in this range (724 to 878 s across the i-, j- and m6 recordings).
+#: Why: docs/development/waiting-starts.md#only-a-robot-on-a-clock-is-carried-forward
 REGULAR_MIN_SEC: Final = 600.0
 REGULAR_MAX_SEC: Final = 900.0
 REGULAR_REPORTS: Final = 2
@@ -107,7 +64,7 @@ class BatteryClock:
 
     @property
     def regular(self) -> bool:
-        """Whether this robot reports on a clock (see the module text)."""
+        """Whether this robot reports on a clock."""
         return self.on_clock
 
     def learned(self) -> dict[str, Any]:
@@ -121,8 +78,7 @@ class BatteryClock:
         }
 
     def restore(self, kept: Any) -> None:
-        """What learned() gave, from the profile store; anything else is
-        ignored. A store from 4.9.0 has the one rate, no list."""
+        """Take back what learned() gave. An older store has one rate, no list."""
         if not isinstance(kept, dict):
             return
         self.on_clock = kept.get("on_clock") is True
@@ -153,7 +109,7 @@ class BatteryClock:
                 self.level is not None and self.at is not None
                 and float(level) == self.level and now - self.at < REGULAR_MIN_SEC
             ):
-                # A resend of the level it had (module text).
+                # Sent again after a reconnect, not a report.
                 if self.segments and self.segments[-1][1] != mode:
                     self.segments.append((now, mode))
                 return
@@ -175,8 +131,7 @@ class BatteryClock:
             self.segments.append((now, mode))
 
     def estimate(self, now: float, drain_per_min: float | None) -> float | None:
-        """The level now, carried forward from the last report; None
-        without one."""
+        """The level now, or None without a report."""
         if self.level is None or self.at is None:
             return None
         if not self.regular or now - self.at > MAX_CARRY_MIN * 60:

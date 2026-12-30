@@ -84,6 +84,9 @@ The record: `completed`, `recharge_min` 43.
 | the recharge time | `_note_recharge_on_dock` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestARechargeIsTimedInCharge` in [`test_callbacks.py`](../../tests/test_callbacks.py) | [j7, one recharge](../../tests/fixtures/recordings/classic_j7_clean_base_recharge_evac.json) |
 | what makes two records one | `async_append` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py) | `TestAsyncAppend`, `TestDuplicateGuard` in [`test_mission_store.py`](../../tests/test_mission_store.py) | |
 | what the cloud may correct | `_merge_cloud_fields` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py) | `TestMergeCloudFieldsB1Ext`, `TestError224Correction` in [`test_mission_store.py`](../../tests/test_mission_store.py) | |
+| the type of the event for a mission's end | `mission_outcome` in [`mission_result.py`](../../custom_components/roomba_plus/mission_result.py) | `TestTheType`, `TestRoomsNotReached` in [`test_mission_result.py`](../../tests/test_mission_result.py) | |
+| which command a mission belongs to | `mission_command`, `mission_command_regions` in [`mission_rules.py`](../../custom_components/roomba_plus/mission_rules.py) | `TestMissionCommandRegions`, `TestAPauseResumeOrSkipKeepsTheMissionsRooms` in [`test_mission_rules.py`](../../tests/test_mission_rules.py) | |
+| what the archive takes in | `async_delta_update`, `_async_page_back` in [`mission_archive.py`](../../custom_components/roomba_plus/mission_archive.py) | `TestMissionArchiveAppend`, `TestInitialLoad` in [`test_mission_archive.py`](../../tests/test_mission_archive.py) | |
 | when the cloud is asked | `CloudCatchUp` in [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py) | `TestMissionCompleteCallback` in [`test_cloud_catch_up.py`](../../tests/test_cloud_catch_up.py) | |
 | a Prime mission | `prime_entry_to_record` in [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py) | `TestFieldMapping`, `TestResultMapping` in [`test_prime_mission_sync.py`](../../tests/test_prime_mission_sync.py) | [Roomba Mini, whole home](../../tests/fixtures/recordings/prime_mini_ha_whole_home_evac.json) |
 
@@ -117,6 +120,21 @@ A 900-series robot sets `mssnStrtTm` to 0 in its last message, `lastCommand` may
 then, and the counters are lifetime counters: only their difference is about this mission.
 
 **Code:** `MissionState` in [`mission_flow.py`](../../custom_components/roomba_plus/mission_flow.py).
+
+### The last command may not be the mission's
+
+`lastCommand` is the last command the robot got, not the one that started its mission. Two cases:
+
+- **A start with the button on the robot** names no rooms, and `lastCommand` still holds the command before it.
+  The mission's `initiator` tells: with `manual` and `dockBtn`, no rooms are read from the command.
+- **`pause`, `resume` and `skip`** are commands as well and name no rooms. The command before them is kept, and
+  the mission's rooms are read from that one.
+
+**Seen on:** a mission of 44 minutes from the button was stored as the zone cleaned before; S9+: no planned
+rooms after a skip.
+
+**Code:** `mission_command`, `mission_command_regions` in [`mission_rules.py`](../../custom_components/roomba_plus/mission_rules.py), `hold_command` in
+[`mission_request.py`](../../custom_components/roomba_plus/mission_request.py).
 
 ### A pause between rooms is not the end
 
@@ -267,6 +285,17 @@ why. The cloud's result replaces such a `cancelled`.
 
 **Code:** [`mission_counters.py`](../../custom_components/roomba_plus/mission_counters.py).
 
+### A room is only called missed when the rooms were observed
+
+`roomba_plus_mission_result` says `completed_with_skips` when rooms were left out. A room skipped by command is
+known. A room not reached is only claimed when the cleaned rooms were observed: with `rooms_source`
+`requested` or `awaiting_cloud`, nobody knows, and every room would be listed.
+
+An empty list of cleaned rooms counts only when it comes from the robot's own room events: then the mission was
+stopped in its first room and left all of them out.
+
+**Code:** `mission_outcome`, `_cleaned_rooms`, `rooms_left_out` in [`mission_result.py`](../../custom_components/roomba_plus/mission_result.py).
+
 ### A short run that did nothing is not a mission
 
 A run without area, without having been stuck and without `nPicks` rising is not stored when it took less
@@ -301,6 +330,33 @@ The mission store holds the missions of the last months for the sensors, 365 at 
 (`mission_archive.py` for Classic) keeps what the cloud says of up to 800, with the timeline as it came.
 A new reader takes what it needs from there and finds the old missions too, and a mistake in reading can
 be put right later. Beside the timeline only `rooms_completed` and `room_visits` are stored.
+
+### The archive is filled from the newest mission back
+
+First comes the recent window, which every refresh of the cloud brings as well. Then the older missions, page
+by page from the oldest one stored, with `maxReports` and `exclusiveStartTimestamp`. It ends for good when the
+cloud has nothing older, the archive is full, the cloud refuses the request, or the
+[counter was reset](#a-lower-mission-number-can-mean-a-reset). After any other failure the next start goes on
+where it stopped.
+
+A page has 100 missions. If the cloud refuses that, 10 are tried, the size that was measured.
+
+**Tried before:** `count` and `before`. The robots' cloud ignores them and sends the recent window each time.
+
+**Seen on:** 980, i7.
+
+**Code:** `async_initial_load`, `_async_page_back` in [`mission_archive.py`](../../custom_components/roomba_plus/mission_archive.py).
+
+### A lower mission number can mean a reset
+
+`nMssn` starts again after a factory reset or with a replacement robot, and its numbers are then all stored
+already. A low number alone does not say so, since each refresh brings older missions again. It is a reset when
+a stored number below the highest one comes with a later start than the highest one has.
+
+The other way round, reading back in time, numbers must fall. An older mission with a higher number is from
+before a reset, and reading stops there.
+
+**Code:** `_take`, `_async_page_back` in [`mission_archive.py`](../../custom_components/roomba_plus/mission_archive.py).
 
 ### None means unknown, never zero
 

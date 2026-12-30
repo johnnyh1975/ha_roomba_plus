@@ -1,22 +1,9 @@
-"""v3.3.0 MISSION-MAP — per-mission coverage fetch + compositor.
+"""The map of one finished mission: fetch its coverage from the cloud, and draw
+it with the outlines of the rooms.
 
-Fetch half: `async_fetch_mission_map()` is the ONE reusable, verified
-code path from a MissionStore record to that mission's coverage layers —
-deliberately not REST-handler internals, so the future incremental
-GridStore aggregator (GS-SMART-COVERAGE backlog candidate) reuses the
-same verify-gated fetch instead of growing a second one.
-
-Render half: `render_mission_map_png()` — stateless compositor for
-finished missions. `map_renderer.py` stays the live-mission machine
-(point buffers, dock anchor, checkpoints); a completed mission only
-needs room outlines + coverage points, so this is a pure function that
-imports the renderer's style constants (one style, two consumers).
-
-Data chain (field-verified, boutXIII RESEARCH-MISSIONMAP + V2):
-record.pmaps_info -> (pmap_id, pmapv_id of THIS mission)
--> cloud get_pmap_umf(activeDetails=2)
--> maps[0].map_header verifies nmssn against the record
--> layers[coverage].geometry: multipoint2d coordinates (m) + point_area.
+The record's `pmaps_info` names the map and its version, `get_pmap_umf()`
+returns that version, and its header must name the mission. map_renderer.py
+draws running missions; its style is used here.
 """
 from __future__ import annotations
 
@@ -32,8 +19,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# UMF coordinates come in metres (point_area [0.1049, 0.1049] = one robot
-# footprint); the project's canonical spatial unit is mm.
+# The cloud's map is in metres, everything here in mm.
 _M_TO_MM = 1000.0
 
 _CACHE_MAX = 10
@@ -41,39 +27,24 @@ _CACHE_TTL_SEC = 24 * 3600
 
 
 class MissionMapUnavailable(Exception):
-    """404 class — record unknown, no pmaps_info, or empty coverage layer
-    (the latter is the untested-lewis-firmware case, plan D5)."""
+    """Answered with 404: no such mission, no map, or no coverage in it."""
 
 
 class MissionMapMismatch(Exception):
-    """409 class — the cloud returned a map whose header does not match
-    the requested mission. Never serve the wrong map silently (plan D4)."""
+    """Answered with 409: the cloud's map belongs to another mission. A wrong map
+    is never shown.
+    """
 
 
 def _extract_layers(
     umf: dict[str, Any],
 ) -> tuple[dict[str, Any], list[Any], list[Any], list[Any], list[Any]]:
-    """Return (map_header, coverage_coords, point_area, coverage_poly,
-    escape_events) from a UMF response; every part defaults to empty on
-    absence.
+    """(map_header, coverage_coords, point_area, coverage_poly, escape_events) of
+    a map; what is missing is empty.
 
-    v3.4.0 GS-SMART-COVERAGE: escape_events entries are returned as raw
-    {"pose": [x, y, theta], "event": str} dicts, UMF-space, unconverted
-    — the caller (callbacks.py's GS-SMART-COVERAGE dispatch) is
-    responsible for both unit/space conversion (umf_to_pose(), same as
-    the coverage layer) and event-type classification, since neither is
-    this fetch-and-verify function's concern.
-
-    Shape verified against a real UMF payload (PyRoomba's committed
-    mission_map.txt sample — same reference data source already used
-    to confirm the coverage/coverage_poly/map_header chain elsewhere in
-    this project): {"layer_type": "escape_events", "geometry": {"type":
-    "pose2dconcise_event", "list": [{"pose": [...], "event": "..."},
-    ...]}} — i.e. the events live under geometry.list, distinct from
-    the coverage/coverage_poly layers' geometry.coordinates. Structural
-    shape is confirmed; whether lewis-firmware robots actually populate
-    it for a real stuck incident (vs. only structurally, always empty)
-    is the separate, still-open Feldverifikations-Gate item (plan §4.3).
+    `escape_events` are `{"pose": [x, y, theta], "event": str}` under
+    `geometry.list`, in the cloud's frame. Whether robots fill them when they get
+    stuck is not confirmed.
     """
     maps = umf.get("maps") or []
     map0 = maps[0] if maps and isinstance(maps[0], dict) else {}
@@ -98,8 +69,7 @@ def _extract_layers(
             if isinstance(candidate, list) and candidate:
                 escape_events = candidate
             elif candidate is None:
-                # Genuinely empty/absent layer (the common case — most
-                # missions have no stuck events) — not an error.
+                # Most missions have none.
                 other_keys = set(layer.keys()) - {"layer_type", "geometry"}
                 if other_keys:
                     _LOGGER.warning(
@@ -113,9 +83,7 @@ def _extract_layers(
 
 
 def _points_to_mm(coverage: list[Any]) -> list[list[float]]:
-    """Bug-hunt round 3 — per-point conversion guard: a single
-    non-numeric cloud coordinate skips that point instead of turning
-    the whole request into a 500."""
+    """A coordinate that is no number skips its point, not the request."""
     out: list[list[float]] = []
     for p in coverage:
         if not isinstance(p, (list, tuple)) or len(p) < 2:
@@ -130,12 +98,10 @@ def _points_to_mm(coverage: list[Any]) -> list[list[float]]:
 async def async_fetch_mission_map(
     data: "RoombaData", record: MissionRecord
 ) -> dict[str, Any]:
-    """Fetch + verify the coverage payload for one mission record.
+    """The checked coverage of one mission.
 
-    Raises MissionMapUnavailable / MissionMapMismatch; cloud transport
-    errors (roombapy_prime.CloudError) propagate for the caller's 502 handling.
-    Results are cached in-memory (TTL 24 h, max 10 missions) — repeated
-    card/browser hits cost no second cloud call.
+    Raises MissionMapUnavailable or MissionMapMismatch; CloudError goes to the
+    caller. Kept in memory for 24 hours, for up to 10 missions.
     """
     record_id = record.id
     cache = data.mission_map_cache
@@ -160,13 +126,10 @@ async def async_fetch_mission_map(
     umf = await cc.api.get_pmap_umf(data.blid, pmap_id, pmapv_id)
     header, coverage, point_area, coverage_poly, escape_events = _extract_layers(umf)
 
-    # Plan D4 — verification gate: the boutXIII confirmation logic as a
-    # runtime guard. nMssn is cloud-merged into records since v2.x.
+    # The map must be of this mission.
     rec_nmssn = record.number
     hdr_nmssn = header.get("nmssn")
-    # Bug-hunt round 2 — non-numeric values (degraded cloud data) must
-    # not turn the guard itself into a 500; unparseable → treat as
-    # unverifiable and let the coverage check decide.
+    # No number: cannot be compared, so the coverage decides.
     try:
         _rec_n = int(rec_nmssn) if rec_nmssn is not None else None
         _hdr_n = int(hdr_nmssn) if hdr_nmssn is not None else None
@@ -194,12 +157,7 @@ async def async_fetch_mission_map(
         "point_area_m": point_area,
         "coverage_mm": _points_to_mm(coverage),
         "coverage_poly": coverage_poly,
-        # v3.4.0 GS-SMART-COVERAGE — additive key. Raw, unconverted
-        # (UMF-space) {"pose": [x, y, theta], "event": str} dicts;
-        # conversion/classification is the caller's job (see
-        # _extract_layers()'s docstring). Existing consumers of this
-        # payload (Card MISSION-MAP-Replay) read dict-based, so this
-        # addition doesn't affect them.
+        # In the cloud's frame, for the caller to convert.
         "escape_events": escape_events,
     }
 
@@ -210,7 +168,6 @@ async def async_fetch_mission_map(
     return payload
 
 
-# ── Render half — stateless compositor for finished missions ─────────────────
 
 _PNG_SIZE_PX = 800
 _PNG_MARGIN_PX = 30
@@ -223,21 +180,10 @@ def render_mission_map_png(
     room_polygons_mm: list[list[tuple[float, float]]],
     rotate: int = 0,
 ) -> bytes:
-    """Compose room outlines + one mission's coverage points into a PNG.
+    """Draw room outlines and one mission's coverage as a PNG, in the executor.
 
-    Pure function (no state, no I/O) — runs in the executor. Style
-    constants come from map_renderer (one style, two consumers). The
-    coverage point radius derives from the real point_area footprint so
-    dense/sparse coverage reads truthfully instead of cosmetically.
-
-    rotate: clockwise rotation in degrees — 0 (default), 90, 180, or 270.
-    Any other value is treated as 0. Applied via PIL's transpose (not
-    rotate), which is a lossless pixel permutation for these four exact
-    multiples of 90° — no interpolation blur, unlike Image.rotate()
-    which is designed for arbitrary angles. Requested (v3.4.1) after a
-    field report that Smart Map orientation doesn't always match a
-    dashboard's expected layout, requiring external image processing
-    without this.
+    A point is as large as the robot's footprint. `rotate` is 0, 90, 180 or 270
+    clockwise, anything else counts as 0; these four lose no sharpness.
     """
     from PIL import Image, ImageDraw
 
@@ -276,11 +222,10 @@ def render_mission_map_png(
                 outline=FLOOR_BORDER, width=2,
             )
 
-    # Coverage dot radius from the real robot footprint (point_area is
-    # [w_m, h_m] of one coverage point); floor of 2 px for visibility.
+    # From the footprint, at least 2 px to stay visible.
     try:
         side_mm = float(point_area_m[0]) * _M_TO_MM if point_area_m else 100.0
-    except (TypeError, ValueError):  # bug-hunt round 3 — garbage point_area
+    except (TypeError, ValueError):  # no usable point_area
         side_mm = 100.0
     radius = max(2.0, side_mm * scale / 2.0)
     for x_mm, y_mm in coverage_mm:
@@ -297,12 +242,7 @@ def render_mission_map_png(
 
 
 def _apply_rotation(img: "Image", rotate: int) -> "Image":  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
-    """Lossless 90°-multiple clockwise rotation via transpose, not rotate().
-
-    Unknown/unsupported values silently fall back to no rotation (0)
-    rather than raising — a malformed query param should degrade
-    gracefully, not break the whole image response.
-    """
+    """Turn clockwise without loss; an unknown value does not turn."""
     from PIL import Image
 
     transpose_for = {

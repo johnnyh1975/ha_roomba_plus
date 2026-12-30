@@ -1,31 +1,11 @@
-"""How much battery a mission used (4.6.0, B12).
+"""How much battery a mission used, in percentage points: `battery_start_pct`,
+`battery_end_pct`, `battery_used_pct`, `battery_recharged` and
+`battery_used_pct_per_m2` of the record. No robot reports energy.
 
-THE BATTERY AT THE START AND AT THE END, nothing more. The robots report
-the level as a percentage (`batPct`) on both generations; neither reports
-an energy figure per mission. So the use of a mission is the drop in
-percent, and per m² that drop over the area the mission reports.
+Unknown for a mission that began while Home Assistant was not running, and
+on Prime also after a restart during it.
 
-A MISSION THAT RECHARGED: ITS LEGS (4.9.0rc4). Its end level alone says
-nothing about what it used: a robot that went home at 15 %, charged to
-80 % and finished at 60 % used far more than 20 points. So the use is
-added up leg by leg: the start to the level it docked at, and the level
-it went back out at to the end. Classic only, and only where the battery
-clock carries the level forward through the charge (battery_estimate.py):
-it reports every 12 minutes, and the level it docked and left at falls
-between reports. Without that, and on Prime (which knows a recharge from
-the level rising), `battery_used_pct` is None with `battery_recharged:
-true`, rather than a number that looks measured. Without the legs,
-`min_battery: auto` never learned a room that needs a recharge: the one
-room it most needs (@msva17, #286).
-
-ACROSS A RESTART ON CLASSIC. The start level is kept with the running
-mission (mission_flow.MissionFlow.keep, 4.9-1), so a Classic mission
-Home Assistant restarted in keeps it. On Prime, and for a mission that
-began while Home Assistant was not running, there is no start level and
-no figure.
-
-Fields on the stored mission: `battery_start_pct`, `battery_end_pct`,
-`battery_used_pct`, `battery_recharged`, `battery_used_pct_per_m2`.
+Why: docs/development/waiting-starts.md#a-mission-with-a-recharge-is-added-up-in-parts
 """
 from __future__ import annotations
 
@@ -41,8 +21,7 @@ if TYPE_CHECKING:
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry, RoombaData
 
-#: How many finished Prime missions keep their figures until the history
-#: sync stores them. The sync runs after every mission end.
+#: How many Prime missions keep their figures until the history has them.
 _PRIME_DONE_KEEP = 20
 
 
@@ -72,8 +51,7 @@ def note_dock(data: RoombaData, level: Any) -> None:
 
 
 def note_resume(data: RoombaData, level: Any) -> None:
-    """Classic went back out after a recharge at this level; None where
-    it is not known (the module text)."""
+    """Classic went back out after a recharge at this level, None if unknown."""
     state = data.mission_battery
     if not isinstance(state, dict):
         return
@@ -150,12 +128,9 @@ def apply(record: MissionRecord, fields: dict[str, Any]) -> None:
 
 
 def keep_prime(data: RoombaData, number: Any, fields: dict[str, Any]) -> None:
-    """Hold a finished Prime mission's figures for the history sync,
-    which stores the mission later and matches it by its number.
-
-    The battery fields, and whatever else only the running mission knew
-    (`estimated_duration_min`, estimate_quality.py): the record is built
-    from the cloud's history, minutes later, when that is gone."""
+    """Hold what only the running mission knew until the history, minutes later,
+    makes its record.
+    """
     if number is None:
         return
     done = data.prime_mission_end_figures
@@ -176,14 +151,10 @@ def take_prime(data: RoombaData, record: MissionRecord) -> None:
 
 
 def level_now(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
-    """The battery now, for a mission's start and end level (B12).
+    """The level for a mission's start and end: carried forward, else `batPct` of
+    this message, else the last known one.
 
-    CARRIED FORWARD FROM THE LAST REPORT (4.9.0, battery_estimate.py):
-    Classic reports the level about every 12 minutes, and a mission that
-    started or ended between two reports took one up to 12 minutes old.
-    @msva17's room 0 started on a reported 42 % that had been 33 % for
-    minutes (#286). Else `batPct` of this message, else the robot's last
-    known one.
+    Why: docs/development/waiting-starts.md#the-level-is-carried-forward
     """
     data = entry.runtime_data
     store: MissionStore | None = data.mission_store
@@ -203,12 +174,9 @@ def level_now(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
 
 
 def level_after_recharge(entry: RoombaConfigEntry) -> int | None:
-    """The level a Classic robot leaves a recharge at, or None.
-
-    Only from the battery clock with a charging rate: the last report
-    during a charge is up to 12 minutes old, and that much charge
-    uncounted would make the second leg of a mission look cheap
-    (mission_battery.py)."""
+    """The level a Classic robot leaves a recharge at. None without a measured
+    charging rate: the last report can be 12 minutes of charging old.
+    """
     data = entry.runtime_data
     clock = data.battery_clock
     if not clock.regular or not clock.charge_per_min:

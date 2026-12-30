@@ -1,8 +1,5 @@
-"""Rules about missions: which command a mission runs, what it covers, when
-a room counts as cleaned, which faults stop a Prime start.
-
-Split out of const.py (4.7-7), which keeps the constants these rules
-read. Phase sets stay in const (4.7-4).
+"""Rules about missions: which command a mission runs, what it covers, when a
+room counts as cleaned, which faults stop a Prime start.
 """
 
 from __future__ import annotations
@@ -25,34 +22,13 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def classify_mission_result(record: dict[str, Any]) -> str:
-    """Classify a raw /missionhistory record into a canonical result string.
+    """The result of a raw `/missionhistory` record, for everything that reads the
+    Classic cloud's outcome.
 
-    THE ONE RULE for the cloud's outcome of a Classic mission: the cloud
-    coordinator, the mission archive and the mission store read it here.
-    The archive had a copy of its own, and the two disagreed on a mission
-    the cloud calls done and the user ended (#352).
-
-    Uses the v2.0 classification scheme, which is more granular than the
-    v1.9 MQTT-based scheme in callbacks.py:
-
-      "completed"          — done="done"
-      "cancelled_by_user"  — done_raw="usrEnd" (user pressed stop in the app)
-      "cancelled"          — done="cncl" but not user-initiated
-      "error_{code}"       — done="stuck" + pauseId>0, e.g. "error_17"
-      "stuck"              — done="stuck" + pauseId=0 (no specific code)
-      "unknown"            — unrecognised done value, logged for analysis
-
-    Priority: done_raw wins over done for user-cancellation detection because
-    the iRobot cloud normalises "usrEnd" → "cncl" in the done field, losing
-    the user-intent signal. pauseId is the authoritative error code from the
-    cloud — more reliable than cleanMissionStatus.error from MQTT, which
-    sometimes never arrives on 900-series firmware.
-
-    Args:
-        record: A single raw record dict from /missionhistory.
-
-    Returns:
-        Canonical result string for use in sensors and REST API.
+    `completed`, `cancelled_by_user`, `cancelled`, `error_<code>`,
+    `error_battery`, `stuck` or `unknown`. `done_raw` comes first: the cloud
+    turns `usrEnd` into `cncl` in `done`, and who ended it is lost. `pauseId` is
+    the error code.
     """
     done: str = record.get("done", "") or ""
     done_raw: str = record.get("done_raw", "") or ""
@@ -75,7 +51,6 @@ def classify_mission_result(record: dict[str, Any]) -> str:
             return f"error_{pause_id}"
         return "stuck"
 
-    # Known done values confirmed from field logs (June 2026, Roomba 980 v2.4.17):
     if done == "ok":
         # Cloud normalisation of a successful mission (alternate to "done")
         return "completed"
@@ -89,16 +64,13 @@ def classify_mission_result(record: dict[str, Any]) -> str:
         return "error_battery"
 
     if done == "schErr":
-        # Schedule error — robot failed to start at scheduled time.
-        # pauseId 215 = schedule conflict, 216 = schedule internal error.
+        # The scheduled start failed; 215 is a conflict, 216 an internal error.
         if pause_id > 0:
             return f"error_{pause_id}"
         return "cancelled"
 
     if done == "inc":
-        # Mission incomplete — robot aborted before finishing.
-        # pauseId carries the error code when present (confirmed: pauseId=48
-        # from CR3 debug, June 2026 — error during room navigation start).
+        # Gave up before it was done; `pauseId` has the error where there is one.
         if pause_id > 0:
             return f"error_{pause_id}"
         return "cancelled"
@@ -141,10 +113,10 @@ def mission_counts(record: MissionRecord) -> dict[str, Any]:
 
 
 def mission_command(last_command: Any, held: Any) -> Any:
-    """The command behind the running mission: `lastCommand`, or, when
-    that is one given inside the mission (IN_MISSION_COMMANDS), the
-    command before it, `held`. Without `held` (Home Assistant restarted
-    since the start), `lastCommand` as it is.
+    """The command behind the running mission: `lastCommand`, or `held` when that
+    was given inside the mission.
+
+    Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     command = last_command if isinstance(last_command, dict) else {}
     if command.get("command") in IN_MISSION_COMMANDS and isinstance(held, dict):
@@ -155,25 +127,10 @@ def mission_command(last_command: Any, held: Any) -> Any:
 def mission_command_regions(
     mission: Any, last_command: Any, held: Any
 ) -> list[Any]:
-    """The regions of the command behind the running mission, as far as
-    `lastCommand` can say -- empty for a start from the robot's buttons.
+    """The regions of the command behind the running mission; empty for a start
+    from the robot's buttons.
 
-    `lastCommand` IS THE ROBOT'S LAST COMMAND, NOT THE MISSION'S. A
-    mission started with the robot's CLEAN button names no rooms, yet
-    `lastCommand` can still hold the room or zone command that came
-    before it, either because the robot reports the running mission
-    before its new last command or because a button start is not a
-    command at all. @Hardy-196's 44-minute run from the button was
-    recorded as his zone "Couch", the zone command Roomba+ had sent
-    earlier (4.3.4).
-
-    The mission says who started it: `manual` and `dockBtn` are the
-    robot's own buttons (Roomba+ reports `localApp` on the same
-    firmware, the app `rmtApp`). Such a mission takes no regions from
-    `lastCommand`. Every other start is read as before.
-
-    A pause, resume or skip since the start is passed over for the
-    command before it, `held` (mission_command, 4.3.5).
+    Why: docs/development/missions.md#the-last-command-may-not-be-the-missions
     """
     mission = mission if isinstance(mission, dict) else {}
     if mission.get("initiator") in ROBOT_SIDE_INITIATORS:
@@ -187,13 +144,8 @@ def mission_command_regions(
 def mission_scope(
     can_target_rooms: bool, mission: Any, last_command: Any, held: Any
 ) -> str:
-    """`rooms` when the running mission was sent to rooms or zones,
-    `whole_home` otherwise.
-
-    A robot that cannot target rooms (900- and 600-series) always cleans
-    the whole home. A Smart Map robot's mission is a room mission when its
-    own `cmd` names regions, or `lastCommand` does and may belong to it
-    (mission_command_regions).
+    """`rooms` when the mission was sent to rooms or zones, else `whole_home`; a
+    robot that cannot target rooms always cleans the whole home.
     """
     if not can_target_rooms:
         return MISSION_SCOPE_WHOLE_HOME
@@ -205,16 +157,10 @@ def mission_scope(
 
 
 def prime_blocking_faults(status: Any) -> dict[int, frozenset[str]]:
-    """The start-blocking faults currently reported, with what each still allows.
+    """The faults reported now that block a start, with what each still allows.
 
-    READS BOTH FIELDS. `error` carries a fault the robot hit; a readiness
-    REFUSAL leaves `error` at 0 and puts its reasons in `cond_not_ready`
-    instead. The four blocking codes can arrive either way, so checking
-    one of the two would miss the case the check exists for.
-
-    Returns an empty mapping when nothing blocks -- callers should treat
-    that as "no opinion", not as "everything is possible", because this
-    only knows about four codes out of a hundred and twelve.
+    They come as `error` or in `cond_not_ready`, so both are read. Empty means
+    that nothing is known to block, not that everything is possible.
     """
     if status is None:
         return {}
@@ -230,8 +176,8 @@ def prime_blocking_faults(status: Any) -> dict[int, frozenset[str]]:
     return {c: PRIME_BLOCKING_FAULTS[c] for c in codes if c in PRIME_BLOCKING_FAULTS}
 
 
-#: What each operating mode needs of the robot, in the words of
-#: PRIME_BLOCKING_FAULTS (4.4.2). 256 is the app's other mop bit.
+#: What each operating mode needs, in the words of PRIME_BLOCKING_FAULTS; 256
+#: is the app's other mop bit.
 _MODE_NEEDS: Final[dict[int, frozenset[str]]] = {
     2: frozenset({"vacuum"}),
     4: frozenset({"mop"}),
@@ -243,19 +189,11 @@ _MODE_NEEDS: Final[dict[int, frozenset[str]]] = {
 
 
 def prime_start_refusal(status: Any, modes: list[int | None]) -> list[int]:
-    """The faults that rule out starting in `modes`, or [] (4.4.2).
+    """The faults that rule out starting in `modes`, or [].
 
-    ONLY A START, AND ONLY WHAT THE FAULT ITSELF RULES OUT. The Prime
-    app refuses a mission start while one of the four codes is active
-    (`PadPlateMissionIntercept.blockFault`, 3.2.0). This is narrower:
-    mopping with the plate missing (290) is refused, vacuuming with it
-    missing is not. A mode of None -- a start that names none -- is
-    refused only where nothing is possible (286, the robot off the
-    floor).
-
-    NEVER FOR THE DOCK. The app greys out every dock control during a
-    task, so a drying cycle it started cannot be stopped; @chairstacker
-    called that the big drawback of its UI, and nothing here copies it.
+    Only what the fault itself rules out: without the pad plate (290) mopping is
+    refused, vacuuming is not. Never for the dock's functions, which work during
+    a fault.
     """
     blocking = prime_blocking_faults(status)
     if not blocking:
@@ -269,13 +207,9 @@ def prime_start_refusal(status: Any, modes: list[int | None]) -> list[int]:
 
 
 def error_is_stale(status: dict[str, object]) -> bool:
-    """Whether `cleanMissionStatus.error` is left over from a mission
-    that has ended: no cycle, and the robot at rest.
-
-    The firmware does not reset the error when the robot docks after a
-    failure. The error sensor and the vacuum's error attributes both use
-    this, so they agree; the vacuum's attributes carried such an error
-    while the sensor hid it (pointed out by @charchess)."""
+    """Whether `cleanMissionStatus.error` is left from a mission that is over: no
+    cycle, and the robot at rest. The firmware does not reset it on the dock.
+    """
     return status.get("cycle", "") == "none" and status.get("phase", "") in (
         "charge", "stop", "idle", ""
     )
