@@ -40,10 +40,11 @@ rename a heading, change its pointers with it.
 ## How a page is built
 
 1. **Applies to**: which robots, by generation and series.
-2. **How it works**: the course of things today, with a diagram where it branches.
-3. **Rules**: one heading per rule that says the rule, then the reason, what it was seen on, and
-   where the code does it.
-4. **Dead ends**: what was tried and why it does not work, one sentence each.
+2. **How it works**: the course of things today, with a diagram where it branches, and one real case from
+   a recording.
+3. **Before you change something**: a table from the intention to the function, its tests and a recording.
+4. **Rules**: one heading per rule that says the rule, then the reason, what was tried before, what it was
+   seen on, and where the code does it.
 
 **Seen on** names the robot, its firmware where known, and the recording or the issue. A rule nobody
 has seen confirmed says **Assumed**. Check a statement against the code or a recording before you move

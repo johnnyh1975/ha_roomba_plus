@@ -11,8 +11,9 @@ WHAT IS CHECKED.
 
 - Every page under docs/ named in the integration and the scripts exists,
   and so does the heading after its `#`.
-- Every module, function, class and constant a `**Code:**` paragraph on a
-  page of docs/development/ names exists, and so does every module and
+- Every module, function, class and constant a `**Code:**` paragraph or the
+  table "Before you change something" on a page of docs/development/ names
+  exists, tests included, and so does every module and
   every recording the page names elsewhere.
 """
 
@@ -32,6 +33,8 @@ ROOT = Path(__file__).resolve().parent.parent
 _POINTER = re.compile(r"\bdocs/[\w./-]+\.md(?:#[\w-]+)?")
 #: A `**Code:**` paragraph, up to the next empty line.
 _CODE = re.compile(r"^\*\*Code:\*\*(.*?)(?:\n\s*\n|\Z)", re.MULTILINE | re.DOTALL)
+#: The table from an intention to its function, tests and recording.
+_CHANGE = re.compile(r"^## Before you change something\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 _NAME = re.compile(r"`([^`]+)`")
 
 
@@ -71,6 +74,7 @@ def _names(package: Path) -> set[str]:
 
 def unknown_names(root: Path) -> list[str]:
     names = _names(root / "custom_components" / "roomba_plus")
+    tests = _names(root / "tests")
     recordings = {p.name for p in (root / "tests" / "fixtures").rglob("*.json")}
     found: list[str] = []
     for page in sorted((root / "docs" / "development").glob("*.md")):
@@ -83,8 +87,14 @@ def unknown_names(root: Path) -> list[str]:
                     for part in ([name] if name.endswith(".py") else name.split("."))
                     if part not in names
                 )
+        for table in _CHANGE.findall(text):
+            found.extend(
+                f"{where}: neither the code nor the tests have `{name}`"
+                for name in _NAME.findall(table)
+                if name.removeprefix("tests/") not in names | tests
+            )
         for name in _NAME.findall(text):
-            if re.fullmatch(r"[a-z_0-9]+\.py", name) and name not in names \
+            if re.fullmatch(r"[a-z_0-9]+\.py", name) and name not in names | tests \
                     and not (root / "scripts" / name).exists():
                 found.append(f"{where}: there is no module `{name}`")
             if re.fullmatch(r"\w+\.json", name) and name not in recordings:

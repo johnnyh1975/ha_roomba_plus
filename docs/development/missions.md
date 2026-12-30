@@ -8,14 +8,15 @@ When a mission starts and ends, how its result is found, what is stored, and wha
 it runs; Roomba+ decides from its messages. A Prime robot keeps the history itself; Roomba+ reads it.
 Each section says which one it is about.
 
-| You want to know … | |
+| You want to … | |
 |---|---|
-| why a mission did not start or end when you expected | [Start and end](#start-and-end) |
-| why a mission has this result | [The result](#the-result) |
-| what a stored mission says, and what its gaps mean | [What is stored](#what-is-stored) |
-| what changes minutes after the mission | [What the cloud adds](#what-the-cloud-adds) |
-| how a Prime mission gets here | [Prime](#prime) |
-| whether an idea was tried before | [Dead ends](#dead-ends) |
+| change something: which function, which tests | [Before you change something](#before-you-change-something) |
+| see what a robot really sends | [One mission, message by message](#one-mission-message-by-message) |
+| know why a mission did not start or end when you expected | [Start and end](#start-and-end) |
+| know why a mission has this result | [The result](#the-result) |
+| know what a stored mission says, and what its gaps mean | [What is stored](#what-is-stored) |
+| know what changes minutes after the mission | [What the cloud adds](#what-the-cloud-adds) |
+| know how a Prime mission gets here | [Prime](#prime) |
 
 What the fields of a cloud mission mean is in roombapy-prime,
 [missions.md](https://github.com/johnnyh1975/roombapy-prime/blob/main/docs/protocol/missions.md).
@@ -42,14 +43,53 @@ stateDiagram-v2
 
 | Step | Where |
 |---|---|
-| Read the messages, decide start and end | `callbacks.py` |
-| Keep the running mission, announce start and end | `mission_flow.py` |
-| Work out the result, make the record, fire `roomba_plus_mission_completed` | `mission_end.py` |
-| Store it, once | `mission_store.py` |
-| Ask the cloud for its report, take in what it says | `cloud_catch_up.py`, `cloud_refresh.py` |
-| Read the history of a Prime robot | `prime_mission_sync.py` |
+| Read the messages, decide start and end | [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) |
+| Keep the running mission, announce start and end | [`mission_flow.py`](../../custom_components/roomba_plus/mission_flow.py) |
+| Work out the result, make the record, fire `roomba_plus_mission_completed` | [`mission_end.py`](../../custom_components/roomba_plus/mission_end.py) |
+| Store it, once | [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py) |
+| Ask the cloud for its report, take in what it says | [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py), [`cloud_refresh.py`](../../custom_components/roomba_plus/cloud_refresh.py) |
+| Read the history of a Prime robot | [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py) |
 
 Which room the robot is in during a mission is decided in `callbacks.py` too, but is not on this page.
+
+### One mission, message by message
+
+A j7 cleans one room, recharges on the way and empties its bin, from
+[`classic_j7_clean_base_recharge_evac.json`](../../tests/fixtures/recordings/classic_j7_clean_base_recharge_evac.json). `t` is in
+seconds; the recording begins during the mission.
+
+| `t` | The robot sends | What Roomba+ makes of it |
+|---|---|---|
+| 0 | `run`, cycle `clean`, `nMssn` 583, counters still at 582 | the mission is open |
+| 182 | `hmMidMsn` | on its way to recharge or to empty its bin |
+| 255 | `evac`, cycle still `clean` | still the same mission |
+| 279 | `charge`, cycle still `clean` | not the end: the cycle is open |
+| 282 | `rechrgTm` set, `rechrgM` still 0 | it recharges; Roomba+ measures the time itself |
+| 2844 | `run` | the recharge is over: 43 minutes |
+| 3516 | `hmPostMsn` | the robot is done and drives home |
+| 3560 | `evac`, then `charge`, cycle still `clean` | not the end yet |
+| 3581.7 | `charge`, cycle `none` | looks like the end; 2 messages and 2 seconds are needed |
+| 3581.8 | `bbmssn`: `nMssnOk` 457 → 458, `nMssn` 583 | the robot counts it as done |
+
+The record: `completed`, `recharge_min` 43.
+
+## Before you change something
+
+| To change … | Function | Tests | A recording that shows it |
+|---|---|---|---|
+| when a mission starts | `_handle_mission_start` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestADockedEvacuationIsNotAMission` in [`test_callbacks.py`](../../tests/test_callbacks.py) | [j7, by schedule](../../tests/fixtures/recordings/classic_j7_clean_base_scheduled.json) |
+| when a mission ends | `_read_end_signal` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestRoomIndexCorroboration`, `TestEndGateInvariant` in [`test_callbacks.py`](../../tests/test_callbacks.py) | [j7, rooms one by one](../../tests/fixtures/recordings/classic_j7_clean_base_rooms_one_by_one_rc3.json) |
+| what a restart does | `_resume_kept_mission` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestAMissionKeptForARestart` in [`test_mission_flow.py`](../../tests/test_mission_flow.py), `TestHomeAssistantAwayAsTheMissionEnds` in [`test_recorded_missions.py`](../../tests/test_recorded_missions.py) | [600 series](../../tests/fixtures/recordings/classic_600_app_no_position.json) |
+| the result | `_confirm_mission_end` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py), `_result_of` in [`mission_end.py`](../../custom_components/roomba_plus/mission_end.py) | `TestHowAMissionEnds` in [`test_callbacks.py`](../../tests/test_callbacks.py), `TestRecordMissionOutcomes` in [`test_mission_end.py`](../../tests/test_mission_end.py) | [j7, gave up](../../tests/fixtures/recordings/classic_j7_clean_base_rooms_path_blocked_recharge_b4.json), [Braava, carried on](../../tests/fixtures/recordings/classic_braava_m6_rooms_lid_opened_b4.json) |
+| the recharge time | `_note_recharge_on_dock` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py) | `TestARechargeIsTimedInCharge` in [`test_callbacks.py`](../../tests/test_callbacks.py) | [j7, one recharge](../../tests/fixtures/recordings/classic_j7_clean_base_recharge_evac.json) |
+| what makes two records one | `async_append` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py) | `TestAsyncAppend`, `TestDuplicateGuard` in [`test_mission_store.py`](../../tests/test_mission_store.py) | |
+| what the cloud may correct | `_merge_cloud_fields` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py) | `TestMergeCloudFieldsB1Ext`, `TestError224Correction` in [`test_mission_store.py`](../../tests/test_mission_store.py) | |
+| when the cloud is asked | `CloudCatchUp` in [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py) | `TestMissionCompleteCallback` in [`test_cloud_catch_up.py`](../../tests/test_cloud_catch_up.py) | |
+| a Prime mission | `prime_entry_to_record` in [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py) | `TestFieldMapping`, `TestResultMapping` in [`test_prime_mission_sync.py`](../../tests/test_prime_mission_sync.py) | [Roomba Mini, whole home](../../tests/fixtures/recordings/prime_mini_ha_whole_home_evac.json) |
+
+Then run [`tests/test_recorded_missions.py`](../../tests/test_recorded_missions.py) and [`tests/test_entity_values.py`](../../tests/test_entity_values.py):
+they play the recordings through the real integration. The second shows each entity value your change
+moves.
 
 ## Start and end
 
@@ -65,7 +105,8 @@ excludes `evac` rather than asking for `clean`: a message without a cycle says n
 mission.
 
 **Seen on:** i3, firmware daredevil 2.6.0.
-**Code:** `_handle_mission_start` in `callbacks.py`.
+
+**Code:** `_handle_mission_start` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
 
 ### What the end needs is noted at the start
 
@@ -75,7 +116,7 @@ starts.
 A 900-series robot sets `mssnStrtTm` to 0 in its last message, `lastCommand` may hold a later command by
 then, and the counters are lifetime counters: only their difference is about this mission.
 
-**Code:** `MissionState` in `mission_flow.py`.
+**Code:** `MissionState` in [`mission_flow.py`](../../custom_components/roomba_plus/mission_flow.py).
 
 ### A pause between rooms is not the end
 
@@ -93,10 +134,14 @@ robot may be done while Roomba+ still waits for a room. Condition 3 is left out 
 moved the room on (no time estimate for any room), when the robot's position tells the room, and when
 the user sent the robot home.
 
+**Tried before:** `nMssn` does not help, it changes only with the next mission. A longer wait instead of
+condition 3 fits one robot and not the next. Condition 3 without a limit left missions open for good.
+
 **Seen on:** i7+, firmware lewis 22.52.10. `charge` with an open cycle between rooms:
-`classic_j7_clean_base_rooms_one_by_one_rc3.json`.
-**Code:** `_read_end_signal`, `_has_unvisited_planned_rooms` in `callbacks.py`; the numbers in
-`const.py`.
+[`classic_j7_clean_base_rooms_one_by_one_rc3.json`](../../tests/fixtures/recordings/classic_j7_clean_base_rooms_one_by_one_rc3.json).
+
+**Code:** `_read_end_signal`, `_has_unvisited_planned_rooms` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py); the numbers in
+[`const.py`](../../custom_components/roomba_plus/const.py).
 
 ### The end is checked every 30 seconds as well
 
@@ -107,7 +152,8 @@ the next one. So the last known state is read again every 30 seconds while a mis
 This runs on the event loop (`@callback`): it uses the same state as the messages do.
 
 **Seen on:** i7+; 29 seconds without a message right after docking.
-**Code:** `_async_recheck_stuck_end_state` in `callbacks.py`.
+
+**Code:** `_async_recheck_stuck_end_state` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
 
 ### The same start time within two minutes is not a new mission
 
@@ -115,7 +161,7 @@ After the end a robot may repeat an older state, with the start time of the miss
 mission with that start time ended less than 2 minutes ago, it does not start again. An older one does:
 a 900-series robot keeps its start time across recharges, and what follows is a part of its own.
 
-**Code:** `_mission_already_terminal` in `callbacks.py`.
+**Code:** `_mission_already_terminal` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
 
 ### A restart of Home Assistant does not end a mission
 
@@ -131,8 +177,8 @@ An automation must not act on a mission that ended hours ago. How long Home Assi
 measured when it starts, not at the robot's first message: a robot on its dock can be silent for hours.
 A mission saved more than a day ago is dropped.
 
-**Code:** `_resume_kept_mission` in `callbacks.py`, `MissionFlow.keep` and `resumable` in
-`mission_flow.py`.
+**Code:** `_resume_kept_mission` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py), `MissionFlow.keep` and `resumable` in
+[`mission_flow.py`](../../custom_components/roomba_plus/mission_flow.py).
 
 ## The result
 
@@ -158,7 +204,7 @@ The first line that fits decides:
 The last error of the mission counts, not only one in its last message. An error can clear itself on the
 way: a robot that failed with error 42 docked without one, and the mission read as completed.
 
-**Code:** `_note_trouble` in `callbacks.py`.
+**Code:** `_note_trouble` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
 
 ### An empty battery is not being stuck
 
@@ -166,7 +212,8 @@ A robot that gives up with error 46 (low battery) also raises `nStuck`. Error 46
 before the counter does.
 
 **Seen on:** i3; at 6 % battery it gave up 13 seconds after it was sent home.
-**Code:** `_confirm_mission_end` in `callbacks.py`.
+
+**Code:** `_confirm_mission_end` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
 
 ### Stuck: carried on or gave up
 
@@ -185,8 +232,12 @@ At the end of a mission the timeline is almost never there. The time it got stuc
 The count comes first because a robot can drive home by itself without having done its work: it found the
 way to a room blocked twice and counted both missions as failed.
 
+**Tried before:** answer 4 alone. The time starts again with every return to work, so a mission of 168
+minutes with a short last room read as given up. It is the last resort only.
+
 **Seen on:** j7+ (blocked twice), Braava jet m6 (freed by hand, cleaned on for 20 minutes), #286.
-**Code:** `_confirm_mission_end` in `callbacks.py`, `recovered_after_stuck` in `mission_timeline.py`.
+
+**Code:** `_confirm_mission_end` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py), `recovered_after_stuck` in [`mission_timeline.py`](../../custom_components/roomba_plus/mission_timeline.py).
 
 ### The robot's own count decides a quiet stop
 
@@ -201,14 +252,15 @@ with a drive home (`hmPostMsn`) does not wait.
 | Robot | The counters come |
 |---|---|
 | i7, i8, j7, j9 and Braava jet m6 | 0.1 to 0.3 s after the end, in every recording |
-| 600 series | minutes later, too late to be used (273 s in `classic_600_app_no_position.json`) |
+| 600 series | minutes later, too late to be used (273 s in [`classic_600_app_no_position.json`](../../tests/fixtures/recordings/classic_600_app_no_position.json)) |
 | Combo Essential | without `nMssnOk`, so they cannot be used |
 
 The record says `result_from_counters`, because the count tells that the mission was not finished, not
 why. The cloud's result replaces such a `cancelled`.
 
 **Seen on:** j7, paused after 10 seconds and given up after 90 minutes, #339.
-**Code:** `mission_counters.py`.
+
+**Code:** [`mission_counters.py`](../../custom_components/roomba_plus/mission_counters.py).
 
 ### A short run that did nothing is not a mission
 
@@ -219,7 +271,8 @@ A 980 reports such runs of its own accord, and iRobot's history has none of them
 start is stored if it cleaned something: a real mission ends with its area.
 
 **Seen on:** two 980; eleven of the sixteen missions stored for one of them were such runs.
-**Code:** `async_record_mission` in `mission_end.py`.
+
+**Code:** `async_record_mission` in [`mission_end.py`](../../custom_components/roomba_plus/mission_end.py).
 
 ## What is stored
 
@@ -273,8 +326,9 @@ rooms and with a cloud account: tracking then only went by the clock. After 24 h
 A room skipped by command is not in the list, even when the cloud reports some floor for it.
 
 **Seen on:** Braava jet m6; its guess named two of five rooms, and the cloud confirmed neither.
-**Code:** `_note_where_the_rooms_come_from` in `mission_end.py`, `_record_room_names` in
-`mission_store.py`.
+
+**Code:** `_note_where_the_rooms_come_from` in [`mission_end.py`](../../custom_components/roomba_plus/mission_end.py), `_record_room_names` in
+[`mission_store.py`](../../custom_components/roomba_plus/mission_store.py).
 
 ### Recharging is counted once
 
@@ -283,8 +337,9 @@ A Classic robot reports the recharge in one of two ways: as minutes in `rechrgM`
 robot's own figure wins, and the time on the dock counts only without it. `charge` without `rechrgTm`
 means that the bin is being emptied or is full, and is no recharge.
 
-**Seen on:** i7, 7 minutes on the dock with a full bin (`classic_i7_plain_dock_recharge_bin_full.json`).
-**Code:** `_note_reported_recharge`, `_note_recharge_on_dock` in `callbacks.py`.
+**Seen on:** i7, 7 minutes on the dock with a full bin ([`classic_i7_plain_dock_recharge_bin_full.json`](../../tests/fixtures/recordings/classic_i7_plain_dock_recharge_bin_full.json)).
+
+**Code:** `_note_reported_recharge`, `_note_recharge_on_dock` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py).
 
 ### nPicks does not prove that the robot was lifted
 
@@ -312,8 +367,12 @@ its gaps.
 
 Runs of less than a minute are never paired: a 980 writes such runs right before real ones.
 
+**Tried before:** pairing with the cloud by the end time alone. It stored every mission that ended in an
+error twice.
+
 **Seen on:** 980 (19 missions stored twice), j7+, #286.
-**Code:** `async_append`, `update_terminal_fields`, `_same_mission`, `_cloud_twin` in `mission_store.py`.
+
+**Code:** `async_append`, `update_terminal_fields`, `_same_mission`, `_cloud_twin` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py).
 
 ## What the cloud adds
 
@@ -328,8 +387,11 @@ brings it. `roomba_plus_mission_reported` says that the report is there.
 On a Smart Map robot the report has arrived when the timeline is there. A 900-series robot never gets a
 timeline, so its `durationM` tells.
 
+**Tried before:** asking right when the mission ends. The report is never there yet.
+
 **Seen on:** 980: 74 of 74 missions without a timeline.
-**Code:** `cloud_catch_up.py`.
+
+**Code:** [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py).
 
 ### The report must belong to the mission that ended
 
@@ -337,7 +399,7 @@ When the asking starts, the newest record is usually still the mission before. A
 for that one says nothing about this one. So Roomba+ remembers the newest record and its state, and waits
 for a newer one. The remembered record counts only if it ended when the asking started.
 
-**Code:** `CloudCatchUp` in `cloud_catch_up.py`.
+**Code:** `CloudCatchUp` in [`cloud_catch_up.py`](../../custom_components/roomba_plus/cloud_catch_up.py).
 
 ### The cloud fills gaps and rarely corrects
 
@@ -354,7 +416,7 @@ known to be wrong, and only once per mission:
 
 `stuck_and_abandoned` stays when the cloud says cancelled: the robot had stopped before the user did.
 
-**Code:** `_merge_cloud_fields` in `mission_store.py`, `classify_mission_result` in `mission_rules.py`.
+**Code:** `_merge_cloud_fields` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py), `classify_mission_result` in [`mission_rules.py`](../../custom_components/roomba_plus/mission_rules.py).
 
 ### Missions nobody saw are taken from the cloud
 
@@ -363,7 +425,7 @@ ended at least 10 minutes ago and no local record belongs to it, and not from be
 its oldest record. Values only a running mission knows stay empty. `roomba_plus_mission_completed` is not
 fired.
 
-**Code:** `adopt_missing_from_cloud` in `mission_store.py`.
+**Code:** `adopt_missing_from_cloud` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py).
 
 ## Prime
 
@@ -379,7 +441,7 @@ otherwise count as new each time.
 Reading and storing happen under a lock per robot. Home Assistant does not keep two refreshes of a
 coordinator apart, and two at once would store each mission twice.
 
-**Code:** `_async_sync_locked` in `prime_mission_sync.py`.
+**Code:** `_async_sync_locked` in [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py).
 
 ### The result comes from the robot's code
 
@@ -406,7 +468,7 @@ mission before.
 newest. `missions_added` says how many there were. The first reading after setup brings the whole
 history, which is why `roomba_plus_mission_result` is fired only when exactly one was added.
 
-**Code:** `_mission_completed_payload` in `prime_mission_sync.py`, `mission_result.py`.
+**Code:** `_mission_completed_payload` in [`prime_mission_sync.py`](../../custom_components/roomba_plus/prime_mission_sync.py), [`mission_result.py`](../../custom_components/roomba_plus/mission_result.py).
 
 ## Figures over many missions
 
@@ -416,20 +478,6 @@ Each figure has one function in `mission_statistics.py`, which the sensors and t
 gives it the missions of the cloud's history, Prime those of the mission store. What happened within a
 mission is read in one place as well, `mission_timeline.py`: when a room is finished, when it counts as cleaned and
 when a visit to it is over. A figure the missions do not give is None.
-
-## Dead ends
-
-- **`nMssn` to confirm an end.** It stays the same for the whole mission and changes only with the next.
-- **The cycle alone to tell an end from a pause.** It is wrong in single messages.
-- **Counting messages without a time.** Two messages can come within 21 ms.
-- **A longer wait instead of the check for planned rooms.** Pauses between rooms took 12 seconds on one
-  robot; no fixed time fits all.
-- **Waiting for the planned rooms without a limit.** Missions then never ended.
-- **Pairing with the cloud by the end time alone.** After an error the ends are hours apart.
-- **The time since the last return to work, to tell whether a stuck robot carried on.** It starts again
-  with every room, so a mission of 168 minutes with a short last room read as abandoned. It is the last
-  resort only.
-- **Asking the cloud right when the mission ends.** The report is never there yet.
 
 ---
 

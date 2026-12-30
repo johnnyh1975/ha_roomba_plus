@@ -812,6 +812,8 @@ class TestDocPointerGuard:
         ("docs/development/keep.md", "`gone` in `keeper.py`", 1),
         ("docs/development/keep.md", "`keep` in `gone.py`", 1),
         ("docs/development/keep.md", "`keep`, seen in `gone.json`", 1),
+        ("docs/development/keep.md", "`keep`.\n\n## Before you change something\n\n| `TestKeep` |", 0),
+        ("docs/development/keep.md", "`keep`.\n\n## Before you change something\n\n| `TestGone` |", 1),
     ])
     def test_neither_side_leads_nowhere(
         self, tmp_path, monkeypatch, comment, code, result
@@ -821,6 +823,8 @@ class TestDocPointerGuard:
         pages = tmp_path / "docs" / "development"
         package.mkdir(parents=True)
         pages.mkdir(parents=True)
+        (tmp_path / "tests").mkdir()
+        (tmp_path / "tests" / "test_keeper.py").write_text("class TestKeep: ...\n", encoding="utf-8")
         (package / "keeper.py").write_text(
             f"class Box:\n    # Why: {comment}\n    def keep(self): ...\n", encoding="utf-8")
         (pages / "keep.md").write_text(
