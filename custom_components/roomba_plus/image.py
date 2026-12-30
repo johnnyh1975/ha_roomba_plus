@@ -947,6 +947,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._ended_mission_mssn_strt_tm: int = 0
         self._ended_mission_at: datetime.datetime | None = None
         self._pending_checkpoint: dict[str, Any] | None = None
+        self._mission_start_ts: str | None = None
+        #: A checkpoint was resumed while the mission flow had no mission,
+        #: and how many end signals in a row followed.
+        self._resumed_outside_flow: bool = False
+        self._resumed_end_streak: int = 0
         self._last_terminal_mission_key: str | None = None
 
         # Initial timestamp so frontend knows an image exists from the start
@@ -1589,7 +1594,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         # AGAINST THE POSITION AT THE DOCK (4.5.0): with
                         # none yet, wait for it -- see DOCK_POSE_WAIT_SECONDS.
                         if (
-                            getattr(self, "_pose_seen_docked", False)
+                            self._pose_seen_docked
                             or not self._stretch_since_anchor()
                             or self._last_position_at_dock()
                         ):
@@ -1609,7 +1614,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     # Off the dock again without a position from it: no
                     # measurement for this contact.
                     self._pose_seen_docked = False
-                    if getattr(self, "_awaiting_dock_pose", False):
+                    if self._awaiting_dock_pose:
                         self._dock_contact_without_pose()
 
             self._end_resumed_mission_if_over(
@@ -1708,7 +1713,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         the mission's start time, which a robot may report as 0.
         """
         if self._had_cleaning_phase:
-            held = getattr(self, "_mission_checkpoint_mssn_strt_tm", 0) or 0
+            held = self._mission_checkpoint_mssn_strt_tm or 0
             if not (held and event.start_ts and held != event.start_ts):
                 return
             # THE MAP STILL HOLDS ANOTHER MISSION OPEN (a resumed one that
@@ -1754,7 +1759,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._awaiting_dock_pose = False
         self._mission_end_waiting = None
         self._cancel_dock_pose_timer()
-        self._mission_start_ts: str | None = dt_util.now().isoformat()
+        self._mission_start_ts = dt_util.now().isoformat()
         self._mission_started_on_dock = _mission_start_on_dock(self._last_phase)
         # Matched against a checkpoint saved on a stuck event, after a
         # restart (v2.8.2).
@@ -1768,11 +1773,9 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         self._resumed_outside_flow = False
         self._settle_dock_contact_at_end(phase)
         self._had_cleaning_phase = False
-        self._ended_mission_mssn_strt_tm = getattr(
-            self, "_mission_checkpoint_mssn_strt_tm", 0
-        ) or 0
+        self._ended_mission_mssn_strt_tm = self._mission_checkpoint_mssn_strt_tm or 0
         self._ended_mission_at = dt_util.utcnow()
-        if getattr(self, "_awaiting_dock_pose", False):
+        if self._awaiting_dock_pose:
             # The dock contact must resolve first (order point 4 in
             # _handle_mission_end); it ends the mission then.
             self._mission_end_waiting = phase
@@ -1786,7 +1789,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
 
     def _ended_moments_ago(self) -> bool:
         """The map closed a mission within the replay window."""
-        ended_at = getattr(self, "_ended_mission_at", None)
+        ended_at = self._ended_mission_at
         return ended_at is not None and (
             (dt_util.utcnow() - ended_at).total_seconds() <= MISSION_REPLAY_WINDOW_SECONDS
         )
@@ -1801,7 +1804,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         resumed mission open until the next one was drawn onto it (review
         of 4.9-1). Once MissionFlow has the mission, its end decides.
         """
-        if not getattr(self, "_resumed_outside_flow", False):
+        if not self._resumed_outside_flow:
             return
         flow = self._mission_flow()
         if flow is not None and flow.in_mission:
@@ -1810,7 +1813,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         if phase not in ANY_MISSION_END_PHASES or cycle not in (None, "", "none"):
             self._resumed_end_streak = 0
             return
-        self._resumed_end_streak = getattr(self, "_resumed_end_streak", 0) + 1
+        self._resumed_end_streak = self._resumed_end_streak + 1
         if (
             phase in ROOM_TRANSITION_CANDIDATE_PHASES
             and self._resumed_end_streak < END_SIGNAL_DEBOUNCE_COUNT
@@ -1838,7 +1841,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         ):
             return
         if (
-            getattr(self, "_pose_seen_docked", False)
+            self._pose_seen_docked
             or not self._stretch_since_anchor()
             or self._last_position_at_dock()
         ):
@@ -1859,12 +1862,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         explanation that fits @nareso's j7+ -- dots after a zone clean,
         lines after a favourite -- not yet confirmed from his log.
         """
-        ended_tm = getattr(self, "_ended_mission_mssn_strt_tm", 0)
-        ended_at = getattr(self, "_ended_mission_at", None)
+        ended_tm = self._ended_mission_mssn_strt_tm
+        ended_at = self._ended_mission_at
         if not ended_tm or ended_at is None:
             return False
         started = (
-            (getattr(self, "vacuum_state", None) or {}).get("cleanMissionStatus") or {}
+            (self.vacuum_state or {}).get("cleanMissionStatus") or {}
         ).get("mssnStrtTm") or 0
         return (
             started == ended_tm
@@ -1884,16 +1887,14 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._ended_mission_at = ended_at
 
     def _refresh_terminal_mission_images(self) -> None:
-        state = getattr(self, "vacuum_state", {})
+        state = self.vacuum_state
         mission_status = state.get("cleanMissionStatus") or {}
-        mssn_strt_tm = mission_status.get("mssnStrtTm") or getattr(
-            self, "_mission_checkpoint_mssn_strt_tm", 0
-        )
+        mssn_strt_tm = mission_status.get("mssnStrtTm") or self._mission_checkpoint_mssn_strt_tm
         if mssn_strt_tm:
             mission_key: str | None = f"mssnStrtTm:{mssn_strt_tm}"
         else:
             mission_number = (state.get("bbmssn") or {}).get("nMssn")
-            mission_start = getattr(self, "_mission_start_ts", None)
+            mission_start = self._mission_start_ts
             mission_key = (
                 f"nMssn:{mission_number}"
                 if mission_number
@@ -1901,7 +1902,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             )
         if (
             mission_key is not None
-            and mission_key == getattr(self, "_last_terminal_mission_key", None)
+            and mission_key == self._last_terminal_mission_key
         ):
             return
         if mission_key is not None:
@@ -2002,11 +2003,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # THE ROBOT'S POSITION AT THE DOCK (4.5.0): what a dock contact
         # is measured against. A contact already confirmed resolves now.
         _phase_now = (
-            (getattr(self, "vacuum_state", None) or {}).get("cleanMissionStatus") or {}
+            (self.vacuum_state or {}).get("cleanMissionStatus") or {}
         ).get("phase")
         if _phase_now == "charge":
             self._pose_seen_docked = True
-            if getattr(self, "_awaiting_dock_pose", False):
+            if self._awaiting_dock_pose:
                 self._resolve_waiting_dock_contact(with_position=True)
         self._observe_position_room(x, y, frame="pose")
         self._attr_image_last_updated = dt_util.now(datetime.timezone.utc)
@@ -2018,7 +2019,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         not run along two axes (room_layout.MIN_AXIS_SHARE): walls there
         are not known to be straight, and the areas are drawn as before.
         """
-        if getattr(self, "_map_capability", None) != MapCapability.EPHEMERAL:
+        if self._map_capability != MapCapability.EPHEMERAL:
             return None
         return _local_room_layout(
             self, self._config_entry,
@@ -2411,28 +2412,28 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     def _stretch_since_anchor(self) -> bool:
         """Whether a dock contact has anything to measure: positions
         since the last anchor, or buffered ones."""
-        if getattr(self, "_dock_anchor_buffering", False):
-            return bool(getattr(self, "_pending_segment_points", None))
-        points = getattr(self, "_mission_points", None) or []
-        return len(points) > getattr(self, "_last_dock_anchor_index", 0)
+        if self._dock_anchor_buffering:
+            return bool(self._pending_segment_points)
+        points = self._mission_points or []
+        return len(points) > self._last_dock_anchor_index
 
     def _last_position_at_dock(self) -> bool:
         """Whether the newest position is within DOCK_POSE_NEAR_MM of
         the dock."""
-        if getattr(self, "_dock_anchor_buffering", False):
-            points = getattr(self, "_pending_segment_points", None) or []
+        if self._dock_anchor_buffering:
+            points = self._pending_segment_points or []
         else:
-            points = getattr(self, "_mission_points", None) or []
+            points = self._mission_points or []
         return bool(points) and math.hypot(*points[-1]) <= DOCK_POSE_NEAR_MM
 
     def _wait_for_dock_pose(self) -> None:
         """A confirmed dock contact with no position from the dock yet
         (4.5.0): resolved by the next position while docked, or after
         DOCK_POSE_WAIT_SECONDS without one."""
-        if getattr(self, "_awaiting_dock_pose", False):
+        if self._awaiting_dock_pose:
             return
         self._awaiting_dock_pose = True
-        hass = getattr(self, "hass", None)
+        hass = self.hass
         if hass is None:
             return
         self._cancel_dock_pose_timer()
@@ -2443,11 +2444,11 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
     @callback
     def _dock_pose_timed_out(self, _now: Any) -> None:
         self._dock_pose_timer = None
-        if getattr(self, "_awaiting_dock_pose", False):
+        if self._awaiting_dock_pose:
             self._dock_contact_without_pose()
 
     def _cancel_dock_pose_timer(self) -> None:
-        timer = getattr(self, "_dock_pose_timer", None)
+        timer = self._dock_pose_timer
         self._dock_pose_timer = None
         if callable(timer):
             timer()
@@ -2475,7 +2476,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._pending_segment_points = []
             self._pending_segment_thetas = []
             self._last_dock_anchor_index = len(self._mission_points)
-        ending = getattr(self, "_mission_end_waiting", None)
+        ending = self._mission_end_waiting
         self._mission_end_waiting = None
         if ending is not None:
             self._handle_mission_end(ending)
@@ -2550,7 +2551,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             # as measured, for the live picture and the trajectory, and
             # left out of the grid and the areas. Not a drift sample and
             # not a clean docking either.
-            if _carried_back(dx, dy, getattr(self, "_picked_up_this_mission", False)):
+            if _carried_back(dx, dy, self._picked_up_this_mission):
                 self._keep_unverified(segment, thetas)
             else:
                 corrected_points = _interpolate_and_correct_segment(
@@ -2559,7 +2560,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                     # via __new__ in places that never run __init__, and a
                     # correction failing on a missing attribute would be a
                     # worse outcome than falling back to the ramp.
-                    picked_up=getattr(self, "_picked_up_this_mission", False),
+                    picked_up=self._picked_up_this_mission,
                     # Indices relative to this segment, which starts where
                     # buffering began -- not to the renderer's full list.
                     breaks={
@@ -2655,7 +2656,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             self._mission_thetas.extend(thetas)
         end = len(self._mission_points)
         if end > start:
-            ranges = getattr(self, "_unverified_ranges", None)
+            ranges = self._unverified_ranges
             if not isinstance(ranges, list):
                 ranges = []
                 self._unverified_ranges = ranges
@@ -2749,7 +2750,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             # _handle_live_position), so without this it would be lost on
             # the next restart, when a shadow path is kept. Read through
             # getattr: several tests build this entity without a renderer.
-            _renderer_now = getattr(self, "_renderer", None)
+            _renderer_now = self._renderer
             if (
                 self._position_source == POSITION_SOURCE_REQUEST
                 and _renderer_now is not None
@@ -2819,7 +2820,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             and self._config_entry is not None
             and len(self._mission_points) >= 20
             # Same reason as the grid below: a path in a shifted frame.
-            and getattr(self, "_mission_started_on_dock", None) is not False
+            and self._mission_started_on_dock is not False
         ):
             _data = self._config_entry.runtime_data
             if _data.geometry_store:
@@ -2868,7 +2869,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
         # Unknown (no phase seen before the start) counts as on the dock,
         # as every mission did before.
         _learn_from_mission = (
-            getattr(self, "_mission_started_on_dock", None) is not False
+            self._mission_started_on_dock is not False
         )
         if not _learn_from_mission and self._config_entry is not None:
             _LOGGER.info(
@@ -2894,7 +2895,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                 # so grid_store.py stays HA-free (no homeassistant imports).
                 _stuck_wh: tuple[int, int] | None = None
                 _stuck_day: int | None = None
-                _start_ts = getattr(self, "_mission_start_ts", None)
+                _start_ts = self._mission_start_ts
                 if _start_ts:
                     try:
                         _parsed = dt_util.parse_datetime(_start_ts)
@@ -2926,12 +2927,12 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
                         self._renderer._breaks,
                         _gdata.grid_store,
                     ),
-                    getattr(self, "_unverified_ranges", []),
+                    self._unverified_ranges,
                 )
                 _points_for_grid, _grid_breaks = _run_points(
                     self._mission_points, _learned_runs
                 )
-                _mission_key = str(getattr(self, "_mission_start_ts", "") or "")
+                _mission_key = str(self._mission_start_ts or "")
                 #: This mission's learned stretches, for the doors (4.5.0).
                 _learned_paths = [(
                     _mission_key,
@@ -3575,13 +3576,13 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             "mission_thetas": list(self._mission_thetas),
             "stuck_mission_points": list(self._stuck_mission_points),
             "mission_start_ts": self._mission_start_ts,
-            "started_on_dock": getattr(self, "_mission_started_on_dock", None),
+            "started_on_dock": self._mission_started_on_dock,
             "renderer_state": self._renderer.dump_state() if self._renderer else None,
             # The turn this mission's requested positions get (4.4.1): a
             # resumed mission goes on with it, not with the turn of the
             # last finished path restored at startup.
-            "live_turn_rad": getattr(self, "_live_position_turn_rad", None),
-            "live_turn_auto_rad": getattr(self, "_live_turn_auto_rad", None),
+            "live_turn_rad": self._live_position_turn_rad,
+            "live_turn_auto_rad": self._live_turn_auto_rad,
             # v2.8.2 bug-hunt fix — without this, a resumed mission would
             # see _last_stuck_count reset to its __init__ default of 0 (the
             # whole entity object is recreated on HA restart), so the very
@@ -3602,7 +3603,7 @@ class RoombaMapImage(IRobotEntity, ImageEntity):
             "pending_segment_thetas": list(self._pending_segment_thetas),
             "last_dock_anchor_index": self._last_dock_anchor_index,
             "unverified_ranges": [
-                list(r) for r in getattr(self, "_unverified_ranges", [])
+                list(r) for r in self._unverified_ranges
             ],
         })
         _LOGGER.debug(
@@ -4003,6 +4004,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         # Guard: do not expose calibration/rooms until at least one render has
         # set the transform parameters correctly (avoids wrong coords at startup).
         self._rendered_once: bool = False
+        self._rendered_fallback: bool = False
+        self._local_render_cache: tuple[Any, bytes] | None = None
 
         # ZONE-LAYER-CACHE (v2.9.0): room polygons only change on map retrain
         # (new pmap_version_id) or alignment-state transitions — re-running
@@ -4409,7 +4412,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             self._config_entry.options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION)
         )
         key = (id(layout), tuple(sorted(labels.items())), turns, extent)
-        cached = getattr(self, "_local_render_cache", None)
+        cached = self._local_render_cache
         if cached is not None and cached[0] == key:
             return bytes(cached[1])
         # SHARED WITH THE CLEANING PATH, as the aligned cloud map's is, so
@@ -4490,7 +4493,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
         return _turn_px(
             int((x_mm - self._last_x_min) * scale),
             int(self._last_size - (y_mm - self._last_y_min) * scale),
-            self._last_size, getattr(self, "_last_turns", 0),
+            self._last_size, self._last_turns,
         )
 
     @property
@@ -4525,7 +4528,7 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
             return attrs
         # THE 900-SERIES' OWN LAYOUT, AS WORKED OUT IN THE EXECUTOR
         # (_refresh_local_attributes); never computed here, on the loop.
-        local = getattr(self, "_local_attrs", None)
+        local = self._local_attrs
         if local is not None and not self._cloud_aligned():
             return dict(local)
         data    = self._config_entry.runtime_data
@@ -4539,8 +4542,8 @@ class RoombaRoomsImage(IRobotEntity, ImageEntity):
 
         aligned  = aligner.aligned
         rendered = (
-            getattr(self, "_rendered_once", False)      # aligned render done
-            or getattr(self, "_rendered_fallback", False)  # fallback render done
+            self._rendered_once      # aligned render done
+            or self._rendered_fallback  # fallback render done
         )
         if not rendered:
             return attrs

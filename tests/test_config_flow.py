@@ -136,7 +136,7 @@ def _make_options_flow(room_seg_store=None):
     from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
     from custom_components.roomba_plus.models import MapCapability
 
-    flow = RoombaPlusOptionsFlow.__new__(RoombaPlusOptionsFlow)
+    flow = RoombaPlusOptionsFlow()
     flow._pending_zone_edits = {}
     config_entry = entry_mock()
     config_entry.runtime_data.map_capability = MapCapability.EPHEMERAL
@@ -1145,7 +1145,7 @@ from custom_components.roomba_plus.config_flow import _resolve_current_pmap_id
 
 
 def _flow(options=None, regions=None, capability="smart", has_cloud=True):
-    flow = object.__new__(RoombaPlusOptionsFlow)
+    flow = RoombaPlusOptionsFlow()
     entry = entry_mock()
     entry.options = options or {}
     data = entry.runtime_data
@@ -2530,7 +2530,7 @@ class TestCloudConnectionTestStep:
     def _flow(self, *, data=None):
         from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
 
-        flow = RoombaPlusOptionsFlow.__new__(RoombaPlusOptionsFlow)
+        flow = RoombaPlusOptionsFlow()
         entry = entry_mock()
         entry.data = dict(data or {"irobot_username": "u", "irobot_password": "p"})
         entry.options = {}
@@ -4110,7 +4110,7 @@ def _make_hass_with_rest980(entities: list[tuple[str, dict]] | None = None,
 
 def _make_flow_m(discovered_rooms: dict, existing_labels: dict | None = None,
                 state: dict | None = None):
-    flow = object.__new__(RoombaPlusOptionsFlow)
+    flow = RoombaPlusOptionsFlow()
     hass = MagicMock()
     flow.hass = hass
 
@@ -4280,7 +4280,7 @@ class TestRest980MigrateStep:
 class TestRest980MigrateMenuVisibility:
     @pytest.mark.asyncio
     async def test_menu_includes_rest980_migrate_when_smart_and_detected(self):
-        flow = object.__new__(RoombaPlusOptionsFlow)
+        flow = RoombaPlusOptionsFlow()
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = [MagicMock()]  # rest980 present
         flow.hass = hass
@@ -4304,7 +4304,7 @@ class TestRest980MigrateMenuVisibility:
 
     @pytest.mark.asyncio
     async def test_menu_omits_rest980_migrate_when_not_detected(self):
-        flow = object.__new__(RoombaPlusOptionsFlow)
+        flow = RoombaPlusOptionsFlow()
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = []  # nothing detected
         flow.hass = hass
@@ -4330,7 +4330,7 @@ class TestRest980MigrateMenuVisibility:
     async def test_menu_omits_rest980_migrate_for_ephemeral_robots(self):
         """EPHEMERAL robots have no smart_zone_data concept — migration target
         doesn't apply even if roomba_rest980 happens to be installed."""
-        flow = object.__new__(RoombaPlusOptionsFlow)
+        flow = RoombaPlusOptionsFlow()
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = [MagicMock()]
         flow.hass = hass
@@ -4362,7 +4362,7 @@ class TestFlowsResolveTheirEntryAsHa2026Does:
     def test_a_flow_given_only_its_entry_attribute_fails(self):
         from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
 
-        flow = RoombaPlusOptionsFlow.__new__(RoombaPlusOptionsFlow)
+        flow = RoombaPlusOptionsFlow()
         flow._config_entry = MagicMock()
         flow.hass = MagicMock()
         flow.handler = None

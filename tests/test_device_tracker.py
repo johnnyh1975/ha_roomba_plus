@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.entities import built
 from tests.conftest import entry_mock, robot_mock, hass_mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -352,7 +353,7 @@ class TestPrimeReadsItsPhaseFromTheShadow:
             RoombaDeviceTracker,
         )
 
-        tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+        tracker = built(RoombaDeviceTracker)
         tracker.vacuum = None
         tracker._prime_rooms = {}
         coordinator = SimpleNamespace(
@@ -396,7 +397,7 @@ class TestTheRoomNameCacheRefillsWhenEmpty:
             RoombaDeviceTracker,
         )
 
-        tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+        tracker = built(RoombaDeviceTracker)
         tracker._prime_rooms = dict(cached)
         tracker.hass = hass_mock()
         tracker._config_entry = entry_mock()
@@ -444,7 +445,7 @@ class TestZonesReachTheTrackerCache:
             RoombaDeviceTracker,
         )
 
-        tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+        tracker = built(RoombaDeviceTracker)
         tracker._prime_rooms = {}
         entry = MagicMock()
         entry.runtime_data.prime_room_names = zone_names
@@ -516,7 +517,7 @@ class TestAZoneCleanIsNamedToo:
             RoombaDeviceTracker,
         )
 
-        tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+        tracker = built(RoombaDeviceTracker)
         tracker._prime_rooms = names
 
         event = MagicMock()
@@ -748,7 +749,7 @@ class TestTheDockWorkingIsNotTheRobotCleaning:
         )
         from custom_components.roomba_plus.models import ConnectionType
 
-        tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+        tracker = built(RoombaDeviceTracker)
         tracker.vacuum = None
         tracker._prime_rooms = {}
         tracker.hass = hass_mock()
@@ -802,7 +803,7 @@ class TestTheTrackerListensWhereItReads:
         rooms = MagicMock()
         rooms.async_add_listener.return_value = lambda: None
 
-        tracker = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+        tracker = built(RoombaDeviceTracker)
         tracker._prime_rooms = {}
         tracker.hass = hass_mock()
         tracker.async_on_remove = MagicMock()
@@ -840,7 +841,7 @@ class TestTheTrackerListensWhereItReads:
 def _tracker(prime_rooms=None):
     from custom_components.roomba_plus.device_tracker import RoombaDeviceTracker
 
-    t = RoombaDeviceTracker.__new__(RoombaDeviceTracker)
+    t = built(RoombaDeviceTracker)
     t._config_entry = MagicMock()
     t.hass = MagicMock()
     t._prime_rooms = dict(prime_rooms or {})

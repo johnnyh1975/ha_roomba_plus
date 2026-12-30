@@ -1897,7 +1897,7 @@ class PrimeStartBlockedSensor(_PrimeStatusSensorBase, BinarySensorEntity):
         if not blocking:
             return {}
         language = (
-            getattr(getattr(self, "hass", None), "config", None)
+            getattr(self.hass, "config", None)
             and self.hass.config.language
         ) or "en"
         available = set().union(*blocking.values())

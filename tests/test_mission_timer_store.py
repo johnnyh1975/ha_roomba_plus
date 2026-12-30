@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.entities import built
 import asyncio
 from collections import defaultdict
 from datetime import datetime
@@ -508,7 +509,7 @@ class TestAttributesUseElapsedSec:
         the same elapsed value internally."""
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
-        sensor = RoombaMissionProgress.__new__(RoombaMissionProgress)
+        sensor = built(RoombaMissionProgress)
         sensor._config_entry = MagicMock()
         sensor._room_estimates = lambda order: [600.0, 600.0]  # 2 rooms, 10 min each
 
@@ -551,7 +552,7 @@ class TestAttributesUseElapsedSec:
         entire mission."""
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
-        sensor = RoombaMissionProgress.__new__(RoombaMissionProgress)
+        sensor = built(RoombaMissionProgress)
         sensor._config_entry = MagicMock()
         sensor._room_estimates = lambda order: [None, None, None]  # Auto mode
 
@@ -583,7 +584,7 @@ class TestAttributesUseElapsedSec:
         guessing a number."""
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
-        sensor = RoombaMissionProgress.__new__(RoombaMissionProgress)
+        sensor = built(RoombaMissionProgress)
         sensor._config_entry = MagicMock()
         sensor._room_estimates = lambda order: [None, None]
 

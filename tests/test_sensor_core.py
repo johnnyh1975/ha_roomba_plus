@@ -9,6 +9,7 @@ they had been testing this module all along under the facade's name.
 decorator and cannot be imported inside a method.
 """
 
+from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
@@ -340,8 +341,7 @@ class TestRoombaSensorMaxHoursAttribute:
     def _sensor(self, key, *, options=None, store=None):
         from custom_components.roomba_plus.sensor_core import SENSORS, RoombaSensor
 
-        sensor = object.__new__(RoombaSensor)
-        sensor.entity_description = next(d for d in SENSORS if d.key == key)
+        sensor = built(RoombaSensor, description=next(d for d in SENSORS if d.key == key))
         entry = MagicMock()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
@@ -945,7 +945,7 @@ def _sensor(key):
 
 
 def _full_sensor(key, *, value=None, role=None, extra_fn=None, threshold=None, max_hours=None, **runtime):
-    s = RoombaSensor.__new__(RoombaSensor)
+    s = built(RoombaSensor, description=sc.SENSORS[0])
     s.entity_description = SimpleNamespace(
         key=key, role=role, extra_attributes_fn=extra_fn,
         threshold_fn=lambda _s: threshold, max_hours_fn=lambda _s: max_hours,

@@ -214,6 +214,10 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # _handle_coordinator_update()'s call into HA's native remap flow.
         # See that method for the full rationale.
         self._segment_mismatch_streak: int = 0
+        #: The rooms the last mission cleaned, and where they come from.
+        self._last_resolved_rooms: list[str] | None = None
+        self._last_resolved_rooms_source: str | None = None
+        self._clean_area_explained = False
 
         #: `last_seen_segments` IS HOME ASSISTANT'S, AND ASSIGNING TO IT
         #: BROKE EVERY VACUUM ENTITY IN a38.
@@ -315,7 +319,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 )
             # A suction level picked on the select shows as the fan
             # speed at once (4.8-13).
-            if getattr(self, "_prime_robot", None) is not None:
+            if self._connection_type is ConnectionType.CLOUD_ONLY:
                 from homeassistant.helpers.dispatcher import (  # noqa: PLC0415
                     async_dispatcher_connect,
                 )
@@ -923,7 +927,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 attrs["last_cleaned_rooms_source"] = _rooms_source
                 attrs["room_coverage"]      = _coverage
             elif (
-                getattr(self, "_last_resolved_rooms", None)
+                self._last_resolved_rooms
                 and phase not in CLEANING_PHASES
             ):
                 # NOT WHILE A MISSION IS RUNNING.
@@ -944,9 +948,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 # it as a room visit, which is the only reason it did
                 # not become evidence for something else.
                 attrs["last_cleaned_rooms"] = self._last_resolved_rooms
-                attrs["last_cleaned_rooms_source"] = getattr(
-                    self, "_last_resolved_rooms_source", None
-                )
+                attrs["last_cleaned_rooms_source"] = self._last_resolved_rooms_source
                 attrs["room_coverage"]      = self._last_resolved_coverage
                 # planned_room_order and mission_destination: only update from
                 # MissionStore when not in an active cleaning phase. During a
@@ -1308,7 +1310,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # ABSENT rather than None. Reaching through it unguarded turns a
         # missing fixture into an AttributeError inside a command path,
         # which is the wrong place to discover it.
-        entry = getattr(self, "_config_entry", None)
+        entry = self._config_entry
         if entry is None:
             return None
         coordinator = entry.runtime_data.prime_status_coordinator
@@ -1467,7 +1469,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 "roomba_plus: fan speed: suction level %d (%s) picked for the next start, was %s",
                 value, fan_speed, self.fan_speed,
             )
-        set_prime_suction_pick(getattr(self, "hass", None), self._config_entry, value)
+        set_prime_suction_pick(self.hass, self._config_entry, value)
         self.async_write_ha_state()
 
     def _log_clean_area_absent(self) -> None:
@@ -1478,7 +1480,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         service picker that will not offer their robot. Once, because
         `supported_features` is read on every state write.
         """
-        if getattr(self, "_clean_area_explained", False):
+        if self._clean_area_explained:
             return
         self._clean_area_explained = True
 
@@ -1495,7 +1497,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             _LOGGER.debug(
                 "roomba_plus: room cleaning is not offered for %s: the robot "
                 "keeps no persistent map, so it cannot clean single rooms",
-                getattr(self, "_blid", "this robot"),
+                self._blid,
             )
             return
 
@@ -1505,7 +1507,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             "connected robot that list comes from your iRobot account -- adding "
             "those credentials, or defining smart zones, makes the rooms "
             "available. Nothing is wrong with the robot.",
-            getattr(self, "_blid", "this robot"),
+            self._blid,
         )
 
     async def async_return_to_base(self, **kwargs: Any) -> None:

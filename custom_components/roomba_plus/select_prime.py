@@ -908,6 +908,8 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_prime_map"
         self._names: dict[str, str] = {}
+        #: The option shown before the restart, until the maps are known.
+        self._restore: str | None = None
 
     @property
     def suggested_object_id(self) -> str:
@@ -1023,7 +1025,7 @@ class PrimeMapSelect(IRobotEntity, RestoreEntity, SelectEntity):
             names[str(map_id)] = str(entry.get("name") or map_id)
         self._names = names
 
-        restore = getattr(self, "_restore", None)
+        restore = self._restore
         if restore and restore != self.FOLLOW_ROBOT:
             match = next((m for m, n in names.items() if n == restore), None)
             if match is not None:
@@ -1167,7 +1169,7 @@ class PrimeCleaningModeSelect(IRobotEntity, RestoreEntity, SelectEntity):
         mode. That decodes cleanly against the enum in `const.py`, which
         is good evidence the two really are the same vocabulary.
         """
-        state = getattr(self, "vacuum_state", None)
+        state = self.vacuum_state
         if isinstance(state, dict):
             caps = state.get("cap")
             if isinstance(caps, dict) and caps.get("oMode") is not None:
@@ -1363,7 +1365,7 @@ class PrimeSuctionLevelSelect(IRobotEntity, RestoreEntity, SelectEntity):
                 "roomba_plus: suction level %d (%s) picked for the next start, was %s",
                 level, option, self.current_option,
             )
-        set_prime_suction_pick(getattr(self, "hass", None), self._config_entry, level)
+        set_prime_suction_pick(self.hass, self._config_entry, level)
         self.async_write_ha_state()
 
     @property
@@ -1456,7 +1458,7 @@ class PrimePadWetnessSelect(IRobotEntity, RestoreEntity, SelectEntity):
                 translation_domain=DOMAIN, translation_key="pad_wetness_out_of_range",
                 translation_placeholders={"level": str(option), "max": str(len(self._values))},
             )
-        set_prime_wetness_pick(getattr(self, "hass", None), self._config_entry, level)
+        set_prime_wetness_pick(self.hass, self._config_entry, level)
         self.async_write_ha_state()
 
     @property

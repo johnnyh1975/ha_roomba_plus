@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.entities import built
 from tests.conftest import hass_mock, entry_mock
 from unittest.mock import MagicMock
 from custom_components.roomba_plus.entity import IRobotEntity
@@ -41,7 +42,7 @@ def _square(x0, y0, size=2000.0):
 
 
 def _rooms_image(*, live=None, positions=(), floor=True):
-    r = img.PrimeRoomsImage.__new__(img.PrimeRoomsImage)
+    r = built(img.PrimeRoomsImage)
     r._renderer = None
     r._polygons = {"3": _square(0, 0), "5": _square(2500, 0)}
     r._names = {"3": "Kitchen", "5": "Hall"}
@@ -509,7 +510,7 @@ def test_prime_cleaning_map_does_not_advertise_card_rooms():
     """Only the static Rooms Map is a xiaomi-vacuum-map-card source."""
     from custom_components.roomba_plus.image_prime import PrimeRoomsImage
 
-    entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
+    entity = built(PrimeRoomsImage)
     entity._include_live = True
 
     assert entity.extra_state_attributes == {}
@@ -534,7 +535,7 @@ def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
     """The card generator uses the rooms mapping key as its selection ID."""
     from custom_components.roomba_plus.image_prime import PrimeRoomsImage
 
-    entity = PrimeRoomsImage.__new__(PrimeRoomsImage)
+    entity = built(PrimeRoomsImage)
     entity._include_live = False
     entity._polygons = {"10": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
     entity._names = {"10": "Kitchen"}
@@ -587,7 +588,7 @@ class TestRoomLabelsAreNotGatedOnTheMapSplit:
 
         source = inspect.getsource(image)
 
-        assert 'show_room_fills = getattr(self, "_include_live", True)' in source
+        assert 'show_room_fills = self._include_live' in source
         assert "if show_room_fills:" in source
 
 

@@ -1888,6 +1888,14 @@ def _wall_and_door_fields(options: Mapping[str, Any]) -> dict[Any, Any]:
 class RoombaPlusOptionsFlow(OptionsFlow):
     """Handle Roomba+ options (connection settings)."""
 
+    def __init__(self) -> None:
+        """Nothing chosen yet; each step hands its choice to the next."""
+        self._care_guide: str | None = None
+        self._editing_zone_id: str = ""
+        self._pending_zone_ids: list[str] = []
+        self._cloud_cred_errors: dict[str, str] = {}
+        self._pending_cloud_creds: dict[str, str] = {}
+
     @property
     def _loaded_data(self) -> RoombaData:
         """The entry's runtime data; without it the dialog closes and says
@@ -2626,7 +2634,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         """The guide itself: the drawing, why, how, and what not to do --
         and the entry marked done from here, where it has one."""
         guides = get_care_guides(self.hass)
-        guide = getattr(self, "_care_guide", None)
+        guide = self._care_guide
         if guides is None or guide not in GUIDES:
             return self.async_abort(reason="care_guides_unavailable")
         tracker = self._loaded_data.maintenance
@@ -2936,7 +2944,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
 
         Returns to the index step on submit.
         """
-        zone_id = getattr(self, "_editing_zone_id", "")
+        zone_id = self._editing_zone_id
         data = self._loaded_data
         options = self.config_entry.options
         current_edit = self._pending_zone_edits.get(zone_id, {})
@@ -3381,7 +3389,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
                 errors["zone_names"] = (
                     "no_valid_ids" if not parsed else "pmap_not_resolved"
                 )
-                pending = getattr(self, "_pending_zone_ids", [])
+                pending = self._pending_zone_ids
                 default_text = "\n".join(f"{rid}=" for rid in pending)
                 return self.async_show_form(
                     step_id="smart_zones_manual",
@@ -3437,8 +3445,8 @@ class RoombaPlusOptionsFlow(OptionsFlow):
         reload so the cloud coordinator is re-initialised with the new values.
         Clearing both fields removes the credentials and disables cloud features.
         """
-        errors: dict[str, str] = getattr(self, "_cloud_cred_errors", {})
-        self._cloud_cred_errors: dict[str, str] = {}
+        errors: dict[str, str] = self._cloud_cred_errors
+        self._cloud_cred_errors = {}
         current_user = self.config_entry.data.get(CONF_IROBOT_USERNAME, "")
 
         if user_input is not None:
@@ -3475,7 +3483,7 @@ class RoombaPlusOptionsFlow(OptionsFlow):
           cloud_<reason> — one per cause (cloud_errors.flow_error())
         On success (or when credentials were cleared): saves and reloads.
         """
-        pending = getattr(self, "_pending_cloud_creds", {})
+        pending = self._pending_cloud_creds
         username = pending.get("username", "")
         password = pending.get("password", "")
 

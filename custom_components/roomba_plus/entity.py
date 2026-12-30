@@ -271,7 +271,7 @@ class IRobotEntity(Entity):
         - ALWAYS set ``_attr_unique_id = f"{self.robot_unique_id}_{english_key}"``.
         - The English key must match the translation file key exactly.
         """
-        uid: str | None = getattr(self, "_attr_unique_id", None)
+        uid: str | None = self._attr_unique_id
         if uid:
             prefix = f"{self.robot_unique_id}_"
             if uid.startswith(prefix):

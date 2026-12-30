@@ -760,6 +760,10 @@ class TestRuntimeDataIsReadByItsFields:
         assert self._run(tmp_path, monkeypatch, 'getattr(entry, "cells", None)') == 1
         assert self._run(tmp_path, monkeypatch, 'getattr(entry, "colour", None)') == 0
 
+    def test_it_reports_an_object_that_asks_itself(self, tmp_path, monkeypatch) -> None:
+        assert self._run(tmp_path, monkeypatch, 'getattr(self, "colour", None)') == 1
+        assert self._run(tmp_path, monkeypatch, 'getattr(self, f"{entry}_colour", None)') == 0
+
     @pytest.mark.parametrize("line", [
         'getattr(data, "mission_store", None)',
         'getattr(entry.runtime_data, "mission_store", None)',

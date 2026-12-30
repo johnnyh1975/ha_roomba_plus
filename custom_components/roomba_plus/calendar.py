@@ -919,7 +919,7 @@ class PrimeScheduleCalendar(IRobotEntity, CalendarEntity):
         # resolve a backend gets zone numbers, which is what it had.
         try:
             backend = async_get_room_cleaning_backend(
-                self._config_entry, getattr(self, "hass", None)
+                self._config_entry, self.hass
             )
         except Exception:  # noqa: BLE001
             return {}
