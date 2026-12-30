@@ -1048,7 +1048,7 @@ class TestCallbacksLastCommandNoneGuard:
         # old None + patched run_coroutine_threadsafe).
         hass.loop = MagicMock()
         with patch(
-            "custom_components.roomba_plus.callbacks.CONF_SMART_ZONE_DATA",
+            "custom_components.roomba_plus.room_plan.CONF_SMART_ZONE_DATA",
             "smart_zone_data",
         ), patch(
             "asyncio.run_coroutine_threadsafe",

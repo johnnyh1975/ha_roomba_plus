@@ -29,17 +29,21 @@ from .mission_record import ERROR_RESULTS, MissionRecord
 from .const import (
     door_width_mm,
     lifetime_hours,
-    IN_MISSION_COMMANDS,
     MISSION_SCOPE_ROOMS,
     ROOMS_AWAITING_CLOUD,
     ROOMS_REQUESTED,
     mission_store_changed_signal,
 )
-from .mission_rules import (
-    mission_command,
-    mission_command_regions,
-    mission_scope,
+from .mission_request import (
+    cached_last_command,
+    hold_command,
+    note_next_command,
+    note_start_command,
+    requested_map,
+    requested_room_names,
+    requested_scope,
 )
+from .mission_rules import mission_command_regions
 from .area_resolver import async_room_area_fields
 from . import mission_battery
 from .mission_estimate import overhead_sec
@@ -52,7 +56,7 @@ from .mission_flow import MissionEnded, MissionFlow, MissionStarted
 from .mission_flow import MissionState as _MissionState
 from .mission_timeline import ROOM, recovered_after_stuck, reports
 from .mission_timer_store import MissionTimerStore
-from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, CONF_SMART_ZONE_DATA, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_MISSION_REPORTED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
+from .const import ANY_MISSION_END_PHASES, CLEANING_PHASES, CONF_BLID, DRIVE_HOME_PHASES, CONF_CORRELATION_ENTITIES, END_SIGNAL_DEBOUNCE_COUNT, END_SIGNAL_MIN_HOLD_SECONDS, EVENT_MAP_RETRAIN_COMPLETED, EVENT_MAP_RETRAIN_STARTED, EVENT_MISSION_COMPLETED, EVENT_MISSION_REASSESSED, EVENT_MISSION_REPORTED, EVENT_ROOM_COMPLETED, POSE_POINT_CM_TO_MM, ROOM_TRANSITION_CANDIDATE_PHASES, UNVISITED_ROOMS_MAX_SUPPRESSION_SECONDS, active_charge_cycles, estcap_to_mah
 from .grid_store import epoch_day
 from .map_renderer import ROBOT_DIAMETER_MM_ISJ_SERIES
 from .room_times import (
@@ -77,10 +81,11 @@ if TYPE_CHECKING:
     from .models import RoombaConfigEntry, RoombaData
 
 from .cloud_coordinator import user_map_versions
-from .reported_state import loaded_data
+from .reported_state import loaded_data, merged_top_level
+from .room_plan import update_room_progress
 from .structural_failures import record_failure, record_success
 from .stuck import fire_stuck
-from .room_cleaning import CommandRegionNames, region_names_across_maps, region_names_for_command
+from .room_cleaning import region_names_across_maps
 from .robot_log import robot_logger
 from .setup_hints import async_check_room_names
 
@@ -665,37 +670,6 @@ def _mission_recovered_after_stuck(
     return None
 
 
-def _merged_top_level(
-    entry: RoombaConfigEntry,
-    reported: dict[str, Any],
-    key: str,
-) -> dict[str, Any]:
-    """Return reported[key], falling back to the cached master_state's
-    same key when this message's `reported` doesn't carry it at all.
-
-    MQTT messages are deltas — a message that updates cleanMissionStatus
-    (e.g. a phase transition) is not guaranteed to also carry bbrun,
-    runtimeStats, bbchg3, pose, or lastCommand, since those are separate
-    top-level keys. Reading reported.get(key, {}) directly on exactly the
-    message that triggered a phase-transition handler silently substitutes
-    an empty/zero default for the robot's actual last-known value.
-
-    Harmless for "this round only" reads that get a fresh chance on the
-    next message. Wrong for BASELINE/SNAPSHOT reads — nStuck-at-start,
-    zone names captured at mission start, or per-mission analytics
-    recorded exactly once at mission end — where a wrong default becomes
-    a permanent, never-self-correcting error (e.g. a clean mission
-    misclassified as stuck_and_resumed because nStuck's baseline was
-    wrongly read as 0 instead of the robot's true lifetime count).
-    """
-    value = reported.get(key)
-    if value:
-        return dict(value)
-    roomba = entry.runtime_data.roomba
-    master = getattr(roomba, "master_state", None) or {}
-    return ((master.get("state") or {}).get("reported") or {}).get(key) or {}
-
-
 def _battery_level(entry: RoombaConfigEntry, reported: dict[str, Any]) -> Any:
     """The battery now, for a mission's start and end level (B12).
 
@@ -741,176 +715,6 @@ def _resume_level(entry: RoombaConfigEntry) -> int | None:
 
 
 # ── Zone-name capture ─────────────────────────────────────────────────────────
-
-def _capture_zone_names(
-    entry: RoombaConfigEntry,
-    reported: dict[str, Any],
-) -> list[str]:
-    """Resolve zone names at mission start for all robot types.
-
-    ROOM-SEG Stage 6 — EPHEMERAL branch backed by RoomSegStore, not
-    ZoneStore (deleted — gap heuristic proved unreliable, see
-    ROOM_SEGMENTATION_NOTES.md).
-    """
-    from .models import MapCapability
-
-    data: RoombaData = entry.runtime_data
-    if data.room_seg_store:                      # EPHEMERAL
-        # NOT THE HIDDEN ONES, and EACH NAME ONCE. Hiding an area is how a
-        # bogus one is put away (a tester's 980: an area outside the house
-        # from a mission that started off the dock), so it must not be
-        # recorded as cleaned. And several areas may carry one name to
-        # make one room of them; the mission cleaned that room once.
-        return list(dict.fromkeys(
-            r.name for r in data.room_seg_store.rooms.values()
-            if r.confirmed and not r.hidden
-        ))
-    if data.map_capability == MapCapability.SMART:
-        last_cmd = _merged_top_level(entry, reported, "lastCommand")
-        held = data.mission_command
-        # Not from a start at the robot's buttons (mission_command_regions).
-        regions = [
-            r for r in mission_command_regions(
-                _merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
-            )
-            if isinstance(r, dict) and r.get("region_id")
-        ]
-        if regions and data.cloud_coordinator:
-            # BY THE COMMAND'S MAP AND EACH REGION'S TYPE (4.5.0). Across
-            # every map, because a mission can target a map the robot is
-            # not using -- but a zone and a room may share a number, and
-            # so may two maps' rooms; the command says which it meant.
-            command = mission_command(last_cmd, held)
-            pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
-            return region_names_for_command(
-                data.cloud_coordinator, regions,
-                str(pmap_id) if pmap_id else None,
-            )
-    return []  # NONE (600-series) or SMART without cloud
-
-
-def _capture_map(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str | None:
-    """The map the running mission's rooms were asked for on, or None."""
-    last_cmd = _merged_top_level(entry, reported, "lastCommand")
-    held = entry.runtime_data.mission_command
-    if not mission_command_regions(
-        _merged_top_level(entry, reported, "cleanMissionStatus"), last_cmd, held,
-    ):
-        return None
-    command = mission_command(last_cmd, held)
-    pmap_id = command.get("pmap_id") if isinstance(command, dict) else None
-    return str(pmap_id) if pmap_id else None
-
-
-def _command_summary(command: Any) -> dict[str, Any]:
-    """A command as evidence: what, who, when, how many regions."""
-    command = command if isinstance(command, dict) else {}
-    regions = command.get("regions")
-    regions = regions if isinstance(regions, list) else []
-    return {
-        "command": command.get("command"),
-        "initiator": command.get("initiator"),
-        "time": command.get("time"),
-        "regions": len(regions),
-        "region_types": sorted({
-            str(r.get("type")) for r in regions
-            if isinstance(r, dict) and r.get("type")
-        }),
-    }
-
-
-def _note_mission_start_command(
-    entry: RoombaConfigEntry, reported: dict[str, Any], scope: str
-) -> None:
-    """Keep which command a starting mission found (4.3.4).
-
-    See RoombaData.mission_start_commands. `command_age_sec` is how long
-    before the mission's start the command was sent; `in_this_message`
-    whether the start message carried it or it came from earlier state.
-    """
-    log = entry.runtime_data.mission_start_commands
-    mission = _merged_top_level(entry, reported, "cleanMissionStatus")
-    command = _merged_top_level(entry, reported, "lastCommand")
-    started = mission.get("mssnStrtTm")
-    sent = command.get("time")
-    log.append({
-        "at": dt_util.utcnow().isoformat(timespec="seconds"),
-        "mission": {
-            "initiator": mission.get("initiator"),
-            "cycle": mission.get("cycle"),
-            "phase": mission.get("phase"),
-            "nMssn": mission.get("nMssn"),
-        },
-        "last_command": _command_summary(command),
-        "in_this_message": "lastCommand" in reported,
-        "command_age_sec": (
-            int(started) - int(sent)
-            if isinstance(started, (int, float)) and isinstance(sent, (int, float))
-            and started and sent
-            else None
-        ),
-        "scope": scope,
-        "next_command": None,
-    })
-
-
-def _cached_last_command(entry: RoombaConfigEntry) -> Any:
-    """`lastCommand` from the robot's merged state, or None."""
-    data = loaded_data(entry)
-    roomba = data.roomba if data is not None else None
-    master = getattr(roomba, "master_state", None)
-    if not isinstance(master, dict):
-        return None
-    reported = (master.get("state") or {}).get("reported") or {}
-    return reported.get("lastCommand") if isinstance(reported, dict) else None
-
-
-def _hold_mission_command(entry: RoombaConfigEntry, command: Any) -> None:
-    """Keep the last command that was not given inside a mission (4.3.5).
-
-    See RoombaData.mission_command and mission_rules.mission_command().
-    """
-    data = loaded_data(entry)
-    if (
-        data is not None
-        and isinstance(command, dict)
-        and command
-        and command.get("command") not in IN_MISSION_COMMANDS
-    ):
-        data.mission_command = dict(command)
-
-
-def _note_next_command(entry: RoombaConfigEntry, command: Any) -> None:
-    """The first command the robot reports after a mission's start, once."""
-    data = loaded_data(entry)
-    log = data.mission_start_commands if data is not None else None
-    if not log:
-        return
-    last = log[-1]
-    if last.get("next_command") is not None:
-        return
-    summary = _command_summary(command)
-    if summary == last.get("last_command"):
-        return
-    started = dt_util.parse_datetime(str(last.get("at") or ""))
-    summary["seconds_after_start"] = (
-        int((dt_util.utcnow() - started).total_seconds()) if started else None
-    )
-    last["next_command"] = summary
-
-
-def _capture_scope(entry: RoombaConfigEntry, reported: dict[str, Any]) -> str:
-    """`rooms` or `whole_home` for the mission starting now (4.3.4)."""
-    from .models import MapCapability
-
-    data: RoombaData = entry.runtime_data
-    return mission_scope(
-        data.map_capability == MapCapability.SMART,
-        _merged_top_level(entry, reported, "cleanMissionStatus"),
-        _merged_top_level(entry, reported, "lastCommand"),
-        data.mission_command,
-    )
-
 
 def _mission_already_terminal(entry: RoombaConfigEntry, mssn_strt_tm: int) -> bool:
     """MissionStore already holds a terminal record for this mssnStrtTm
@@ -1070,8 +874,8 @@ async def async_record_mission(
 
     # Merge bbrun + runtimeStats — mirrors entity.py run_stats.
     # On i-series (lewis firmware) hr lives in runtimeStats, not bbrun.
-    bbrun = _merged_top_level(entry, reported, "bbrun")
-    runtime = _merged_top_level(entry, reported, "runtimeStats")
+    bbrun = merged_top_level(entry, reported, "bbrun")
+    runtime = merged_top_level(entry, reported, "runtimeStats")
     bbrun_hr = bbrun.get("hr") or runtime.get("hr") or 0
 
     # v2.9.0 DAILY-DIGEST — chemistry-aware lifetime charge-cycle snapshot at
@@ -1081,13 +885,13 @@ async def async_record_mission(
     # bbchg3 can be entirely absent (confirmed on 600-series AND on a j7+
     # running sapphire firmware — not a 600-series-exclusive phenomenon,
     # see MISSIONSTORE_FIELD_REGISTRY.md's raw vacuum_state findings).
-    battery_cycles = active_charge_cycles(_merged_top_level(entry, reported, "bbchg3"))
+    battery_cycles = active_charge_cycles(merged_top_level(entry, reported, "bbchg3"))
 
     # F8b — capture error context at mission end
     # pose is None for firmware 3.20+ and 600-series; absent when null.
     error_position_mm: dict[str, Any] | None = None
     if error_code:
-        _pose = _merged_top_level(entry, reported, "pose")
+        _pose = merged_top_level(entry, reported, "pose")
         pose_point = _pose.get("point") if _pose else None
         if pose_point:
             try:
@@ -1114,7 +918,7 @@ async def async_record_mission(
     # via KingAntDesigns' j7+ field data — three scheduled team routines +
     # the actual last mission run). Purely informational; None on ordinary
     # single-robot missions, which is the vast majority.
-    last_cmd_for_team = _merged_top_level(entry, reported, "lastCommand")
+    last_cmd_for_team = merged_top_level(entry, reported, "lastCommand")
     team_id: str | None = (
         (last_cmd_for_team.get("params") or {}).get("team") or {}
     ).get("team_id")
@@ -1401,7 +1205,7 @@ async def _store_mission_record(
         # a consistent per-mission cadence is what the noise-floor baseline
         # is meant to characterise; recording on every MQTT update instead
         # would mix in mid-mission jitter unrelated to charge-cycle deltas.
-        bbchg3 = _merged_top_level(entry, reported, "bbchg3")
+        bbchg3 = merged_top_level(entry, reported, "bbchg3")
         raw_estcap = bbchg3.get("estCap")
         cycles_energy = active_charge_cycles(bbchg3)
         if raw_estcap:
@@ -1604,8 +1408,8 @@ def _seed_maintenance_baselines(
         return
 
     current_hr = lifetime_hours({
-        "bbrun": _merged_top_level(entry, reported, "bbrun"),
-        "runtimeStats": _merged_top_level(entry, reported, "runtimeStats"),
+        "bbrun": merged_top_level(entry, reported, "bbrun"),
+        "runtimeStats": merged_top_level(entry, reported, "runtimeStats"),
     })
     if current_hr <= 0:
         return
@@ -1749,18 +1553,18 @@ def _handle_mission_start(
         and not _mission_already_terminal(entry, candidate_mission_start_ts)
     ):
         ms.had_cleaning_phase = True
-        ms.current_mission_zones = _capture_zone_names(entry, reported)
-        ms.current_mission_map = _capture_map(entry, reported)
+        ms.current_mission_zones = requested_room_names(entry, reported)
+        ms.current_mission_map = requested_map(entry, reported)
         _start_position_rooms(entry)
-        ms.current_mission_scope = _capture_scope(entry, reported)
-        _note_mission_start_command(entry, reported, ms.current_mission_scope)
+        ms.current_mission_scope = requested_scope(entry, reported)
+        note_start_command(entry, reported, ms.current_mission_scope)
         ms.mission_start_ts = candidate_mission_start_ts
         ms.ran_in_room = False
         ms.sent_home = False
         ms.heading_home = False
         ms.saw_travelling = False
         ms.travel_room_changes = 0
-        bbrun = _merged_top_level(entry, reported, "bbrun")
+        bbrun = merged_top_level(entry, reported, "bbrun")
         ms.nstuck_at_start = bbrun.get("nStuck", 0)
         ms.npicks_at_start = bbrun.get("nPicks", 0)
         # B12 (4.6.0): the battery at the start, for what the mission used.
@@ -1991,366 +1795,6 @@ def _resume_kept_mission(
 
 
 
-def _update_room_progress(
-    ms: _MissionState,
-    hass: HomeAssistant,
-    entry: "RoombaConfigEntry",
-    *,
-    mts_upd: MissionTimerStore | None,
-    phase: str,
-) -> None:
-    """Advance the room display and its timer from one message.
-
-    The largest block of `_on_mission_message` — 284 lines — and, once
-    measured, the one with the narrowest interface: it needs two values
-    from the message, `mts_upd` (the MissionTimerStore, or None) and
-    `phase`. Everything else is `ms`, hass, entry and module names.
-    Nothing it computes flows back to the caller.
-
-    Lifted out in Group 5. Covered to all but two lines by the existing
-    behaviour tests before the move, which is why it could go in one
-    piece rather than being carved up.
-    """
-    if mts_upd is not None and ms.mission_start_ts:
-        _mission_id = f"{entry.data.get('blid', '')}_{ms.mission_start_ts}"
-        if phase == "run":
-            _is_new_mission = mts_upd.mission_id != _mission_id
-            mts_upd.on_phase_run(_mission_id, hass, entry.entry_id)
-            # A NEW START DURING THE MISSION IS A NEW PLAN (4.4.0). The
-            # plan was built once, at the first `run`, so @frnchfrgg's
-            # six-room start nine seconds after a two-room one left room
-            # tracking on two rooms for a six-room run.
-            #
-            # Only a START replans -- a `find`, `dock` or `stop` is held
-            # as the mission command too and has no rooms -- and only
-            # once this session has built the plan: after a restart the
-            # stored plan and its progress stand, and the first `run`
-            # sees the held start with no plan time of its own yet.
-            _held = entry.runtime_data.mission_command
-            _held_time = _held.get("time") if isinstance(_held, dict) else None
-            _replanned = (
-                not _is_new_mission
-                and ms.plan_built
-                and isinstance(_held, dict)
-                and _held.get("command") == "start"
-                and _held_time is not None
-                and _held_time != ms.plan_command_time
-            )
-            if not _is_new_mission and not ms.plan_built:
-                ms.plan_command_time = _held_time
-                ms.plan_built = True
-            if _replanned:
-                # AND WHAT THE RECORD SAYS WAS ASKED FOR (4.9.0, #286).
-                # The start took its rooms from the command it found; a
-                # command sent for this mission and reported after the
-                # start left @msva17's j7+ recording "Office" as asked
-                # for and "Charlie Bedroom" as cleaned instead.
-                ms.current_mission_zones = _capture_zone_names(entry, {})
-                ms.current_mission_map = _capture_map(entry, {})
-                ms.current_mission_scope = _capture_scope(entry, {})
-            if _is_new_mission or _replanned:
-                _position_room = entry.runtime_data.position_room
-                if _position_room is not None:
-                    _position_room.reset()
-                ms.plan_command_time = _held_time
-                ms.plan_built = True
-                # v2.7.5: wire set_mission_plan on mission start so
-                # planned_rooms is populated for current_room fallback
-                # and for MTS persistence across HA restarts.
-                _master = (
-                    getattr(entry.runtime_data.roomba, "master_state", None) or {}
-                )
-                _rep = (_master.get("state") or {}).get("reported") or {}
-                _regions = mission_command_regions(
-                    _rep.get("cleanMissionStatus"), _rep.get("lastCommand"),
-                    entry.runtime_data.mission_command,
-                )
-                _zone = entry.options.get(CONF_SMART_ZONE_DATA, {})
-                # v2.9.0 (D) — use MissionStore.extract_rid() instead of
-                # only checking region_id/region_name. The iRobot app
-                # (direct start, not via roomba_plus.clean_room) reports
-                # regions as {"rid": ...} on lewis 22.52.10+ — the same
-                # format _get_planned_room_order() already handles
-                # correctly for the sensor display. This block builds
-                # mts.planned_rooms (the AUTO-ADVANCE-ROOM/estimate-
-                # wiring source) and previously missed this format
-                # entirely, leaving planned_rooms empty for any mission
-                # started directly from the iRobot app.
-                #
-                # v2.9.0 (H) — NAME-PRIORITY CONSISTENCY. This used to
-                # prefer region_name (raw MQTT field) then the zone
-                # alias, then the raw ID — a DIFFERENT priority order
-                # than _get_planned_room_order() (sensor.py, the live
-                # display path), which resolves PURELY from
-                # cloud_coordinator.regions[*].name keyed by rid, never
-                # considering region_name or the zone alias at all. With
-                # a custom alias configured that differs from the cloud
-                # name, mts.planned_rooms (this fallback source) and the
-                # live sensor display could show two different strings
-                # for the same room. Now matches the same priority:
-                # cloud name first, region_name/alias/raw-id as
-                # successive fallbacks only when cloud data is
-                # unavailable (mirrors how _get_planned_room_order()
-                # itself falls back to mts.planned_rooms when cc.regions
-                # can't resolve a name).
-                from .mission_store import MissionStore as _MS
-                _cc = entry.runtime_data.cloud_coordinator
-                # BY THE COMMAND'S MAP AND EACH REGION'S TYPE (4.5.0), as
-                # the mission's names are (_capture_zone_names).
-                _plan_cmd = mission_command(
-                    _rep.get("lastCommand"),
-                    entry.runtime_data.mission_command,
-                )
-                _plan_pmap = (
-                    _plan_cmd.get("pmap_id") if isinstance(_plan_cmd, dict) else None
-                )
-                _cloud_names = CommandRegionNames(
-                    _cc, str(_plan_pmap) if _plan_pmap else None
-                )
-                _names = [
-                    _cloud_names.name(r)
-                    or r.get("region_name")
-                    or (_zone.get(_rid) or {}).get("name")
-                    or _rid
-                    for r in _regions
-                    if isinstance(r, dict) and (_rid := _MS.extract_rid(r))
-                ]
-                if _names:
-                    # v2.8.0 AUTO-ADVANCE-ROOM (live wiring): use the real
-                    # cloud TE1 per-room time estimates instead of the
-                    # previous hardcoded 0. total_estimated_sec is the sum
-                    # of available per-room estimates (None entries are
-                    # excluded from the sum, not treated as 0 seconds).
-                    # Deferred import: sensor.py imports from this package's
-                    # __init__.py (roomba_reported_state), and __init__.py
-                    # imports this module at load time — a top-level import
-                    # here would be circular. Safe at call time since both
-                    # modules are fully loaded by then.
-                    #
-                    # Bug-hunt: this entire block is wrapped because
-                    # _compute_room_time_estimates() reads cloud_coordinator
-                    # and roomba_reported_state() — an unexpected None or a
-                    # malformed cloud payload there must not crash this
-                    # whole MQTT callback (which would also break mission
-                    # tracking, stuck detection, etc. for this message).
-                    # Falls back to the pre-v2.8.0 behaviour (no estimate)
-                    # on any failure, same as if cloud data were absent.
-                    _room_secs: list[float | None] = [None] * len(_names)
-                    _total_est: float | None = None
-                    try:
-                        from .sensor import _compute_room_time_estimates
-                        _room_secs = list(
-                            _compute_room_time_estimates(
-                                entry, [str(x) for x in _names]
-                            )
-                        )
-                        _known_secs: list[float] = []
-                        for _s in _room_secs:
-                            if _s is None:
-                                continue
-                            try:
-                                _sf = float(_s)
-                            except (TypeError, ValueError):
-                                continue
-                            if _sf > 0:
-                                _known_secs.append(_sf)
-                        if _known_secs:
-                            _total_est = sum(_known_secs)
-                        else:
-                            # THE SHORTEST PLAUSIBLE PER-ROOM TIME,
-                            # before falling back to a whole-house
-                            # figure.
-                            #
-                            # The cloud holds one estimate per SET
-                            # OF CLEANING PARAMETERS for each room.
-                            # In Auto pass mode the robot picks a
-                            # set during the mission, so none can be
-                            # chosen in advance and the lookup above
-                            # yields nothing -- correct for a
-                            # displayed percentage, fatal for a gate.
-                            #
-                            # For "has enough time passed in this
-                            # room", the shortest of those estimates
-                            # is the point past which the answer can
-                            # be yes at all. It is a real per-room
-                            # figure from the robot's own cloud.
-                            #
-                            # WHAT IT REPLACES: a whole-house
-                            # mission average divided by the rooms
-                            # in THIS mission. On
-                            # @ScenicSystemsLLC's two-room run that
-                            # was 10.7 hours, giving 5.3 hours per
-                            # room -- a threshold no 17-minute
-                            # mission could ever cross.
-                            from .sensor_rooms import (  # noqa: PLC0415
-                                shortest_plausible_room_seconds,
-                            )
-
-                            _floor_secs = [
-                                s for s in shortest_plausible_room_seconds(
-                                    entry, [str(x) for x in _names]
-                                ) if s and s > 0
-                            ]
-                            if _floor_secs:
-                                _total_est = sum(_floor_secs)
-                                _LOGGER.debug(
-                                    "AUTO-ADVANCE-ROOM: no confident "
-                                    "per-room estimate — using the "
-                                    "shortest plausible cloud estimate "
-                                    "for %d of %d room(s), "
-                                    "total_estimated_sec=%.0f",
-                                    len(_floor_secs), len(_names),
-                                    _total_est,
-                                )
-                        if _total_est is None:
-                            # v2.9.0 (A) — CONFIRMED ROOT CAUSE: every
-                            # planned room using Auto pass mode (no
-                            # per-room estimate exists by firmware design)
-                            # OR none of them yet having GOOD_CONFIDENCE
-                            # cloud history both leave _known_secs empty,
-                            # making total_estimated_sec permanently None
-                            # for the WHOLE mission — and with it,
-                            # expected_room_sec's uniform-split fallback
-                            # has nothing to divide. AUTO-ADVANCE-ROOM can
-                            # then never advance current_room_idx past 0,
-                            # for the entire mission, regardless of how
-                            # many rooms the robot actually visits. Likely
-                            # the majority case (Auto is the default pass
-                            # mode). Falls back to the robot's own
-                            # historical mean mission duration — already
-                            # used by mission_progress's "no room
-                            # sequence" branch for exactly this purpose,
-                            # same pattern applied here. Stays None only
-                            # for a brand-new install with no mission
-                            # history yet, in which case AUTO-ADVANCE-ROOM
-                            # correctly continues to conservatively refuse
-                            # (same behaviour as before this fix).
-                            _rps = entry.runtime_data.robot_profile_store
-                            _mean_min = (
-                                _rps.mission_duration_mean
-                                if _rps is not None else None
-                            )
-                            _total_est = (
-                                round(_mean_min * 60)
-                                if _mean_min and _mean_min > 0
-                                else None
-                            )
-                            if _total_est:
-                                # NAME THE REASON, do not list both.
-                                #
-                                # This said "Auto pass mode OR
-                                # insufficient cloud confidence" and
-                                # left the reader to pick. They are
-                                # different problems: Auto means no
-                                # estimate CAN be chosen yet, low
-                                # confidence means one exists and is
-                                # not trusted. A cache of past
-                                # estimates would help the second
-                                # and do nothing for the first.
-                                #
-                                # @ScenicSystemsLLC's mission hit one
-                                # of them and the log could not say
-                                # which, so the next step could not
-                                # be chosen either.
-                                # LATE: no cycle since 4.6.13
-                                # (scripts/check_late_imports.py).
-                                from .sensor_rooms import (  # noqa: PLC0415
-                                    why_no_room_estimates,
-                                )
-
-                                _LOGGER.debug(
-                                    "AUTO-ADVANCE-ROOM: no per-room "
-                                    "estimates — %s. Falling back to "
-                                    "robot_profile_store"
-                                    ".mission_duration_mean=%.1fmin "
-                                    "(total_estimated_sec=%s), which is a "
-                                    "WHOLE-HOUSE figure divided by the "
-                                    "rooms in THIS mission",
-                                    why_no_room_estimates(entry),
-                                    _mean_min, _total_est,
-                                )
-                    except Exception:  # noqa: BLE001
-                        _LOGGER.debug(
-                            # NOT INSTRUMENTED: an estimate is
-                            # legitimately absent for Auto pass mode
-                            # and for rooms the robot has not
-                            # learned, so a failure here is a normal
-                            # state rather than a defect.
-                            "AUTO-ADVANCE-ROOM: room time estimate lookup "
-                            "failed — continuing without estimates",
-                            exc_info=True,
-                        )
-                    mts_upd.set_mission_plan(
-                        _mission_id,
-                        _names,
-                        _total_est,
-                        hass,
-                        entry.entry_id,
-                        room_estimates_sec=_room_secs,
-                        replan=_replanned,
-                    )
-                else:
-                    # NO ROOMS IS A PLAN TOO (4.3.4): the whole home. The
-                    # last mission's rooms stayed the plan otherwise
-                    # whenever its end was missed, and the planned order
-                    # falls back to them.
-                    mts_upd.set_mission_plan(
-                        _mission_id, [], None, hass, entry.entry_id,
-                        replan=_replanned,
-                    )
-        else:
-            # v2.7.5: pass hass/entry_id so on_phase_other can save
-            # the flushed delta without waiting for next on_phase_run.
-            mts_upd.on_phase_other(hass, entry.entry_id)
-
-            # v2.9.0 (E) — RETRY for missing estimates. set_mission_plan()
-            # only ran once, at the first "run" message. If cloud TE1
-            # data wasn't synced yet at that exact moment, total_estimated
-            # _sec stayed None for the rest of the mission with no
-            # chance to recover — even though the data might be ready
-            # now, several messages later. One-shot per mission in
-            # practice: once update_estimates() succeeds, this check is
-            # always False afterwards (total_estimated_sec is no longer
-            # None). Cheap and side-effect-free when cloud_coordinator
-            # is None or regions are still empty — _compute_room_time_
-            # estimates() degrades to all-None, update_estimates() just
-            # re-saves the same None it already had.
-            if (
-                mts_upd.total_estimated_sec is None
-                and mts_upd.planned_rooms
-            ):
-                try:
-                    from .sensor import _compute_room_time_estimates
-                    _retry_secs = _compute_room_time_estimates(
-                        entry, mts_upd.planned_rooms
-                    )
-                    _retry_known = [
-                        float(_s) for _s in _retry_secs
-                        if _s is not None and float(_s) > 0
-                    ]
-                    if _retry_known:
-                        mts_upd.update_estimates(
-                            sum(_retry_known), [*_retry_secs],
-                            hass, entry.entry_id,
-                        )
-                        _LOGGER.info(
-                            "AUTO-ADVANCE-ROOM: retry succeeded — cloud "
-                            "estimates now available (total_estimated_sec"
-                            "=%.0fs), updated mid-mission without "
-                            "resetting progress",
-                            sum(_retry_known),
-                        )
-                except Exception:  # noqa: BLE001
-                    _LOGGER.debug(
-                        # NOT INSTRUMENTED: the retry exists because
-                        # the first attempt legitimately finds nothing.
-                        "AUTO-ADVANCE-ROOM: estimate retry failed — "
-                        "continuing without estimates",
-                        exc_info=True,
-                    )
-
-
-
 def _confirm_mission_end(
     ms: _MissionState,
     hass: HomeAssistant,
@@ -2382,7 +1826,7 @@ def _confirm_mission_end(
         ms.had_cleaning_phase = False
         ms.end_signal_streak = 0
         ms.end_signal_first_ts = 0.0
-        bbrun_end = _merged_top_level(entry, reported, "bbrun")
+        bbrun_end = merged_top_level(entry, reported, "bbrun")
         nstuck_delta = max(0, bbrun_end.get("nStuck", 0) - ms.nstuck_at_start)
         npicks_delta = max(0, bbrun_end.get("nPicks", 0) - ms.npicks_at_start)
 
@@ -3138,7 +2582,7 @@ def _note_who_ends_it(
     # The bin's `full` can come a moment after `hmMidMsn` (a J9+,
     # @msva17): read at each message of the drive home.
     if phase == "hmMidMsn" and ms.had_cleaning_phase:
-        ms.home_for_battery = not _merged_top_level(entry, reported, "bin").get("full")
+        ms.home_for_battery = not merged_top_level(entry, reported, "bin").get("full")
     elif phase == "charge" and cycle_open and mission.get("rechrgTm"):
         # Recharging on its way: the battery, a full bin or not (a
         # j9 emptied its bin and recharged in one trip; fixes review
@@ -3539,7 +2983,7 @@ def make_mission_callback(
     # The robot sent its counters when it connected, before this callback
     # is registered; they come again only after a mission.
     counters = MissionCounters()
-    counters.note(_merged_top_level(entry, {}, "bbmssn"))
+    counters.note(merged_top_level(entry, {}, "bbmssn"))
     entry.async_on_unload(counters.flush)
 
     # THE COMMAND THE ROBOT ALREADY REPORTED (4.3.6). The robot sends its
@@ -3547,7 +2991,7 @@ def make_mission_callback(
     # registered, and `lastCommand` only arrives again with the next
     # command. Taken from the cached state here, a skip after a restart
     # of Home Assistant in the middle of a room mission keeps the plan.
-    _hold_mission_command(entry, _cached_last_command(entry))
+    hold_command(entry, cached_last_command(entry))
 
     # THE ROOM FROM THE POSITION (4.4.0): confirmed room changes move the
     # room display (_apply_position_room).
@@ -3566,10 +3010,10 @@ def make_mission_callback(
 
         reported = json_data.get("state", {}).get("reported", {})
         if "lastCommand" in reported:
-            _note_next_command(entry, reported["lastCommand"])
-            _hold_mission_command(entry, reported["lastCommand"])
+            note_next_command(entry, reported["lastCommand"])
+            hold_command(entry, reported["lastCommand"])
         elif (data := loaded_data(entry)) is None or data.mission_command is None:
-            _hold_mission_command(entry, _cached_last_command(entry))
+            hold_command(entry, cached_last_command(entry))
         # Before the mission's end is read below: this message may have both.
         counters.note(reported.get("bbmssn"))
         if "cleanMissionStatus" not in reported:
@@ -3594,7 +3038,7 @@ def make_mission_callback(
         # reporting the side brush and named it the smaller half; it is
         # the larger one, because it reaches filter and main brush too.
         #
-        # Here instead: every mission message, with `_merged_top_level`
+        # Here instead: every mission message, with `merged_top_level`
         # falling back to the cached state for a delta that does not
         # carry `bbrun`. The conditions are unchanged, so a store seeded
         # at setup is untouched and cloud hydration still wins.
@@ -3690,7 +3134,7 @@ def make_mission_callback(
         # MP1 (v2.6.0): accumulate run-only seconds in MissionTimerStore
         _mts_upd = entry.runtime_data.mission_timer_store
         _returned_from_travel = _note_driving(ms, entry, mission, phase)
-        _update_room_progress(ms, hass, entry, mts_upd=_mts_upd, phase=phase)
+        update_room_progress(ms, hass, entry, mts_upd=_mts_upd, phase=phase)
 
                 # v2.8.0 AUTO-ADVANCE-ROOM — automatic confidence-based room
                 # advancement, per community feature request (Thonno).

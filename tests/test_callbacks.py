@@ -2604,47 +2604,6 @@ def _set_master_state(entry, **top_level_keys) -> None:
     }
 
 
-class TestMergedTopLevelHelper:
-    """Direct tests of _merged_top_level()."""
-
-    def _entry(self):
-        entry = entry_mock()
-        return entry
-
-    def test_uses_message_value_when_present(self):
-        from custom_components.roomba_plus.callbacks import _merged_top_level
-        entry = self._entry()
-        entry.runtime_data.roomba = classic_client()
-        entry.runtime_data.roomba.master_state = {
-            "state": {"reported": {"bbrun": {"nStuck": 99}}}
-        }
-        reported = {"bbrun": {"nStuck": 1}}
-        assert _merged_top_level(entry, reported, "bbrun") == {"nStuck": 1}
-
-    def test_falls_back_to_master_state_when_absent_from_message(self):
-        from custom_components.roomba_plus.callbacks import _merged_top_level
-        entry = self._entry()
-        _set_master_state(entry, bbrun={"nStuck": 12, "hr": 250})
-        reported = {"cleanMissionStatus": {"phase": "run"}}  # no bbrun
-        assert _merged_top_level(entry, reported, "bbrun") == {"nStuck": 12, "hr": 250}
-
-    def test_empty_dict_when_absent_everywhere(self):
-        from custom_components.roomba_plus.callbacks import _merged_top_level
-        entry = self._entry()
-        entry.runtime_data.roomba = classic_client()
-        entry.runtime_data.roomba.master_state = {}
-        assert _merged_top_level(entry, {}, "bbrun") == {}
-
-    def test_no_roomba_attribute_does_not_raise(self):
-        """Some test/fake entries have no .roomba at all — must degrade to {}."""
-        from custom_components.roomba_plus.callbacks import _merged_top_level
-
-        class _Entry:
-            runtime_data = runtime_data()
-
-        assert _merged_top_level(_Entry(), {}, "bbrun") == {}
-
-
 class TestNstuckBaselineSurvivesPartialStartMessage:
     """End-to-end via make_mission_callback: the exact scenario from
     Thonno's log (mission-start message with no bbrun, robot's true
@@ -2706,95 +2665,6 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
 
         _, kwargs = mock_record.call_args
         assert kwargs["nstuck_delta"] == 1
-
-
-class TestCaptureZoneNamesSurvivesPartialStartMessage:
-    """_capture_zone_names() must not return [] for a room-selected
-    mission just because lastCommand was absent from the exact message
-    that triggered mission-start detection (Thonno's zones=[] log line)."""
-
-    def test_zones_resolved_from_master_state_when_absent_from_message(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = None
-        entry.runtime_data.map_capability = MapCapability.SMART
-        entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [
-            {"id": "1", "name": "Kitchen"},
-            {"id": "2", "name": "Hallway"},
-        ]
-        _set_master_state(
-            entry,
-            lastCommand={"regions": [{"region_id": "1"}, {"region_id": "2"}]},
-        )
-        reported = {"cleanMissionStatus": {"phase": "run"}}  # no lastCommand here
-
-        zones = _capture_zone_names(entry, reported)
-        assert zones == ["Kitchen", "Hallway"]
-
-    def test_uses_message_lastcommand_when_present(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = None
-        entry.runtime_data.map_capability = MapCapability.SMART
-        entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [{"id": "1", "name": "Kitchen"}]
-        entry.runtime_data.roomba = classic_client()
-        entry.runtime_data.roomba.master_state = {
-            "state": {"reported": {"lastCommand": {"regions": [{"region_id": "999"}]}}}
-        }
-        reported = {
-            "cleanMissionStatus": {"phase": "run"},
-            "lastCommand": {"regions": [{"region_id": "1"}]},
-        }
-        assert _capture_zone_names(entry, reported) == ["Kitchen"]
-
-    def test_a_zone_and_a_second_maps_room_keep_their_names(self):
-        """4.5.0: the mission is named by the command's map and each
-        region's type -- zone 21 is not room 21, and room 1 of the map
-        the command named is not room 1 of the active one."""
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = None
-        entry.runtime_data.map_capability = MapCapability.SMART
-        entry.runtime_data.mission_command = None
-        cc = entry.runtime_data.cloud_coordinator = MagicMock()
-        cc.active_pmap_id = "MAP_A"
-        cc.region_names_by_type = {
-            "MAP_A": {"rid": {"21": "Kitchen", "1": "Primary Bathroom"}, "zid": {"21": "Couch"}},
-            "MAP_B": {"rid": {"1": "Master Bedroom"}, "zid": {}},
-        }
-        reported = {"cleanMissionStatus": {"phase": "run"}, "lastCommand": {
-            "command": "start", "pmap_id": "MAP_A",
-            "regions": [{"region_id": "21", "type": "zid"}]}}
-        assert _capture_zone_names(entry, reported) == ["Couch"]
-
-        reported["lastCommand"] = {"command": "start", "pmap_id": "MAP_B",
-                                   "regions": [{"region_id": "1", "type": "rid"}]}
-        assert _capture_zone_names(entry, reported) == ["Master Bedroom"]
-
-    def test_ephemeral_returns_confirmed_room_seg_store_names(self):
-        """ROOM-SEG Stage 6 — EPHEMERAL branch now reads RoomSegStore,
-        not the deleted ZoneStore."""
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
-
-        rss = RoomSegStore()
-        rss.rooms = {
-            "room_1": SegRoom(id="room_1", name="Kitchen", confirmed=True),
-            "room_2": SegRoom(id="room_2", name="", confirmed=False),
-        }
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = rss
-        reported = {"cleanMissionStatus": {"phase": "run"}}
-
-        assert _capture_zone_names(entry, reported) == ["Kitchen"]
 
 
 @pytest.mark.skipif(
@@ -6319,37 +6189,6 @@ class TestLiveRoomTimesOnlyWithoutACloudAccount:
         assert remember.call_args.kwargs["mode"] == "mop"
 
 
-class TestEphemeralZoneNamesHiddenAndShared:
-    """A tester's 980: area 7 lies outside the house (a mission that started
-    off the dock), and his kitchen is four areas. A hidden area is not a
-    cleaned room, and four areas named "Kitchen" are one."""
-
-    def _entry(self, rooms):
-        from custom_components.roomba_plus.room_seg_store import RoomSegStore, SegRoom
-
-        rss = RoomSegStore()
-        for rid, name, hidden in rooms:
-            rss.rooms[rid] = SegRoom(id=rid, name=name, confirmed=True, hidden=hidden)
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = rss
-        return entry
-
-    def test_a_hidden_area_is_not_recorded(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-
-        entry = self._entry([("room_1", "Dining", False), ("room_7", "Nowhere", True)])
-        assert _capture_zone_names(entry, {}) == ["Dining"]
-
-    def test_areas_sharing_a_name_are_one_room(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-
-        entry = self._entry([
-            ("room_9", "Kitchen", False), ("room_3", "Dining", False),
-            ("room_2", "Kitchen", False), ("room_5", "Kitchen", False),
-        ])
-        assert _capture_zone_names(entry, {}) == ["Kitchen", "Dining"]
-
-
 class TestAHalfMinuteOfNothingIsNotAMission:
     """A tester's 980 stored eleven zero-minute "completed" records among
     sixteen, five within five minutes one evening; iRobot's history has
@@ -6398,82 +6237,9 @@ class TestAHalfMinuteOfNothingIsNotAMission:
         assert self._record(10, start_known=False).records == []
 
 
-class TestAButtonStartNamesNoZones:
-    """4.3.4, @Hardy-196: a 44-minute run from the robot's CLEAN button was
-    recorded with zones ["Couch"], the zone command Roomba+ had sent before.
-    The mission said who started it: initiator "manual"."""
-
-    def _entry(self):
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = None
-        entry.runtime_data.map_capability = MapCapability.SMART
-        entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Couch"}]
-        _set_master_state(
-            entry,
-            lastCommand={"command": "start", "initiator": "localApp",
-                         "regions": [{"region_id": "21", "type": "zid"}]},
-        )
-        return entry
-
-    def test_a_button_start_takes_no_names(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-
-        reported = {"cleanMissionStatus": {"phase": "run", "initiator": "manual"}}
-        assert _capture_zone_names(self._entry(), reported) == []
-
-    def test_a_start_from_home_assistant_still_does(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-
-        reported = {"cleanMissionStatus": {"phase": "run", "initiator": "localApp"}}
-        assert _capture_zone_names(self._entry(), reported) == ["Couch"]
-
-    def test_the_initiator_from_the_cached_state_counts_too(self):
-        """A delta without cleanMissionStatus.initiator reads the cached one."""
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-
-        entry = self._entry()
-        state = entry.runtime_data.roomba.master_state["state"]["reported"]
-        state["cleanMissionStatus"] = {"phase": "run", "initiator": "manual"}
-        assert _capture_zone_names(entry, {"lastCommand": state["lastCommand"]}) == []
-
-
 class TestTheRecordSaysWhatTheMissionWasAskedToClean:
     """4.3.4: `scope` is `rooms` or `whole_home`; empty zones alone read
     as missing data."""
-
-    def _entry(self, initiator, regions):
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = None
-        entry.runtime_data.map_capability = MapCapability.SMART
-        _set_master_state(
-            entry,
-            cleanMissionStatus={"phase": "run", "initiator": initiator},
-            lastCommand={"regions": regions},
-        )
-        return entry
-
-    def test_a_room_mission(self):
-        from custom_components.roomba_plus.callbacks import _capture_scope
-
-        assert _capture_scope(self._entry("localApp", [{"region_id": "1"}]), {}) == "rooms"
-
-    def test_a_button_start(self):
-        from custom_components.roomba_plus.callbacks import _capture_scope
-
-        assert _capture_scope(self._entry("manual", [{"region_id": "1"}]), {}) == "whole_home"
-
-    def test_a_900_series_always_cleans_the_whole_home(self):
-        from custom_components.roomba_plus.callbacks import _capture_scope
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = self._entry("localApp", [{"region_id": "1"}])
-        entry.runtime_data.map_capability = MapCapability.EPHEMERAL
-        assert _capture_scope(entry, {}) == "whole_home"
 
     def test_the_record_carries_it(self):
         from custom_components.roomba_plus.callbacks import async_record_mission
@@ -6501,21 +6267,6 @@ class TestTheMissionsOwnCommandIsHeld:
 
     _START = {"command": "start", "initiator": "localApp",
               "regions": [{"region_id": "21", "type": "rid"}]}
-
-    def test_a_start_is_held_and_a_skip_is_not(self):
-        from custom_components.roomba_plus.callbacks import _hold_mission_command
-
-        entry = entry_mock()
-        entry.runtime_data.mission_command = None
-        _hold_mission_command(entry, self._START)
-        for command in ("skip", "pause", "resume"):
-            _hold_mission_command(entry, {"command": command, "initiator": "localApp"})
-        assert entry.runtime_data.mission_command == self._START
-        assert entry.runtime_data.mission_command is not self._START, "a copy"
-
-        _hold_mission_command(entry, {"command": "start", "initiator": "schedule"})
-        assert entry.runtime_data.mission_command == {
-            "command": "start", "initiator": "schedule"}
 
     def test_the_mission_callback_holds_it(self):
         from custom_components.roomba_plus.callbacks import make_mission_callback
@@ -6566,80 +6317,6 @@ class TestTheMissionsOwnCommandIsHeld:
         cb({"state": {"reported": {"batPct": 90}}})
 
         assert entry.runtime_data.mission_command == self._START
-
-    def test_the_rooms_named_at_the_end_survive_a_skip(self):
-        from custom_components.roomba_plus.callbacks import _capture_zone_names
-        from custom_components.roomba_plus.models import MapCapability
-
-        entry = entry_mock()
-        entry.runtime_data.room_seg_store = None
-        entry.runtime_data.map_capability = MapCapability.SMART
-        entry.runtime_data.cloud_coordinator = MagicMock()
-        entry.runtime_data.cloud_coordinator.regions = [{"id": "21", "name": "Foyer"}]
-        entry.runtime_data.mission_command = dict(self._START)
-        _set_master_state(entry, lastCommand={"command": "skip", "initiator": "localApp"})
-        reported = {"cleanMissionStatus": {"phase": "run", "initiator": "localApp"}}
-        assert _capture_zone_names(entry, reported) == ["Foyer"]
-
-
-class TestWhichCommandAStartingMissionFound:
-    """4.3.4: whether a robot reports the running mission before its new
-    last command is unknown; each start keeps what it found, and the
-    next command reported after it."""
-
-    def _entry(self):
-        from collections import deque
-
-        entry = entry_mock()
-        entry.runtime_data.mission_start_commands = deque(maxlen=10)
-        _set_master_state(
-            entry,
-            cleanMissionStatus={"phase": "run", "cycle": "clean", "initiator": "manual",
-                                "mssnStrtTm": 1_000_300, "nMssn": 963},
-            lastCommand={"command": "start", "initiator": "localApp", "time": 1_000_000,
-                         "regions": [{"region_id": "21", "type": "zid"}]},
-        )
-        return entry
-
-    def test_the_start_keeps_what_it_found(self):
-        from custom_components.roomba_plus.callbacks import _note_mission_start_command
-
-        entry = self._entry()
-        # The robot sends cleanMissionStatus whole; lastCommand stays cached.
-        full = entry.runtime_data.roomba.master_state["state"]["reported"]["cleanMissionStatus"]
-        _note_mission_start_command(entry, {"cleanMissionStatus": dict(full)}, "whole_home")
-        (entry_,) = entry.runtime_data.mission_start_commands
-        assert entry_["mission"]["initiator"] == "manual"
-        assert entry_["last_command"] == {
-            "command": "start", "initiator": "localApp", "time": 1_000_000,
-            "regions": 1, "region_types": ["zid"],
-        }
-        assert entry_["command_age_sec"] == 300
-        assert entry_["in_this_message"] is False
-        assert entry_["scope"] == "whole_home"
-        # Not the clock: "at" holds the time of day, and 17:21 has a 21.
-        without_clock = {k: v for k, v in entry_.items() if k != "at"}
-        assert "21" not in str(without_clock), "counts, not region ids"
-
-    def test_the_next_command_is_kept_once(self):
-        from custom_components.roomba_plus.callbacks import (
-            _note_mission_start_command,
-            _note_next_command,
-        )
-
-        entry = self._entry()
-        _note_mission_start_command(entry, {}, "whole_home")
-        same = {"command": "start", "initiator": "localApp", "time": 1_000_000,
-                "regions": [{"region_id": "21", "type": "zid"}]}
-        _note_next_command(entry, same)
-        assert entry.runtime_data.mission_start_commands[-1]["next_command"] is None
-
-        _note_next_command(entry, {"command": "clean", "initiator": "manual", "time": 1_000_301})
-        _note_next_command(entry, {"command": "dock", "initiator": "manual", "time": 1_002_000})
-        nxt = entry.runtime_data.mission_start_commands[-1]["next_command"]
-        assert (nxt["command"], nxt["initiator"], nxt["regions"]) == ("clean", "manual", 0)
-        assert isinstance(nxt["seconds_after_start"], int)
-
 
 class TestRoomFromThePosition:
     """4.4.0, @frnchfrgg: confirmed rooms from the robot's position move
@@ -8544,73 +8221,6 @@ class TestWhatTheMessagesTell:
                              "classic_i8_clean_base_two_recharges_bin_full.json",
                              freezer=freezer, until=12000.0)
         assert 73 + 16 <= played.live_recharge_min <= 73 + 21
-
-
-class TestTheMissionsEstimate:
-    """_update_room_progress: the estimate a room mission starts with, on
-    @chebedewel's J7+ (rooms 7 and 8, running from 21 s, home at 1545 s).
-    Where the estimate comes from is set here; that it reaches the
-    mission's timer is what is played."""
-
-    NAME = "classic_j7_clean_base_rooms_evac.json"
-
-    async def _estimate(self, hass, monkeypatch, freezer, *, rooms, floors=(None, None),
-                        mean=None, until=600.0, later_rooms=None):
-        from custom_components.roomba_plus import sensor, sensor_rooms
-        from tests.test_recorded_missions import _play
-
-        calls = []
-
-        def _rooms(entry, names):
-            calls.append(list(names))
-            if later_rooms is not None and len(calls) > 1:
-                return list(later_rooms)
-            return list(rooms)
-
-        monkeypatch.setattr(sensor, "_compute_room_time_estimates", _rooms)
-        monkeypatch.setattr(sensor_rooms, "shortest_plausible_room_seconds",
-                            lambda entry, names: list(floors))
-        if mean is not None:
-            # As learned from earlier missions and kept with the profile.
-            from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-            original = RobotProfileStore.async_load
-
-            async def _load(store, *args, **kwargs):
-                result = await original(store, *args, **kwargs)
-                store.mission_duration_mean = mean
-                return result
-
-            monkeypatch.setattr(RobotProfileStore, "async_load", _load)
-        played = await _play(hass, monkeypatch, self.NAME, freezer=freezer, until=until)
-        return played.estimate_sec, calls
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(("case", "expected"), [
-        ({"rooms": (600.0, None)}, 600.0),               # the rooms with an estimate
-        ({"rooms": (600.0, 0.0)}, 600.0),                # 0 is no estimate
-        ({"rooms": (600.0, 420.0)}, 1020.0),
-        # None learned: the shortest plausible time of each room.
-        ({"rooms": (None, None), "floors": (300.0, 0.0)}, 300.0),
-        # Nor that: the robot's mean mission, 25 minutes.
-        ({"rooms": (None, None), "mean": 25.0}, 1500.0),
-        ({"rooms": (None, None)}, None),
-    ], ids=["one-known", "zero", "both", "floor", "mean", "none"])
-    async def test_the_estimate_at_the_start(
-        self, hass, monkeypatch, freezer, enable_custom_integrations, case, expected,
-    ):
-        estimate, calls = await self._estimate(hass, monkeypatch, freezer, **case)
-        assert calls[0] == ["Room 7", "Room 8"]
-        assert estimate == expected
-
-    @pytest.mark.asyncio
-    async def test_an_estimate_that_comes_later_is_taken(
-        self, hass, monkeypatch, freezer, enable_custom_integrations,
-    ):
-        """None at the start; on the way home (1545 s) the rooms have one."""
-        estimate, _ = await self._estimate(
-            hass, monkeypatch, freezer, rooms=(None, None), until=1600.0,
-            later_rooms=(600.0, 420.0))
-        assert estimate == 1020.0
 
 
 @pytest.mark.asyncio

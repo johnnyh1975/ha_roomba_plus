@@ -813,7 +813,7 @@ def _room_as_recorded(config_entry: RoombaConfigEntry, backend: Any, room_id: st
 
     Prime records list region ids; Classic records list each region by
     the account's name on the command's map (`CommandRegionNames`, as
-    `_capture_zone_names` records it) -- not by an alias or a name given
+    `requested_room_names` records it) -- not by an alias or a name given
     in Roomba+ (review of C11, B2).
     """
     pmap, _, unqualified = room_id.rpartition("/")
