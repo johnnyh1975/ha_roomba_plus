@@ -4008,8 +4008,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA66", "a Prime mission that recharged counts as run on one charge (4.9.3)",
         "mission_statistics.py",
-        "return int((record.recharge_min or 0) > 0)",
-        "return 0",
+        "else int(record.recharge_min > 0)",
+        "else 0",
         ("tests/test_mission_statistics.py",),
     ),
     Mutation(
@@ -4283,6 +4283,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "sensor_helpers.py",
         "        phase not in DOCKED_PHASES | DOCK_TASK_PHASES\n        and since > 0\n",
         "        since > 0\n",
+        ("tests/test_sensor.py",),
+    ),
+    Mutation(
+        "AB02", "evacuations, dirt and recharges read 0 where nothing is known (4.9.3)",
+        "mission_statistics.py",
+        "    return sum(known) if known else None\n",
+        "    return sum(known)\n",
+        ("tests/test_mission_statistics.py",),
+    ),
+    Mutation(
+        "AB03", "a count no mission gave is shown empty (4.9.3)",
+        "sensor_cloud.py",
+        "    return {name: count for name, count in counts.items() if count is not None}\n",
+        "    return counts\n",
         ("tests/test_sensor.py",),
     ),
 )
