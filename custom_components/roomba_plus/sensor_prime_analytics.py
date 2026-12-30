@@ -36,7 +36,12 @@ from . import mission_statistics
 from .const import SQFT_TO_M2
 from .entity import IRobotEntity
 from .mission_rules import in_cloud_words
-from .sensor_cloud import error_attributes, per_charge_attributes, performance_attributes
+from .sensor_cloud import (
+    error_attributes,
+    known_counts,
+    per_charge_attributes,
+    performance_attributes,
+)
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
@@ -155,14 +160,13 @@ class PrimeEventCounts30dSensor(_PrimeAnalyticsSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         records = self._records
-        attrs: dict[str, Any] = {}
-        if not records:
-            return attrs
-        if any(r.evac_count is not None for r in records):
-            attrs["evacuations"] = mission_statistics.evacuations(records)
-        if any(r.dirt is not None for r in records):
-            attrs["dirt_events"] = mission_statistics.dirt_events(records)
-        return {**attrs, **error_attributes(mission_statistics.last_error(records), prime=True)}
+        return {
+            **known_counts(
+                evacuations=mission_statistics.evacuations(records),
+                dirt_events=mission_statistics.dirt_events(records),
+            ),
+            **error_attributes(mission_statistics.last_error(records), prime=True),
+        }
 
 
 class PrimeMissionsPerChargeSensor(_PrimeAnalyticsSensor):

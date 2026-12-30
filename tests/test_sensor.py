@@ -992,6 +992,10 @@ class TestEventCounts30dSensor:
         assert attrs.get("evacuations") == 1
         assert attrs.get("dirt_events") == 13
 
+    def test_what_no_mission_says_is_left_out_not_shown_as_0(self):
+        s = _make_sensor_v270_consolidated_sensors(RoombaEventCounts30dSensor, records=[{"evacs": 0}, {}])
+        assert s.extra_state_attributes == {"evacuations": 0}
+
 
 class TestJobInitiatorStates:
     """Demand must remain distinct from the no-initiator state."""
