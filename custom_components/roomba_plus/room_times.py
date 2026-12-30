@@ -1,33 +1,10 @@
-"""How long a room takes -- learned, per cleaning mode (4.2.15).
+"""How long each room takes, learned per cleaning mode.
 
-WHY THIS MODULE EXISTS. The per-room figures behind mission progress,
-the room display and the room-change gate came from two places: the
-cloud's own estimates, filed only by one or two passes, and what room
-tracking measured when it saw the robot move to the next room. A Braava
-gives neither. Its commands carry no pass setting the cloud estimates are
-filed under, and it sends no travel signal, so room tracking almost never
-sees a room change. @ScenicSystemsLLC's Braava m6 fell back to the
-average of all recent missions -- about 68 minutes whatever the number of
-rooms -- and a five-room mop run read 99 % after an hour of a two and a
-half hour clean.
+With an account from the cloud's timeline after each mission, without one from
+what room tracking measured. Each run is logged beside the mean, so that one
+mission can be taken out again.
 
-THE CLOUD'S ROOM EVENTS HAVE THE ANSWER for every robot, after every
-mission: each `room` event carries the time the robot started on that
-room (`ts`), and the next room or drive starts where it ends. That is
-learned here, per room and per cleaning mode.
-
-`ts` IS THE START OF THE ROOM. One captured cloud payload (PyRoomba, see
-MISSIONSTORE_FIELD_REGISTRY.md) has start 1696660066, room 1696660084,
-travel 1696660945: the room event is stamped 18 s after the mission
-started and the drive home 861 s later. When it ended (`ets` and the
-next event) is `mission_timeline.visit_end()`.
-
-PER MODE, because a mop pass and a vacuum pass over the same floor are
-not the same job. Measurements have been stored per mode since 4.1, but
-the reader took the smallest figure across all of them, so on a Combo a
-vacuum time could stand in for a mop run. The mode is read from
-`operatingMode`'s bits (2 vacuum, 4 mop, 32 combo; bit 0 is travel and
-says nothing about the job).
+Why: docs/development/rooms.md#how-long-a-room-takes
 """
 
 from __future__ import annotations
@@ -41,20 +18,19 @@ from .mission_timeline import ROOM, TimelineEvent, visits
 if TYPE_CHECKING:
     from .robot_profile_store import RobotProfileStore
 
-#: A room taking less than this is not a room clean (a doorway strip, a
-#: skipped room); more than this is a stuck robot or a lost event.
+#: Less is a doorway or a skipped room, more a stuck robot or a lost event.
 MIN_ROOM_SECONDS: float = 30.0
 MAX_ROOM_SECONDS: float = 3 * 3600.0
 
-#: How many learned missions are remembered, to never count one twice.
-#: Far more than the cloud's mission list ever returns at once.
+#: Learned missions remembered, so that none counts twice: far more than the
+#: cloud's list returns at once.
 MAX_LEARNED_KEYS = 1000
 
 
 def cleaning_mode(operating_mode: Any) -> str | None:
-    """"vacuum", "mop", "vacuum_mop" or None from an `operatingMode`
-    bitmask. Travel (bit 0) is ignored: it is where the robot is going,
-    not what it does there."""
+    """"vacuum", "mop", "vacuum_mop" or None from `operatingMode` (2, 4, 32).
+    Bit 0, driving, says nothing about the job.
+    """
     if isinstance(operating_mode, bool) or not isinstance(operating_mode, int):
         return None
     if operating_mode & 32 or (operating_mode & 2 and operating_mode & 4):
@@ -67,8 +43,9 @@ def cleaning_mode(operating_mode: Any) -> str | None:
 
 
 def _key_mode(suffix: str) -> str | None:
-    """The cleaning mode a stored key was written for. Keys from 4.2.14
-    and earlier carry the raw `operatingMode` number, or "unknown"."""
+    """The mode a stored key stands for. Old keys carry the number itself or
+    "unknown".
+    """
     if suffix in ("vacuum", "mop", "vacuum_mop"):
         return suffix
     try:
@@ -82,8 +59,7 @@ def measured_key(room: str, mode: str | None) -> str:
 
 
 def remember(cache: dict[str, float], room: str, seconds: float, mode: str | None) -> None:
-    """Fold one measurement into the running mean for this room and mode.
-    Stored unrounded; readers round."""
+    """Add one run to the mean of this room and mode. Not rounded."""
     key = measured_key(room, mode)
     count_key = f"{key}|count"
     n = int(cache.get(count_key, 0) or 0)
@@ -95,10 +71,7 @@ def remember(cache: dict[str, float], room: str, seconds: float, mode: str | Non
         mean, n = float(seconds), 1
     cache[key] = mean
     cache[count_key] = float(n)
-    # THE SPREAD (4.6.0, B11): sums over the measurements from here on,
-    # three more keys beside the mean. Additive -- a figure learned
-    # before 4.6.0 has none and starts its spread with the next run --
-    # and never read by anything that reads the mean.
+    # For the spread. Older figures have none and start with the next run.
     cache[f"{key}|sq_n"] = float(cache.get(f"{key}|sq_n", 0.0) or 0.0) + 1.0
     cache[f"{key}|sq_sum"] = float(cache.get(f"{key}|sq_sum", 0.0) or 0.0) + float(seconds)
     cache[f"{key}|sq_sumsq"] = (
@@ -111,10 +84,8 @@ STAT_SUFFIXES = ("|count", "|sq_n", "|sq_sum", "|sq_sumsq")
 
 
 def room_spread(cache: dict[str, float], room: str, mode: str | None) -> tuple[int, float | None]:
-    """(runs, standard deviation in seconds) of this room in this mode.
-
-    Runs is every measurement the mean holds; the deviation only from the
-    ones since 4.6.0, and None below two of them.
+    """(runs, standard deviation in seconds) of this room in this mode; the
+    deviation is None below two runs that count for it.
     """
     key = measured_key(room, mode)
     count = cache.get(f"{key}|count")
@@ -131,8 +102,7 @@ def room_spread(cache: dict[str, float], room: str, mode: str | None) -> tuple[i
 
 
 def _measurements(cache: dict[str, float], room: str | None = None) -> list[tuple[str, str | None, float, float]]:
-    """(room, mode, mean seconds, count) for every measured mean in the
-    cache. Keys written before counts existed count once."""
+    """(room, mode, mean seconds, runs) for every mean. Without a count: 1."""
     found: list[tuple[str, str | None, float, float]] = []
     for key, value in cache.items():
         if key.endswith(STAT_SUFFIXES) or "|measured|" not in key:
@@ -153,13 +123,10 @@ def _weighted(rows: list[tuple[str, str | None, float, float]]) -> float:
 
 
 def measured_room_seconds(cache: dict[str, float], room: str, mode: str | None) -> float | None:
-    """What this room took before, in this cleaning mode if known.
+    """What this room took, however few runs that rests on.
 
-    Same mode first, as one mean over every bucket of that mode, weighted
-    by how many runs each holds -- a 4.2.14 key ("2", "3") and a named one
-    ("vacuum") are the same job and are averaged, not raced. Without a
-    measurement in this mode, the smallest figure of any mode, the rule
-    before 4.2.15.
+    In this mode as one mean over old and new keys, weighted by runs; without a
+    run in this mode, the smallest mean of any mode.
     """
     rows = _measurements(cache, room)
     if not rows:
@@ -171,21 +138,16 @@ def measured_room_seconds(cache: dict[str, float], room: str, mode: str | None) 
     return min(s for _r, _m, s, _w in rows)
 
 
-#: How many runs of its own a room needs before they count over the
-#: cloud's figure (4.9.0). The cloud's figure for a room was off by -33 %
-#: to +90 % across the recordings, and the same room on the same robot
-#: takes about the same time every day: @msva17's room 3 took 21 to 24
-#: minutes against the cloud's 14 (#286).
+#: Runs a room needs before its own figure counts over the cloud's.
+#: Why: docs/development/rooms.md#a-room-teaches-its-own-time
 TRUSTED_RUNS = 3
 
 
 def trusted_room_seconds(cache: dict[str, float], room: str, mode: str | None) -> float | None:
-    """Our own figure for this room, once it rests on TRUSTED_RUNS runs.
+    """The room's own mean once it rests on TRUSTED_RUNS runs, else None.
 
-    In this cleaning mode, as one mean over its buckets like
-    measured_room_seconds(). Without a mode (a Prime command that names
-    none), the mode this room has been cleaned in most. None below the
-    threshold: then the cloud's figure is the better one.
+    Without a mode (a Prime command that names none): the mode this room was
+    cleaned in most.
     """
     rows = _measurements(cache, room)
     by_mode: dict[str | None, list[tuple[str, str | None, float, float]]] = {}
@@ -201,12 +163,9 @@ def trusted_room_seconds(cache: dict[str, float], room: str, mode: str | None) -
 
 
 def typical_room_seconds(cache: dict[str, float], mode: str | None) -> float | None:
-    """The mean of every room this robot has been measured in, in this
-    mode if any -- the figure for a room it has no measurement of yet.
-
-    Replaces, where it exists, the average of whole missions divided by
-    the number of planned rooms, which knows nothing about rooms: a
-    one-room run and a whole-house run weigh the same in it."""
+    """The mean over all rooms measured, in this mode if any: the figure for a
+    room without one of its own.
+    """
     rows = _measurements(cache)
     if not rows:
         return None
@@ -220,10 +179,8 @@ def typical_room_seconds(cache: dict[str, float], mode: str | None) -> float | N
 
 
 def current_cleaning_mode(state: dict[str, Any]) -> str | None:
-    """The cleaning mode of the mission the robot is on or about to run.
-
-    The mission status first; then the last command, whose regions may
-    carry their own; then what the robot is -- a Braava only mops.
+    """The mode of the mission that runs or comes next: from the mission status,
+    then the last command and its regions, then what the robot is.
     """
     cms = state.get("cleanMissionStatus") if isinstance(state, dict) else None
     mode = cleaning_mode((cms or {}).get("operatingMode")) if isinstance(cms, dict) else None
@@ -245,9 +202,9 @@ def current_cleaning_mode(state: dict[str, Any]) -> str | None:
 
 
 def robot_default_mode(state: dict[str, Any]) -> str | None:
-    """What a recorded mission of this robot did when the record does not
-    say: a Braava mops, a robot without a pad vacuums, a Combo could have
-    done either."""
+    """The mode of a mission whose record names none: a Braava mops, a robot
+    without a pad vacuums, a Combo could have done either.
+    """
     if not isinstance(state, dict) or not state:
         return None   # nothing known about the robot: no guess
     caps = capabilities.of_state(state)
@@ -259,9 +216,7 @@ def robot_default_mode(state: dict[str, Any]) -> str | None:
 
 
 def record_cleaning_mode(rec: MissionRecord, default: str | None) -> str | None:
-    """The cleaning mode of a recorded mission: its start command's
-    `operatingMode` if the cloud kept it, else `default` (what the robot
-    is -- a Braava mops, a robot without a pad vacuums)."""
+    """The mode of a stored mission: that of its command, else `default`."""
     cmd = rec.command
     if isinstance(cmd, dict):
         mode = cleaning_mode(cmd.get("operatingMode"))
@@ -275,8 +230,8 @@ def record_cleaning_mode(rec: MissionRecord, default: str | None) -> str | None:
     return default
 
 
-#: Why a room of a mission taught nothing (4.6.0, B9). `None` for one
-#: that did.
+#: Why a room taught nothing; None for one that did.
+#: Why: docs/development/rooms.md#only-a-mission-that-ran-through-teaches
 REASON_PASSAGE = "passage"          # reached into, not cleaned
 REASON_NOT_FINISHED = "not_finished"  # no finished pass
 REASON_TOO_SHORT = "too_short"
@@ -289,7 +244,7 @@ REASON_PAUSED = "paused"
 
 
 def _nothing_reason(rec: MissionRecord) -> str | None:
-    """Why a whole mission teaches nothing, or None (see _teaches_nothing)."""
+    """Why a whole mission teaches nothing, or None."""
     result = str(rec.result or "").lower()
     for word, reason in (
         ("stuck", REASON_STUCK), ("error", REASON_ERROR), ("cancel", REASON_CANCELLED),
@@ -303,10 +258,9 @@ def _nothing_reason(rec: MissionRecord) -> str | None:
 
 
 def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
-    """(region id, seconds, reason) per room of one mission's timeline,
-    in the order entered. The reason is the room's own (passage, not
-    finished, too short or long, skipped), None for a room whose time
-    counts; the mission-wide reason (_nothing_reason) is not applied."""
+    """(region id, seconds, reason) per room, in the order entered. The reason is
+    the room's own; the mission's (_nothing_reason) is not applied.
+    """
     spent: dict[str, float] = {}
     finished: set[str] = set()
     cleaned: set[str] = set()
@@ -339,19 +293,10 @@ def _timeline_rooms(rec: MissionRecord) -> list[tuple[str, float, str | None]]:
 
 
 def room_learning(rec: MissionRecord) -> list[dict[str, Any]]:
-    """Each room of one mission's cloud timeline, and whether its time
-    was learned (4.6.0, B9).
+    """Each room of a mission and whether its time was learned, for `get_mission`.
 
-    `[{"room_id", "seconds", "accepted", "reason"}]` in the order the rooms
-    were entered; `reason` is None for an accepted room, else one of the
-    REASON_* words: the room's own, or else the mission's (stuck, error,
-    cancelled, paused), which keeps every room of it out. Empty without
-    a timeline.
-
-    THE LEARNING GOES THROUGH THE SAME RULE: timeline_room_seconds() is
-    the rooms without a reason of their own, and learn_from_records()
-    takes none of a mission _teaches_nothing() rejects. So what
-    `get_mission` says was learned is what was.
+    `[{"room_id", "seconds", "accepted", "reason"}]` in the order entered, by the
+    rules learn_from_records() learns by; empty without a timeline.
     """
     whole = _nothing_reason(rec)
     out: list[dict[str, Any]] = []
@@ -367,13 +312,9 @@ def room_learning(rec: MissionRecord) -> list[dict[str, Any]]:
 
 
 def timeline_room_seconds(rec: MissionRecord) -> dict[str, float]:
-    """{region id: seconds} for one mission, from the cloud's room events.
+    """{region id: seconds} for the rooms of a mission whose time counts.
 
-    A room runs from its event's `ts` to its end by
-    mission_timeline.visit_end(). Several passes over one room add up. Only rooms
-    with a finished pass (status 0 or 6) that covered at least
-    MIN_CLEANED_ROOM_SHARE count; figures outside
-    MIN_ROOM_SECONDS..MAX_ROOM_SECONDS are dropped (_timeline_rooms).
+    Several visits to one room add up.
     """
     return {
         rid: seconds for rid, seconds, reason in _timeline_rooms(rec)
@@ -382,11 +323,10 @@ def timeline_room_seconds(rec: MissionRecord) -> dict[str, float]:
 
 
 def visit_learning(visits: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """room_learning() for region_visits() output: the Prime form (4.6.0, B9).
+    """room_learning() for a Prime mission, from region_visits().
 
-    A Prime record keeps `room_durations_sec`, the regions that count:
-    cleaned, and at least MIN_ROOM_SECONDS. prime_mission_sync derives
-    that from this list, so the two agree by construction.
+    prime_mission_sync.py takes `room_durations_sec` from this list, so the two
+    agree.
     """
     out: list[dict[str, Any]] = []
     for rid, visit in visits.items():
@@ -410,18 +350,13 @@ MAX_REGION_VISIT_SECONDS: float = 4 * 3600.0
 def region_visits(
     events: tuple[TimelineEvent, ...], mission_end: float | None, *kinds: str
 ) -> dict[str, dict[str, Any]]:
-    """Per room or zone of one mission: the time spent there, whether it was
-    cleaned, and when the robot was done with it.
+    """Per room or zone of a mission, in the order first entered:
+    `{region id: {"seconds": float, "cleaned": bool, "ended_at": float | None}}`.
 
-    `{region id: {"seconds": float, "cleaned": bool, "ended_at": float | None}}`,
-    in the order the regions were first entered.
-
-    - **seconds** -- every visit added up, cleaned or not. A robot that
-      leaves a room to empty its bin and comes back spent both visits
-      there.
-    - **cleaned** -- by the rule of the room history (RegionReport.cleaned).
-    - **ended_at** -- the end of the last cleaned visit, as Unix time;
-      None when no visit counts as cleaned.
+    - **seconds**: every visit added up, cleaned or not. A robot that leaves to
+      empty its bin and comes back spent both visits there.
+    - **cleaned**: by the rule of the room history (RegionReport.cleaned).
+    - **ended_at**: the end of the last cleaned visit as Unix time, else None.
     """
     result: dict[str, dict[str, Any]] = {}
     for visit in visits(events, mission_end, *kinds):
@@ -439,20 +374,19 @@ def region_visits(
 
 
 def record_region_visits(rec: MissionRecord) -> dict[str, dict[str, Any]]:
-    """region_visits() for the rooms of a Classic record with the cloud's
-    timeline; empty without one."""
+    """region_visits() for the rooms of a stored mission; empty without a
+    timeline.
+    """
     return region_visits(rec.events, rec.end_ts, ROOM)
 
 
 def _mission_key(rec: MissionRecord) -> str | None:
-    """A key that names the same mission on every refresh and restart:
-    the cloud's mission id, else its mission counter, else our id."""
+    """A key that stays the same over refreshes and restarts."""
     return next(iter(_keys_of(rec)), None)
 
 
 def _keys_of(rec: MissionRecord) -> list[str]:
-    """The cloud's id, the robot's number and our id, as learned keys are
-    stored: under the cloud's names."""
+    """The cloud's id, the robot's number and our id, under the names stored."""
     return [
         f"{key}:{value}"
         for key, value in (("missionId", rec.cloud_id), ("nMssn", rec.number), ("id", rec.id))
@@ -461,9 +395,7 @@ def _keys_of(rec: MissionRecord) -> list[str]:
 
 
 def _teaches_nothing(rec: MissionRecord) -> bool:
-    """A mission whose clock ran without cleaning: stuck, failed,
-    cancelled, or paused by someone. The waiting would count into
-    whatever room it happened in."""
+    """Whether the mission's clock ran without cleaning."""
     return _nothing_reason(rec) is not None
 
 
@@ -475,15 +407,11 @@ def learn_from_records(
     default_mode: str | None,
     runs: list[dict[str, Any]] | None = None,
 ) -> tuple[int, int]:
-    """Learn room times from every record with a cloud timeline whose
-    mission is not in `learned_keys` yet, and add its key. A record whose
-    rooms have no names yet is left for the next refresh.
+    """Learn from every mission with a timeline that `learned_keys` does not name.
 
-    `learned_keys` belongs to the same store as `cache`, so saving that
-    store keeps figures and keys together, and `runs` (the same store's
-    run log) gets each figure with its mission. Returns (room figures learned,
-    missions added to `learned_keys`) -- a non-zero second value means
-    the store needs saving.
+    A mission whose rooms have no names yet waits for the next refresh. Returns
+    (room times learned, missions added to `learned_keys`); save the store when the
+    second is not zero.
     """
     known = set(learned_keys)
     learned = 0
@@ -513,9 +441,9 @@ def learn_from_records(
 
 
 def learn_via(store: Any, *args: Any, **kwargs: Any) -> tuple[int, int]:
-    """`store.learn_room_times(*args, **kwargs)`, answering (0, 0) for
-    anything that is not a real result -- a store that failed to load
-    must not stop a cloud refresh or a setup."""
+    """`store.learn_room_times(...)`, or (0, 0) when it fails: learning must not
+    stop a refresh or a setup.
+    """
     try:
         result = store.learn_room_times(*args, **kwargs)
     except Exception:  # noqa: BLE001 -- learning is a bonus; the refresh is not
@@ -528,21 +456,12 @@ def learn_via(store: Any, *args: Any, **kwargs: Any) -> tuple[int, int]:
     return 0, 0
 
 
-# ── One run at a time (B10) ──────────────────────────────────────────────────
-#
-# THE MEAN CANNOT GIVE A RUN BACK. A mission that taught a room nonsense
-# (a closed door, a robot held up without an error) stayed in its mean
-# until the whole cache was reset. Each run is now kept beside the mean,
-# with the mission it came from, so one mission can be taken out and put
-# back. The mean itself stays where every reader looks for it and is kept
-# up to date as before; a run log that is lost or cut short only means
-# fewer runs can be taken out.
+# One run at a time, so that a mission can be taken out again:
+# Why: docs/development/rooms.md#one-mission-can-be-taken-out-of-the-times
 
 
 def mission_keys(rec: MissionRecord) -> set[str]:
-    """Every key a run of this mission can carry: the cloud's mission id,
-    its counter, our record id (_mission_key takes the first of them;
-    room tracking takes the record id)."""
+    """Every key a run of this mission can carry."""
     return set(_keys_of(rec))
 
 
@@ -550,8 +469,7 @@ def add_run(
     runs: list[dict[str, Any]], mission: str, room: str, seconds: float,
     mode: str | None,
 ) -> None:
-    """Log one run already folded into the mean, newest last, for the
-    last MAX_LEARNED_KEYS missions."""
+    """Log a run that is in the mean, for the last MAX_LEARNED_KEYS missions."""
     runs.append({
         "mission": mission, "room": room, "mode": mode,
         "seconds": float(seconds), "excluded": False,
@@ -563,10 +481,9 @@ def add_run(
 
 
 def forget(cache: dict[str, float], room: str, seconds: float, mode: str | None) -> bool:
-    """Take one measurement back out of the mean for this room and mode;
-    remember()'s inverse. False, and nothing changed, where the mean
-    would not add up afterwards: no run left to take, or a rest at or
-    below zero."""
+    """Take one run out of the mean, the inverse of remember(). False, and nothing
+    changed, where no mean above zero would be left.
+    """
     key = measured_key(room, mode)
     mean = cache.get(key)
     if not isinstance(mean, (int, float)) or mean <= 0:
@@ -590,8 +507,7 @@ def forget(cache: dict[str, float], room: str, seconds: float, mode: str | None)
             sq_n, sq_sum, sq_sumsq,
         )
     else:
-        # The spread held runs from before it was kept (4.6.0) or ones
-        # this one does not match: it starts again from the next run.
+        # The spread does not hold this run: it starts again with the next one.
         for suffix in ("|sq_n", "|sq_sum", "|sq_sumsq"):
             cache.pop(f"{key}{suffix}", None)
     return True
@@ -601,11 +517,12 @@ def set_excluded(
     cache: dict[str, float], runs: list[dict[str, Any]], keys: set[str],
     excluded: bool,
 ) -> list[dict[str, Any]] | None:
-    """Take the runs of the mission named by `keys` out of the means, or
-    put them back. Returns one line per room and mode it touched:
-    `{"room", "mode", "before", "after", "changed"}`, seconds rounded;
-    `changed` is False for a room whose mean would not add up without
-    the run (forget()). None when no run of the mission is logged."""
+    """Take the runs of a mission out of the means, or put them back.
+
+    Returns a line per room and mode, `{"room", "mode", "before", "after",
+    "changed"}`; `changed` is False where the mean would not add up without the
+    run. None when no run of the mission is logged.
+    """
     mine = [r for r in runs if r.get("mission") in keys]
     if not mine:
         return None
@@ -635,8 +552,7 @@ def set_excluded(
 def measured_room_seconds_exact(
     cache: dict[str, float], room: str, mode: str | None,
 ) -> float | None:
-    """The mean of exactly this room and mode, without the fallbacks of
-    measured_room_seconds()."""
+    """The mean of exactly this room and mode, else None."""
     value = cache.get(measured_key(room, mode))
     return float(value) if isinstance(value, (int, float)) and value > 0 else None
 
@@ -652,14 +568,10 @@ def seed_runs(
     names_for: Any,
     default_mode: str | None,
 ) -> list[dict[str, Any]]:
-    """The runs of missions learned before runs were logged, worked out
-    again from their records. Once, when the run log starts.
+    """The runs of missions learned before runs were logged, from their records.
 
-    A recomputed run is only as exact as the record is unchanged since
-    it was learned (room names, the rule). So a room and mode whose
-    count is smaller than the runs found for it keeps none of them: its
-    mean stays as it is, and no run of it can be taken out. Missions
-    without a record any more stay in the means the same way.
+    A room and mode with fewer runs in its mean than found here gets none: names or
+    rules have changed since, and taking one out would be wrong.
     """
     learned = set(learned_keys)
     found: list[dict[str, Any]] = []
@@ -699,11 +611,12 @@ def learn_into(
     names: dict[str, str], by_pmap: dict[str, dict[str, str]] | None,
     default_mode: str | None,
 ) -> tuple[int, int]:
-    """Learn room times from the mission store into the robot profile,
-    with each run logged; the first time names are known, log the runs
-    of missions learned before (seed_runs). Returns (figures learned,
-    missions added or runs seeded) -- either non-zero means the profile
-    store needs saving. (0, 0) for a profile without the fields."""
+    """Learn from the mission store into the robot profile and log each run; once
+    names are known, log the older ones too (seed_runs).
+
+    Returns (room times learned, missions added or runs seeded); save the profile
+    when either is not zero.
+    """
     cache = profile.room_estimate_cache if profile is not None else None
     learned_keys = profile.room_times_learned if profile is not None else None
     runs = profile.room_runs if profile is not None else None

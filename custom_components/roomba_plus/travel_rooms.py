@@ -1,24 +1,9 @@
-"""Whether a robot's travel signal marks a room change (#257).
+"""Whether the drives of a robot count as room changes.
 
-Room tracking has two routes from one room to the next: the phase route
-(a `charge` or `hmPostMsn` between rooms) and the travel route (a drive,
-`operatingMode` bit 1, that ends where the robot cleans again). On an
-i7+ the travel signal is the room change. On @willfanguy's i4 it also
-fires for a drive inside a room, so the display ran one room ahead from
-the first minute of a mission.
+`travel_room_changes` of each mission, counted while they are switched off too,
+is compared with the rooms in the cloud's timeline.
 
-Drive length cannot tell the two apart: his drives inside the kitchen
-took as long as his drives between rooms. What can is the cloud's
-mission timeline, which arrives minutes after the mission and lists the
-rooms the robot actually entered. Each mission records how often the
-travel route moved the room (`travel_room_changes`, also counted while
-the route is switched off), and once the timeline is there the two are
-compared. Two missions in a row with clearly more travel changes than
-the timeline has switch the route off for that robot; two in a row that
-agree switch it back on. A mission whose timeline has a single room can
-show that the drives are wrong, not that they are right, so it counts only
-when it disagrees. Without a cloud account nothing is compared and the
-route stays as it is.
+Why: docs/development/rooms.md#a-robot-whose-drives-do-not-match-the-cloud-loses-them
 """
 
 from __future__ import annotations
@@ -38,10 +23,9 @@ KEPT = 6
 
 
 def _agrees(travel: int, cloud: int) -> bool | None:
-    """Whether the drives match the timeline; None when the mission cannot
-    tell: with no room change in the timeline, one drive is within the
-    tolerance whatever the robot does (#257, a run cut short in its first
-    room)."""
+    """Whether the drives match the timeline; None when the mission cannot tell:
+    with one room in it, a single drive is within the tolerance on any robot.
+    """
     agrees = travel <= cloud + TOLERANCE
     return None if agrees and cloud == 0 else agrees
 
@@ -52,11 +36,9 @@ def _key(rec: MissionRecord) -> str | None:
 
 
 def check(records: list[MissionRecord], checks: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-    """The checks of the newest missions whose record has both counts and can
-    tell, oldest first; None when nothing is new.
-
-    `records` are all stored missions, oldest first. Only the newest KEPT
-    count: an older one is not news because its check was dropped."""
+    """The checks of the newest KEPT missions that have both counts and can tell,
+    oldest first; None when nothing is new. `records`: all, oldest first.
+    """
     found: list[dict[str, Any]] = []
     seen: set[str] = set()
     for rec in reversed(records):
@@ -96,8 +78,7 @@ def trusted(checks: list[dict[str, Any]]) -> bool:
 
 
 def valid_checks(raw: Any) -> list[dict[str, Any]]:
-    """The stored checks, each entry checked; anything odd is dropped, and so
-    is a mission that cannot tell (stored before 4.9.3)."""
+    """The stored checks without odd entries and missions that cannot tell."""
     if not isinstance(raw, list):
         return []
     out: list[dict[str, Any]] = []
