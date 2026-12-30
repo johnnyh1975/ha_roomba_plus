@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.roomba_plus import care_guides as cg
+from tests.runtime_data import runtime_data
 
 PKG = Path(__file__).resolve().parent.parent / "custom_components" / "roomba_plus"
 _NOW = datetime(2026, 10, 17, 12, 0, tzinfo=UTC)
@@ -372,9 +373,9 @@ class TestTheViews:
         hass.data[cg._DATA_KEY] = guides
         entry = MockConfigEntry(domain=DOMAIN, title="Robo")
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             connection_type=ConnectionType.LOCAL_PUSH,
-            roomba_reported_state=lambda: {"sku": "R980020"},
+            reported={"sku": "R980020"},
             maintenance=SimpleNamespace(items=[
                 MaintenanceItem("replace.filter", "replace", "filter", guide_id="clean_filter",
                                 remaining=99.0, unit="hours"),
@@ -430,9 +431,9 @@ class TestTheViews:
 
         entry = MockConfigEntry(domain=DOMAIN, title="Robo")
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             connection_type=ConnectionType.LOCAL_PUSH,
-            roomba_reported_state=lambda: {"sku": "R980020"},
+            reported={"sku": "R980020"},
             maintenance=SimpleNamespace(items=[SimpleNamespace(
                 guide_id="replace_main_brush", guide_url="https://example.com/b",
             )]),

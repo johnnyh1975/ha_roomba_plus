@@ -7,7 +7,7 @@ weekday baseline from at least four of them. A Prime robot reports the
 answer directly, and the response carries its own threshold.
 """
 
-from types import SimpleNamespace
+from tests.runtime_data import runtime_data
 
 
 def _region(rid, score, unfinished=None, traffic=None, last_cleaned=None):
@@ -173,7 +173,7 @@ class TestThePrimeEvaluationPath:
         robot = AsyncMock()
         robot.get_clean_score_raw.return_value = scores
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
         )
         mgr._entry = entry

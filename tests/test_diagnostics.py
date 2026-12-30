@@ -17,6 +17,7 @@ import pytest
 
 from tests.conftest import robot_mock
 from tests.mission_records import record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 def _make_roomba(reported: dict) -> MagicMock:
@@ -447,7 +448,7 @@ class TestPrimeConnectionDiagnostics:
                  "rebuilt_by": "this_watcher", "total_s": 40.6, "waiting_s": 31.2,
                  "login_s": 0.0, "connecting_s": 8.1, "failed_attempts": 0,
                  "backoff_s": 0.0, "subscriptions_s": 1.3}
-        data = SimpleNamespace(prime_robot=SimpleNamespace(reconnect_log=(entry, "odd")))
+        data = runtime_data(prime_robot=SimpleNamespace(reconnect_log=(entry, "odd")))
         assert _prime_reconnect_log(data) == [entry]
         assert _prime_reconnect_log(SimpleNamespace(prime_robot=None, prime_rest=None)) == []
         assert _prime_reconnect_log(SimpleNamespace(prime_robot=SimpleNamespace())) == []
@@ -1201,7 +1202,7 @@ class TestFavouritesReportTheTierInUse:
             {"name": "Someone else's", "commanddefs": [{"robot_id": "OTHER"}]},
             {"name": "Unattributed"},
         ]
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_robot=None, prime_rest=None,
             blid="MYBLID",
             cloud_coordinator=SimpleNamespace(data={"favorites": favourites}),
@@ -1225,7 +1226,7 @@ class TestFavouritesReportTheTierInUse:
 
         from custom_components.roomba_plus.diagnostics import _favourites_diagnostics
 
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_robot=None, prime_rest=None, blid="B", cloud_coordinator=SimpleNamespace(data=None)
         )
 
@@ -1242,7 +1243,7 @@ class TestFavouritesReportTheTierInUse:
         from custom_components.roomba_plus.diagnostics import _favourites_diagnostics
 
         robot = SimpleNamespace(get_favorites_raw=AsyncMock(return_value={"favorites": []}))
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_robot=robot, prime_rest=robot,
             prime_favorites=[{"name": "a"}, {"name": "b"}],
             blid="MYBLID",
@@ -1266,7 +1267,7 @@ class TestFavouritesReportTheTierInUse:
         robot = SimpleNamespace(
             get_favorites_raw=AsyncMock(side_effect=RuntimeError("cloud down"))
         )
-        data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B")
+        data = runtime_data(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B")
 
         result = await _favourites_diagnostics(data, SimpleNamespace(options={}))
 
@@ -1278,7 +1279,7 @@ class TestFavouritesReportTheTierInUse:
 
         from custom_components.roomba_plus.diagnostics import _favourites_diagnostics
 
-        data = SimpleNamespace(prime_robot=None, prime_rest=None, blid="B", cloud_coordinator=None)
+        data = runtime_data(prime_robot=None, prime_rest=None, blid="B", cloud_coordinator=None)
 
         result = await _favourites_diagnostics(data, SimpleNamespace(options={}))
 
@@ -1636,7 +1637,7 @@ class TestWeRecordWhatWeSent:
         )
 
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(sent_commands=[])
+            runtime_data=runtime_data(sent_commands=[])
         )
         for i in range(MAX_ENTRIES + 10):
             record_command(entry, f"cmd{i}", {"command": "start"})
@@ -2305,7 +2306,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
                 "user_orientation_rad": 4.7163, "robot_orientation_rad": 4.7163,
             }},
         }
-        data = SimpleNamespace(
+        data = runtime_data(
             umf_aligner=None,
             renderer=SimpleNamespace(point_count=0),
             cloud_coordinator=SimpleNamespace(umf_data=umf),
@@ -2340,7 +2341,7 @@ class TestTheDiagnosticsSayHowFarTheAppTurnedTheMap:
         learner = PathTurnLearner()
         for _ in range(300):
             learner.add("p1|180", {"0": True, "90": False, "180": False, "270": False}, "180")
-        data = SimpleNamespace(
+        data = runtime_data(
             umf_aligner=None,
             renderer=SimpleNamespace(point_count=0),
             cloud_coordinator=SimpleNamespace(umf_data=umf),
@@ -2428,7 +2429,7 @@ class TestAFalseAlignmentSaysWhatItCosts:
             _missions_with_traversals,
         )
 
-        data = SimpleNamespace(mission_store=SimpleNamespace(records=records_of([
+        data = runtime_data(mission_store=SimpleNamespace(records=records_of([
             {"timeline": {"finEvents": [{"type": "traversal"}]}},
             {"timeline": {"finEvents": [{"type": "room"}]}},
             {"timeline": {}},
@@ -2638,7 +2639,7 @@ class TestTheCloudMapVersionsAreVisible:
 
         from custom_components.roomba_plus.diagnostics import _room_command_versions
 
-        data = SimpleNamespace(cloud_coordinator=SimpleNamespace(data=self._CLOUD))
+        data = runtime_data(cloud_coordinator=SimpleNamespace(data=self._CLOUD))
         assert _room_command_versions(data, {}) == {
             "ejhUEjqiTK2h2KedgFwzqQ": "250610T143229"
         }
@@ -2848,11 +2849,10 @@ class TestFieldEvidence:
 
     def test_both_lists_are_there_and_copied(self):
         from collections import deque
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _field_evidence
 
-        data = SimpleNamespace(
+        data = runtime_data(
             readiness_observations=deque([{"code": 15}]),
             region_starts_in_open_cycle=deque([{"what": "clean_room"}]),
             command_watches=deque([{"command": "start", "outcome": "started"}]),
@@ -2882,11 +2882,10 @@ class TestFieldEvidence:
 
     def test_the_held_command_is_there_without_its_rooms(self):
         """4.3.5: which command the rooms are read from after a skip."""
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.diagnostics import _field_evidence
 
-        data = SimpleNamespace(mission_command={
+        data = runtime_data(mission_command={
             "command": "start", "initiator": "localApp", "time": 1791645031,
             "regions": [{"region_id": "7", "type": "rid"},
                         {"region_id": "3", "type": "rid"}],
@@ -3049,7 +3048,7 @@ class TestMaintenanceReport:
             counter=0, count_used=90, count_remaining=0, minutes_remaining=-1,
             last_updated_ts=1700000000,
         )
-        data = SimpleNamespace(
+        data = runtime_data(
             parts_catalogue={"202": {"part_name": "Mop Washing System",
                                      "guide_url": "https://g"}},
             maintenance=SimpleNamespace(diagnostics=lambda: {"level": "ok", "items": []}),
@@ -3125,7 +3124,7 @@ class TestCapabilitiesInTheDiagnostics:
         early = {"cap": {"pose": 1, "pmaps": 4}, "sku": "i755840"}
         at_setup = compute(ConnectionType.LOCAL_PUSH, early, cloud=False)
         now = compute(ConnectionType.LOCAL_PUSH, {**early, "pmaps": [{"m": "v"}]}, cloud=False)
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             capabilities=now, capabilities_at_setup=at_setup,
         ))
         got = _capabilities(entry)
@@ -3139,7 +3138,7 @@ class TestCapabilitiesInTheDiagnostics:
 
         from custom_components.roomba_plus.diagnostics import _capabilities
 
-        assert _capabilities(SimpleNamespace(runtime_data=SimpleNamespace())) is None
+        assert _capabilities(SimpleNamespace(runtime_data=runtime_data())) is None
 
 
 class TestTheTravelRouteDecision:

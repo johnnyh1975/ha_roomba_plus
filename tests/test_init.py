@@ -25,6 +25,7 @@ from custom_components.roomba_plus import _SetupContext
 from custom_components.roomba_plus import _phase_spatial
 from custom_components.roomba_plus.models import MapCapability
 from tests.mission_records import archive_of, cloud_missions, cloud_with_maps, iso, record_of
+from tests.runtime_data import runtime_data
 
 
 class TestUnknownSkuIsReportedAfterSetup:
@@ -762,10 +763,10 @@ class TestSmallModuleHelpers:
 
     @pytest.mark.asyncio
     async def test_time_estimates_need_a_robot_and_survive_a_failure(self):
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None, prime_rest=None))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         robot = MagicMock(get_time_estimates=AsyncMock(side_effect=RuntimeError("cloud")))
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates is None
 
@@ -834,7 +835,7 @@ class TestTimeEstimatesStored:
         remembered = MagicMock(return_value=3)
         monkeypatch.setattr(sensor_rooms, "remember_confident_estimates", remembered)
         robot = MagicMock(get_time_estimates=AsyncMock(return_value={"x": 1}))
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_time_estimates=None))
         await init_mod._async_fetch_prime_time_estimates(entry)
         assert entry.runtime_data.prime_time_estimates == ("parsed", {"x": 1})
         remembered.assert_called_once_with(entry)
@@ -3414,7 +3415,7 @@ class TestPrimePrefixReload:
         robot = _PrefixSignalRobot()
         entry = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
         reload = MagicMock()
         monkeypatch.setattr(hass.config_entries, 'async_schedule_reload', reload)
         init_mod._reload_on_prime_prefix_change(hass, entry, robot)
@@ -3433,7 +3434,7 @@ class TestPrimePrefixReload:
         robot = _PrefixSignalRobot(changed=True)
         entry = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.SETUP_IN_PROGRESS)
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
         reload = MagicMock()
         monkeypatch.setattr(hass.config_entries, 'async_schedule_reload', reload)
         init_mod._reload_on_prime_prefix_change(hass, entry, robot)
@@ -3453,13 +3454,13 @@ class TestPrimePrefixReload:
         reload = MagicMock()
         monkeypatch.setattr(hass.config_entries, 'async_schedule_reload', reload)
         robot = _PrefixSignalRobot()
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
         init_mod._reload_on_prime_prefix_change(hass, entry, robot)
         stale_callback = robot.callback
         await entry._async_process_on_unload(hass)
         assert robot.callback is None
         replacement = _PrefixSignalRobot()
-        entry.runtime_data = SimpleNamespace(prime_robot=replacement, prime_rest=replacement)
+        entry.runtime_data = runtime_data(prime_robot=replacement, prime_rest=replacement)
         robot.change()
         stale_callback()
         reload.assert_not_called()
@@ -3477,7 +3478,7 @@ class TestPrimePrefixReload:
         robot = _PrefixSignalRobot()
         entry = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
         reload = AsyncMock(return_value=True)
         monkeypatch.setattr(hass.config_entries, 'async_reload', reload)
         init_mod._reload_on_prime_prefix_change(hass, entry, robot)
@@ -3494,7 +3495,7 @@ class TestPrimePrefixReload:
         robot = _PrefixSignalRobot()
         entry = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
         reload = MagicMock()
         monkeypatch.setattr(hass.config_entries, 'async_schedule_reload', reload)
         init_mod._reload_on_prime_prefix_change(hass, entry, robot)
@@ -3504,7 +3505,7 @@ class TestPrimePrefixReload:
         elif interrupted == 'state':
             entry._async_set_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS, None)
         else:
-            entry.runtime_data = SimpleNamespace(prime_robot=_PrefixSignalRobot())
+            entry.runtime_data = runtime_data(prime_robot=_PrefixSignalRobot())
         await hass.async_block_till_done()
         reload.assert_not_called()
         if interrupted != 'unload':
@@ -3515,7 +3516,7 @@ class TestPrimePrefixReload:
         """What a reload leaves: the old instance unloaded, a new one set up."""
         await entry._async_process_on_unload(hass)
         robot = _PrefixSignalRobot()
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
         init_mod._reload_on_prime_prefix_change(hass, entry, robot)
         return robot
 
@@ -3528,7 +3529,7 @@ class TestPrimePrefixReload:
         reload = MagicMock()
         monkeypatch.setattr(hass.config_entries, 'async_schedule_reload', reload)
         first = _PrefixSignalRobot()
-        entry.runtime_data = SimpleNamespace(prime_robot=first, prime_rest=first)
+        entry.runtime_data = runtime_data(prime_robot=first, prime_rest=first)
         init_mod._reload_on_prime_prefix_change(hass, entry, first)
         first.change()
         await hass.async_block_till_done()
@@ -3559,7 +3560,7 @@ class TestPrimePrefixReload:
             entry = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
             entry.add_to_hass(hass)
             robot = _PrefixSignalRobot()
-            entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot)
+            entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot)
             init_mod._reload_on_prime_prefix_change(hass, entry, robot)
             robot.change()
             entries.append(entry)

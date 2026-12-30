@@ -18,6 +18,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock as _MM
 from custom_components.roomba_plus import mission_store as ms_mod
 from custom_components.roomba_plus.mission_store import MissionStore
+from tests.runtime_data import runtime_data
 
 
 class TestConnectionType:
@@ -287,7 +288,7 @@ class TestModelAccessors:
             prime_names_for_history, prime_rooms_gone,
         )
 
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_room_names={"10": "Kitchen", "18": "Hall"},
             prime_former_room_names={"18": "Old hall", "19": "Raum1", "20": "Kitchen"},
         )
@@ -298,13 +299,12 @@ class TestModelAccessors:
         assert prime_rooms_gone(SimpleNamespace()) == set()
 
     def test_history_names_a_deleted_maps_rooms_by_that_map(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.models import (
             prime_names_for_history, prime_rooms_gone,
         )
 
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_room_names={"10": "Bedroom"}, prime_room_map_ids={"10": "NEW"},
             prime_room_names_by_map={"NEW": {"10": "Bedroom"}},
             prime_former_room_names={"OLD/10": "Kitchen", "OLD/12": "Den"},

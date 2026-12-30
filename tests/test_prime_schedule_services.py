@@ -21,6 +21,7 @@ import datetime as dt
 import copy
 import json
 import pathlib
+from tests.runtime_data import runtime_data
 
 
 def _options(schedule_id="S1", *, name="Regular Schedule", enabled=True,
@@ -57,7 +58,7 @@ class _Harness:
         self.read_fails = read_fails
         self.reads = 0
 
-        data = SimpleNamespace(
+        data = runtime_data(
             blid="BLID", prime_robot=self.robot, prime_rest=self.robot,
             prime_household_id="HH", prime_schedule_coordinator=MagicMock(),
         )
@@ -251,7 +252,6 @@ class TestFourSilentSignatureBugs:
 
     def _run_update(self, room_ids=None, lock=None):
         import asyncio
-        from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock, patch
 
         from roombapy_prime.models.schedules_dnd import HouseholdSchedule
@@ -270,7 +270,7 @@ class TestFourSilentSignatureBugs:
         entry = MagicMock()
         entry.entry_id = "E1"
         robot = AsyncMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_household_id="HH",
             prime_schedule_coordinator=MagicMock(),
         )
@@ -728,10 +728,9 @@ def _entry(containers):
     robot.delete_schedule = AsyncMock()
     entry = MagicMock()
     entry.entry_id = "e1"
-    entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="h1",
+    entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, prime_household_id="h1",
                                          prime_room_names={"11": "Kitchen", "13": "Hall"},
-                                         prime_schedule_coordinator=None,
-                                         roomba_reported_state=dict)
+                                         prime_schedule_coordinator=None)
     return entry, robot
 
 
@@ -834,7 +833,7 @@ class TestPrimeEntryFor:
 
         reg_entry = None if case == "unknown" else SimpleNamespace(config_entry_id="e1")
         cfg = SimpleNamespace(domain="hue" if case == "foreign" else pss.DOMAIN,
-                              runtime_data=SimpleNamespace(prime_robot=None, prime_rest=None, prime_household_id=None))
+                              runtime_data=runtime_data(prime_robot=None, prime_rest=None, prime_household_id=None))
         monkeypatch.setattr(er, "async_get", lambda _h: MagicMock(async_get=lambda _e: reg_entry))
         hass = MagicMock()
         hass.config_entries.async_get_entry.return_value = cfg
@@ -1259,7 +1258,7 @@ class TestEachGenerationGetsItsOwnWriter:
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        classic = SimpleNamespace(runtime_data=SimpleNamespace(connection_type=ConnectionType.LOCAL_PUSH))
+        classic = SimpleNamespace(runtime_data=runtime_data(connection_type=ConnectionType.LOCAL_PUSH))
         monkeypatch.setattr(pss, "entry_for", lambda _h, _e: (classic, None))
         calls = []
 
@@ -1289,7 +1288,7 @@ class TestEachGenerationGetsItsOwnWriter:
 
         from custom_components.roomba_plus.models import ConnectionType
 
-        prime = SimpleNamespace(runtime_data=SimpleNamespace(connection_type=ConnectionType.CLOUD_ONLY))
+        prime = SimpleNamespace(runtime_data=runtime_data(connection_type=ConnectionType.CLOUD_ONLY))
         monkeypatch.setattr(pss, "entry_for", lambda _h, _e: (prime, None))
         monkeypatch.setattr(pss, "_async_delete", AsyncMock(return_value={"deleted": "S1"}))
         monkeypatch.setattr(pss, "register_guarded",
@@ -1599,7 +1598,7 @@ class TestTheRobotAsTarget:
     async def test_the_read_back_goes_to_the_coordinator(self, monkeypatch):
         """Review K10, A13: switches and calendar show the result now."""
         coordinator = MagicMock()
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_schedule_coordinator=coordinator))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_schedule_coordinator=coordinator))
         containers = [("c1", [_options("S1")])]
         monkeypatch.setattr(pss, "async_read_schedule_containers", AsyncMock(return_value=containers))
         assert await pss._read_back(entry) is containers

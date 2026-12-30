@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.runtime_data import runtime_data
 from dataclasses import replace
 import asyncio
 from collections import defaultdict
@@ -574,13 +575,8 @@ class TestComputeHealthScore:
 
 def _make_entity(vacuum_state: dict, bbchg3: dict | None = None, bbrun: dict | None = None):
     """Minimal IRobotEntity mock for sensor value_fn tests."""
-    class _FakeRuntimeData:
-        mission_store = None
-        maintenance_store = None
-        robot_profile = None   # no profile → _estcap_to_mah returns raw estCap (scale=1.0)
-
     class _FakeConfigEntry:
-        runtime_data = _FakeRuntimeData()
+        runtime_data = runtime_data(mission_store=None, maintenance_store=None, robot_profile=None)
         options = {}
 
     class _FakeEntity:

@@ -38,6 +38,7 @@ from custom_components.roomba_plus.const import CONF_SMART_ZONE_HIDDEN
 from custom_components.roomba_plus.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
 from tests.mission_records import archive_of, archived, record_of
+from tests.runtime_data import runtime_data
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -3448,7 +3449,7 @@ def _flow(hass, *, options=None, state=None):
     entry.add_to_hass(hass)
     roomba = MagicMock()
     roomba.master_state = {"state": {"reported": state or {}}}
-    entry.runtime_data = SimpleNamespace(roomba=roomba)
+    entry.runtime_data = runtime_data(roomba=roomba)
     f = rp.SmartZoneNamingRepairFlow(entry)
     f.hass = hass
     f.flow_id = "f1"
@@ -3600,7 +3601,7 @@ class TestNewRoomsNotice:
         store.rooms = {r: SegRoom(id=r) for r in rooms}
         entry = MockConfigEntry(domain=DOMAIN, title="Upstairs", data={"blid": "B"})
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(room_seg_store=store)
+        entry.runtime_data = runtime_data(room_seg_store=store)
         flow = await rp.async_create_fix_flow(hass, f"zones_need_naming_{entry.entry_id}", None)
         flow.hass = hass
         return flow, store
@@ -3700,7 +3701,7 @@ class TestCounterReset:
 class TestObservedZones:
 
     def _entry(self, *, centroids, stuck, cloud=True, grid=True, entry_id="e1", title="Upstairs"):
-        data = SimpleNamespace(
+        data = runtime_data(
             cloud_coordinator=SimpleNamespace(observed_zone_centroids=centroids) if cloud else None,
             grid_store=SimpleNamespace(stuck_event_count=stuck) if grid else None)
         return SimpleNamespace(runtime_data=data, entry_id=entry_id, title=title)
@@ -3745,7 +3746,7 @@ class TestMaintenanceRepairFlow:
         tracker.can_mark_cleaned.return_value = can_clean
         for name in ("async_done", "async_snooze", "async_never_repair", "async_close_error_issue"):
             setattr(tracker, name, AsyncMock())
-        entry.runtime_data = SimpleNamespace(maintenance=tracker)
+        entry.runtime_data = runtime_data(maintenance=tracker)
         issue_id = f"{issue_id_part}{entry.entry_id}_x"
         ir.async_create_issue(
             hass, DOMAIN, issue_id, is_fixable=True, severity=ir.IssueSeverity.WARNING,
@@ -3887,11 +3888,10 @@ class TestMaintenanceRepairFlow:
         """4.5.0b2: our guide says how to clean the part, iRobot's article
         (from the help catalogue, for the robot's model) what the error
         means. A refusal reason has no code and no article."""
-        from types import SimpleNamespace
 
         mine = MockConfigEntry(domain=DOMAIN, title="Robo")
         mine.add_to_hass(hass)
-        mine.runtime_data = SimpleNamespace(
+        mine.runtime_data = runtime_data(
             prime_robot=None, help_catalogue={"error14": "https://help.example/8966.html"},
         )
         rp.async_sync_maintenance_issues(hass, mine, [], ("bin", 14))

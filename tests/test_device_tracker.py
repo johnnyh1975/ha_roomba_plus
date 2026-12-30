@@ -17,6 +17,7 @@ import pytest
 from tests.conftest import entry_mock, robot_mock, hass_mock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from tests.runtime_data import runtime_data
 
 
 def _make_tracker(map_capability_value: str = "smart"):
@@ -360,10 +361,9 @@ class TestPrimeReadsItsPhaseFromTheShadow:
         tracker.hass = hass_mock()
         tracker.hass.config.language = 'en'
         tracker._config_entry = MagicMock()
-        tracker._config_entry.runtime_data = SimpleNamespace(
+        tracker._config_entry.runtime_data = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=coordinator,
-            prime_live_rooms=None,
         )
         return tracker
 
@@ -754,12 +754,11 @@ class TestTheDockWorkingIsNotTheRobotCleaning:
         tracker.hass = hass_mock()
         tracker.hass.config.language = "en"
         tracker._config_entry = MagicMock()
-        tracker._config_entry.runtime_data = SimpleNamespace(
+        tracker._config_entry.runtime_data = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=SimpleNamespace(
                 data={"ro-currentstate": {"cleanMissionStatus": {"phase": phase}}}
             ),
-            prime_live_rooms=None,
         )
         return tracker
 
@@ -792,7 +791,6 @@ class TestTheTrackerListensWhereItReads:
 
     @pytest.mark.asyncio
     async def test_it_subscribes_to_the_status_coordinator(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.device_tracker import (
             RoombaDeviceTracker,
@@ -809,7 +807,7 @@ class TestTheTrackerListensWhereItReads:
         tracker.hass = hass_mock()
         tracker.async_on_remove = MagicMock()
         tracker._config_entry = MagicMock()
-        tracker._config_entry.runtime_data = SimpleNamespace(
+        tracker._config_entry.runtime_data = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=status,
             prime_coordinator=rooms,
@@ -865,7 +863,7 @@ class TestTrackerPrimeRooms:
     def test_an_unnamed_region_shows_its_id(self):
         t = _tracker({"Kitchen": "map/3"})
         report = SimpleNamespace(event=[SimpleNamespace(room=SimpleNamespace(region_id="9"), zone=None)])
-        data = SimpleNamespace(prime_coordinator=SimpleNamespace(data=report))
+        data = runtime_data(prime_coordinator=SimpleNamespace(data=report))
         assert t._resolve_prime_room(data) == "Room 9"
 
 

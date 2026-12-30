@@ -14,6 +14,7 @@ an absent button.
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests.runtime_data import runtime_data
 
 
 def _status(state, backend=object(), has_flag=True):
@@ -157,7 +158,7 @@ class TestVendorCapabilitiesAreReportedNotEnforced:
         from custom_components.roomba_plus.diagnostics import _vendor_capabilities
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_status_coordinator=SimpleNamespace(data=shadows)
         )
         return _vendor_capabilities(entry)
@@ -226,7 +227,7 @@ class TestTheGatesLiveInThreeShadows:
         from custom_components.roomba_plus.diagnostics import _vendor_capabilities
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_status_coordinator=SimpleNamespace(data=shadows)
         )
         return _vendor_capabilities(entry)
@@ -271,7 +272,6 @@ class TestFavouritesAreReportedInDiagnostics:
     """
 
     def _diag(self, favourites, option=None):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import (
@@ -280,7 +280,7 @@ class TestFavouritesAreReportedInDiagnostics:
         import custom_components.roomba_plus.diagnostics as diag
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_favorites=favourites)
+        entry.runtime_data = runtime_data(prime_favorites=favourites)
         entry.options = {} if option is None else {
             "prime_favorite_buttons": option
         }
@@ -309,7 +309,7 @@ class TestFavouritesAreReportedInDiagnostics:
         from unittest.mock import AsyncMock
 
         robot = SimpleNamespace(get_favorites_raw=AsyncMock(return_value={}))
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_robot=robot, prime_rest=robot,
             prime_favorites=[{"id": "F1"}, {"id": "F2"}],
             blid="B",
@@ -329,7 +329,7 @@ class TestFavouritesAreReportedInDiagnostics:
         from unittest.mock import AsyncMock
 
         robot = SimpleNamespace(get_favorites_raw=AsyncMock(return_value={}))
-        data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B")
+        data = runtime_data(prime_robot=robot, prime_rest=robot, prime_favorites=[], blid="B")
 
         assert self._run(data)["count"] == 0
 
@@ -337,7 +337,7 @@ class TestFavouritesAreReportedInDiagnostics:
         """Count and buttons_enabled, whichever tier answered."""
         from types import SimpleNamespace
 
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_robot=None, prime_rest=None,
             blid="B",
             cloud_coordinator=SimpleNamespace(data={"favorites": [{"n": 1}]}),

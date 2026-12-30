@@ -14,6 +14,7 @@ import pytest
 from custom_components.roomba_plus import mission_store as ms
 from custom_components.roomba_plus.mission_store import MissionStore
 from tests.mission_records import record_of
+from tests.runtime_data import runtime_data
 
 
 def _prime(rec_id: str, seconds: float, *, rid: str = "11", day: int = 1) -> dict:
@@ -38,7 +39,7 @@ def _sensor(store):
     s = PrimeRegionLastCleanedSensor.__new__(PrimeRegionLastCleanedSensor)
     s._region_id = "11"
     s._pmap_id = None
-    s._config_entry = SimpleNamespace(runtime_data=SimpleNamespace(mission_store=store))
+    s._config_entry = SimpleNamespace(runtime_data=runtime_data(mission_store=store))
     return s
 
 
@@ -136,7 +137,7 @@ class TestRoomNamesSurviveARestart:
         robot.download_map_bundle = AsyncMock(return_value=b"tgz")
         return SimpleNamespace(
             entry_id="E1",
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 prime_robot=robot, prime_rest=robot,
                 prime_room_names=dict(names or {}),
                 prime_room_map_ids={},

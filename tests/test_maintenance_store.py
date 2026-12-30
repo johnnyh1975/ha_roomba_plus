@@ -34,6 +34,7 @@ from homeassistant.util import dt as dt_util
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from tests.runtime_data import runtime_data
 
 
 _ep = sys.modules.get('homeassistant.helpers.entity_platform')
@@ -45,14 +46,9 @@ class _FakeMaintenanceStore:
             setattr(self, k, v)
 
 
-class _FakeRuntimeData:
-    def __init__(self, store):
-        self.maintenance_store = store
-
-
 class _FakeConfigEntry:
     def __init__(self, store, options=None):
-        self.runtime_data = _FakeRuntimeData(store)
+        self.runtime_data = runtime_data(maintenance_store=store)
         self.options = options or {}
 
 
@@ -2508,11 +2504,11 @@ def _tracker(hass, *, store=None, state=None, options=None, prime=False, parts=N
         coordinator = MagicMock()
         coordinator.data = parts or {}
         coordinator.async_refresh = AsyncMock()
-    entry.runtime_data = SimpleNamespace(
+    entry.runtime_data = runtime_data(
         blid="BLID1",
         maintenance_store=store or MaintenanceStore(),
         connection_type=ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH,
-        roomba_reported_state=lambda: state if state is not None else _980(),
+        reported=state if state is not None else _980(),
         mission_store=None,
         cloud_coordinator=cloud,
         parts_catalogue={},

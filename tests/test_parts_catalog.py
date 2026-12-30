@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.roomba_plus import parts_catalog as pc
+from tests.runtime_data import runtime_data
 
 CATALOGUE = {
     "buyPartsUrl": "https://store.example/parts",
@@ -134,7 +135,7 @@ class TestTheEntriesHearOfIt:
 
     @pytest.mark.asyncio
     async def test_a_loaded_catalogue_is_announced(self):
-        data = SimpleNamespace(blid="B1", parts_catalogue={})
+        data = runtime_data(blid="B1", parts_catalogue={})
         sent = []
         with patch.object(pc, "async_fetch_catalogue", AsyncMock(return_value={"35": {"part_name": "Filter"}})), \
                 patch.object(pc, "async_fetch_help", AsyncMock(return_value={})), \
@@ -145,7 +146,7 @@ class TestTheEntriesHearOfIt:
 
     @pytest.mark.asyncio
     async def test_an_empty_one_is_not(self):
-        data = SimpleNamespace(blid="B1", parts_catalogue={})
+        data = runtime_data(blid="B1", parts_catalogue={})
         sent = []
         with patch.object(pc, "async_fetch_catalogue", AsyncMock(return_value={})), \
                 patch.object(pc, "async_fetch_help", AsyncMock(return_value={})), \
@@ -187,7 +188,7 @@ class TestTheHelpCatalogue:
         assert pc.parse_help(payload) == {}
 
     def test_classic_and_prime_number_charging_errors_differently(self):
-        data = SimpleNamespace(help_catalogue=pc.parse_help(HELP))
+        data = runtime_data(help_catalogue=pc.parse_help(HELP))
         assert pc.help_url_for(data, 104, prime=False).endswith("/19560.html")
         assert pc.help_url_for(data, 104, prime=True).endswith("/10604.html")
         assert pc.help_url_for(data, 121, prime=False).endswith("/26166.html")
@@ -195,7 +196,7 @@ class TestTheHelpCatalogue:
         assert pc.help_url_for(data, 2, prime=False).endswith("/8957.html")
 
     def test_no_link_without_an_entry(self):
-        data = SimpleNamespace(help_catalogue=pc.parse_help(HELP))
+        data = runtime_data(help_catalogue=pc.parse_help(HELP))
         assert pc.help_url_for(data, 48, prime=False) is None
         assert pc.help_url_for(data, 0, prime=False) is None
         assert pc.help_url_for(SimpleNamespace(), 2, prime=False) is None
@@ -229,7 +230,7 @@ class TestTheHelpCatalogue:
 
     @pytest.mark.asyncio
     async def test_it_is_read_with_the_parts_catalogue(self):
-        data = SimpleNamespace(blid="B1", parts_catalogue={}, help_catalogue={})
+        data = runtime_data(blid="B1", parts_catalogue={}, help_catalogue={})
         with patch.object(pc, "async_fetch_catalogue", AsyncMock(return_value={})), \
                 patch.object(pc, "async_fetch_help", AsyncMock(return_value={"error2": "https://h/2"})):
             await pc.async_load_into(MagicMock(), data, "R980020")

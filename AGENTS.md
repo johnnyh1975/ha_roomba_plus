@@ -44,6 +44,9 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
 3. **Build objects through their constructors in tests.** Setting
    private attributes by hand on an object made without `__init__` hid a
    missing attribute that broke presence scheduling on every Prime robot.
+   A config entry's runtime data comes from `runtime_data()`
+   (`tests/runtime_data.py`), the real `RoombaData`: it refuses a field that
+   does not exist.
 4. **A task started with `async_create_task` catches what it can
    expect**, such as an unreachable robot. Otherwise the error surfaces only
    as "Task exception was never retrieved".

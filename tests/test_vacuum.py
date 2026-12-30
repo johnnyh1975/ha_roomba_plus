@@ -32,6 +32,7 @@ from types import SimpleNamespace
 from custom_components.roomba_plus import vacuum as vac
 from custom_components.roomba_plus.const import POSE_POINT_CM_TO_MM
 from homeassistant.components.vacuum import VacuumActivity
+from tests.runtime_data import runtime_data
 
 
 _ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
@@ -3550,7 +3551,7 @@ class TestTheCleanAreaWarningIsForRobotsThatCould:
         from custom_components.roomba_plus import vacuum as vacuum_mod
 
         fake = types.SimpleNamespace(
-            _config_entry=types.SimpleNamespace(runtime_data=types.SimpleNamespace()),
+            _config_entry=types.SimpleNamespace(runtime_data=runtime_data()),
             vacuum_state={"cap": cap} if cap is not None else {}, _blid="BLID980",
         )
         fake._capabilities = lambda: IRobotVacuum._capabilities(fake)

@@ -39,6 +39,7 @@ from custom_components.roomba_plus.const import (
 )
 from custom_components.roomba_plus.models import ConnectionType, MapCapability
 from tests.test_const import STATE_600, STATE_980, STATE_I7, STATE_I7_PLUS
+from tests.runtime_data import runtime_data
 
 LOCAL = ConnectionType.LOCAL_PUSH
 PRIME = ConnectionType.CLOUD_ONLY
@@ -201,7 +202,6 @@ class TestAnR6LeavesThe900Profile:
 
     @staticmethod
     def _entry(hass):
-        from types import SimpleNamespace
 
         from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -215,7 +215,7 @@ class TestAnR6LeavesThe900Profile:
         maintenance.baseline_estcap = 470.0  # 1750 / 3.73
         learned.record_estcap_observation(470.0)
         learned.record_estcap_observation(468.0)
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             maintenance_store=maintenance, robot_profile_store=learned,
         )
         return entry
@@ -323,7 +323,7 @@ class TestSmartScrub:
         from custom_components.roomba_plus.models import ConnectionType
 
         shadows = {"classic": {"cap": cap}} if cap is not None else {}
-        return SimpleNamespace(runtime_data=SimpleNamespace(
+        return SimpleNamespace(runtime_data=runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY,
             prime_status_coordinator=SimpleNamespace(data=shadows),
         ))
@@ -358,7 +358,7 @@ class TestSmartScrub:
 
         def entry(reported):
             roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
-            return SimpleNamespace(runtime_data=SimpleNamespace(
+            return SimpleNamespace(runtime_data=runtime_data(
                 connection_type=ConnectionType.LOCAL_PUSH, roomba=roomba,
             ))
 
@@ -417,7 +417,7 @@ class TestASilentCleanBase:
         from types import SimpleNamespace
 
         at_setup = compute(LOCAL, reported, cloud=False)
-        data = SimpleNamespace(
+        data = runtime_data(
             roomba=SimpleNamespace(master_state={"state": {"reported": reported}}),
             capabilities=at_setup, capabilities_at_setup=at_setup,
         )

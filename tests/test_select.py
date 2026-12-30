@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.runtime_data import runtime_data
 import pytest
 
 from tests.conftest import robot_mock
@@ -1453,9 +1454,10 @@ def _zone_select_m(hass, *, has_cloud=False, account=None, options=None):
     exists), whether or not it has answered; defaults to `has_cloud`."""
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"}, options=options or {})
     entry.add_to_hass(hass)
-    entry.runtime_data = SimpleNamespace(
-        has_cloud=has_cloud,
-        cloud_coordinator=MagicMock() if (has_cloud if account is None else account) else None,
+    # One that has not answered yet has no data.
+    entry.runtime_data = runtime_data(
+        cloud_coordinator=MagicMock(**({} if has_cloud else {"data": None}))
+        if (has_cloud if account is None else account) else None,
     )
     s = sel.SmartZoneSelect.__new__(sel.SmartZoneSelect)
     s._config_entry = entry
@@ -1486,8 +1488,7 @@ def _build(cls, hass, state):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"},
                             options={"smart_zone_data": {"3": {"name": "Kitchen"}}})
     entry.add_to_hass(hass)
-    entry.runtime_data = SimpleNamespace(has_cloud=False, roomba=roomba, room_seg_store=None,
-                                         cloud_coordinator=None, map_capability=None)
+    entry.runtime_data = runtime_data(roomba=roomba)
     params = inspect.signature(cls.__init__).parameters
     if cls is sel.SimpleRoombaSelect:
         e = cls(roomba, "B", sel._CLEANING_PASSES_DESC)

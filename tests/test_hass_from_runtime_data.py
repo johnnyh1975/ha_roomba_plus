@@ -19,6 +19,7 @@ import pytest
 
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from tests.runtime_data import runtime_data
 from custom_components.roomba_plus.prime_room_map import (
     SIGNAL_PRIME_ROOM_NAMES,
     async_build_prime_floor_plan,
@@ -78,9 +79,7 @@ class TestTheRoomNamesAnnounceThemselves:
             sensor.hass = hass
             sensor._config_entry = SimpleNamespace(
                 entry_id="E1",
-                runtime_data=SimpleNamespace(
-                    prime_status_coordinator=None, cloud_coordinator=None
-                ),
+                runtime_data=runtime_data(),
             )
             sensor.async_write_ha_state = MagicMock()
             with patch.object(IRobotEntity, "async_added_to_hass", AsyncMock()):

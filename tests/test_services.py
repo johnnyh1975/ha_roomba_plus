@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from tests.mission_records import cloud_missions, record_of
+from tests.runtime_data import runtime_data
 
 
 @pytest.fixture(autouse=True)
@@ -527,7 +528,7 @@ class TestTheResetActionsAreMaintenanceDone:
         tracker = MagicMock()
         tracker.item.return_value = SimpleNamespace(id="replace.filter")
         tracker.async_done = AsyncMock()
-        entry = SimpleNamespace(domain=DOMAIN, runtime_data=SimpleNamespace(maintenance=tracker))
+        entry = SimpleNamespace(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
         call = SimpleNamespace(hass=MagicMock(), service="reset_filter",
                                data={"entity_id": ["vacuum.robo"]})
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
@@ -1861,11 +1862,10 @@ class TestPrimeBackupsCaptureTheCloud:
     """
 
     def _entry(self, robot=None, household="HH"):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_household_id=household
         )
         return entry
@@ -3234,7 +3234,7 @@ def _robot_entity(hass, *, prime=True):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "PB"})
     entry.add_to_hass(hass)
     robot = MagicMock(set_dnd_settings=AsyncMock())
-    entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot if prime else None,
+    entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot if prime else None,
                                          prime_household_id="h1" if prime else None)
     eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "PB_vac", config_entry=entry,
                                                  suggested_object_id="robbie").entity_id
@@ -3257,9 +3257,9 @@ def _two_vacuums(hass):
 def _fav_entity(hass, *, kind, has_cloud=True):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
     entry.add_to_hass(hass)
-    entry.runtime_data = SimpleNamespace(
+    entry.runtime_data = runtime_data(
         connection_type=ConnectionType.CLOUD_ONLY if kind == "prime" else ConnectionType.LOCAL_PUSH,
-        has_cloud=has_cloud)
+        cloud_coordinator=SimpleNamespace(data={}) if has_cloud else None)
     eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, f"{kind}_vac", config_entry=entry,
                                                  suggested_object_id=kind).entity_id
     return eid, entry
@@ -3278,7 +3278,7 @@ def _maint_entity(hass, *, prime, store=True, hours=None):
     entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
     entry.add_to_hass(hass)
     maint = MagicMock(async_save=AsyncMock()) if store else None
-    data = SimpleNamespace(
+    data = runtime_data(
         connection_type=ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH,
         maintenance_store=maint, blid="B",
         # The shapes the robots send (4.5.0b4): the fixture used to build
@@ -3288,7 +3288,7 @@ def _maint_entity(hass, *, prime, store=True, hours=None):
             "ro-currentstate": {"runtimeStats": {"hr": hours, "min": 12}},
             "ro-stats": {"runtimestats": {"hr": 7, "min": 57}, "bbsys": {"hr": 7354, "min": 0}},
         }),
-        roomba_reported_state=lambda: {"bbrun": {"hr": hours}})
+        reported={"bbrun": {"hr": hours}})
     entry.runtime_data = data
     eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "B_vac", config_entry=entry,
                                                  suggested_object_id="robbie").entity_id
@@ -3515,12 +3515,12 @@ class TestResetRobotProfile:
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
         rps = MagicMock(async_reset=AsyncMock())
-        entry.runtime_data = SimpleNamespace(robot_profile_store=rps)
+        entry.runtime_data = runtime_data(robot_profile_store=rps)
         eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "B_vac", config_entry=entry,
                                                      suggested_object_id="robbie").entity_id
         entry2 = MockConfigEntry(domain=DOMAIN, data={"blid": "C"})
         entry2.add_to_hass(hass)
-        entry2.runtime_data = SimpleNamespace(robot_profile_store=None)
+        entry2.runtime_data = runtime_data(robot_profile_store=None)
         eid2 = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "C_vac", config_entry=entry2,
                                                       suggested_object_id="other").entity_id
         await svc.async_handle_reset_robot_profile(_call(hass, entity_id=[eid, eid2, "vacuum.nobody"]))
@@ -3531,7 +3531,7 @@ class TestResetRobotProfile:
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
         rps = MagicMock(async_reset=AsyncMock())
-        entry.runtime_data = SimpleNamespace(robot_profile_store=rps)
+        entry.runtime_data = runtime_data(robot_profile_store=rps)
         eid = er.async_get(hass).async_get_or_create("vacuum", DOMAIN, "B_vac", config_entry=entry,
                                                      suggested_object_id="robbie").entity_id
         await svc.async_handle_reset_robot_profile(_call(hass, entity_id=eid))
@@ -3566,7 +3566,7 @@ class TestMaintenanceChangeReachesTheEntities:
         roomba.master_state = {"state": {"reported": {}}}
         entry = MockConfigEntry(domain=DOMAIN, data={"blid": "B"})
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(blid="B")
+        entry.runtime_data = runtime_data(blid="B")
         e = _Remaining(roomba, "B")
         e._config_entry = entry
         monkeypatch.setattr(IRobotEntity, "_async_update_device_name", AsyncMock())
@@ -3724,7 +3724,7 @@ class TestMaintenanceActions:
         )
 
     def _entry(self, tracker, domain=DOMAIN):
-        return SimpleNamespace(domain=domain, runtime_data=SimpleNamespace(maintenance=tracker))
+        return SimpleNamespace(domain=domain, runtime_data=runtime_data(maintenance=tracker))
 
     @pytest.mark.asyncio
     async def test_done_and_snooze_reach_the_tracker_once_per_robot(self):
@@ -3745,8 +3745,8 @@ class TestMaintenanceActions:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("entry", [
-        SimpleNamespace(domain="other", runtime_data=SimpleNamespace(maintenance=object())),
-        SimpleNamespace(domain=DOMAIN, runtime_data=SimpleNamespace(maintenance=None)),
+        SimpleNamespace(domain="other", runtime_data=runtime_data(maintenance=object())),
+        SimpleNamespace(domain=DOMAIN, runtime_data=runtime_data(maintenance=None)),
     ])
     async def test_an_entity_without_maintenance_is_refused(self, entry):
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
@@ -3763,7 +3763,7 @@ class TestForgetLearnedAction:
     async def test_it_reaches_the_tracker(self):
         tracker = MagicMock()
         tracker.async_forget_learned = AsyncMock(return_value=[])
-        entry = SimpleNamespace(domain=DOMAIN, runtime_data=SimpleNamespace(maintenance=tracker))
+        entry = SimpleNamespace(domain=DOMAIN, runtime_data=runtime_data(maintenance=tracker))
         with patch.object(svc, "_resolve_config_entry_from_entity", return_value=entry):
             await svc.async_handle_maintenance_forget_learned(SimpleNamespace(
                 hass=MagicMock(), service="maintenance_forget_learned",
@@ -4842,7 +4842,7 @@ class TestAZoneTakesNothingSetForARoom:
         coordinator = SimpleNamespace(
             data={}, regions=[{"id": "4", "name": "Kuchnia"}], zones=[{"id": "4", "name": "Rug"}])
         return SimpleNamespace(
-            runtime_data=SimpleNamespace(cloud_coordinator=coordinator), options=options)
+            runtime_data=runtime_data(cloud_coordinator=coordinator), options=options)
 
     def test_the_zone_goes_by_its_own_name(self):
         from custom_components.roomba_plus.services import _classic_zone_ids

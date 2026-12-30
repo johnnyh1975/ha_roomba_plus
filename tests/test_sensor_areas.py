@@ -9,6 +9,7 @@ import pytest
 from custom_components.roomba_plus import sensor_areas as sa
 from custom_components.roomba_plus.mission_store import MissionStore
 from tests.mission_records import record_of
+from tests.runtime_data import runtime_data
 
 _AREAS = {"Kitchen": "kitchen", "Küche": "kitchen", "Hall": "hall"}
 
@@ -16,11 +17,7 @@ _AREAS = {"Kitchen": "kitchen", "Küche": "kitchen", "Hall": "hall"}
 def _entry(entry_id, title, records, default=None):
     store = MissionStore()
     store._records = list(records)
-    data = SimpleNamespace(
-        mission_store=store, has_cloud=False, cloud_coordinator=None,
-        prime_room_names={}, umf_aligner=None, blid="B",
-        roomba_reported_state=lambda: {},
-    )
+    data = runtime_data(mission_store=store)
     return SimpleNamespace(entry_id=entry_id, title=title, runtime_data=data)
 
 
@@ -68,10 +65,8 @@ class TestTheHousehold:
         assert sa.household_area_history(hass)["hall"]["vacuum"]["robot"] == "S9"
 
     def test_a_robot_not_loaded_or_broken_is_left_out(self):
-        broken = SimpleNamespace(entry_id="x", title="X", runtime_data=SimpleNamespace(
+        broken = SimpleNamespace(entry_id="x", title="X", runtime_data=runtime_data(
             mission_store=SimpleNamespace(room_cleaning_history_by_mode=MagicMock(side_effect=RuntimeError)),
-            has_cloud=False, cloud_coordinator=None, prime_room_names={}, umf_aligner=None,
-            roomba_reported_state=lambda: {},
         ))
         unloaded = SimpleNamespace(entry_id="u", title="U", runtime_data=None)
         hass = _hass(broken, unloaded, _entry("r", "Roomba", ROOMBA))
@@ -150,7 +145,7 @@ class TestSetup:
 
 class TestEdges:
     def test_a_robot_without_a_store(self):
-        entry = SimpleNamespace(entry_id="x", title="X", runtime_data=SimpleNamespace(mission_store=None))
+        entry = SimpleNamespace(entry_id="x", title="X", runtime_data=runtime_data(mission_store=None))
         assert sa._robot_history(MagicMock(), entry) == {}
 
     @pytest.mark.asyncio

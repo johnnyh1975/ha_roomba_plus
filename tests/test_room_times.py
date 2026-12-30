@@ -15,6 +15,7 @@ import pytest
 from custom_components.roomba_plus import room_times as rt
 from custom_components.roomba_plus.mission_timeline import ROOM, ZONE, read_timeline
 from tests.mission_records import iso, record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 def _room(rid, ts, status=0, area=100, pass_area=80):
@@ -262,10 +263,10 @@ class TestTheEstimatesUseThem:
         from custom_components.roomba_plus.const import CONF_BLID  # noqa: F401 - import check only
 
         cc = SimpleNamespace(regions=[])
-        runtime = SimpleNamespace(
+        runtime = runtime_data(
             cloud_coordinator=cc,
             robot_profile_store=SimpleNamespace(room_estimate_cache=cache),
-            roomba_reported_state=lambda: state,
+            reported=state,
             prime_status_coordinator=None,
         )
         return SimpleNamespace(runtime_data=runtime)

@@ -29,6 +29,7 @@ from custom_components.roomba_plus.const import MISSION_END_PHASES
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 from tests.conftest import TEST_CONFIG_DIR, hass_mock, entry_mock
 from tests.mission_records import cloud_missions, cloud_with_maps, record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 def _started(seconds_ago: int) -> int:
@@ -151,31 +152,20 @@ def _make_entry(store, map_capability_val="none", room_seg_store=None,
     _room_seg_store = room_seg_store
     _cloud_coordinator = cloud_coordinator
 
-    class _FakeData:
-        mission_store     = store
-        last_error_code   = None
-        last_error_at     = None
-        last_error_zone   = None
-        map_capability    = cap
-        # F6g — consecutive_skips counter; needs a real MaintenanceStore
-        class _FakeMaintenanceStore:
-            consecutive_skips = 0
-        maintenance_store = _FakeMaintenanceStore()
-
-        @property
-        def room_seg_store(self):
-            return _room_seg_store
-
-        @property
-        def cloud_coordinator(self):
-            return _cloud_coordinator
-
-        @property
-        def has_cloud(self):
-            return _cloud_coordinator is not None and _cloud_coordinator.data is not None
+    class _FakeMaintenanceStore:
+        consecutive_skips = 0
 
     class _FakeEntry:
-        runtime_data = _FakeData()
+        runtime_data = runtime_data(
+            mission_store=store,
+            last_error_code=None,
+            last_error_at=None,
+            last_error_zone=None,
+            map_capability=cap,
+            maintenance_store=_FakeMaintenanceStore(),
+            room_seg_store=_room_seg_store,
+            cloud_coordinator=_cloud_coordinator,
+        )
         entry_id     = "test_entry"
         title        = "Test Robot"  # v2.9.0 EVENT-BUS — used in event payloads
 
@@ -2640,11 +2630,8 @@ class TestMergedTopLevelHelper:
         """Some test/fake entries have no .roomba at all — must degrade to {}."""
         from custom_components.roomba_plus.callbacks import _merged_top_level
 
-        class _NoRoombaData:
-            pass
-
         class _Entry:
-            runtime_data = _NoRoombaData()
+            runtime_data = runtime_data()
 
         assert _merged_top_level(_Entry(), {}, "bbrun") == {}
 
@@ -4837,7 +4824,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
 
         profile = SimpleNamespace(room_estimate_cache={})
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(robot_profile_store=profile)
+            runtime_data=runtime_data(robot_profile_store=profile)
         )
 
         _remember_measured_room_time(entry, "Hallway", 989.8)
@@ -4856,7 +4843,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
         from custom_components.roomba_plus.room_times import mission_keys
 
         profile = SimpleNamespace(room_estimate_cache={}, room_runs=[])
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=profile))
+        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
 
         _remember_measured_room_time(entry, "Hallway", 989.8, mode=2, mission_start_ts=1_795_000_000)
 
@@ -4875,7 +4862,7 @@ class TestTheRobotLearnsItsOwnRoomTimes:
 
         profile = SimpleNamespace(room_estimate_cache={})
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(robot_profile_store=profile)
+            runtime_data=runtime_data(robot_profile_store=profile)
         )
 
         for bad in (None, 0, -5):
@@ -4931,7 +4918,7 @@ class TestLastCleanedRoomsReportsWhatWasCleaned:
 
         return _observed_rooms(
             SimpleNamespace(
-                runtime_data=SimpleNamespace(
+                runtime_data=runtime_data(
                     mission_timer_store=SimpleNamespace(
                         planned_rooms=planned, current_room_idx=index
                     )
@@ -4998,7 +4985,7 @@ class TestMeasuredRoomTimesAverage:
 
         profile = SimpleNamespace(room_estimate_cache={})
         return profile, SimpleNamespace(
-            runtime_data=SimpleNamespace(robot_profile_store=profile)
+            runtime_data=runtime_data(robot_profile_store=profile)
         )
 
     def test_four_runs_average(self) -> None:
@@ -6108,21 +6095,21 @@ class TestProfileStoreLearning:
 class TestSmallHelpers:
 
     def test_observed_rooms_are_the_planned_ones_up_to_the_current(self):
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             mission_timer_store=SimpleNamespace(planned_rooms=["A", "B", "C"], current_room_idx=1)))
         assert cb._observed_rooms(entry) == ["A", "B"]
 
     def test_observed_rooms_survive_a_broken_store(self):
         """A broken store is "nothing tracked" -- None, so the record
         falls back to the requested rooms -- not "nothing cleaned"."""
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             mission_timer_store=SimpleNamespace(planned_rooms=["A"], current_room_idx="x")))
         assert cb._observed_rooms(entry) is None
 
     @pytest.mark.parametrize("room,seconds", [(None, 60), ("Kitchen", 0), ("Kitchen", -5)])
     def test_no_room_or_no_time_is_not_remembered(self, room, seconds):
         profile = MagicMock()
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=profile))
+        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
         cb._remember_measured_room_time(entry, room, seconds)
         profile.room_estimate_cache.__setitem__.assert_not_called()
 
@@ -6131,7 +6118,7 @@ class TestSmallHelpers:
             def get(self, *_a):
                 raise RuntimeError("corrupt")
 
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             robot_profile_store=SimpleNamespace(room_estimate_cache=_Bad())))
         cb._remember_measured_room_time(entry, "Kitchen", 120)   # must not raise
 
@@ -6418,7 +6405,7 @@ class TestAReachedRoomIsNotACleanedRoom:
 
     @staticmethod
     def _entry(planned, index):
-        return SimpleNamespace(runtime_data=SimpleNamespace(
+        return SimpleNamespace(runtime_data=runtime_data(
             mission_timer_store=SimpleNamespace(planned_rooms=planned, current_room_idx=index)))
 
     def test_the_last_room_needs_work_to_count(self):
@@ -6492,7 +6479,7 @@ class TestAReachedRoomIsNotACleanedRoom:
         mts.mission_id = "B_7"
         mts.planned_rooms = ["Kitchen", "Office", "Hall"]
         mts.current_room_idx = 1
-        entry = SimpleNamespace(entry_id="e", runtime_data=SimpleNamespace(mission_timer_store=mts))
+        entry = SimpleNamespace(entry_id="e", runtime_data=runtime_data(mission_timer_store=mts))
         with patch.object(MissionTimerStore, "_schedule_save"):
             cb_mod._leave_room_sent_home(MagicMock(), entry)
             cb_mod._leave_room_sent_home(MagicMock(), entry)   # the last room's pause + dock
@@ -6508,11 +6495,11 @@ class TestAReachedRoomIsNotACleanedRoom:
         no_mission = MissionTimerStore()
         no_mission.planned_rooms = ["Kitchen"]
         for mts in (whole_home, no_mission):
-            entry = SimpleNamespace(entry_id="e", runtime_data=SimpleNamespace(mission_timer_store=mts))
+            entry = SimpleNamespace(entry_id="e", runtime_data=runtime_data(mission_timer_store=mts))
             cb_mod._leave_room_sent_home(MagicMock(), entry)
             assert mts.skipped_rooms == []
         cb_mod._leave_room_sent_home(
-            MagicMock(), SimpleNamespace(entry_id="e", runtime_data=SimpleNamespace())
+            MagicMock(), SimpleNamespace(entry_id="e", runtime_data=runtime_data())
         )
 
     def test_the_phase_sends_it_once_and_only_mid_mission(self):
@@ -6583,7 +6570,7 @@ class TestAReachedRoomIsNotACleanedRoom:
         callback_ = self._cb()
         ms = callback_.state
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 mission_timer_store=SimpleNamespace(
                     planned_rooms=["Kitchen", "Office"], current_room_idx=1,
                     clear=lambda *_a: None,
@@ -6656,14 +6643,11 @@ class TestTheCloudMergeIsShownAtOnce:
 
         from custom_components.roomba_plus.callbacks import learn_room_times_from_store
 
-        def _broken():
-            raise RuntimeError("no state")
-
         store = MagicMock()
         store.learn_room_times.return_value = (1, 1)
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             robot_profile_store=SimpleNamespace(room_estimate_cache={}, room_times_learned=[]),
-            roomba_reported_state=_broken,
+            roomba=SimpleNamespace(master_state=None),  # reading the state raises
         ))
         assert learn_room_times_from_store(entry, store, {}, None) == (1, 1)
         assert store.learn_room_times.call_args.args[4] is None
@@ -6782,7 +6766,7 @@ class TestGuessedRoomsWaitForTheCloud:
     def _entry(planned, cloud=True):
         from types import SimpleNamespace
 
-        return SimpleNamespace(runtime_data=SimpleNamespace(
+        return SimpleNamespace(runtime_data=runtime_data(
             cloud_coordinator=object() if cloud else None,
             mission_timer_store=SimpleNamespace(planned_rooms=planned),
         ))
@@ -6873,7 +6857,6 @@ class TestLiveRoomTimesOnlyWithoutACloudAccount:
     under the mission's cleaning mode."""
 
     def _advance(self, cloud, state, op_mode):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
 
         from custom_components.roomba_plus import callbacks as cb
@@ -6885,9 +6868,9 @@ class TestLiveRoomTimesOnlyWithoutACloudAccount:
                         time_in_current_room_sec=600.0)
         mts.advance_room.return_value = True
         entry = MagicMock(entry_id="e", title="Robot")
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             cloud_coordinator=object() if cloud else None,
-            roomba_reported_state=lambda: state,
+            reported=state,
         )
         with patch.object(cb, "_room_transition_confidence_ok", return_value=True), \
              patch.object(cb, "_remember_measured_room_time") as remember:
@@ -7710,7 +7693,7 @@ class TestSilentFailuresSayWhichRobot:
     def _entry(**runtime):
         from types import SimpleNamespace
 
-        return SimpleNamespace(title="Upstairs", entry_id="e1", runtime_data=SimpleNamespace(**runtime))
+        return SimpleNamespace(title="Upstairs", entry_id="e1", runtime_data=runtime_data(**runtime))
 
     def test_unreadable_room_tracking_falls_back_and_says_so(self, caplog):
         from types import SimpleNamespace
@@ -7800,7 +7783,7 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
 
     def test_the_cloud_refresh_checks_and_asks_for_a_save(self):
         profile = SimpleNamespace(travel_checks=[])
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=profile))
+        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
         timeline = {"finEvents": [
             {"type": "room", "ts": 1, "room": {"rid": "2"}},
             {"type": "room", "ts": 2, "room": {"rid": "1"}},
@@ -7816,7 +7799,7 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
         assert cb.check_travel_rooms(entry, store) is False
 
     def test_no_profile_no_check(self):
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(robot_profile_store=None))
+        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=None))
         assert cb.check_travel_rooms(entry, SimpleNamespace(records=records_of([]))) is False
 
 
@@ -7954,9 +7937,8 @@ class TestTheLastRoomCompletes:
         ms.ran_in_room = ran
         entry = SimpleNamespace(
             entry_id="entry-1", title="Robbie", options={},
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 mission_timer_store=mts, cloud_coordinator=cloud,
-                roomba_reported_state=dict,
             ),
         )
         if monkeypatch is not None:
@@ -8532,7 +8514,7 @@ class TestHowAMissionEnds:
         ms.mission_error_code = error_code
         ms.stuck_cleared_ts = 10_000.0 - cleared_ago if cleared_ago is not None else 0.0
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(mission_timer_store=None, mission_store=None,
+            runtime_data=runtime_data(mission_timer_store=None, mission_store=None,
                                          cloud_coordinator=None),
             async_create_task=lambda _hass, _coro, **_kw: None,
             entry_id="e",

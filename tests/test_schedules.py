@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.runtime_data import runtime_data
 import datetime as dt
 from types import SimpleNamespace
 from typing import Any
@@ -282,10 +283,9 @@ class TestThePayload:
         coordinator.data = containers
         coordinator.room_names = {"12": "Kitchen"}
         coordinator.quiet_hours = SimpleNamespace(daily_start=22 * 60, daily_end=7 * 60)
-        runtime = SimpleNamespace(
+        runtime = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY, roomba=None, blid="0123456789ABCDEF",
             presence_manager=None, prime_schedule_coordinator=coordinator,
-            roomba_reported_state=dict,
         )
         return SimpleNamespace(entry_id="e1", options={}, runtime_data=runtime)
 

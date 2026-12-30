@@ -8,6 +8,7 @@ from hypothesis import given, strategies as st
 import pytest
 
 from custom_components.roomba_plus import battery_estimate as be
+from tests.runtime_data import runtime_data
 
 
 def _regular(clock, level=50, *, phase="charge", start=0.0):
@@ -54,7 +55,7 @@ class TestCarriedForward:
         """@msva17's j9+ uses 0.75 % a minute, not the default."""
         clock = be.BatteryClock()
         last = _regular(clock, 42, phase="run")
-        data = SimpleNamespace(battery_clock=clock)
+        data = runtime_data(battery_clock=clock)
         assert be.estimated_level(data, last + 1200, 0.75) == 27
 
     @pytest.mark.parametrize("level", [0, 100])

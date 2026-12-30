@@ -58,6 +58,7 @@ from custom_components.roomba_plus.const import SQFT_TO_M2
 from custom_components.roomba_plus.mission_record import ERROR_RESULTS
 from custom_components.roomba_plus.mission_record import ATTRIBUTES
 from tests.mission_records import archive_of, archived, cloud_mission, cloud_missions, iso, record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 _make_record_counter = 0
@@ -252,12 +253,8 @@ def _store_with_v192_fixes(*records) -> MissionStore:
 
 
 def _make_entity(store: MissionStore):
-    class _FakeRuntimeData:
-        mission_store = store
-        maintenance_store = None
-
     class _FakeConfigEntry:
-        runtime_data = _FakeRuntimeData()
+        runtime_data = runtime_data(mission_store=store, maintenance_store=None)
         options = {}
 
     class _FakeEntity:
@@ -320,40 +317,27 @@ def _make_store_v200_callbacks():
     return store
 
 
-def _make_entry(store, map_capability_val="none", zone_store=None,
+def _make_entry(store, map_capability_val="none",
                 cloud_coordinator=None):
     """Build a minimal config entry stub for callback tests."""
     from custom_components.roomba_plus.models import MapCapability
 
     cap = MapCapability(map_capability_val)
-    _zone_store = zone_store
     _cloud_coordinator = cloud_coordinator
 
-    class _FakeData:
-        mission_store     = store
-        last_error_code   = None
-        last_error_at     = None
-        last_error_zone   = None
-        map_capability    = cap
-        # F6g — consecutive_skips counter; needs a real MaintenanceStore
-        class _FakeMaintenanceStore:
-            consecutive_skips = 0
-        maintenance_store = _FakeMaintenanceStore()
-
-        @property
-        def zone_store(self):
-            return _zone_store
-
-        @property
-        def cloud_coordinator(self):
-            return _cloud_coordinator
-
-        @property
-        def has_cloud(self):
-            return _cloud_coordinator is not None and _cloud_coordinator.data is not None
+    class _FakeMaintenanceStore:
+        consecutive_skips = 0
 
     class _FakeEntry:
-        runtime_data = _FakeData()
+        runtime_data = runtime_data(
+            mission_store=store,
+            last_error_code=None,
+            last_error_at=None,
+            last_error_zone=None,
+            map_capability=cap,
+            maintenance_store=_FakeMaintenanceStore(),
+            cloud_coordinator=_cloud_coordinator,
+        )
         entry_id     = "test_entry"
 
     return _FakeEntry()
@@ -1889,12 +1873,8 @@ class TestRefileUnknownResult:
 
 class TestProblemZoneValue:
     def _make_entity(self, store):
-        class _FakeData:
-            mission_store = store
-            last_error_code = None
-
         class _FakeEntry:
-            runtime_data = _FakeData()
+            runtime_data = runtime_data(mission_store=store, last_error_code=None)
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
@@ -1919,11 +1899,8 @@ class TestProblemZoneValue:
         assert _problem_zone_value(entity) is None
 
     def test_none_when_no_store(self):
-        class _FakeData:
-            mission_store = None
-
         class _FakeEntry:
-            runtime_data = _FakeData()
+            runtime_data = runtime_data(mission_store=None)
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
@@ -1997,11 +1974,8 @@ class TestTheProblemZoneNeedsToKnowWhere:
 
 class TestLastErrorCodeValue:
     def _make_entity(self, live_error=0, persisted_error=None):
-        class _FakeData:
-            last_error_code = persisted_error
-
         class _FakeEntry:
-            runtime_data = _FakeData()
+            runtime_data = runtime_data(last_error_code=persisted_error)
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
@@ -2074,11 +2048,8 @@ class TestLastErrorZoneCapture:
 
 class TestL6Helpers:
     def _make_entity_with_store(self, store):
-        class _FakeData:
-            mission_store = store
-
         class _FakeEntry:
-            runtime_data = _FakeData()
+            runtime_data = runtime_data(mission_store=store)
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
@@ -2088,11 +2059,8 @@ class TestL6Helpers:
     def test_presence_opportunities_none_when_no_store(self):
         from custom_components.roomba_plus.sensor import _presence_opportunities
 
-        class _FakeData:
-            mission_store = None
-
         class _FakeEntry:
-            runtime_data = _FakeData()
+            runtime_data = runtime_data(mission_store=None)
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
@@ -2109,11 +2077,8 @@ class TestL6Helpers:
     def test_presence_utilisation_none_when_no_store(self):
         from custom_components.roomba_plus.sensor import _presence_utilisation
 
-        class _FakeData:
-            mission_store = None
-
         class _FakeEntry:
-            runtime_data = _FakeData()
+            runtime_data = runtime_data(mission_store=None)
 
         class _FakeEntity:
             _config_entry = _FakeEntry()
@@ -2323,11 +2288,8 @@ class TestStatusAttributes:
             filter_reset_at = reset_at
             brush_reset_at  = reset_at
 
-        class _FakeRuntimeData:
-            maintenance_store = _FakeMaint()
-
         class _FakeEntry:
-            runtime_data = _FakeRuntimeData()
+            runtime_data = runtime_data(maintenance_store=_FakeMaint())
             options = {}
 
         class _FakeEntity:
@@ -4724,7 +4686,7 @@ class TestStuckRecoveryReadsTheRecord:
         )
 
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 cloud_coordinator=SimpleNamespace(
                     missions=cloud_missions([
                         {"missionId": record_id or mission_id,

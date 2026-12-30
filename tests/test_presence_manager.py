@@ -35,7 +35,7 @@ from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
 import time
-from types import SimpleNamespace
+from tests.runtime_data import runtime_data
 
 
 _selector = types.ModuleType("homeassistant.helpers.selector")
@@ -153,18 +153,12 @@ class _FakeRoomba:
         self.master_state["state"]["reported"][key] = value
 
 
-class _FakeRuntimeData:
-    def __init__(self, sched_hold=False, phase="charge"):
-        self.roomba = _FakeRoomba(sched_hold=sched_hold, phase=phase)
-        self.presence_manager = None
-
-
 class _FakeEntry(EntryTasksViaHass):
     def __init__(self, options: dict, sched_hold=False, phase="charge"):
         self.options = options
         self.entry_id = "e1"
         self.title = "Upstairs"
-        self.runtime_data = _FakeRuntimeData(sched_hold=sched_hold, phase=phase)
+        self.runtime_data = runtime_data(roomba=_FakeRoomba(sched_hold=sched_hold, phase=phase))
 
 
 def _make_pm(person_ids: list[str] | None = None) -> PresenceManager:
@@ -1192,7 +1186,6 @@ class TestTheCleanDelayIsHonoured:
     """
 
     def _manager(self, clean_delay):
-        from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock
 
         from custom_components.roomba_plus.presence_manager import PresenceManager
@@ -1203,7 +1196,7 @@ class TestTheCleanDelayIsHonoured:
             "clean_delay_min": clean_delay,
             "presence_mode": "away_only",
         }
-        entry.runtime_data = SimpleNamespace(roomba=MagicMock())
+        entry.runtime_data = runtime_data(roomba=MagicMock())
         manager._entry = entry
         manager._hass = MagicMock()
         manager._away_task = None
@@ -1269,7 +1262,6 @@ class TestPrimePausesSchedulesInsteadOfHolding:
     """
 
     def _manager(self, schedules):
-        from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock
 
         from custom_components.roomba_plus.presence_manager import PresenceManager
@@ -1278,7 +1270,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         robot = AsyncMock()
         entry = MagicMock()
         entry.entry_id = "e1"
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
         mgr._entry = entry
@@ -1363,14 +1355,13 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         """The field works there, and a paused Classic schedule still
         looks scheduled in the app — which a disabled Prime one does
         not."""
-        from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock
 
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
         mgr = PresenceManager(MagicMock(), MagicMock())
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_robot=None, prime_rest=None)
+        entry.runtime_data = runtime_data(prime_robot=None, prime_rest=None)
         mgr._entry = entry
         mgr._set_sched_hold = AsyncMock()
 
@@ -1409,7 +1400,7 @@ class TestPresenceOnPrimeDoesNotReachForALocalRobot:
         manager._did_unfreeze = did_unfreeze
         manager._managed_hold = False
         manager._entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(roomba=None, prime_robot=object())
+            runtime_data=runtime_data(roomba=None, prime_robot=object())
         )
         manager._set_schedules_paused = AsyncMock()
         return manager
@@ -1684,12 +1675,11 @@ class TestPrimeSchedulesAfterAFailure:
 
     @staticmethod
     def _manager(read):
-        from types import SimpleNamespace
 
         manager = PresenceManager(MagicMock(), MagicMock())
         robot = AsyncMock()
         manager._entry.entry_id = "e1"
-        manager._entry.runtime_data = SimpleNamespace(
+        manager._entry.runtime_data = runtime_data(
             roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
         manager._entry.options = {"presence_mode": "away_only", "clean_delay_min": 0}
@@ -1850,14 +1840,13 @@ class TestThePauseOutlivesARestart:
         }})
 
     async def _manager(self, hass, robot):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
         entry = MagicMock()
         entry.entry_id = "e1"
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
         )
         manager = PresenceManager(hass, entry)
@@ -1956,7 +1945,6 @@ class TestReview483:
 
     @staticmethod
     async def _manager(hass, robot, *, blid="A", options=None):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.presence_manager import PresenceManager
@@ -1964,7 +1952,7 @@ class TestReview483:
         entry = MagicMock()
         entry.entry_id = "e1"
         entry.options = options or {}
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH", blid=blid,
         )
         manager = PresenceManager(hass, entry)

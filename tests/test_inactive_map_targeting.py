@@ -16,6 +16,7 @@ import pytest
 from tests.conftest import robot_mock
 
 from custom_components.roomba_plus.button import pick_zone_selection
+from tests.runtime_data import runtime_data
 
 
 def _select(*, uid: str, region: str | None, active: bool, pmap: str = ""):
@@ -81,7 +82,7 @@ class TestRoomsFromEveryMap:
 
         backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options={})
-        backend._data = SimpleNamespace(cloud_coordinator=coordinator)
+        backend._data = runtime_data(cloud_coordinator=coordinator)
         return backend
 
     async def test_a_room_on_another_map_can_be_named(self) -> None:
@@ -130,7 +131,7 @@ class TestFavouritesReachAnyMap:
         coordinator = MagicMock()
         coordinator.data = {"favorites": favorites}
         return SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 roomba=robot_mock(),
                 cloud_coordinator=coordinator,
                 blid="BLID123",
@@ -221,7 +222,7 @@ class TestZonesGoOutAsZones:
 
         backend = ClassicRoomCleaning.__new__(ClassicRoomCleaning)
         backend._config_entry = SimpleNamespace(options={})
-        backend._data = SimpleNamespace(cloud_coordinator=coordinator)
+        backend._data = runtime_data(cloud_coordinator=coordinator)
         backend._pmap_by_region = {}
         backend._type_by_region = {}
         return backend

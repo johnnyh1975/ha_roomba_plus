@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 import pytest
+from tests.runtime_data import runtime_data
 
 
 # ── formerly tests/test_coverage_small_gaps.py ──────────────────────────────────
@@ -31,7 +32,7 @@ class TestCommandRecord:
             def append(self, _x):
                 raise RuntimeError("full")
 
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(sent_commands=_Broken()))
+        entry = SimpleNamespace(runtime_data=runtime_data(sent_commands=_Broken()))
         record_command(entry, "start", {"command": "start"})   # must not raise
 
 
