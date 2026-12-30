@@ -66,7 +66,8 @@ def test_when_a_mission_ended():
 ])
 def test_the_totals(total, key):
     assert total(missions({key: 5}, {key: 10}, {key: 0}, {})) == 15
-    assert total(missions({}, {})) == 0
+    assert total(missions({}, {key: 0})) == 0
+    assert total(missions({}, {})) is None, "nothing known is not 0"
     assert total([]) is None
 
 
@@ -75,6 +76,7 @@ def test_missions_per_charge():
     assert (figures.missions, figures.recharges) == (3, 2)
     assert (figures.missions_per_charge, figures.without_recharge_pct) == (1.0, 66.7)
     assert stats.per_charge([]) is None
+    assert stats.per_charge(missions({}, {})) is None, "no mission says whether it recharged"
 
 
 def test_a_prime_mission_with_recharge_minutes_recharged_once():

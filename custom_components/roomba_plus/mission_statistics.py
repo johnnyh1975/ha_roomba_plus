@@ -67,12 +67,12 @@ def ended_at_utc(record: MissionRecord) -> str | None:
 
 def evacuations(records: Sequence[MissionRecord]) -> int | None:
     """How often the Clean Base emptied the bin, in any order."""
-    return sum(r.evac_count or 0 for r in records) if records else None
+    return _total(r.evac_count for r in records)
 
 
 def dirt_events(records: Sequence[MissionRecord]) -> int | None:
     """How often the robot found dirt, in any order."""
-    return sum(r.dirt or 0 for r in records) if records else None
+    return _total(r.dirt for r in records)
 
 
 def recharges(records: Sequence[MissionRecord]) -> int | None:
@@ -80,13 +80,19 @@ def recharges(records: Sequence[MissionRecord]) -> int | None:
 
     Prime reports how long a mission recharged, not how often: a mission
     with recharge minutes counts as one recharge."""
-    return sum(_recharges_of(r) for r in records) if records else None
+    return _total(_recharges_of(r) for r in records)
 
 
-def _recharges_of(record: MissionRecord) -> int:
+def _recharges_of(record: MissionRecord) -> int | None:
     if record.recharge_count is not None:
         return record.recharge_count
-    return int((record.recharge_min or 0) > 0)
+    return None if record.recharge_min is None else int(record.recharge_min > 0)
+
+
+def _total(counts: Iterable[int | None]) -> int | None:
+    """The sum of the counts that are known; None where none is."""
+    known = [count for count in counts if count is not None]
+    return sum(known) if known else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,11 +115,14 @@ class PerCharge:
 
 
 def per_charge(records: Sequence[MissionRecord]) -> PerCharge | None:
-    """The missions beside their recharges, in any order."""
-    if not records:
-        return None
+    """The missions beside their recharges, in any order; None where no
+    mission says whether it recharged. One that does not, beside others
+    that do, counts as one without."""
     counts = [_recharges_of(r) for r in records]
-    return PerCharge(len(counts), sum(counts), counts.count(0))
+    total = _total(counts)
+    if total is None:
+        return None
+    return PerCharge(len(counts), total, sum(not count for count in counts))
 
 
 def recharge_share(records: Iterable[MissionRecord]) -> float | None:
