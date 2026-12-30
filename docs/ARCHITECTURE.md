@@ -352,6 +352,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_delay_saves.py` | A class that saves via `async_delay_save` with no flush on unload or removal. Forgotten four times before the check existed. |
 | `check_issue_ids.py` | A repair issue about one robot whose id does not carry its entry id. |
 | `check_silent_excepts.py` | A new `except Exception` that only passes, continues or returns. Modules that still have some keep their count, which may only go down. |
+| `check_function_size.py` | A new function of 100 or more, or of 200 or more, code lines; comments and docstrings do not count. Modules that still have some keep their count, which may only go down. |
 | `check_source_tests.py` | A new test that reads the integration's source instead of running it: it passes with the behaviour broken. Test files that still have some keep their count, which may only go down. |
 | `check_package_rules.py` | What no single test can hold because the next module can break it: a store's private attribute used from outside, a plain function handed to Home Assistant's scheduler (it runs in a thread), a warning that does not name its cause, a copied function, two tests of one name, a name `runtime_data` does not have, a stored file that outlives its entry, a platform with a branch for Prime that Prime never sets up. Each rule says why in the script. |
 | `check_late_imports.py` | A late import with no stated reason. |

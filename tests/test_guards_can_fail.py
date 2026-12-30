@@ -742,6 +742,39 @@ class TestSilentExceptGuard:
 
 
 
+class TestFunctionSizeGuard:
+    """46 functions had 100 code lines or more (#352)."""
+
+    @staticmethod
+    def _run(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int,
+        extra: str = "", known: tuple[int, int] = (0, 0),
+    ) -> int:
+        guard = _load("check_function_size")
+        # The line of the `def` counts too.
+        (tmp_path / "keeper.py").write_text(
+            "def keep(x):\n" + extra + "    x += 1\n" * (code - 1), encoding="utf-8",
+        )
+        monkeypatch.setattr(guard, "PACKAGE", tmp_path)
+        monkeypatch.setattr(
+            guard, "KNOWN", {"keeper.py": guard.Counts(*known)} if any(known) else {})
+        return guard.main()
+
+    @pytest.mark.parametrize(("code", "known", "result"), [
+        (99, (0, 0), 0), (100, (0, 0), 1), (100, (1, 0), 0),
+        (200, (1, 0), 1), (200, (1, 1), 0),
+        (199, (1, 1), 1), (99, (1, 0), 1),
+    ])
+    def test_the_counts_may_only_go_down(
+        self, tmp_path, monkeypatch, code, known, result
+    ) -> None:
+        assert self._run(tmp_path, monkeypatch, code, known=known) == result
+
+    def test_comments_and_docstring_do_not_count(self, tmp_path, monkeypatch) -> None:
+        extra = '    """Keep.\n\n    More.\n    """\n' + "    # why\n\n" * 50
+        assert self._run(tmp_path, monkeypatch, 99, extra) == 0
+
+
 class TestSourceTestGuard:
     """23 of 34 faults put into diagnostics and maintenance were noticed
     only by tests that search the source for a line (#352)."""
