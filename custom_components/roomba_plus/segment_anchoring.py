@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import NamedTuple
 
 #: Mirrors grid_store.CELL_SIZE_MM.
 CELL_SIZE_MM = 150.0
@@ -79,6 +80,47 @@ class Placement:
     margin: float
 
 
+class LearnedRun(NamedTuple):
+    """A stretch of a mission the grid learns from, points[start:end], and where
+    it belongs: turned by `turn_deg` about the dock, then moved by (dx, dy) mm."""
+
+    start: int
+    end: int
+    dx_mm: float = 0.0
+    dy_mm: float = 0.0
+    turn_deg: float = 0.0
+
+    def placed(
+        self, points: list[tuple[float, float]]
+    ) -> list[tuple[float, float]]:
+        """The stretch of `points`, where it belongs."""
+        stretch = points[self.start:self.end]
+        if self.turn_deg:
+            stretch = _rotated(stretch, self.turn_deg, (0.0, 0.0))
+        return [(x + self.dx_mm, y + self.dy_mm) for x, y in stretch]
+
+    @classmethod
+    def of(
+        cls, start: int, end: int, points: list[tuple[float, float]],
+        placement: Placement,
+    ) -> LearnedRun:
+        """points[start:end] placed as `placement` says, which turns it about its
+        own middle: that turn is one about the dock and a further move."""
+        cx, cy = _middle(points[start:end])
+        ((tx, ty),) = _rotated([(cx, cy)], placement.rotation_deg, (0.0, 0.0))
+        return cls(
+            start, end, placement.dx_mm + cx - tx, placement.dy_mm + cy - ty,
+            placement.rotation_deg,
+        )
+
+
+def _middle(points: list[tuple[float, float]]) -> tuple[float, float]:
+    return (
+        sum(p[0] for p in points) / len(points),
+        sum(p[1] for p in points) / len(points),
+    )
+
+
 def _cells_of(points: list[tuple[float, float]]) -> set[tuple[int, int]]:
     return {
         (int(math.floor(x / CELL_SIZE_MM)), int(math.floor(y / CELL_SIZE_MM)))
@@ -87,19 +129,19 @@ def _cells_of(points: list[tuple[float, float]]) -> set[tuple[int, int]]:
 
 
 def _rotated(
-    points: list[tuple[float, float]], degrees: float
+    points: list[tuple[float, float]], degrees: float,
+    about: tuple[float, float] | None = None,
 ) -> list[tuple[float, float]]:
-    """Turn about the segment's own centroid.
+    """Turn about `about`, else about the segment's own centroid.
 
-    About the centroid, not the origin: rotating about the dock would
+    The search turns about the centroid, not the origin: rotating about the dock would
     couple the turn to how far away the segment happens to lie, so the
     same angle would displace a distant segment much further and the
     translation search would have to cover that too.
     """
     if degrees == 0:
         return points
-    cx = sum(p[0] for p in points) / len(points)
-    cy = sum(p[1] for p in points) / len(points)
+    cx, cy = about or _middle(points)
     rad = math.radians(degrees)
     cos_r, sin_r = math.cos(rad), math.sin(rad)
     return [

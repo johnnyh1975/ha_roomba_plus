@@ -10,6 +10,8 @@ import logging
 from collections import deque
 from typing import Any
 
+from .segment_anchoring import LearnedRun
+
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY_PREFIX = "roomba_plus_trajectories"
@@ -113,8 +115,8 @@ class MissionTrajectoryStore:
         not stored again.
 
         `thetas_deg` are the headings, one per point, if known. `learned_runs` are
-        the stretches the coverage grid learned from, `[start, end, dx_mm, dy_mm]`:
-        only there is the position known to have held.
+        the stretches the coverage grid learned from, `[start, end, dx_mm, dy_mm]`
+        and `turn_deg` if turned: only there is the position known to have held.
         """
         if not points_mm:
             return False
@@ -143,11 +145,8 @@ class MissionTrajectoryStore:
             runs = m.get("learned_runs")
             if not isinstance(runs, list):
                 continue
-            points = m.get("points") or []
-            stretches = [
-                [(p[0] + dx, p[1] + dy) for p in points[int(a):int(b)]]
-                for a, b, dx, dy in runs
-            ]
+            points = [(p[0], p[1]) for p in m.get("points") or []]
+            stretches = [LearnedRun(*r).placed(points) for r in runs]
             out.append((str(m.get("mission_key", "")), [s for s in stretches if s]))
         return out
 
@@ -173,16 +172,17 @@ class MissionTrajectoryStore:
 
 
 def _clean_runs(raw: Any, n_points: int) -> list[list[float]]:
-    """Learned stretches as [start, end, dx, dy], inside the points."""
+    """Learned stretches as [start, end, dx, dy], with the turn at the end if
+    there is one, inside the points."""
     out: list[list[float]] = []
     for r in raw if isinstance(raw, list) else []:
-        if not isinstance(r, (list, tuple)) or len(r) != 4:
+        if not isinstance(r, (list, tuple)) or len(r) not in (4, 5):
             continue
         try:
             a, b = int(r[0]), int(r[1])
-            dx, dy = float(r[2]), float(r[3])
+            shift = [float(v) for v in r[2:]]
         except (TypeError, ValueError):
             continue
         if 0 <= a < b <= n_points:
-            out.append([a, b, dx, dy])
+            out.append([a, b, *(shift if any(shift[2:]) else shift[:2])])
     return out

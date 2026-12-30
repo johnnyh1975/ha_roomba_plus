@@ -261,6 +261,19 @@ class TestWhatTheGridLearned:
             ("m1", [[(0.0, 0.0), (1.0, 0.0)], [(13.0, 5.0), (14.0, 5.0), (15.0, 5.0)]]),
         ]
 
+    def test_a_turned_stretch_is_turned_about_the_dock_then_moved(self):
+        store = MissionTrajectoryStore()
+        points = [(1.0, 0.0), (2.0, 0.0), (3.0, 0.0)]
+        store.record_mission("m1", points, learned_runs=[
+            [0, 2, 10.0, 5.0, 90.0], [2, 3, 0.0, 0.0, 0.0],
+        ])
+        assert store.missions[0]["learned_runs"] == [
+            [0, 2, 10.0, 5.0, 90.0], [2, 3, 0.0, 0.0],
+        ]
+        ((_key, (turned, straight)),) = store.learned_paths()
+        assert turned == [pytest.approx((10.0, 6.0)), pytest.approx((10.0, 7.0))]
+        assert straight == [(3.0, 0.0)]
+
     def test_a_mission_without_them_is_not_used(self):
         store = MissionTrajectoryStore()
         store.record_mission("old", [(0.0, 0.0), (1.0, 0.0)])
