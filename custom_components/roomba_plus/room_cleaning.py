@@ -44,12 +44,12 @@ from .const import (
     CONF_FLOOR,
     CONF_SMART_ZONE_DATA,
     DOMAIN,
-    MAP_UPDATING_NOT_READY,
     cleaning_mode_select_unique_id,
     cleaning_modes_for,
     extract_region_id,
     get_localized_error_entry,
 )
+from .mission_handoff import NOT_READY_MAP_WORK
 from .mission_rules import prime_start_refusal
 from .structural_failures import record_failure, record_success
 from .zone_naming import classic_region_names, map_room_label
@@ -450,7 +450,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return self._data.last_known_map_id, False
 
     def _raise_if_map_updating(self) -> None:
-        """Why: docs/development/room-commands.md#a-robot-that-updates-its-map-takes-no-rooms"""
+        """Why: docs/development/room-commands.md#a-robot-that-works-on-its-map-takes-no-rooms"""
         from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
 
 
@@ -459,7 +459,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return
         current = coordinator.data.get("ro-currentstate") or {}
         not_ready = (current.get("cleanMissionStatus") or {}).get("notReady", 0)
-        if not_ready == MAP_UPDATING_NOT_READY:
+        if not_ready in NOT_READY_MAP_WORK:
             raise ServiceValidationError(
                 "The robot is currently updating its map. Wait for the update to "
                 "complete, then try again.",
@@ -1246,12 +1246,12 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return cloud
 
     def _raise_if_map_updating(self) -> None:
-        """Why: docs/development/room-commands.md#a-robot-that-updates-its-map-takes-no-rooms"""
+        """Why: docs/development/room-commands.md#a-robot-that-works-on-its-map-takes-no-rooms"""
         state = self._data.roomba_reported_state()
         not_ready = (state.get("cleanMissionStatus") or {}).get("notReady", 0)
         if not isinstance(not_ready, int):
             return
-        if not_ready == MAP_UPDATING_NOT_READY:
+        if not_ready in NOT_READY_MAP_WORK:
             raise ServiceValidationError(
                 "The robot is currently updating its Smart Map. Wait for the update "
                 "to complete (readiness sensor shows 'Ready'), then try again.",

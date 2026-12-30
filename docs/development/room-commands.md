@@ -237,9 +237,17 @@ one it started.
 
 **Code:** `resolve_user_pmapv_id`, `refresh_command_version` in [`room_cleaning.py`](../../custom_components/roomba_plus/room_cleaning.py), `committed_pmapv_id` in [`cloud_coordinator.py`](../../custom_components/roomba_plus/cloud_coordinator.py).
 
-### A robot that updates its map takes no rooms
+### A robot that works on its map takes no rooms
 
-While `notReady` is 67 the numbers may change, so the start is refused. 67 is a value and not a bit mask.
+While a robot saves its map (`notReady` 39) or loads it again (68), it accepts a start and drops it. So the start
+is refused, with the reason. It takes seconds and comes after a mission and after a stop.
+
+`notReady` is a value and not a bit mask.
+
+**Tried before:** 67. That is a robot whose camera board has failed, so its owner was told to wait for the map, and
+a start during the real map work was lost.
+
+**Seen on:** i7, j7 and j9, in the recorded missions.
 
 **Code:** `_raise_if_map_updating` in [`room_cleaning.py`](../../custom_components/roomba_plus/room_cleaning.py).
 

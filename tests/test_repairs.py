@@ -2202,7 +2202,7 @@ class TestMakeMapUpdatingCallback:
         entry = make_entry()
         cb = make_map_updating_callback(hass, entry)
 
-        cb(self._msg(67))
+        cb(self._msg(68))
 
         # Called directly since 4.5.0 (the callback runs on the loop).
         assert check.call_count == 1
@@ -2218,8 +2218,9 @@ class TestMakeMapUpdatingCallback:
         from custom_components.roomba_plus.callbacks import make_map_updating_callback
         check = self._patched_check()
 
-        for wire, meaning in ((64, "FleetDisabled"), (65, "SubscriptionExpired"),
-                              (66, "DeadNavigationBoard"), (69, "TankLeaking")):
+        for wire, meaning in ((64, "FleetDisabled"), (65, "FleetDisabled"),
+                              (66, "SubscriptionExpired"), (67, "DeadNavigationBoard"),
+                              (69, "OffDock")):
             hass = MagicMock()
             cb = make_map_updating_callback(hass, MagicMock())
 
