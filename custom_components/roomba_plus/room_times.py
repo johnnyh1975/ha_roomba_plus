@@ -19,8 +19,8 @@ learned here, per room and per cleaning mode.
 `ts` IS THE START OF THE ROOM. One captured cloud payload (PyRoomba, see
 MISSIONSTORE_FIELD_REGISTRY.md) has start 1696660066, room 1696660084,
 travel 1696660945: the room event is stamped 18 s after the mission
-started and the drive home 861 s later. `ets` on the same events is a
-constant mission-end reference, not a per-event end, and is not used.
+started and the drive home 861 s later. When it ended (`ets` and the
+next event) is `mission_timeline.visit_end()`.
 
 PER MODE, because a mop pass and a vacuum pass over the same floor are
 not the same job. Measurements have been stored per mode since 4.1, but
