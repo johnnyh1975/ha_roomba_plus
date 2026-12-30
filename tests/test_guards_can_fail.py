@@ -28,13 +28,14 @@ to do with whether a guard can fail.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-import pathlib
 
 _SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
@@ -873,3 +874,406 @@ class TestCapabilityReadsGuard:
         monkeypatch.setattr(guard, "KNOWN", {})
         assert guard.main() == 0
 
+
+class TestGenerationParity:
+    """Twenty modules branch on CLOUD_ONLY and nearly all return early
+    from the Prime side. Anything added to the Classic path afterwards is
+    not inherited, and nothing flagged it.
+
+    Five gaps of that shape shipped in one session. On its first run this
+    check found a sixth: services were never removed when the last entry
+    was a Prime robot, so uninstalling left eighteen registered actions
+    pointing at nothing."""
+
+    def test_every_deliberate_difference_has_a_reason(self):
+        """An entry without a reason is how an unexamined gap gets
+        silenced. "Not needed" is what somebody writes while overlooking
+        a real one."""
+        module = _load("check_generation_parity")
+
+        for key, entries in module.DELIBERATE.items():
+            for call, reason in entries.items():
+                assert len(reason) > 20, f"{key}::{call} has no real reason"
+
+    def test_platform_setups_are_skipped(self):
+        """A platform's async_setup_entry exists to create different
+        entities per generation. Reporting that difference is noise --
+        89 of the first run's 141 findings were exactly that."""
+        module = _load("check_generation_parity")
+
+        assert module._difference_expected("async_setup_entry")
+        assert not module._difference_expected("async_unload_entry")
+
+
+class TestRequestBudget:
+    """Two bugs came from asking what an entity costs per day, not from
+    anything failing: schedule switches at roughly 8,600 cloud requests a
+    day, and a duplicated map-metadata call per refresh.
+
+    Both were functionally correct and every test passed."""
+
+    def test_polling_exceptions_state_a_number(self):
+        """An exception is a claim that the cost is acceptable. That
+        claim needs the interval and the resulting daily figure, not "it
+        is fine"."""
+        module = _load("check_request_budget")
+
+        for key, reason in module._POLLING_EXCEPTIONS.items():
+            assert any(c.isdigit() for c in reason), f"{key} states no figure"
+
+    def test_it_follows_one_hop_into_helpers(self):
+        """THE thing that made it useful. The schedule switch's
+        async_update does not call the cloud directly -- it calls
+        async_read_schedule_containers(), which does. Looking only at the
+        method body reported the entity as free."""
+        module = _load("check_request_budget")
+
+        tree = ast.parse(
+            "async def wrapper(robot):\n"
+            "    return await robot.get_schedules('h')\n"
+        )
+
+        assert "wrapper" in module._cloud_wrappers(tree)
+
+
+class TestAssumedInventory:
+    """4,564 tests pass. That says nothing about how many assert a fact
+    and how many preserve a guess.
+
+    `assert call.body_json == {"assetId": "BLID123"}` was green for
+    months on a wire key nobody had confirmed. The real key is
+    `robot_id`. The test made the assumption harder to question, because
+    questioning it meant arguing with a green test."""
+
+    def test_the_repository_passes(self):
+        result = subprocess.run(
+            [sys.executable, str(_SCRIPTS / "list_assumed_tests.py")],
+            capture_output=True, text=True, check=False,
+        )
+
+        assert result.returncode == 0, result.stdout
+
+    def test_the_marker_is_registered(self):
+        """An unregistered marker is silently ignored by pytest, which
+        would make the whole convention decorative."""
+        content = (_SCRIPTS.parent / "pyproject.toml").read_text(encoding="utf-8")
+
+        assert "assumed(reason)" in content
+
+    def test_an_empty_inventory_is_a_valid_state(self):
+        """An earlier version of this test required at least one marked
+        test, on the grounds that an empty inventory meant an unused
+        convention.
+
+        It failed the day the last assumption was confirmed: a tester's
+        capture settled the padWetness spelling, the marker came off, and
+        a guard that was supposed to encourage honesty started demanding
+        that something stay uncertain.
+
+        The inventory being empty is the goal, not a fault."""
+        result = subprocess.run(
+            [sys.executable, str(_SCRIPTS / "list_assumed_tests.py")],
+            capture_output=True, text=True, check=False,
+        )
+
+        assert result.returncode == 0
+
+
+class TestTheNeverFilledGuardWorks:
+    """A guard that cannot catch the thing it was written for is worse
+    than no guard, so it is checked against the real cases.
+
+    All four came from users in one day, and all four passed the suite:
+    `cleaned_in_room`, `_zone_polygons`, `prime_map_versions` and
+    `last_known_map_id`.
+    """
+
+    @staticmethod
+    def _scan(source):
+        module = _load("check_never_filled")
+
+        cls = next(
+            node for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ClassDef)
+        )
+        return module._scan_class(cls)
+
+    def test_it_catches_the_real_case(self) -> None:
+        """`_zone_polygons` as it stood: initialised empty, read by
+        three passes, assigned nowhere."""
+        assert self._scan(
+            "class Image:\n"
+            "    def __init__(self):\n"
+            "        self._zone_polygons: dict = {}\n"
+            "    def draw(self):\n"
+            "        for ring in self._zone_polygons.values():\n"
+            "            pass\n"
+        ) == ["_zone_polygons"]
+
+    def test_a_later_assignment_clears_it(self) -> None:
+        assert self._scan(
+            "class Image:\n"
+            "    def __init__(self):\n"
+            "        self._zone_polygons: dict = {}\n"
+            "    def load(self, plan):\n"
+            "        self._zone_polygons = dict(plan.zones or {})\n"
+        ) == []
+
+    def test_item_assignment_counts_as_filling(self) -> None:
+        """`self._map[key] = value` is how several of these are
+        populated, and calling it unfilled would make the guard noise."""
+        assert self._scan(
+            "class A:\n"
+            "    def __init__(self):\n"
+            "        self._m: dict = {}\n"
+            "    def set(self, k, v):\n"
+            "        self._m[str(k)] = v\n"
+        ) == []
+
+    def test_a_mutating_call_counts_too(self) -> None:
+        assert self._scan(
+            "class B:\n"
+            "    def __init__(self):\n"
+            "        self._m: dict = {}\n"
+            "    def add(self, k, v):\n"
+            "        self._m.setdefault(k, v)\n"
+        ) == []
+
+
+class TestTheGuardCoversClosuresToo:
+    """The most damaging of the four was not an attribute at all.
+
+    `cleaned_in_room` was a local in a callback factory, declared
+    `nonlocal` in the inner handler, read in the room-advance condition,
+    and assigned `False` -- and nothing else, anywhere. An
+    attribute-only scan cannot see that, and the first version of this
+    guard claimed the case while missing it entirely.
+
+    THE SCAN IS PER OUTER FUNCTION. Sibling closures share these: one
+    sets a handle, another clears it. Reading each separately sees one
+    value in both and calls a working variable dead -- which the first
+    attempt did, on two real ones.
+    """
+
+    @staticmethod
+    def _scan(source):
+        module = _load("check_never_filled")
+
+        found = []
+        for node in ast.parse(source).body:
+            if isinstance(node, ast.FunctionDef):
+                found += module._scan_closure(node)
+        return found
+
+    def test_it_catches_a_flag_only_ever_set_false(self) -> None:
+        assert self._scan(
+            "def factory(entry):\n"
+            "    cleaned_in_room = False\n"
+            "    def handler(msg):\n"
+            "        nonlocal cleaned_in_room\n"
+            "        if returned and cleaned_in_room:\n"
+            "            advance()\n"
+            "            cleaned_in_room = False\n"
+            "    return handler\n"
+        ) == ["cleaned_in_room"]
+
+    def test_a_flag_set_both_ways_is_clean(self) -> None:
+        assert self._scan(
+            "def factory(entry):\n"
+            "    cleaned_in_room = False\n"
+            "    def handler(msg):\n"
+            "        nonlocal cleaned_in_room\n"
+            "        if working:\n"
+            "            cleaned_in_room = True\n"
+            "        if returned and cleaned_in_room:\n"
+            "            cleaned_in_room = False\n"
+            "    return handler\n"
+        ) == []
+
+    def test_siblings_sharing_a_variable_are_not_flagged(self) -> None:
+        """One closure sets the handle, another clears it. Both are
+        needed and neither is dead."""
+        assert self._scan(
+            "def outer(hass):\n"
+            "    handle = None\n"
+            "    def cancel():\n"
+            "        nonlocal handle\n"
+            "        handle = None\n"
+            "    def attempt():\n"
+            "        nonlocal handle\n"
+            "        handle = later(hass, 5, cancel)\n"
+            "    return cancel, attempt\n"
+        ) == []
+
+
+def test_the_parse_cache_is_scoped_to_our_own_calls() -> None:
+    """Our calls share a tree; a call from anywhere else gets its own.
+    pytest and coverage.py parse sources too, and pytest's assertion
+    rewriter changes its tree in place."""
+    source = "x = 1  # the parse cache is scoped\n"
+    assert ast.parse(source) is ast.parse(source)
+    elsewhere = {"__name__": "elsewhere"}
+    exec(compile("import ast\ndef p(s): return ast.parse(s)", "/elsewhere/mod.py", "exec"), elsewhere)
+    assert elsewhere["p"](source) is not elsewhere["p"](source)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "tree.body[0].targets[0].id = 'y'",               # a field
+        "tree.body[0].lineno = 99",                        # a position
+        "tree.body[0].value.parent = tree.body[0]",        # an added attribute
+        "tree.body.append(ast.Pass())",                    # a list changed in place
+    ],
+)
+def test_a_changed_cached_tree_is_found(change: str) -> None:
+    """Counter-check for the session check in conftest.py. The tree is
+    taken out of the cache afterwards, or the check would fail the run
+    it is part of."""
+    import uuid
+
+    from tests import conftest
+
+    source = f"x = 1  # {uuid.uuid4()}\n"
+    tree = ast.parse(source)
+    try:
+        assert conftest._changed_cached_trees([source]) == []
+        exec(change, {"tree": tree, "ast": ast})
+        assert conftest._changed_cached_trees([source]) == [source.strip()[:80]]
+    finally:
+        del conftest._PARSED_TREES[source]
+        del conftest._FINGERPRINTS[source]
+
+
+class TestTheRulesOfThePackage:
+    """scripts/check_package_rules.py: each rule finds the fault it was
+    written for and leaves the correct form alone."""
+
+    @staticmethod
+    def _found(rule: str, **modules: str) -> list[str]:
+        guard = _load("check_package_rules")
+        return getattr(guard, rule)({f"{name}.py": ast.parse(text) for name, text in modules.items()})
+
+    LONG = "def {name}(a):\n    '{name}'\n" + "".join(f"    a = a + {n}\n" for n in range(12)) + "    return a\n"
+
+    @pytest.mark.parametrize(("rule", "fault", "correct"), [
+        ("store_privates", "x = data.mission_store._records\n", "x = self._records\n"),
+        ("success_after_the_risk",
+         "async def f():\n    try:\n        record_success('a')\n        await g()\n    except E:\n        pass\n",
+         "async def f():\n    try:\n        await g()\n        record_success('a')\n    except E:\n        pass\n"),
+        ("both_outcomes_recorded", "record_failure('a', e)\n", "record_failure('a', e)\nrecord_success('a')\n"),
+        ("both_outcomes_recorded", "record_success('a')\n", ""),
+        ("timestamps_catch_overflow",
+         "try:\n    datetime.fromtimestamp(x)\nexcept (ValueError, OSError):\n    pass\n",
+         "try:\n    datetime.fromtimestamp(x)\nexcept (ValueError, OverflowError):\n    pass\n"),
+        # The migration to schema 21, as it stood.
+        ("empty_text_is_not_none",
+         "def step(ids):\n    for i in ids:\n        new = ''\n        if new is None and i:\n            new = i\n",
+         "def step(ids):\n    for i in ids:\n        new = ''\n        if not new and i:\n            new = i\n"),
+        ("warnings_name_their_cause",
+         "try:\n    f()\nexcept Exception:\n    _LOGGER.warning('failed')\n",
+         "try:\n    f()\nexcept Exception:\n    _LOGGER.warning('failed', exc_info=True)\n"),
+        ("defined_once", "def _slug(name):\n    return name\n", "def slugs(name):\n    return name\n"),
+        ("no_copied_functions", LONG.format(name="a") + LONG.format(name="b"), LONG.format(name="a")),
+        ("no_test_hides_another", "class TestA:\n    pass\nclass TestA:\n    pass\n", "class TestA:\n    pass\n"),
+        ("no_import_through_init", "from custom_components.roomba_plus import __init__ as module\n",
+         "import custom_components.roomba_plus as module\n"),
+        ("no_import_through_init", "from custom_components.roomba_plus.__init__ import _seed\n",
+         "from custom_components.roomba_plus import _seed\n"),
+        ("no_import_through_init", "patch('custom_components.roomba_plus.__init__.state')\n",
+         "patch('custom_components.roomba_plus.state')\n"),
+        ("runtime_checks_exist", "", "def test_the_stuck_end_recheck_runs_on_the_loop():\n    pass\n"),
+    ])
+    def test_a_rule_finds_its_fault(self, rule, fault, correct) -> None:
+        assert len(self._found(rule, keeper=fault)) == 1
+        assert self._found(rule, keeper=correct) == []
+
+    def test_a_site_in_two_modules_is_found(self) -> None:
+        both = "record_failure('a', e)\nrecord_success('a')\n"
+        assert self._found("both_outcomes_recorded", one=both, two=both) == [
+            "site 'a' is used in several modules: ['one.py', 'two.py']"]
+
+    @pytest.mark.parametrize(("source", "found"), [
+        ("def f(n): pass\nasync_track_time_interval(hass, f, t)", True),
+        ("@callback\ndef f(n): pass\nasync_track_time_interval(hass, f, t)", False),
+        ("async def f(n): pass\nasync_call_later(hass, 5, f)", False),
+        ("async_track_time_interval(hass, lambda _: x(), t)", True),
+        ("async_track_time_interval(hass, callback(lambda _: x()), t)", False),
+        ("def g(): pass\nasync_dispatcher_connect(hass, SIG, g)", True),
+        ("class A:\n def h(self, e): pass\n def s(self): self.hass.bus.async_listen('e', self.h)", True),
+        ("async_track_time_interval(hass, cb.attr, t)", True),
+        ("async_dispatcher_connect(hass, SIG, self.async_write_ha_state)", False),
+    ])
+    def test_what_is_scheduled_runs_on_the_loop(self, source, found) -> None:
+        assert bool(self._found("scheduled_on_the_loop", keeper=source)) is found
+
+    def test_a_finding_fails_the_check(self, tmp_path, monkeypatch, capsys) -> None:
+        guard = _load("check_package_rules")
+        (tmp_path / "keeper.py").write_text("x = store._records\n")
+        monkeypatch.setattr(guard, "PACKAGE", tmp_path)
+        monkeypatch.setattr(guard, "TEST_RULES", ())
+        assert guard.main() == 1
+        assert "keeper.py:1: ._records" in capsys.readouterr().out
+
+
+class TestTextsAndIconsFitTheCode:
+    """scripts/check_text_use.py, a keeper that does everything right and
+    one fault at a time."""
+
+    CODE = {
+        "entity.py": "class IRobotEntity:\n    def suggested_object_id(self):\n        return 'x'\n",
+        "sensor.py": (
+            "class Battery(IRobotEntity):\n    _attr_translation_key = 'battery'\n"
+            "def f():\n"
+            "    raise HomeAssistantError('x', translation_domain=DOMAIN, translation_key='away',\n"
+            "                             translation_placeholders={'name': 'x'})\n"
+            "SelectSelectorConfig(options=['a'], translation_key='mode')\n"
+        ),
+    }
+    TEXTS = {
+        "entity": {"sensor": {"battery": {"name": "Battery"}}},
+        "exceptions": {"away": {"message": "{name} is away"}},
+        "selector": {"mode": {"options": {"a": "A"}}},
+    }
+    ICONS = {"sensor": {"battery": {"default": "mdi:battery"}}}
+
+    def _found(self, *, code=("", ""), more="", texts=None, icons=None) -> list[str]:
+        guard = _load("check_text_use")
+        sensor = self.CODE["sensor.py"].replace(*code) + more
+        return guard.problems(
+            {"entity.py": ast.parse(self.CODE["entity.py"]), "sensor.py": ast.parse(sensor)},
+            {**self.TEXTS, **(texts or {})}, icons or self.ICONS,
+        )
+
+    def test_nothing_is_wrong_with_the_keeper(self) -> None:
+        assert self._found() == []
+
+    @pytest.mark.parametrize(("change", "finding"), [
+        ({"code": ("translation_domain=DOMAIN, ", "")}, "needs translation_domain=DOMAIN"),
+        ({"code": ("=DOMAIN", "=None")}, "needs translation_domain=DOMAIN"),
+        ({"more": "def g():\n    raise ServiceValidationError('x', translation_domain=DOMAIN)\n"},
+         "ServiceValidationError without a translation_key"),
+        ({"more": "def g():\n    raise vol.Invalid('x')\n"}, "vol.Invalid"),
+        ({"code": ("{'name': 'x'}", "{'name': 'x', 'id': 'y'}")}, "does not use ['id']"),
+        ({"texts": {"exceptions": {"away": {"message": "{name}"}, "gone": {"message": "x"}}}},
+         "exceptions.gone is raised nowhere"),
+        ({"texts": {"entity": {"sensor": {}}}}, "no name entity.sensor.battery"),
+        ({"texts": {"entity": {"sensor": {"battery": {}, "outlived": {}}}}}, "entity.sensor.outlived names no entity"),
+        ({"icons": {"sensor": {"battery": {}, "outlived": {}}}}, "entity.sensor.outlived belongs to no entity"),
+        ({"icons": {"switch": {}}}, "no icon entity.sensor.battery"),
+        ({"code": ("_attr_translation_key", "_attr_name = 'Battery'\n    _attr_translation_key")},
+         "_attr_name wins over the translation"),
+        ({"code": ("(IRobotEntity)", "(Entity)")}, "no suggested_object_id"),
+        ({"code": ("['a']", "['a', 'b']")}, "selector.mode has no label for ['b']"),
+        ({"more": "s.SelectOptionDict(value='a', label='A')\n"}, "a fixed label"),
+    ])
+    def test_a_fault_is_found(self, change, finding) -> None:
+        (found,) = self._found(**change)
+        assert finding in found
+
+    def test_a_text_chosen_at_runtime_counts_as_used(self) -> None:
+        raised = ("def g(e):\n    raise HomeAssistantError('x', translation_domain=DOMAIN,\n"
+                  "        translation_key=cloud_errors.translation_key(e))\n")
+        texts = {"exceptions": {**self.TEXTS["exceptions"], "cloud_locked": {"message": "x"}}}
+        assert self._found(more=raised, texts=texts) == []
+        assert self._found(texts=texts) == ["strings.json: exceptions.cloud_locked is raised nowhere"]

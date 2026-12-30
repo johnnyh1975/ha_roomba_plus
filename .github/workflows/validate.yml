@@ -523,6 +523,16 @@ jobs:
       - name: Check no new test reads the source
         run: python3 scripts/check_source_tests.py
 
+      # Rules about every module that no single test can hold, such as a
+      # function Home Assistant would run in a thread (#352).
+      - name: Check the rules of the package
+        run: python3 scripts/check_package_rules.py
+
+      # An error without a text of ours, an entity without a name or an
+      # icon, and a text or icon that has outlived its use.
+      - name: Check texts and icons are used, and used texts exist
+        run: python3 scripts/check_text_use.py
+
       # What a robot can do is decided in capabilities.py; the predicates
       # are not called elsewhere and the other generation branches only
       # go down (4.7-4).

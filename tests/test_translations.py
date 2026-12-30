@@ -8,14 +8,11 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-
 import json
 import re
 from pathlib import Path
 import pytest
-import importlib
 from unittest.mock import MagicMock
-import ast
 import pathlib
 
 
@@ -23,46 +20,6 @@ _ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
 _STRINGS = _ROOT / "strings.json"
 _TRANSLATIONS = _ROOT / "translations"
 _TRANSLATION_LOCALES = ["de", "en", "es", "fr", "it", "nl", "pt", "pl"]
-# The modules that raise translated EXCEPTIONS. Not every module, and
-# not a glob: entity modules use translation_key= for entity names,
-# which live in a different block of strings.json entirely, so globbing
-# mixes two unrelated namespaces and reports 190 false positives.
-#
-# room_cleaning.py was added when the Classic send path moved there
-# (this session) -- the list had gone stale the moment a fourth module
-# started raising translated errors, and reported its key as orphaned
-# while it was in active use.
-#
-# Still hand-maintained, and that is a real weakness. The alternative
-# tried here was worse.
-# EVERY MODULE, NOT FOUR NAMED ONES.
-#
-# This was a hardcoded list, and a hardcoded list of source files is a
-# list that goes stale silently: a `ServiceValidationError` raised in
-# any other module made its key look unused, so the orphan check
-# reported a live key as dead. That happened the first time an
-# exception was raised from switch.py.
-#
-# The failure mode is the wrong way round, which is what makes it
-# worth fixing rather than extending: the check fires on correct code
-# and stays quiet about a genuinely orphaned key in an unlisted file.
-_SOURCE_FILES = sorted(_ROOT.glob("*.py"))
-# EVERY MODULE, BUT ONLY EXCEPTION RAISES.
-#
-# This list used to name four files by hand, which made any
-# ServiceValidationError raised elsewhere invisible in BOTH directions:
-# its key counted as undefined when missing from strings.json, and as
-# ORPHANED when present. A correctly translated `prime_not_connected` in
-# switch.py came back as an unused key.
-#
-# Globbing alone is worse, not better: `translation_key=` is what every
-# ENTITY uses too, so a plain regex over all files finds 243 keys and
-# demands they all live in the `exceptions` block. The four-file list
-# was a crude way of restricting the scan to files that raise.
-#
-# So the restriction moves from WHICH FILES to WHICH CALLS: parse each
-# module and take `translation_key` only from arguments to an exception
-# constructor. 19 ms across 78 files, once at collection.
 TRANS_DIR = Path(__file__).parent.parent / "custom_components" / "roomba_plus" / "translations"
 ASCII_KEY_RE = re.compile(r'^[a-z0-9_]+$')
 # Words that are genuinely identical across languages. "Filter" is the
@@ -76,64 +33,8 @@ TRANSLATIONS_DIR = (
 )
 
 
-#: Which constructors count as "an exception the user will read".
-#:
-#: Kept explicit rather than "anything ending in Error": a list that
-#: matched by suffix would pull in library exceptions this project only
-#: catches, and the point of the check is our own translated messages.
-#:
-#: Two were missing on the first pass and showed up as orphaned keys
-#: that were in fact live -- `ConfigEntryAuthFailed` and `UpdateFailed`
-#: both carry translated messages in cloud_coordinator.py.
-_EXCEPTION_CALLS = {
-    "ServiceValidationError",
-    "HomeAssistantError",
-    "ConfigEntryNotReady",
-    "ConfigEntryError",
-    "ConfigEntryAuthFailed",
-    "UpdateFailed",
-}
-
-
-def _collect_used_keys() -> set[str]:
-    """`translation_key` values passed to an exception constructor."""
-    import ast
-
-    keys: set[str] = set()
-    for src in _SOURCE_FILES:
-        if not src.exists():
-            continue
-        for node in ast.walk(ast.parse(src.read_text())):
-            if not isinstance(node, ast.Call):
-                continue
-            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
-            if name not in _EXCEPTION_CALLS:
-                continue
-            for kw in node.keywords:
-                if kw.arg == "translation_key" and isinstance(kw.value, ast.Constant):
-                    keys.add(kw.value.value)
-                elif (
-                    kw.arg == "translation_key"
-                    and isinstance(kw.value, ast.Call)
-                    and ast.unparse(kw.value.func) == "cloud_errors.translation_key"
-                ):
-                    # One key per reason, chosen at runtime (4.3). A raise
-                    # through cloud_errors can produce any of them.
-                    from roombapy_prime import CloudErrorReason
-
-                    keys |= {f"cloud_{r.value}" for r in CloudErrorReason}
-    return keys
-
-
 def _load_strings_exception_keys() -> set[str]:
     with open(_STRINGS) as f:
-        d = json.load(f)
-    return set(d.get("exceptions", {}).keys())
-
-
-def _load_translation_exception_keys(locale: str) -> set[str]:
-    path = _TRANSLATIONS / f"{locale}.json"
-    with open(path) as f:
         d = json.load(f)
     return set(d.get("exceptions", {}).keys())
 
@@ -191,24 +92,6 @@ def _find_desc(key: str):
 class TestExceptionTranslationKeys:
     """All translation_key= values used in raises must be defined in strings.json."""
 
-    def test_strings_json_has_all_used_keys(self):
-        used = _collect_used_keys()
-        defined = _load_strings_exception_keys()
-        missing = used - defined
-        assert not missing, (
-            f"Keys used in ServiceValidationError raises but missing from "
-            f"strings.json exceptions block: {sorted(missing)}"
-        )
-
-    @pytest.mark.parametrize("locale", _TRANSLATION_LOCALES)
-    def test_translation_file_has_all_used_keys(self, locale: str):
-        used = _collect_used_keys()
-        defined = _load_translation_exception_keys(locale)
-        missing = used - defined
-        assert not missing, (
-            f"Keys missing from translations/{locale}.json exceptions block: "
-            f"{sorted(missing)}"
-        )
 
     def test_new_v24_keys_present_in_strings(self):
         """Explicitly verify all keys added in v2.4.0."""
@@ -255,18 +138,6 @@ class TestExceptionTranslationKeys:
             "no_valid_segments message should not contain format placeholders"
         )
 
-    def test_strings_json_no_orphaned_keys(self):
-        """All exception keys in strings.json must be used in at least one source file.
-
-        As of v2.4.0 all 11 keys are live — no forward declarations remain.
-        """
-        used = _collect_used_keys()
-        defined = _load_strings_exception_keys()
-        orphaned = defined - used
-        assert orphaned == set(), (
-            f"strings.json defines exception keys not used in any source file: "
-            f"{sorted(orphaned)}"
-        )
 
     @pytest.mark.parametrize("locale", _TRANSLATION_LOCALES)
     def test_translation_messages_are_non_empty(self, locale: str):
@@ -579,93 +450,6 @@ class TestTranslationKeys:
                 assert key in sensor_keys, f"Missing {key} in {lang}.json"
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Systemic translation_key guard (added after the v2.9.1 bug hunt found
-# translations/fr.json had "error_reçurrence"/"cancellation_reçurrence"
-# instead of the ASCII "error_recurrence"/"cancellation_recurrence" used
-# everywhere else — a typo TestTranslationKeys above would NOT have
-# caught, since it only checks entity.sensor and a hardcoded key list.
-# This scans every translation_key="..." literal across the entire
-# integration source and verifies it exists SOMEWHERE in strings.json and
-# every one of the 7 language files (existence anywhere in the tree, not
-# scoped to one section — translation_key is used for entities AND
-# Repair Issues, which live under different top-level JSON keys).
-# ═══════════════════════════════════════════════════════════════════════
-
-def _all_translation_keys_used_in_source() -> set[str]:
-    keys: set[str] = set()
-    pattern = re.compile(r'translation_key=["\']([a-zA-Z0-9_]+)["\']')
-    for py_file in _ROOT.glob("*.py"):
-        keys.update(pattern.findall(py_file.read_text()))
-    return keys
-
-
-def _json_contains_key_anywhere(data, key: str) -> bool:
-    if isinstance(data, dict):
-        if key in data:
-            return True
-        return any(_json_contains_key_anywhere(v, key) for v in data.values())
-    if isinstance(data, list):
-        return any(_json_contains_key_anywhere(v, key) for v in data)
-    return False
-
-
-class TestAllTranslationKeysExistEverywhere:
-    """Every translation_key="..." used in source must exist in strings.json
-    and in all 7 language files — anywhere in the JSON tree."""
-
-    @pytest.fixture(scope="class")
-    def used_keys(self):
-        keys = _all_translation_keys_used_in_source()
-        assert keys, "Expected to find at least one translation_key= in source"
-        return keys
-
-    def test_keys_exist_in_strings_json(self, used_keys):
-        data = json.loads(_STRINGS.read_text())
-        missing = {k for k in used_keys if not _json_contains_key_anywhere(data, k)}
-        assert not missing, f"translation_key(s) missing from strings.json: {sorted(missing)}"
-
-    @pytest.mark.parametrize("locale", _TRANSLATION_LOCALES)
-    def test_keys_exist_in_every_locale(self, used_keys, locale):
-        path = _TRANSLATIONS / f"{locale}.json"
-        data = json.loads(path.read_text())
-        missing = {k for k in used_keys if not _json_contains_key_anywhere(data, k)}
-        assert not missing, f"translation_key(s) missing from {locale}.json: {sorted(missing)}"
-
-    @pytest.mark.parametrize("locale", _TRANSLATION_LOCALES)
-    def test_locale_keys_are_ascii_slugs(self, locale):
-        """Catches the exact fr.json class of bug: a non-ASCII character
-        smuggled into what must be an ASCII English slug (e.g. 'reçurrence'
-        instead of 'recurrence'), regardless of whether the source file
-        still references the correct spelling."""
-        used_keys = _all_translation_keys_used_in_source()
-        path = _TRANSLATIONS / f"{locale}.json"
-        data = json.loads(path.read_text())
-
-        def collect_keys(node, acc):
-            if isinstance(node, dict):
-                for k, v in node.items():
-                    acc.add(k)
-                    collect_keys(v, acc)
-            elif isinstance(node, list):
-                for v in node:
-                    collect_keys(v, acc)
-
-        all_keys_in_file: set[str] = set()
-        collect_keys(data, all_keys_in_file)
-
-        # Any key in this locale file containing a non-ASCII character is a
-        # smuggled-typo candidate (e.g. 'reçurrence' instead of 'recurrence').
-        # Mixed-case English keys (state/option value labels like "Automatic",
-        # "Dirty Pause") are legitimate and plain ASCII, so they pass.
-        suspects = {k for k in all_keys_in_file if not k.isascii()}
-        stray = suspects - used_keys
-        assert not stray, (
-            f"{locale}.json has non-ASCII dict key(s) that don't match any "
-            f"translation_key in source — likely a typo'd key: {sorted(stray)}"
-        )
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # PRIVACY-DOC (v3.1.0)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -960,22 +744,12 @@ class TestStringsJsonAgreesWithEnglish:
 
 # ── formerly tests/test_guard_exception_translations.py ─────────────────────────
 #
-# Guard: quality scale Gold, exception-translations.
-#
-# Every Home Assistant exception the integration raises carries a
-# translation key; every key exists in strings.json and in all eight
-# translations; the placeholders the code passes match the message exactly,
-# in both directions; and Home Assistant itself can format every message.
-#
-# The placeholder check exists because eight call sites once named a key
-# whose text needed {entity_id} and passed nothing — the user saw a broken
-# message instead of which entity was meant.
+# Quality scale Gold, exception-translations: every message has the same
+# placeholders in all eight languages, and Home Assistant can format it.
+# That the code raises them so is in scripts/check_text_use.py and
+# scripts/check_text_code_match.py.
 
 PKG = pathlib.Path("custom_components/roomba_plus")
-
-
-_HA_EXCEPTIONS = {"HomeAssistantError", "ServiceValidationError", "ConfigEntryNotReady",
-                  "ConfigEntryAuthFailed", "ConfigEntryError", "UpdateFailed", "IntegrationError"}
 
 
 _LANGS = ["de", "en", "es", "fr", "it", "nl", "pl", "pt"]
@@ -990,85 +764,7 @@ def _placeholders(text: str) -> set[str]:
     return set(re.findall(r"\{(\w+)\}", text))
 
 
-def _raises():
-    for f in sorted(PKG.glob("*.py")):
-        tree = ast.parse(f.read_text(encoding="utf-8"))
-        for n in ast.walk(tree):
-            if not (isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)):
-                continue
-            func = n.exc.func
-            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
-            if name in _HA_EXCEPTIONS or name == "Invalid":
-                yield f.name, n.lineno, name, {k.arg: k.value for k in n.exc.keywords}
-
-
-RAISES = list(_raises())
-
-
 STRINGS = _messages(PKG / "strings.json")
-
-
-def _issue_calls():
-    for f in sorted(PKG.glob("*.py")):
-        tree = ast.parse(f.read_text(encoding="utf-8"))
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) == "async_create_issue":
-                yield f.name, n.lineno, {k.arg: k.value for k in n.keywords}
-
-
-def _issues(lang_file):
-    return json.loads(lang_file.read_text(encoding="utf-8")).get("issues", {})
-
-
-def test_raises_were_found():
-    assert len(RAISES) > 100
-
-
-def test_no_voluptuous_invalid_is_raised_from_handlers():
-    """vol.Invalid is for schemas; from a handler it reaches the user
-    untranslated. ServiceValidationError carries a translation."""
-    assert [(f, l) for f, l, n, _k in RAISES if n == "Invalid"] == []
-
-
-def test_every_raise_is_translatable():
-    missing = [f"{f}:{l} {n}" for f, l, n, kw in RAISES
-               if n != "Invalid" and not ("translation_key" in kw and "translation_domain" in kw)]
-    assert not missing, missing
-
-
-def test_every_raise_names_this_integration_as_its_domain():
-    """`translation_domain=None` passed the check above, which only asks
-    that the argument be there; Home Assistant then has no text for the
-    key and shows the bare English message (mutmut, room_cleaning)."""
-    wrong = [f"{f}:{l}" for f, l, _n, kw in RAISES
-             if "translation_domain" in kw
-             and not (isinstance(kw["translation_domain"], ast.Name) and kw["translation_domain"].id == "DOMAIN")]
-    assert not wrong, wrong
-
-
-def test_every_key_exists_and_its_placeholders_match_exactly():
-    problems = []
-    for f, l, _n, kw in RAISES:
-        key_node = kw.get("translation_key")
-        if not isinstance(key_node, ast.Constant):
-            continue
-        key = key_node.value
-        if key not in STRINGS:
-            problems.append(f"{f}:{l} key {key!r} not in strings.json")
-            continue
-        needed = _placeholders(STRINGS[key])
-        ph = kw.get("translation_placeholders")
-        if ph is None or (isinstance(ph, ast.Constant) and ph.value is None):
-            given = set()
-        elif isinstance(ph, ast.Dict):
-            given = {k.value for k in ph.keys if isinstance(k, ast.Constant)}
-        else:
-            continue   # built dynamically: checked at runtime by the formatting test
-        if needed - given:
-            problems.append(f"{f}:{l} {key}: text needs {sorted(needed - given)}")
-        if given - needed:
-            problems.append(f"{f}:{l} {key}: passes unused {sorted(given - needed)}")
-    assert not problems, problems
 
 
 @pytest.mark.parametrize("lang", _LANGS)
@@ -1106,81 +802,7 @@ async def test_home_assistant_can_format_every_message(hass, enable_custom_integ
         assert "{" not in filled, (lang, key)
 
 
-@pytest.mark.parametrize("lang", _LANGS)
-def test_every_constant_issue_key_exists_with_its_placeholders(lang):
-    """observed_zones_detected once carried the zone-NAMING text: it asked
-    for input the notice has no field for, and for placeholders the code
-    never passed."""
-    issues = _issues(PKG / "translations" / f"{lang}.json")
-    problems = []
-    for f, l, kw in _issue_calls():
-        key = kw.get("translation_key")
-        if not isinstance(key, ast.Constant):
-            continue
-        entry = issues.get(key.value)
-        if entry is None:
-            problems.append(f"{f}:{l} {key.value} missing")
-            continue
-        needed = _placeholders(entry.get("title", "") + entry.get("description", ""))
-        ph = kw.get("translation_placeholders")
-        if ph is None or isinstance(ph, ast.Dict):
-            given = {k.value for k in ph.keys} if isinstance(ph, ast.Dict) else set()
-            if needed - given:
-                problems.append(f"{f}:{l} {key.value}: needs {sorted(needed - given)}")
-    assert not problems, problems
-
-
-# ── formerly tests/test_guard_gold_entities.py ──────────────────────────────────
-#
-# Guards for three Gold rules on entities.
-#
-# icon-translations: icons live in icons.json, not in code. One documented
-# exception: the cloud room picker's icon follows the region TYPE of the
-# selected room, and the options are the household's own room names.
-#
-# entity-device-class: a sensor measuring a span of time carries the
-# DURATION device class, so Home Assistant formats it and lets users pick
-# the unit. Seventeen sensors lacked it.
-#
-# entity-translations: every entity translation key exists for its platform
-# in all eight languages.
-
-def _trees():
-    for f in sorted(PKG.glob("*.py")):
-        yield f.name, ast.parse(f.read_text(encoding="utf-8"))
-
-
-def _platform(fname):
-    stem = fname[:-3]
-    for p in ("binary_sensor", "device_tracker", "sensor", "button", "select", "switch",
-              "image", "vacuum", "calendar", "todo", "number", "event", "update"):
-        if stem == p or stem.startswith(p + "_"):
-            return p
-    return None
-
-
-@pytest.mark.parametrize("lang", _LANGS)
-def test_every_entity_translation_key_exists(lang):
-    entity = json.loads((PKG / "translations" / f"{lang}.json").read_text(encoding="utf-8")).get("entity", {})
-    missing = []
-    for fname, tree in _trees():
-        plat = _platform(fname)
-        if plat is None:
-            continue
-        for n in ast.walk(tree):
-            key = None
-            if isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) != "async_create_issue":
-                kw = {k.arg: k.value for k in n.keywords}
-                if "translation_domain" not in kw and isinstance(kw.get("translation_key"), ast.Constant):
-                    key = kw["translation_key"].value
-            if isinstance(n, (ast.Assign, ast.AnnAssign)):
-                tgs = [n.target] if isinstance(n, ast.AnnAssign) else n.targets
-                if any(ast.unparse(t).endswith("_attr_translation_key") for t in tgs) \
-                   and isinstance(getattr(n, "value", None), ast.Constant):
-                    key = n.value.value
-            if key and key not in entity.get(plat, {}):
-                missing.append(f"{fname}:{getattr(n, 'lineno', '?')} {plat}.{key}")
-    assert not missing, missing
+# ── the settings dialogs ──────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("lang", _LANGS)
@@ -1196,226 +818,21 @@ def test_every_flow_field_has_a_description(lang):
     assert not missing, missing
 
 
-def test_no_select_option_label_is_hard_coded():
-    """Two option lists were English in every language. Selector labels
-    come from strings.json -> selector.<translation_key>."""
-    found = []
-    for fname, tree in _trees():
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "SelectOptionDict":
-                if any(k.arg == "label" and isinstance(k.value, ast.Constant) for k in n.keywords):
-                    found.append(f"{fname}:{n.lineno}")
-    assert not found, found
+# ── the object id a new entity suggests ───────────────────────────────
 
+@pytest.mark.parametrize(("module", "name"), [
+    ("vacuum", "IRobotVacuum"), ("device_tracker", "RoombaDeviceTracker"),
+])
+def test_the_robot_itself_is_called_by_its_name_only(module, name):
+    """No key behind the robot's name: `vacuum.robbie`, not
+    `device_tracker.robbie_position`."""
+    import importlib
 
-@pytest.mark.parametrize("lang", _LANGS)
-def test_every_selector_translation_key_has_its_options(lang):
-    selectors = json.loads((PKG / "translations" / f"{lang}.json").read_text(encoding="utf-8")).get("selector", {})
-    missing = []
-    for fname, tree in _trees():
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "SelectSelectorConfig":
-                kw = {k.arg: k.value for k in n.keywords}
-                tk, opts = kw.get("translation_key"), kw.get("options")
-                if isinstance(tk, ast.Constant) and isinstance(opts, ast.List):
-                    want = {e.value for e in opts.elts if isinstance(e, ast.Constant)}
-                    have = set(selectors.get(tk.value, {}).get("options", {}))
-                    if want - have:
-                        missing.append(f"{fname}:{n.lineno} {tk.value}: {sorted(want - have)}")
-    assert not missing, missing
+    from tests.entities import built
 
-
-def test_no_entity_translation_is_orphaned():
-    """Thirteen sensor translations outlived their sensors, which had been
-    merged into consolidated ones. migrations.py does not count as a use:
-    it holds old names on purpose."""
-    used = set()
-    for fname, tree in _trees():
-        if fname == "migrations.py":
-            continue
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Constant) and isinstance(n.value, str):
-                used.add(n.value)
-            if isinstance(n, ast.JoinedStr):
-                used.update(v.value for v in n.values if isinstance(v, ast.Constant))
-    entity = json.loads((PKG / "translations" / "en.json").read_text(encoding="utf-8"))["entity"]
-    orphaned = [f"{p}.{k}" for p, keys in entity.items() for k in keys
-                if k not in used and not any(len(u) >= 6 and u in k for u in used if "_" in u)]
-    assert not orphaned, orphaned
-
-
-# ── formerly tests/test_locale_slug_guard.py ──────────────────────────
-#
-# Locale-slug guard: enforces Roomba+ entity naming conventions.
-#
-# Two rules are checked at collection time (no HA fixtures needed):
-#
-# RULE 1 — No _attr_name alongside _attr_translation_key at class level.
-#     In HA 2024+, a class-level _attr_name string overrides _attr_translation_key.
-#     The entity always shows the English hardcoded string regardless of locale.
-#     Root cause of 15 locale-slug regressions fixed in v3.0.0.
-#
-# RULE 2 — Every entity class with _attr_translation_key must have
-#     suggested_object_id available (own or inherited from IRobotEntity).
-#     Without it HA slugifies the translated name at first registration,
-#     producing locale-specific entity_ids (e.g. 'akkualter' vs 'battery_age_days').
-#
-# Adding new entities:
-#   1. Set  _attr_translation_key = "english_key"
-#   2. Set  _attr_unique_id = f"{self.robot_unique_id}_{english_key}"  in __init__
-#   3. Do NOT set _attr_name at class level
-#   4. Inherit from IRobotEntity — suggested_object_id fires automatically.
-#      EntityDescription-based classes: override to return entity_description.key.
-
-INTEGRATION = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
-
-
-# AUTO-DISCOVERED (this session) rather than a manually maintained list --
-# a manually maintained list is EXACTLY what caused two real gaps: calendar.py
-# and sensor_prime.py both had real IRobotEntity subclasses with
-# _attr_translation_key, correctly following both rules, but were simply never
-# added to this list, so this guard never actually checked them at all. Scanning
-# every .py file in the integration is safe even though most of them (const.py,
-# models.py, schedule_parser.py, etc.) define no entity classes at all -- the
-# rules below only ever fire on classes that actually match the pattern
-# (_attr_translation_key present), so scanning "too many" files costs nothing,
-# while the previous "too few" manually-curated list cost two real regressions.
-PLATFORM_FILES = sorted(p.name for p in INTEGRATION.glob("*.py") if p.name != "__init__.py")
-
-
-# FavoriteButton sets _attr_name dynamically in __init__ from iRobot app routine
-# name — this is intentional and locale-independent (app names are user-defined).
-RULE1_EXEMPT: set[str] = {"FavoriteButton"}
-
-
-def _class_blocks(source: str) -> list[tuple[str, str, str]]:
-    """Yield (class_name, bases_str, body_str) for every class in source."""
-    results = []
-    for m in re.finditer(
-        r"^class (\w+)\(([^)]*)\)[^\n]*\n((?:(?!^class ).*\n)*)",
-        source,
-        re.MULTILINE,
-    ):
-        results.append((m.group(1), m.group(2), m.group(3)))
-    return results
-
-
-def _build_irobot_subclasses(sources: dict[str, str]) -> set[str]:
-    """Return names of all classes that (directly or indirectly) inherit IRobotEntity."""
-    direct: dict[str, set[str]] = {}  # cls → set of base class names
-    for src in sources.values():
-        for cls, bases, _ in _class_blocks(src):
-            direct[cls] = {b.strip() for b in bases.split(",") if b.strip()}
-
-    irobot_family: set[str] = {"IRobotEntity"}
-    changed = True
-    while changed:
-        changed = False
-        for cls, bases in direct.items():
-            if cls not in irobot_family and irobot_family & bases:
-                irobot_family.add(cls)
-                changed = True
-    return irobot_family
-
-
-def _rule1_violations() -> list[str]:
-    violations = []
-    for fname in PLATFORM_FILES:
-        src = (INTEGRATION / fname).read_text(encoding="utf-8")
-        for cls, _, body in _class_blocks(src):
-            if cls in RULE1_EXEMPT:
-                continue
-            has_name = bool(re.search(r'^\s{4}_attr_name\s*=\s*"[^"]+"', body, re.MULTILINE))
-            has_tk   = bool(re.search(r'_attr_translation_key\s*=\s*"', body))
-            if has_name and has_tk:
-                val = re.search(r'_attr_name\s*=\s*"([^"]+)"', body).group(1)
-                violations.append(f"{fname}:{cls}: _attr_name={val!r} + _attr_translation_key")
-    return violations
-
-
-def _rule2_violations() -> list[str]:
-    sources = {f: (INTEGRATION / f).read_text(encoding="utf-8") for f in PLATFORM_FILES}
-    irobot_family = _build_irobot_subclasses(sources)
-
-    violations = []
-    for fname, src in sources.items():
-        for cls, bases, body in _class_blocks(src):
-            if not re.search(r'_attr_translation_key\s*=\s*"', body):
-                continue
-            base_set = {b.strip() for b in bases.split(",") if b.strip()}
-            inherits_irobot = bool(irobot_family & base_set)
-            has_soid = "suggested_object_id" in body
-            if not inherits_irobot and not has_soid:
-                violations.append(
-                    f"{fname}:{cls}: has _attr_translation_key but neither "
-                    "inherits IRobotEntity nor defines suggested_object_id"
-                )
-    return violations
-
-
-@pytest.mark.parametrize("v", _rule1_violations() or [None], ids=lambda v: v or "ok")
-def test_no_attr_name_with_translation_key(v: str | None) -> None:
-    """RULE 1: No class may set both _attr_name (string) and _attr_translation_key.
-
-    Fix: remove _attr_name; rely on _attr_translation_key + translations/*.json.
-    Exempt: add class name to RULE1_EXEMPT with a justification comment.
-    """
-    if v is None:
-        return
-    pytest.fail(
-        f"\n\nLocale-slug RULE 1 violation:\n  {v}\n\n"
-        "Remove the class-level _attr_name. HA 2024+ ignores _attr_translation_key\n"
-        "when _attr_name is set, so the entity always shows English text.\n"
-    )
-
-
-@pytest.mark.parametrize("v", _rule2_violations() or [None], ids=lambda v: v or "ok")
-def test_suggested_object_id_covered(v: str | None) -> None:
-    """RULE 2: Every entity with _attr_translation_key must provide suggested_object_id.
-
-    IRobotEntity.suggested_object_id covers all subclasses automatically.
-    For non-IRobotEntity classes add:
-
-        @property
-        def suggested_object_id(self) -> str:
-            return self.entity_description.key  # or the English key literal
-    """
-    if v is None:
-        return
-    pytest.fail(
-        f"\n\nLocale-slug RULE 2 violation:\n  {v}\n\n"
-        "Inherit from IRobotEntity (preferred), or add suggested_object_id.\n"
-    )
-
-
-def test_device_tracker_suggested_object_id_returns_none():
-    """RoombaDeviceTracker uses device-name-only entity_id (no _position suffix)."""
-    import re
-    src = (INTEGRATION / "device_tracker.py").read_text(encoding="utf-8")
-    # Must override suggested_object_id and return None
-    assert "def suggested_object_id" in src, \
-        "RoombaDeviceTracker must override suggested_object_id"
-    # The override body must return None (not the unique_id suffix)
-    m = re.search(
-        r"def suggested_object_id.*?return None",
-        src, re.DOTALL,
-    )
-    assert m is not None, \
-        "RoombaDeviceTracker.suggested_object_id must return None"
-
-
-def test_vacuum_suggested_object_id_returns_none():
-    """RoombaVacuum is the primary entity — entity_id = device name only."""
-    import re
-    src = (INTEGRATION / "vacuum.py").read_text(encoding="utf-8")
-    assert "def suggested_object_id" in src, \
-        "RoombaVacuum must override suggested_object_id"
-    m = re.search(
-        r"def suggested_object_id.*?return None",
-        src, re.DOTALL,
-    )
-    assert m is not None, \
-        "RoombaVacuum.suggested_object_id must return None"
+    entity = built(getattr(importlib.import_module(f"custom_components.roomba_plus.{module}"), name))
+    assert entity.unique_id
+    assert entity.suggested_object_id is None
 
 
 def test_base_suggested_object_id_strips_robot_prefix():

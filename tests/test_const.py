@@ -1872,3 +1872,25 @@ def test_a_google_or_matter_start_is_named():
         Path("custom_components/roomba_plus/strings.json").read_text(encoding="utf-8")
     )["entity"]["sensor"]["job_initiator"]["state"]
     assert set(JOB_INITIATOR_SLUGS.values()) <= set(states)
+
+
+class TestTheRoomSlug:
+    """One rule since the two copies drifted (scripts/check_package_rules.py)."""
+
+    def test_the_stricter_behaviour_was_kept(self):
+        """A room id must never be empty -- the card rejects that. The
+        copy that returned "" for a name with no letters was the one that
+        lost."""
+        from custom_components.roomba_plus.const import room_slug
+
+        assert room_slug("---") == "room"
+        assert room_slug("Küche  Nord") == "kuche_nord"
+
+    def test_accents_decompose_rather_than_vanish(self):
+        """The card validates ids and rejects umlauts and accents.
+        German and Italian testers have both hit that."""
+        from custom_components.roomba_plus.const import room_slug
+
+        assert room_slug("Küche") == "kuche"
+        assert room_slug("Salle d'eau") == "salle_d_eau"
+        assert room_slug("Mattéo ") == "matteo"
