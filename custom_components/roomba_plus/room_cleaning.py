@@ -1,36 +1,11 @@
-"""Room-targeted cleaning, for both robot generations.
+"""Cleaning rooms, for Classic and Prime robots: which there are, and clean
+these.
 
-WHY A FACADE RATHER THAN A BRANCH IN services.py.
+Services and entities ask the backend async_get_room_cleaning_backend() gives
+them and need not know the generation. No backend means that the robot cannot
+clean a named room.
 
-Four services clean named rooms: clean_room, clean_overdue_rooms,
-auto_clean_dirty_rooms and smart_start. All four ask the same two
-questions -- "what rooms exist and what are they called" and "clean
-these rooms" -- and both generations can answer both.
-
-They just answer differently. Classic reads regions off its cloud
-coordinator and sends pmap_id/region ids; Prime reads rooms_metadata
-off a map and sends p2map_id/region_id plus an initiator. Branching on
-that inside each service would put the same two-way decision in four
-places, which this project has already paid for once: vacuum.py carried
-four identical copies of one transport branch, and a fix that belonged
-in one of them went into the wrong one.
-
-So the services ask a backend, and the backend knows which generation
-it is. Adding a third generation later touches this file and nothing
-else.
-
-A SECOND THING THIS SETTLES. Room cleaning used to be gated on
-`map_capability == SMART`, which is a Classic concept -- it describes
-whether a Classic robot has persistent pmaps. Prime robots leave it at
-NONE (has_smart_map() looks for a "pmaps" key; Prime reports "p2maps"),
-so every Prime robot was refused room cleaning even after the transport
-was confirmed working on real hardware.
-
-Rather than redefining that flag -- it is read in 32 places across seven
-modules, many of them Classic cloud paths that do not exist for Prime --
-the question becomes "is there a backend for this robot". Absence of a
-backend is the honest answer to "can this robot clean a named room",
-and it needs no flag to be interpreted correctly at 32 call sites.
+Why: docs/development/room-commands.md#how-it-works
 """
 
 from __future__ import annotations
@@ -98,53 +73,23 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# ZID_PREFIX (commands.py) marks a ZONE inside a region-id list; rooms
-# carry a bare id. Re-exported here, where other modules import it from.
+# ZID_PREFIX (commands.py) marks a zone in a list of ids.
 
 
 def match_room_names(
     available: dict[str, str], requested: list[str],
     bare_map: str | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Matches user-typed room names against a robot's actual rooms.
+    """The ids of the rooms asked for, in the order asked, and the names no room
+    has. Callers sort by urgency, so the order stays.
 
-    Returns (matched ids, unmatched names), preserving request order --
-    clean_overdue_rooms and auto_clean_dirty_rooms sort their lists by
-    urgency, and reordering silently discards that work.
-
-    EXTRACTED FROM the old Classic name resolver (`_resolve_rooms`,
-    removed in 4.9 when mutation testing found nothing called it), which
-    could not simply be reused: 51 of its 141 lines deal with pmap ids
-    and cross-map conflicts, and it returns (region_id, pmap_id) tuples
-    that mean nothing to a Prime robot.
-
-    What IS shared is the name matching itself, and specifically the
-    slug fallback. Users type "kuche" for "Küche" and "salle a manger"
-    for "Salle à manger" -- accents are awkward on phone keyboards and
-    absent from voice assistants entirely. Without this, a German or
-    French user's automation fails with "unknown room" for a room that
-    plainly exists, which is a miserable thing to debug.
-
-    Case-insensitive first, slug second. Both are exact matches within
-    their own space -- deliberately no fuzzy scoring, because cleaning
-    the wrong room is worse than reporting an honest miss.
+    Why: docs/development/room-commands.md#the-name-shown-is-the-name-understood
     """
     by_name = {name.casefold(): rid for name, rid in available.items()}
     by_slug = {room_slug(name): rid for name, rid in available.items()}
 
-    # BARE REGION IDS, because that is what the map card sends.
-    #
-    # @jouwdan (#88): the Rooms Map publishes each room's own id in its
-    # `rooms` attribute, and xiaomi-vacuum-map-card sends that id back
-    # when somebody taps a room. Matching only on name and slug meant a
-    # card selection resolved to nothing -- so the card he made work in
-    # an earlier PR could draw rooms and not clean them.
-    #
-    # AMBIGUOUS IDS ARE REFUSED RATHER THAN GUESSED. A household with
-    # several maps can hold the same bare id under two different
-    # qualified ids; picking one would clean a room on the wrong floor.
-    # An honest miss is better, which is the same rule the name matching
-    # above already follows.
+    # The map card sends bare ids. One that two maps have is refused, not
+    # guessed.
     by_id: dict[str, str] = {}
     ambiguous_ids: set[str] = set()
     for qualified in available.values():
@@ -154,13 +99,9 @@ def match_room_names(
         else:
             by_id[bare_id] = qualified
 
-    # AN ID AS GET /schedules LISTS IT (4.9.0, review U1): `map/12`,
-    # `map/zid_3`. Prime lists its rooms by that very id; a Classic robot
-    # lists the rooms of its active map without the map, so there the
-    # part after the map is looked up -- only among ids that carry no
-    # map, never across floors. `bare_map` names the map those are on
-    # (review W5): with it, `A/12` is the active map's 12 even where
-    # another map has a 12 too, and `B/12` is never the active map's.
+    # `<map>/<id>`, as schedules list it. A Classic robot lists the active map's
+    # rooms without their map: `bare_map` says which that is, and only ids of
+    # that map lose it.
     qualified_ids = set(available.values())
     bare_ids = {rid for rid in qualified_ids if "/" not in rid}
 
@@ -197,17 +138,8 @@ def match_room_names(
 def classic_room_segments(
     cloud: IrobotCloudCoordinator, maps: list[str], floor_label: str | None, segment: Any
 ) -> list[Any]:
-    """The rooms of `maps` as Clean Area segments, `{pmap_id}_{region_id}`.
-
-    ROOMS ONLY (4.5.4, @adamvig). This read `regions_by_pmap`, which
-    folds a map's rooms and zones into one dict by id. A zone whose
-    number no room has -- his "Front Door" (0) and "Back Door" (1) --
-    came through as a ROOM segment, beside its own zone segment; mapped
-    to an area, it would have been sent as room 0. `region_names_by_type`
-    keeps the two apart.
-
-    A name is offered once, the first map listed winning: the caller
-    puts the map most likely right first.
+    """The rooms of `maps` as segments `<map>_<id>`, without zones. A name is
+    offered once, for the first map that has it.
     """
     by_type = cloud.region_names_by_type
     by_type = by_type if isinstance(by_type, dict) else {}
@@ -228,8 +160,9 @@ def classic_room_segments(
 
 
 def classic_zone_segments(cloud: IrobotCloudCoordinator, active_pmap_id: str, segment: Any) -> list[Any]:
-    """The active map's zones as Clean Area segments, `{pmap_id}_zid_{id}`
-    (IA74-ZONE full, v2.7.0); the zone type is the group in HA's dialog."""
+    """The active map's zones as segments `<map>_zid_<id>`; the zone type is the
+    group in Home Assistant's dialog.
+    """
     zones = cloud.zones
     out: list[Any] = []
     for zone in zones if isinstance(zones, list) else []:
@@ -252,20 +185,10 @@ class _SegmentId(NamedTuple):
 
 
 def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str]) -> set[str] | None:
-    """The segment ids a Classic robot offers now for the maps of
-    `saved_ids` -- what the change check compares the saved mapping with.
+    """The segment ids offered now for the maps `saved_ids` name, to compare a
+    saved mapping with. None while the account's maps are not read.
 
-    THE SAME LIST HOME ASSISTANT SHOWS (4.5.4, @adamvig). The check built
-    its ids from `regions` alone -- the active map's rooms -- while the
-    list it is compared with also has the zones (since v2.7.0) and rooms
-    of other maps (since 4.1). On any robot with zones the two never
-    matched, and "Vacuum segments have changed" came back every few days
-    with nothing to remap.
-
-    For the maps the saved mapping names, not for where the robot is
-    now: which map's rooms are offered follows the robot, and a mapping
-    made on one floor is not "changed" because the robot went to the
-    other. None while the account's maps are not read.
+    Why: docs/development/room-commands.md#home-assistants-areas-are-kept-working
     """
     active = cloud.active_pmap_id
     if not active:
@@ -277,7 +200,7 @@ def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str])
     for saved in saved_ids:
         if "_zid_" in saved:
             continue
-        # The longest map id first: map ids may contain "_".
+        # The longest first, since a map id may contain "_".
         for pmap_id in sorted(known, key=len, reverse=True):
             if saved.startswith(f"{pmap_id}_"):
                 room_maps.add(pmap_id)
@@ -285,7 +208,7 @@ def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str])
     maps = [m for m in known if m in room_maps] or [active]
     ids = {s.id for s in classic_room_segments(cloud, maps, None, _SegmentId)}
     if not ids:
-        # As get_segments(): without per-map names, the active map's list.
+        # Without names per map the active map's list, as in get_segments().
         regions = cloud.regions
         ids = {
             f"{active}_{r['id']}"
@@ -297,32 +220,9 @@ def classic_segment_ids(cloud: IrobotCloudCoordinator, saved_ids: Iterable[str])
 
 
 async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
-    """The maps whose rooms may be offered, most specific first.
+    """The maps whose rooms are offered.
 
-    A ROBOT CAN ONLY CLEAN THE MAP IT IS STANDING ON. Offering rooms
-    from the others offers commands that cannot succeed: the robot
-    accepts the start, fails to localise, and sits on the dock with
-    error 224. @Thonno hit that three times running, each time with the
-    robot on its own dock having moved nowhere -- his second map is his
-    father's house, where the robot used to live.
-
-    WHY NOT `active_pmap_id`: it means "most recently updated", not
-    "where the robot is". @ScenicSystemsLLC checked it directly on a
-    two-map Braava -- two missions run against the Second Floor map,
-    fresh reads after each, and the active map stayed "master bathroom"
-    throughout. Running a mission does not bump that timestamp, so
-    choosing by it is choosing by something unrelated.
-
-    The order:
-
-      1. an explicit choice, where the robot has a map selector
-      2. what the robot says it is on right now
-      3. the last thing it said, when it is currently silent
-      4. every map, when it has never said anything -- the pre-existing
-         behaviour, kept so a robot that never reports a location is no
-         worse off than before
-
-    One map makes all of this moot, which is most robots.
+    Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
     """
     if len(all_map_ids) <= 1:
         return all_map_ids
@@ -343,118 +243,57 @@ async def _maps_to_offer(backend: Any, all_map_ids: list[str]) -> list[str]:
 
 
 def _is_zone_entry(entry: Any) -> bool:
-    """A `rooms_metadata` entry the robot types as a zone."""
+    """Whether the robot says that this region is a zone."""
     region_type = getattr(entry, "region_type", None)
     region_type = getattr(region_type, "value", region_type)
     return str(region_type or "").lower() == "zid"
 
 
 class RoomCleaningBackend(ABC):
-    """What a service needs in order to clean named rooms."""
+    """What a caller needs to clean rooms."""
 
-    #: The map whose rooms `available_rooms` lists without their map,
-    #: once it has run (review W5). None: every id names its map, or the
-    #: map is not known.
+    #: The map whose rooms `available_rooms` lists by their bare ids, once that has
+    #: run; None when every id names its map.
     bare_map: str | None = None
 
     @abstractmethod
     async def available_rooms(self) -> dict[str, str]:
-        """Room display name -> the id this backend cleans it by.
-
-        Names as the user set them in the iRobot app, because that is
-        what they will type into a service call or automation.
-        """
+        """Name to id, by the names people see."""
 
     async def map_names(self) -> dict[str, str]:
-        """{p2map_id: display name}. Empty unless the backend has maps.
-
-        Declared here so callers need not know which generation they
-        hold. Classic robots have one map and no name for it, so an
-        empty mapping is the honest answer there rather than an error.
-
-        NOT `active_pmap_id`. That is the order of the cloud's map
-        list, not a location -- the distinction that made
-        @ScenicSystemsLLC's cross-map favourite work and
-        @chairstacker's cross-map room fail. Anything asking WHERE
-        the robot is must read `cleanMissionStatus.p2mapId`.
-        """
+        """Map id to name; empty where the backend has none."""
         return {}
 
     async def _all_map_ids(self) -> list[str]:
-        """Every map this robot holds, or empty when it has only one.
-
-        NOT ABSTRACT, and a default rather than a raise: three callers
-        (the rooms image, the calendar, the dirt manager) ask the
-        backend for map ids through this base type. `PrimeRoomCleaning`
-        answers properly; a Classic robot has a single implicit map and
-        nothing to enumerate.
-
-        Those callers used `backend._all_map_ids()  # noqa: SLF001` on a
-        method only the Prime subclass defined -- an AttributeError on
-        every Classic entry, two of them inside a bare except that
-        swallowed it.
-        """
+        """Every map of the robot, or empty where there is nothing to list."""
         return []
 
     async def _current_map_id(self) -> str | None:
-        """The map the robot is on, or None when it does not track one.
-
-        Same story as `_all_map_ids` above.
-        """
+        """The map the robot says it is on, or None."""
         return None
 
     async def where_the_robot_is(self) -> tuple[str | None, bool]:
-        """(map id, whether the robot is saying so right now).
+        """(map id, whether the robot says so right now).
 
-        Base default: NOTHING, and not live.
-
-        This used to return `_current_map_id()` marked as a live
-        reading, on the stated assumption that "only the Prime backend
-        has more than one map to tell apart". That assumption is
-        false -- @Thonno runs a two-map Classic i7+, @ScenicSystemsLLC
-        two-map Classic robots -- and the value was wrong twice over.
-
-        On Classic `_current_map_id()` is the CLOUD's active map, which
-        is the most recently updated one. @ScenicSystemsLLC checked
-        directly: running a mission does not change it. So it is not a
-        location at all, not even a stale one, and returning it as a
-        live reading told consumers the robot was on a floor nobody had
-        established.
-
-        A Classic robot does not report where it is. Saying so is the
-        honest answer; a confident wrong floor is worse than none --
-        @Thonno's i7+ failed to start with "Smart Map localization
-        failed" precisely because the robot and the target map were on
-        different floors, and nothing could have warned him.
+        Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
         """
         return None, False
 
     async def zones_by_name(self) -> dict[str, str]:
-        """Zones `available_rooms()` does not list, as {name: room id}.
-
-        The room id is one `clean_rooms()` accepts, so `clean_room` can
-        take a zone among its rooms. Empty by default: a Classic robot
-        lists its zones in `available_rooms()` already.
+        """What clean_rooms() takes and available_rooms() does not list, name to
+        id.
         """
         return {}
 
     @abstractmethod
     async def get_segments(self) -> list[Any]:
-        """Rooms as Home Assistant Clean Area segments.
-
-        The id format is each backend's own business and is agreed with
-        its clean_segments() alone. Classic prefixes with the pmap id so
-        segments from another map can be recognised; Prime does not,
-        because it resolves the map at send time.
-
-        Both halves of that agreement live in the same class on purpose:
-        nothing outside these two methods would notice them drifting
-        apart, and for a while they lived in different files.
+        """Rooms and zones as Home Assistant's segments. Only clean_segments() of the
+        same class reads the ids.
         """
 
     @abstractmethod
     async def clean_segments(self, segment_ids: list[str]) -> None:
-        """Clean the given Home Assistant segments."""
+        """Clean these segments."""
 
     @abstractmethod
     async def clean_rooms(
@@ -465,86 +304,30 @@ class RoomCleaningBackend(ABC):
         two_pass: list[bool | None] | None = None,
         suction_level: list[int | None] | None = None,
         operating_mode: list[int | None] | None = None,
-        #: Per-run mop settings. Classic sends both inside the region's
-        #: own params (the Classic app capture); the Prime backend accepts and
-        #: ignores them, so a caller need not know which generation it
-        #: is talking to -- the same contract the other per-room
-        #: parameters here already follow.
+        #: For this run only. A backend without a field for one leaves it out.
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
-        #: Gentle mode per room (Classic `gentleMode`); the Prime
-        #: backend accepts and ignores it, like the mop settings above.
         gentle: list[bool | None] | None = None,
-        #: Build the command and return it instead of sending it, for the
-        #: schedule writer. Only the Classic backend builds; others return
-        #: None (and send nothing) when asked.
+        #: Return the command instead of sending it, for schedules. Classic only; the
+        #: other returns None and sends nothing.
         build_only: bool = False,
     ) -> dict[str, Any] | None:
-        """Sends the robot to clean these rooms, in the order given.
+        """Send the robot to these rooms, in this order.
 
-        Order is preserved deliberately: clean_overdue_rooms and
-        auto_clean_dirty_rooms sort their lists by urgency, and a
-        backend that reorders them silently discards that work.
+        `ordered` asks the robot to keep the order. The lists hold one value per room;
+        None leaves the setting to the select or the robot. A backend without a field
+        for a setting leaves it out.
 
-        `ordered` asks the robot to visit them in that sequence rather
-        than picking its own route.
-
-        `two_pass` is per room and positional, aligned with room_ids;
-        None means "whatever the robot is already set to". A first draft
-        of this interface took only room_ids, which would have thrown
-        away a capability the Classic path has always had -- and which
-        Prime turns out to support identically (the confirmed field
-        payload carries twoPass per region).
-
-        `suction_level` is per room as well, and PRIME ONLY -- the
-        Classic room payload has no equivalent. A backend that cannot
-        honour it ignores it rather than failing, so a caller need not
-        know which generation it is talking to.
-
-        DELIBERATELY NOT OFFERED: operatingMode, which the confirmed
-        Prime payload also carries. It selects the JOB -- vacuum, mop,
-        or a combination; see the decoded bitmask in `const.py` -- and
-        which values a given robot accepts depends on its hardware and
-        on the pad fitted at the time. That rule lives robot-side where
-        this code cannot check it -- our own diagnostic script says as much when
-        it reports the value. Exposing a setting whose valid range we
-        cannot determine invites a service call that is silently
-        rejected, or worse, accepted and wrong. It stays out until
-        somebody establishes what the values mean.
-
-        UPDATE (30 July 2026): the values are now known, from a
-        chairstacker map-edit response that returned the full
-        p2map_metadata. Each room carries operating_mode_defaults keyed
-        by mode, plus a last_operating_mode:
-
-            2   -> profile "normal"
-            4   -> profile "normal" (seen only with carpetBoost + swScrub)
-            32  -> profile "light"
-            512 -> profile "deep"  (suctionLevel 4, twoPass, swScrub 1)
-
-        Still not offered, and the reason has changed. It is no longer
-        "we do not know the range" but "the robot already stores a
-        per-room default for each mode, including which one was used
-        last". Overriding that from a service call would discard a
-        preference the user set in the iRobot app, per room, and there is
-        no way to put it back.
-
-        The useful feature here is not an operating_mode parameter -- it
-        is READING these defaults, so a service call can honour what the
-        user configured rather than replace it. Not built yet, and
-        deliberately noted rather than guessed at.
+        Why: docs/development/room-commands.md#the-callers-choice-wins-then-the-select-then-the-robots-own
         """
 
 
 def raise_if_prime_start_blocked(
     data: RoombaData | None, modes: list[int | None], *, robot_name: str | None = None
 ) -> None:
-    """Refuse a Prime mission start the robot's own fault rules out (4.4.2).
-
-    mission_rules.prime_start_refusal() decides; this reads the robot's current
-    state from the entry's runtime data and says why, in the vendor's
-    words for the fault. Nothing known about the state means nothing
-    refused.
+    """Refuse a Prime start that a fault of the robot rules out, with the fault in
+    the vendor's words. mission_rules.prime_start_refusal() decides; an unknown
+    state refuses nothing.
     """
     from roombapy_prime.models import CurrentStateShadow  # noqa: PLC0415
 
@@ -556,8 +339,6 @@ def raise_if_prime_start_blocked(
     try:
         status = CurrentStateShadow.from_json(raw).clean_mission_status
     except Exception:  # noqa: BLE001
-        # Unreadable is unknown, and unknown refuses nothing -- but a
-        # shadow the library cannot parse is worth a line.
         _LOGGER.debug(
             "%s: Prime start check: current state unreadable, not refusing",
             robot_name or "unknown robot", exc_info=True,
@@ -581,18 +362,11 @@ def raise_if_prime_start_blocked(
 
 
 def _selected_cleaning_mode(config_entry: RoombaConfigEntry | None) -> int | None:
-    """The mode the cleaning-mode select is showing, if there is one.
-
-    Read through the entity rather than from a stored preference,
-    because the select reflects the robot's own last start when it has
-    one -- so a user who chose in the iRobot app gets what the machine
-    actually did rather than a stale pick of ours.
+    """The mode the cleaning-mode select shows. It follows the robot's last start,
+    one from the iRobot app included.
     """
     from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
 
-    # FROM RUNTIME DATA. `config_entry.hass` does not exist, so this
-    # returned None on every call and the selector's mode was never
-    # applied to a room clean that named none.
     data = loaded_data(config_entry)
     hass = data.hass_ref if data is not None else None
     if hass is None or data is None:
@@ -606,11 +380,7 @@ def _selected_cleaning_mode(config_entry: RoombaConfigEntry | None) -> int | Non
         state = hass.states.get(entity_id)
         if state is None:
             return None
-        # THIS ROBOT'S TABLE, NOT THE PRIME ONE (4.4.2). The lookup went
-        # through the select's class-level table, which is Prime's, so
-        # "vacuum and mop" picked on a Classic robot sent Prime's 32
-        # instead of the 6 Classic takes. The select itself already
-        # held the right table per instance; only this reader did not.
+        # The table of this generation: "vacuum and mop" is another number on each.
         return cleaning_modes_for(
             data.connection_type is ConnectionType.CLOUD_ONLY
         ).get(state.state)
@@ -620,26 +390,9 @@ def _selected_cleaning_mode(config_entry: RoombaConfigEntry | None) -> int | Non
 
 
 class PrimeRoomCleaning(RoomCleaningBackend):
-    """V4/Prime rooms, over the cloud command topic.
+    """The rooms of a Prime robot, over the cloud.
 
-    Confirmed on real hardware (DaRealGuGu): the robot travelled to the
-    named room and cleaned it, both from a saved favorite and from a
-    command built from scratch.
-
-    Two requirements, neither obvious, and both cost field sessions to
-    establish:
-
-      - `initiator` is MANDATORY. A stored favorite does not carry one;
-        the app adds it when sending. Without it the command is
-        delivered, acknowledged with a PUBACK, and silently ignored.
-      - The wire keys are `start` and `region_id`, not `clean` and `id`.
-
-    A map version is NOT required, which is worth knowing because it
-    looks like it should be. The robot re-versions its map every few
-    seconds while cleaning -- five values inside 37 seconds in one real
-    capture -- so any stored version is stale within a minute, and
-    confirmed-working commands carried versions hours out of date or
-    none at all.
+    What a command must contain is on the page about commands of roombapy-prime.
     """
 
     def __init__(
@@ -650,34 +403,22 @@ class PrimeRoomCleaning(RoomCleaningBackend):
     ) -> None:
         self._data = data
 
-        # NARROWED HERE, where it is true. A CLOUD_ONLY entry always has
-        # a prime robot -- `ClassicRoomCleaning` is what a local entry
-        # gets -- and mypy cannot see that across the factory. Stating
-        # it once beats four checks for a condition that cannot occur.
+        # For mypy: the factory gives only an entry with a Prime robot this
+        # backend.
         if data.prime_robot is None:  # pragma: no cover - Classic gets the other backend
             raise RuntimeError(
                 "PrimeRoomCleaning built for an entry with no Prime robot"
             )
         self._robot = data.prime_robot
-        #: Map documents fetched during one `get_segments()` listing, which
-        #: clears it; `_map_metadata()` fills it.
+        #: Map documents of one get_segments() run, filled by _map_metadata().
         self._map_meta_cache: dict[str, Any] = {}
-        #: The rooms of the last listing that found any.
         self._last_known_rooms: dict[str, str] = {}
-        # Optional, and only needed to record the mission plan. Kept
-        # optional rather than required because several call sites build
-        # this backend for read-only use -- listing rooms needs neither.
+        # Only for the mission plan; listing rooms needs neither.
         self._config_entry = config_entry
         self._hass = hass
 
     async def _all_map_ids(self) -> list[str]:
-        """Every visible map on this robot, in whatever order the server
-        returned them.
-
-        Order is NOT meaningful. The endpoint documents no sort, and
-        picking the first entry would be a coin flip -- one real account
-        (arielgr) has two maps, "1st floor" and "2nd floor".
-        """
+        """Every visible map; the order means nothing."""
         try:
             versions = await prime_rest(self._data).get_active_map_versions()
         except Exception:  # noqa: BLE001
@@ -687,9 +428,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
             return []
 
-        # Wire data arrives as plain dicts, not typed models -- getattr()
-        # would silently return None on every field. That exact mistake
-        # has been made three times across these two codebases.
+        # Plain dicts, not models.
         return [
             entry["p2map_id"]
             for entry in versions or []
@@ -697,39 +436,12 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         ]
 
     async def _current_map_id(self) -> str | None:
-        """The map the robot is actually standing on, if it says.
-
-        MULTI-FLOOR IS REAL, not hypothetical: one tester's account
-        holds a map per floor. Room ids only mean anything within their
-        own map, so choosing the wrong one cleans the wrong floor --
-        the kind of failure that is obvious to the user and baffling
-        from the logs.
-
-        The robot reports its map in cleanMissionStatus while it knows
-        where it is (its own reloc events carry p2mapId). When it does
-        not -- parked, freshly booted, not yet relocalised -- there is
-        no honest single answer, and this returns None rather than
-        guessing.
-        """
+        """The map the robot says it is on; None while it does not know its place."""
         return prime_reported_map(self._data)
 
     async def where_the_robot_is(self) -> tuple[str | None, bool]:
-        """(map id, whether the robot is saying so right now).
-
-        `_current_map_id()` is the truth and is often silent: the
-        robot reports its map while it knows where it is, and a
-        parked one reports nothing. That silence lands exactly when
-        somebody opens a dashboard and presses a button.
-
-        So a live reading is remembered, and returned again later
-        with `False` to say it is a memory rather than a statement.
-        A dock does not move: the floor the robot last cleaned is
-        where it still is, unless a person carried it -- and that
-        person knows they did.
-
-        THE FLAG IS THE POINT. A caller that shows the user which
-        floor a room is on can say "currently" or "last seen";
-        without it, a remembered value looks like a measurement.
+        """The map the robot is on, or the last one it named with False: a docked robot
+        names none, and it does not move.
         """
         live = await self._current_map_id()
         if live:
@@ -738,12 +450,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return self._data.last_known_map_id, False
 
     def _raise_if_map_updating(self) -> None:
-        """Refuses while the robot is rebuilding its map.
-
-        notReady equal to 67 (MAP_UPDATING_NOT_READY), the same value
-        and meaning Classic uses -- confirmed present in Prime's own
-        cleanMissionStatus. A value, not a bit: see const.py.
-        """
+        """Why: docs/development/room-commands.md#a-robot-that-updates-its-map-takes-no-rooms"""
         from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
 
 
@@ -752,8 +459,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             return
         current = coordinator.data.get("ro-currentstate") or {}
         not_ready = (current.get("cleanMissionStatus") or {}).get("notReady", 0)
-        # EQUALITY, not a bit test. notReady is a scalar index, and `&`
-        # fired for eight unrelated states -- see const.py.
         if not_ready == MAP_UPDATING_NOT_READY:
             raise ServiceValidationError(
                 "The robot is currently updating its map. Wait for the update to "
@@ -763,17 +468,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
 
     async def _region_to_map(self) -> dict[str, str]:
-        """{region_id: p2map_id} across every map, names or not.
-
-        available_rooms() skips regions with no name (it builds a
-        name->id picker), but @chairstacker's zones read `name=None`
-        and still need cleaning by id. This walks the same maps and
-        records every region's map, named or not, so an unqualified
-        zone id can be resolved to its floor.
-
-        A region id appearing on two maps is dropped rather than
-        guessed: with no map reported and the id ambiguous, refusing
-        downstream is the honest answer.
+        """Region id to map for every region, named or not. An id that two maps have
+        is left out.
         """
         seen: dict[str, str] = {}
         ambiguous: set[str] = set()
@@ -799,19 +495,13 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return seen
 
     async def whole_home_room_ids(self) -> list[str]:
-        """Every room of the map the robot is on, map-qualified, zones
-        left out (4.4.2). Empty where that map is not known.
+        """Every room of the robot's map as `<map>/<id>`, unnamed ones too and zones
+        not. Empty where the map is not known.
 
-        HOW THE PRIME APP CLEANS THE WHOLE HOME IN A CHOSEN MODE (3.2.0,
-        claude/APK_MODUS_RECHERCHE.md F1): not a bare `start`, but a
-        room command listing every room of the map, each carrying the
-        mode. Unnamed rooms included -- the app lists room ids, not
-        names -- which `available_rooms()`, keyed by name, cannot give.
+        The iRobot app cleans the whole home in a chosen mode this way: by a room
+        command that lists every room.
         """
-        # A DOCKED PRIME ROBOT NAMES NO MAP (4.4.3): its status carries
-        # one only while it is localised, and its last command none. So
-        # the map it last named, else the account's only map. Two maps
-        # and no memory is no answer: the bare start goes out instead.
+        # Else the only map there is; with two, the caller sends a bare start.
         current, _live = await self.where_the_robot_is()
         if not current:
             maps = await self._all_map_ids()
@@ -838,56 +528,20 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return ids
 
     async def available_rooms(self) -> dict[str, str]:
-        """Rooms across ALL maps, not just the current one.
+        """Name to `<map>/<id>`, zones as `<map>/zid_<id>`.
 
-        A user asking to clean "Bedroom" should get a match whether or
-        not the robot happens to be parked on that floor right now.
-        Restricting this to the current map would make the same
-        automation work in the evening and fail in the morning.
-
-        IDS ARE QUALIFIED BY THEIR MAP -- "<p2map_id>/<room_id>".
-        
-        Room ids are assigned per map and start low, so two floors
-        almost certainly both have a room "1". Returning bare ids meant
-        "Kitchen" downstairs and "Bedroom" upstairs could both resolve
-        to "1", and cleaning then targeted whichever map the robot
-        happened to be on. Choosing "Kitchen" while the robot was
-        upstairs cleaned the bedroom -- silently, since the id was
-        valid on that map too.
-
-        Found by feeding two maps with colliding ids, not by reading
-        the code: both halves are individually correct.
-
-        DUPLICATE NAMES: the room from the map the robot is currently
-        on wins. Borrowed from the old Classic name resolver, which
-        handled this for Classic robots for a long time -- a first draft
-        here used "whichever came back first", i.e. server order, which
-        decides by coin flip what Classic decides by relevance.
-
-        "Hallway" upstairs and downstairs is an ordinary thing to have,
-        and the name alone cannot say which was meant. Preferring the
-        floor the robot is standing on is the only reading that is right
-        more often than not, and the warning tells the user how to make
-        it unambiguous.
+        Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
+        Why: docs/development/room-commands.md#a-prime-map-lists-its-regions-in-two-places
         """
         current_map = await self._current_map_id()
         rooms: dict[str, str] = {}
         from_current: set[str] = set()
-        #: {room id: name} of the rooms whose name another map's has taken.
+        #: Rooms whose name another map's room has: id to name.
         same_name: dict[str, str] = {}
 
-        # Region ids the robot itself marks as zones. Recorded rather
-        # than dropped: `get_segments()` offers them under the zone
-        # prefix, so they stay usable -- they just stop being rooms.
         zone_ids: set[str] = set()
 
         seen_map_ids: list[str] = []
-        # ONLY THE MAP THE ROBOT CAN ACTUALLY CLEAN.
-        #
-        # `_region_to_map()` and `_named_regions_across_maps()` above
-        # still walk every map -- they RESOLVE ids that already exist.
-        # This method OFFERS names, and offering one from a map the
-        # robot is not on offers a command that cannot succeed.
         for p2map_id in await _maps_to_offer(
             self, await self._all_map_ids()
         ):
@@ -902,18 +556,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 continue
 
             is_current = bool(current_map) and p2map_id == current_map
-            # BOTH SOURCES, like get_segments() twenty lines down.
-            #
-            # `rooms_metadata` carries a name only for some rooms.
-            # @utkjmitch's Y351020 has five named rooms that live in the
-            # version endpoint's `geojson_details.regions` and nowhere
-            # in metadata -- so this produced {} and the service told
-            # him to "finish a mapping run and name the rooms", which he
-            # had done.
-            #
-            # Metadata names win where present: they are the per-map,
-            # user-set ones. The names kept for THIS map are the fallback
-            # (#321): another map's name for the same number is not.
+            # Not every room has a name in the metadata; then the one known for this
+            # map.
             _fallback = prime_names_on_map(
                 loaded_data(self._config_entry), p2map_id
             )
@@ -923,54 +567,12 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 if not (_name and room.room_id):
                     continue
 
-                # ZONES ARE NOT ROOMS, and the robot says which is which.
-                #
-                # `rooms_metadata` lists every region on the map, zones
-                # included, and each entry carries `region_type` -- the
-                # library reads it from a confirmed live response and
-                # maps it to `rid` or `zid`. This loop ignored it, so a
-                # user-drawn zone was offered as a room and the button
-                # sent its id as a ROOM id.
-                #
-                # @theChef163's zone "Litter" is region 100 on a robot
-                # whose rooms are 10-19. Sent as `rid` 100 the robot
-                # accepts the command, finds no such room, and reports
-                # `completed` after 71 seconds with zero area cleaned --
-                # which looks exactly like "starts and immediately
-                # returns to the dock".
-                #
-                # Absence still means room: not every capture carries
-                # the field, and rooms outnumber zones by far.
-                # A ZONE IS A PLACE WITH A NAME, AND IT IS CLEANABLE.
-                #
-                # This used to `continue` here, so a zone name resolved
-                # to nothing and `clean_room` called it unknown.
-                # @mrsnyds has nine named regions and eight the service
-                # would accept.
-                #
-                # THE EXCLUSION WAS A SYMPTOM FIX. @theChef163's zone
-                # went out as a ROOM id -- untyped -- and the robot
-                # found no such room, reported success after 71 seconds
-                # and cleaned nothing. The fault was the missing type,
-                # not the zone being offered. Classic solves it that
-                # way already: it keeps zones in the list and records
-                # the type in `_type_by_region`.
-                #
-                # THE PREFIX IS WHAT TYPES IT. `_send_region_command()`
-                # sets `RegionType.ZID` for any id starting with
-                # `zid_`, and `clean_rooms()` splits a qualified id at
-                # the first `/` and passes the rest through -- so
-                # `MAP/zid_100` arrives as `zid_100` and is typed
-                # correctly. That is the same shape `clean_segments()`
-                # already builds, so both routes now agree.
+                # Why: docs/development/room-commands.md#a-zone-goes-out-as-a-zone
                 _rt = getattr(room, "region_type", None)
                 _rt = getattr(_rt, "value", _rt)
                 _is_zone = bool(_rt) and str(_rt).lower() == "zid"
                 if _is_zone:
                     zone_ids.add(str(room.room_id))
-                # LOCAL NAME, not a rewritten object. `replace()` needs
-                # a dataclass and this loop also sees plain namespaces
-                # from tests and from other readers.
                 room_name = str(_name)
 
                 room_key = f"{p2map_id}/{ZID_PREFIX if _is_zone else ''}{room.room_id}"
@@ -979,10 +581,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 if taken == room_key:
                     continue
                 if taken is not None and taken.split("/", 1)[0] == p2map_id:
-                    # TWO ROOMS OF ONE NAME ON ONE MAP are two rooms
-                    # (#321). The second was dropped here, and
-                    # get_segments() then took it for a zone: sent with a
-                    # zone's type, the robot finds nothing to clean.
+                    # Why: docs/development/room-commands.md#two-rooms-with-one-name-stay-two-rooms
                     room_name = f"{room_name} ({room.room_id})"
                     if rooms.setdefault(room_name, room_key) != room_key:
                         same_name[room_key] = room_name
@@ -1016,28 +615,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 if is_current:
                     from_current.add(room_name)
 
-        # Handed to `get_segments()` so the zones it skipped here can be
-        # offered under the `zid_` prefix instead of vanishing.
         self._zone_region_ids = zone_ids
 
-        # THE LAST LIST THAT WORKED, kept for when a lookup yields
-        # nothing.
-        #
-        # WHY THE BUTTON WORKED AND THE SERVICE DID NOT. The selector
-        # already does this: it calls `get_segments()`, and on failure
-        # returns early, leaving its previous `{name: id}` map in place.
-        # Pressing the button then cleans the room the user picked, from
-        # the last list that resolved.
-        #
-        # `clean_room` had no such memory. It asked live, got nothing,
-        # and told the user his rooms were unknown -- while the same
-        # rooms sat in the dropdown beside it and the button cleaned
-        # them (@mrsnyds, whose button has worked since 4.1.3 and whose
-        # service call never has).
-        #
-        # A slightly stale room list is better than "your rooms do not
-        # exist". That is the selector's judgement already; this only
-        # makes the service share it.
+        # For when the next reading finds nothing: a slightly old list is better than
+        # "unknown room".
         if rooms:
             self._last_known_rooms = dict(rooms)
             self._same_name_rooms = same_name
@@ -1049,56 +630,17 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
             return dict(self._last_known_rooms)
 
-        # NOTHING FROM THE MAPS? FALL BACK TO THE NAMES WE ALREADY HAVE.
-        #
-        # This whole method reads `rooms_metadata`. When that is empty --
-        # a map not fetched yet, or a fetch that failed -- it returns
-        # nothing, and `clean_room` then reports every room the user
-        # named as unknown.
-        #
-        # Meanwhile `prime_room_names` holds those very names: it is what
-        # the room display and the selector show, so a user sees the
-        # rooms listed and is told they do not exist. @mrsnyds hit
-        # exactly that, passing "Guest Bath" and "Dining Room" -- both
-        # real rooms on his robot -- and getting "Unknown room(s)".
-        #
-        # ONLY WITH A SINGLE MAP. `prime_room_names` is merged across
-        # maps and carries no map of its own, so on a multi-map robot
-        # there is no honest way to qualify an id. Refusing there is
-        # correct; silently guessing a floor is not.
+        # The names already known do not say which map they are from, so they serve
+        # only where there is one.
         if not rooms:
-            # A read-only backend carries no config entry; callers that
-            # only wanted the map list pass none. Neither is an error.
-            # HOW MANY MAPS THE ROBOT HAS, not how many we chose to
-            # offer from.
-            #
-            # `prime_room_names` is merged across every map and carries
-            # no map of its own, so on a two-map robot a cached name
-            # cannot be attributed to a floor -- refusing is the honest
-            # answer, and a test pins it.
-            #
-            # Narrowing the OFFER to the robot's current map made this
-            # read as a one-map robot and hand back all nine merged
-            # names under that map's id. Two different questions that
-            # happened to share a variable.
+            # How many maps there are, not how many are offered.
             _map_count = len(await self._all_map_ids())
             if _map_count == 1:
                 only_map = seen_map_ids[0]
                 _names = prime_names_on_map(
                     loaded_data(self._config_entry), only_map
                 )
-                # ZONES STAY OUT, EVEN HERE.
-                #
-                # `prime_room_names` is a flat id-to-name map with no
-                # region types in it, so this fallback cannot tell a
-                # zone from a room by itself -- and offering a zone as a
-                # room is the bug fixed one release earlier: the command
-                # goes out with a room id that does not exist, the robot
-                # finds nothing and reports success.
-                #
-                # `discovered_zone_ids` is what the config entry has
-                # recorded as zones. It is the only zone knowledge
-                # available when map metadata is not.
+                # These names do not say what is a zone; the config entry does.
                 _known_zones = {
                     str(z)
                     for z in (
@@ -1106,10 +648,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     ).get("discovered_zone_ids", ())
                 } | {str(z) for z in zone_ids}
 
-                # SAME RULE AS ABOVE: a zone is offered, and carries
-                # the prefix that types it. The cache has no region
-                # types in it, so `discovered_zone_ids` is the only
-                # thing that can tell them apart here.
                 rooms = {}
                 for region_id, name in _names.items():
                     if not (region_id and name):
@@ -1133,78 +671,35 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
     _SEGMENT_PREFIX = "rid_"
 
-    #: {region_id: p2map_id}, filled while reading region names.
-    #: A class-level default because tests build this backend past
-    #: __init__, and `get_segments()` reads it before anything has
-    #: filled it.
+    #: Region id to map, from the last reading of the names. Class defaults for a
+    #: backend that has not read any; never written to.
     _region_map_ids: dict[str, str] = {}
 
-    #: {p2map_id: {region_id: name}} from the same reading (#321); never
-    #: written to here, as above.
+    #: Map to region id to name, from the same reading.
     _names_by_map: dict[str, dict[str, str]] = {}
 
-    #: {room id: name} of rooms `available_rooms()` cannot list by name,
-    #: as another map's room has it (#321).
+    #: Id to name of the rooms available_rooms() cannot list by name.
+    #: Why: docs/development/room-commands.md#two-rooms-with-one-name-stay-two-rooms
     _same_name_rooms: dict[str, str] = {}
 
     async def _named_regions_across_maps(self) -> dict[str, str]:
-        """{region_id: name} for every named room AND zone, on every map.
+        """Region id to name for the rooms and zones of every map, from the document of
+        each map's version. A map that cannot be read is left out.
 
-        THE SOURCE THAT WAS FOUND AND NEVER CONNECTED. Region names live
-        in the map VERSION document, `GET /v1/p2maps/{id}/versions/{vid}`
-        -- roombapy-prime's own docstring records that it took four
-        rounds with @chairstacker to establish that, after
-        `rooms_metadata` (rooms only, zones always None) and the
-        bundle's `cleanZones` layer (empty on his robot) both came up
-        short.
-
-        The integration never called it. Zone names came from two
-        narrower places instead: the bundle of the map being DRAWN, and
-        `lastCommand.regions[].region_name` -- whichever regions the
-        last command happened to label. So a zone on another map was
-        missing from the area-mapping dialog entirely, and a room could
-        appear in the rooms half of that dialog and not the zones half.
-        That is what @chairstacker reported the day 4.1.0 shipped.
-
-        ADDITIVE AND FAILING SAFE. Everything is merged rather than
-        replaced, and the library returns {} instead of raising when the
-        key is absent -- it has not seen this response on a robot
-        either. If the endpoint gives nothing back, the list is what it
-        was before.
+        Why: docs/development/room-commands.md#a-prime-map-lists-its-regions-in-two-places
         """
-        # NO ROBOT, NO CALL. Tests build this backend past __init__ and
-        # never set `_robot`; so does any caller that only wants the
-        # stored zone data. An AttributeError here would turn a missing
-        # optional source into a failed segment listing.
         robot = self._robot
         if robot is None:
             return {}
 
         names: dict[str, str] = {}
-        # WHICH MAP EACH REGION CAME FROM, recorded alongside the name.
-        #
-        # A zone segment id has to carry its map exactly as a room's
-        # does. Without it, `clean_rooms()` cannot tell which map a
-        # zone belongs to, and on a robot with two maps it refuses the
-        # command rather than guess -- @chairstacker got "this robot has
-        # 2 maps and is not currently reporting which one it is on"
-        # every time he cleaned a zone, while rooms worked.
-        # A FRESH DICT PER CALL, never the class-level default.
-        #
-        # `getattr(self, "_region_map_ids", {})` would return the CLASS
-        # attribute here and then bind it to the instance -- so two
-        # robots in one Home Assistant would share one mapping and
-        # overwrite each other's zone-to-map assignments. The class
-        # attribute exists only so a backend built past __init__ can
-        # read it; it must never be written to.
+        # New dicts: the class defaults are shared by all robots.
         self._region_map_ids = {}
         self._names_by_map = {}
         for p2map_id in await self._all_map_ids():
             try:
                 map_data = await self._map_metadata(p2map_id)
             except Exception:  # noqa: BLE001
-                # One unreadable map leaves its zones unnamed; the others
-                # still count.
                 robot_logger(_LOGGER, self._config_entry).debug(
                     "Zone names: one map unreadable, its zones stay unnamed",
                     exc_info=True,
@@ -1218,17 +713,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 or getattr(map_data, "p2mapv_id", None)
             )
             if not version:
-                # SILENT UNTIL NOW, and that was the problem.
-                #
-                # No version means no region names, which means the
-                # zones on this map get no map assignment, which means
-                # their segment ids stay bare -- and a bare zone id on a
-                # multi-map robot is refused by `clean_rooms()` with
-                # "not currently reporting which one it is on".
-                #
-                # @chairstacker sees exactly that error on 4.1.6 while
-                # his room list is correct. Nothing in the log said why,
-                # because this path took the `continue` without a word.
                 _LOGGER.warning(
                     "roomba_plus: map %s for %s carries no version id, so its "
                     "region names cannot be read -- any ZONES on that map will "
@@ -1239,16 +723,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             try:
                 found = await self._version_regions(p2map_id, version)
             except Exception:  # noqa: BLE001
-                # WARNING, NOT DEBUG. Skipping a map here produces a
-                # SHORTER list that looks exactly like a complete one --
-                # the zones of that map simply are not there, and
-                # nothing says so.
-                #
-                # @chairstacker saw 18 entries in the selector and 17 in
-                # the area-mapping dialog. The selector loads once at
-                # startup; the dialog reads live. One of the two calls
-                # had a map fail, and at debug level there was nothing
-                # in his log to tell the two apart.
+                # A warning, since the list looks complete without these zones.
                 _LOGGER.warning(
                     "roomba_plus: could not read region names from map %s "
                     "(version %s) for %s -- any zones on that map are "
@@ -1266,49 +741,25 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return names
 
     async def _map_metadata(self, p2map_id: str) -> Any:
-        """`get_map_metadata`, fetched at most once per segment listing.
-
-        `available_rooms()` and `_named_regions_across_maps()` both walk
-        every map, and without this each would fetch the same document.
-        `get_segments()` clears the cache before it starts, so it lives
-        for one listing and cannot go stale between them -- a map
-        retrained in the app is picked up the next time the dialog opens.
-        """
+        """The map's document, fetched once per listing."""
         if p2map_id not in self._map_meta_cache:
             self._map_meta_cache[p2map_id] = await prime_rest(self._data).get_map_metadata(p2map_id)
         return self._map_meta_cache[p2map_id]
 
     async def _version_regions(self, p2map_id: str, version: str) -> dict[str, str]:
-        """{region id: name} of one map version, rooms and zones. The
-        version's document is read once while the integration runs
-        (`PrimeRest.get_map_version`)."""
+        """Region id to name of one map version; PrimeRest keeps the document."""
         return dict(await prime_rest(self._data).get_map_region_names(p2map_id, version) or {})
 
     async def _version_region_ids(self, p2map_id: str, version: str) -> set[str]:
-        """Every region id of one map version, named or not; from the
-        same document as the names."""
+        """Every region id of one map version, named or not."""
         found = await prime_rest(self._data).get_map_region_ids(p2map_id, version)
         return {str(rid) for rid in found or []}
 
     async def _current_rooms(self, p2map_id: str, map_data: Any) -> list[Any]:
-        """`rooms_metadata` without rooms the map's own version lacks.
+        """`rooms_metadata` without the rooms the map's version does not have; zones
+        stay. Unchanged where the version cannot be read.
 
-        MERGED-AWAY ROOMS (@tmendo, #278). After two rooms are merged in
-        the app, the map document can keep both old entries while its
-        active version has only the merged room. Offering them gives a
-        room that no longer exists, under a name that may repeat the
-        surviving one's.
-
-        BY ID, NOT BY NAME (4.8.0b4). Until then the version's region
-        NAMES decided, and the library leaves an unnamed region out of
-        those: a room the version holds without a name was taken for
-        merged away. A whole-home start in a cleaning mode then covered
-        the named rooms only, or none and a start without the mode where
-        only a zone was named; a room the metadata names but the version
-        does not left the room list.
-
-        Zones are left as they are. Where the version cannot be read or
-        lists no region, the metadata is returned unchanged.
+        Why: docs/development/room-commands.md#a-prime-map-lists-its-regions-in-two-places
         """
         entries = list(getattr(map_data, "rooms_metadata", None) or [])
         version = (
@@ -1334,15 +785,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         ]
 
     async def map_names(self) -> dict[str, str]:
-        """{p2map_id: display name} for every map on the account.
-
-        Read from `get_active_map_versions()`, which carries the name
-        beside the id -- the same call `_all_map_ids()` already makes.
-
-        Exists so the room/zone selector can say WHICH floor a room is
-        on before someone presses the button. A raw p2map id means
-        nothing to a person; "Upstairs" does.
-        """
+        """Map id to name for every map of the account."""
         rest = prime_rest(self._data)
         if rest is None:
             return {}
@@ -1364,20 +807,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return names
 
     async def get_segments(self) -> list[Any]:
-        """Prime rooms as HA Clean Area segments.
-
-        The id format is agreed with clean_segments() below and nowhere
-        else, which is why both live here rather than one of them in
-        vacuum.py. Classic makes the same agreement about its own
-        pmap-prefixed format, in the same file, for the same reason.
-
-        Prime needs no pmap prefix: unlike Classic it resolves the map
-        at send time, from the one the robot reports being on.
-        """
-        # BEFORE HOME ASSISTANT 2026.3, the same list with a stand-in
-        # type. Home Assistant asks for segments only from 2026.3 on, but
-        # the zone select and `clean_room` read this list on every
-        # supported version.
+        """Rooms as `rid_<map>/<id>` and zones as `zid_<map>/<id>`."""
+        # Home Assistant has Segment from 2026.3 on; the zone select and
+        # `clean_room` read this list on every version.
         Segment: Any  # noqa: N806
         try:
             from homeassistant.components import vacuum as vacuum_platform  # noqa: PLC0415
@@ -1386,15 +818,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         except AttributeError:
             Segment = _SegmentId  # noqa: N806
 
-        # ONE CALL. A test caught a second await here -- it hits the
-        # cloud, and asking twice for a list that has not changed is a
-        # request nobody asked for.
-        #
-        # `_map_metadata()` now backs both this and the zone lookup
-        # below, so the two walks over the maps share one fetch each
-        # rather than doubling them. Cleared here: the cache is meant to
-        # last for one listing, so that a map retrained in the app shows
-        # up the next time this dialog opens.
+        # Both readings below share one fetch per map; a map changed in the app shows
+        # up at the next listing.
         self._map_meta_cache = {}
         rooms = await self.available_rooms()
         segments = [
@@ -1405,39 +830,12 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             ])
         ]
 
-        # ZONES TOO, WHICH THIS NEVER OFFERED.
-        #
-        # `available_rooms()` reads `rooms_metadata`, and that carries
-        # rooms and not zones -- so a zone could not be mapped to a Home
-        # Assistant area, because it was never in the list the mapping
-        # dialog shows. Classic has offered its zones all along, with a
-        # `zid_` id, in this same file.
-        #
-        # The omission was not a decision: when this was written
-        # `available_rooms()` was the only name source Prime had.
-        # `prime_room_names` came later, for the map, and the places
-        # already reading the older source were never revisited -- the
-        # same root as four other bugs this week.
-        #
-        # `zid_`, not `rid_`: `area_resolver` distinguishes them, and a
-        # zone mapped under a room's prefix would collide with a room of
-        # the same id.
+        # Zones too, wherever they are named.
         known = {seg.id for seg in segments}
         entry = self._config_entry
 
-        # THREE LAYERS, WIDEST LAST-RESORT FIRST.
-        #
-        # `prime_room_names` holds what the drawn map's bundle and the
-        # last command named -- narrow, but user-set and current. The
-        # version document covers every map, which is the half that was
-        # missing, so it fills gaps rather than overriding.
-        #
-        # EACH NAME WITH ITS MAP (#321): region ids repeat across maps, so
-        # a region is `(map, id)` here. The flat names come last, for what
-        # no map was read for: their map from the same place they come
-        # from, else from the version document. Without one a zone cannot
-        # be narrowed to the selected map, nor sent to the robot, which
-        # refuses it as "not currently reporting which map it is on".
+        # By map and id, since ids repeat across maps. The names without a map come
+        # last; without one a zone cannot be cleaned on a robot with two.
         flat = await self._named_regions_across_maps()
         runtime = loaded_data(entry)
         learned = prime_names_by_map(runtime)
@@ -1459,22 +857,14 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         bare_room_ids = {str(room_id).rsplit("/", 1)[-1] for room_id in room_ids}
 
         def _is_room(map_id: str | None, rid: str) -> bool:
-            """Listed above already, as a room or as a typed zone.
-
-            THE BARE ID WHERE NO MAP IS KNOWN: `available_rooms()` returns
-            `{p2map_id}/{room_id}`, and compared with that a bare "11"
-            never matched, so every room was also emitted as a zone
-            (@chairstacker's "they both still have rooms and zones in
-            them").
+            """Listed above already, as a room or a zone; by the bare id where no map is
+            known.
             """
             if map_id is None or not several:
                 return rid in bare_room_ids
             return f"{map_id}/{rid}" in room_ids
 
-        # SORTED BY NAME, as the rooms above are (@chairstacker).
-        # NOT NARROWABLE IS NOT THE SAME AS EMPTY. A backend that
-        # cannot answer which maps exist must keep offering what it
-        # always offered, rather than silently offering nothing.
+        # Where the maps cannot be read, every zone is offered.
         _offerable_maps: list[str] | None = None
         with contextlib.suppress(Exception):
             _offerable_maps = await _maps_to_offer(
@@ -1485,25 +875,13 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         ):
             if not region_name or _is_room(_zone_map, region_id):
                 continue
-            # ZONES FOLLOW THE SAME RULE AS ROOMS.
-            #
-            # `available_rooms()` narrows to the map the robot can
-            # reach and this list inherits that for ROOMS -- but zones
-            # are added here from their own source and were not
-            # narrowed. So a two-map robot still saw zones from the
-            # other map in the dropdown, which is the list
-            # @chairstacker picked "Foyer Zone" from before being
-            # refused.
             if (
                 _offerable_maps is not None
                 and _zone_map
                 and _zone_map not in _offerable_maps
             ):
                 continue
-            # MAP-QUALIFIED, like the room ids above. `available_rooms()`
-            # returns `{p2map_id}/{room_id}` and clean_rooms() splits on
-            # the slash to learn the map; a bare zone id gave it nothing
-            # to split, so a two-map robot refused every zone clean.
+            # Why: docs/development/room-commands.md#an-id-carries-its-map-and-its-type
             seg_id = (
                 f"{ZID_PREFIX}{_zone_map}/{region_id}"
                 if _zone_map
@@ -1518,10 +896,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
     @classmethod
     def _room_id_for_segment(cls, seg_id: str) -> str | None:
-        """The `clean_rooms()` id for a segment id, or None if not ours.
-
-        `rid_<map>/<room>` becomes `<map>/<room>`; `zid_<map>/<region>`
-        becomes `<map>/zid_<region>` (see `clean_segments()`).
+        """The id clean_rooms() takes for a segment, or None if it is not ours:
+        `rid_<map>/<id>` to `<map>/<id>`, `zid_<map>/<id>` to `<map>/zid_<id>`.
         """
         if seg_id.startswith(cls._SEGMENT_PREFIX):
             return seg_id[len(cls._SEGMENT_PREFIX):]
@@ -1534,17 +910,11 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return f"{p2map}/{ZID_PREFIX}{region}"
 
     async def zones_by_name(self) -> dict[str, str]:
-        """Zones known only from the version document, `cleanZones` or
-        `prime_room_names`, where `rooms_metadata` does not list them
-        (@chairstacker's robot lists no zones there at all).
-
-        Read from `get_segments()`, which already gathers them under
-        their map, so `clean_room` and the area mapping see the same
-        zones.
+        """The zones, and the rooms whose name another map's room has, by their
+        id.
         """
         zones: dict[str, str] = {}
         segments = await self.get_segments()
-        # A room whose name another map's has: by its id (#321).
         zones.update({room_id: room_id for room_id in self._same_name_rooms})
         for seg in segments:
             if getattr(seg, "group", "") != "Zone":
@@ -1555,37 +925,15 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         return zones
 
     async def clean_segments(self, segment_ids: list[str]) -> None:
-        """Decode HA segment ids back to room ids and clean them."""
-        # THE `zid_` PREFIX SURVIVES; only `rid_` is stripped.
-        #
-        # `_send_region_command()` decides between RegionType.ZID and
-        # RegionType.RID by looking for exactly that prefix. Removing it
-        # here left the zone indistinguishable from a room, so it went
-        # out as RID with an id no room has -- @chairstacker's robot
-        # left the dock, localised, found nothing to clean and declared
-        # the mission complete.
-        #
-        # The comment that stood here worried about the opposite: that
-        # keeping the prefix would clean "whatever room happened to
-        # share the remainder". That is the danger for `rid_`, whose
-        # remainder IS a room id. For `zid_` the remainder is a zone id,
-        # and stripping it is what makes the two collide.
-        # THE MAP GOES FIRST, THE TYPE PREFIX SECOND.
-        #
-        # `clean_rooms()` splits on the first slash to learn which map
-        # the command is for, and `_send_region_command()` then looks
-        # for `zid_` on what is left. A zone id arrives here as
-        # `zid_<map>/<region>`, so the two have to swap: `<map>/zid_
-        # <region>`. Get it wrong in either direction and one of the two
-        # readers sees nothing it recognises.
+        """Clean these segments."""
         room_ids = [
             room_id
             for room_id in map(self._room_id_for_segment, segment_ids)
             if room_id is not None
         ]
         if not room_ids:
-            # A stale area mapping, or segments belonging to another
-            # vacuum. Cleaning nothing quietly would look like success.
+            # A stale mapping, or another robot's segments: cleaning nothing must not
+            # look like success.
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="no_valid_segments",
@@ -1600,43 +948,18 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         two_pass: list[bool | None] | None = None,
         suction_level: list[int | None] | None = None,
         operating_mode: list[int | None] | None = None,
-        # SENT PER REGION (4.5.0b5). This said "no confirmed per-region
-        # scrub field" and dropped it, while roombapy-prime had read
-        # `cmd.regions[].params.swScrub` from a real Prime mission
-        # history; @gunzxz's Plus 405 Combo (cap.scrub 3, per room)
-        # asked for it.
         smart_scrub: list[bool | None] | None = None,
-        # SENT THE PRIME WAY (4.9, Card I32): one key, `padPlate` or
-        # `reusable` by `cap.ppWetLvl`, 1 up to the robot's levels, and
-        # only for a region that may mop (APK_WISCHNAESSE_RECHERCHE).
-        # Taken and dropped until then, as the Prime shape was unknown.
         pad_wetness: list[int | None] | None = None,
-        # Accepted and ignored (same contract as the mop settings): the
-        # Prime schedule writer lives in prime_schedule_services.
         gentle: list[bool | None] | None = None,
         build_only: bool = False,
     ) -> dict[str, Any] | None:
         if build_only:
-            # Building a command to store (room schedules) is the Classic
-            # backend's job; a Prime schedule is built in
-            # prime_schedule_services, so here it is a no-op, never a send.
+            # Prime schedules are built in prime_schedule_services.py.
             return None
 
-        # SAME READINESS CHECK CLASSIC HAS. A robot rebuilding its map
-        # has region ids in flux, so a command sent now can target a
-        # room that no longer exists by the time it arrives -- it either
-        # fails or cleans somewhere else.
-        #
-        # Added after comparing the two generations feature by feature:
-        # Prime reports the same notReady bit and simply was not being
-        # asked. Everything else had an equivalent; this was the one
-        # thing Classic did that Prime did not.
         self._raise_if_map_updating()
 
-        # Ids arrive qualified as "<p2map_id>/<room_id>" (see
-        # available_rooms), which removes the guesswork entirely: the
-        # map is not inferred from where the robot happens to be, it
-        # comes with the room the caller asked for.
+        # Why: docs/development/room-commands.md#one-command-goes-to-one-map
         qualified = [r for r in room_ids if "/" in r]
         if qualified:
             maps = {r.split("/", 1)[0] for r in qualified}
@@ -1645,30 +968,9 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     "Those rooms are on different maps. A single cleaning command "
                     "can only target one map, so please clean them separately.", translation_domain=DOMAIN, translation_key="rooms_on_different_maps"
                 )
-            # Optional across both branches: the block further down
-            # clears it when the robot names a map that is not in its
-            # own list, and the fallback keys on `not p2map_id`.
             p2map_id: str | None = maps.pop()
 
-            # SAY SO WHEN THE ROBOT IS SOMEWHERE ELSE.
-            #
-            # The command still goes out: the "active map" this
-            # integration knows is what the robot last reported, and it
-            # is routinely stale. @ScenicSystemsLLC ran a favourite for
-            # a map we did not consider active and the robot went
-            # straight there -- because it was physically standing on
-            # that floor, whatever our flag said. Refusing on the flag
-            # would have blocked a mission that worked.
-            #
-            # But the reverse costs the user a real three minutes.
-            # @chairstacker targeted a room on his secondary map with
-            # the robot downstairs; it accepted, wandered, and gave up
-            # with "Roomba is a little lost" and error 69. Nothing in
-            # his log connected the two.
-            #
-            # A robot can only ever be on one floor. Cleaning another
-            # map's room means someone carried it there -- so this is a
-            # warning, not a refusal, and it names both maps.
+            # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
             try:
                 _on_map, _is_live = await self.where_the_robot_is()
             except Exception:  # noqa: BLE001
@@ -1687,9 +989,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 )
             room_ids = [r.split("/", 1)[1] for r in qualified]
             self._raise_if_map_updating()
-            # `maps.pop()` yields a str; the annotation is Optional
-            # because a later branch clears it, and mypy keeps the
-            # widened type across the whole function.
+            # For mypy: a branch below clears it.
             assert p2map_id is not None  # noqa: S101
             await self._send_region_command(
                 p2map_id, room_ids, ordered=ordered,
@@ -1701,35 +1001,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
 
         p2map_id = await self._current_map_id()
 
-        # BEFORE FALLING BACK TO THE ROBOT'S REPORT, ASK THE ROOMS.
-        #
-        # @chairstacker's clean_zone on a two-map robot failed with "not
-        # currently reporting which map" even mid-mission: _current_map_id
-        # reads `cleanMissionStatus.p2mapId`, which his robot did not
-        # populate. But a room/zone id belongs to exactly one map, and
-        # available_rooms() already knows which map each id is on -- so
-        # the map the caller means is derivable from the ids they gave,
-        # with no need for the robot to volunteer it.
-        #
-        # This is the unqualified-id counterpart of the "<map>/<room>"
-        # path above: the qualified form carries the map explicitly, and
-        # here we recover it from the map metadata. Only used when every
-        # requested id resolves to one map; a mix is left to the checks
-        # below, which refuse honestly.
+        # The map all the ids are on.
         if not p2map_id:
             region_to_map = await self._region_to_map()
 
-            # ZONE IDS CARRY A PREFIX; THE INDEX DOES NOT.
-            #
-            # `_region_to_map()` is keyed by bare region id, because it
-            # reads `rooms_metadata` -- which lists every region on the
-            # map, zones included. A zone arrives here as `zid_100`, so
-            # the lookup missed every time and the map stayed unknown.
-            #
-            # On a one-map robot that is invisible: the fallback below
-            # picks the only map. On a robot with two, it raises "not
-            # currently reporting which one it is on" -- which is what
-            # @chairstacker sees on 4.1.6 with a correct room list.
             def _bare(rid: str) -> str:
                 return rid[len(ZID_PREFIX):] if rid.startswith(ZID_PREFIX) else rid
 
@@ -1741,20 +1016,8 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             if len(wanted) == 1:
                 p2map_id = wanted.pop()
 
-        # THE ROBOT'S MAP MUST BE ONE WE LISTED ROOMS FROM.
-        #
-        # Room ids come from get_map_metadata() per map; the map to
-        # clean against comes from the robot's own report. Two sources,
-        # and nothing checked them against each other -- so a robot
-        # reporting a map that is not in its own list (carried to
-        # another floor, a map deleted in the app while HA was running,
-        # a freshly created one) would have had ids from map A sent
-        # against map B. The robot then cleans the wrong room or
-        # nothing, with no error anywhere.
-        #
-        # Falling back to the single-map path is right here: if there is
-        # exactly one map, its ids are the only ids there are. With
-        # several, refusing is the only honest answer.
+        # A map that is not in the robot's own list: its rooms are not the ones the
+        # ids came from.
         if p2map_id and p2map_id not in await self._all_map_ids():
             _LOGGER.warning(
                 "roomba_plus: robot %s reports being on map %s, which is not in its "
@@ -1764,8 +1027,6 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             p2map_id = None
 
         if not p2map_id:
-            # Falling back to a single map is safe; guessing between
-            # several is not. On one map there is nothing to get wrong.
             map_ids = await self._all_map_ids()
             if len(map_ids) == 1:
                 p2map_id = map_ids[0]
@@ -1793,12 +1054,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
     def _checked_pad_wetness(
         self, modes: list[int | None], pad_wetness: list[int | None] | None
     ) -> str | None:
-        """The `padWetness` key for this start, or None without a wetness.
+        """The name of the wetness field for this start, or None without a wetness.
+        Raises where the robot cannot do what was asked.
 
-        REFUSED RATHER THAN DROPPED (Card I32): a robot without a wetness
-        choice, a level it does not have, or a room that only vacuums
-        would take the start and ignore the wetness, and the card would
-        show a choice that did nothing.
+        Why: docs/development/room-commands.md#what-cannot-work-is-refused-not-dropped
         """
         given = [(i, w) for i, w in enumerate(pad_wetness or []) if w is not None]
         if not given:
@@ -1806,8 +1065,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
         levels = capabilities.pad_wetness_levels(entry)
         if levels is None:
-            # NOT YET SAID is not NONE (independent review 8.12., finding
-            # 3): the key depends on the count, so it waits for it.
+            # Not reported yet is not "none".
             raise ServiceValidationError(
                 "The robot has not reported its pad wetness levels yet",
                 translation_domain=DOMAIN, translation_key="pad_wetness_not_known",
@@ -1824,8 +1082,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                     translation_domain=DOMAIN, translation_key="pad_wetness_out_of_range",
                     translation_placeholders={"level": str(level), "max": str(levels)},
                 )
-        # A ROOM THAT ONLY VACUUMS goes without, as in the app; a run in
-        # which every such room only vacuums is refused.
+        # A room that only vacuums goes without; if none mops, refuse.
         if all(per_region(modes, index) == VACUUM_ONLY_MODE for index, _level in given):
             raise ServiceValidationError(
                 "Pad wetness needs a cleaning mode that mops",
@@ -1845,36 +1102,20 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         smart_scrub: list[bool | None] | None = None,
         pad_wetness: list[int | None] | None = None,
     ) -> None:
-        """Builds and sends the region command for one map.
+        """Build and send the command for one map.
 
-        Extracted so the qualified-id path and the fallback path cannot
-        drift apart -- two copies of a payload this specific is exactly
-        how a wire key ends up correct in one place and wrong in the
-        other.
+        Why: docs/development/room-commands.md#the-callers-choice-wins-then-the-select-then-the-robots-own
         """
 
-        # THE CLEANING MODE: caller per room, one value for every room,
-        # then the select, then the robot's own -- commands.region_modes(),
-        # the same on both generations. The select used to be ignored
-        # here (@chairstacker, whose robot mops) and a one-element list
-        # mopped the first room only (#254, @AR2000AR).
         modes = region_modes(
             len(room_ids), operating_mode, _selected_cleaning_mode(self._config_entry)
         )
-        # NOT INTO A FAULT THAT RULES THE MODE OUT (4.4.2): mopping with
-        # the pad plate missing, vacuuming with it fitted, anything with
-        # the robot off the floor. Here, so every region start has it.
         raise_if_prime_start_blocked(
             self._data, list(modes),
             robot_name=getattr(self._config_entry, "title", None),
         )
-        # THE SUCTION LEVEL GOES WITH THE START (4.8-13, #279), as the
-        # app sends it: the caller's per room, else one picked in Home
-        # Assistant. Without a pick each room keeps its own.
         pick = prime_suction_pick_level(self._config_entry)
-        # The caller's level for every room (Card I33: `suction_level` on
-        # `clean_room`/`clean_zone`) is the start's top-level one too, as
-        # the select's pick is. One given for some rooms only is theirs.
+        # One level for every room is the start's own too, as the select's is.
         given = list(suction_level or [])
         top_pick = (
             given[0]
@@ -1884,10 +1125,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         )
         suction_level = region_suction(len(room_ids), suction_level, modes, pick)
         wetness_key = self._checked_pad_wetness(modes, pad_wetness)
-        # THE PAD WETNESS THE SAME WAY (4.9.0b3): the caller's per room,
-        # else the select's pick for the rooms that mop. Only the
-        # caller's is refused when it cannot be sent; a pick that cannot
-        # is not one (prime_wetness_pick_level).
+        # Only the caller's is refused when it cannot be sent, not the select's.
         entry = self._config_entry or SimpleNamespace(runtime_data=self._data)
         pad_wetness = region_wetness(
             len(room_ids), pad_wetness if wetness_key is not None else None,
@@ -1908,9 +1146,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             pad_wetness=pad_wetness,
             wetness_key=wetness_key,
         )
-        # OUR SIDE OF THE WIRE, recorded. The robot's `lastCommand`
-        # only shows what it RECEIVED, which is the thing in doubt when
-        # a command produces nothing.
+        # For diagnostics: `lastCommand` shows only what arrived.
         _ok = await self._robot.send_routine_command_via_cmd_topic(command)
         record_command(
             self._config_entry, "start (regions)",
@@ -1921,8 +1157,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 "Roomba+: region command publication was not confirmed; "
                 "delivery to the robot is unknown",
             )
-            # Match simple commands: an unconfirmed publish must fail
-            # the action before a mission plan is recorded.
+            # Before a plan is recorded.
             raise HomeAssistantError(
                 "Publication of the region command was not confirmed. "
                 "Delivery is unknown; check the robot's state before retrying.",
@@ -1931,12 +1166,7 @@ class PrimeRoomCleaning(RoomCleaningBackend):
                 translation_placeholders={"command": "start (regions)"},
             )
 
-        # THE PLAN GETS THE IDS THE ROBOT WILL REPORT, as names.
-        #
-        # `room_ids` still carries our `zid_` markers here. The robot
-        # reports a bare `100`, and the names are keyed on that -- so a
-        # prefixed id would find no name, and a zone mission would show
-        # every region as unvisited for its whole run.
+        # The robot reports bare ids.
         self._note_mission_plan(
             p2map_id,
             [
@@ -1946,34 +1176,10 @@ class PrimeRoomCleaning(RoomCleaningBackend):
         )
 
     def _note_mission_plan(self, p2map_id: str, room_ids: list[str]) -> None:
-        """Tells MissionTimerStore which rooms this mission will visit.
+        """Tell the mission timer which rooms come, and how long they took before.
 
-        THE LINK THAT WAS MISSING. The store was created for Prime and
-        fed phase transitions, but nothing ever called set_mission_plan()
-        -- only the Classic MQTT callback path does. Four things depend
-        on it:
-
-          - the advance_room service, whose planned_rooms was always
-            empty, so it silently did nothing
-          - current_room and next_room, both blank
-          - the mission progress sensor, which showed elapsed time and no
-            remaining estimate -- half working, and looking whole
-
-        ESTIMATES COME FROM MEASURED HISTORY, not from the cloud.
-        get_time_estimates() would supply predictions, and an APK pass
-        established that its request body is assembled in native code --
-        the key names are not determinable, and guessing them is what
-        cost three testers weeks on virtual walls.
-
-        So the estimate is the median of how long this robot has actually
-        taken in that room, from past missions. Better than a model
-        value, and None for a room never cleaned -- which
-        set_mission_plan already accepts per room, because Classic has
-        the same gap for a newly named room.
-
-        A MISSION STARTED ELSEWHERE gets its plan when it starts, from
-        the robot's last command (PrimeCoordinator._plan_new_mission,
-        #259); this one is there from the moment Home Assistant sends.
+        A mission started elsewhere gets its plan from the robot's last command
+        (PrimeCoordinator._plan_new_mission).
         """
         try:
             store = self._data.mission_timer_store
@@ -1996,20 +1202,12 @@ class PrimeRoomCleaning(RoomCleaningBackend):
             )
         except Exception:  # noqa: BLE001
             _LOGGER.debug(
-                # NOT INSTRUMENTED: the plan is a convenience record for
-                # room progress, and a robot cleaning everywhere has no
-                # plan to write -- absence here is a normal state.
                 "roomba_plus: could not record the mission plan", exc_info=True
             )
 
 
 class ClassicRoomCleaning(RoomCleaningBackend):
-    """Classic rooms, via the Classic cloud coordinator.
-
-    Wraps what services.py already did, unchanged in behaviour. It is
-    here so the services stop having to know which generation they are
-    talking to -- not because the Classic path needed fixing.
-    """
+    """The rooms of a Classic robot with a Smart Map."""
 
     def __init__(
         self, data: RoombaData, config_entry: RoombaConfigEntry, hass: Any = None
@@ -2018,33 +1216,14 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         self._config_entry = config_entry
         self._hass = hass
         self._pmap_by_region: dict[str, str] = {}
-        #: region id -> wire region type ("rid" or "zid").
-        #:
-        #: A ZONE IS NOT A ROOM ON THE WIRE, and this sent every region
-        #: as "rid". The robot's own command schema enumerates
-        #: `["rid", "zid", "wid", "tag"]` (ruby firmware), so a zone sent
-        #: as a room is wrong against the vendor contract -- and room and
-        #: zone ids are numbered per map, so the id very likely names a
-        #: real but different region.
-        #:
-        #: The Prime backend already picks the type from an id prefix;
-        #: Classic ids arrive bare, so the source has to be remembered
-        #: while the list is built. Fourth repair in this project to have
-        #: reached one of two sibling classes and not the other.
+        #: Bare region id to type ("rid" or "zid"), for ids that carry none.
+        #: Why: docs/development/room-commands.md#a-zone-goes-out-as-a-zone
         self._type_by_region: dict[str, str] = {}
-        #: {room id: name} of another map's rooms whose name is taken.
+        #: Id to name of other maps' rooms whose name is taken.
         self._same_name_rooms: dict[str, str] = {}
 
-        #: The local robot, narrowed once for this whole class.
-        #:
-        #: A CLOUD_ONLY entry gets `PrimeRoomCleaning`, never this one,
-        #: so `data.roomba` is always set here. mypy cannot see that
-        #: across the factory, and reported it at each send site --
-        #: which invites an `if roomba is None` at every one of them,
-        #: turning a class-wide invariant into scattered runtime checks
-        #: for a condition that cannot occur.
-        #:
-        #: Stated once, where it is true.
+        #: For mypy: the factory gives only an entry with a local robot this
+        #: backend.
         if data.roomba is None:  # pragma: no cover - Prime gets the other backend
             raise RuntimeError(
                 "ClassicRoomCleaning built for an entry with no local "
@@ -2054,17 +1233,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
     @property
     def _cloud(self) -> IrobotCloudCoordinator:
-        """The cloud coordinator, for the room-targeting paths.
-
-        Region ids come from the cloud pmap, so `clean_rooms` and
-        `clean_segments` cannot work without one. Listing rooms and
-        reading names can, and those run on entries with no cloud at
-        all -- which is why this raises where it is read rather than
-        refusing in the constructor.
-
-        Five reads share it. Checking at each would be five runtime
-        tests for one invariant, and mypy cannot follow `has_cloud`
-        because a property narrows nothing.
+        """The cloud coordinator; raises without one. Room ids come from the account's
+        maps, so cleaning needs it; listing and names must not read it here.
         """
         cloud = self._data.cloud_coordinator
         if cloud is None:
@@ -2076,18 +1246,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return cloud
 
     def _raise_if_map_updating(self) -> None:
-        """Refuses while the robot is rebuilding its map.
-
-        Was inline in services.py; moved with everything else. A robot
-        rebuilding its map has region ids in flux, so a command sent now
-        can target a room that no longer exists on arrival.
-        """
+        """Why: docs/development/room-commands.md#a-robot-that-updates-its-map-takes-no-rooms"""
         state = self._data.roomba_reported_state()
         not_ready = (state.get("cleanMissionStatus") or {}).get("notReady", 0)
-        # Coerced: a robot that reports notReady as a string, or a test
-        # fixture handing back a mock, must not make this raise -- a
-        # false "map is updating" refusal blocks a legitimate request
-        # for a reason the user cannot act on.
         if not isinstance(not_ready, int):
             return
         if not_ready == MAP_UPDATING_NOT_READY:
@@ -2099,33 +1260,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             )
 
     async def where_the_robot_is(self) -> tuple[str | None, bool]:
-        """The floor the robot was last sent to, never a live reading.
+        """The map of the robot's last command: it went back to the dock there. Never
+        live, since a Classic robot does not say where it is.
 
-        A CLASSIC ROBOT DOES NOT SAY WHERE IT IS. There is no
-        `p2mapId` in its `cleanMissionStatus` -- that is Prime's.
-
-        But it does not need to. `lastCommand.pmap_id` is the map the
-        last command targeted, and a robot that finished a mission on
-        one floor is standing on that floor: it drove back to the dock
-        there. Carried robots exist; missions that end somewhere else
-        do not.
-
-        WHY NOT `active_pmap_id`: it is the CLOUD's notion, the most
-        recently updated map. @ScenicSystemsLLC checked it directly on a
-        two-map Classic robot -- two missions run against one map,
-        forced fresh reads after each, and the active map never moved
-        off the other one. It is not a location.
-
-        The two disagree in the field, and `lastCommand` is the one that
-        tracks reality: on his Braava the last command named the map she
-        actually cleaned while the active map named a different one. On
-        @Thonno's two-map i7+ the same split appears, and his start
-        failed with "Smart Map localization failed" -- the robot was on
-        the floor `lastCommand` names, not the one the cloud calls
-        active.
-
-        Marked NOT live, always. This is a memory, and a memory is right
-        until somebody carries the robot upstairs.
+        Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
         """
         with contextlib.suppress(Exception):
             state = self._data.roomba_reported_state() or {}
@@ -2135,20 +1273,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return None, False
 
     async def map_names(self) -> dict[str, str]:
-        """{pmap_id: display name}, from the cloud map list.
-
-        Parity with Prime: the room/zone selector labels each room
-        with its floor, and a raw pmap id means nothing to a person.
-
-        The name lives in `active_pmapv_details.map_header.name` --
-        not at the top of the pmap entry, where there is no name at
-        all. Falls back to the id so a map with no name still gets a
-        label rather than an empty one.
-        """
-        # `self._cloud` RAISES when there is no cloud -- it is the
-        # accessor room targeting goes through, and refusing there is
-        # right. Labelling a list is not room targeting: no names is a
-        # fine answer, a failed segment listing is not.
+        """Map id to name; without a name the id."""
+        # No cloud means no names here, not an error.
         try:
             cloud = self._cloud
         except Exception:  # noqa: BLE001
@@ -2167,34 +1293,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return names
 
     async def available_rooms(self) -> dict[str, str]:
-        # NO EARLY RETURN ON A MISSING COORDINATOR.
-        #
-        # Stored zone data lives in the config entry options and needs
-        # no cloud at all -- the comment below says as much, and says a
-        # first version of this "lost every user-named room on installs
-        # without cloud credentials". Six tests caught that.
-        #
-        # It came back here as a guard clause: without a coordinator
-        # this returned {} BEFORE reading the stored zones. Same fault,
-        # four lines higher, and this time nothing caught it because the
-        # tests build a coordinator.
-        #
-        # @Young9898 reported that local-only installs have no way to
-        # get region ids and proposed probing for them by launching real
-        # missions. The ids were already available; we discarded them.
         coordinator = self._data.cloud_coordinator
-        # BOTH SOURCES, in the original's order: stored zone data
-        # first, cloud regions and zones layered on top.
-        #
-        # A first version of this read only the cloud coordinator and
-        # lost every user-named room on installs without cloud
-        # credentials. Six existing tests caught it -- which is the
-        # reason this was moved rather than rewritten.
-        #
-        # Also records region_id -> pmap_id as a side effect, and that
-        # is what makes clean_rooms() work on ids alone: the only thing
-        # Classic needs beyond a region id is its map, and it already
-        # sits right here.
+        # Also notes each region's map, which clean_rooms() needs. Works without an
+        # account, from the names stored.
         self._pmap_by_region = {}
         self._type_by_region = {}
         rooms: dict[str, str] = {}
@@ -2204,16 +1305,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         zone_data: dict[str, Any] = self._config_entry.options.get(CONF_SMART_ZONE_DATA, {})
         entries: list[tuple[str, str, str]] = []
         coordinator = self._data.cloud_coordinator
-        # THE NAME THE ROOM SELECT SHOWS COMES FIRST (#292). The active
-        # map's rooms and zones by the select's own rule -- alias, the
-        # account's name, the name given here, "Zone N" -- so every name
-        # the select offers reaches the select's region. Stored zone data
-        # came first before: its "Living Room" (region 1) took the name
-        # from the account's "Living Room" (region 6), region 6 was then
-        # dropped altogether, and its alias "TV" with it (@travisboss,
-        # i8+). The other names follow, as before, where still free; an
-        # alias comes after the names that are not one, so it does not
-        # take another room's name (I8).
+        # Why: docs/development/room-commands.md#the-name-shown-is-the-name-understood
         if coordinator is not None and coordinator.data is not None:
             aliased = set(map(str, self._config_entry.options.get(CONF_SMART_ZONE_ALIASES) or {}))
             shown = classic_region_names(
@@ -2228,8 +1320,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         typed = coordinator.region_names_by_type if coordinator is not None else None
 
         def _others(pmap_id: str, names: dict[str, str]) -> list[tuple[str, str]]:
-            """(id, name) of another map's rooms, then its zones; a zone
-            may have a room's number."""
+            """(id, name) of another map's rooms, then its zones."""
             kinds = typed.get(pmap_id) if isinstance(typed, dict) else None
             if not kinds:
                 return [(f"{pmap_id}/{rid}", name) for rid, name in names.items()]
@@ -2240,17 +1331,12 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             ]
 
         def _on_map(pmap_id: str, rid: str) -> str:
-            """`<map>/<id>`, a zone as a zone (4.9.1, I39): it went out as
-            the room of its number."""
+            """`<map>/<id>`, a zone as a zone."""
             kinds = (typed.get(pmap_id) if isinstance(typed, dict) else None) or {}
             zone = rid in kinds.get("zid", {}) and rid not in kinds.get("rid", {})
             return f"{pmap_id}/{ZID_PREFIX if zone else ''}{rid}"
 
-        # A NAME GIVEN ON ANOTHER MAP CARRIES THAT MAP. Since #292 the
-        # active map's rooms come first, so the bare id is that map's: a
-        # stored "Bar" for region 5 of the upstairs map would have cleaned
-        # region 5 downstairs (review, S4). Qualified, it takes its map
-        # from itself, like the rooms of the other maps below.
+        # A name stored for another map carries that map.
         entries += [
             (
                 _on_map(str(meta["pmap_id"]), str(rid))
@@ -2270,20 +1356,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 for item in source:
                     if not (item.get("id") and item.get("name")):
                         continue
-                    # A ZONE CARRIES ITS TYPE IN ITS ID, as on Prime.
-                    #
-                    # Rooms and zones are numbered separately, so room
-                    # `0` and zone `0` can sit on the same map. The type
-                    # was kept in `_type_by_region`, keyed by the bare
-                    # id and filled rooms first, zones second -- so the
-                    # zone overwrote the room, and `clean_room: Hallway`
-                    # went out as `{"region_id": "0", "type": "zid"}`
-                    # and cleaned a 9 sq ft toilet zone instead of a
-                    # 305 sq ft hallway, twice (@FJSoninC, j7+).
-                    #
-                    # The name is what the user picked, so the name has
-                    # to carry the type: `zid_0`, which `clean_rooms()`
-                    # already strips and types for `clean_zone`.
+                    # Why: docs/development/room-commands.md#an-id-carries-its-map-and-its-type
                     rid = str(item["id"])
                     entries.append(
                         (
@@ -2292,41 +1365,11 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                             str(item.get("pmap_id") or ""),
                         )
                     )
-                    # The bare-id lookup stays for callers that pass a
-                    # bare id, and a room keeps its id: rooms are read
-                    # first, and a zone no longer overwrites one.
+                    # For callers with a bare id; a room comes before a zone.
                     self._type_by_region.setdefault(rid, region_type)
 
-            # ROOMS ON THE OTHER MAPS TOO, added last on purpose.
-            #
-            # `coordinator.regions` returns the ACTIVE map only, and
-            # deliberately: two maps sharing a room name would otherwise
-            # produce a silent clean on the wrong floor. That protection
-            # is right and stays -- but it also meant a room existing
-            # only on another map could not be named at all, and
-            # `clean_room` answered "unknown room" for a room the robot
-            # knows perfectly well.
-            #
-            # @ScenicSystemsLLC hit it with a bathroom-only map trained
-            # for spot cleaning: after using it, every room on his real
-            # Second Floor map became unreachable by name.
-            #
-            # LAST, so the collision rule is unchanged. The loop below
-            # keeps the FIRST entry for a name, and the active map's
-            # rooms are already in `entries` by now -- so a duplicate
-            # name still resolves to the active map, exactly as before.
-            # What changes is only the case that used to have no answer.
-            # ONLY MAPS THE ROBOT COULD ACTUALLY BE ON.
-            #
-            # These are the NON-active maps, added so a stored area
-            # mapping keeps working when the cloud's idea of "active"
-            # moves. That fixed a real silent failure -- and it also
-            # started offering rooms from maps the robot cannot reach.
-            #
-            # @Thonno's second map is his father's house, where the
-            # robot used to live. Selecting a room from it produced
-            # error 224 three releases running, with the robot on its
-            # own dock having moved nowhere.
+            # The other maps last, so that the active one keeps its names.
+            # Why: docs/development/room-commands.md#only-the-map-the-robot-is-on-is-offered
             _offerable = await _maps_to_offer(
                 self, list((coordinator.regions_by_pmap or {}))
             )
@@ -2335,22 +1378,13 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                     continue
                 if pmap_id not in _offerable:
                     continue
-                # CARRYING THEIR MAP IN THE ID (4.3.3). Region ids are
-                # numbered per map, and everything keyed by the bare id
-                # below -- the map, the type -- was filled from the
-                # active map first. @catongates' upstairs Bathroom went
-                # out on the DOWNSTAIRS map as ZONE 5, "In front of the
-                # Oven": the zone had claimed the bare id first. A
-                # qualified id takes both from itself (`clean_rooms()`).
                 entries += [
                     (rid, name, str(pmap_id))
                     for rid, name in _others(str(pmap_id), names)
                     if rid and name
                 ]
 
-        #: bare id -> the id the list hands out for it, first one wins
-        #: like everything else here; an alias stored against a bare id
-        #: takes it, so it reaches the same map the room's own name does.
+        #: Bare id to the id listed for it: a name given for the bare one takes it.
         handed_out: dict[str, str] = {}
         self._same_name_rooms = {}
         for rid, name, pmap_id in entries:
@@ -2362,66 +1396,19 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             )
             handed_out.setdefault(bare, rid)
             if name in rooms:
-                # THE SAME REGION, NOW WITH ITS TYPE. Stored zone data
-                # comes first and carries no type; the cloud's entry
-                # for the same name and id says it is a zone. Keeping
-                # the bare id would send it as whatever the bare-id
-                # lookup says, which is a room when the ids collide.
-                #
-                # NOT A ROOM FROM ANOTHER MAP. `<map>/<id>` differs from
-                # its bare id too, so a second map with the same room
-                # name and the same number replaced the active map's
-                # room, and the command went out on the other map.
+                # The same region, now known to be a zone. Not a room of another map, whose
+                # id differs from its bare one too.
                 if rid != bare and not qualified and rooms[name] == bare:
                     rooms[name] = rid
                 elif qualified and rooms[name] != rid:
                     self._same_name_rooms[rid] = name
                 continue
-            # FIRST ONE WINS. `rooms[name] = rid` overwrote, so the last
-            # entry decided -- which put the non-active maps in charge
-            # the moment they were added above. Order carries the
-            # priority here, and it has to be read that way.
             rooms[name] = rid
-            # THE SAME RULE, AND IT WAS NOT.
-            #
-            # `rooms` is keyed by NAME and the first entry wins, which
-            # the comment above establishes. This line is keyed by
-            # REGION ID and plainly assigned, so the LAST entry won --
-            # two opposite precedence rules, one line apart, on the same
-            # loop.
-            #
-            # A region id existing on both maps therefore took its name
-            # from the active map and its map from the other one. The
-            # command then went out with a correct region id, the wrong
-            # map, and that map's version alongside it -- a closed,
-            # consistent, wrong answer, which is why it looked
-            # intermittent: whether it bit depended on which rooms were
-            # picked.
-            #
-            # @Thonno reproduced it deliberately and downloaded the
-            # diagnostics on the spot: the same room worked on
-            # `tM_GAK...` and failed on `oGwE...` with error 224, after
-            # four theories of mine had each been ruled out by one of
-            # his messages.
-            #
-            # Keyed by the BARE id: `clean_rooms()` strips the zone
-            # prefix before it looks the map up.
+            # The first map wins, as the first name does.
             self._pmap_by_region.setdefault(bare, pmap_id)
 
-        # THE NAME THE USER SEES, TOO.
-        #
-        # A room renamed under Configure → Zone management carries an
-        # alias, and every display shows it: the room select, the rooms
-        # map, the card. This list did not, so `clean_room` answered
-        # "Unknown room(s)" for the very name the card had just offered
-        # (found in the card's 2.5.0 review, I8). The original name keeps
-        # working -- automations written before the rename must not
-        # break.
-        #
-        # ONLY FOR A REGION THIS LIST ALREADY HOLDS: the alias names a
-        # room, it does not make one reachable. And a name another room
-        # already has stays with that room, like every other collision
-        # here; the alias then resolves nothing, and the log says so.
+        # Names given in Roomba+, beside the account's. One that another room has
+        # stays with that room.
         aliases = self._config_entry.options.get(CONF_SMART_ZONE_ALIASES) or {}
         if isinstance(aliases, dict):
             for alias_rid, alias in aliases.items():
@@ -2429,11 +1416,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 name = str(alias or "").strip()
                 if not name or rid not in self._pmap_by_region:
                     continue
-                # The alias is stored against the BARE id, so it stays
-                # bare: the type lookup in `clean_rooms()` still types a
-                # zone that has no room twin. Where a room and a zone
-                # share the id, the alias names the room -- the stored
-                # alias cannot say which it meant.
+                # Stored for the bare id, which names the room where a zone has it too.
                 owner = rooms.get(name)
                 if owner is None:
                     rooms[name] = handed_out.get(rid, rid)
@@ -2447,8 +1430,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return rooms
 
     async def zones_by_name(self) -> dict[str, str]:
-        """The other maps' rooms whose name the active map has too, by
-        their id (4.9.1, I39); zones are among the rooms already."""
+        """The other maps' rooms whose name is taken, by their id; zones are among the
+        rooms.
+        """
         return {room_id: room_id for room_id in self._same_name_rooms}
 
     async def clean_rooms(
@@ -2464,62 +1448,13 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         gentle: list[bool | None] | None = None,
         build_only: bool = False,
     ) -> dict[str, Any] | None:
-        """The Classic path, moved here verbatim from services.py.
+        """Send the robot to these rooms, or return the command with `build_only`.
 
-        `gentle` is gentle mode per room (commands.GENTLE_PARAM_KEY).
-        `build_only` builds the region command and RETURNS it instead of
-        sending -- the room-targeted schedule writer stores that command in
-        a `cleanSchedule2` entry, so a scheduled clean reaches the same
-        rooms a `clean_room` start does, resolved through this one tested
-        path. It sends, records and logs nothing; the normal call still
-        returns None.
-
-        MOVED, NOT REWRITTEN. An earlier draft copied it and lost four
-        things in the process -- the cross-map conflict rules, the
-        map-updating readiness check, cloud enrichment of stored zone
-        data, and the distinct "no rooms configured" error. Everything
-        below is the original code with names adjusted for its new home.
-
-        `suction_level` is accepted and ignored: the Classic room
-        payload has no field for it. Ignoring beats raising, so callers
-        need not know which generation they are talking to.
-
-        WHAT USED TO BE HERE INSTEAD:
-
-        Classic room cleaning stays in services.py. A version of it did
-        live here briefly and was removed, because comparing the two
-        line by line showed the copy had quietly lost four things the
-        original does:
-
-          - the 141-line resolution step, including cross-map conflict
-            rules for duplicate room names
-          - the "map is currently updating" readiness check
-          - enriching stored zone data with the cloud coordinator's
-            regions and zones
-          - the distinct "no rooms configured yet" error, which tells a
-            user what to do rather than just failing
-
-        A copy that looks finished and is not is worse than no copy:
-        whoever finds it later may switch the service over to it and
-        lose all four without noticing.
-
-        Moving it properly is worthwhile and is its own task. It touches
-        a path real users depend on daily, and it should not ride along
-        with adding a new generation -- one working generation at a time
-        is easier to verify than two changing at once.
+        Suction has no field on Classic and is left out.
+        Why: docs/development/room-commands.md#one-command-goes-to-one-map
         """
-        # ZONES ARRIVE MARKED. `clean_zone` sends `zid_<id>`, the marker
-        # every other path in this file uses; the robot wants the bare id
-        # and `"type": "zid"`. Before 4.2.19 the marked id went out as a
-        # room id and the map lookup below never found it, so
-        # `clean_zone` could not work on a Classic robot at all
-        # (@Hardy-196, i7+).
-        #
-        # AND A ROOM FROM ANOTHER MAP ARRIVES AS `<map>/<id>` (4.3.3,
-        # `available_rooms()`): its map and its type are its own, never
-        # the bare-id lookups, which the active map's rooms and zones
-        # filled first. Per position, not per id: room 5 and zone 5 in
-        # one request are two regions.
+        # Per position, not per id: room 5 and zone 5 are two regions.
+        # Why: docs/development/room-commands.md#an-id-carries-its-map-and-its-type
         bare_ids: list[str] = []
         types: list[str | None] = []
         maps: list[str | None] = []
@@ -2537,13 +1472,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         room_ids = bare_ids
 
         if not self._pmap_by_region:
-            # READ IT NOW rather than refuse. `clean_room` reaches this
-            # through available_rooms(), which fills the index;
-            # `clean_zone` does not, and has no other reason to.
+            # clean_zone comes here without having read the list.
             await self.available_rooms()
         if not self._pmap_by_region:
-            # Refusing beats sending a command with an empty pmap_id,
-            # which the robot accepts and ignores.
             raise HomeAssistantError(
                 "Room list has not been read yet, so the map each room belongs to "
                 "is unknown.", translation_domain=DOMAIN, translation_key="room_list_not_read"
@@ -2552,15 +1483,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         self._raise_if_map_updating()
 
         state = self._data.roomba_reported_state()
-        # Every requested region carries its own map; they must all come
-        # from the same one, since the payload has a single pmap_id.
         wanted = [
             on_map or self._pmap_by_region.get(rid) or ""
             for rid, on_map in zip(room_ids, maps, strict=True)
         ]
-        # ONE COMMAND, ONE MAP. The payload has a single `pmap_id`; with
-        # regions from two maps it took the first and sent the rest to a
-        # map they are not on, where their ids name other regions.
         if len({m for m in wanted if m}) > 1:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -2570,17 +1496,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 },
             )
         pmap_id = next((m for m in wanted if m), "")
-        # AN EMPTY MAP ID IS NOT A NEUTRAL VALUE.
-        #
-        # @Echovictor37 sent a region command with `map_id=None` on a
-        # Combo 105: the broker returned a PUBACK **and the robot cleaned
-        # the whole house.** Not the requested room, and not nothing --
-        # accepted, effective, and not what was asked.
-        #
-        # This fell through to `""` and sent it. A user asking for the
-        # kitchen would get every room, with a success in the log.
-        # Refusing is the only honest answer: we cannot address a room
-        # without knowing its map.
+        # Without a map the robot may clean the whole house.
         if not pmap_id:
             raise ServiceValidationError(
                 "The map these rooms belong to is not known yet, so a "
@@ -2588,25 +1504,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 "start a whole-house clean instead. Wait for the map to load, "
                 "or start the robot without naming rooms.", translation_domain=DOMAIN, translation_key="room_map_unknown"
             )
-        # WRONG FLOOR? SAY SO, BUT SEND IT.
-        #
-        # The Prime path has warned about this for a while. Classic
-        # could not, because nothing here knew where the robot was --
-        # and Classic is where it matters most: @Thonno's two-map i7+
-        # and @ScenicSystemsLLC's household are both Classic.
-        #
-        # `where_the_robot_is()` reads `lastCommand.pmap_id` -- the
-        # floor the robot was last sent to, which is where it drove back
-        # to its dock. Never live, always a memory.
-        #
-        # NOT BLOCKED. Somebody may have carried the robot upstairs, and
-        # then this command is exactly right. But when @Thonno's start
-        # failed with "Smart Map localization failed", nothing in the
-        # log connected that to the floor -- and this is the line that
-        # would have.
+        # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
         with contextlib.suppress(Exception):
             _on_map, _is_live = await self.where_the_robot_is()
-            # A schedule only stores the command: nothing starts now.
             if not build_only and _on_map and pmap_id and _on_map != pmap_id:
                 _LOGGER.warning(
                     "roomba_plus: cleaning map %s, but %s was last sent to "
@@ -2617,18 +1517,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                     pmap_id, self._data.blid, _on_map,
                 )
 
-        # THE VERSION OF THE MAP BEING CLEANED. This took the ACTIVE
-        # map's version whatever map the rooms were on, so cleaning a
-        # second floor sent that floor's id with the ground floor's
-        # version. The robot cannot localise against that pairing and
-        # returns error 224 (@Thonno, two-map i7+, robot never moved).
-        #
-        # Invisible on a one-map robot, where active and requested are
-        # always the same map.
-        #
-        # 4.2.13: the version of THIS map from the cloud, whichever map
-        # it is, and the active version rather than the last one the
-        # user made (#183) -- resolve_user_pmapv_id().
+        # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
         user_pmapv_id: str = (
             resolve_user_pmapv_id(
                 state,
@@ -2639,24 +1528,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             )
             or ""
         )
-        # WHAT THE USER CHOSE, from the cleaning-mode select. None when
-        # they never picked one, and then nothing is sent.
-        #
-        # This was deliberately left out until "somebody establishes what
-        # the values mean" -- see the note on the room payload above.
-        # They are established now: 2 vacuum, 4 mop, 32 both at once,
-        # 512 vacuum then mop, confirmed from schedules on two accounts
-        # and from the app's own operating_mode_defaults.
-        # THE CALLER'S CHOICE OUTRANKS THE SELECT.
-        #
-        # `clean_room` has a `cleaning_mode` field for a run that should
-        # differ from the everyday default -- it was described in
-        # services.yaml and never read, so the service accepted it and
-        # threw it away. The select's value is the fallback, which is
-        # what "leave empty to use the selector" in that description
-        # promises.
         def _region_type(index: int, rid: str) -> str:
-            """The id's own type where it carries one, else the lookup."""
+            """The type the id carries, else the one noted for it."""
             return types[index] or self._type_by_region.get(rid, "rid")
 
         params = classic_region_start(
@@ -2674,9 +1547,6 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             gentle=gentle,
         )
         if build_only:
-            # Built for the schedule writer: hand the command back rather
-            # than send or record it (room-targeted schedule). The caller
-            # drops it, with "command": "start" in front, into the entry.
             return params
         user_pmapv_id = params.get("user_pmapv_id", "")
         _LOGGER.info(
@@ -2684,16 +1554,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._data.blid, room_ids, pmap_id[:12],
             user_pmapv_id[:12] if user_pmapv_id else "none",
         )
-        # OUR SIDE OF THE WIRE, on Classic too.
-        #
-        # The Prime region command records what it sent; these two
-        # did not, so a Classic robot that did nothing left no
-        # record of whether a command went out or with what. That
-        # is the first question every silent-failure report asks.
-        #
-        # `send_command` returns nothing to check, so `ok` stays
-        # None: sent, result unknown -- which is honest rather than
-        # a claim either way.
+        # For diagnostics. Nothing tells whether it arrived.
         await self._roomba.send_command("start", params)
         record_command(
             self._config_entry, "start (regions)",
@@ -2704,15 +1565,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
 
     def _segments_from_saved_zone_data(self) -> list[Any]:
-        """Segments built from the config entry's stored zone data.
-
-        Only entries that carry BOTH a name and a `pmap_id` are used:
-        an id with no map cannot be sent, and offering one would put the
-        user back in front of the refusal this fallback exists to avoid.
-        """
-        # Same late import and same failure mode as the main path: on a
-        # Home Assistant without Segment there are no segments to offer,
-        # whatever the source.
+        """Segments from the names stored in Roomba+, where a map is stored too."""
         try:
             from homeassistant.components.vacuum import Segment  # noqa: PLC0415
         except ImportError:
@@ -2739,23 +1592,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         return out
 
     async def get_segments(self) -> list[Any]:
-        """The Classic side of HA's Clean Area segment list.
-
-        MOVED (this session), completing what clean_segments started.
-        Leaving the producer in vacuum.py while the consumer lived here
-        split one contract across two files: the pmap-prefixed id format
-        is agreed between exactly these two methods, and nothing else
-        would have flagged them drifting apart.
-
-        Checked before moving rather than after: no entity-only
-        attribute is reached in here, unlike clean_segments, which
-        silently used self.vacuum and self.vacuum_state and needed three
-        rounds of test failures to surface them.
+        """Rooms of the maps offered and the active map's zones, as `<map>_<id>` and
+        `<map>_zid_<id>`.
         """
-        # Segment lands in HA 2026.3. Returning [] on older versions
-        # matches supported_features, which gates CLEAN_AREA on the same
-        # hasattr -- so capability and data agree about whether this HA
-        # can do segments at all.
+        # Home Assistant has Segment from 2026.3 on.
         try:
             from homeassistant.components.vacuum import Segment  # noqa: PLC0415
         except ImportError:
@@ -2763,29 +1603,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
 
         if not self._data.has_cloud or self._data.cloud_coordinator is None:
-            # WHAT WE STORED, when the cloud has nothing.
-            #
-            # `available_rooms()` on this same class starts from the
-            # saved zone data and works through a cloud outage. This
-            # method returned nothing, so the same rooms were reachable
-            # by name through the service and absent from the dropdown
-            # at the same moment -- an inconsistency no user could
-            # explain.
-            #
-            # The guard itself is right: a segment id without a map
-            # prefix is the thing that produces "this robot has N maps
-            # and is not reporting which one" when it is sent. But the
-            # saved data carries `pmap_id` per region, so the prefix is
-            # known without the cloud rather than guessed.
-            #
-            # PRECAUTION, NOT A FIX: no reporter has hit this. It is
-            # here because the two methods disagreed, not because
-            # somebody lost a dropdown.
             return self._segments_from_saved_zone_data()
         active_pmap_id = self._cloud.active_pmap_id
         if not active_pmap_id:
-            # Coordinator has not yet fetched pmap data — returning segments with a
-            # None prefix would create IDs that never match in async_clean_segments.
             _LOGGER.debug(
                 "async_get_segments: active_pmap_id not yet available — returning empty"
             )
@@ -2794,31 +1614,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             self._config_entry.options.get(CONF_FLOOR) or None
             if self._config_entry else None
         )
-        # ROOM SEGMENTS FROM EVERY MAP, each id carrying its own.
-        #
-        # This offered the cloud-active map alone, and prefixed every id
-        # with it. Two problems followed from that one choice: rooms on
-        # a second floor could not be mapped to a Home Assistant area at
-        # all, and a stored mapping stopped working whenever the cloud's
-        # notion of "active" moved -- silently, because `clean_segments`
-        # then dropped the foreign prefix without a word.
-        #
-        # `clean_rooms()` has resolved the map per region since 4.1.0
-        # ("every requested region carries its own map"); only this path
-        # was left behind. `regions_by_pmap` gives every map's regions,
-        # and since today its zones too.
-        #
-        # THE ACTIVE MAP GOES FIRST so its names win a duplicate --
-        # "Hallway" upstairs and downstairs is ordinary, and the floor
-        # the robot is on is the reading that is right more often.
+        # The active map first: its names win.
         _by_type = self._cloud.region_names_by_type
         by_map: dict[str, Any] = dict(_by_type) if isinstance(_by_type, dict) else {}
-        # SAME RULE AS THE ROOM LIST. This offers rooms and zones from
-        # every map the cloud knows; a robot can only clean the one it
-        # is standing on, and the rest produce error 224.
-        #
-        # Fails open: a backend that cannot say which maps exist keeps
-        # offering what it always offered.
+        # Where the maps cannot be read, all are offered.
         _offerable_maps: list[str] | None = None
         with contextlib.suppress(Exception):
             _offerable_maps = await _maps_to_offer(self, list(by_map))
@@ -2830,9 +1629,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         ]
         segments = classic_room_segments(self._cloud, maps, floor_label, Segment)
         if not segments:
-            # No per-map data yet: fall back to the active map's own
-            # list, which is what this did before and is still right
-            # when the coordinator has only that.
+            # Without names per map, the active map's list.
             segments = [
                 Segment(
                     id=f"{active_pmap_id}_{region['id']}",
@@ -2842,44 +1639,15 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 for region in self._cloud.regions
                 if region.get("id")
             ]
-        # Zone segment ids carry "_zid_" so clean_segments can tell them
-        # from rooms (classic_zone_segments).
         segments.extend(classic_zone_segments(self._cloud, active_pmap_id, Segment))
         return segments
 
     async def clean_segments(self, segment_ids: list[str]) -> None:
-        """HA Clean Area segments, which are NOT the same as room ids.
+        """Clean these segments, all of one map.
 
-        MOVED VERBATIM from vacuum.py (this session), with two entity
-        attributes rebound: `self.vacuum` and `self.vacuum_state` are
-        conveniences IRobotEntity provides, and they resolve here to
-        `self._data.roomba` and `roomba_reported_state()` -- the same
-        objects by a different route.
-
-        Both were missed by the mechanical rewrite that moved this and
-        were caught by existing tests. Worth naming: a move that renames
-        `data.` to `self._data.` looks complete and silently leaves
-        anything that was reached another way. Kept as its own
-        method rather than folded into clean_rooms(), because Classic
-        segments carry three things room ids do not:
-
-          - a pmap_id prefix, so segments from another map can be
-            recognised and skipped rather than sent to the wrong map
-          - a "zid_" marker separating user-drawn ZONES from named
-            rooms; both clean, through different payload fields
-          - self-healing: a room id that no longer exists on the current
-            map is looked up again by its stored name, because a retrain
-            renumbers rooms and would otherwise break every saved area
-            mapping silently
-
-        None of that has a Prime equivalent, which is why PrimeRoom-
-        Cleaning implements this as a thin decode of its own prefix.
-
-        An earlier plan was to drop this into clean_rooms() and lose the
-        distinction. That would have quietly removed zone cleaning and
-        the self-healing from every Classic user -- the same shape of
-        mistake as an earlier draft here that dropped four capabilities
-        while "moving" code that it was actually rewriting.
+        A saved id whose number is gone after a new mapping run is looked up by the
+        name given to it.
+        Why: docs/development/room-commands.md#home-assistants-areas-are-kept-working
         """
         active_pmap_id = self._cloud.active_pmap_id
         if not active_pmap_id:
@@ -2888,25 +1656,10 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 translation_key="no_valid_segments",
             )
         region_ids: list[str] = []
-        # ANY MAP, NOT JUST THE ACTIVE ONE.
-        #
-        # The prefix is the map the segment belongs to, and
-        # `clean_rooms()` resolves the map per region anyway. Matching
-        # only the active prefix meant a stored area mapping stopped
-        # working the moment the cloud's list order moved -- and stopped
-        # in silence, which is the failure this project has spent a week
-        # removing.
-        #
-        # ONE MAP PER COMMAND, because the payload carries a single
-        # pmap_id. Rooms from two floors in one call is refused with the
-        # same message Prime gives, rather than half of them being
-        # dropped.
+        # Why: docs/development/room-commands.md#one-command-goes-to-one-map
         by_map: dict[str, list[str]] = {}
         for seg_id in segment_ids:
-            # A plain split on "_" is wrong: map ids contain them, and
-            # "2Bly_kGURy6OcUVTX7FN3w_19" would lose most of its map.
-            # The region part is always what follows the LAST underscore
-            # of the map id, so match against known maps instead.
+            # Compared with the known maps: a map id may contain "_".
             for candidate in (
                 active_pmap_id,
                 *(m for m in (self._cloud.regions_by_pmap or {})),
@@ -2924,9 +1677,6 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 )
 
         if len(by_map) > 1:
-            # The message this project already has for the same
-            # situation on the room-name path -- one wording for one
-            # problem, rather than a second key saying the same thing.
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="rooms_different_floors",
@@ -2940,16 +1690,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 translation_key="no_valid_segments",
             )
 
-        # THE BUTTON PATH NEEDS THE SAME WARNING AS THE SERVICE.
-        #
-        # Prime's `clean_segments()` hands off to its `clean_rooms()`
-        # and inherits the check there. This one does not -- it is a
-        # separate method on purpose -- so the warning had to be
-        # repeated rather than inherited, and was not.
-        #
-        # Which means pressing "Clean selected room" on a two-map
-        # Classic robot, the most ordinary way to reach this code, was
-        # the one route with nothing to say about floors.
+        # Why: docs/development/room-commands.md#the-wrong-floor-is-a-warning-not-a-refusal
         _target_map = next(iter(by_map), "")
         with contextlib.suppress(Exception):
             _on_map, _is_live = await self.where_the_robot_is()
@@ -2963,29 +1704,13 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                     _target_map, self._data.blid, _on_map,
                 )
 
-        # IA74-ZONE full (v2.7.0): split room IDs from zone IDs.
-        # Zone segment IDs were encoded as "zid_{zone_id}" after prefix-stripping
-        # in async_get_segments().  Rooms are plain integers (e.g. "19").
-        # Was a local literal; now the module constant, so Classic and
-        # Prime cannot drift apart on what marks a zone.
         _ZONE_PREFIX = ZID_PREFIX
         raw_zone_ids = [r for r in region_ids if r.startswith(_ZONE_PREFIX)]
         raw_room_ids = [r for r in region_ids if not r.startswith(_ZONE_PREFIX)]
-        # Extract the bare zone_id (strip "zid_" prefix)
         bare_zone_ids = [z[len(_ZONE_PREFIX):] for z in raw_zone_ids]
 
-        # Validate + auto-heal room IDs against the current cloud map (zone IDs
-        # are stable across map retrains — no validation needed for them).
-        # THE SEGMENT'S OWN MAP, not just the active one.
-        #
-        # `self._cloud.regions` is the active map alone, so a region on
-        # any other map failed this check and was discarded as "stale" --
-        # which turned the newly-allowed foreign-map segment straight
-        # back into a silent no-op, one step further down.
-        #
-        # The healing itself still needs the active map's names: a
-        # retrain renumbers rooms THERE, which is what it exists to
-        # repair. Widening only the validity test keeps that intact.
+        # Zones keep their numbers. An id counts as known on its own map, but can be
+        # looked up by name on the active one only.
         current_regions = self._cloud.regions
         _segment_map = next(iter(by_map), active_pmap_id)
         _regions_on_that_map = (
@@ -2998,7 +1723,6 @@ class ClassicRoomCleaning(RoomCleaningBackend):
         if current_region_ids and raw_room_ids:
             stale = [rid for rid in raw_room_ids if rid not in current_region_ids]
             if stale:
-                # Build name → current_id lookup from live cloud data
                 name_to_current: dict[str, str] = {
                     r["name"].casefold(): str(r["id"])
                     for r in current_regions
@@ -3036,13 +1760,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 translation_key="no_valid_segments",
             )
 
-        # THE VERSION OF THE MAP BEING CLEANED, not of the active one.
-        #
-        # Pairing the active map's version with another map's id gives
-        # the robot a map and a version that do not belong together --
-        # error 224. Since 4.2.13 the cloud is asked for the segment's
-        # own map, and for its active version (#183):
-        # resolve_user_pmapv_id().
+        # Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
         user_pmapv_id: str | None = resolve_user_pmapv_id(
             self._data.roomba_reported_state(), self._cloud.data, _segment_map,
         )
@@ -3053,15 +1771,8 @@ class ClassicRoomCleaning(RoomCleaningBackend):
                 active_pmap_id,
             )
 
-        # THE SEGMENT'S OWN MAP, in the payload as well. Map A's id with
-        # map B's region ids is error 224, "Smart Map localization
-        # failed" (@Thonno, a two-map i7+ on its dock).
-        #
-        # ONE PASS, AUTO OFF, whatever the robot is set to (v2.6.5): HA's
-        # clean_area has no pass control, and `noAutoPasses: true` was
-        # seen to cause error 224 on some firmware. The only path that
-        # does not send the robot's own pass settings
-        # (KONZEPT_4_7_BEFEHLSBAU, E1).
+        # Automatic passes, whatever the robot is set to.
+        # Why: docs/development/room-commands.md#the-callers-choice-wins-then-the-select-then-the-robots-own
         params = classic_region_start(
             [(rid, "rid") for rid in validated_room_ids]
             + [(zid, "zid") for zid in bare_zone_ids],
@@ -3072,23 +1783,13 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             robot_no_auto_passes=False,
             selected_mode=_selected_cleaning_mode(self._config_entry),
         )
-        # OUR SIDE OF THE WIRE, on Classic too.
-        #
-        # The Prime region command records what it sent; these two
-        # did not, so a Classic robot that did nothing left no
-        # record of whether a command went out or with what. That
-        # is the first question every silent-failure report asks.
-        #
-        # `send_command` returns nothing to check, so `ok` stays
-        # None: sent, result unknown -- which is honest rather than
-        # a claim either way.
+        # For diagnostics. Nothing tells whether it arrived.
         await self._roomba.send_command("start", params)
         record_command(
             self._config_entry, "start (regions)",
             params,
         )
-        # F-RB-1: best-effort state update after segment clean command.
-        # Cloud may not yet have the new state; failure is non-fatal.
+        # To show the new state sooner; may fail.
         try:
             await self._cloud.async_refresh()
             record_success("post-command cloud refresh")
@@ -3097,31 +1798,9 @@ class ClassicRoomCleaning(RoomCleaningBackend):
             _LOGGER.debug("async_clean_segments: post-command cloud refresh failed (non-fatal)")
 
 def _classic_has_room_data(data: RoombaData, config_entry: RoombaConfigEntry) -> bool:
-    """Whether a Classic robot has any room names to work with.
-
-    NOT the same as has_cloud, which a first draft used and which is too
-    strict: room names live in config_entry.options (smart_zone_data),
-    and the cloud coordinator only ENRICHES that list. Requiring cloud
-    would lock out every Classic user running without credentials -- a
-    real configuration, and one the gate this replaced allowed.
-
-    Also not "always true for SMART", which a second draft used and
-    which is too loose: a robot with a smart map but no named rooms
-    anywhere has nothing to target, and offering room cleaning would
-    produce a service call that can only fail. An existing test caught
-    that one.
-    """
-    # TWO KEYS FOR THE SAME THING, and the check read the wrong one.
-    #
-    # The naming flow writes `smart_zone_labels`. `smart_zone_data` is
-    # written by exactly one path: the rest980 migration, for people
-    # arriving from another integration. So a user who named their rooms
-    # through our own flow still failed this check, and the docstring
-    # above -- "requiring cloud is too strict, room names live in
-    # options" -- described a route that did not exist for them.
-    #
-    # Either key answers the question the check is actually asking: does
-    # this robot have room names to work with.
+    """Whether there are any room names, given in Roomba+ or in the account."""
+    # The first is written by an import from rest980, the second by naming rooms
+    # here.
     if config_entry.options.get(CONF_SMART_ZONE_DATA):
         return True
     if config_entry.options.get(CONF_SMART_ZONE_LABELS):
@@ -3135,15 +1814,11 @@ def async_get_room_cleaning_backend(
 ) -> RoomCleaningBackend | None:
     """The backend for this robot, or None when it cannot clean rooms.
 
-    None IS the answer to "does this robot support room cleaning". It
-    replaces the old `map_capability == SMART` check, which was a
-    Classic-shaped question that no Prime robot could ever pass.
+    `hass` only serves to record the mission plan. It cannot be read from the
+    config entry, which has none.
     """
     if config_entry is None:
-        # Entities can briefly exist without one -- and the code this
-        # replaced checked for it. A move that drops a guard the
-        # original had is the quiet kind of regression, caught here by
-        # an existing test rather than by the move itself.
+        # An entity may exist for a moment without one.
         return None
 
     data: RoombaData = config_entry.runtime_data
@@ -3158,84 +1833,25 @@ def async_get_room_cleaning_backend(
     if data.map_capability == MapCapability.SMART and _classic_has_room_data(
         data, config_entry
     ):
-        # hass COMES FROM THE CALLER OR IS NONE. It must never be read off
-        # the config entry: ConfigEntry has no `hass` attribute, so
-        # `config_entry.hass` raises AttributeError.
-        #
-        # This factory is called from `supported_features`, a property
-        # Home Assistant evaluates while registering the entity. An
-        # exception there means the entity is never added -- which is how
-        # the vacuum entity, the single most important one in this
-        # integration, disappeared for a tester on v4.0.0a14.
-        #
-        # THE TEST SUITE COULD NOT SEE IT. Every test passes a MagicMock
-        # as the config entry, and a MagicMock answers any attribute
-        # access. All 4,577 tests stayed green against code that raises
-        # on the first real ConfigEntry it meets.
-        #
-        # hass is only needed to record the mission plan; a backend built
-        # without it still lists rooms and still cleans.
-        # is the same object in production but not in tests, whose
-        # fixtures prepare the one the service call carries -- and the
-        # send path runs through hass.async_add_executor_job.
         return ClassicRoomCleaning(data, config_entry, hass)
 
     return None
 
 
-# ── Classic room resolution ──────────────────────────────────────────
-#
-# MOVED WHOLESALE FROM services.py (this session), not rewritten. Every
-# line below is the original, because the point of the move is that
-# Classic behaviour does not change -- and a rewrite is exactly how four
-# capabilities went missing in an earlier draft that copied instead of
-# moved.
-#
-# 21 existing clean_room tests cover this and were the check that the
-# move preserved behaviour.
+# ── Map versions and names ───────────────────────────────────────────
 
-#: `Smart Map localization failed`. The robot records the command and
-#: then refuses to act on it, so its version must not be reused.
+#: "Smart Map localization failed": the robot noted the command and did not
+#: carry it out.
 _ERROR_LOCALIZATION_FAILED: int = 224
 
 
 def resolve_user_pmapv_id(
     state: dict[str, Any], cloud_data: Any, pmap_id: str | None
 ) -> str | None:
-    """The map version a room command for `pmap_id` must carry.
+    """The version a command for the map `pmap_id` must carry, or None to send
+    none. `state` is what the robot reports.
 
-    ONE ANSWER FOR EVERY SENDER (4.2.13). Four places built a room
-    command and resolved this in three different orders: `clean_room` and
-    `clean_area` asked the cloud (for the active map only), `send_command`
-    and the repeat-last-mission button never asked it at all. On
-    @cburrell16's robot all four sent the same wrong version (#183).
-
-    1. The version the app stored for this map, in a favourite or a
-       schedule (4.2.14). The one source right in every report so far:
-       @cburrell16's favourites (#183), @FJSoninC's j7+ and
-       @ScenicSystemsLLC's two S9+ -- and the app keeps it current,
-       since its own favourites run on it.
-       A SCHEDULE GIVES WAY TO A NEWER MAP (4.9.3). Roomba+ writes
-       schedules with rooms too (#336), and nobody renews their version
-       after a map edit. So where a schedule holds the newest stored
-       version, a newer one of the cloud goes first, if the user made it
-       (user_made_pmapv_id); the robot's own is always newer and fails.
-    2. The cloud's committed version of THIS map (committed_pmapv_id;
-       which field, and why never the robot's own: pmap_committed_version).
-    3. Without cloud data, what the robot and the app have used for this
-       map: see _resolve_pmapv_id.
-
-    NOT THE VERSION THAT JUST FAILED. A favourite or schedule can predate
-    a map edit, and step 1 would then win on every attempt. When the
-    robot's last command for this map ended in error 224, its version is
-    passed over for the next source that differs -- so one failed clean
-    is enough for the next one to try something else.
-
-    AND NO VERSION WHEN THE FAILED ONE IS ALL THERE IS (#294). This sent
-    it again, "nothing better is known". Something is: no version. The
-    Smart Map zone button has sent none since 1.4.4.8 and works, and on
-    @travheintz's j8+ it started the very room that `clean_room` could
-    not, with a version from October, on every attempt.
+    Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
     """
     if not pmap_id:
         return None
@@ -3271,8 +1887,9 @@ def resolve_user_pmapv_id(
 
 
 def _version_that_failed(state: dict[str, Any], pmap_id: str) -> str | None:
-    """The version of `pmap_id` the robot's last command carried, if that
-    command ended in error 224; otherwise None."""
+    """The version in the robot's last command for this map, if that ended in
+    error 224.
+    """
     if (state.get("cleanMissionStatus") or {}).get("error") != _ERROR_LOCALIZATION_FAILED:
         return None
     last = state.get("lastCommand") or {}
@@ -3282,46 +1899,22 @@ def _version_that_failed(state: dict[str, Any], pmap_id: str) -> str | None:
 
 
 def regions_by_pmap_for(runtime_data: RoombaData) -> dict[str, dict[str, str]] | None:
-    """{pmap_id: {region_id: name}} for every map, or None.
-
-    The per-map companion to `region_maps_for`, which returns the
-    ACTIVE map only. @dduff617 (S9+, four Smart Maps) showed that
-    resolving history against the active map alone leaves rooms from
-    other floors as raw ids -- and a raw id then counts as its own
-    never-cleaned "room", inflating every overdue and visit-count
-    figure on a multi-map account.
-    """
+    """Map id to region id to name for every map, or None."""
     if runtime_data.has_cloud and runtime_data.cloud_coordinator is not None:
         by_pmap = runtime_data.cloud_coordinator.regions_by_pmap
-        # Checked rather than cast: runtime_data is untyped here, and a
-        # cast would let a future shape change through silently.
         if isinstance(by_pmap, dict):
             return by_pmap
     return None
 
 
 def region_maps_for(runtime_data: RoombaData) -> tuple[dict[str, str], dict[str, str] | None]:
-    """v3.3.0 ROOM-SCHED foundation fix — module-level twin of
-    RoombaLastMissionSummarySensor._region_map_and_umf so the
-    room-history/overdue sensors resolve names the same way."""
+    """(region id to name over all maps, names by the aligned map where there are
+    none).
+    """
     region_map: dict[str, str] = {}
     if runtime_data.has_cloud and runtime_data.cloud_coordinator is not None:
-        # ROOMS **AND** ZONES. `regions` holds rooms; the coordinator
-        # keeps clean zones in a separate `zones` property, and reading
-        # only the first left every zone out of the overdue sensor's
-        # `rooms` attribute -- the one place a template can enumerate
-        # them from (@ibernstone asked how).
-        #
-        # Sixth instance of this shape: a better-populated source
-        # appeared later and the places reading the older one were never
-        # revisited. See `scripts/check_prime_sources.py`.
-        # Rooms AND zones, across every map: `region_names_across_maps()`
-        # merges `regions_by_pmap` (which now carries both) on top of the
-        # active map's own two lists.
         region_map = region_names_across_maps(runtime_data.cloud_coordinator)
-    # PRIME HAS NO CLOUD COORDINATOR AT ALL. `prime_room_names` is flat
-    # and holds rooms and zones together, so a Prime robot's template
-    # gets the same list a Classic one does.
+    # Prime robots have no cloud coordinator.
     for rid, name in prime_names_for_history(runtime_data).items():
         region_map.setdefault(rid, name)
     umf_regions: dict[str, str] | None = None
@@ -3334,12 +1927,10 @@ def region_maps_for(runtime_data: RoombaData) -> tuple[dict[str, str], dict[str,
 def refresh_command_version(
     params: dict[str, Any], state: dict[str, Any], config_entry: Any, sender: str
 ) -> None:
-    """Give a saved command for a map the version that map has now.
+    """Give a saved command the version its map has now: a favourite, the last
+    command, or a caller's own.
 
-    A favourite, the robot's last command or a caller's own payload
-    carries the version it was made with, and after a map edit the robot
-    takes the start and runs nothing, error 224 (Jamd-pt, for favourites).
-    One rule for all of them: commands.with_fresh_version().
+    Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
     """
     pmap_id = params.get("pmap_id")
     fresh = (
@@ -3355,12 +1946,7 @@ def refresh_command_version(
 
 
 def cloud_data_of(entry: RoombaConfigEntry) -> Any:
-    """The cloud coordinator's data for a config entry, or None.
-
-    Read defensively: entities and backends reach it through
-    `runtime_data`, which is absent on a CLOUD_ONLY path and a bare mock
-    in many tests, and only a dict is data.
-    """
+    """The cloud coordinator's data for a config entry, or None."""
     runtime = loaded_data(entry)
     coordinator = runtime.cloud_coordinator if runtime is not None else None
     data = coordinator.data if coordinator is not None else None
@@ -3370,16 +1956,8 @@ def cloud_data_of(entry: RoombaConfigEntry) -> Any:
 def _app_stored_pmapv_id(
     state: dict[str, Any], pmap_id: str, favorites: Any = None
 ) -> str | None:
-    """The newest version of `pmap_id` in a command the app stored.
-
-    Schedules (`cleanSchedule2`, in the robot's own state) and favorites
-    (cloud) carry the version the app wrote when it saved them, and the
-    robot runs them: @cburrell16's favorites worked on every run while
-    the version from the robot's `pmaps` failed on every run (#183).
-
-    The NEWEST of them, because an older entry may predate a map edit.
-    Versions are fixed-width YYMMDDTHHMMSS, so string order is time
-    order.
+    """The newest version of `pmap_id` in the schedules and favorites. Versions
+    are written so that text order is time order.
     """
     found: list[str] = []
 
@@ -3404,39 +1982,13 @@ def _app_stored_pmapv_id(
 def _resolve_pmapv_id(
     state: dict[str, Any], pmap_id: str, favorites: Any = None
 ) -> str | None:
-    """Return user_pmapv_id for pmap_id from local MQTT state.
+    """The version of `pmap_id` without asking the cloud's maps: from the last
+    command, a schedule or favorite, then the robot's own.
 
-    NOT THE FIRST CHOICE. Senders call resolve_user_pmapv_id(), which
-    asks the cloud first; this is what remains without it.
-
-    v2.7.4 (PMAP-PMAPV): prefers lastCommand.user_pmapv_id over state.pmaps.
-
-    rest980 protocol: get user_pmapv_id from lastCommand (the stable committed
-    version the robot last accepted).  state.pmaps reflects the live value that
-    the robot writes to MQTT immediately after updating its map — this version
-    is not yet committed for command use and will cause error 224 if sent.
-
-    Fallback to state.pmaps when lastCommand has a different pmap_id (e.g. the
-    robot was last commanded on a different map) or when cloud data is absent.
+    Why: docs/development/room-commands.md#the-version-must-be-the-one-the-robot-committed-to
     """
     last = state.get("lastCommand", {})
 
-    # A COMMAND THAT FAILED IS NOT A SOURCE OF TRUTH.
-    #
-    # "The version the robot last accepted" is the whole argument for
-    # preferring `lastCommand`. But the robot ACCEPTS a start it then
-    # refuses to act on: it records the command, sets `error: 224`
-    # ("Smart Map localization failed") and stays on the dock.
-    #
-    # So a wrong version, once sent, is written into `lastCommand` by
-    # the robot and read back here as authoritative on the next attempt.
-    # @Thonno's two-map i7+ was stuck in exactly that loop: 4.2.2 stopped
-    # PRODUCING the mismatched pairing, and the mismatched pairing was
-    # by then cached in his robot, so nothing changed for him.
-    #
-    # The error field says which case this is. A last command that ended
-    # in a localisation failure is skipped, and the per-map value below
-    # is used instead.
     _last_error = (state.get("cleanMissionStatus") or {}).get("error")
     _last_failed = _last_error == _ERROR_LOCALIZATION_FAILED
 
@@ -3446,14 +1998,6 @@ def _resolve_pmapv_id(
         and not _last_failed
     ):
         return str(last["user_pmapv_id"])
-    # WHAT THE APP STORED, BEFORE WHAT THE ROBOT REPORTS (4.2.13).
-    #
-    # `pmaps` below is the robot's live version, which this docstring
-    # already calls not yet committed and a cause of error 224. It was
-    # nevertheless the next step after `lastCommand` -- and `lastCommand`
-    # is replaced by every dock, stop or whole-house start, so the
-    # uncommitted value was what most room commands without cloud data
-    # ended up carrying (#183).
     stored = _app_stored_pmapv_id(state, pmap_id, favorites)
     if stored:
         return stored
@@ -3467,52 +2011,13 @@ def _resolve_pmapv_id(
 def region_names_across_maps(
     cloud_coordinator: IrobotCloudCoordinator | None, prefer_pmap_id: str | None = None
 ) -> dict[str, str]:
-    """{region_id: name} from every map the account holds.
-
-    ONE PLACE, because there were four. `cloud_coordinator.regions`
-    returns the ACTIVE map's regions only -- deliberately, so that two
-    maps sharing a room name cannot collide. Four separate consumers
-    built the same `id_to_name` dict from it, and when 4.1.0 lifted the
-    restriction for `clean_room` the other three kept it.
-
-    @ScenicSystemsLLC found the first of them the evening 4.1.0 shipped:
-    a favourite cleaning a room on a non-active map worked, and
-    `current_room` displayed "Room ID 18" instead of "Hallway". Nobody
-    could have hit it earlier, because until that release a cross-map
-    mission could not be started at all.
-
-    ACTIVE MAP WINS a duplicate name, exactly as before: its entries go
-    in first and `setdefault` leaves them alone.
+    """Region id to name over all maps; the active map wins, or `prefer_pmap_id`
+    where the caller knows which one a command was for.
     """
     if cloud_coordinator is None:
         return {}
-    # ROOMS AND ZONES, both halves of the active map first.
-    #
-    # A first version read `regions` only and a test caught it: the
-    # active map's ZONES would have vanished from every consumer at
-    # once. `regions` and `zones` are separate lists on the coordinator
-    # and always have been -- reading one of them is the mistake this
-    # helper exists to stop repeating.
     names: dict[str, str] = {}
 
-    # THE MAP THE COMMAND ACTUALLY TARGETED WINS, when the caller knows
-    # which one that was.
-    #
-    # Region ids are unique per map, not across maps. @ScenicSystemsLLC
-    # ran a favourite against his "Second Floor" map while a one-room
-    # "master bathroom" map was active; both have a region "1". The
-    # active map won, and the display said "Primary Bathroom" for the
-    # whole 80-minute mission while the robot worked through five rooms
-    # upstairs.
-    #
-    # That is worse than the placeholder problem this helper was
-    # written for. "Room ID 18" is obviously broken; a real, wrong,
-    # confident room name is not.
-    #
-    # Optional and last-resort by design: every existing caller keeps
-    # the old behaviour, and one that knows the command's `pmap_id` --
-    # from `lastCommand` -- gets the right answer instead of the
-    # active map's.
     if prefer_pmap_id:
         _preferred = (
             cloud_coordinator.regions_by_pmap or {}
@@ -3533,22 +2038,12 @@ def region_names_across_maps(
     return names
 
 class CommandRegionNames:
-    """Names for a command's regions, each found on the command's own map
-    and by its own type (4.5.0). Build once per command, then ask per
-    region with name() or for the whole list with names().
+    """Names for the regions of a command, each from its own map and by its own
+    type.
 
-    region_names_across_maps() answers "what is region 21 called?" and
-    cannot know that a command meant ZONE 21, or region 21 of the map it
-    named: one dict, the room before the zone, the active map before the
-    others. Mission names went wrong both ways -- a zone mission recorded
-    under the room with its number, and a mission on a second map named
-    from the first.
-
-    Order per region: the command's map, the active map, every other map
-    -- within each, the region's type (`rid` a room, `zid` a zone; a
-    region without a type is looked up as a room, then as a zone). Only
-    when no map has it, region_names_across_maps() as before, which also
-    keeps a coordinator without per-type names working.
+    Looked up on the command's map, then the active one, then the others; a region
+    without a type first as a room, then as a zone; last in
+    region_names_across_maps(). Build one per command.
     """
 
     def __init__(self, cloud_coordinator: IrobotCloudCoordinator | None, pmap_id: str | None = None) -> None:
@@ -3564,7 +2059,7 @@ class CommandRegionNames:
         self._fallback: dict[str, str] | None = None
 
     def name(self, region: Any) -> str | None:
-        """The name of one region of the command, or None."""
+        """The name of one region, or None."""
         if self._cc is None:
             return None
         region_id = extract_region_id(region)
@@ -3582,33 +2077,22 @@ class CommandRegionNames:
         return self._fallback.get(region_id) or None
 
     def names(self, regions: list[Any]) -> list[str]:
-        """The names of the regions that resolve, in command order."""
+        """The names found, in the command's order."""
         return [n for n in (self.name(r) for r in regions) if n]
 
 
 def region_names_for_command(
     cloud_coordinator: IrobotCloudCoordinator, regions: list[Any], pmap_id: str | None = None
 ) -> list[str]:
-    """CommandRegionNames(...).names(regions) -- see there (4.5.0)."""
+    """CommandRegionNames for one list."""
     return CommandRegionNames(cloud_coordinator, pmap_id).names(regions)
 
 
 def smart_rooms_to_name(runtime_data: RoombaData | None, options: Any) -> list[str]:
-    """Rooms on the robot's map that have no name anywhere (4.2.19).
+    """Rooms drawn on the robot's map that have no name anywhere.
 
-    THE ONLY ROOMS WORTH ASKING ABOUT. A name can come from the user's
-    alias, the iRobot account, or the naming form; a room with any of
-    them needs nothing. And only a room ON THE MAP can be asked about:
-    the naming form shows that map, and a number the map does not draw
-    is one the user cannot place.
-
-    That leaves out every region id that is only known from an old
-    schedule or an earlier clean. A tester's i7 was asked to name twelve
-    of them, all with names in his account or on no map at all. Those
-    cannot be cleaned on the current map either, so nothing is lost by
-    not asking.
-
-    Hidden rooms are left out, as everywhere else.
+    The naming form asks about these only. An id known from an old schedule is not
+    on the map, so nobody could tell which room it is. Hidden rooms are left out.
     """
     aligner = runtime_data.umf_aligner if runtime_data is not None else None
     polygons = aligner.room_polygons_umf if aligner is not None else None
@@ -3628,8 +2112,7 @@ def smart_rooms_to_name(runtime_data: RoombaData | None, options: Any) -> list[s
         if rid in hidden:
             continue
         cloud = account.get(rid) or on_map.get(rid)
-        # rid_to_name() falls back to the id itself for a region without
-        # a name; that is no name.
+        # Without a name rid_to_name() gives the id.
         if not cloud or cloud == rid:
             cloud = None
         if map_room_label(rid, cloud, options) == rid:

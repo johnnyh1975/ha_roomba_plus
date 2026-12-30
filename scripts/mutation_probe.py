@@ -1376,8 +1376,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X148', 'unknown wetness levels are refused as no choice (independent review 8.12., 3)',
         'room_cleaning.py',
-        '        if levels is None:\n            # NOT YET SAID',
-        '        if False:\n            # NOT YET SAID',
+        '        if levels is None:\n',
+        '        if False:\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -2767,8 +2767,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         'X345', "a Classic area clean reads no robot's cleaning-mode select (mutmut, room_cleaning)",
         'room_cleaning.py',
-        '            robot_no_auto_passes=False,\n            selected_mode=_selected_cleaning_mode(self._config_entry),\n        )\n        # OUR SIDE OF THE WIRE, on Classic too.\n',
-        '            robot_no_auto_passes=False,\n            selected_mode=_selected_cleaning_mode(None),\n        )\n        # OUR SIDE OF THE WIRE, on Classic too.\n',
+        '            robot_no_auto_passes=False,\n            selected_mode=_selected_cleaning_mode(self._config_entry),\n        )\n',
+        '            robot_no_auto_passes=False,\n            selected_mode=_selected_cleaning_mode(None),\n        )\n',
         ('tests/test_room_cleaning.py',),
     ),
     Mutation(
@@ -4210,8 +4210,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "AA91", "building a room schedule logs a clean_room start (4.9.3)",
         "room_cleaning.py",
-        '        if build_only:\n            # Built for the schedule writer',
-        '        if build_only and not _LOGGER.info("clean_room: built"):\n            # Built for the schedule writer',
+        '        if build_only:\n            return params',
+        '        if build_only and not _LOGGER.info("clean_room: built"):\n            return params',
         ("tests/test_classic_schedule_rooms_replay.py",),
     ),
     Mutation(

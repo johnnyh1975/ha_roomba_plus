@@ -123,7 +123,6 @@ KNOWN: dict[str, Counts] = {
     "redaction.py": Counts(3),
     "repairs.py": Counts(24, 8),
     "robot_profile_store.py": Counts(24, 4),
-    "room_cleaning.py": Counts(82, 13),
     "room_layout.py": Counts(3, 1),
     "room_seg_store.py": Counts(18, 3),
     "room_segmentation.py": Counts(3, 1),
