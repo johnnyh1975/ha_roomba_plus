@@ -1799,8 +1799,7 @@ class ClassicRoomCleaning(RoomCleaningBackend):
 
 def _classic_has_room_data(data: RoombaData, config_entry: RoombaConfigEntry) -> bool:
     """Whether there are any room names, given in Roomba+ or in the account."""
-    # The first is written by an import from rest980, the second by naming rooms
-    # here.
+    # Either holds names given in Roomba+; older entries may have only the second.
     if config_entry.options.get(CONF_SMART_ZONE_DATA):
         return True
     if config_entry.options.get(CONF_SMART_ZONE_LABELS):
