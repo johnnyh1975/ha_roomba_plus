@@ -4229,6 +4229,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    call_data[\"frequency\"] = frequency\n",
         ("tests/test_prime_schedule_services.py",),
     ),
+    Mutation(
+        "AA98", "a start ends a paused Prime mission and begins a new one (#379)",
+        "prime_commands.py",
+        "    return status if activity in at_rest else None\n",
+        "    return None\n",
+        ("tests/test_prime_commands.py", "tests/test_vacuum.py"),
+    ),
+    Mutation(
+        "AA99", "stop, then start at once resumes the Prime mission just stopped (4.9.3)",
+        "vacuum.py",
+        "            note_verb(self._config_entry, verb)\n",
+        "",
+        ("tests/test_vacuum.py",),
+    ),
 )
 
 
