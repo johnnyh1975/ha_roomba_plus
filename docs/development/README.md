@@ -18,6 +18,7 @@ here go into detail.
 | [Classic robots](classic-robots.md) | what their phases, numbers and fields mean, what they can do, whose error texts are shown |
 | [Prime robots](prime-robots.md) | how their state is read and kept, what happens after an outage, what the cloud is asked for |
 | [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |
+| [Diagnostics](diagnostics.md) | what a download holds, what is taken out of it, how to read it |
 
 More topics follow, one at a time: schedules, and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
 comments of its modules.

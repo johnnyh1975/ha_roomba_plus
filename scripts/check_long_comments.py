@@ -73,7 +73,6 @@ KNOWN: dict[str, Counts] = {
     "debug_capture.py": Counts(0, 1),
     "device_tracker.py": Counts(23, 7),
     "device_trigger.py": Counts(8, 2),
-    "diagnostics.py": Counts(70, 23),
     "dirt_threshold_manager.py": Counts(6, 7),
     "edt.py": Counts(0, 1),
     "entity.py": Counts(10, 11),
