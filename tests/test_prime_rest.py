@@ -2,8 +2,6 @@
 client (4.8-12)."""
 from __future__ import annotations
 
-import ast
-import pathlib
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -112,25 +110,6 @@ def test_it_offers_every_deprecated_name():
 def test_none_without_one():
     assert prime_rest(runtime_data()) is None
     assert prime_rest(None) is None
-
-
-def test_no_module_calls_them_on_the_robot():
-    """THE MOVE IS COMPLETE: no call of a deprecated name on anything
-    named after the robot, outside this adapter. A mocked robot never
-    warns, so the warnings filter alone could not see one come back."""
-    found = []
-    for path in sorted(pathlib.Path("custom_components/roomba_plus").glob("*.py")):
-        if path.name == "prime_rest.py":
-            continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr in DEPRECATED
-                and "robot" in ast.unparse(node.func.value)
-            ):
-                found.append(f"{path.name}:{node.lineno} {ast.unparse(node.func)}")
-    assert found == []
 
 
 def test_the_librarys_deprecation_is_an_error_here():

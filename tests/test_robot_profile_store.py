@@ -388,20 +388,6 @@ class TestLifetimeSqftStaleness:
         assert rps.lifetime_sqft_last_changed_at is None
 
 
-class TestMS1TypeGuard:
-
-    def test_non_float_demand_triggered_ts_not_used(self):
-        """MagicMock demand_triggered_ts must not trigger the demand override."""
-        import inspect
-        from custom_components.roomba_plus import callbacks
-        src = inspect.getsource(callbacks)
-        # The guard must be isinstance check, not just truthiness
-        assert "isinstance(_demand_ts, float)" in src, (
-            "MS1: demand_triggered_ts check must use isinstance(float) "
-            "to avoid MagicMock comparison errors in tests"
-        )
-
-
 class TestLearningPercentage:
 
     def _make_coordinator_with_pmap(self, pct: int | None) -> MagicMock:

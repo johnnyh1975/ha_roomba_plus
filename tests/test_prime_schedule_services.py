@@ -504,16 +504,6 @@ class TestOneWeekdayNumberingOnly:
             "mon", "tue", "wed"
         ]
 
-    def test_the_calendar_already_converted_correctly(self):
-        """`(weekday() + 1) % 7` turns Python's Monday-zero into the
-        robot's Sunday-zero. The calendar was right all along; only the
-        write table disagreed with it."""
-        import inspect
-
-        from custom_components.roomba_plus import calendar as cal
-
-        assert "(local.weekday() + 1) % 7" in inspect.getsource(cal)
-
 
 class TestASingleDayScheduleMovesWithTheEdit:
     """@chairstacker (#71, twice): he still could not change a weekday

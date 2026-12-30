@@ -433,21 +433,6 @@ class TestTheListIsOnForNewRobots:
 
         assert Platform.TODO in self._platforms({"enable_maintenance_list": True})
 
-    def test_new_entries_start_with_it_on_in_options_and_data(self):
-        import inspect
-
-        from custom_components.roomba_plus import config_flow
-
-        assert config_flow._NEW_INSTALL_OPTIONS == {"enable_maintenance_list": True}
-        source = inspect.getsource(config_flow)
-        assert source.count("options=dict(_NEW_INSTALL_OPTIONS)") == 2
-
-    def test_one_option_governs_both_generations(self):
-        import inspect
-
-        from custom_components.roomba_plus import _optional_platforms
-
-        assert inspect.getsource(_optional_platforms).count("CONF_ENABLE_MAINTENANCE_LIST") == 1
 
 class TestASwitchedOffListLeavesNoEntityBehind:
     """@ScenicSystemsLLC (4.3.0b4): left-over `todo.*_maintenance`

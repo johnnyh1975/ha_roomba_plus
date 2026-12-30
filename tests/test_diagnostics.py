@@ -1051,26 +1051,6 @@ class TestNothingReadsHassOffTheConfigEntry:
 
         assert not hasattr(ConfigEntry, "hass")
 
-    def test_no_module_reaches_for_it(self):
-        import ast
-        import pathlib
-
-        offenders = []
-        for path in pathlib.Path("custom_components/roomba_plus").glob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text())):
-                if (
-                    isinstance(node, ast.Attribute)
-                    and node.attr == "hass"
-                    and isinstance(node.value, ast.Name)
-                    and node.value.id in ("config_entry", "entry")
-                ):
-                    offenders.append(f"{path.name}:{node.lineno}")
-
-        assert not offenders, (
-            f"{offenders} read hass off a config entry, which has no "
-            f"such attribute -- it is passed in, not carried"
-        )
-
 
 class TestFavouritesReportTheTierInUse:
     """The block used to read the Prime list unconditionally.
@@ -2939,6 +2919,8 @@ class TestTheWholeDownload:
             lambda entry, _replay: record_command(entry, "start", {"command": "start"}),
         )
         assert file["connection_type"] == "local_push"
+        assert file["cloud_account"]["shares_login"] is True
+        assert file["withheld_features"] == {}
         assert file["push_freshness"]["last_message_ts"] is not None
         assert [c["verb"] for c in file["map"]["sent_commands"]] == ["start"]
         # A start command pairs a map with its version; a wrong pair is error 224.
@@ -2988,6 +2970,8 @@ class TestTheWholeDownload:
 
         file = await self._prime(hass, monkeypatch, freezer, prepare)
         assert file["connection_type"] == "cloud_only"
+        assert file["cloud_account"] == {"shares_login": False}
+        assert file["withheld_features"] == {}
         assert file["push_freshness"]["last_message_ts"] is not None
         assert [c["verb"] for c in file["sent_commands"]] == ["start"]
         assert file["active_map_versions"] == {"map-1": "V1"}

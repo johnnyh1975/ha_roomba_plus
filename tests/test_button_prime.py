@@ -533,6 +533,17 @@ class TestFavouriteButtonsFollowTheList:
 
         assert buttons == []
 
+    def test_another_robots_favourite_is_left_out(self):
+        """The account answers with every favourite of the home (#80)."""
+        from custom_components.roomba_plus.button_prime import build_prime_favorite_buttons
+
+        def favourite(name, robot):
+            return {"id": name, "name": name, "commanddefs": [{"robot_id": robot}]}
+
+        buttons = build_prime_favorite_buttons(
+            self._entry([favourite("ours", "BLID123"), favourite("theirs", "0123456789ABCDEF")]))
+        assert [b._favorite_id for b in buttons] == ["ours"]
+
     def test_the_list_is_re_read_on_each_call(self):
         """The whole point: the builder reads `prime_favorites` rather
         than capturing it, so the coordinator refreshing that list
@@ -614,64 +625,6 @@ class TestEveryFavouriteButtonIsRegisterable:
         after = PrimeFavoriteButton("BLID123", entry, "5ae5e78c", "Küche")
 
         assert before.unique_id == after.unique_id
-
-
-class TestNoPrimeEntityShipsWithoutAUniqueId:
-    """The census that would have caught the favourite button.
-
-    A missing unique id produces no error, no warning at the entity, and
-    no failing test — only an "Unmanageable" row a user has to notice
-    and report, which took three rounds.
-    """
-
-    def test_every_prime_entity_class_sets_one(self):
-        import ast
-        import pathlib
-
-        base = pathlib.Path("custom_components/roomba_plus")
-        offenders: list[str] = []
-
-        for path in base.glob("*.py"):
-            tree = ast.parse(path.read_text())
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.ClassDef):
-                    continue
-                if not node.name.startswith("Prime"):
-                    continue
-                # An EntityDescription describes an entity and is not
-                # one. It carries a `key`, and the entity built from it
-                # is what needs the unique id.
-                if node.name.endswith("Description"):
-                    continue
-                # ENTITIES ONLY. The first version matched on the name
-                # and flagged nine coordinators, dataclasses and entity
-                # DESCRIPTIONS -- none of which HA registers, and none
-                # of which should carry a unique id. A test that fires
-                # on nine false positives is one somebody switches off.
-                bases = {
-                    getattr(b, "id", None) or getattr(b, "attr", None)
-                    for b in node.bases
-                }
-                if not any(
-                    base and ("Entity" in base or base.startswith("Prime"))
-                    for base in bases
-                ):
-                    continue
-                source = ast.get_source_segment(path.read_text(), node) or ""
-                if "_attr_unique_id" in source or "unique_id" in source:
-                    continue
-                # A base class that concrete subclasses complete is
-                # fine; those are named with a leading underscore.
-                if node.name.startswith("_"):
-                    continue
-                offenders.append(f"{path.name}::{node.name}")
-
-        assert not offenders, (
-            f"Prime entity classes with no unique_id: {offenders}. "
-            "Home Assistant will not register these, so they arrive as "
-            "'Unmanageable' and cannot be renamed, hidden or assigned "
-            "to an area."
-        )
 
 
 class TestTheRemovalPrefixMatchesTheActualUniqueId:

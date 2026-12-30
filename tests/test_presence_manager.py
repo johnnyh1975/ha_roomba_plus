@@ -809,20 +809,6 @@ class TestTotalEnergyConsumed:
 
 class TestRecordCleanEventWiring:
 
-    def test_callbacks_py_calls_record_clean_event(self):
-        """callbacks.py must invoke presence_manager.record_clean_event() at mission start.
-
-        Without this wire, _clean_events is never populated and presence_windows()
-        always returns {}, making optimal_clean_window permanently None.
-        """
-        import inspect
-        from custom_components.roomba_plus import callbacks
-        src = inspect.getsource(callbacks)
-        assert 'record_clean_event' in src, (
-            "callbacks.py must call presence_manager.record_clean_event() at mission start. "
-            "Without this, F12a presence_windows() is never populated."
-        )
-
     def test_a_mission_start_records_a_clean_event_at_its_start_time(self):
         """Drives a mission start and checks the presence manager hears it.
 

@@ -202,6 +202,10 @@ class TestTheOtherRobotsAreAnnounced:
         assert result["type"] is FlowResultType.CREATE_ENTRY
         found = _discoveries(hass)
         assert set(found) == {CLASSIC}           # not the one added, not the one set up
+        # The maintenance list is on for a new robot. In both places: a
+        # difference between them reloads it at the first save of an option.
+        assert result["options"] == {"enable_maintenance_list": True}
+        assert result["data"]["enable_maintenance_list"] is True
         assert found[CLASSIC]["context"]["title_placeholders"] == {"name": "Rosie"}
 
     @pytest.mark.asyncio
@@ -246,6 +250,8 @@ class TestTheOtherRobotsAreAnnounced:
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["data"]["host"] == HOST
         assert result["data"]["password"] == ":1:classic"
+        assert result["options"] == {"enable_maintenance_list": True}
+        assert result["data"]["enable_maintenance_list"] is True
         assert result["data"][CONF_IROBOT_USERNAME] == USER
         assert login.await_count == 1            # the picker's, nothing more
 

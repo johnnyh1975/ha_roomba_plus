@@ -90,8 +90,10 @@ class TestAsyncStart:
         coordinator, _config_entry, prime_robot = _make_coordinator()
         prime_robot.connect = AsyncMock(side_effect=ShadowSSLError("cert problem"))
 
-        with pytest.raises(ConfigEntryNotReady, match="BLID123"):
+        with pytest.raises(ConfigEntryNotReady, match="BLID123") as raised:
             await coordinator.async_start()
+        # The card says why, in the user's language.
+        assert raised.value.translation_key == "cloud_ssl_unverified"
 
     @pytest.mark.asyncio
     async def test_translates_connection_error_to_not_ready(self) -> None:
@@ -1257,8 +1259,9 @@ class TestStatusStart:
 
         c = _status(hass)
         c.prime_robot.get_named_shadow = AsyncMock(side_effect=ShadowConnectionError("down"))
-        with pytest.raises(ConfigEntryNotReady):
+        with pytest.raises(ConfigEntryNotReady) as raised:
             await c.async_start()
+        assert raised.value.translation_key == "cloud_connection_failed"
 
     @pytest.mark.asyncio
     async def test_one_readable_shadow_is_enough_to_start(self, hass):
@@ -1481,32 +1484,6 @@ class TestTheListenerIsCleanedUp:
         )
 
         assert len(added) == 1
-
-
-class TestNoCycleThroughTheButtons:
-    """4.5.0: button_prime imports prime_coordinator, and the coordinator
-    reached the favourites list in button_prime through a late import --
-    a cycle held apart by where an import stood (B48)."""
-
-    def test_the_coordinator_does_not_import_the_buttons(self):
-        import inspect
-
-        assert "button_prime" not in inspect.getsource(pc).replace(
-            "# From prime_favorites (4.5.0): no cycle through button_prime.", ""
-        )
-
-    def test_the_favourites_module_imports_neither(self):
-        import ast
-        import inspect
-
-        from custom_components.roomba_plus import prime_favorites
-
-        tree = ast.parse(inspect.getsource(prime_favorites))
-        imported = {
-            node.module for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom) and node.module
-        }
-        assert not imported & {"button_prime", "prime_coordinator"}, imported
 
 
 class TestNotePrimeFirmware:

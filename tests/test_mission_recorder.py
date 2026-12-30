@@ -46,17 +46,6 @@ class TestWhatIsKept:
             {"batPct": 80, "pose": {"point": {"x": 1, "y": 2}, "theta": 3}},
         ]
 
-    def test_every_allowed_key_is_one_the_integration_reads(self):
-        """An allow-list entry nobody reads is a value recorded for nothing."""
-        from pathlib import Path
-
-        package = Path(mr.__file__).parent
-        source = "".join(
-            p.read_text() for p in package.glob("*.py") if p.name != "mission_recorder.py"
-        )
-        unread = sorted(k for k in mr.REPORTED_KEYS if f'"{k}"' not in source)
-        assert unread == []
-
     def test_a_message_with_nothing_kept_is_not_recorded(self):
         rec = mr.MissionRecording(())
         rec.add(_message({"signal": {"rssi": -50}}))

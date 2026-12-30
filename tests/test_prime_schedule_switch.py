@@ -291,64 +291,26 @@ class TestNamingIsTranslated:
 
 
 class TestScheduleSwitchesDoNotPoll:
-    """SwitchEntity polls every 30 seconds by default, and async_update
-    here is a cloud round trip.
-
-    Three schedules would mean roughly 8,600 requests a day for data that
-    changes when somebody edits a schedule in the iRobot app -- which is
-    to say almost never. The state is read when the entity is added and
-    again after this integration writes it.
-
-    Found by asking what each new entity costs per day, not by anything
-    failing."""
-
-    def test_polling_is_off(self):
-        """Asserted on the source rather than the attribute: in this HA
-        version _attr_should_poll is a property on the base class, so
-        reading it back through the class gives the descriptor rather
-        than the value."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_schedule_switch
-
-        source = inspect.getsource(prime_schedule_switch.PrimeScheduleSwitch)
-
-        assert "_attr_should_poll = False" in source
-
-    def test_the_state_is_still_read_when_added(self):
-        """Turning polling off must not leave the switch permanently
-        unavailable -- async_added_to_hass does the initial read."""
-        import inspect
-
-        from custom_components.roomba_plus.prime_schedule_switch import (
-            PrimeScheduleSwitch,
-        )
-
-        source = inspect.getsource(PrimeScheduleSwitch.async_added_to_hass)
-
-        assert "async_update" in source
+    """Each update is a cloud round trip: polled every 30 seconds, three
+    schedules made 8,600 requests a day for data that hardly ever changes."""
 
     @pytest.mark.asyncio
-    async def test_writing_refreshes_the_state(self):
-        """The other half: after this integration changes the flag, the
-        UI must reflect it without waiting for a reload.
+    async def test_the_state_is_read_once_when_added(self, monkeypatch):
+        from custom_components.roomba_plus.entity import IRobotEntity
+        from custom_components.roomba_plus.prime_schedule_switch import PrimeScheduleSwitch
 
-        Asserted on behaviour, not on the source text. The previous
-        version grepped `_async_set_enabled` for "async_write_ha_state"
-        and broke the moment that body moved into the locked helper --
-        a test that tracks where code lives rather than what it does.
-        """
-        from custom_components.roomba_plus.prime_schedule_switch import (
-            PrimeScheduleSwitch,
-        )
-
+        monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
         entry = _entry([("c1", [_schedule_json("s1", enabled=True)])])
+        entry.runtime_data.prime_schedule_coordinator = None
         switch = PrimeScheduleSwitch(entry, "c1", "s1", "Weekdays")
+        switch.hass = MagicMock()
         switch.async_write_ha_state = MagicMock()
-
+        await switch.async_added_to_hass()
+        assert switch.is_on is True
+        assert switch.should_poll is False
+        switch.async_write_ha_state.reset_mock()
         await switch.async_turn_off()
-
-        assert switch._attr_is_on is False
+        assert switch.is_on is False
         switch.async_write_ha_state.assert_called_once()
 
 
@@ -1285,20 +1247,6 @@ class TestQuietHoursAreNotCleaningSchedules:
         ]
         switches = build_prime_schedule_switches(entry, [("C1", schedules)])
         assert sorted(s._schedule_id for s in switches) == ["S1", "S3"]
-
-    def test_the_discriminator_is_the_shape_not_a_label(self):
-        """The app's own HouseholdScheduleType enum exists but lives in
-        native code and has never been read. If a cleaning schedule with
-        an end time ever turns up, this is the line that will be wrong --
-        pinned here so that shows as a failure rather than as a missing
-        switch somebody has to notice.
-        """
-        import inspect
-
-        from custom_components.roomba_plus import prime_schedule_switch
-
-        source = inspect.getsource(prime_schedule_switch.build_prime_schedule_switches)
-        assert "options.end is not None or options.end_commands" in source
 
 
 # ── formerly tests/test_coverage_mid_gaps_3.py ──────────────────────────────────

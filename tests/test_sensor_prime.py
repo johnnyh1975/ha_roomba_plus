@@ -973,51 +973,6 @@ class TestDetectedPadStatesAreTranslated:
         assert _PAD_STATE_SLUGS["NoPad"] == _PAD_STATE_SLUGS["noPad"] == "no_pad"
 
 
-class TestCapabilityGatesHandleNone:
-    """`None` and `0` mean different things, and the difference has
-    already cost one bug.
-
-    THE ROBOT RULE: a missing `cap` object means the shadow has not
-    arrived, so entities are created rather than silently lost. Within a
-    present cap, every key this project gates on has always arrived with
-    a value.
-
-    THE DOCK RULE IS THE OPPOSITE, and that is what broke: @jouwdan's
-    evac-only dock reports `cap: {"evac": 1}`. The object is present, so
-    "no cap means unknown" does not apply -- the absence of `pw` inside
-    it says the dock cannot wash. Failing open gave a vacuum-only robot
-    two pad sensors.
-
-    FIVE ROBOT CAPABILITY FIELDS DO ARRIVE AS None on every account seen
-    so far -- cmds, e_cmd, mop_lift, odoa, p2maps_editv2_feats. None of
-    them currently gates anything, which is why this has not bitten
-    twice. This test exists so that adding a gate on one of them is a
-    deliberate act."""
-
-    _ALWAYS_NONE = ("cmds", "e_cmd", "mop_lift", "p2maps_editv2_feats")
-
-    def test_no_gate_uses_a_field_that_always_arrives_none(self):
-        """These five have been None in every capture. A gate written as
-        `cap.mop_lift != 0` would pass for every robot ever made, which
-        is not a capability check -- it is a no-op that looks like one."""
-        import re
-        from pathlib import Path
-
-        root = (
-            Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus"
-        )
-        for path in root.glob("*.py"):
-            code = "\n".join(
-                line for line in path.read_text(encoding="utf-8").splitlines()
-                if not line.strip().startswith("#")
-            )
-            for field in self._ALWAYS_NONE:
-                assert not re.search(rf"cap\.{field}\s*[!=]=\s*0", code), (
-                    f"{path.name}: gating on cap.{field}, which is always None"
-                )
-
-
 class TestWhichSensorsARobotGets:
     """From the shadows to the entity registry."""
 
@@ -1827,45 +1782,6 @@ class TestTheBlockingReportDoesNotBlock:
     So a vacuum command against 287 still goes out. What changed is that
     the robot's refusal is explainable in advance.
     """
-
-    def test_only_mission_starts_consult_the_table(self):
-        """The guard. 4.4.2 gates a mission START on it, and only on
-        what the fault itself rules out (mission_rules.prime_start_refusal).
-        Anything beyond that -- the dock, a stop, a pause -- would refuse
-        what the robot accepts, the app's mistake @chairstacker named."""
-        import ast
-        import pathlib
-
-        base = pathlib.Path("custom_components/roomba_plus")
-        readers = sorted(
-            p.name
-            for p in base.glob("*.py")
-            if "PRIME_BLOCKING_FAULTS" in p.read_text()
-            or "_blocking_faults" in p.read_text()
-            or "prime_start_refusal" in p.read_text()
-            or "raise_if_prime_start_blocked" in p.read_text()
-        )
-        assert readers == [
-            "binary_sensor.py",
-            "const.py",
-            "mission_rules.py",
-            "room_cleaning.py",
-            "sensor_prime.py",
-            "vacuum.py",
-        ], readers
-
-        # In vacuum.py, only the start asks.
-        tree = ast.parse((base / "vacuum.py").read_text())
-        callers = sorted(
-            fn.name
-            for fn in ast.walk(tree)
-            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and any(
-                isinstance(n, ast.Name) and n.id == "raise_if_prime_start_blocked"
-                for n in ast.walk(fn)
-            )
-        )
-        assert callers == ["async_start"], callers
 
     def test_a_message_comes_with_the_mode_lists(self):
         """Mode lists without words are half an answer. The vendor's own

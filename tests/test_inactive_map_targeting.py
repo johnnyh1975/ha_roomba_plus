@@ -415,32 +415,6 @@ class TestRoomNamesResolveAcrossMaps:
 
         assert region_names_across_maps(None) == {}
 
-    def test_no_consumer_builds_the_lookup_by_hand(self) -> None:
-        """The guard. Four copies of one dict comprehension is how three
-        of them kept the restriction after the fourth lost it."""
-        import pathlib
-        import re
-
-        pattern = re.compile(r'r\["id"\]:\s*r\["name"\]')
-        offenders = [
-            path.name
-            for path in sorted(
-                (
-                    pathlib.Path(__file__).parent.parent
-                    / "custom_components"
-                    / "roomba_plus"
-                ).glob("*.py")
-            )
-            if pattern.search(path.read_text(encoding="utf-8"))
-            and path.name != "room_cleaning.py"
-        ]
-
-        assert not offenders, (
-            "these build the region-name lookup themselves instead of calling "
-            f"region_names_across_maps(), and will read the active map only: "
-            f"{offenders}"
-        )
-
 
 class TestZonesAcrossEveryMap:
     """@chairstacker on 4.1.0: rooms from every map appeared in the

@@ -1206,6 +1206,33 @@ class TestTheRulesOfThePackage:
         ("pushed_data_is_not_refreshed",
          "async def f(data):\n    c = data.prime_status_coordinator\n    await c.async_request_refresh()\n",
          "async def f(data):\n    c = data.prime_parts_coordinator\n    await c.async_request_refresh()\n"),
+        ("writes_that_do_something", "await robot.set_preference('twoPass', True)\n",
+         "await robot.set_preferences({'noAutoPasses': True, 'twoPass': True})\n"),
+        ("an_entry_has_no_hass", "x = self._config_entry.hass\n", "x = self.hass\n"),
+        ("an_entry_has_no_hass", "x = getattr(entry, 'hass', None)\n", "x = getattr(entity, 'hass', None)\n"),
+        # The line that leaked, as it stood.
+        ("no_whole_record_in_the_log", "_LOGGER.debug('first_robot=%s', next(iter(robots.values())))\n",
+         "_LOGGER.debug('robots=%d', len(robots))\n"),
+        ("no_whole_record_in_the_log", "_LOGGER.debug('%s', self.login_result)\n",
+         "_LOGGER.debug('%s', self.login_result.reason)\n"),
+        ("in_one_place", "v = resolve_user_pmapv_id(state, cloud, pmap)\n", "v = refresh_command_version(entry, pmap)\n"),
+        ("in_one_place", "v = cloud.active_user_pmapv_id\n", "v = cloud.regions\n"),
+        ("room_names_through_the_helper", "names = {r['id']: r['name'] for r in rooms}\n",
+         "names = {r['id']: r['type'] for r in rooms}\n"),
+        ("parts_are_reset_to_zero", "client.set_robot_part_counter(blid, part, 5)\n",
+         "client.set_robot_part_counter(blid, part, 0)\n"),
+        ("promised_answers_are_given",
+         "async def handle(call):\n    work()\nregister(D, 'a', handle, supports_response=SupportsResponse.OPTIONAL)\n",
+         "async def handle(call):\n    return {}\nregister(D, 'a', handle, supports_response=SupportsResponse.OPTIONAL)\n"),
+        ("icons_are_in_icons_json", "class A:\n    _attr_icon = 'mdi:map'\n",
+         "class CloudSmartZoneSelect:\n    _attr_icon = 'mdi:map'\n"),
+        ("icons_are_in_icons_json", "x = Description(key='a', icon='mdi:map')\n", "x = Description(key='a')\n"),
+        ("icons_are_in_icons_json", "class A:\n    def icon(self):\n        return 'mdi:map'\n", ""),
+        ("time_spans_are_durations", "x = D(key='a', native_unit_of_measurement=UnitOfTime.HOURS)\n",
+         "x = D(key='a', native_unit_of_measurement=UnitOfTime.HOURS, device_class=SensorDeviceClass.DURATION)\n"),
+        ("nothing_is_left_over", "def _help():\n    pass\n", "def _help():\n    pass\n_help()\n"),
+        ("nothing_is_left_over", "LIMIT = 3\n", "LIMIT = 3\nx = LIMIT\n"),
+        ("nothing_is_left_over", "PAD_LABELS = {}\nx = PAD_LABELS\n", "PAD_LABELS = {}\n"),
         ("no_test_changes_a_class", "type(sensor).available = True\n", "sensor.available = True\n"),
         ("tests_set_what_exists", "entry.runtime_data.vacuum = 1\n",
          "entry.runtime_data.blid = 'a'\nentry.runtime_data.return_value\n"),
@@ -1232,6 +1259,29 @@ class TestTheRulesOfThePackage:
         assert found("runtime_data_is_used", "") == ["models.py: RoombaData.blid is used nowhere else"]
         for use in ("x = data.blid\n", "RoombaData(blid='a')\n", "getattr(data, 'blid')\n"):
             assert found("runtime_data_is_used", use) == []
+
+    @pytest.mark.parametrize(("rule", "module", "fault", "correct"), [
+        ("positions_through_the_helper", "image", "x = point.get('x')\n", "x = pose_point_to_map_mm(point)\n"),
+        ("actions_go_through_the_guard", "services", "hass.services.async_register(DOMAIN, 'a', f)\n",
+         "_register(hass, 'a', f)\n"),
+        ("platforms_limit_their_calls", "sensor", "", "PARALLEL_UPDATES = 0\n"),
+        ("recorded_keys_are_read", "mission_recorder", "REPORTED_KEYS: frozenset = frozenset({'pose'})\n",
+         "REPORTED_KEYS: frozenset = frozenset()\n"),
+    ])
+    def test_a_rule_for_one_module(self, rule, module, fault, correct) -> None:
+        assert len(self._found(rule, **{module: fault})) == 1
+        assert self._found(rule, **{module: correct}) == []
+
+    def test_a_cloud_call_on_the_robot(self) -> None:
+        rest = "class PrimeRest:\n    async def get_favorites(self): ...\n"
+        assert self._found("cloud_calls_through_rest", prime_rest=rest, keeper=(
+            "await data.prime_robot.get_favorites()\nawait prime_rest(data).get_favorites()\n"
+            "await data.prime_robot.connect()\n"
+        )) == ["keeper.py:1: use prime_rest() for get_favorites"]
+
+    def test_a_recorded_key_that_is_read(self) -> None:
+        kept = "REPORTED_KEYS: frozenset = frozenset({'pose'})\n"
+        assert self._found("recorded_keys_are_read", mission_recorder=kept, image="x = state['pose']\n") == []
 
     def test_a_platform_for_prime_that_is_not_listed(self) -> None:
         branch = "if kind is ConnectionType.CLOUD_ONLY:\n    pass\n"
@@ -1325,15 +1375,29 @@ class TestTextsAndIconsFitTheCode:
         ({"code": ("(IRobotEntity)", "(Entity)")}, "no suggested_object_id"),
         ({"code": ("['a']", "['a', 'b']")}, "selector.mode has no label for ['b']"),
         ({"more": "s.SelectOptionDict(value='a', label='A')\n"}, "a fixed label"),
+        ({"more": "class F(ConfigFlow):\n    def f(self):\n        self.async_show_form(step_id='link')\n",
+          "texts": {"config": {"step": {"link": {"description": "Press {button}"}}}}},
+         "the text of config.link uses ['button']"),
+        ({"more": "def g(e):\n    raise HomeAssistantError('x', translation_domain=DOMAIN,\n"
+                  "        translation_key=cloud_errors.translation_key(e))\n"},
+         "the values are not those of the chosen text"),
         ({"more": "menu.append('rooms')\n"}, "the menu entry rooms has no label"),
     ])
     def test_a_fault_is_found(self, change, finding) -> None:
         (found,) = self._found(**change)
         assert finding in found
 
+    @pytest.mark.parametrize("given", ["{'button': 'CLEAN'}", "{CONF_NAME: 'x'}", "self._values()"])
+    def test_a_form_that_passes_them_or_cannot_be_followed(self, given) -> None:
+        form = ("class F(OptionsFlow):\n    def f(self):\n"
+                f"        self.async_show_form(step_id='link', description_placeholders={given})\n")
+        texts = {"options": {"step": {"link": {"description": "Press {button}"}}}}
+        assert self._found(more=form, texts=texts) == []
+
     def test_a_text_chosen_at_runtime_counts_as_used(self) -> None:
         raised = ("def g(e):\n    raise HomeAssistantError('x', translation_domain=DOMAIN,\n"
-                  "        translation_key=cloud_errors.translation_key(e))\n")
+                  "        translation_key=cloud_errors.translation_key(e),\n"
+                  "        translation_placeholders=cloud_errors.translation_placeholders(e))\n")
         texts = {"exceptions": {**self.TEXTS["exceptions"], "cloud_locked": {"message": "x"}}}
         assert self._found(more=raised, texts=texts) == []
         assert self._found(texts=texts) == ["strings.json: exceptions.cloud_locked is raised nowhere"]

@@ -14,6 +14,9 @@ code passes. This looks at the use, in both directions:
 - NAMES. A class with a translation key sets no fixed name, which would
   win over the translation, and gives Home Assistant an English object
   id, or the entity id would follow the language of the installation.
+- FORMS. A step's dialog passes every value its title and description
+  use: a missing one shows as "Translation [formatjs Error ...]" in place
+  of the instructions (4.2.18).
 - CHOICES. A selector's labels come from strings.json and cover its
   options, and every entry of a menu has a label.
 
@@ -25,7 +28,7 @@ from __future__ import annotations
 import ast
 import json
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -103,7 +106,7 @@ def _keywords(call: ast.Call) -> dict[str | None, ast.expr]:
     return {k.arg: k.value for k in call.keywords}
 
 
-def _calls(modules: Modules) -> Iterator[tuple[str, ast.Call, str]]:
+def _calls(modules: Mapping[str, ast.AST]) -> Iterator[tuple[str, ast.Call, str]]:
     for module, tree in modules.items():
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
@@ -133,6 +136,12 @@ def errors_have_a_text(modules: Modules) -> list[str]:
                     found.append(f"{where}: {name} without a translation_key")
                 if _name(given.get("translation_domain", node)) != "DOMAIN":
                     found.append(f"{where}: {name} needs translation_domain=DOMAIN")
+                key, values = given.get("translation_key"), given.get("translation_placeholders")
+                if isinstance(key, ast.Call) and ast.unparse(key.func) in CHOSEN_AT_RUNTIME and (
+                    values is None or ast.unparse(values) != ast.unparse(key).replace(
+                        ".translation_key(", ".translation_placeholders(")
+                ):
+                    found.append(f"{where}: the values are not those of the chosen text")
     return found
 
 
@@ -273,6 +282,32 @@ def names_follow_the_language(modules: Modules) -> list[str]:
     return found
 
 
+# -- forms ------------------------------------------------------------------
+
+
+def forms_pass_what_their_text_uses(modules: Modules, texts: dict[str, Any]) -> list[str]:
+    """Only values given as a literal dict with literal names can be
+    followed here."""
+    found = []
+    for module, tree in modules.items():
+        for owner in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
+            bases = " ".join(ast.unparse(base) for base in owner.bases)
+            section = "options" if "OptionsFlow" in bases else "config" if "ConfigFlow" in bases else None
+            if section is None:
+                continue
+            for where, call, name in _calls({module: owner}):
+                given = _keywords(call)
+                step, passed = given.get("step_id"), given.get("description_placeholders", ast.Dict([], []))
+                if name != "async_show_form" or not isinstance(step, ast.Constant) or not isinstance(passed, ast.Dict):
+                    continue
+                keys = [k.value if isinstance(k, ast.Constant) else None for k in passed.keys]
+                text = texts.get(section, {}).get("step", {}).get(step.value, {})
+                needed = _needed({k: v for k, v in text.items() if k in ("title", "description")})
+                if None not in keys and (missing := needed - set(map(str, keys))):
+                    found.append(f"{where}: the text of {section}.{step.value} uses {sorted(missing)}")
+    return found
+
+
 # -- choices ----------------------------------------------------------------
 
 
@@ -309,6 +344,7 @@ def problems(modules: Modules, texts: dict[str, Any], icons: dict[str, Any]) -> 
         *entities_have_name_and_icon(modules, names, icons),
         *no_name_or_icon_left_over(modules, names, icons),
         *names_follow_the_language(modules),
+        *forms_pass_what_their_text_uses(modules, texts),
         *choices_have_labels(modules, texts.get("selector", {})),
         *menus_have_labels(modules, texts.get("options", {}).get("step", {})),
     ]
