@@ -4208,6 +4208,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "            by_type = {}\n",
         ("tests/test_schedules.py",),
     ),
+    Mutation(
+        "AA95", "a Prime mission report is one word in the diagnostics (4.9.3)",
+        "diagnostics.py",
+        "    if dataclasses.is_dataclass(value) and not isinstance(value, type):\n        return {\n",
+        "    if False:\n        return {\n",
+        ("tests/test_diagnostics.py",),
+    ),
 )
 
 

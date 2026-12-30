@@ -1092,6 +1092,38 @@ class TestTheTimelineShapeIsReported:
 
         assert self._shape(datetime.now(tz=UTC)) == "datetime"
 
+    def test_a_report_of_the_library_names_what_it_holds(self):
+        """It was only the word `MissionTimelineReport`. A drawn area
+        has its corners on the map: no value of an object is shown."""
+        from roombapy_prime.models import MissionTimelineReport
+
+        report = MissionTimelineReport.from_json({
+            "mission_id": "01KZ5SQYY0RE609VYNQKF34W6X",
+            "cmd": {"command": "start"},
+            "finEvents": [
+                {"type": "room", "ts": 1700000000, "room": {"rid": "11", "area": 545}},
+                {"type": "travel"},
+            ],
+        })
+
+        assert self._shape(report) == {
+            "command": "str",
+            "event": [],
+            "fin_events": [
+                {"start_time": "int", "event_type": "str",
+                 "room": {"area": "int", "region_id": "str"}},
+                "…and 1 more",
+            ],
+            "future_events": [],
+            "mission_id": "str",
+        }
+        area = MissionTimelineReport.from_json({
+            "event": [{"type": "poly", "poly": {"poly": [[1.25, 3.5], [2.5, 3.5]]}}],
+        })
+        assert self._shape(area)["event"] == [
+            {"event_type": "str", "polygon": {"poly": "list"}}, "…and 0 more",
+        ]
+
     def test_the_builder_reports_it(self):
         import inspect
 
