@@ -562,6 +562,30 @@ class TestARoomItCouldNotReach:
         assert room_use(played.records, Room("0", "Room 0")) == room_0.battery_used_pct
 
 
+class TestARoomItCouldNotReachAndDroveHomeFrom:
+    """@msva17's j7+ on 4.9.2b1 (#426), room 3 tried twice. The first
+    time the way was blocked: it drove home itself, noted pause 48 and
+    counted mission 667 as failed (`nMssnF`). `nStuck` came after the end,
+    and the periodic recheck saw it before the end was confirmed. The
+    second time it got in; the recording ends while it cleans."""
+
+    @pytest.mark.asyncio
+    async def test_it_did_not_resume(
+        self, hass, monkeypatch, freezer, enable_custom_integrations,
+    ):
+        from custom_components.roomba_plus.mission_result import mission_outcome
+
+        played = await _play(
+            hass, monkeypatch, "classic_j7_clean_base_room_blocked_then_entered_b1.json",
+            freezer=freezer)
+        assert len(played.started) == 2
+        assert [r for _t, r in played.completed] == ["stuck_and_abandoned"]
+        (record,) = played.records
+        assert mission_outcome(record)["type"] == "stuck_abandoned"
+        assert record.last_cleaned_rooms == []
+        assert played.rooms == []
+
+
 class TestABraavaWithItsLidOpened:
     """@msva17's Braava jet m6 on 4.9.1b4 (#286), four rooms one per
     mission. In the fourth its lid was opened after 85 s (error 45);
