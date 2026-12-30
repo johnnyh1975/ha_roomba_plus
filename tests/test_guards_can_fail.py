@@ -1232,7 +1232,6 @@ class TestTheRulesOfThePackage:
          "x = D(key='a', native_unit_of_measurement=UnitOfTime.HOURS, device_class=SensorDeviceClass.DURATION)\n"),
         ("nothing_is_left_over", "def _help():\n    pass\n", "def _help():\n    pass\n_help()\n"),
         ("nothing_is_left_over", "LIMIT = 3\n", "LIMIT = 3\nx = LIMIT\n"),
-        ("nothing_is_left_over", "PAD_LABELS = {}\nx = PAD_LABELS\n", "PAD_LABELS = {}\n"),
         ("no_test_changes_a_class", "type(sensor).available = True\n", "sensor.available = True\n"),
         ("tests_set_what_exists", "entry.runtime_data.vacuum = 1\n",
          "entry.runtime_data.blid = 'a'\nentry.runtime_data.return_value\n"),

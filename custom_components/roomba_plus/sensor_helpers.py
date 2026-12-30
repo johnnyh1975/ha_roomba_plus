@@ -22,8 +22,6 @@ from homeassistant.util import dt as dt_util
 from . import capabilities, mission_statistics
 from .const import (
     lifetime_hours,
-    CARPET_BOOST_LABELS,
-    CLEAN_MODE_LABELS,
     DOMAIN,
     INTEGRATION_HEALTH_ARC1_STALE_HOURS,
     INTEGRATION_HEALTH_GOOD_THRESHOLD,
@@ -47,30 +45,6 @@ from .reported_state import loaded_data
 if TYPE_CHECKING:
     from .mission_store import MissionStore
     from .models import RoombaConfigEntry
-
-
-def _carpet_boost_mode(entity: IRobotEntity) -> str:
-    vac_high = entity.vacuum_state.get("vacHigh")
-    carpet_boost = entity.vacuum_state.get("carpetBoost")
-    if vac_high is None or carpet_boost is None:
-        return CARPET_BOOST_LABELS["n-a"]
-    if carpet_boost:
-        return CARPET_BOOST_LABELS["auto"]
-    if vac_high:
-        return CARPET_BOOST_LABELS["performance"]
-    return CARPET_BOOST_LABELS["eco"]
-
-
-def _clean_mode(entity: IRobotEntity) -> str:
-    no_auto = entity.vacuum_state.get("noAutoPasses")
-    two_pass = entity.vacuum_state.get("twoPass")
-    if no_auto is None or two_pass is None:
-        return CLEAN_MODE_LABELS["n-a"]
-    if no_auto and two_pass:
-        return CLEAN_MODE_LABELS["two"]
-    if no_auto and not two_pass:
-        return CLEAN_MODE_LABELS["one"]
-    return CLEAN_MODE_LABELS["auto"]
 
 
 # notReady bitmask — individual bit meanings for i7/s9/j-series
@@ -440,14 +414,6 @@ def _consumable_max_hours(
         return full_life
     interval, _source = maint.interval_hours(role, entity._config_entry.options)
     return round(interval)
-
-
-def _filter_days_until_due(entity: "IRobotEntity") -> int | None:
-    return _consumable_days_until_due(entity, "filter")
-
-
-def _brush_days_until_due(entity: "IRobotEntity") -> int | None:
-    return _consumable_days_until_due(entity, "main_brush")
 
 
 def _mission_store_last_started_at(entity: "IRobotEntity") -> "datetime.datetime | None":

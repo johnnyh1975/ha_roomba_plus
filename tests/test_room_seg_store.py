@@ -1305,18 +1305,6 @@ class TestBoundaryHistory:
             store._recompute(cells)
         assert len(store._boundary_history) == MAX_BOUNDARY_HISTORY
 
-    def test_stability_is_1_when_history_empty(self):
-        store = _store()
-        assert store._boundary_stability("room_1", "room_2") == 1.0
-
-    def test_stability_reflects_hit_fraction(self):
-        store = _store()
-        store._boundary_history.append([["room_1", "room_2"]])
-        store._boundary_history.append([["room_1", "room_2"]])
-        store._boundary_history.append([["room_3", "room_4"]])
-        assert store._boundary_stability("room_1", "room_2") == pytest.approx(2 / 3)
-        assert store._boundary_stability("room_5", "room_6") == 0.0
-
     @pytest.mark.asyncio
     async def test_persists_across_save_load_roundtrip(self):
         from unittest.mock import AsyncMock, MagicMock, patch

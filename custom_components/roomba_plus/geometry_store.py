@@ -68,8 +68,6 @@ DOOR_CLUSTER_TOL_MM = 400   # two midpoints within 400 mm → same crossing
 DEFAULT_WALL_OFFSET_MM = 200
 
 # ── Drift ─────────────────────────────────────────────────────────────────────
-DEFAULT_DRIFT_THRESHOLD_MM = 300.0
-
 # v3.1.0 DRIFT-AUTO — gleitendes Fenster statt monotoner Lebenszeit-Summe.
 # cumulative_drift_mm wächst zwangsläufig über jeden Schwellwert nach genug
 # normalen Missionen (50-100mm Pro-Mission-Drift ist bei VSLAM erwartbar) —
@@ -243,7 +241,7 @@ class GeometryStore:
 
         # After each mission (called from image.py _handle_mission_end):
         store.update_from_room_seg_store(room_seg_store)
-        exceeded = store.record_drift(dx, dy)   # from image.py's _check_dock_drift()
+        exceeded = store.record_drift(dx, dy)   # image.py, at a confirmed dock contact
         await store.async_save(hass, entry_id)
 
         # From Options Flow / service handler:
@@ -394,8 +392,7 @@ class GeometryStore:
         exceeds the trigger threshold.
 
         The caller (image.py) fires the geometry_drifted Repair Issue on True.
-        Only non-zero drift vectors are accumulated — (0.0, 0.0) from
-        check_dock_drift() when no drift is detected is ignored.
+        Only non-zero drift vectors are accumulated.
 
         v3.1.0 DRIFT-AUTO: cumulative_drift_mm is still tracked (lifetime
         diagnostics value) but no longer drives the Repair decision — that

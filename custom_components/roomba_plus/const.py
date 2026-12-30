@@ -975,8 +975,6 @@ ATTR_CLEANING_MODE: Final = "cleaning_mode"
 ATTR_SMART_SCRUB: Final = "smart_scrub"
 
 #: Pad wetness for one run: 1 light, 2 standard, 3 hard (same capture).
-#: Distinct from `ATTR_PAD_WETNESS` below, which is the Braava spray
-#: amount and was never wired to anything.
 ATTR_RUN_PAD_WETNESS: Final = "pad_wetness"
 #: Gentle mode for a room of this run or of a schedule: a key of an entry
 #: in `room_passes`, Classic only (commands.GENTLE_PARAM_KEY).
@@ -1094,9 +1092,6 @@ SERVICE_MISSION_RECORDING_STOP: Final = "mission_recording_stop"
 SERVICE_MISSION_RECORDING_GET: Final = "mission_recording_get"
 SERVICE_CREATE_BACKUP: Final = "create_backup"  # v3.5.0 FULL-BACKUP
 SERVICE_RESTORE_BACKUP: Final = "restore_backup"  # v3.5.0 FULL-BACKUP
-
-# ── Roomba 980 hardware constants ─────────────────────────────────────────────
-ROOMBA_CLEAN_WIDTH_MM: Final = 320  # 980 AeroForce cleaning path width
 
 # ── Unit conversion ───────────────────────────────────────────────────────────
 SQFT_TO_M2: Final = 0.09290304   # exact SI definition: 1 ft² = 0.09290304 m²
@@ -1803,7 +1798,6 @@ MQTT_WATCHDOG_START_GRACE_SECONDS: Final[int] = 420
 # or dropped.
 INTEGRATION_HEALTH_TICK_SECONDS: Final[int] = 60
 INTEGRATION_HEALTH_LOW_THRESHOLD: Final[int] = 50
-INTEGRATION_HEALTH_SUSTAINED_MINUTES: Final[int] = 30
 # MQTT silence beyond this is penalised even outside an active mission —
 # distinct from MQTT_WATCHDOG_SECONDS (5 min, mission-specific): this is a
 # much longer bar meant to catch "the integration's local connection appears
@@ -1864,9 +1858,6 @@ HEALTH_BAND_RANK: Final[dict[str, int]] = {"critical": 0, "degraded": 1, "health
 #: The wire value that means "Smart Map updating". A scalar, not a mask.
 MAP_UPDATING_NOT_READY: Final[int] = 67
 
-#: Kept as an alias so nothing outside this module breaks silently on the
-#: rename. Do not use: it invites `&`, which is the bug.
-MAP_UPDATING_NOT_READY_BIT: Final[int] = MAP_UPDATING_NOT_READY
 
 
 def decode_not_ready(raw: object) -> int | None:
@@ -2567,31 +2558,6 @@ PHASE_LABELS: Final[dict[str, str]] = {
     "zone":       "cleaning_zone",
 }
 
-#: DEFINED HERE AND READ BY NOTHING, for as long as it has existed.
-#:
-#: The orphan guard in tests/test_prime_setup.py catches private
-#: FUNCTIONS whose name appears once. This is a public CONSTANT, so it
-#: fell through the same shape one level over — see that guard's own
-#: constants half, added alongside this note.
-#:
-#: Kept rather than deleted: `cycle` is displayed nowhere today, but it
-#: is read in several places as a raw value, and a caller wanting to
-#: show it should not have to rebuild the table. Four values from
-#: `MissionCycle` were missing here too.
-CYCLE_LABELS: Final[dict[str, str]] = {
-    "clean": "Clean",
-    "quick": "Clean (quick)",
-    "spot": "Spot",
-    "evac": "Emptying",
-    "dock": "Docking",
-    "dockupg": "Docking for update",
-    "train": "Training",
-    "tidy": "Tidying",
-    "manual": "Manual",
-    "monitor": "Monitoring",
-    "none": "Ready",
-}
-
 #: The readiness states, by INDEX (see decode_not_ready). Names come
 #: from RobotReadinessState in the iRobot Home app, 73 entries.
 #:
@@ -2711,124 +2677,6 @@ READINESS_STATE_LABELS: Final[dict[int, str]] = {
     72: 'Ota update',
 }
 
-BIN_LABELS: Final[dict[bool, str]] = {True: "Full", False: "Not full"}
-
-YES_NO_LABELS: Final[dict[bool, str]] = {True: "Yes", False: "No"}
-
-
-JOB_INITIATOR_LABELS: Final[dict[str, str]] = {
-    # A SCHEDULED MISSION MAY NOT REPORT `schedule`. @chairstacker's
-    # scheduled run shows "Cloud" in the iRobot app's own timeline, so
-    # his robot sends `cloud` for it -- and `schedule` may be a value
-    # this account never produces.
-    #
-    # NOT RELABELLED. Renaming `cloud` to "Schedule" on one household's
-    # evidence is exactly the mistake `pwReturn`'s standard/medium/high
-    # labels were: a plausible reading of one observation, written down
-    # as fact, believed by a tester. `cloud` means the cloud started it,
-    # which is true whether or not a schedule was behind it.
-    #
-    # What would settle it: a robot that reports `schedule` for
-    # anything. Nobody has seen one.
-    "schedule": "iRobot schedule",
-    "rmtApp": "iRobot app",
-    "manual": "Robot",
-    "localApp": "Home Assistant",
-    "demand": "Demand clean",  # v3.4.3 — found while building demand_clean_alert
-    # blueprint: DirtThresholdManager/callbacks.py's MS1 override writes
-    # initiator="demand" (confirmed real, not hypothetical — see both
-    # sites), but this dict had no mapping for it, silently falling
-    # through to the "none" default below. A demand-triggered mission was
-    # therefore indistinguishable from "no initiator info at all" on this
-    # sensor — same value, "None", for two different real situations.
-    "none": "None",
-    # NINETEEN MORE FROM THE VENDOR'S OWN ENUM, and the comment above
-    # says exactly what their absence cost: an unmapped value falls
-    # through to "None", which is the same answer as "no initiator
-    # information at all". `demand` was found that way, one value at a
-    # time, by someone building a blueprint.
-    #
-    # `Initiator` (app 3.0.0) lists 25. This dict had six.
-    #
-    # THE VOICE ASSISTANTS ARE THE POINT. "Why did the robot start?" is
-    # a question people ask, and a household with a schedule AND an
-    # Alexa routine could not tell the two apart. `dockBtn` and `manual`
-    # are the other pair worth separating -- one is the button on the
-    # dock, the other the button on the robot.
-    "dockBtn": "Dock button",
-    "alexa": "Alexa",
-    "siri": "Siri",
-    # GOOGLE SINCE 4.3.4. App 3.0.0's `Initiator` carried this member's
-    # value as an unresolved constant, so roombapy-prime left it out
-    # until 0.6.0 resolved it from app 3.2.0 -- and this table, checked
-    # against the library's enum, followed.
-    "google": "Google",
-    "matter": "Matter",  # Prime app 3.4.1
-    "ifttt": "IFTTT",
-    "iftttc": "IFTTT",
-    "homey": "Homey",
-    "openHAB": "openHAB",
-    "yonomi": "Yonomi",
-    "bosch": "Bosch",
-    "swisscom": "Swisscom",
-    "alismart": "AliSmart",
-    "team": "Teamed robot",
-    # OBSERVED FOR A SCHEDULED MISSION (@chairstacker, app timeline).
-    # Whether every scheduled run reports this, and whether anything
-    # else does, is unestablished.
-    "cloud": "iRobot cloud",
-    "rmtAuto": "iRobot automation",
-    "loclAuto": "Local automation",
-    "simAuto": "Simulated automation",
-    "wifi": "Wi-Fi",
-    "shell": "Shell",
-    "internal": "Robot (internal)",
-    "unknown": "Unknown",
-}
-
-
-#: `detectedPad` wire values.
-#:
-#: TWO SPELLINGS FOR ONE VALUE, and it is the vendor's own inconsistency
-#: rather than a transcription slip: their sample robot states report
-#: `reusablewet` for the Braava jet m6 and `reusableWet` for another
-#: platform. Only the camelCase form was here, so a Braava showed
-#: "Unknown" for a fitted wet pad.
-#:
-#: Found by running these gates against iRobot's own simulator data.
-#: No tester could have found it -- it needs two robots that differ only
-#: in how a string was capitalised, and nobody owns both.
-#:
-#: `padPlate` and `noPad` come from the same source and were missing
-#: outright. They are the CARRIER PLATE, not a cloth: a bare plate
-#: clicked in reads `padPlate`, established by one robot reading `noPad`
-#: and then `padPlate` with nothing but the plastic plate refitted
-#: (@utkjmitch). The labels say plate for that reason.
-PAD_LABELS: Final[dict[str, str]] = {
-    "reusableDry": "Dry (reusable)",
-    "reusableWet": "Wet (reusable)",
-    "reusablewet": "Wet (reusable)",
-    "dispDry": "Dry (disposable)",
-    "dispWet": "Wet (disposable)",
-    "padPlate": "Plate fitted",
-    "noPad": "No plate",
-    "invalid": "No pad",
-}
-
-CARPET_BOOST_LABELS: Final[dict[str, str]] = {
-    "auto": "Auto",
-    "performance": "Performance",
-    "eco": "Eco",
-    "n-a": "Not available",
-}
-
-CLEAN_MODE_LABELS: Final[dict[str, str]] = {
-    "auto": "Auto",
-    "one": "One pass",
-    "two": "Two passes",
-    "n-a": "Not available",
-}
-
 #: `dock.state` of a Classic Clean Base. 304, 354, 355 and 365 added in
 #: 4.5.0 from the Classic app's dock states (`evac_dock_status_<N>`,
 #: iRobot Home 7.18.0): stopping, a problem with the base (its history
@@ -2889,6 +2737,9 @@ JOB_INITIATOR_SLUGS: Final[dict[str, str]] = {
     "unknown": "unknown",
 }
 
+#: `detectedPad` of a Braava. The vendor's own sample robots spell one value
+#: two ways, `reusablewet` (Braava jet m6) and `reusableWet`. `padPlate` and
+#: `noPad` are the carrier plate, not a cloth (@utkjmitch).
 MOP_PAD_SLUGS: Final[dict[str, str]] = {
     "reusableDry": "reusable_dry",
     "reusableWet": "reusable_wet",
@@ -2922,7 +2773,6 @@ CLEAN_MODE_SLUGS: Final[dict[str, str]] = {
 }
 
 # ── Attributes ────────────────────────────────────────────────────────────────
-ATTR_STATUS: Final = "status"
 ATTR_CLEANING_TIME: Final = "cleaning_time"
 ATTR_CLEANED_AREA: Final = "cleaned_area"
 ATTR_ERROR: Final = "error"
@@ -2937,7 +2787,6 @@ ATTR_DETECTED_PAD: Final = "detected_pad"
 ATTR_LID_CLOSED: Final = "lid_closed"
 ATTR_TANK_PRESENT: Final = "tank_present"
 ATTR_TANK_LEVEL: Final = "tank_level"
-ATTR_PAD_WETNESS: Final = "spray_amount"
 
 # Fan speed labels for carpet-boost models
 # v3.1.0 CARPET-BOOST-SLUG-FIX — lowercase slugs required by HA's select
@@ -3403,11 +3252,6 @@ REGION_TYPE_ICONS: Final[dict[str, str]] = {
     "custom":              "mdi:map-marker",
 }
 
-ZONE_TYPE_ICONS: Final[dict[str, str]] = {
-    "default":   "mdi:map-marker",
-    "furniture": "mdi:sofa-single",
-}
-
 
 # ── Region ID extraction ───────────────────────────────────────────────────────
 
@@ -3758,9 +3602,8 @@ PRIME_ERROR_SEVERITY: Final[dict[int, tuple[str, int]]] = {
 }
 
 
-# READINESS_STATE_LABELS and JOB_INITIATOR_LABELS above stay English:
-# test_const.py asserts their values directly, and sensor_core.py/
-# sensor_helpers.py read them as Classic display text. sensor_prime.py's
+# READINESS_STATE_LABELS above stays English: sensor_core.py and
+# sensor_helpers.py read it as Classic display text. sensor_prime.py's
 # V4/Prime sensors (prime_dock_status, prime_pad_wash_status,
 # prime_pad_dry_status, readiness, job_initiator) need a stable
 # `[a-z0-9_]+` slug instead, for Home Assistant's translated-state

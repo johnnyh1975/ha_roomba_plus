@@ -790,11 +790,11 @@ class TestEveryInitiatorHasALabel:
     def test_the_table_covers_the_vendor_enum(self):
         from roombapy_prime.models.mission_history import Initiator
 
-        from custom_components.roomba_plus.const import JOB_INITIATOR_LABELS
+        from custom_components.roomba_plus.const import JOB_INITIATOR_SLUGS
 
         missing = {
             m.value for m in Initiator
-        } - set(JOB_INITIATOR_LABELS)
+        } - set(JOB_INITIATOR_SLUGS)
 
         assert not missing, f"initiators with no label: {sorted(missing)}"
 
@@ -802,18 +802,9 @@ class TestEveryInitiatorHasALabel:
         """`dockBtn` is the button on the dock, `manual` the one on the
         robot. Both are "somebody pressed something" and they are not
         the same somebody."""
-        from custom_components.roomba_plus.const import JOB_INITIATOR_LABELS
+        from custom_components.roomba_plus.const import JOB_INITIATOR_SLUGS
 
-        assert JOB_INITIATOR_LABELS["dockBtn"] != JOB_INITIATOR_LABELS["manual"]
-
-    def test_the_project_specific_value_survived(self):
-        """`demand` is written by this integration's own dirt-threshold
-        path and appears in no vendor enum. A refresh from the enum must
-        not drop it."""
-        from custom_components.roomba_plus.const import JOB_INITIATOR_LABELS
-
-        assert JOB_INITIATOR_LABELS["demand"] == "Demand clean"
-
+        assert JOB_INITIATOR_SLUGS["dockBtn"] != JOB_INITIATOR_SLUGS["manual"]
 
 class TestThePhaseSetsAgreeAcrossModules:
     """`{"run", "hmMidMsn", "evac"}` is written out as a literal in
@@ -1522,7 +1513,7 @@ class TestPadValuesHaveTwoSpellings:
 
     `san_marino` (Braava jet m6) reports `reusablewet` and `stingray`
     reports `reusableWet` -- the same value with different casing, from
-    the vendor's own sample data. PAD_LABELS knows only the camelCase
+    the vendor's own sample data. MOP_PAD_SLUGS knows only the camelCase
     form, so a Braava would have shown "Unknown".
 
     No tester could have found this: it needs two robots that differ
@@ -1539,13 +1530,13 @@ class TestPadValuesHaveTwoSpellings:
         assert "reusableWet" in pads.values()
 
     def test_every_reported_pad_value_resolves_to_a_label(self):
-        from custom_components.roomba_plus.const import PAD_LABELS
+        from custom_components.roomba_plus.const import MOP_PAD_SLUGS
 
         for name, p in _platforms().items():
             value = p.get("detectedPad")
             if value is None:
                 continue
-            assert PAD_LABELS.get(value) is not None, f"{name}: {value!r}"
+            assert MOP_PAD_SLUGS.get(value) is not None, f"{name}: {value!r}"
 
 
 class TestBraavaDetectionAgainstRealSkus:
@@ -1715,11 +1706,10 @@ def test_a_google_or_matter_start_is_named():
     import json
     from pathlib import Path
 
-    from custom_components.roomba_plus.const import JOB_INITIATOR_LABELS, JOB_INITIATOR_SLUGS
+    from custom_components.roomba_plus.const import JOB_INITIATOR_SLUGS
 
     assert JOB_INITIATOR_SLUGS["google"] == "google"
     assert JOB_INITIATOR_SLUGS["matter"] == "matter"
-    assert JOB_INITIATOR_LABELS["matter"] == "Matter"
     states = json.loads(
         Path("custom_components/roomba_plus/strings.json").read_text(encoding="utf-8")
     )["entity"]["sensor"]["job_initiator"]["state"]

@@ -723,16 +723,6 @@ class TestPhaseAndCycleLabelsCoverTheVendorsEnums:
 
         assert not vendor - set(PHASE_LABELS)
 
-    def test_every_mission_cycle_has_a_label(self):
-        from custom_components.roomba_plus.const import CYCLE_LABELS
-
-        vendor = {
-            "clean", "dock", "dockupg", "evac", "manual", "monitor",
-            "none", "quick", "spot", "tidy", "train",
-        }
-
-        assert not vendor - set(CYCLE_LABELS)
-
     def test_the_dock_phases_are_the_ones_that_mattered(self):
         """A combo robot spends real time washing and drying its pad at
         the end of every mop mission. Those three were the missing

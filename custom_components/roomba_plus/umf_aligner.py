@@ -30,7 +30,6 @@ UMF_TO_MM: float = 1000.0
 
 # ── Confidence thresholds (all in mm after UMF_TO_MM scaling) ─────────────────
 _MIN_CONFIDENCE:          float = 0.70   # below: no room coverage, no auto-naming
-_AUTO_CONFIRM_CONFIDENCE: float = 0.85   # at or above: auto-confirm zone names
 _RESIDUAL_SCALE:          float = 500.0  # mm — residual > this → confidence ~0
 _DOOR_MATCH_TOLERANCE:    float = 400.0  # mm — max UMF↔GS marker distance for pair
 _DOOR_GAP_MIN:            float = 600.0  # mm — minimum door width

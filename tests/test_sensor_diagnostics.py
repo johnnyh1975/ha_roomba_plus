@@ -73,21 +73,6 @@ class TestRoombaFirmwareVersionSensor:
         assert RoombaFirmwareVersionSensor.entity_description.translation_key == "firmware_version"
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# Merged from test_schedule_sensor.py (TEST-REORG, v2.9.1) — tests for
-# RoombaSensor._next_from_schedule2 / _next_from_schedule_v1, exercised
-# against the real methods via freezegun (pytest_freezer's freezer fixture).
-# ═══════════════════════════════════════════════════════════════════════
-
-def _sensor():
-    """Minimal RoombaSensor instance — no HA/roombapy setup needed since
-    _next_from_schedule2/_next_from_schedule_v1 only touch dt_util.now()
-    and their own parameters, nothing else on self."""
-    from custom_components.roomba_plus.sensor import RoombaSensor
-    return RoombaSensor.__new__(RoombaSensor)
-
-
-
 class TestResetDiagnosticsSensor:
     """RESET-DIAGNOSTICS (v3.2.0) — bbrstinfo reset-cause breakdown."""
 

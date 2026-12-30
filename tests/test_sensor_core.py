@@ -1339,3 +1339,21 @@ class TestNewSetupsStartWithoutTheRareSensors:
     def test_starts_disabled(self, key):
         description = next(d for d in sc.SENSORS if d.key == key)
         assert description.entity_registry_enabled_default is False
+
+
+@pytest.mark.parametrize("key,reported,shown", [
+    ("carpet_boost_mode", {"carpetBoost": True}, "not_available"),
+    ("carpet_boost_mode", {"vacHigh": False, "carpetBoost": True}, "auto"),
+    ("carpet_boost_mode", {"vacHigh": True, "carpetBoost": False}, "performance"),
+    ("carpet_boost_mode", {"vacHigh": False, "carpetBoost": False}, "eco"),
+    ("clean_mode", {"twoPass": True}, "not_available"),
+    ("clean_mode", {"noAutoPasses": True, "twoPass": True}, "two_passes"),
+    ("clean_mode", {"noAutoPasses": True, "twoPass": False}, "one_pass"),
+    ("clean_mode", {"noAutoPasses": False, "twoPass": False}, "auto"),
+])
+def test_a_cleaning_setting_shows_what_the_robot_reports(key, reported, shown):
+    sensor = built(
+        RoombaSensor, description=next(d for d in sc.SENSORS if d.key == key),
+        roomba=SimpleNamespace(master_state={"state": {"reported": reported}}),
+    )
+    assert sensor.native_value == shown

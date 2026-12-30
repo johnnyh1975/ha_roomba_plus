@@ -64,6 +64,7 @@ from custom_components.roomba_plus.sensor import _channel_to_band
 import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
+from tests.entities import built
 from tests.mission_records import archive_of, archived, cloud_missions, record_of
 from tests.runtime_data import runtime_data
 
@@ -1391,12 +1392,15 @@ class TestSignalSensors:
 # Moved to a module-specific test file (August 2026).
 
 
-def _sensor():
-    """Minimal RoombaSensor instance — no HA/roombapy setup needed since
-    _next_from_schedule2/_next_from_schedule_v1 only touch dt_util.now()
-    and their own parameters, nothing else on self."""
-    from custom_components.roomba_plus.sensor import RoombaSensor
-    return RoombaSensor.__new__(RoombaSensor)
+def _next_clean(reported):
+    """What "Next clean" shows for a robot that reports this."""
+    from custom_components.roomba_plus.sensor_core import RoombaSensor
+
+    description = next(d for d in SENSORS if d.key == "next_clean")
+    return built(
+        RoombaSensor, description=description,
+        roomba=types.SimpleNamespace(master_state={"state": {"reported": reported}}),
+    ).native_value
 
 
 def _next_monday_at(hour: int, minute: int = 0) -> datetime.datetime:
@@ -1420,7 +1424,7 @@ class TestNextFromSchedule2:
         """Entry on Monday at 09:00, now is Monday 08:00 → today at 09:00."""
         freezer.move_to(_on_weekday(0, 8, 0))  # Monday 08:00
         entries = [{"enabled": True, "start": {"hour": 9, "min": 0, "day": [1]}}]  # 1=Mon
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         assert result is not None
         assert result.weekday() == 0  # Monday
         assert result.hour == 9
@@ -1431,7 +1435,7 @@ class TestNextFromSchedule2:
         now = _on_weekday(0, 8, 0)
         freezer.move_to(now)
         entries = [{"enabled": True, "start": {"hour": 7, "min": 0, "day": [1]}}]
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         assert result is not None
         assert result.weekday() == 0
         assert (result - now).days == 6
@@ -1439,14 +1443,14 @@ class TestNextFromSchedule2:
     def test_disabled_entry_ignored(self, freezer):
         freezer.move_to(_on_weekday(0, 8, 0))
         entries = [{"enabled": False, "start": {"hour": 9, "min": 0, "day": [1, 3]}}]
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         assert result is None
 
     def test_multiple_days_returns_nearest(self, freezer):
         """Entry on Mon and Wed, now is Mon 10:00 → next is Wed."""
         freezer.move_to(_on_weekday(0, 10, 0))  # Monday 10:00
         entries = [{"enabled": True, "start": {"hour": 9, "min": 0, "day": [1, 3]}}]  # Mon, Wed
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         assert result is not None
         assert result.weekday() == 2  # Wednesday
 
@@ -1456,27 +1460,27 @@ class TestNextFromSchedule2:
             {"enabled": True, "start": {"hour": 9, "min": 0, "day": [5]}},  # Fri
             {"enabled": True, "start": {"hour": 9, "min": 0, "day": [4]}},  # Thu
         ]
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         assert result.weekday() == 3  # Thursday
 
     def test_sunday_day_zero_conversion(self, freezer):
         """Roomba day 0 = Sunday = Python weekday 6."""
         freezer.move_to(_on_weekday(5, 8, 0))  # Saturday 08:00
         entries = [{"enabled": True, "start": {"hour": 10, "min": 0, "day": [0]}}]  # Sun
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         assert result is not None
         assert result.weekday() == 6  # Sunday
 
     def test_empty_entries(self, freezer):
         freezer.move_to(_on_weekday(0, 8, 0))
-        assert _sensor()._next_from_schedule2([]) is None
+        assert _next_clean({"cleanSchedule2": []}) is None
 
     def test_exact_match_time_is_past(self, freezer):
         """If now == schedule time exactly, it should roll to next week."""
         now = _on_weekday(0, 9, 0)  # Monday 09:00 exactly
         freezer.move_to(now)
         entries = [{"enabled": True, "start": {"hour": 9, "min": 0, "day": [1]}}]
-        result = _sensor()._next_from_schedule2(entries)
+        result = _next_clean({"cleanSchedule2": entries})
         # candidate == now → not > now → rolls to next week
         assert result is not None
         assert (result - now).days == 7
@@ -1493,7 +1497,7 @@ class TestNextFromScheduleV1:
             "h":     [0,      9,       0,      0,      0,      0,      0],
             "m":     [0,      0,       0,      0,      0,      0,      0],
         }
-        result = _sensor()._next_from_schedule_v1(schedule)
+        result = _next_clean({"cleanSchedule": schedule})
         assert result is not None
         assert result.weekday() == 0  # Monday
         assert result.hour == 9
@@ -1506,7 +1510,7 @@ class TestNextFromScheduleV1:
             "h":     [0,      9,       0,      0,      0,      0,      0],
             "m":     [0,      0,       0,      0,      0,      0,      0],
         }
-        result = _sensor()._next_from_schedule_v1(schedule)
+        result = _next_clean({"cleanSchedule": schedule})
         assert result is not None
         assert result.weekday() == 0
         assert (result - now).days == 6  # next week
@@ -1518,7 +1522,7 @@ class TestNextFromScheduleV1:
             "h":     [0, 0, 0, 0, 0, 0, 0],
             "m":     [0, 0, 0, 0, 0, 0, 0],
         }
-        assert _sensor()._next_from_schedule_v1(schedule) is None
+        assert _next_clean({"cleanSchedule": schedule}) is None
 
     def test_multiple_days_nearest_selected(self, freezer):
         """Mon and Fri scheduled, now is Wed 08:00 → Fri."""
@@ -1528,7 +1532,7 @@ class TestNextFromScheduleV1:
             "h":     [0,      9,       0,      0,      0,      9,       0],
             "m":     [0,      0,       0,      0,      0,      0,       0],
         }
-        result = _sensor()._next_from_schedule_v1(schedule)
+        result = _next_clean({"cleanSchedule": schedule})
         assert result is not None
         assert result.weekday() == 4  # Friday
 
@@ -1540,13 +1544,13 @@ class TestNextFromScheduleV1:
             "h":     [10,      0,      0,      0,      0,      0,      0],
             "m":     [0,       0,      0,      0,      0,      0,      0],
         }
-        result = _sensor()._next_from_schedule_v1(schedule)
+        result = _next_clean({"cleanSchedule": schedule})
         assert result is not None
         assert result.weekday() == 6  # Sunday
 
     def test_empty_schedule(self, freezer):
         freezer.move_to(_on_weekday(0, 8, 0))
-        assert _sensor()._next_from_schedule_v1({}) is None
+        assert _next_clean({"cleanSchedule": {}}) is None
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -2714,16 +2718,16 @@ class TestSharedSensorsOnPrime:
     }
 
     def test_every_key_is_a_real_description(self):
-        from custom_components.roomba_plus.sensor import _PRIME_SHADOW_SENSOR_KEYS
+        from custom_components.roomba_plus.sensor import _PRIME_SHADOW_SENSOR_FIELDS
         from custom_components.roomba_plus.sensor_core import SENSORS
 
-        assert _PRIME_SHADOW_SENSOR_KEYS <= {d.key for d in SENSORS}
+        assert set(_PRIME_SHADOW_SENSOR_FIELDS) <= {d.key for d in SENSORS}
 
     def test_values_come_from_the_shadows(self):
-        from custom_components.roomba_plus.sensor import _PRIME_SHADOW_SENSOR_KEYS
+        from custom_components.roomba_plus.sensor import _PRIME_SHADOW_SENSOR_FIELDS
 
         created, _, _ = self._created(self.FULL)
-        assert set(created) == _PRIME_SHADOW_SENSOR_KEYS
+        assert set(created) == set(_PRIME_SHADOW_SENSOR_FIELDS)
         assert created["mission_id"].native_value == "M7"
         assert created["average_mission_time"].native_value == 54
         assert created["lifetime_completion_rate"].native_value == round(247 / 276 * 100, 1)

@@ -200,11 +200,7 @@ class RoombaIntegrationHealthSensor(IRobotEntity, SensorEntity):
     were folded in or dropped.
 
     Score is computed on every poll (cheap — no I/O, just registry/store
-    reads already held in memory) AND on a 60-second periodic tick, which
-    additionally fires/clears the integration_health Repair Issue when the
-    score has been below INTEGRATION_HEALTH_LOW_THRESHOLD (50) for at
-    least INTEGRATION_HEALTH_SUSTAINED_MINUTES (30 min) — a single bad
-    reading should not alarm the user; a sustained one should.
+    reads already held in memory) AND on a 60-second periodic tick.
 
     v2.9.0 EVENT-BUS: the same 60-second tick also fires
     roomba_plus_health_change, but only on BAND-crossing (healthy/degraded/
@@ -235,7 +231,7 @@ class RoombaIntegrationHealthSensor(IRobotEntity, SensorEntity):
         self._last_health_score: int | None = None
 
     async def async_added_to_hass(self) -> None:
-        """Start the 60-second periodic tick that drives the Repair Issue."""
+        """Start the 60-second periodic tick."""
         await super().async_added_to_hass()
         self._unsub_tick = async_track_time_interval(
             self.hass,

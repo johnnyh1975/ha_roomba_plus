@@ -1031,24 +1031,6 @@ def _ent(state=None, *, mission_store="unset", maintenance_store="unset", hr=100
 
 class TestModeLabels:
 
-    @pytest.mark.parametrize("state,label", [
-        ({}, "n-a"),
-        ({"vacHigh": False, "carpetBoost": True}, "auto"),
-        ({"vacHigh": True, "carpetBoost": False}, "performance"),
-        ({"vacHigh": False, "carpetBoost": False}, "eco"),
-    ])
-    def test_carpet_boost(self, state, label):
-        assert sh._carpet_boost_mode(_ent(state)) == sh.CARPET_BOOST_LABELS[label]
-
-    @pytest.mark.parametrize("state,label", [
-        ({}, "n-a"),
-        ({"noAutoPasses": True, "twoPass": True}, "two"),
-        ({"noAutoPasses": True, "twoPass": False}, "one"),
-        ({"noAutoPasses": False, "twoPass": False}, "auto"),
-    ])
-    def test_clean_mode(self, state, label):
-        assert sh._clean_mode(_ent(state)) == sh.CLEAN_MODE_LABELS[label]
-
     @pytest.mark.parametrize("raw,mode", [({"disposable": "x"}, "unknown"), ({}, "unknown"), (1, "dry")])
     def test_mop_mode_without_a_readable_level_is_unknown(self, raw, mode):
         assert sh._mop_clean_mode(_ent({"padWetness": raw})) == mode
@@ -1101,8 +1083,8 @@ class TestConsumableHelpers:
         store = MagicMock()
         store.wear_rate_since_reset.return_value = 2.0
         e = _ent(mission_store=store, maintenance_store=maint)
-        assert sh._filter_days_until_due(e) == 10
-        assert sh._brush_days_until_due(e) == 10
+        assert sh._consumable_days_until_due(e, "filter") == 10
+        assert sh._consumable_days_until_due(e, "main_brush") == 10
 
     def test_no_wear_yet_means_no_due_date(self):
         store = MagicMock()

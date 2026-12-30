@@ -1,12 +1,7 @@
 """v3.4.0 CAL — schedule_parser.py: range-query schedule parsing.
 
-Extracted from sensor_core.py's _next_from_schedule2()/
-_next_from_schedule_v1() (single-next-occurrence, relative to now) and
-generalised to return ALL occurrences within an arbitrary [start, end)
-range. Those original single-occurrence semantics are still covered by
-test_sensors.py's TestNextFromSchedule2/TestNextFromScheduleV1 classes
-(via sensor_core.py's back-compat wrapper methods) — this file covers
-the new range behaviour specifically.
+ALL occurrences within an arbitrary [start, end) range. What "Next clean"
+makes of them is in tests/test_sensor.py.
 """
 from __future__ import annotations
 
@@ -398,9 +393,7 @@ class TestParsePrimeScheduleOccurrences:
     def test_biweekly_and_monthly_are_still_skipped(self):
         """DECISION (this session): even though a reasoned hypothesis
         exists for BI_WEEKLY specifically (options.after as a cadence
-        anchor -- see _biweekly_occurrences()'s own docstring, and that
-        function's own direct tests below, which still pass and remain
-        ready to wire back in), it is NOT wired into this function for
+        anchor), it is NOT wired into this function for
         now. Verifying any such hypothesis needs a real device test
         that waits days/weeks to observe whether the robot actually
         fires as expected -- a materially different, higher risk
@@ -431,38 +424,6 @@ class TestParsePrimeScheduleOccurrences:
 
         # Read by position now that a fifth field follows the name.
         assert [occ[3] for occ in result] == ["Earlier", "Later"]
-
-
-class TestBiweeklyOccurrencesDirect:
-    """_biweekly_occurrences() -- direct unit tests for the core
-    cadence math, separate from parse_prime_schedule_occurrences()'s
-    own higher-level tests above."""
-
-    def test_occurrences_stay_aligned_to_the_anchor_not_just_any_matching_weekday(self):
-        """The key property that distinguishes this from weekly: an
-        occurrence must be an exact multiple of 14 days from the
-        anchor, not just "any Tuesday" -- this is what a naive
-        "resend as weekly" implementation would get wrong."""
-        from custom_components.roomba_plus.schedule_parser import _biweekly_occurrences
-
-        anchor = datetime.date(2026, 1, 6)  # a Tuesday
-        start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)
-        end = start + datetime.timedelta(days=28)
-
-        result = _biweekly_occurrences(2, 8, 0, anchor, start, end)
-
-        for occurrence in result:
-            days_since_anchor = (occurrence.date() - anchor).days
-            assert days_since_anchor % 14 == 0
-
-    def test_malformed_day_hour_minute_returns_empty_not_raises(self):
-        from custom_components.roomba_plus.schedule_parser import _biweekly_occurrences
-
-        anchor = datetime.date(2026, 1, 6)
-        start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)
-        end = start + datetime.timedelta(days=28)
-
-        assert _biweekly_occurrences("not-a-number", 8, 0, anchor, start, end) == []
 
 
 class TestAOnceScheduleIsDrawnOnce:

@@ -671,19 +671,11 @@ def platforms_limit_their_calls(modules: Modules) -> list[str]:
 #: Home Assistant calls or reads these by their name.
 READ_BY_NAME = {"CONFIG_SCHEMA", "SCAN_INTERVAL", "_async_setup", "_async_update_data"}
 
-#: What was unused when the rule came to count the package alone. It only
-#: gets shorter: use the name, or delete it.
-STILL_UNUSED = {
-    "_check_dock_drift", "_anchored_mission_points", "_boundary_stability",
-    "_biweekly_occurrences", "_next_from_schedule2", "_next_from_schedule_v1",
-    "_carpet_boost_mode", "_clean_mode", "_filter_days_until_due", "_brush_days_until_due",
-    "_get_two_pass", "MAX_NUM_DEVICES_TO_DISCOVER", "ROOMBA_CLEAN_WIDTH_MM",
-    "INTEGRATION_HEALTH_SUSTAINED_MINUTES", "MAP_UPDATING_NOT_READY_BIT", "OWN_ERROR_SOURCES",
-    "GUIDE_ERROR_SOURCES", "CYCLE_LABELS", "BIN_LABELS", "YES_NO_LABELS",
-    "JOB_INITIATOR_LABELS", "PAD_LABELS", "ATTR_STATUS", "ATTR_PAD_WETNESS", "ZONE_TYPE_ICONS",
-    "DEFAULT_DRIFT_THRESHOLD_MM", "WAITING_FOR", "VENDOR_ENUM_SOURCES",
-    "VENDOR_VALUES_NOT_OFFERED", "_PRIME_SHADOW_SENSOR_KEYS", "_NOT_BACKED_UP",
-    "_AUTO_CONFIRM_CONFIDENCE", "SUPPORT_ROOMBA_CARPET_BOOST", "SUPPORT_BRAAVA",
+#: Where a value comes from, or why it is left out: written beside the
+#: table it explains, and read by its tests and by check_vendor_value_tables.py.
+READ_BY_CHECKS = {
+    "OWN_ERROR_SOURCES", "GUIDE_ERROR_SOURCES", "VENDOR_ENUM_SOURCES", "VENDOR_VALUES_NOT_OFFERED",
+    "_NOT_BACKED_UP",
 }
 
 
@@ -708,9 +700,7 @@ def nothing_is_left_over(modules: Modules) -> list[str]:
         if isinstance(target, ast.Name) and target.id.isupper() and target.id != "PARALLEL_UPDATES"
     ]
     return [f"{name}:{line}: nothing uses {what}" for name, line, what in defined
-            if not used[what] and what not in READ_BY_NAME | STILL_UNUSED
-            ] + [f"{name}:{line}: {what} is used; take it out of STILL_UNUSED" for name, line, what in defined
-                 if used[what] and what in STILL_UNUSED]
+            if not used[what] and what not in READ_BY_NAME | READ_BY_CHECKS]
 
 
 def recorded_keys_are_read(modules: Modules) -> list[str]:
