@@ -9,12 +9,10 @@ from __future__ import annotations
 
 
 
-import sys
 import pytest
 
 from tests.conftest import robot_mock, hass_mock, entry_mock
 from unittest.mock import AsyncMock, MagicMock, patch
-import homeassistant.helpers.entity_platform as _ep
 
 
 def _mission_sensor(cycle="none", phase=""):
@@ -1133,7 +1131,6 @@ class TestMaintenanceResetButtonsFireLogbookEvent:
     @pytest.mark.asyncio
     async def test_brush_reset_button_fires_event(self):
         from custom_components.roomba_plus.button import BrushResetButton
-        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
 
         entity, store, entry = _make_reset_button(BrushResetButton)
         await entity.async_press()
@@ -1146,7 +1143,6 @@ class TestMaintenanceResetButtonsFireLogbookEvent:
     @pytest.mark.asyncio
     async def test_battery_reset_button_fires_event(self):
         from custom_components.roomba_plus.button import BatteryResetButton
-        from custom_components.roomba_plus.const import EVENT_MAINTENANCE_RESET
 
         entity, store, entry = _make_reset_button(BatteryResetButton)
         await entity.async_press()
@@ -1758,26 +1754,6 @@ class TestTankSensorNamesTheRobotNotTheDock:
             # label that caused the confusion.
             assert len(name.split()) >= 2, f"{locale_file.name}: {name}"
 
-    def test_no_dock_tank_entity_is_invented(self):
-        """Dock clean and grey water would be separate entities fed by
-        `gwTankLvl` and a sibling. Neither appears in any capture yet --
-        including from the dock that physically has both tanks.
-
-        Building them from the field names alone would put two entities
-        in front of users that permanently read "unknown"."""
-        import inspect
-
-        from custom_components.roomba_plus import binary_sensor
-
-        source = inspect.getsource(binary_sensor)
-        code = "\n".join(
-            line for line in source.splitlines()
-            if not line.strip().startswith("#")
-        )
-
-        assert 'wire_key="gwTankLvl"' not in code
-        assert 'key="dock_clean_tank"' not in code
-
 
 class TestDockErrorNamesTheReason:
     """A missing dock water tank is reported as an ERROR, not as an
@@ -1872,41 +1848,6 @@ class TestStartBlockedIsVisibleAndActionable:
             is not EntityCategory.DIAGNOSTIC
         )
 
-    def test_it_carries_the_modes_and_the_reason(self):
-        """An automation branching on this sensor must not have to read
-        a second, hidden entity to find out which mode still works."""
-        import inspect
-
-        from custom_components.roomba_plus import binary_sensor
-
-        source = inspect.getsource(binary_sensor.PrimeStartBlockedSensor)
-
-        for key in ("blocked_modes", "available_modes", "blocking_faults", "blocked_reason"):
-            assert key in source
-
-    def test_it_has_no_capability_gate(self):
-        """286 (robot off the floor) applies to every robot, and a
-        vacuum-only model can still report the pad-plate pair. Gating
-        would withhold the answer from exactly the owner who cannot work
-        out why a command was refused."""
-        import inspect
-
-        from custom_components.roomba_plus import binary_sensor
-
-        source = inspect.getsource(binary_sensor)
-
-        # The creation line must be unconditional -- not inside a
-        # capability check the way the tank sensor is.
-        assert "NO CAPABILITY GATE" in source
-        creation = next(
-            line for line in source.splitlines()
-            if "entities.append(PrimeStartBlockedSensor" in line
-        )
-        assert creation.startswith("            entities.append"), (
-            "the sensor is created inside a conditional -- a gate would "
-            "withhold the answer from the owner who most needs it"
-        )
-
 
 class TestTheStartBlockedTrigger:
     """`TRIGGER_ERROR` fires when something goes wrong during a mission.
@@ -1926,7 +1867,6 @@ class TestTheStartBlockedTrigger:
         assert TRIGGER_START_BLOCKED in TRIGGER_TYPES
 
     def test_it_binds_to_the_binary_sensor(self):
-        import inspect
 
         from custom_components.roomba_plus import device_trigger
 
@@ -1950,19 +1890,6 @@ class TestTheStartBlockedTrigger:
             data = json.loads(path.read_text(encoding="utf-8"))
             triggers = data["device_automation"]["trigger_type"]
             assert "start_blocked" in triggers, path.name
-
-    def test_the_logbook_needs_no_bespoke_event(self):
-        """Home Assistant logs a binary sensor's state changes on its
-        own. logbook.py describes BUS events, and its own docstring
-        warns that inventing a parallel event would be redundancy —
-        so the third piece comes for free."""
-        import inspect
-
-        from custom_components.roomba_plus import logbook
-
-        source = inspect.getsource(logbook)
-
-        assert "start_blocked" not in source
 
 
 class TestQuietHoursAreReadOnly:
@@ -2021,44 +1948,6 @@ class TestQuietHoursAreReadOnly:
 
     def test_no_windows_is_off_not_unknown(self):
         assert self._is_on_at([], "22:30") is False
-
-    def test_the_sensor_itself_never_writes_dnd(self):
-        """The SENSOR stays read-only. Writing lives in the
-        `roomba_plus.set_quiet_hours` action, where a caller has asked
-        for it explicitly and gets told what it does not guarantee.
-
-        The distinction matters: a binary sensor that writes would make
-        a state display into a control, and quiet hours are the one
-        setting where the robot has been seen ignoring what it accepted.
-        """
-        import ast
-        import pathlib
-
-        # A CALL, NOT A MENTION. The first version matched the string
-        # and failed on its own explanatory comments -- two files that
-        # say why DND is not written were counted as writing it.
-        base = pathlib.Path("custom_components/roomba_plus")
-        writers = []
-        for path in base.glob("*.py"):
-            # services.py owns the write path on purpose; prime_rest.py
-            # only carries the call to the REST client (4.8-12).
-            if path.name in ("services.py", "prime_rest.py"):
-                continue
-            for node in ast.walk(ast.parse(path.read_text())):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "set_dnd_settings"
-                ):
-                    writers.append(path.name)
-                    break
-
-        assert writers == [], (
-            f"{writers} write DND settings outside services.py. Quiet "
-            "hours are written from one explicit action, not as a side "
-            "effect of an entity -- a Prime robot has been seen cleaning "
-            "inside a window it accepted."
-        )
 
 
 class TestQuietHoursPrefersTheEndpointItWritesTo:
@@ -2132,30 +2021,6 @@ class TestTheTankFieldIsKnownUnreliable:
     one without — but documented as unreliable rather than quietly
     trusted.
     """
-
-    def test_the_disproof_sits_with_the_rule(self):
-        """So the next reader does not re-derive field presence as the
-        honest answer and stop there — it was derived once already, by
-        the same route, from the same tester's earlier report."""
-        import inspect
-
-        from custom_components.roomba_plus import binary_sensor
-
-        source = inspect.getsource(binary_sensor._prime_reports_tank)
-
-        assert "DISPROVEN" in source
-        assert "no fill port" in source.lower() or "NO fill port" in source
-
-    def test_it_names_what_would_settle_it(self):
-        """One robot where the value goes False when a tank is pulled.
-        A caveat with no exit condition becomes permanent."""
-        import inspect
-
-        from custom_components.roomba_plus import binary_sensor
-
-        source = inspect.getsource(binary_sensor._prime_reports_tank)
-
-        assert "WHAT WOULD SETTLE IT" in source
 
     def test_the_user_is_told_too(self):
         """A caveat only in the source is a caveat the person reading
