@@ -165,7 +165,17 @@ def classic_region_start(
         "regions": [],
     }
     for index, (region_id, kind) in enumerate(regions):
-        params: dict[str, Any] = {"noAutoPasses": robot_no_auto_passes}
+        # A per-region pass count only bites with `noAutoPasses` on: off
+        # (the robot's "clean by room size") the robot picks the passes
+        # itself and ignores `twoPass`. So an explicit pass turns
+        # `noAutoPasses` on for that region -- otherwise a chosen "one pass"
+        # or "two passes" silently stays automatic when the robot's own
+        # passes setting is automatic. Without an explicit pass the region
+        # keeps the robot's setting.
+        passes = per_region(two_pass, index)
+        params: dict[str, Any] = {
+            "noAutoPasses": True if passes is not None else robot_no_auto_passes
+        }
         if modes[index] is not None:
             params["operatingMode"] = modes[index]
         scrub = per_region(smart_scrub, index)
@@ -174,7 +184,6 @@ def classic_region_start(
         wetness = per_region(pad_wetness, index)
         if wetness is not None:
             params["padWetness"] = {"disposable": wetness, "reusable": wetness}
-        passes = per_region(two_pass, index)
         params["twoPass"] = passes if passes is not None else robot_two_pass
         soft = per_region(gentle, index)
         if soft is not None:
