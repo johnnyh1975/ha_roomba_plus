@@ -518,8 +518,7 @@ def classic_room_name(entry: RoombaConfigEntry) -> Any:
         if kind == "zone":
             # A ZONE BY ITS OWN NAME (review R4): the names above fold
             # rooms and zones together, and zone 3 was called like room 3.
-            read = getattr(coordinator, "region_names_by_type", None)
-            by_type = read() if callable(read) else {}
+            by_type = coordinator.region_names_by_type if coordinator is not None else {}
             maps = [by_type.get(pmap) or {}] if pmap else list(by_type.values())
             return next((m["zid"][rid] for m in maps if rid in (m.get("zid") or {})), None)
         return resolve_zone_name(
