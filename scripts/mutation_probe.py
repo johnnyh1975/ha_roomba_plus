@@ -4215,6 +4215,20 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    if False:\n        return {\n",
         ("tests/test_diagnostics.py",),
     ),
+    Mutation(
+        "AA96", "a calendar edit without a title clears the schedule's name (4.9.3)",
+        "prime_schedule_services.py",
+        "    if name:\n        call_data[\"name\"] = name\n\n    # THE LOCK IS PER CONTAINER",
+        "    call_data[\"name\"] = name\n\n    # THE LOCK IS PER CONTAINER",
+        ("tests/test_prime_schedule_services.py",),
+    ),
+    Mutation(
+        "AA97", "a calendar edit fails when the schedule's frequency is unknown (4.9.3)",
+        "prime_schedule_services.py",
+        "    if frequency:\n        call_data[\"frequency\"] = frequency\n",
+        "    call_data[\"frequency\"] = frequency\n",
+        ("tests/test_prime_schedule_services.py",),
+    ),
 )
 
 
