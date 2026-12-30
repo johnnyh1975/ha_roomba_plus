@@ -9,6 +9,8 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
+from tests.runtime_data import prime_data
 import pytest
 
 from tests.clients import classic_client
@@ -1906,7 +1908,7 @@ class TestQuietHoursAreReadOnly:
 
     @staticmethod
     def _sensor(windows):
-        from unittest.mock import MagicMock, PropertyMock, patch
+        from unittest.mock import PropertyMock, patch
 
         from custom_components.roomba_plus.binary_sensor import PrimeQuietHoursSensor
 
@@ -1915,7 +1917,7 @@ class TestQuietHoursAreReadOnly:
             PrimeQuietHoursSensor, "_windows", new_callable=PropertyMock,
             return_value=windows,
         )
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         return sensor, patcher
 
     def _is_on_at(self, windows, clock):
@@ -1965,14 +1967,13 @@ class TestQuietHoursPrefersTheEndpointItWritesTo:
     @staticmethod
     def _windows(dnd=None, containers=None):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.binary_sensor import (
             PrimeQuietHoursSensor,
         )
 
         sensor = PrimeQuietHoursSensor.__new__(PrimeQuietHoursSensor)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._config_entry.runtime_data.prime_schedule_coordinator = (
             SimpleNamespace(quiet_hours=dnd, data=containers)
         )
@@ -2079,7 +2080,7 @@ class TestAPlainDockHasNoBag:
 
 def _prime_blocked(monkeypatch, *, faults, state=True):
     s = bs.PrimeStartBlockedSensor.__new__(bs.PrimeStartBlockedSensor)
-    s._config_entry = MagicMock()
+    s._config_entry = make_entry()
     s.hass = MagicMock()
     s.hass.config.language = "de"
     s.__class__ = type("_S", (bs.PrimeStartBlockedSensor,),
@@ -2110,7 +2111,7 @@ def _classic_classes():
 def _build(cls, reported):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": reported}}
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {}
     entry.runtime_data.roomba = roomba
     # Real defaults where a manager or value is absent: a Mock would answer
@@ -2158,7 +2159,7 @@ class TestDemandCleanBlocked:
 
     def _s(self, dtm):
         s = bs.RoombaDemandCleanBlocked.__new__(bs.RoombaDemandCleanBlocked)
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
         s._config_entry.runtime_data.dirt_threshold_manager = dtm
         return s
 
@@ -2177,7 +2178,7 @@ class TestDemandCleanBlocked:
 async def test_a_prime_binary_sensor_detaches_what_it_attaches(cls, monkeypatch):
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
     s = cls.__new__(cls)
-    s._config_entry = MagicMock()
+    s._config_entry = make_entry(runtime_data=prime_data())
     s._blid = "PRIMEBIN01"
     s.hass = MagicMock()
     s.async_on_remove = MagicMock()

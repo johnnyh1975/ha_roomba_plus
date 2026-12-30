@@ -7,6 +7,7 @@ module went with it; its tests that still apply live here.
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -29,7 +30,7 @@ def _make_todo(items=(), *, prime=False, tracker="stub", vacuum_state=None, **op
     todo.vacuum_state = vacuum_state if vacuum_state is not None else {"sku": "R980020"}
     todo.hass = MagicMock()
     todo.hass.config.language = "en"
-    todo._config_entry = MagicMock()
+    todo._config_entry = make_entry()
     todo._config_entry.entry_id = "test_entry"
     todo._config_entry.options = options
     data = todo._config_entry.runtime_data
@@ -58,8 +59,9 @@ class TestAsyncSetupEntry:
     async def test_one_list_for_either_generation(self, kind):
         from custom_components.roomba_plus.todo import RoombaMaintenanceTodo, async_setup_entry
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.connection_type = kind
+        config_entry.runtime_data.maintenance = MagicMock()
         config_entry.runtime_data.blid = "TESTBLID"
         added: list = []
         await async_setup_entry(MagicMock(), config_entry, added.extend)
@@ -74,7 +76,7 @@ class TestAsyncSetupEntry:
     async def test_none_without_maintenance_entries(self):
         from custom_components.roomba_plus.todo import async_setup_entry
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.maintenance = None
         added: list = []
         await async_setup_entry(MagicMock(), config_entry, added.extend)
@@ -419,7 +421,7 @@ class TestTheListIsOnForNewRobots:
     def _platforms(self, options):
         from custom_components.roomba_plus import _optional_platforms
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options
         return _optional_platforms(entry)
 
@@ -441,7 +443,7 @@ class TestASwitchedOffListLeavesNoEntityBehind:
     def _run(self, options):
         from custom_components.roomba_plus import _remove_switched_off_optional_entities
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = options
         config_entry.entry_id = "entry1"
         entries = [

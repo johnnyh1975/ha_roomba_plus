@@ -8,6 +8,7 @@ look in.
 `_make_sensor` is COPIED from test_sensors.py: tests there still use it.
 """
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 
 from custom_components.roomba_plus.sensor_diagnostics import (
@@ -143,7 +144,7 @@ def _make_health_trend_sensor(rps):
     from custom_components.roomba_plus.sensor import RoombaHealthScoreTrendSensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.robot_profile_store = rps
     sensor = RoombaHealthScoreTrendSensor.__new__(RoombaHealthScoreTrendSensor)
     sensor._roomba = roomba
@@ -198,7 +199,8 @@ class TestOptimalCleanWindow:
 
         s = RoombaOptimalCleanWindow.__new__(RoombaOptimalCleanWindow)
         now = dt.datetime.now(dt.timezone.utc).astimezone()
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
+        s._config_entry.runtime_data.presence_manager = MagicMock()
         s._config_entry.runtime_data.presence_manager.preferred_window.return_value = (0, now.hour)
         value = s.native_value
         assert value > now
@@ -228,7 +230,7 @@ class TestIntegrationHealthSensor:
         from custom_components.roomba_plus import sensor_diagnostics as sd
 
         s = sd.RoombaIntegrationHealthSensor.__new__(sd.RoombaIntegrationHealthSensor)
-        s.hass, s._entry = MagicMock(), MagicMock()
+        s.hass, s._entry = make_entry(), MagicMock()
         monkeypatch.setattr(sd, "_compute_integration_health", lambda _h, _e: (87, {}))
         assert s.native_value == 87
 

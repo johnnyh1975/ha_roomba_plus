@@ -5,6 +5,7 @@ and the floor plan of each Prime map."""
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 import pytest
 
 from tests.clients import prime_client
@@ -56,7 +57,7 @@ def _rooms_image(*, live=None, positions=(), floor=True):
     r._include_live = True
     r._dock_position = lambda: (100.0, 100.0)   # a method on the real class
     r._live_position_belongs_here = lambda: True
-    r._config_entry = MagicMock()
+    r._config_entry = make_entry()
     r._config_entry.runtime_data.prime_positions = list(positions)
     return r
 
@@ -244,8 +245,6 @@ class TestPrimeMapSurvivesRestart:
     so."""
 
     def _entity(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.image_prime import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
@@ -253,7 +252,7 @@ class TestPrimeMapSurvivesRestart:
         entity._png_bytes = None
         entity._map_stored_at = None
         entity._map_store = None
-        entity._config_entry = MagicMock(entry_id="entry1")
+        entity._config_entry = make_entry(entry_id="entry1")
         return entity
 
     @pytest.mark.asyncio
@@ -425,7 +424,7 @@ class TestPrimeMapFlushOnRemoval:
         entity._png_bytes = b"PNGDATA" if has_png else None
         entity._map_stored_at = None
         entity._map_store = MagicMock(async_save=AsyncMock()) if has_store else None
-        entity._config_entry = MagicMock(entry_id="e1")
+        entity._config_entry = make_entry(entry_id="e1")
         entity.hass = hass_mock()
         return entity
 
@@ -548,7 +547,7 @@ def test_prime_rooms_map_uses_stable_ids_for_generated_room_config():
 
 
 def _prime_map(hass, monkeypatch, streams, *, status=200, decode=b"PNG"):
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "e1"
     entry.runtime_data.prime_positions = []
     robot = prime_client()

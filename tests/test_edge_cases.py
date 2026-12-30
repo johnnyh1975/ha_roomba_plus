@@ -12,6 +12,8 @@ from __future__ import annotations
 
 
 
+from tests.runtime_data import let_robot_report, set_cloud
+from tests.config_entries import make_entry
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
@@ -48,7 +50,7 @@ from custom_components.roomba_plus.repairs import _smberr_elevated
 
 
 def _make_entry(mts: MissionTimerStore) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "test_entry"
     entry.data = {"blid": "ABC123"}
     entry.options = {}
@@ -83,16 +85,16 @@ def _run_msg(nmssn: int = 1) -> dict:
 def _entry_with_regions(regions: list[dict], pass_mode: dict | None = None) -> MagicMock:
     cc = MagicMock()
     cc.regions = regions
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.cloud_coordinator = cc
-    entry.runtime_data.roomba_reported_state.return_value = {
+    let_robot_report(entry.runtime_data, {
         "cleanMissionStatus": pass_mode or {"noAutoPasses": True, "twoPass": False}
-    }
+    })
     return entry
 
 
 def _make_entry_v280_bug_hunt_r5(mts) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "test_entry"
     entry.data = {"blid": "ABC123"}
     entry.options = {}
@@ -119,7 +121,7 @@ def _run_msg_v280_bug_hunt_r5() -> dict:
 
 
 def _make_entry_v280_bug_hunt_r6(mts: MissionTimerStore, last_command_value) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "test_entry"
     entry.data = {"blid": "ABC123"}
     entry.options = {}
@@ -155,9 +157,9 @@ def _make_call(hass: MagicMock, entity_ids: list[str]) -> MagicMock:
 def _make_config_entry(
     mts: MagicMock | None, reported_state: dict
 ) -> MagicMock:
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.runtime_data.mission_timer_store = mts
-    config_entry.runtime_data.roomba_reported_state.return_value = reported_state
+    let_robot_report(config_entry.runtime_data, reported_state)
     return config_entry
 
 
@@ -180,7 +182,7 @@ def _make_coordinator_with_archive(mission_archive) -> IrobotCloudCoordinator:
 
 
 def _entry(master_state: dict) -> MagicMock:
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "e"
     # v2.9.0 — repairs.py now reads data.roomba_reported_state() instead of
     # the removed data.vacuum.master_state attribute (AttributeError fix).
@@ -189,7 +191,7 @@ def _entry(master_state: dict) -> MagicMock:
     # scenarios (missing bbchg, corrupted smberr, explicit state=None,
     # etc.) without needing to change any of them individually.
     reported = (master_state.get("state") or {}).get("reported") or {}
-    entry.runtime_data.roomba_reported_state.return_value = reported
+    let_robot_report(entry.runtime_data, reported)
     return entry
 
 
@@ -863,9 +865,9 @@ def _dock_store_seen_at_zero():
 
 class TestDockHealthTypeSafety:
     def _entry(self, bbchg: dict) -> MagicMock:
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e"
-        entry.runtime_data.roomba_reported_state.return_value = {"bbchg": bbchg}
+        let_robot_report(entry.runtime_data, {"bbchg": bbchg})
         return entry
 
     @pytest.mark.asyncio
@@ -966,7 +968,7 @@ class TestCallbacksLastCommandNoneGuard:
         from custom_components.roomba_plus.callbacks import make_mission_callback
 
         mts = MissionTimerStore()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e"
         entry.data = {"blid": "X"}
         entry.options = {}
@@ -1013,7 +1015,7 @@ class TestCallbacksLastCommandNoneGuard:
         from custom_components.roomba_plus.callbacks import make_mission_callback
 
         mts = MissionTimerStore()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e"
         entry.data = {"blid": "X"}
         entry.options = {"smart_zone_data": {"19": None}}  # malformed config
@@ -1061,12 +1063,12 @@ class TestComputeRoomTimeEstimatesNoneGuards:
     def _entry(self, last_command, clean_mission_status) -> MagicMock:
         cc = MagicMock()
         cc.regions = []
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.cloud_coordinator = cc
-        entry.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(entry.runtime_data, {
             "lastCommand": last_command,
             "cleanMissionStatus": clean_mission_status,
-        }
+        })
         return entry
 
     def test_lastcommand_none_does_not_crash(self):
@@ -1358,11 +1360,11 @@ class TestCleanRoomNotReadyNoneGuard:
         ent_reg_entry = MagicMock()
         ent_reg_entry.config_entry_id = "ce1"
 
-        config_entry = MagicMock()
-        config_entry.runtime_data.roomba_reported_state.return_value = {
+        config_entry = make_entry()
+        let_robot_report(config_entry.runtime_data, {
             "cleanMissionStatus": None
-        }
-        config_entry.runtime_data.has_cloud = False
+        })
+        set_cloud(config_entry.runtime_data, False)
         hass.config_entries.async_get_entry.return_value = config_entry
 
         call = MagicMock()

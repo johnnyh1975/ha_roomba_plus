@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
 import pytest
@@ -543,7 +544,7 @@ def _make_hass_with_entry(
         hass.config_entries.async_get_entry.return_value = None
         return hass, None
 
-    entry = MagicMock()
+    entry = make_entry()
     entry.domain = DOMAIN
     entry.data = {"blid": "abc_blid_123"}
     entry.entry_id = entry_id
@@ -3051,7 +3052,7 @@ class TestRechargeAccumulation:
         from unittest.mock import AsyncMock, MagicMock, patch
         from custom_components.roomba_plus.callbacks import make_mission_callback
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock(side_effect=fake_append)
         entry.runtime_data.mission_store.async_save = AsyncMock()
@@ -3093,7 +3094,7 @@ class TestRechargeAccumulation:
         from unittest.mock import AsyncMock, MagicMock, patch
         from custom_components.roomba_plus.callbacks import make_mission_callback
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock(side_effect=fake_append)
         entry.runtime_data.mission_store.async_save = AsyncMock()
@@ -3139,7 +3140,7 @@ class TestRechargeAccumulationDoubleCountingFix:
         from unittest.mock import AsyncMock, MagicMock, patch
         from custom_components.roomba_plus.callbacks import make_mission_callback
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.mission_store = MagicMock()
         entry.runtime_data.mission_store.async_append = AsyncMock()
         entry.runtime_data.mission_store.async_save = AsyncMock()

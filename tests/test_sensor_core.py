@@ -9,6 +9,7 @@ they had been testing this module all along under the facade's name.
 decorator and cannot be imported inside a method.
 """
 
+from tests.config_entries import make_entry
 from tests.entities import built
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -211,7 +212,7 @@ class TestRoombaSensorNativeValue:
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
         sensor = object.__new__(RoombaSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
         sensor._config_entry = entry
@@ -317,7 +318,7 @@ class TestRoombaSensorMaxHoursAttribute:
         from custom_components.roomba_plus.sensor_core import SENSORS, RoombaSensor
 
         sensor = built(RoombaSensor, description=next(d for d in SENSORS if d.key == key))
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
         sensor._config_entry = entry
@@ -877,7 +878,7 @@ def _full_sensor(key, *, value=None, role=None, extra_fn=None, threshold=None, m
         key=key, role=role, extra_attributes_fn=extra_fn,
         threshold_fn=lambda _s: threshold, max_hours_fn=lambda _s: max_hours,
     )
-    s._config_entry = MagicMock()
+    s._config_entry = make_entry()
     for k, v in runtime.items():
         setattr(s._config_entry.runtime_data, k, v)
     s.hass = MagicMock()
@@ -1003,7 +1004,7 @@ def _s(key, **desc):
     base = dict(key=key, role=None, remaining=None, available_fn=None)
     base.update(desc)
     s.entity_description = SimpleNamespace(**base)
-    s._config_entry = MagicMock()
+    s._config_entry = make_entry()
     s._config_entry.options = {}
     s.hass = MagicMock()
     s.vacuum_state = {"bbrun": {"hr": 100}}   # run_stats reads it
@@ -1133,7 +1134,7 @@ class TestWhereTheIntervalComesFrom:
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
         sensor = object.__new__(RoombaSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store or MaintenanceStore()
         sensor._config_entry = entry
@@ -1205,7 +1206,7 @@ class TestNextCareSensor:
         from custom_components.roomba_plus.sensor_core import RoombaSensor, SENSORS
 
         sensor = object.__new__(RoombaSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         entry.runtime_data.maintenance_store = store
         sensor._config_entry = entry
@@ -1274,12 +1275,10 @@ class TestLifetimeCountersSurviveARestart:
 
     @staticmethod
     def _sensor(key, vacuum_state):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.sensor_core import SENSORS, RoombaSensor
 
         description = next(d for d in SENSORS if d.key == key)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         sensor = RoombaSensor(None, "BLID", description, entry)
         sensor.vacuum_state = vacuum_state

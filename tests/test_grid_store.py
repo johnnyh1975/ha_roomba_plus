@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 import pytest
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -46,7 +47,7 @@ def _make_coordinator(umf_data=None, raw_records=None):
 
 def _make_pm(person_ids: list[str] | None = None) -> PresenceManager:
     hass = MagicMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {
         "presence_entities": person_ids if person_ids is not None else ["person.alice"],
         "away_delay_min": 5,

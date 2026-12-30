@@ -11,6 +11,7 @@ correct decision and a bug look identical from outside: both are simply
 an absent button.
 """
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -107,7 +108,7 @@ class TestTheBlockNeverBreaksTheDownload:
     def test_a_failure_is_reported_rather_than_swallowed(self):
         from custom_components.roomba_plus.diagnostics import _withheld_features
 
-        entry = MagicMock()
+        entry = make_entry()
         with patch(
             "custom_components.roomba_plus.diagnostics.withheld_features",
             side_effect=RuntimeError("boom"),
@@ -144,11 +145,10 @@ class TestVendorCapabilitiesAreReportedNotEnforced:
 
     def _caps(self, shadows):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import _vendor_capabilities
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_status_coordinator=SimpleNamespace(data=shadows)
         )
@@ -199,11 +199,10 @@ class TestTheGatesLiveInThreeShadows:
 
     def _caps(self, shadows):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.diagnostics import _vendor_capabilities
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_status_coordinator=SimpleNamespace(data=shadows)
         )
@@ -249,14 +248,12 @@ class TestFavouritesAreReportedInDiagnostics:
     """
 
     def _diag(self, favourites, option=None):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.diagnostics import (
             _vendor_capabilities,  # noqa: F401 — same module
         )
         import custom_components.roomba_plus.diagnostics as diag
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_favorites=favourites)
         entry.options = {} if option is None else {
             "prime_favorite_buttons": option

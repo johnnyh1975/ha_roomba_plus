@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
+from tests.runtime_data import prime_data
 import logging
 from unittest.mock import AsyncMock, MagicMock
 
@@ -43,7 +45,7 @@ def _entry(favorites=None, raises=False, dock=False):
     They are counted separately in TestDockButtons. Leaving them on here
     would make every favourite-count assertion depend on how many dock
     commands exist, which is a different question."""
-    entry = MagicMock()
+    entry = make_entry(runtime_data=prime_data())
     entry.runtime_data.blid = "BLID"
     entry.runtime_data.prime_status_coordinator.data = {
         "ro-currentstate": {
@@ -502,9 +504,7 @@ class TestFavouriteButtonsFollowTheList:
 
     @staticmethod
     def _entry(favourites):
-        from unittest.mock import MagicMock
-
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "BLID123"
         entry.runtime_data.prime_favorites = favourites
         return entry
@@ -584,13 +584,11 @@ class TestEveryFavouriteButtonIsRegisterable:
     """
 
     def test_the_button_has_a_unique_id(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.button_prime import (
             PrimeFavoriteButton,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         button = PrimeFavoriteButton(
             "BLID123", entry, "8a106edbf128112254cd182814b426bd", "Test_03 UR"
         )
@@ -599,13 +597,11 @@ class TestEveryFavouriteButtonIsRegisterable:
         assert "8a106edbf128112254cd182814b426bd" in button.unique_id
 
     def test_two_favourites_do_not_collide(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.button_prime import (
             PrimeFavoriteButton,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         first = PrimeFavoriteButton("BLID123", entry, "5ae5e78c", "Kitchen")
         second = PrimeFavoriteButton("BLID123", entry, "8a106edb", "UR")
 
@@ -615,13 +611,12 @@ class TestEveryFavouriteButtonIsRegisterable:
         """The id is the favourite's own, not its position or name — a
         favourite renamed in the iRobot app must not break an
         automation."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.button_prime import (
             PrimeFavoriteButton,
         )
 
-        entry = MagicMock()
+        entry = make_entry()
         before = PrimeFavoriteButton("BLID123", entry, "5ae5e78c", "Kitchen")
         after = PrimeFavoriteButton("BLID123", entry, "5ae5e78c", "Küche")
 
@@ -889,7 +884,7 @@ def _dock_button(monkeypatch, state=None, *, ready_states=(1,), state_attr="evac
     from custom_components.roomba_plus.entity import IRobotEntity
 
     b = bp.PrimeDockButton.__new__(bp.PrimeDockButton)
-    b._config_entry = MagicMock()
+    b._config_entry = make_entry()
     b._blid = BLID
     b._live_state = False
     b._command = SimpleNamespace(key="evacuate", command="evac", ready_states=ready_states,
@@ -934,12 +929,13 @@ class TestDockButtonLifecycle:
         from custom_components.roomba_plus.button_prime import PrimeDockButton
 
         b = PrimeDockButton.__new__(PrimeDockButton)
-        b._config_entry = MagicMock()
+        b._config_entry = make_entry(runtime_data=prime_data())
         b._command = SimpleNamespace(key="evacuate", command="evac")
         return b
 
     def test_the_current_state_is_read_from_the_status_coordinator(self):
         b = self._bare()
+        b._config_entry.runtime_data.prime_status_coordinator = MagicMock()
         b._config_entry.runtime_data.prime_status_coordinator.data = {"ro-currentstate": {}}
         assert b._current_state is not None
         b._config_entry.runtime_data.prime_status_coordinator.data = {}
@@ -989,7 +985,7 @@ class TestZoneCleanButton:
         from custom_components.roomba_plus import button_prime as bp
 
         b = bp.PrimeZoneCleanButton.__new__(bp.PrimeZoneCleanButton)
-        b._config_entry = MagicMock()
+        b._config_entry = make_entry()
         b._blid = BLID
         b.hass = MagicMock()
         monkeypatch.setattr(bp.PrimeZoneCleanButton, "robot_unique_id", property(lambda _s: "u1"))
@@ -1094,7 +1090,7 @@ class TestAPrimePartIsMarkedDoneByItsButton:
         data.prime_parts_coordinator = SimpleNamespace(
             data=parts, async_add_listener=lambda cb: listeners.append(cb) or (lambda: None),
         )
-        entry = MagicMock(runtime_data=data, options={}, data={})
+        entry = make_entry(runtime_data=data, options={}, data={})
         return entry, listeners
 
     @pytest.mark.asyncio

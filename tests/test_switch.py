@@ -8,6 +8,8 @@ turn_on/turn_off → set_preference command mapping.
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
+from tests.runtime_data import prime_data
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -252,7 +254,7 @@ class TestSwitchSetupGating:
     def _setup(self, reported_state):
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": reported_state}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.roomba = roomba
         entry.runtime_data.blid = "blid123"
         added: list = []
@@ -331,7 +333,8 @@ class TestPrimeCarpetBoostSwitch:
     def _make(self, rw_settings: dict | None) -> "PrimeCarpetBoostSwitch":
         from custom_components.roomba_plus.switch import PrimeCarpetBoostSwitch
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = (
             {"rw-settings": rw_settings} if rw_settings is not None else None
         )
@@ -380,11 +383,12 @@ class TestPrimeCarpetBoostSwitchDeviceInfo:
         from roombapy_prime.models import RobotSerialInfo
         from custom_components.roomba_plus.switch import PrimeCarpetBoostSwitch
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.title = "Bogdana"
         config_entry.runtime_data.prime_serial_info = RobotSerialInfo(
             serial_number="SN1", sku="G185020",
         )
+        config_entry.runtime_data.prime_status_coordinator = MagicMock()
         config_entry.runtime_data.prime_status_coordinator.data = {
             "rw-software": {"softwareVer": "p25-405+9.3.7"},
         }
@@ -407,9 +411,10 @@ class TestPrimeSwitchSetupCapabilityGating:
         from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.prime_coordinator import PrimeStatusCoordinator
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         entry.runtime_data.blid = "BLID123"
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = (
             {PrimeStatusCoordinator.CLASSIC_SHADOW_KEY: {"cap": cap}} if cap is not None else None
         )
@@ -560,13 +565,12 @@ class TestPrimeSettingSwitches:
         """Rendering unknown as off would have someone believe child lock
         was disabled when it was on -- and toggling it would then write a
         value that was already set."""
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.switch import PrimeSettingSwitch
 
         switch = object.__new__(PrimeSettingSwitch)
         switch.entity_description = self._descriptions()[0]
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_status_coordinator = None
         switch._config_entry = entry
 
@@ -746,11 +750,11 @@ class TestPrimePadDrySwitch:
 
     @staticmethod
     def _switch(dock_state=None, has_dock=True):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, patch
 
         from custom_components.roomba_plus.switch import PrimePadDrySwitch
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         coordinator = entry.runtime_data.prime_status_coordinator
         if has_dock:
             coordinator.data = {
@@ -851,7 +855,7 @@ class TestPadDrySwitchDoesNotAskAPushCoordinatorToRefresh:
         from custom_components.roomba_plus.switch import PrimePadDrySwitch
 
         sw = PrimePadDrySwitch.__new__(PrimePadDrySwitch)
-        entry = MagicMock()
+        entry = make_entry()
         robot = prime_client()
         robot.send_simple_command = AsyncMock()
         entry.runtime_data.prime_robot = robot
@@ -917,7 +921,7 @@ class TestPadDrySwitchReadsTheRightDockField:
         from custom_components.roomba_plus.switch import PrimePadDrySwitch
 
         sw = PrimePadDrySwitch.__new__(PrimePadDrySwitch)
-        entry = MagicMock()
+        entry = make_entry()
         coordinator = MagicMock()
         coordinator.data = {
             "ro-currentstate": {
@@ -1031,7 +1035,7 @@ class TestGentleModeAnswersToTwoNames:
 
 def _bare(cls, **attrs):
     e = cls.__new__(cls)
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry()
     for k, v in attrs.items():
         setattr(e, k, v)
     return e

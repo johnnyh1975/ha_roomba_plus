@@ -11,6 +11,7 @@ initialized instance instead of a partially-stubbed one.
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import contextlib
 
 import asyncio
@@ -32,12 +33,12 @@ from custom_components.roomba_plus.prime_coordinator import add_prime_entities_w
 from tests.clients import prime_client
 from tests.conftest import hass_mock
 from tests.conftest import entry_tasks_via_hass
-from tests.runtime_data import runtime_data
+from tests.runtime_data import prime_data, runtime_data
 
 
 def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
     hass = MagicMock()
-    config_entry = MagicMock()
+    config_entry = make_entry()
     # async_create_background_task() receives the coroutine as an argument
     # but (being a MagicMock) never awaits/schedules it -- close it
     # explicitly here so tests that don't care about its actual execution
@@ -229,7 +230,7 @@ def _make_status_coordinator(
     *, classic_on_cloud: bool = False
 ) -> tuple[PrimeStatusCoordinator, MagicMock, MagicMock]:
     hass = MagicMock()
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.async_create_background_task.side_effect = (
         lambda hass, coro, name, **kw: coro.close()
     )
@@ -528,7 +529,7 @@ class TestGetPrimeCapabilityFlags:
     0 means absent" contract)."""
 
     def _make_config_entry(self, coordinator_data):
-        config_entry = MagicMock()
+        config_entry = make_entry()
         coordinator = MagicMock()
         coordinator.data = coordinator_data
         config_entry.runtime_data.prime_status_coordinator = coordinator
@@ -537,7 +538,7 @@ class TestGetPrimeCapabilityFlags:
     def test_returns_none_none_when_coordinator_missing(self):
         from custom_components.roomba_plus.prime_coordinator import get_prime_capability_flags
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.prime_status_coordinator = None
 
         cap, dock_cap = get_prime_capability_flags(config_entry)
@@ -617,13 +618,11 @@ class TestPrimePushFeedsTheFreshnessSignal:
     happening" from "quiet because the stream died"."""
 
     def _entry(self):
-        from unittest.mock import MagicMock
-
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.last_mqtt_message_ts = 0.0
         # Derived on RoombaData: a MagicMock would answer with a
         # MagicMock, not a number.
-        entry.runtime_data.silence_reference_ts = 0.0
+        entry.runtime_data.last_mqtt_message_ts = 0.0
         return entry
 
     @pytest.mark.asyncio
@@ -742,7 +741,7 @@ class TestDemandCleaningAfterTheMission:
 
         c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c._watched_a_mission = watched
-        entry = MagicMock()
+        entry = make_entry()
         dtm = MagicMock()
         dtm.async_evaluate_prime = evaluate or AsyncMock()
         entry.runtime_data.dirt_threshold_manager = dtm
@@ -778,7 +777,7 @@ class TestDemandCleaningAfterTheMission:
 
         c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
         c._watched_a_mission = True
-        c.config_entry = MagicMock()
+        c.config_entry = make_entry()
         dtm = MagicMock(async_evaluate_prime=AsyncMock())
         c.config_entry.runtime_data.dirt_threshold_manager = dtm
         c.hass = MagicMock()
@@ -793,7 +792,7 @@ class TestDemandCleaningAfterTheMission:
 
     def test_the_run_phase_marks_a_watched_mission(self):
         c = PrimeStatusCoordinator(hass_mock(), MagicMock(), "PRIME", MagicMock())
-        c.entry = MagicMock()
+        c.entry = make_entry()
         c.entry.runtime_data.mission_timer_store = MagicMock()
         c._schedule_mission_history_sync = MagicMock()
         c._note_dock_position = MagicMock()
@@ -827,7 +826,7 @@ class TestPrimeFiresRoomCompleted:
     def _coordinator():
         from custom_components.roomba_plus.prime_coordinator import PrimeCoordinator
 
-        entry = MagicMock(entry_id="E1", title="Robot")
+        entry = make_entry(entry_id="E1", title="Robot")
         # `prime_room_names`, NOT the Classic coordinator, which a Prime
         # entry does not have.
         entry.runtime_data.prime_room_names = {"10": "Kitchen", "11": "Hall"}
@@ -912,7 +911,7 @@ class TestAMissedChargeTransitionStillSyncs:
         c._note_dock_position = MagicMock()
         # The handler returns early without a timer store, so the mock
         # has to carry one or nothing under test ever runs.
-        c.entry = MagicMock()
+        c.entry = make_entry(runtime_data=prime_data(mission_timer_store=MagicMock()))
         return c
 
     @staticmethod
@@ -977,14 +976,12 @@ class TestTheRoomNameInItsOwnEvent:
 
     @staticmethod
     def _coordinator(names):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.prime_coordinator import (
             PrimeCoordinator,
         )
 
         c = PrimeCoordinator.__new__(PrimeCoordinator)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_names = names
         c.entry = entry
         return c
@@ -1015,7 +1012,7 @@ class TestTheRoomNameInItsOwnEvent:
 def _sched(hass, **runtime):
     c = pc.PrimeScheduleCoordinator.__new__(pc.PrimeScheduleCoordinator)
     c.hass = hass
-    c.entry = MagicMock()
+    c.entry = make_entry()
     c.rest = prime_client()
     c.blid = "PRIMECOORD"
     c.weekday_names, c.room_names, c.quiet_hours = {}, {}, None
@@ -1054,7 +1051,7 @@ class TestRejectedCommandWatch:
         c.prime_robot.watch_rejected_commands = _watch
         c.blid = "PRIMECOORD"
         # B16 (4.6.0): each message is noted on the entry's data.
-        c.entry = MagicMock()
+        c.entry = make_entry()
         return c
 
     @pytest.mark.asyncio
@@ -1101,7 +1098,7 @@ class TestPartsCoordinator:
         c.rest = prime_client()
         c.rest.get_robot_parts = AsyncMock(side_effect=error,
                                            return_value=SimpleNamespace(parts=parts or []))
-        c.config_entry = MagicMock() if entry else None
+        c.config_entry = make_entry() if entry else None
         return c
 
     @pytest.mark.asyncio
@@ -1386,7 +1383,7 @@ class _Coordinator:
 
 
 def _entry(dock: dict | None):
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.prime_status_coordinator = _Coordinator(
         {"ro-currentstate": {"dock": dock}} if dock is not None else {}
     )
@@ -1476,7 +1473,7 @@ class TestTheListenerIsCleanedUp:
     def test_no_coordinator_is_survivable(self):
         """A Prime entry whose status coordinator never came up still
         sets up; it simply gets the one static pass."""
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_status_coordinator = None
         added: list = []
 
@@ -1545,6 +1542,7 @@ class TestStuckEventOnPrime:
         coordinator, config_entry, prime_robot = _make_status_coordinator()
         config_entry.entry_id = "E1"
         config_entry.title = "Upstairs"
+        config_entry.runtime_data.mission_timer_store = MagicMock()
         config_entry.runtime_data.mission_timer_store.current_room = "Hall"
 
         async def fake_watch():
@@ -1592,7 +1590,7 @@ class TestPlanFromTheTimeline:
     def _coordinator(store):
         from custom_components.roomba_plus.prime_coordinator import PrimeCoordinator
 
-        config_entry = MagicMock(entry_id="E1", title="Robot")
+        config_entry = make_entry(entry_id="E1", title="Robot")
         config_entry.runtime_data.prime_room_names = {"10": "Kitchen", "11": "Hall"}
         config_entry.runtime_data.mission_timer_store = store
         return PrimeCoordinator(MagicMock(), config_entry, "BLID123", MagicMock())
@@ -1760,6 +1758,7 @@ class TestThePrimeMissionsBattery:
         coordinator, config_entry, prime_robot = _make_status_coordinator()
         data = config_entry.runtime_data
         data.presence_manager = None
+        data.mission_timer_store = MagicMock()
         data.mission_timer_store.total_estimated_sec = 1800.0
         data.prime_mission_end_figures = {}
 
@@ -2048,7 +2047,7 @@ class TestADriveThroughARegionIsNoRoomChange:
         store.mission_id = "220"
         store.planned_rooms = ["Foran køl/frys", "Pigegang", "Bag køkkenø"]
         store._schedule_save = MagicMock()
-        config_entry = MagicMock(entry_id="E1", title="Robot")
+        config_entry = make_entry(entry_id="E1", title="Robot")
         config_entry.runtime_data.prime_room_names = {
             "14": "Foran køl/frys", "12": "Pigegang", "15": "Bag køkkenø",
             "10": "Gang", "11": "Entré",

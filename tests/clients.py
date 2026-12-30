@@ -25,10 +25,17 @@ from roombapy_prime import ClassicRestClient, PrimeRestClient, PrimeRobot
 
 
 @functools.cache
-def _set_by_constructor(cls: type) -> frozenset[str]:
+def set_by_constructor(cls: type) -> frozenset[str]:
     """The names every instance has although the class has not."""
-    code = cls.__init__.__code__ if inspect.isfunction(cls.__init__) else None
-    return frozenset(code.co_names if code else ())
+    names: set[str] = set()
+    for base in cls.__mro__:
+        names |= set(getattr(base, "__annotations__", ()))
+        # `_reset()` stands in for a constructor in some stores.
+        for made in ("__init__", "_reset"):
+            method = vars(base).get(made)
+            if inspect.isfunction(method):
+                names |= set(method.__code__.co_names)
+    return frozenset(names)
 
 
 class ClientStandIn:
@@ -43,7 +50,7 @@ class ClientStandIn:
         """What the real clients have by this name; empty for a value their
         constructor sets."""
         found = [inspect.getattr_static(cls, name) for cls in self._classes if hasattr(cls, name)]
-        if found or any(name in _set_by_constructor(cls) for cls in self._classes):
+        if found or any(name in set_by_constructor(cls) for cls in self._classes):
             return found
         raise AttributeError(f"{' or '.join(c.__name__ for c in self._classes)} has no {name!r}")
 
@@ -73,11 +80,11 @@ class ClientStandIn:
         if methods and isinstance(value, NonCallableMock):
             if inspect.iscoroutinefunction(methods[0]) and not isinstance(value, AsyncMock):
                 raise TypeError(f"{name}() is a coroutine: give it an AsyncMock")
-            _calls_must_fit(value, name, [inspect.signature(method) for method in methods])
+            calls_must_fit(value, name, [inspect.signature(method) for method in methods])
         self.__dict__[name] = value
 
 
-def _calls_must_fit(mock: Any, name: str, signatures: list[inspect.Signature]) -> None:
+def calls_must_fit(mock: Any, name: str, signatures: list[inspect.Signature]) -> None:
     """Refuse a call that no real method takes, as `create_autospec` does."""
     def check(_mock: Any, /, *args: Any, **kwargs: Any) -> None:
         refused = None

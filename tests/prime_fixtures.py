@@ -24,6 +24,7 @@ mistake reads as working.
 
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from tests.clients import prime_client
@@ -176,9 +177,11 @@ def cloud_only_config_entry() -> MagicMock:
     could get wrong. Everything that crossed the roombapy-prime boundary
     does not.
     """
+    from roombapy_prime.models import RobotSerialInfo
+
     from custom_components.roomba_plus.models import ConnectionType
 
-    config_entry = MagicMock()
+    config_entry = make_entry()
     data = config_entry.runtime_data
     data.connection_type = ConnectionType.CLOUD_ONLY
     data.blid = "TESTBLID"
@@ -186,6 +189,9 @@ def cloud_only_config_entry() -> MagicMock:
     data.prime_robot = prime_robot()
     data.prime_rest = data.prime_robot
     data.prime_household_id = "HH-1"
+    data.mission_store = MagicMock()
+    data.maintenance_store = MagicMock()
+    data.prime_serial_info = RobotSerialInfo(sku="G185020", family="G1", serial_number="0123456789ABCDEF")
     data.prime_favorites = favorites_attribute()
 
     data.prime_coordinator = MagicMock()
@@ -203,7 +209,6 @@ def cloud_only_config_entry() -> MagicMock:
     # Two maps with an overlapping region id, which is the case that
     # matters: ids repeat across maps (@dduff617's four-map account),
     # so anything keyed on the id alone merges two floors' rooms.
-    data.has_cloud = True
     data.cloud_coordinator = MagicMock()
     data.cloud_coordinator.regions_by_pmap = {
         "MAP-A": {"10": "Kitchen", "101": "Sofa corner"},

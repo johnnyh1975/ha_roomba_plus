@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.clients import prime_client
+from tests.config_entries import make_entry
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -9,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from tests.conftest import close_entry_tasks, hass_mock
 from tests.mission_records import record_of, records_of
-from tests.runtime_data import runtime_data
+from tests.runtime_data import prime_data, runtime_data
 
 
 def _entry(**kwargs):
@@ -175,7 +177,8 @@ class TestReconciliation:
     entire history every six hours."""
 
     def _config_entry(self, history, existing=()):
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=list(history)
         )
@@ -326,7 +329,7 @@ class TestReconciliation:
             async_sync_prime_missions,
         )
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.mission_store = None
 
         assert await async_sync_prime_missions(entry) == 0
@@ -585,7 +588,7 @@ class TestMissionSensorsExistForPrime:
             "dirt": 12,
             "initiator": "schedule",
         })]
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.mission_store = store
         entry.runtime_data.roomba = None
         entry.runtime_data.last_error_code = None
@@ -620,7 +623,8 @@ class TestRecordsAreActuallyPersisted:
     def _entry(self, history):
         from unittest.mock import AsyncMock, MagicMock
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=list(history)
         )
@@ -636,12 +640,11 @@ class TestRecordsAreActuallyPersisted:
         from datetime import datetime, timezone
         from unittest.mock import MagicMock
 
-        entry = MagicMock(
+        return MagicMock(
             mission_id=mission_id,
             timestamp=datetime(2026, 7, day, tzinfo=timezone.utc),
             done_code="success",
         )
-        return entry
 
     @pytest.mark.asyncio
     async def test_new_records_are_saved_to_disk(self):
@@ -765,7 +768,8 @@ class TestLongTermStatisticsAreBackfilled:
     def _entry(self, history):
         from unittest.mock import AsyncMock, MagicMock
 
-        entry = MagicMock(title="Numero 5")
+        entry = make_entry(title="Numero 5", runtime_data=prime_data())
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=list(history)
         )
@@ -878,7 +882,7 @@ class TestPartsRefreshOnMissionEnd:
         coordinator = object.__new__(PrimeCoordinator)
         coordinator.hass = hass_mock()
         coordinator.blid = "BLID"
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         parts = MagicMock(async_request_refresh=AsyncMock())
         entry.runtime_data.prime_parts_coordinator = parts
         close_entry_tasks(entry)
@@ -1189,11 +1193,12 @@ class TestStoredRecordsGetTheirRooms:
         store._records.append(stored)
         store.async_save = AsyncMock()
         store.async_backfill_statistics = AsyncMock()
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.entry_id = "e1"
         entry.title = "Roomba"
         entry.runtime_data.blid = "BLID1"
         entry.runtime_data.mission_store = store
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=self._history()
         )
@@ -1384,8 +1389,9 @@ class TestQueryIsCalledWithItsRequiredArgument:
         store._records.append(record_of({"id": "p_old", "started_at": pms._as_iso(alt),
                                "ended_at": pms._as_iso(alt)}))
         store.async_save = _AsyncMock()
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.mission_store = store
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = _AsyncMock(
             return_value=[_entry(mission_id="old", timestamp=alt, done_code="ok")]
         )
@@ -1667,10 +1673,11 @@ class TestALegacyRecordIsNotReAddedEveryHour:
         store.async_save = AsyncMock()
         store.async_backfill_statistics = AsyncMock()
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.entry_id = "e1"
         entry.title = "Roomba"
         entry.runtime_data.mission_store = store
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=[_entry(mission_id=self.MISSION, timestamp=self.ENDED,
                                  done_code="ok")]
@@ -1748,8 +1755,9 @@ class TestOnlyStoredRecordsCount:
         store.records = records_of([])
         store.async_append = _AsyncMock(return_value=False)
         store.async_save = _AsyncMock()
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.mission_store = store
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = _AsyncMock(
             return_value=[_entry(mission_id="z",
                                  timestamp=datetime(2026, 9, 20, tzinfo=timezone.utc),
@@ -1785,10 +1793,11 @@ class TestPrimeMissionCompletedHasTheClassicShape:
         store = MissionStore()
         store.async_save = AsyncMock()
         store.async_backfill_statistics = AsyncMock()
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.entry_id = "e1"
         entry.title = "Combo"
         entry.runtime_data.mission_store = store
+        entry.runtime_data.prime_rest = prime_client()
         entry.runtime_data.prime_rest.get_mission_history = AsyncMock(
             return_value=[
                 _entry(mission_id="old", done_code="ok",
@@ -1828,7 +1837,6 @@ class TestPresenceSensorsFromPrimeRecords:
 
     def test_values_from_prime_records(self):
         from datetime import timedelta
-        from unittest.mock import MagicMock
 
         from homeassistant.util import dt as dt_util
 
@@ -1845,7 +1853,7 @@ class TestPresenceSensorsFromPrimeRecords:
             })
             for i in range(4)
         ]
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.mission_store = store
         values = {}
         for description in SENSORS:
@@ -2047,7 +2055,8 @@ class TestABinEmptiedFromTheAppIsNoMission:
             old.result = "completed"   # as 4.8 stored it
             store.append_validated(old)
         archive = PrimeMissionArchive()
-        config_entry = MagicMock()
+        config_entry = make_entry(runtime_data=prime_data())
+        config_entry.runtime_data.prime_rest = prime_client()
         config_entry.runtime_data.prime_rest.get_mission_history = AsyncMock(return_value=history)
         config_entry.runtime_data.mission_store = store
         config_entry.runtime_data.prime_mission_archive = archive

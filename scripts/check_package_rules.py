@@ -929,6 +929,20 @@ def clients_have_real_names(modules: Modules) -> list[str]:
     argument: a test asserted for months that `update_settings` is not
     called, which no client has."""
     names = re.compile(r"\w*(?:robot|roomba|client)|(?:\w*_)?(?:rest|api)|vacuum")
+    return [f"{at}: use a stand-in of tests/clients.py" for at in _plain_mocks(modules, names)]
+
+
+def entries_have_real_names(modules: Modules) -> list[str]:
+    """A plain mock in place of a config entry hands out runtime data with
+    every field filled, whatever the robot is: checks that exist for a
+    missing coordinator or store never ran."""
+    names = re.compile(r"_?(?:config_)?entry")
+    return [f"{at}: use make_entry() of tests/config_entries.py"
+            for at in _plain_mocks({n: t for n, t in modules.items() if n != "config_entries.py"}, names)]
+
+
+def _plain_mocks(modules: Modules, names: re.Pattern[str]) -> list[str]:
+    """Where a plain mock is given to something of these names."""
     found = []
     for name, node in _nodes(modules, ast.Assign, ast.keyword):
         targets = node.targets if isinstance(node, ast.Assign) else [node]
@@ -938,7 +952,7 @@ def clients_have_real_names(modules: Modules) -> list[str]:
             _called(node.value) in ("MagicMock", "AsyncMock", "Mock")
             and any(names.fullmatch(target or "") for target in called)
         ):
-            found.append(f"{name}:{node.value.lineno}: use a stand-in of tests/clients.py")
+            found.append(f"{name}:{node.value.lineno}")
     return found
 
 
@@ -972,6 +986,7 @@ PACKAGE_RULES: tuple[Rule, ...] = (
 TEST_RULES: tuple[Rule, ...] = (
     no_test_hides_another, no_import_through_init, runtime_checks_exist, tests_set_what_exists,
     no_test_changes_a_class, clients_have_real_names,
+    entries_have_real_names,
 )
 
 

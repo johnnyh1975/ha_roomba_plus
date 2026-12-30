@@ -8,6 +8,8 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.clients import classic_client
+from tests.config_entries import make_entry
 from dataclasses import replace
 import asyncio
 import contextlib
@@ -4830,8 +4832,9 @@ class TestEndGateRoomChecksDirectly:
 
     def _entry(self, *, records=None, planned=None, idx=0, estimates=None,
                regions=None, cloud=True):
-        entry = MagicMock()
+        entry = make_entry()
         if cloud:
+            entry.runtime_data.cloud_coordinator = MagicMock()
             entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions(records or [])
         else:
             entry.runtime_data.cloud_coordinator = None
@@ -4841,6 +4844,7 @@ class TestEndGateRoomChecksDirectly:
         mts.room_estimates_sec = estimates if estimates is not None else [600.0, 500.0, 900.0]
         mts.total_estimated_sec = 2000.0 if estimates is None else None
         entry.runtime_data.mission_timer_store = mts
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {"state": {"reported": {
             "lastCommand": {"regions": regions if regions is not None else [
                 {"region_id": "1"}, {"region_id": "2"}, {"region_id": "3"}]},
@@ -5028,8 +5032,9 @@ def _rps():
 
 
 def _seed_entry(store, hr=500):
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.maintenance_store = store
+    entry.runtime_data.roomba = classic_client()
     entry.runtime_data.roomba.master_state = {"state": {"reported": {}}}
     # `hass` lives on runtime data. A ConfigEntry has no `hass`, and a
     # bare MagicMock answering one hid that the save never ran.
@@ -5040,7 +5045,7 @@ def _seed_entry(store, hr=500):
 
 
 def _align_env(hass, *, points=True, regions=True, geometry=True, aligner=None, ok=True):
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.geometry_store = MagicMock(door_markers=[]) if geometry else None
     entry.runtime_data.umf_aligner = aligner
     coordinator = MagicMock()
@@ -5053,7 +5058,7 @@ def _align_env(hass, *, points=True, regions=True, geometry=True, aligner=None, 
 
 def _refresh_env(*, ok=True, store=True, corrected=False, dtm=True):
     hass = MagicMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "e1"
     tasks = []
     entry.async_create_task = lambda _h, coro, **k: tasks.append(coro) or (coro.close() if hasattr(coro, "close") else None)
@@ -5399,13 +5404,13 @@ class TestCloudRefreshHook:
 class TestMissionAlreadyTerminal:
 
     def _entry(self, records):
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.mission_store = SimpleNamespace(records=records)
         return entry
 
     def test_no_start_time_or_store_is_not_terminal(self):
         assert cb._mission_already_terminal(self._entry([]), 0) is False
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.mission_store = None
         assert cb._mission_already_terminal(entry, 1789975662) is False
 
@@ -5421,7 +5426,7 @@ class TestRecoveredAfterStuck:
     None whenever the record is not there, so the caller falls back."""
 
     def _entry(self, records=None, cc=True):
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.cloud_coordinator = SimpleNamespace(missions=cloud_missions(records or []), cloud_missions=cloud_missions(records or [])) if cc else None
         return entry
 
@@ -5440,17 +5445,20 @@ class TestCloudConfirmationEdges:
         return ms
 
     def test_no_record_near_the_start_confirms_nothing(self):
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{"startTime": 1}])
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is False
 
     def test_a_record_without_a_timeline_confirms_nothing(self):
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{"startTime": 1789975662, "timeline": None}])
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is False
 
     def test_non_room_events_are_ignored(self):
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.missions = entry.runtime_data.cloud_coordinator.cloud_missions = cloud_missions([{"startTime": 1789975662, "timeline": {
             "finEvents": [{"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 0}}]}}])
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is True
@@ -5485,9 +5493,10 @@ class TestProfileStoreLearning:
         rps = MagicMock()
         rps.update_lifetime_sqft_tracking.return_value = True
         rps.async_save = AsyncMock()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(return_value=0.8))
+        entry.runtime_data.roomba = classic_client()
         entry.runtime_data.roomba.master_state = {"state": {"reported": {"runtimeStats": {"sqft": 4000}}}}
         ms = MagicMock()
         ms.query.return_value = records_of([{"timeline": {"finEvents": [
@@ -5926,7 +5935,7 @@ class TestAReachedRoomIsNotACleanedRoom:
         ms.cleaned_in_room = True
         ms.ran_in_room = True
         ms.last_phase = "run"
-        entry = MagicMock(entry_id="e", title="Roomba")
+        entry = make_entry(entry_id="e", title="Roomba")
         entry.runtime_data.robot_profile_store = None
 
         cb._advance_room_on_drive_end(
@@ -6108,7 +6117,7 @@ class TestTheCloudMergeIsShownAtOnce:
 
         assert entry_created_ts(MagicMock()) is None
         assert entry_created_ts(object()) is None
-        entry = MagicMock()
+        entry = make_entry()
         entry.created_at = datetime(2026, 9, 20, tzinfo=timezone.utc)
         assert entry_created_ts(entry) == entry.created_at.timestamp()
 
@@ -6262,7 +6271,7 @@ class TestLiveRoomTimesOnlyWithoutACloudAccount:
         mts = MagicMock(planned_rooms=["Kitchen", "Hall"], current_room_idx=0,
                         time_in_current_room_sec=600.0)
         mts.advance_room.return_value = True
-        entry = MagicMock(entry_id="e", title="Robot")
+        entry = make_entry(entry_id="e", title="Robot")
         entry.runtime_data = runtime_data(
             cloud_coordinator=object() if cloud else None,
             reported=state,
@@ -6630,7 +6639,7 @@ class TestRoomFromThePosition:
 
         mts = MissionTimerStore()
         mts.set_mission_plan("m1", list(rooms), None, MagicMock(), "e")
-        entry = MagicMock(entry_id="e", title="Roomba")
+        entry = make_entry(entry_id="e", title="Roomba")
         entry.runtime_data.mission_timer_store = mts
         entry.runtime_data.cloud_coordinator = MagicMock()
         clock = {"t": 0.0}
@@ -6713,7 +6722,7 @@ class TestDrivesThatAreNoRoomChange:
         ms.cleaned_in_room = True
         ms.ran_in_room = True
         ms.last_phase = phase
-        entry = MagicMock(entry_id="e", title="Roomba")
+        entry = make_entry(entry_id="e", title="Roomba")
         entry.runtime_data.robot_profile_store = None
         entry.runtime_data.position_room = None
         for _ in range(drives):
@@ -6824,7 +6833,7 @@ class TestDrivesThatAreNoRoomChange:
         ms.mission_start_ts = 1700000000
         ms.last_phase = "stop"
         ms.heading_home = True
-        entry = MagicMock(entry_id="e", title="Roomba")
+        entry = make_entry(entry_id="e", title="Roomba")
         entry.runtime_data.robot_profile_store = None
         entry.runtime_data.position_room = None
         with patch.object(cb, "_room_transition_confidence_ok", return_value=True):
@@ -6894,15 +6903,17 @@ class TestA900SeriesRunRecordsTheRoomsItWentInto:
         tracker, stay = self._tracker()
         stay("Hall")
         stay("Area 8")
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.position_room = tracker
+        entry.runtime_data.room_seg_store = MagicMock()
         assert cb._rooms_seen_by_position(entry, ["Hall", "Bedroom"]) == ["Hall"]
 
     def test_none_without_a_position_in_a_room_or_without_areas(self):
         tracker, _stay = self._tracker()
         tracker.observe(None)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.position_room = tracker
+        entry.runtime_data.room_seg_store = MagicMock()
         assert cb._rooms_seen_by_position(entry, ["Hall"]) is None
         entry.runtime_data.room_seg_store = None
         assert cb._rooms_seen_by_position(entry, ["Hall"]) is None
@@ -6910,7 +6921,7 @@ class TestA900SeriesRunRecordsTheRoomsItWentInto:
     def test_a_run_starts_from_no_room_on_a_900_series_only(self):
         tracker, stay = self._tracker()
         stay("Hall")
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.position_room = tracker
         entry.runtime_data.room_seg_store = None
         cb._start_position_rooms(entry)
@@ -7155,7 +7166,7 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
         ms.cleaned_in_room = True
         ms.ran_in_room = True
         ms.last_phase = last_phase or phase
-        entry = MagicMock(entry_id="e", title="Roomba")
+        entry = make_entry(entry_id="e", title="Roomba")
         entry.runtime_data.robot_profile_store = SimpleNamespace(travel_checks=checks)
         entry.runtime_data.position_room = None
         cb._advance_room_on_drive_end(

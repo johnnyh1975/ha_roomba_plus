@@ -1,10 +1,11 @@
+from tests.config_entries import make_entry
 from tests.clients import classic_client
-from tests.runtime_data import runtime_data
+from tests.runtime_data import let_robot_report, prime_data, runtime_data, set_cloud
 
 
 
 def _make_entry(mission_store=None, cloud_coordinator=None, umf_aligner=None):
-    entry = MagicMock()
+    entry = make_entry()
     rd = MagicMock()
     rd.has_cloud = cloud_coordinator is not None
     rd.cloud_coordinator = cloud_coordinator
@@ -28,8 +29,6 @@ class TestAFinishedMissionReadsOneHundred:
 
     @staticmethod
     def _sensor(phase, last):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.sensor import (
             RoombaMissionProgress,
         )
@@ -37,10 +36,10 @@ class TestAFinishedMissionReadsOneHundred:
         sensor = built(RoombaMissionProgress)
         sensor._last_progress = last
         sensor._last_mission_id = "m1"
-        entry = MagicMock()
-        entry.runtime_data.roomba_reported_state.return_value = {
+        entry = make_entry()
+        let_robot_report(entry.runtime_data, {
             "cleanMissionStatus": {"phase": phase}
-        }
+        })
         sensor._config_entry = entry
         return sensor, RoombaMissionProgress
 
@@ -449,7 +448,7 @@ def _make_room_areas_sensor(umf_aligner=None, regions=None):
     from custom_components.roomba_plus.sensor import RoombaRoomAreasSensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = MagicMock()
+    entry = make_entry()
     rd = MagicMock()
     cc = MagicMock()
     cc.regions = regions or []
@@ -595,7 +594,7 @@ def _make_room_accessibility_sensor(
     from custom_components.roomba_plus.sensor import RoombaRoomAccessibilityScoresSensor
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": {}}}
-    entry = MagicMock()
+    entry = make_entry()
     rd = MagicMock()
     cc = MagicMock()
     cc.regions = regions or []
@@ -813,13 +812,13 @@ class TestRoomsOverdueSensor:
         from custom_components.roomba_plus.sensor import RoombaRoomsOverdueSensor
         from custom_components.roomba_plus.mission_store import MissionStore
         entity = object.__new__(RoombaRoomsOverdueSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = options or {}
         ms = MissionStore()
         ms._records = records
         data = entry.runtime_data
         data.mission_store = ms
-        data.has_cloud = True
+        set_cloud(data, True)
         data.cloud_coordinator.regions = [
             {"id": "7", "name": "Kitchen"}, {"id": "9", "name": "Hall"},
         ]
@@ -896,7 +895,7 @@ class TestDirtCorrelationSensor:
             RobotProfileStore,
         )
         entity = object.__new__(RoombaDirtCorrelationSensor)
-        entry = MagicMock()
+        entry = make_entry()
         rps = RobotProfileStore()
         rps.correlation_results = MagicMock(return_value=results)
         entry.runtime_data.robot_profile_store = rps
@@ -939,13 +938,13 @@ class TestPrimeRoomsOverdueSensor:
 
     @staticmethod
     def _sensor(merged):
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import patch
 
         from custom_components.roomba_plus.sensor_rooms import (
             PrimeRoomsOverdueSensor,
         )
 
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         with patch.object(
             PrimeRoomsOverdueSensor, "robot_unique_id", "BLID1"
         ), patch(
@@ -1051,7 +1050,7 @@ class TestSuggestedIntervalsResolveAcrossMaps:
         )
 
         sensor = RoombaRoomsOverdueSensor.__new__(RoombaRoomsOverdueSensor)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         sensor._config_entry = entry
         sensor.vacuum = classic_client()
@@ -1625,15 +1624,15 @@ class TestEveryEstimateLookupReadsOurMeasurements:
         cache: dict[str, float] = {}
         for _ in range(runs):
             remember(cache, "Room 3", 1290.0, "vacuum")
-        entry = MagicMock()
+        entry = make_entry()
         data = entry.runtime_data
         data.cloud_coordinator = SimpleNamespace(regions=[
             {"id": "3", "name": "Room 3", "time_estimates": {"one_pass_sec": 852, "two_pass_sec": 1704}},
         ])
-        data.roomba_reported_state.return_value = {
+        let_robot_report(data, {
             "sku": "j755020", "noAutoPasses": True, "twoPass": False,
             "cleanMissionStatus": {"cycle": "none", "phase": "charge"},
-        }
+        })
         data.robot_profile_store = SimpleNamespace(room_estimate_cache=cache)
         return entry
 
@@ -1657,7 +1656,7 @@ class TestEveryEstimateLookupReadsOurMeasurements:
 # say plainly why it has no estimates rather than showing a made-up number.
 
 def _entry(*, cloud=True, reported=None, estimates=None, mts=None, rps=None, planned=None):
-    entry = MagicMock()
+    entry = make_entry()
     data = entry.runtime_data
     data.cloud_coordinator = MagicMock() if cloud else None
     data.roomba = classic_client() if reported is not None else None
@@ -1702,7 +1701,7 @@ ROOM_CLASSES = _room_classes()
 
 def _bare(cls, *, cloud=None):
     e = built(cls)
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry()
     e._config_entry.options = {}
     e._entry = e._config_entry          # some classes use the shorter name
     e._config_entry.runtime_data.cloud_coordinator = cloud
@@ -1714,7 +1713,7 @@ def _bare(cls, *, cloud=None):
     e._last_progress = None
     e._last_mission_id = None
     data = e._config_entry.runtime_data
-    data.roomba_reported_state.return_value = {}
+    let_robot_report(data, {})
     for name in ("mission_timer_store", "robot_profile_store", "grid_store", "umf_aligner",
                  "prime_time_estimates", "geometry_store", "mission_store", "mission_archive"):
         setattr(data, name, None)
@@ -1752,7 +1751,7 @@ def _running(mts, estimates, rps_mean=0):
     e = _entry(mts=mts, reported={}, rps=_profile(rps_mean))
     reported = {"cleanMissionStatus": {"phase": "run", "mssnM": 0}}
     e.runtime_data.roomba.master_state = {"state": {"reported": reported}}
-    e.runtime_data.roomba_reported_state.return_value = reported
+    let_robot_report(e.runtime_data, reported)
     s = _progress(e, last_mission="m1")
     s._room_estimates = lambda _p: list(estimates)
     return s
@@ -1799,9 +1798,9 @@ class TestARechargeIsNotProgress:
             "mssnStrtTm": time.time() - minutes_on_clock * 60,
         }}
         roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.roomba = roomba
-        entry.runtime_data.roomba_reported_state.return_value = reported
+        let_robot_report(entry.runtime_data, reported)
         timer = MissionTimerStore()
         timer.mission_id = "m1"
         timer.recharge_min = recharged
@@ -1854,10 +1853,10 @@ class TestTheWholeHome:
                                    "mssnStrtTm": time.time() - minutes_on_clock * 60},
         }
         roomba = SimpleNamespace(master_state={"state": {"reported": reported}})
-        entry = MagicMock()
+        entry = make_entry()
         data = entry.runtime_data
         data.roomba = roomba
-        data.roomba_reported_state.return_value = reported
+        let_robot_report(data, reported)
         data.cloud_coordinator = SimpleNamespace(regions=cls.REGIONS if regions is None else regions)
         timer = MissionTimerStore()
         timer.mission_id = "m1"
@@ -1895,7 +1894,7 @@ class TestMissionProgress:
         e = _entry(**kw)
         reported = {"cleanMissionStatus": {"phase": phase, "mssnM": 0}}
         e.runtime_data.roomba.master_state = {"state": {"reported": reported}}
-        e.runtime_data.roomba_reported_state.return_value = reported
+        let_robot_report(e.runtime_data, reported)
         return e
 
     def test_docking_completes_the_progress(self):
@@ -1959,7 +1958,8 @@ async def test_it_detaches_everything_it_attaches(cls, monkeypatch):
     await e.async_added_to_hass()
     data = e._config_entry.runtime_data
     attached = sum(getattr(data, n).async_add_listener.call_count
-                   for n in ("cloud_coordinator", "prime_coordinator", "prime_status_coordinator"))
+                   for n in ("cloud_coordinator", "prime_coordinator", "prime_status_coordinator")
+                   if getattr(data, n) is not None)
     assert e.async_on_remove.call_count >= attached, f"{cls.__name__} attaches without detaching"
 
 
@@ -2017,7 +2017,7 @@ class TestSmartTierRoomState:
         e = _entry(mts=mts, reported={})
         reported = {"cleanMissionStatus": {"phase": "run", "mssnM": 0}}
         e.runtime_data.roomba.master_state = {"state": {"reported": reported}}
-        e.runtime_data.roomba_reported_state.return_value = reported
+        let_robot_report(e.runtime_data, reported)
         monkeypatch.setattr(sr, "_compute_room_time_estimates", lambda *_a: list(estimates))
         monkeypatch.setattr(sr, "_get_planned_room_order", lambda _d: list(mts.planned_rooms))
         return e
@@ -2055,7 +2055,7 @@ class TestEdgeCoverageAndRelocalisation:
 
     def _edge(self, grid, rps=None):
         e = sr.RoombaEdgeCoverageSensor.__new__(sr.RoombaEdgeCoverageSensor)
-        e._config_entry = MagicMock()
+        e._config_entry = make_entry()
         e._config_entry.runtime_data.grid_store = grid
         e._config_entry.runtime_data.robot_profile_store = rps
         return e
@@ -2074,7 +2074,7 @@ class TestEdgeCoverageAndRelocalisation:
 
     def _reloc(self, rps):
         e = sr.RoombaRelocalisationRateSensor.__new__(sr.RoombaRelocalisationRateSensor)
-        e._config_entry = MagicMock()
+        e._config_entry = make_entry()
         e._entry = e._config_entry      # the name this class uses
         e._config_entry.runtime_data.robot_profile_store = rps
         return e
@@ -2230,8 +2230,8 @@ class TestLastMissionSummaryOnPrime:
 
         from custom_components.roomba_plus.sensor_rooms import RoombaLastMissionSummarySensor
 
-        entry = MagicMock()
-        entry.runtime_data.has_cloud = False
+        entry = make_entry()
+        set_cloud(entry.runtime_data, False)
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.umf_aligner = None
         entry.runtime_data.prime_room_names = {"10": "Kitchen", "11": "Hall"}
@@ -2252,15 +2252,13 @@ class TestTheRoomsLeftOutInTheSummary:
 
     @staticmethod
     def _sensor(*records):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.mission_store import MissionStore
 
         store = MissionStore()
         for record in records:
             assert store.append_validated(record)
-        entry = MagicMock()
-        entry.runtime_data.has_cloud = False
+        entry = make_entry()
+        set_cloud(entry.runtime_data, False)
         entry.runtime_data.umf_aligner = None
         entry.runtime_data.prime_room_names = {}
         entry.runtime_data.mission_store = store
@@ -2295,7 +2293,8 @@ class TestTheRunningMissionAsStates:
     def _entry(skipped=()):
         from unittest.mock import MagicMock
 
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.mission_timer_store = MagicMock()
         entry.runtime_data.mission_timer_store.skipped_rooms = list(skipped)
         return entry
 
@@ -2426,7 +2425,8 @@ class TestTheGateIgnoresTheSpread:
 
         cache: dict[str, float] = {}
         remember(cache, "7", 400.0, "vacuum")
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.robot_profile_store = MagicMock()
         entry.runtime_data.robot_profile_store.room_estimate_cache = cache
         assert cached_room_seconds(entry, "7") == 400.0
 
@@ -2462,9 +2462,9 @@ class TestAPrimeMissionHasItsRooms:
 
     def _prime(self, monkeypatch, mts, estimates, mean_sec=6000):
         e = _entry(cloud=False, mts=mts, rps=_profile(mean_sec))
-        e.runtime_data.roomba_reported_state.return_value = {
+        let_robot_report(e.runtime_data, {
             "cleanMissionStatus": {"phase": "run"}
-        }
+        })
         monkeypatch.setattr(sr, "_compute_room_time_estimates", lambda *_a: list(estimates))
         return e
 
@@ -2523,13 +2523,13 @@ class TestThePrimeEstimateIsForTheMissionsSettings:
     def _entry(self, regions):
         from roombapy_prime.models import TimeEstimates
 
-        entry = MagicMock()
+        entry = make_entry()
         data = entry.runtime_data
         data.prime_time_estimates = TimeEstimates.from_json(self.ESTIMATES)
         data.prime_schedule_coordinator = SimpleNamespace(room_names={})
-        data.roomba_reported_state.return_value = (
+        let_robot_report(data, (
             {"lastCommand": {"command": "start", "regions": regions}} if regions is not None else {}
-        )
+        ))
         return entry
 
     @staticmethod
@@ -2591,7 +2591,7 @@ class TestPrimeRoomSensors:
         store = MissionStore()
         for record in records:
             assert store.append_validated(record)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_room_outlines = outlines
         entry.runtime_data.mission_store = store
         return entry

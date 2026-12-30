@@ -8,6 +8,8 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
+from tests.runtime_data import set_cloud
 import asyncio
 import logging
 from pathlib import Path
@@ -4073,7 +4075,7 @@ def _make_flow_m(discovered_rooms: dict, existing_labels: dict | None = None,
     hass = MagicMock()
     flow.hass = hass
 
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.options = {"smart_zone_labels": existing_labels or {}}
     config_entry.runtime_data.roomba = classic_client()
     flow._config_entry = config_entry
@@ -4244,9 +4246,9 @@ class TestRest980MigrateMenuVisibility:
         hass.config_entries.async_entries.return_value = [MagicMock()]  # rest980 present
         flow.hass = hass
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.map_capability = MapCapability.SMART
-        config_entry.runtime_data.has_cloud = True
+        set_cloud(config_entry.runtime_data, True)
         flow._config_entry = config_entry
         flow.handler = config_entry.entry_id
         flow.hass = getattr(flow, "hass", None) or MagicMock()
@@ -4268,9 +4270,9 @@ class TestRest980MigrateMenuVisibility:
         hass.config_entries.async_entries.return_value = []  # nothing detected
         flow.hass = hass
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.map_capability = MapCapability.SMART
-        config_entry.runtime_data.has_cloud = True
+        set_cloud(config_entry.runtime_data, True)
         flow._config_entry = config_entry
         flow.handler = config_entry.entry_id
         flow.hass = getattr(flow, "hass", None) or MagicMock()
@@ -4294,9 +4296,9 @@ class TestRest980MigrateMenuVisibility:
         hass.config_entries.async_entries.return_value = [MagicMock()]
         flow.hass = hass
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.runtime_data.map_capability = MapCapability.EPHEMERAL
-        config_entry.runtime_data.has_cloud = True
+        set_cloud(config_entry.runtime_data, True)
         flow._config_entry = config_entry
         flow.handler = config_entry.entry_id
         flow.hass = getattr(flow, "hass", None) or MagicMock()
@@ -4322,7 +4324,7 @@ class TestFlowsResolveTheirEntryAsHa2026Does:
         from custom_components.roomba_plus.config_flow import RoombaPlusOptionsFlow
 
         flow = RoombaPlusOptionsFlow()
-        flow._config_entry = MagicMock()
+        flow._config_entry = make_entry()
         flow.hass = MagicMock()
         flow.handler = None
         with pytest.raises(ValueError):

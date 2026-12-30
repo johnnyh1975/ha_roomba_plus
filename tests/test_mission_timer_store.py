@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 from tests.clients import classic_client
 from tests.entities import built
 import asyncio
@@ -409,7 +410,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = MagicMock(spec=RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._elapsed_sec = RoombaMissionProgress._elapsed_sec
         sensor._room_estimates = MagicMock(return_value=[])
 
@@ -445,7 +446,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = MagicMock(spec=RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._room_estimates = MagicMock(return_value=[])
 
         mts = MagicMock()
@@ -477,7 +478,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = MagicMock(spec=RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._room_estimates = MagicMock(return_value=[])
 
         mts = MagicMock()
@@ -511,7 +512,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = built(RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._room_estimates = lambda order: [600.0, 600.0]  # 2 rooms, 10 min each
 
         mts = MagicMock()
@@ -554,7 +555,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = built(RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._room_estimates = lambda order: [None, None, None]  # Auto mode
 
         mts = MagicMock()
@@ -586,7 +587,7 @@ class TestAttributesUseElapsedSec:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = built(RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._room_estimates = lambda order: [None, None]
 
         mts = MagicMock()
@@ -613,7 +614,7 @@ class TestAttributesUseElapsedSec:
         stayed None for the whole Auto-mode mission."""
         from custom_components.roomba_plus.sensor import _resolve_smart_tier_room_state
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         mts = MagicMock()
         mts.mission_id = "m1"
         mts.effective_elapsed_min = 10.0  # 600s
@@ -652,7 +653,7 @@ class TestCurrentRoomPrefersEstimate:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = MagicMock(spec=RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._elapsed_sec = RoombaMissionProgress._elapsed_sec
 
         mts = MagicMock()
@@ -1268,7 +1269,7 @@ class TestAdvanceRoomService:
         ent_reg_entry = MagicMock()
         ent_reg_entry.config_entry_id = "cfg_entry"
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.entry_id = "cfg_entry"
         config_entry.runtime_data = data
 
@@ -1325,7 +1326,7 @@ class TestAdvanceRoomService:
         from custom_components.roomba_plus.services import async_handle_advance_room
         call = _make_service_call()
         data = _make_data(mts=None)
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.entry_id = "cfg"
         config_entry.runtime_data = data
         call.hass.config_entries.async_get_entry.return_value = config_entry
@@ -3295,7 +3296,7 @@ class TestMissionPhaseSourcePrime:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = MagicMock(spec=RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
         sensor._room_estimates = MagicMock(return_value=[])
 
         mts = MagicMock()
@@ -3332,7 +3333,7 @@ class TestMissionPhaseSourcePrime:
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
 
         sensor = MagicMock(spec=RoombaMissionProgress)
-        sensor._config_entry = MagicMock()
+        sensor._config_entry = make_entry()
 
         data = MagicMock()
         data.roomba_reported_state.return_value = {}

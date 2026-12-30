@@ -15,6 +15,7 @@ test (I2).
 """
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from dataclasses import replace
 import datetime
 import json
@@ -60,7 +61,7 @@ def _prime_entry(records=()):
     for rec in records:
         assert store.append_validated(rec)
     store.async_save = AsyncMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.domain = DOMAIN
     entry.entry_id = ENTRY_ID
     entry.title = "Combo 505"

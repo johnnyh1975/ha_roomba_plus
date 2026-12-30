@@ -5,6 +5,7 @@ tests/test_image_prime.py)."""
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 from custom_components.roomba_plus.models import MapCapability
@@ -32,7 +33,7 @@ def _wire_async_recompute(seg):
 def _entry(drive=True, **runtime):
     """`drive`: run the room segmentation the mission end schedules (4.5.0),
     as the event loop would; other scheduled coroutines are closed."""
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {}
     scheduled = []
 

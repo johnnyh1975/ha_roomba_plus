@@ -2,17 +2,18 @@
 robot (4.6.0, command_watch.py)."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from custom_components.roomba_plus import command_watch as cw
 from custom_components.roomba_plus.models import ConnectionType
-from tests.clients import classic_client
+from tests.clients import classic_client, prime_client
 
 
 def _classic_entry(reported):
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data.roomba = classic_client()
     entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
     entry.runtime_data.frozen_state = cw.FrozenStateDetector()
@@ -22,12 +23,13 @@ def _classic_entry(reported):
 
 
 def _prime_entry(current):
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "E1"
     entry.title = "Robo"
     entry.runtime_data.roomba = None
     entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
     entry.runtime_data.frozen_state = cw.FrozenStateDetector()
+    entry.runtime_data.prime_status_coordinator = MagicMock()
     entry.runtime_data.prime_status_coordinator.data = (
         None if current is None else {"ro-currentstate": current}
     )
@@ -152,7 +154,7 @@ class TestTheFrozenStateIsReported:
         hass.bus.async_fire.assert_not_called()
 
     def test_no_detector_and_no_shadow_are_harmless(self):
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.frozen_state = None
         cw.note_state(MagicMock(), entry, {"phase": "run"})
         cw.note_prime_shadows(MagicMock(), _prime_entry(None), {})
@@ -162,7 +164,7 @@ class TestTheFrozenStateIsReported:
 class TestTheNotDeliveredEvent:
     def test_payload(self):
         hass = MagicMock()
-        entry = MagicMock(entry_id="E1", title="Robo")
+        entry = make_entry(entry_id="E1", title="Robo")
         cw.fire_not_delivered(
             hass, entry, "clean_zone",
             {"phase": "charge", "notReady": 0, "error": 0},
@@ -184,5 +186,6 @@ async def test_sleep_waits():
 
 def test_a_known_prefix_change_is_not_evidence_for_resending_a_command():
     entry = _prime_entry({'cleanMissionStatus': {'cycle': 'none', 'phase': 'charge'}})
+    entry.runtime_data.prime_robot = prime_client()
     entry.runtime_data.prime_robot.topic_prefix_changed = True
     assert cw.mission_status(entry) is None

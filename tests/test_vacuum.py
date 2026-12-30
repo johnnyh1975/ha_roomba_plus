@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 import math
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -33,7 +34,7 @@ from types import SimpleNamespace
 from custom_components.roomba_plus import vacuum as vac
 from custom_components.roomba_plus.const import POSE_POINT_CM_TO_MM
 from homeassistant.components.vacuum import VacuumActivity
-from tests.runtime_data import runtime_data
+from tests.runtime_data import let_robot_report, prime_data, runtime_data
 
 
 _ROOT = Path(__file__).parent.parent / "custom_components" / "roomba_plus"
@@ -158,7 +159,7 @@ def _make_vacuum_entity_v270_ia74_zone(coordinator=None, vacuum_state=None):
     roomba = classic_client()
     roomba.master_state = {"state": {"reported": vacuum_state or {}}}
 
-    entry = MagicMock()
+    entry = make_entry()
     data = MagicMock()
     # The room-cleaning backend awaits this since roombapy 2.x.
     data.roomba = roomba
@@ -257,7 +258,7 @@ class TestSupportedFeaturesGate:
         v.__class__ = RoombaVacuumCarpetBoost
         # Build a proper subclass instance
         roomba = _make_roomba({"carpetBoost": True, "vacHigh": False})
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         entry.runtime_data = data
         cb = built(RoombaVacuumCarpetBoost)
@@ -271,7 +272,7 @@ class TestSupportedFeaturesGate:
         """BraavaJet.supported_features has FAN_SPEED, never CLEAN_AREA."""
         state = {"detectedPad": "reusable"}
         roomba = _make_roomba(state)
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         entry.runtime_data = _make_smart_data()
         bj = built(BraavaJet)
@@ -1050,14 +1051,15 @@ class TestRoomEstimatesTwoPassFromLastCommand:
     def _make_sensor(self, reported: dict):
         from custom_components.roomba_plus.sensor import RoombaMissionProgress
         sensor = built(RoombaMissionProgress)
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = [
             {"id": "21", "name": "Corridoio",
              "time_estimates": {"one_pass_sec": 300, "two_pass_sec": 660}},
             {"id": "1",  "name": "Cucina",
              "time_estimates": {"one_pass_sec": 1320, "two_pass_sec": 2640}},
         ]
-        entry.runtime_data.roomba_reported_state.return_value = reported
+        let_robot_report(entry.runtime_data, reported)
         sensor._config_entry = entry
         return sensor
 
@@ -1173,7 +1175,7 @@ class TestNullRegressionExplicitNulls:
 
     def test_cap_explicit_null_at_init(self):
         roomba = _make_roomba({"cap": None, "sku": "R980020"})
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         entry.runtime_data = _make_smart_data()
         v = IRobotVacuum(roomba, "TEST_BLID", entry)  # must not raise
@@ -1600,14 +1602,12 @@ class TestPrimeActivityStuckOnReturning:
     disappear."""
 
     def _prime_vacuum(self, ro_currentstate: dict):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         v = built(IRobotVacuum)
         v._connection_type = ConnectionType.CLOUD_ONLY
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         entry.runtime_data.prime_status_coordinator.data = {"ro-currentstate": ro_currentstate}
         entry.runtime_data.prime_coordinator.data = None
         v._config_entry = entry
@@ -1685,7 +1685,7 @@ class TestSendVerbIsSharedByTheUniformActions:
         v = built(IRobotVacuum)
         v._connection_type = connection_type
         v._prime_robot = prime_client()
-        v._config_entry = MagicMock()
+        v._config_entry = make_entry()
         # Both clients are async now -- the Prime one always was, the
         # local one since roombapy 2.x. A MagicMock here made the two
         # branches of this very test behave differently for a reason
@@ -1759,7 +1759,7 @@ class TestReturningCorrectionCoversBothBranches:
 
         v = built(IRobotVacuum)
         v._connection_type = ConnectionType.CLOUD_ONLY
-        entry = MagicMock()
+        entry = make_entry(runtime_data=prime_data())
         # The status shadow is ALWAYS seeded here, even when no phase is
         # set. That matters: _prime_cycle_is_idle() deliberately returns
         # False when the shadow is missing -- unknown must not be read as
@@ -1770,6 +1770,7 @@ class TestReturningCorrectionCoversBothBranches:
         status: dict[str, object] = {"cycle": cycle}
         if phase is not None:
             status["phase"] = phase
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": status}
         }
@@ -1895,7 +1896,7 @@ class TestVacuumSubscribesToTheStatusCoordinator:
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         v = built(IRobotVacuum)
-        entry = MagicMock()
+        entry = make_entry()
         subscribed = []
         for name in ("cloud_coordinator", "prime_coordinator", "prime_status_coordinator"):
             coord = MagicMock()
@@ -1966,7 +1967,7 @@ class TestVacuumSubscribesToTheStatusCoordinator:
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         v = built(IRobotVacuum)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.cloud_coordinator = None
         entry.runtime_data.prime_coordinator = None
         entry.runtime_data.prime_status_coordinator = None
@@ -2002,8 +2003,9 @@ class TestDockActivityAttribute:
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         vacuum = built(IRobotVacuum)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"dock": dock}
         }
@@ -2026,13 +2028,11 @@ class TestDockActivityAttribute:
         assert self._activity({"pwState": 601, "pdState": 701, "state": 301}) is None
 
     def test_a_classic_robot_gets_no_attribute(self):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.models import ConnectionType
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         vacuum = built(IRobotVacuum)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
         vacuum._config_entry = entry
 
@@ -2078,8 +2078,9 @@ class TestCleaningModeAttribute:
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         vacuum = built(IRobotVacuum)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {"cleanMissionStatus": status}
         }
@@ -2134,7 +2135,7 @@ class TestCommandsAreRefusedWhileTheDockWorks:
         entity._connection_type = (
             ConnectionType.CLOUD_ONLY if cloud else ConnectionType.LOCAL_PUSH
         )
-        entry = MagicMock()
+        entry = make_entry()
         coordinator = MagicMock()
         coordinator.data = {"ro-currentstate": {}}
         entry.runtime_data.prime_status_coordinator = coordinator
@@ -2221,7 +2222,7 @@ class TestReturnToBaseGoesThroughTheDockGuard:
         entity = built(IRobotVacuum)
         entity._connection_type = ConnectionType.CLOUD_ONLY
         entity._prime_robot = prime_client()
-        entry = MagicMock()
+        entry = make_entry()
         coordinator = MagicMock()
         coordinator.data = {"ro-currentstate": {}}
         entry.runtime_data.prime_status_coordinator = coordinator
@@ -2557,7 +2558,7 @@ class TestAPrimeRobotToppingUpIsNotDocked:
         from custom_components.roomba_plus.vacuum import RoombaVacuum
 
         vac = built(RoombaVacuum)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         vac._config_entry = entry
         vac._connection_type = ConnectionType.CLOUD_ONLY
@@ -2775,7 +2776,8 @@ class TestClassicRobotsGetTheFavouritesAttribute:
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         entity = built(IRobotVacuum)
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.data = {"favorites": raw}
         entry.runtime_data.blid = blid
         entity._config_entry = entry
@@ -3276,7 +3278,7 @@ class TestWhichVacuumClass:
             reported["cap"] = {"carpetBoost": 1}
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": reported}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {}
         entry.runtime_data.connection_type = ConnectionType.LOCAL_PUSH
         entry.runtime_data.roomba = roomba

@@ -523,6 +523,13 @@ def _close_coroutines_handed_to_a_mock_loop():
 
 
 @pytest.fixture(autouse=True)
+def _mocks_in_the_runtime_data_know_their_class(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.runtime_data import mocks_know_their_class
+
+    mocks_know_their_class(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_mission_timer_store(monkeypatch: pytest.MonkeyPatch):
     """Every test gets a mock HA Store behind MissionTimerStore.
 

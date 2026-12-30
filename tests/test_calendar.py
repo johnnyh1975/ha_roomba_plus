@@ -1,6 +1,7 @@
 """v3.4.0 CAL — tests for calendar.py's RoombaScheduleCalendar."""
 from __future__ import annotations
 
+from tests.config_entries import make_entry
 import datetime
 
 from unittest.mock import AsyncMock, MagicMock
@@ -25,7 +26,7 @@ def _make_calendar(vacuum_state: dict | None = None, config_entry=None):
     cal._blid = "TESTBLID"
     cal.vacuum_state = vacuum_state or {}
     if config_entry is None:
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {}
     cal._config_entry = config_entry
     return cal
@@ -39,7 +40,7 @@ class TestAsyncSetupEntry:
         from custom_components.roomba_plus.calendar import async_setup_entry
 
         hass = MagicMock()
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {}
         config_entry.runtime_data.roomba = classic_client()
         config_entry.runtime_data.blid = "TESTBLID"
@@ -235,7 +236,7 @@ class TestZoneLabelsInSummary:
                 },
             ],
         }
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {"smart_zone_labels": {"23": "Kitchen"}}
         cal = _make_calendar(state, config_entry=config_entry)
         start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)  # a Monday
@@ -273,7 +274,7 @@ class TestZoneLabelsInSummary:
         state = {
             "cleanSchedule": {"cycle": ["start"] * 7, "h": [8] * 7, "m": [0] * 7},
         }
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {"smart_zone_labels": {"23": "Kitchen"}}  # irrelevant here
         cal = _make_calendar(state, config_entry=config_entry)
         start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)
@@ -324,7 +325,7 @@ class TestZoneLabelsInSummary:
                 },
             ],
         }
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {
             "smart_zone_labels": {"23": "Kitchen", "24": "Living Room"},
         }
@@ -378,7 +379,7 @@ def _make_prime_calendar(prime_household_id="hh1", prime_robot=None,
 
     cal = PrimeScheduleCalendar.__new__(PrimeScheduleCalendar)
     cal._blid = "TESTBLID"
-    config_entry = MagicMock()
+    config_entry = make_entry()
     config_entry.runtime_data.prime_household_id = prime_household_id
     config_entry.runtime_data.prime_robot = prime_robot or MagicMock()
     coordinator = MagicMock()
@@ -397,6 +398,7 @@ class TestPrimeScheduleCalendarFetchOccurrences:
         during setup) -- must degrade to "no data", never attempt the
         call with None."""
         cal = _make_prime_calendar(prime_household_id=None)
+        cal._config_entry.runtime_data.prime_rest = prime_client()
 
         result = await cal._fetch_occurrences(
             datetime.datetime(2026, 7, 20), datetime.datetime(2026, 7, 27)
@@ -585,7 +587,7 @@ class TestAsyncSetupEntryRoutesByConnectionType:
         from custom_components.roomba_plus.calendar import async_setup_entry
         from custom_components.roomba_plus.models import ConnectionType
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = {}
         config_entry.runtime_data.connection_type = ConnectionType.CLOUD_ONLY
         config_entry.runtime_data.blid = "BLID123"
@@ -625,7 +627,7 @@ class TestThePrimeCalendarIsDrivenByTheCoordinator:
 
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "BLID"
         entry.runtime_data.prime_household_id = "HH"
         coordinator = MagicMock()
@@ -727,7 +729,7 @@ class TestAFailedReadDoesNotCostTheCalendarEntity:
 
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.blid = "B"
         coordinator = MagicMock()
         coordinator.data = []
@@ -790,7 +792,7 @@ class TestCalendarEventsCanBeEdited:
 
         cal = object.__new__(PrimeScheduleCalendar)
         cal.hass = MagicMock()
-        cal._config_entry = MagicMock()
+        cal._config_entry = make_entry()
         cal._room_names = lambda: (
             {"13": "Küche", "10": "Flur"} if rooms is None else rooms
         )
@@ -1025,7 +1027,8 @@ class TestAnInterimDockDoesNotEndTheEvent:
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
         cal = object.__new__(PrimeScheduleCalendar)
-        entry = MagicMock()
+        entry = make_entry()
+        entry.runtime_data.prime_status_coordinator = MagicMock()
         entry.runtime_data.prime_status_coordinator.data = {
             "ro-currentstate": {
                 "cleanMissionStatus": {"phase": phase, "cycle": cycle}
@@ -1205,7 +1208,7 @@ class TestTheCalendarViewIsActuallyFilled:
         cal = object.__new__(PrimeScheduleCalendar)
         cal._fetch_room_names = AsyncMock(return_value={"11": "Kitchen"})
         cal._fetch_occurrences = AsyncMock(return_value=occurrences)
-        cal._config_entry = MagicMock()
+        cal._config_entry = make_entry()
         import datetime as dt
 
         return await PrimeScheduleCalendar.async_get_events(
@@ -1263,7 +1266,6 @@ class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
 
     def _calendar(self, existing="WEEKLY"):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
@@ -1272,7 +1274,7 @@ class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
             schedule_id="S1",
             options=SimpleNamespace(frequency=existing),
         )
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_schedule_coordinator=SimpleNamespace(
                 data=[("C1", [schedule])]
@@ -1305,12 +1307,11 @@ class TestCalendarSummariesUseEveryNameSource:
 
     def _names(self, coordinator_names, bundle_names):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
         entity = object.__new__(PrimeScheduleCalendar)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_room_names=bundle_names)
         entity._config_entry = entry
         coordinator = SimpleNamespace(room_names=coordinator_names)
@@ -1352,7 +1353,7 @@ class TestRoomNamesComeFromEveryMap:
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
         entity = object.__new__(PrimeScheduleCalendar)
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity.hass = MagicMock()
 
         fake_backend = MagicMock()
@@ -1399,7 +1400,7 @@ class TestRoomNamesComeFromEveryMap:
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
 
         entity = object.__new__(PrimeScheduleCalendar)
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity.hass = MagicMock()
         fake_backend = MagicMock()
         fake_backend._all_map_ids = AsyncMock(return_value=["M1", "M2"])
@@ -1484,14 +1485,13 @@ class TestZonesCanBeNamedInACalendarEvent:
     @staticmethod
     def _entity(coordinator_rooms, runtime_names):
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.calendar import (
             PrimeScheduleCalendar,
         )
 
         entity = PrimeScheduleCalendar.__new__(PrimeScheduleCalendar)
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_schedule_coordinator=SimpleNamespace(
                 room_names=coordinator_rooms, room_names_by_map={}, data=[],
@@ -1704,10 +1704,12 @@ class TestClassicReadsBydayToo:
 def _classic(reported=None, roomba="default"):
     c = cal.RoombaScheduleCalendar.__new__(cal.RoombaScheduleCalendar)
     c.vacuum_state = reported if reported is not None else {"cleanSchedule2": []}
-    c._config_entry = MagicMock()
+    c._config_entry = make_entry()
     if roomba == "default":
-        roomba = classic_client()
-        roomba.set_preference = AsyncMock()
+        # A robot that reports what it was sent, as a real one does.
+        roomba = classic_client(master_state={"state": {"reported": c.vacuum_state}})
+        roomba.set_preference = AsyncMock(side_effect=lambda key, value: roomba.master_state.update(
+            state={"reported": {key: value}}))
     c._config_entry.runtime_data.roomba = roomba
     return c
 
@@ -1722,7 +1724,7 @@ def _at(day: int, hour: int = 9) -> dt.datetime:
 
 def _prime(rooms=None):
     c = cal.PrimeScheduleCalendar.__new__(cal.PrimeScheduleCalendar)
-    c._config_entry = MagicMock()
+    c._config_entry = make_entry()
     c.hass = MagicMock()
     c._room_names = lambda: dict(rooms or {"3": "Kitchen", "5": "Hall"})
     c._existing_frequency = lambda uid: "WEEKLY"
@@ -1785,6 +1787,19 @@ class TestClassicCalendarWrites:
         key, value = c._config_entry.runtime_data.roomba.set_preference.await_args.args
         assert key == "cleanSchedule2"
         assert isinstance(value, list) and len(value) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_robot_that_does_not_report_the_schedule_is_no_error(self, monkeypatch, caplog):
+        """Sent, but not confirmed: the log says why the calendar lags."""
+        from custom_components.roomba_plus import classic_schedule_actions
+
+        monkeypatch.setattr(classic_schedule_actions, "CONFIRM_S", 0)
+        caplog.set_level("INFO")
+        c = _classic({"cleanSchedule2": []})
+        c._config_entry.runtime_data.roomba.set_preference = AsyncMock()
+        await c.async_create_event(dtstart=_at(0), summary="Morning")
+        c._config_entry.runtime_data.roomba.set_preference.assert_awaited_once()
+        assert "has not reported the schedule the calendar sent" in caplog.text
 
     @pytest.mark.asyncio
     async def test_moving_an_entry_to_another_day_drops_the_old_day(self):
@@ -1942,7 +1957,7 @@ class TestTheMaintenanceCalendar:
         from custom_components.roomba_plus.calendar import async_setup_entry
         from custom_components.roomba_plus.models import ConnectionType
 
-        config_entry = MagicMock()
+        config_entry = make_entry()
         config_entry.options = options
         config_entry.runtime_data.connection_type = kind or ConnectionType.LOCAL_PUSH
         config_entry.runtime_data.blid = "B"
@@ -1971,7 +1986,7 @@ class TestTheMaintenanceCalendar:
 
         from custom_components.roomba_plus.calendar import RoombaMaintenanceCalendar
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.maintenance = SimpleNamespace(items=items)
         cal = RoombaMaintenanceCalendar(None, "B", entry)
         cal.hass = MagicMock()
@@ -2109,7 +2124,7 @@ class TestSchedulesOnTwoFloors:
             room_names_by_map={"M1": {"10": "Dining Room", "12": "Kitchen"},
                                "M2": {"10": "Master Bedroom"}},
         )
-        entry = MagicMock(runtime_data=data)
+        entry = make_entry(runtime_data=data)
         return PrimeScheduleCalendar("0123456789ABCDEF", entry)
 
     @pytest.mark.parametrize("typed", ["map", "wrapped", "no map", False])

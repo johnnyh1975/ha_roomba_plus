@@ -11,6 +11,7 @@ places where being wrong is expensive: the lock discipline, the
 sole-occupant decision, and never writing from a read that failed.
 """
 
+from tests.config_entries import make_entry
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -64,7 +65,7 @@ class _Harness:
             prime_household_id="HH", prime_schedule_coordinator=MagicMock(),
         )
         data.prime_schedule_coordinator.async_request_refresh = AsyncMock()
-        self.entry = MagicMock()
+        self.entry = make_entry()
         self.entry.entry_id = "E1"
         self.entry.runtime_data = data
 
@@ -268,7 +269,7 @@ class TestFourSilentSignatureBugs:
                     {"type": "rid", "region_id": "11", "params": {}}]}}],
             },
         })
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "E1"
         robot = prime_client()
         entry.runtime_data = runtime_data(
@@ -666,7 +667,7 @@ class TestResolveRooms:
     """
 
     def _entry(self, room_names=None):
-        entry = MagicMock()
+        entry = make_entry()
         coordinator = MagicMock()
         coordinator.room_names = room_names or {}
         entry.runtime_data.prime_schedule_coordinator = coordinator
@@ -717,7 +718,7 @@ def _entry(containers):
     robot.create_schedules = AsyncMock()
     robot.update_schedules = AsyncMock()
     robot.delete_schedule = AsyncMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.entry_id = "e1"
     entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, prime_household_id="h1",
                                          prime_room_names={"11": "Kitchen", "13": "Hall"},
@@ -1037,7 +1038,7 @@ class TestCommandShaping:
 class TestResolveRoomsCoverage:
 
     def _entry(self):
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(
             room_names={"11": "Kitchen", "13": "Hall"}, room_names_by_map={})
         return entry
@@ -1297,7 +1298,7 @@ class TestRoomsReview49:
 
     @staticmethod
     def _entry(room_names=None):
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {}, room_names_by_map={})
         return entry
 
@@ -1397,7 +1398,7 @@ class TestRoomsReview49Round2:
 
     @staticmethod
     def _entry(room_names=None):
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names=room_names or {}, room_names_by_map={})
         return entry
 
@@ -1478,7 +1479,7 @@ class TestRoomsReview49Round2Code:
 
     @staticmethod
     def _entry():
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={"11": "Kitchen"}, room_names_by_map={})
         return entry
 
@@ -1632,7 +1633,7 @@ class TestARoomAddedTakesTheSchedulesSettings:
 
     @staticmethod
     def _entry():
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(room_names={}, room_names_by_map={})
         return entry
 
@@ -1686,7 +1687,7 @@ class TestARoomAddedTakesTheSchedulesSettings:
         """Review of 4.9.0b5, C4: "Hall" is 5 on the schedule's map and 2
         on the newest one, which the flat names keep."""
         mop = self._mop_only()
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(
             room_names={"2": "Hall"},
             room_names_by_map={"map1": {"5": "Hall"}, "map2": {"2": "Hall"}},
@@ -1702,7 +1703,7 @@ class TestARoomAddedTakesTheSchedulesSettings:
         from homeassistant.exceptions import ServiceValidationError
 
         mop = self._mop_only()
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.prime_schedule_coordinator = SimpleNamespace(
             room_names={"9": "Attic"},
             room_names_by_map={"map1": {"5": "Hall"}, "map2": {"9": "Attic"}},

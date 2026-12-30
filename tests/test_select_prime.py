@@ -11,6 +11,7 @@ tests into loops: a loop that fails tells you the class failed, a
 parametrized case tells you which value did.
 """
 
+from tests.config_entries import make_entry
 import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -24,7 +25,7 @@ import inspect
 from homeassistant.components.select import SelectEntity
 from tests.clients import prime_client
 from tests.entities import built
-from tests.runtime_data import runtime_data
+from tests.runtime_data import prime_data, runtime_data
 
 class TestTheSixControlsFromIssue46:
     """Six rw-settings pickers, built from the vendor's own enums rather
@@ -672,7 +673,6 @@ class TestAValueOutsideTheListIsShown:
         testing tests nothing.
         """
         from types import SimpleNamespace
-        from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.select_prime import (
             PAD_WASH_AREA_INTERVALS,
@@ -704,7 +704,7 @@ class TestAValueOutsideTheListIsShown:
         coordinator = SimpleNamespace(
             data={"rw-settings": {"pwAreaInterval": reported}}
         )
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data.prime_status_coordinator = coordinator
         return entity
 
@@ -773,7 +773,7 @@ def _select(last_command=None, restored=None):
     )
     from custom_components.roomba_plus.models import ConnectionType  # noqa: PLC0415
 
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data = runtime_data(
         connection_type=ConnectionType.CLOUD_ONLY,
         prime_status_coordinator=SimpleNamespace(
@@ -946,13 +946,12 @@ class TestSuctionOnTheVacuumCard:
 
     def _vacuum(self, *, prime=True, suction=None):
         from types import SimpleNamespace  # noqa: PLC0415
-        from unittest.mock import MagicMock  # noqa: PLC0415
 
         from custom_components.roomba_plus.vacuum import IRobotVacuum
 
         entity = built(IRobotVacuum)
         entity._prime_robot = prime_client() if prime else None
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(
             prime_robot=entity._prime_robot, prime_rest=entity._prime_robot,
             prime_status_coordinator=SimpleNamespace(
@@ -1083,7 +1082,7 @@ def _map_select(*, versions=None, selected=None, restore=None):
     entity._names = {}
     robot = prime_client()
     robot.get_active_map_versions.return_value = versions or []
-    entry = MagicMock()
+    entry = make_entry()
     entry.runtime_data = runtime_data(
         prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
     )
@@ -1451,7 +1450,7 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
 
 def _zone(segments=None, selected=None):
     """Through the constructor (AGENTS.md rule 3; review of 1706010, F8)."""
-    entry = MagicMock()
+    entry = make_entry(runtime_data=prime_data())
     entry.entry_id = "e1"
     z = sp.PrimeZoneSelect("PRIMESEL01", entry)
     z.hass = MagicMock()
@@ -1718,7 +1717,7 @@ class TestSettingSelect:
 
     def _s(self, robot):
         s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_robot = robot
         s._config_entry.runtime_data.prime_rest = s._config_entry.runtime_data.prime_robot
         s.entity_description = SimpleNamespace(key="clean_mode", wire_key="cleanMode", model_attr="clean_mode")
@@ -1746,7 +1745,7 @@ class TestCleaningModeSelect:
 
     def _s(self, *, shadows=None, vacuum_state=None, restored=None):
         s = built(sp.PrimeCleaningModeSelect)
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_status_coordinator = (
             None if shadows is None else _status(shadows))
         s._config_entry.runtime_data.roomba = None
@@ -1796,11 +1795,11 @@ async def test_a_prime_select_detaches_what_it_attaches(cls, monkeypatch):
     monkeypatch.setattr(IRobotEntity, "async_added_to_hass", AsyncMock())
     monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend", lambda *_a: None)
     e = cls.__new__(cls)
-    e._config_entry = MagicMock()
+    e._config_entry = make_entry(runtime_data=prime_data())
     e._config_entry.entry_id = "e1"
     e._blid = "PRIMESEL01"
     e.hass = MagicMock()
-    e._segments, e._selected, e._restored = {}, None, None
+    e._segments, e._selected, e._restored, e._restore = {}, None, None, None
     e._segment_maps, e._robot_on_map, e._robot_map_is_live = {}, None, False
     e._names, e._maps = {}, {}
     e.async_on_remove = MagicMock()
@@ -1897,7 +1896,7 @@ class TestSettingShown:
 
     def _s(self, raw):
         s = sp.PrimeSettingSelect.__new__(sp.PrimeSettingSelect)
-        s._config_entry = MagicMock()
+        s._config_entry = make_entry()
         s._config_entry.runtime_data.prime_status_coordinator = _status({"rw-settings": raw} if raw is not None else {})
         s.entity_description = SimpleNamespace(key="k", wire_key="k", model_attr="clean_mode")
         s._values = {1: "quiet"}
@@ -1995,7 +1994,7 @@ class TestTheSuctionLevelGoesWithTheStart:
             blid="0123456789ABCDEF", prime_robot=robot,
             prime_status_coordinator=SimpleNamespace(data=shadows),
         )
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e"
         entry.runtime_data = data
         description = next(d for d in sp.PRIME_SELECTS if d.key == "prime_suction_level")
@@ -2056,7 +2055,7 @@ def test_the_zone_select_names_each_zones_room():
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room", "Gone": "Hall"}}
-    entry = MagicMock(runtime_data=data, options={}, data={})
+    entry = make_entry(runtime_data=data, options={}, data={})
     select = PrimeZoneSelect("0123456789ABCDEF", entry)
     select._segments = {"Living room": "rid_MAP-1/3", "Rug": "zid_MAP-1/200"}
 
@@ -2077,7 +2076,7 @@ def test_a_zone_takes_the_room_of_its_own_map():
         "MAP-1": {"Rug": "Living room"},
         "MAP-2": {"Rug": "Bedroom", "Mat": "Study"},
     }
-    entry = MagicMock(runtime_data=data, options={}, data={})
+    entry = make_entry(runtime_data=data, options={}, data={})
     select = PrimeZoneSelect("0123456789ABCDEF", entry)
     select._segments = {"Rug": "zid_MAP-1/200", "Mat": "rid_MAP-2/zid_7", "Old": "zid_9"}
     data.prime_zone_rooms["MAP-3"] = {"Old": "Hall"}
@@ -2099,7 +2098,7 @@ async def test_a_zone_name_two_floors_share_keeps_its_room(monkeypatch):
         connection_type=ConnectionType.CLOUD_ONLY,
     )
     data.prime_zone_rooms = {"MAP-1": {"Rug": "Living room"}, "MAP-2": {"Rug": "Bedroom"}}
-    entry = MagicMock(runtime_data=data, options={}, data={})
+    entry = make_entry(runtime_data=data, options={}, data={})
     segments = [SimpleNamespace(name="Rug", id="zid_MAP-1/200"),
                 SimpleNamespace(name="Rug", id="zid_MAP-2/7")]
     monkeypatch.setattr(room_cleaning, "async_get_room_cleaning_backend",
@@ -2123,7 +2122,7 @@ async def test_a_new_zone_room_is_written_after_the_rooms_map_signals():
 
     data = RoombaData(blid="0123456789ABCDEF", prime_robot=prime_client(),
                       connection_type=ConnectionType.CLOUD_ONLY)
-    entry = MagicMock(runtime_data=data, options={}, data={})
+    entry = make_entry(runtime_data=data, options={}, data={})
     select = PrimeZoneSelect("0123456789ABCDEF", entry)
     select._segments = {"Living room": "rid_MAP-1/3", "Rug": "zid_MAP-1/200"}
     select._async_load_segments = AsyncMock()   # the segments stay

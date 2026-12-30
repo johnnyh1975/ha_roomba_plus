@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 
+from tests.config_entries import make_entry
 import asyncio
 import datetime
 import pytest
@@ -163,7 +164,7 @@ class _FakeEntry(EntryTasksViaHass):
 
 def _make_pm(person_ids: list[str] | None = None) -> PresenceManager:
     hass = MagicMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {
         "presence_entities": person_ids if person_ids is not None else ["person.alice"],
         "away_delay_min": 5,
@@ -184,7 +185,7 @@ def _dt(days_ago: int = 0, hour: int = 10, weekday_offset: int = 0) -> datetime_
 def _make_manager_v250_presence() -> PresenceManager:
     """Build a PresenceManager with minimal mocks."""
     hass = MagicMock()
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = {"presence_entities": ["person.alice"]}
     return PresenceManager(hass, entry)
 
@@ -583,7 +584,7 @@ class TestRoombaOptimalCleanWindow:
         from custom_components.roomba_plus.sensor import RoombaOptimalCleanWindow
         roomba = classic_client()
         roomba.master_state = {"state": {"reported": {}}}
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data.presence_manager = pm
         entry.runtime_data.blid = "BLID"
         roomba.address = "192.0.2.10"
@@ -958,7 +959,7 @@ class TestPresenceWindowsALG1:
         from custom_components.roomba_plus.presence_manager import PresenceManager
         from custom_components.roomba_plus.const import CONF_PRESENCE_ENTITIES
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {CONF_PRESENCE_ENTITIES: person_ids}
         entry.runtime_data = MagicMock()
 
@@ -1067,7 +1068,7 @@ class TestGateBlocked:
 
     def _make_dtm(self, options: dict, state_overrides: dict | None = None):
         from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {"demand_cleaning_enabled": True, **options}
         data = MagicMock()
         reported = {"cleanMissionStatus": {"cycle": "none"}, **(state_overrides or {})}
@@ -1177,7 +1178,7 @@ class TestTheCleanDelayIsHonoured:
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
         manager = PresenceManager(MagicMock(), MagicMock())
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {
             "clean_delay_min": clean_delay,
             "presence_mode": "away_only",
@@ -1254,7 +1255,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
 
         mgr = PresenceManager(MagicMock(), MagicMock())
         robot = prime_client()
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         entry.runtime_data = runtime_data(
             prime_robot=robot, prime_rest=robot, prime_household_id="HH"
@@ -1346,7 +1347,7 @@ class TestPrimePausesSchedulesInsteadOfHolding:
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
         mgr = PresenceManager(MagicMock(), MagicMock())
-        entry = MagicMock()
+        entry = make_entry()
         entry.runtime_data = runtime_data(prime_robot=None, prime_rest=None)
         mgr._entry = entry
         mgr._set_sched_hold = AsyncMock()
@@ -1421,7 +1422,7 @@ class TestPresenceOnPrimeDoesNotReachForALocalRobot:
 def _presence(hass, options):
     from custom_components.roomba_plus.presence_manager import PresenceManager
 
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = options
     entry_tasks_via_hass(entry, hass)
     return PresenceManager(hass, entry)
@@ -1826,11 +1827,9 @@ class TestThePauseOutlivesARestart:
         }})
 
     async def _manager(self, hass, robot):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         entry.runtime_data = runtime_data(
             roomba=None, prime_robot=robot, prime_rest=robot, prime_household_id="HH"
@@ -1930,11 +1929,9 @@ class TestReview483:
 
     @staticmethod
     async def _manager(hass, robot, *, blid="A", options=None):
-        from unittest.mock import MagicMock
-
         from custom_components.roomba_plus.presence_manager import PresenceManager
 
-        entry = MagicMock()
+        entry = make_entry()
         entry.entry_id = "e1"
         entry.options = options or {}
         entry.runtime_data = runtime_data(

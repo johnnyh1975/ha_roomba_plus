@@ -8,6 +8,7 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
+from tests.config_entries import make_entry
 import datetime
 import collections
 import itertools
@@ -59,7 +60,7 @@ from tests.runtime_data import runtime_data
 
 
 def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
-    entry = MagicMock()
+    entry = make_entry()
     entry.options = dict(options or {})
     cloud = MagicMock()
     cloud.floor_plan_version = MagicMock(return_value=version)
@@ -2512,6 +2513,21 @@ class TestHandleDockContactConfirmed:
         assert rps.dock_theta_count == 1
         assert rps.dock_theta_baseline == pytest.approx(33.0)
 
+    def test_a_known_dock_heading_turns_the_path(self):
+        """Measured 0 degrees where the dock is known to give 10."""
+        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
+        entity = _make_map_entity()
+        rps = RobotProfileStore()
+        while not rps.dock_theta_baseline_ready:
+            rps.update_dock_theta_baseline(10.0)
+        entity._config_entry.runtime_data.robot_profile_store = rps
+        entity._mission_points, entity._mission_thetas = [(10.0, 0.0)], [0.0]
+        entity._last_dock_anchor_index, entity._dock_anchor_buffering = 0, False
+
+        entity._handle_dock_contact_confirmed()
+
+        assert entity._mission_thetas == [pytest.approx(10.0)]
+
     def test_empty_segment_is_a_safe_noop(self):
         """Fall B with nothing new since the last anchor — must not
         crash or misbehave."""
@@ -3382,7 +3398,7 @@ class TestGridAtMissionEnd:
             missions_seen=3, paths=[], learned_paths=[],
         )
         assert any("trigger_zone_issue" in s for s in scheduled)
-        assert any("async_save" in s for s in scheduled)
+        seg.async_save.assert_called_once()
         # A new picture once the areas are back (review, 4.5.0).
         assert any("coverage_signal" in s for s in scheduled)
         assert m._cache is None
@@ -3799,7 +3815,7 @@ def _make_entity_m(
         entity._config_entry = None
         return entity, None
 
-    config_entry = MagicMock()
+    config_entry = make_entry()
     entity._config_entry = config_entry
     data = config_entry.runtime_data
     data.blid = "0123456789ABCDEF0123456789ABCDEF"
@@ -3810,7 +3826,7 @@ def _make_entity_m(
     data.outline_store = None
 
     if cloud_coordinator:
-        cc = data.cloud_coordinator
+        cc = data.cloud_coordinator = MagicMock()
         cc.missions = cc.cloud_missions = cloud_missions(raw_records if raw_records is not None else [])
         cc.api.get_pmap_umf = AsyncMock(return_value=_MISSION_UMF)
     else:
@@ -4429,6 +4445,7 @@ class TestRequestedPositionsOnTheCleaningMap:
         aligner._regions = [{"id": "r1", "name": "Kitchen"}]
         aligner._room_polygons = {"r1": [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]}
         entry.runtime_data.umf_aligner = aligner
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.regions = []
         renderer._mm_to_px_fit.side_effect = lambda x, y: (int(x), int(y))
         m._handle_pose({"point": {"x": 10, "y": 20}, "theta": 0})
@@ -4494,6 +4511,7 @@ class TestRequestedPositionsOnTheCleaningMap:
         aligner.keepout_polygon_umf.return_value = [(0, 0), (1000, 0), (1000, 500)]
         aligner.umf_to_pose.side_effect = AssertionError("not the aligner's frame")
         entry.runtime_data.umf_aligner = aligner
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.keepout_zones = [{"id": "k"}]
         entry.runtime_data.cloud_coordinator.observed_zone_centroids = [
             {"x": 300.0, "y": 200.0},
@@ -4578,6 +4596,7 @@ class TestTheRequestedPathTurnsBackWithTheApp:
     def _turned_entity(self, umf):
         m, renderer, entry, _s = self._base._entity()
         renderer._cfg.mirror_x = False
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = umf
         return m, renderer, entry
 
@@ -4666,6 +4685,7 @@ class TestTheTurnFollowsTheSetting:
 
         m, _r, entry, scheduled = TestRequestedPositionsOnTheCleaningMap()._entity()
         m._renderer = MapRenderer(RendererConfig(size_px=600, scale=10.0, mirror_x=True))
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = self.QUARTER
         entry.options = MappingProxyType({"live_path_turn": setting})
         return m, entry, scheduled
@@ -5217,7 +5237,7 @@ class TestTheRoomsMapTurnsWithTheOtherPictures:
             room_polygons_umf=self.ROOMS, aligned=False, pmap_version_id="v1",
             rid_to_name=lambda: {},
         )
-        entry = MagicMock()
+        entry = make_entry()
         entry.options = {"map_rotation": rotation}
         entry.runtime_data.umf_aligner = aligner
         entity._config_entry = entry
@@ -5470,6 +5490,7 @@ class TestTheMapFeedsRoomTracking:
 
         m, renderer, entry, _s = self._base._entity()
         renderer._cfg.mirror_x = True
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = {}
         aligner = MagicMock(aligned=True)
         aligner.room_name_at.return_value = "Salon"
@@ -5485,6 +5506,7 @@ class TestTheMapFeedsRoomTracking:
         from custom_components.roomba_plus.position_room import PositionRoomTracker
 
         m, _renderer, entry, _s = self._base._entity()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = {}
         entry.runtime_data.umf_aligner = MagicMock()
         entry.runtime_data.position_room = PositionRoomTracker()
@@ -5494,6 +5516,7 @@ class TestTheMapFeedsRoomTracking:
 
     def test_nothing_without_a_tracker(self):
         m, _renderer, entry, _s = self._base._entity()
+        entry.runtime_data.cloud_coordinator = MagicMock()
         entry.runtime_data.cloud_coordinator.umf_data = {}
         entry.runtime_data.position_room = None
         m._handle_live_position(self._pos(1.0, 1.0))
@@ -5756,7 +5779,7 @@ class TestTheMapEntityBuildsThe900SeriesLayout:
         entity._map_capability = capability
         entity._renderer = MagicMock()
         entity._renderer._cfg.robot_diameter_mm = 353
-        entity._config_entry = MagicMock()
+        entity._config_entry = make_entry()
         entity._config_entry.runtime_data.room_seg_store = seg
         entity._config_entry.runtime_data.trajectory_store = lanes
         entity._config_entry.options = options or {}
@@ -6006,8 +6029,7 @@ class TestTheFloorPlansAreSetUp:
         data.renderer = _renderer()
         data.roomba = classic_client(master_state={"state": {"reported": {}}})
         data.blid = "0123456789ABCDEF"
-        data.has_cloud = has_cloud
-        data.cloud_coordinator = MagicMock(data=cloud_data)
+        data.cloud_coordinator = MagicMock(data=cloud_data) if has_cloud else None
         added = []
         with patch.object(img, "async_remove_deleted_floor_plans") as remove:
             await img.async_setup_entry(hass, entry, lambda ents, *a, **k: added.extend(ents))
@@ -6063,7 +6085,7 @@ class TestTheFloorPlansOfDeletedMaps:
             _reg("image", "roomba_plus_FEDCBA9876543210_floor_plan_map-gone"),
         ]
         registry = MagicMock()
-        entry = MagicMock(entry_id="e1")
+        entry = make_entry(entry_id="e1")
         with patch.object(er, "async_get", return_value=registry), \
              patch.object(er, "async_entries_for_config_entry", return_value=entries):
             removed = img.async_remove_deleted_floor_plans(
