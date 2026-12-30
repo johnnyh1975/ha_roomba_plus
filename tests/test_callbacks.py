@@ -4171,9 +4171,10 @@ class TestHowAMissionEnds:
     """The result `_confirm_mission_end` hands the record, case by case.
     Decision logic on a MissionState, with the record write captured."""
 
-    @staticmethod
-    def _end(monkeypatch, *, error=0, stuck=False, nstuck=1, finished=False,
-             recovered=None, cleared_ago=None, home_for_battery=False, error_code=0):
+    @classmethod
+    def _end(cls, monkeypatch, *, error=0, stuck=False, nstuck=1, finished=False,
+             recovered=None, cleared_ago=None, home_for_battery=False, error_code=0,
+             counted=None):
         from types import SimpleNamespace
 
         from custom_components.roomba_plus import callbacks as cb
@@ -4204,10 +4205,33 @@ class TestHowAMissionEnds:
         )
         cb._confirm_mission_end(
             ms, MagicMock(), entry, end_gate_passes=True, looks_like_end=True,
-            mission={"phase": "charge", "cycle": "none", "error": error},
+            mission={"phase": "charge", "cycle": "none", "error": error, "nMssn": 667},
             phase="charge", reported={"bbrun": {"nStuck": nstuck, "nPicks": 0}},
+            counters=cls._counters(counted),
         )
         return captured
+
+    @staticmethod
+    def _counters(counted):
+        """The robot's counters, with mission 667 counted in `counted`."""
+        from custom_components.roomba_plus.mission_counters import MissionCounters
+
+        if counted is None:
+            return None
+        counters = MissionCounters()
+        before = {"nMssn": 666, "nMssnOk": 528, "nMssnC": 25, "nMssnF": 113}
+        counters.note(before)
+        counters.note({**before, "nMssn": 667, counted: before[counted] + 1})
+        return counters
+
+    @pytest.mark.parametrize(("counted", "result"), [
+        ("nMssnF", "stuck_and_abandoned"), ("nMssnOk", "stuck_and_resumed"),
+    ])
+    def test_a_failed_mission_did_not_resume(self, monkeypatch, counted, result):
+        """@msva17's j7+ (#286): the way to the room was blocked, it drove
+        home itself and counted the mission as failed."""
+        captured = self._end(monkeypatch, stuck=True, finished=True, counted=counted)
+        assert captured["result_override"] == result
 
     @pytest.mark.parametrize(("case", "done"), [
         ({"nstuck": 0}, [1]),

@@ -1232,8 +1232,15 @@ def _confirm_mission_end(
             # cloud's drive to the dock, and there at once. A Braava m6
             # freed by hand cleaned on for 20 minutes and docked, and was
             # recorded abandoned (@msva17, #286).
+            # BUT NOT WHERE THE ROBOT COUNTS IT AS FAILED. @msva17's j7+
+            # found the way to a room blocked twice, drove home itself and
+            # counted both missions in `nMssnF`: one was stored as `stuck`,
+            # the other as resumed, by whether the periodic recheck saw the
+            # late `nStuck`. A robot that did resume counts `nMssnOk`.
             _resumed = (
-                True if ms.finished_by_robot
+                False if counters is not None
+                and counters.finished(mission.get("nMssn") or 0) is False
+                else True if ms.finished_by_robot
                 else _mission_recovered_after_stuck(entry, mission, ms.stuck_at)
             )
             if _resumed is not None:
