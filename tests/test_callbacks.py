@@ -5781,6 +5781,14 @@ class TestSeedMaintenanceBaselines:
         cb._seed_maintenance_baselines(entry, reported)
         assert store.filter_baseline_seeded is False
 
+    def test_the_hours_of_an_earlier_message_count(self):
+        """A message carries only what changed."""
+        store = self._store()
+        entry, reported = _seed_entry(store)
+        entry.runtime_data.roomba.master_state = {"state": {"reported": reported}}
+        cb._seed_maintenance_baselines(entry, {"cleanMissionStatus": {"phase": "run"}})
+        assert store.side_brush_reset_hr == 500
+
     def test_nothing_to_seed_saves_nothing(self):
         store = self._store(filter=True, brush=True, side_brush=True, clean_base_bag=True)
         entry, reported = _seed_entry(store)
