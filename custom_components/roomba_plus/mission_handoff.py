@@ -1,21 +1,7 @@
-"""When a Classic robot is ready for its next mission.
+"""When a Classic robot is ready for its next mission. Works on the robot's
+messages and a clock, without Home Assistant.
 
-A SCRIPT THAT SENDS ROOM AFTER ROOM needs to know when the robot will
-take the next one. Docked is not enough. After every mission a Smart Map
-robot saves its map (`notReady` 39, "Saving map"), loads it again (68,
-"Downloading map", with a new `pmaps` version) and only then reports 0.
-Between the two it reports 0 for a moment. A command in that window was
-accepted and dropped: the robot went back to charging and the room
-counted as done (@msva17, J9+ and Braava jet m6 taking turns, #286).
-
-In the recordings the map work starts up to a minute after the dock
-(a J9+ reports 0 for 30 s first) and ends 25-110 s after it; an i7
-loaded its map twice, 14 s apart. Hence: after a mission, ready once
-the map has been loaded again and `notReady` has stayed 0 for
-READY_HOLD_SEC; a robot without a Smart Map, or one whose map work does
-not show within SETTLE_MAX_SEC, only needs the hold.
-
-Pure: fed with the robot's messages and a clock, no Home Assistant.
+Why: docs/development/waiting-starts.md#docked-is-not-ready
 """
 
 from __future__ import annotations
@@ -26,15 +12,11 @@ from typing import Any, Final
 NOT_READY_MAP_SAVING: Final = 39
 #: `notReady` while the robot loads its map again after a mission.
 NOT_READY_MAP_LOADING: Final = 68
-#: Not ready because of its map work: `waiting_for` says `map`, not
-#: `robot` (the card asked, 11.12.).
+#: Map work: `waiting_for` says `map`, not `robot`.
 NOT_READY_MAP_WORK: Final = frozenset({NOT_READY_MAP_SAVING, NOT_READY_MAP_LOADING})
-#: How long `notReady` must stay 0: the flashes between the map's save
-#: and its load last under a second; an i7's second load came 14 s after
-#: the first.
+#: How long `notReady` must stay 0; an i7 loads its map twice, 14 s apart.
 READY_HOLD_SEC: Final = 15.0
-#: A Smart Map robot whose map work has not shown by then is not waited
-#: for any longer.
+#: After this there is no map work to wait for.
 SETTLE_MAX_SEC: Final = 300.0
 
 #: Why the robot is not ready: the `waiting_for` attribute.
@@ -55,15 +37,11 @@ class ReadyForMission:
         self._not_ready = 0
         #: When `notReady` last became 0; at the start, long enough ago.
         self._zero_since: float | None = now - READY_HOLD_SEC
-        #: Since when the robot has been back from a mission, while its
-        #: map work is not done.
+        #: Back from a mission since then, its map work not done.
         self._settling_since: float | None = None
         self._map_loaded = False
         self._pmaps: Any = None
-        #: The open cycle cleaned (`run`): only then is there map work
-        #: after it. Emptying the bin (`evac`) or being sent home leaves
-        #: none, and waiting the five minutes for it held a start back
-        #: for nothing (review of C10/C11, C5).
+        #: The open cycle cleaned (`run`): only then is there map work after it.
         self._ran = False
 
     def message(self, reported: dict[str, Any], now: float) -> None:

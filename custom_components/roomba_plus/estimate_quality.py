@@ -1,23 +1,11 @@
-"""How good a time estimate is (4.6.0, B11).
+"""How good a time estimate is.
 
-An estimate of 12 minutes from one run and one from forty runs that never
-varied by more than a minute read the same on a dashboard. This says
-which is which, from three things Roomba+ has:
+`rating`: `high` from five runs with a spread within 15 % of the mean,
+`medium` from three within 30 %, else `low`; `none` without runs of our
+own.
 
-- RUNS: how many measurements the room's mean holds (room_times);
-- SPREAD: their standard deviation, from the runs since 4.6.0 -- a
-  figure learned before has a mean and a count but no record of how
-  the runs varied, so its spread starts with the next run;
-- THE PAST ERROR: what each mission was estimated to take at its start
-  (`estimated_duration_min`, written since 4.6.0 by both generations)
-  against what it took (`duration_min`). Per mission, not per room: no
-  robot reports when it entered a room accurately enough to judge a
-  room's estimate on its own.
-
-`rating` is a summary for a card: `high` with five runs or more and a
-spread within 15 % of the mean; `medium` with three or more and 30 %;
-`low` otherwise; `none` without a measurement of our own (the figure is
-then the cloud's, or a typical room, and has no runs to judge).
+The past error compares what missions were estimated to take with what
+they took. Per mission, since no robot says exactly when it enters a room.
 """
 from __future__ import annotations
 
@@ -53,16 +41,11 @@ def room_quality(cache: dict[str, float], room: str, mode: str | None) -> dict[s
 
 
 def mission_estimate_error(records: Iterable[MissionRecord], window: int = ERROR_WINDOW) -> dict[str, Any]:
-    """How far the recent missions' estimates were off.
+    """How far the recent missions' estimates were off, without their recharges:
+    the estimate is cleaning time.
 
-    `{"missions": n, "median_error_pct": x}` over the newest `window`
-    missions that carry both an estimate and a duration; the error is
-    signed per mission (positive: took longer than estimated) and the
-    median is of its absolute value. `median_error_pct` None without any.
-
-    WITHOUT THE RECHARGE. The estimate is cleaning time; a mission with
-    45 minutes on the dock in the middle is not 190 % off because of
-    them (@msva17's room 0, #286).
+    `{"missions": n, "median_error_pct": x}`; the median is of the absolute
+    errors, None without a mission that has both figures.
     """
     errors: list[float] = []
     for record in reversed(list(records or [])):

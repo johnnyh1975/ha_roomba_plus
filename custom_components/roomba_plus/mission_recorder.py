@@ -1,43 +1,15 @@
-"""A mission, recorded so it can be replayed as a test (4.7.0).
+"""A mission recorded as the robot reports it, so that tests can replay it
+(`tests/replay.py`).
 
-WHY. Most field fixes since 4.5 were about the mission's course: when it
-starts and ends, which room the robot is in, what counts as done. Each
-was found by a tester whose robot did something no test built -- a
-robot without positions, a zone clean, a start from the app -- and
-#257 needed several rounds because a fix could only be checked against
-a log of decisions, not against what the robot had said. A recording is
-what the robot said: every state message, in order, with its time.
-`tests/replay.py` sends it through the real code.
+Kept: every message with its time, through an allow-list of the keys the
+mission logic reads, so that nothing a later firmware adds gets in. On
+Prime the shadows, the timeline and the history, each with its `source`.
 
-WHAT IS KEPT. The state the robot reports, through an allow-list of the
-keys the mission logic reads; anything else -- a network block, a name,
-whatever a future firmware adds -- is left out rather than redacted
-after the fact. Values are redacted as in the diagnostics and the debug
-capture: robot ids, addresses, e-mail, token-shaped strings. Map ids
-become `map-1`, `map-2` ... consistently within one recording.
+Never kept: names of rooms and robots, addresses, outlines of rooms. Map
+ids become `map-1`, `map-2`. Positions are kept, without the map they
+belong to; room tracking cannot be replayed without them.
 
-POSITIONS ARE KEPT, because room tracking cannot be replayed without
-them. They are millimetres from the dock with no map and no origin
-attached (decided 28.11.), and only recorded on an explicit start.
-
-THE ROOMS, WITHOUT THEIR NAMES. On a robot with a Smart Map the room
-course runs on the cloud's rooms: which region ids the map has and how
-long each takes. A message names the regions by id only, so a recording
-without them could not be replayed. Each room is kept by id, map
-placeholder, type and the cloud's time estimates -- never by name.
-
-PRIME (4.7.0b2). A Prime robot says what a Classic robot says in one
-stream through three: the named shadows (`ro-currentstate`, `ro-stats`;
-the same reported keys as above), the mission timeline, and the mission
-history read after a mission. Each message carries its `source`. The
-timeline and the history are kept whole, cleaned the same way, except
-for polygons (`poly`, the outline of a room: that is the map).
-
-NO NAMES ANYWHERE. A key that names something (`name`, `region_name`,
-`roomName` ...) is left out at every depth: a start from Home Assistant
-can carry the room names in `lastCommand`.
-
-Kept in memory, never written or sent.
+In memory only, and only after an explicit start.
 """
 
 from __future__ import annotations
@@ -65,19 +37,13 @@ _LOGGER = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
 DEFAULT_MINUTES = 180
-#: A day of rooms one after another (4.9.0, #286: @msva17 scripted around
-#: six hours). What the memory needs is held by MAX_MESSAGES: the
-#: recordings so far ran at up to ~100 messages an hour, so twelve hours
-#: is about 1,200.
+#: A day of rooms one after another. MAX_MESSAGES bounds the memory; the
+#: recordings so far had up to about 100 messages an hour.
 MAX_MINUTES = 720
 MAX_MESSAGES = 20_000
 
-#: Top-level keys of the reported state a recording keeps.
-#:
-#: Read by the mission course, the room tracking, the map, the dock and
-#: the maintenance counters. Not kept: `netinfo`, `wlcfg`, `signal`,
-#: `mac`, `name`, `cleanSchedule`/`cleanSchedule2` (when the home is
-#: empty), `sku` and `softwareVer` (in the header, shortened).
+#: Top-level keys of the reported state a recording keeps. Not among them:
+#: network, name, and the schedule, which tells when nobody is home.
 REPORTED_KEYS: frozenset[str] = frozenset({
     "batPct", "batInfo", "batteryType", "bbchg", "bbchg3", "bbmssn",
     "bbnav", "bbpause", "bbrstinfo", "bbrun", "bin", "binPause", "cap",
@@ -150,12 +116,9 @@ class MissionRecording:
                     out[self._map(name)] = self._clean(v, name)
                     continue
                 if _is_secret_key(name) or _is_name_key(name) or name in _DROPPED_KEYS:
-                    # Not in any key the mission logic reads today; a
-                    # firmware that adds one does not get it recorded.
                     continue
                 if key == "dock" and name == "id":
-                    # The Clean Base's own id: the diagnostics leave it
-                    # out, and a recording kept it (@chebedewel's).
+                    # The Clean Base's serial number.
                     continue
                 out[name] = self._clean(v, name)
             return out

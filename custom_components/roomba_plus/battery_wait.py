@@ -1,20 +1,10 @@
-"""Start only when the battery covers the rooms (C11).
-
-A robot started on a room with too little battery goes back to recharge
-in the middle of it, and the room takes hours (@msva17, a J9+ and a
-Braava jet m6 taking turns room by room, #286). His script waited for a
-battery level worked out per room; this is that, built in:
-`min_battery` on `clean_room` and `smart_start`, a percentage or
-`auto`, with `max_wait` and what to do when it runs out.
-
-`auto`: the battery each room used in its last one-room missions (the
-median of up to five, recharges left out), else its estimated minutes
-times the robot's own use per minute; then a reserve and a margin, held
-between a floor and a ceiling -- his rule, with the rate learned from
-the missions Roomba+ already stores.
+"""Start only when the battery covers the rooms: `min_battery`, a percentage
+or `auto`.
 
 One waiting start per robot; a newer one replaces it. Not kept across a
 restart of Home Assistant.
+
+Why: docs/development/waiting-starts.md#how-much-battery-a-start-needs
 """
 
 from __future__ import annotations
@@ -47,13 +37,10 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-#: `auto`: kept back on top of what the rooms use. Not msva17's 8 %:
-#: a Classic robot heads home to recharge at about 15 % (i7 13, i8 13-15,
-#: j7+ 16, Combo Essential 18 in the recordings), so a start that leaves
-#: it 8 % at the end of the room is a start that recharges in the middle
-#: of it (#286, his j7+'s room 0, started on a fresh 40 %).
+#: `auto`: added to what the rooms use; robots turn back at 13 to 18 %.
+#: Why: docs/development/waiting-starts.md#the-rooms-own-use-comes-first
 RESERVE_PCT: Final = 15.0
-#: `auto`: on top of what they used before (his 1.15).
+#: `auto`: the factor on what they used before.
 MARGIN: Final = 1.15
 #: `auto` is held between these: never start below the floor, never wait
 #: for more than the ceiling.
@@ -71,10 +58,9 @@ AFTER_START: Final = "start"
 
 
 def _usable(record: MissionRecord, *, recharged: bool = False) -> bool:
-    """A mission to learn from. `recharged`: one that recharged on the
-    way counts too, with the use its legs add up to (mission_battery,
-    4.9.0rc4) -- for what a room or the home needs, not for the use per
-    minute, whose minutes hold the charge."""
+    """A mission to learn from. `recharged` takes those with a recharge too: right
+    for what a room needs, not for the use per minute, which counts the charge.
+    """
     used = record.battery_used_pct
     minutes = record.duration_min
     return (
@@ -88,13 +74,9 @@ def _usable(record: MissionRecord, *, recharged: bool = False) -> bool:
 
 
 class Room(NamedTuple):
-    """A room to start, as the mission records know it.
-
-    `region_id`: the bare id, which Prime records list
-    (`requested_region_ids`). `name`: the name Classic records list in
-    `zones` -- the account's name of the region, not the one the room
-    select shows (review of C11, B2: an alias or a name given in Roomba+
-    found another room's missions, or none).
+    """A room to start, as the mission records know it: by `region_id` on Prime,
+    by `name` on Classic, which is the account's name and not the one the room
+    select shows.
     """
 
     region_id: str | None
@@ -135,7 +117,7 @@ def whole_home_use(records: Iterable[MissionRecord]) -> float | None:
     used = [
         float(r.battery_used_pct or 0) for r in records
         if _usable(r, recharged=True) and r.scope == "whole_home"
-        # A spot clean is no whole home either (review of C11, C4).
+        # A spot clean is no whole home.
         and float(r.duration_min or 0) >= WHOLE_HOME_MIN_MINUTES
     ][-RECENT:]
     return statistics.median(used) if used else None
@@ -173,23 +155,17 @@ GIVEN_UP_MISSION: Final = "mission_started"
 GIVEN_UP_FAILED: Final = "start_failed"
 GIVEN_UP_CANCELLED: Final = "cancelled"
 
-#: Sent with the entry id whenever a start begins or stops waiting, so the
-#: vacuum's `waiting_start` follows it (I34).
+#: Sent with the entry id when a start begins or stops waiting; the vacuum's
+#: `waiting_start` follows it.
 SIGNAL_WAITING_START: Final = "roomba_plus_waiting_start_{}"
 #: What `waiting_start.waiting_for` names.
 WAITING_FOR_BATTERY: Final = "battery"
-#: The battery covers the start; the robot is not ready for it yet: a
-#: mission still open, or *Ready for a new mission* off while it saves
-#: and loads its map (4.9.0, #286: @msva17 saw `battery` there for the
-#: half minute after each room).
+#: The battery is enough, the robot is not ready: a mission is open, or it
+#: saves and loads its map.
 WAITING_FOR_READY: Final = "ready"
 WAITING_FOR_BLOCKING: Final = "blocking_sensors"
 
-#: A mission that opens this soon after the start was asked was most
-#: likely started just before it (review of C11, S2): `clean_room A` then
-#: `clean_room B` with `min_battery`; A returns before the robot reports
-#: its mission. It is waited out, not taken for a mission started
-#: some other way.
+#: Why: docs/development/waiting-starts.md#a-mission-that-opens-right-after-the-request-was-started-before-it
 STARTED_JUST_BEFORE: Final = timedelta(seconds=90)
 
 
@@ -220,7 +196,7 @@ class BatteryWait:
         return self._start is not None
 
     def as_attribute(self) -> dict[str, Any] | None:
-        """The vacuum's `waiting_start` while this start waits (I34)."""
+        """The vacuum's `waiting_start` while this start waits."""
         if not self.waiting:
             return None
         return {
@@ -243,8 +219,7 @@ class BatteryWait:
         async_dispatcher_send(self._hass, SIGNAL_WAITING_START.format(self._entry.entry_id))
 
     def cancel_by_request(self) -> bool:
-        """`cancel_waiting_start` (I34): drop the waiting start and say so.
-        False when nothing waited."""
+        """Drop the waiting start and say so; False when nothing waited."""
         if not self.waiting:
             return False
         self._give_up(GIVEN_UP_CANCELLED)
@@ -257,13 +232,11 @@ class BatteryWait:
         )
 
     def _not_ready(self) -> bool:
-        """The robot's *Ready for a new mission* (C10), where there is one,
-        is off for a reason a start must wait out: the map work after a
-        mission, a robot that reports it is not ready, the last seconds.
+        """Whether *Ready for a new mission* is off for a reason to wait out.
 
-        Not for `dock`: a robot standing in a room with enough battery
-        starts from there, as without `min_battery` and as on Prime
-        (review of C11, S1)."""
+        Not for `dock`: a robot standing in a room with enough battery starts from
+        there.
+        """
         entity_id = self._ready_entity()
         state = self._hass.states.get(entity_id) if entity_id else None
         return (
@@ -272,8 +245,10 @@ class BatteryWait:
         )
 
     def battery(self) -> int | None:
-        """The level now: carried forward from the last report (4.9.0,
-        battery_estimate.py), else the one reported."""
+        """The level now, carried forward from the last report.
+
+        Why: docs/development/waiting-starts.md#the-level-is-carried-forward
+        """
         data = self._entry.runtime_data
         store: MissionStore | None = data.mission_store
         records = list(store.records) if store is not None else []
@@ -314,9 +289,7 @@ class BatteryWait:
         self._since, self.until = now, now + timedelta(minutes=max_wait_min)
         self._seen_idle = not self._mission_open()
         self._unsub = async_track_time_interval(self._hass, self._check, CHECK_EVERY)
-        # THE MOMENT IT IS READY, not at the next check: after each room
-        # the start waited out the map work and then up to 30 s more
-        # (#286).
+        # At once when it is ready, not up to 30 s later.
         if (ready := self._ready_entity()) is not None:
             self._unsub_ready = async_track_state_change_event(
                 self._hass, [ready], self._ready_changed,
@@ -401,8 +374,7 @@ class BatteryWait:
     async def _run(
         self, start: Callable[[], Awaitable[None]], needed: int | None, since: datetime | None,
     ) -> None:
-        # From a timer: an error has nobody to reach but the log and the
-        # bus (rule 4; review of C11, S2).
+        # From a timer: an error reaches nobody but the log and the event.
         try:
             await start()
         except Exception as err:  # noqa: BLE001
@@ -426,11 +398,9 @@ class BatteryWait:
 
 
 def waiting_start(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
-    """What the vacuum shows as `waiting_start` (I34): the start waiting
-    for the battery, else one the blocking sensors hold back, else None.
-
-    Neither is kept across a restart of Home Assistant, so after one this
-    is None, as the start is gone."""
+    """What the vacuum shows as `waiting_start`: the start waiting for the
+    battery, else one the blocking sensors hold back, else None.
+    """
     data = loaded_data(config_entry)
     wait: BatteryWait | None = data.battery_wait if data is not None else None
     if wait is not None and (shown := wait.as_attribute()) is not None:

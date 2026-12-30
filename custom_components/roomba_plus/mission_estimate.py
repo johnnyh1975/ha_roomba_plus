@@ -1,21 +1,9 @@
-"""What a mission takes beyond its rooms, and what a whole-home run takes
-(4.9.0, #286).
+"""What a mission takes beyond its rooms, and what a whole-home run takes.
 
-THE FIXED TIME. Leaving the dock, driving to the first room, between the
-rooms and back home is time no room estimate holds. It is about the same
-for every mission of a robot, so it weighs most on a short one: @msva17's
-two-minute rooms took five and six (#286), and the mission estimates were
-off by more than the rooms' own figures could explain. Learned per robot
-from the cloud's room timeline: the time a mission took, without the
-recharge, less the time its rooms took. The median of the newest
-missions, held between 0 and MAX_OVERHEAD_SEC; DEFAULT_OVERHEAD_SEC
-until a mission has taught it.
+The whole home is its rooms (sensor_rooms.whole_home_estimate_sec()), else
+the mean of the whole-home runs without their recharges.
 
-THE WHOLE HOME. A run that names no rooms was measured against the mean
-of every mission of the last 30 days, one-room runs and recharges mixed
-in, so @djdelorie's whole-home run was a third done by that measure when
-it had hardly started. The whole home is now its rooms (sensor_rooms),
-else the mean of the whole-home runs alone, recharges left out.
+Why: docs/development/rooms.md#the-time-outside-the-rooms-is-learned-per-robot
 """
 
 from __future__ import annotations
@@ -30,8 +18,8 @@ from .room_times import REASON_PASSAGE, REASON_TOO_SHORT, _teaches_nothing, _tim
 if TYPE_CHECKING:
     from .models import RoombaData
 
-#: Until a mission has taught the robot's own figure: about what
-#: @msva17's j7+ took to leave the dock, reach the room and come back.
+#: Until a mission has taught it: about what a j7+ took to leave the dock,
+#: reach a room and come back.
 DEFAULT_OVERHEAD_SEC: Final = 180.0
 #: More is not the fixed time of a mission but something that went wrong.
 MAX_OVERHEAD_SEC: Final = 600.0
@@ -40,9 +28,8 @@ OVERHEAD_WINDOW: Final = 10
 #: Whole-home runs needed before their mean counts.
 MIN_WHOLE_HOME_RUNS: Final = 3
 
-#: Room reasons whose time was still spent in the room. A room not
-#: finished or skipped means the mission did not go as planned, and its
-#: time would teach a wrong fixed time.
+#: Reasons whose time was still spent in the room. A room skipped or not
+#: finished would teach a wrong time.
 _ROOM_TIME_COUNTS: Final = frozenset({None, REASON_PASSAGE, REASON_TOO_SHORT})
 
 
