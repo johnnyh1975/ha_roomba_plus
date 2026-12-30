@@ -2311,10 +2311,6 @@ class TestDayScopedSensorsRollOver:
         # Yesterday's 999 must not appear in today's figure.
         assert _area_cleaned_today(store) == round(100.0 * 0.092903, 1)
 
-    #: A fault this test found: "no contact" comes after an hour without a
-    #: message, and nothing writes it then.
-    NOT_WRITTEN_IN_TIME = {"phase", "prime_phase"}
-
     @pytest.mark.asyncio
     @pytest.mark.parametrize("name", [
         "classic_i7_plain_dock_recharge_bin_full.json",
@@ -2361,11 +2357,54 @@ class TestDayScopedSensorsRollOver:
             entity.entity_id: (shown[entity.entity_id], hass.states.get(entity.entity_id).state)
             for entity in entities
             if shown[entity.entity_id] != hass.states.get(entity.entity_id).state
-            and entity.translation_key not in self.NOT_WRITTEN_IN_TIME
         }
         await robot.unload()
         assert len(entities) > 50
         assert stale == {}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name,after_two_hours", [
+        # Both recordings stop while the robot drives.
+        ("classic_braava_m6_rooms_one_by_one.json", "no_contact"),
+        ("prime_mini_ha_room_restart_1_before.json", "no_contact"),
+        ("classic_i7_plain_dock_recharge_bin_full.json", "as before"),
+        ("prime_combo_416_app_padwash_mid_mission.json", "as before"),
+    ])
+    async def test_the_status_says_when_a_robot_fell_silent_off_its_dock(
+        self, hass, monkeypatch, freezer, enable_custom_integrations, name, after_two_hours,
+    ):
+        """Silence is no message, so nothing wrote the state and the robot
+        read as driving. On the dock it is normal to be silent."""
+        import datetime as dt
+
+        from homeassistant.helpers import entity_registry as er
+
+        from tests.entity_values import PRIME_SKUS, load_recording
+        from tests.replay import PrimeReplay, Replay
+
+        recording = load_recording(name)
+        freezer.move_to(dt.datetime.fromisoformat(recording["started_at"]).astimezone(dt.UTC))
+        if recording["robot"]["generation"] == "prime":
+            robot = PrimeReplay(hass, monkeypatch)
+            sku = PRIME_SKUS[recording["robot"]["sku_prefix"].lower()]
+            await robot.setup_from(recording, sku=sku, platforms=("sensor",))
+        else:
+            robot = Replay(hass, monkeypatch)
+            await robot.setup_from(recording, platforms=("sensor",))
+        await robot.play(recording, freezer=freezer)
+        [status] = [
+            entry.entity_id for entry in er.async_get(hass).entities.values()
+            if entry.translation_key == "phase"
+        ]
+        last = hass.states.get(status).state
+        await robot.run_timers_until(robot.elapsed + 3000, freezer)
+        assert hass.states.get(status).state == last
+        await robot.run_timers_until(robot.elapsed + 4200, freezer)
+        shown = hass.states.get(status).state
+        await robot.unload()
+        assert last not in ("no_contact", "unknown")
+        assert shown == (last if after_two_hours == "as before" else after_two_hours)
+
     def test_the_three_known_ones_are_registered(self):
         """Named explicitly, because the detector above could break
         silently and the point is that these three are covered."""

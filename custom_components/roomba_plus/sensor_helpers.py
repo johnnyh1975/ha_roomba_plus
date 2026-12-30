@@ -22,6 +22,8 @@ from homeassistant.util import dt as dt_util
 from . import capabilities, mission_statistics
 from .const import (
     lifetime_hours,
+    DOCKED_PHASES,
+    DOCK_TASK_PHASES,
     DOMAIN,
     INTEGRATION_HEALTH_ARC1_STALE_HOURS,
     INTEGRATION_HEALTH_GOOD_THRESHOLD,
@@ -44,7 +46,7 @@ from .reported_state import loaded_data
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 
 # notReady bitmask — individual bit meanings for i7/s9/j-series
@@ -230,33 +232,24 @@ def _readiness_attributes(entity: "IRobotEntity") -> dict[str, Any]:
 _SILENCE_BEFORE_STATUS_SAYS_SO_SEC = 3600
 
 
+def gone_silent(data: "RoombaData", phase: str) -> bool:
+    """Whether the robot stopped talking away from its dock an hour ago.
+
+    Its last phase then says nothing any more: one robot read "Stuck" for
+    nine days after its battery ran flat (@utkjmitch). On the dock an hour
+    without a message is normal, so the last phase stays.
+    """
+    since = data.silence_reference_ts
+    return (
+        phase not in DOCKED_PHASES | DOCK_TASK_PHASES
+        and since > 0
+        and _time_mod.time() - since > _SILENCE_BEFORE_STATUS_SAYS_SO_SEC
+    )
+
+
 def _phase_value(entity: "IRobotEntity") -> str:
     """Phase label with Idle, Stopped and silence detection."""
-    # A ROBOT THAT STOPPED TALKING IS NOT STILL DOING THE LAST THING.
-    #
-    # @utkjmitch's Combo (Y3-series) went `stuck`, drained for six hours off its dock,
-    # and stopped transmitting at 36% battery. Nine days later every
-    # entity still read its final value -- the status said "Stuck" as if
-    # it had just arrived, because the last value any entity receives
-    # simply stays until a new one comes.
-    #
-    # The information existed: `RoombaMqttStale` had been on the whole
-    # time. It just lived in a separate binary sensor, so knowing the
-    # status was nine days old required already suspecting it.
-    # getattr on the ENTITY too: this runs for every status read, and
-    # not every caller carries a config entry -- a lighter test double
-    # or a partially built entity must not raise out of a value
-    # function.
-    _entry = getattr(entity, "_config_entry", None)
-    _data = loaded_data(_entry)
-    # The rule (last message, else setup time) lives on RoombaData now —
-    # it had drifted into three different answers across three callers.
-    _last = (_data.silence_reference_ts if _data is not None else 0.0) or 0.0
-    if _last:
-        _quiet = _time_mod.time() - _last
-        if _quiet > _SILENCE_BEFORE_STATUS_SAYS_SO_SEC:
-            return "no_contact"
-
+    data = loaded_data(getattr(entity, "_config_entry", None))
     status = entity.clean_mission_status
     phase = status.get("phase", "")
     cycle = status.get("cycle", "")
@@ -268,6 +261,8 @@ def _phase_value(entity: "IRobotEntity") -> str:
     # robot that never left its dock.
     if cycle == "evac":
         return PHASE_LABELS["evac"]
+    if data is not None and gone_silent(data, phase):
+        return "no_contact"
     if phase == "charge" and battery == 100:
         return "idle"
     if cycle == "none" and phase == "stop":

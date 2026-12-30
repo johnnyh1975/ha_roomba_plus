@@ -30,13 +30,6 @@ matching where their Classic equivalents already live.
 """
 from __future__ import annotations
 
-import time as _time_mod
-
-#: Mirrors sensor_helpers'. Far above the five-minute link watchdog:
-#: that answers "is the link healthy", this answers "should you still
-#: believe what this says".
-_SILENCE_BEFORE_STATUS_SAYS_SO_SEC = 3600
-
 import time
 
 from typing import TYPE_CHECKING, Any, Final
@@ -62,6 +55,7 @@ from .parts_catalog import guide_url_for, help_url_for
 from .prime_parts import part_count_in_display_unit
 from .maintenance_model import MaintenanceItem
 from .prime_dirt import unfinished_missions
+from .sensor_helpers import gone_silent
 from .const import (
     DOMAIN,
     neutral_object_id,
@@ -2115,6 +2109,20 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
         self._last_battery = level
         return isinstance(previous, (int, float)) and level > previous
 
+    async def async_added_to_hass(self) -> None:
+        """Also look at the clock: silence is no message to react to."""
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_interval(
+            self.hass, self._async_look_for_silence, timedelta(seconds=60),
+        ))
+
+    @callback
+    def _async_look_for_silence(self, _now: datetime) -> None:
+        state = self._current_state
+        phase = getattr(state.clean_mission_status, "phase", None) if state else None
+        if phase is not None and gone_silent(self._config_entry.runtime_data, str(phase)):
+            self.async_write_ha_state()
+
     @property
     def options(self) -> list[str]:
         """Every phase confirmed in a field capture, plus the ones the
@@ -2248,40 +2256,7 @@ class PrimePhaseSensor(_PrimeCurrentStateSensorBase):
             if _cycle not in (None, "", "none"):
                 return "charging_mid_mission"
 
-        # AND A ROBOT THAT STOPPED TALKING IS NOT STILL DOING THIS.
-        #
-        # @utkjmitch's Combo (Y3-series) stopped transmitting at 36% battery and every
-        # entity held its final value for nine days -- this sensor said
-        # `stuck` as if it had just arrived. The silence was recorded
-        # already; nothing surfaced it where the state is read.
-        # `runtime_data.last_mqtt_message_ts`, NOT a coordinator
-        # attribute. Neither coordinator has `last_message_ts`; both
-        # write the timestamp onto runtime_data, which is what
-        # diagnostics.py, binary_sensor.py and the Classic mirror of
-        # this very check all read.
-        #
-        # So this read `None` on every robot, the type check turned that
-        # into "never stale", and `no_contact` could not fire on Prime
-        # at all -- in the release that added it, and in the same file
-        # as four other bugs of exactly this shape (@utkjmitch).
-        #
-        # The Classic side, `sensor_helpers._phase_value`, has read the
-        # right source since it was written. One feature, one release,
-        # one generation working.
-        _last = self._config_entry.runtime_data.last_mqtt_message_ts
-        if not _last:
-            # NOTHING HAS ARRIVED SINCE SETUP. Fall back to when this
-            # entry came up: an hour of uptime with no message is an
-            # hour of silence, and it is the only reading available
-            # after a restart, when a robot that was already quiet
-            # never gets a timestamp at all.
-            _last = self._config_entry.runtime_data.setup_ts
-        # Type-checked, not truth-checked: this runs against whatever a
-        # coordinator happens to expose, and a non-numeric value must
-        # not raise out of a status read.
-        if isinstance(_last, (int, float)) and _last > 0 and (
-            _time_mod.time() - _last
-        ) > _SILENCE_BEFORE_STATUS_SAYS_SO_SEC:
+        if gone_silent(self._config_entry.runtime_data, text):
             return "no_contact"
 
         # THE TRANSLATION KEY, not the wire word. `hmPostMsn` cannot be

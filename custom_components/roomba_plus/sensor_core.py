@@ -101,7 +101,9 @@ from .sensor_helpers import (
     _recharge_minutes_remaining,
     _total_energy_consumed_kwh,
     _ts_or_none,
+    gone_silent,
 )
+from .reported_state import loaded_data
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -2038,6 +2040,12 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
                 dt_stdlib.timedelta(seconds=60),
             )
 
+        if self.entity_description.key == "phase":
+            # Silence is no message to react to, so the clock is looked at.
+            self.async_on_remove(async_track_time_interval(
+                self.hass, self._async_look_for_silence, dt_stdlib.timedelta(seconds=60),
+            ))
+
         if self.entity_description.key in self._HOURLY_SENSORS:
             self.async_on_remove(
                 async_track_time_change(
@@ -2083,6 +2091,12 @@ class RoombaSensor(IRobotEntity, RestoreSensor):
     def _async_time_moved_on(self, _now: dt_stdlib.datetime) -> None:
         """Show the value of the new day or hour."""
         self.async_write_ha_state()
+
+    @callback
+    def _async_look_for_silence(self, _now: dt_stdlib.datetime) -> None:
+        data = loaded_data(self._config_entry)
+        if data is not None and gone_silent(data, self.clean_mission_status.get("phase", "")):
+            self.async_write_ha_state()
 
     @callback
     def _async_tick(self, _now: dt_stdlib.datetime) -> None:

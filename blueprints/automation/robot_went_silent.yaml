@@ -11,7 +11,8 @@ blueprint:
     unpowered, while Home Assistant cheerfully reported it as cleaning.
 
     This fires on the status sensor reaching `no_contact`, which the
-    integration sets after an hour without a message. That state
+    integration sets after an hour without a message from a robot that
+    was away from its dock; on the dock silence is normal. That state
     survives a Home Assistant restart: silence is measured from setup
     when no message has ever arrived, so a robot that was already quiet
     before a restart is still reported as quiet.
@@ -27,7 +28,8 @@ blueprint:
       name: "Status sensor"
       description: >
         This robot's `sensor.*_status` entity. It reports `no_contact`
-        when nothing has arrived for an hour.
+        when nothing has arrived for an hour from a robot away from its
+        dock.
       selector:
         entity:
           filter:

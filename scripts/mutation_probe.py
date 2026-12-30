@@ -4264,6 +4264,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    _HOURLY_SENSORS: frozenset[str] = frozenset()\n",
         ("tests/test_sensor.py",),
     ),
+    Mutation(
+        "D494-3", "a Classic robot that fell silent off its dock still reads as driving",
+        "sensor_core.py",
+        '        if data is not None and gone_silent(data, self.clean_mission_status.get("phase", "")):\n',
+        "        if False:\n",
+        ("tests/test_sensor.py",),
+    ),
+    Mutation(
+        "D494-4", "a Prime robot that fell silent off its dock still reads as driving",
+        "sensor_prime.py",
+        "        if phase is not None and gone_silent(self._config_entry.runtime_data, str(phase)):\n",
+        "        if False:\n",
+        ("tests/test_sensor.py",),
+    ),
+    Mutation(
+        "D494-5", "a robot that is silent on its dock reads No contact",
+        "sensor_helpers.py",
+        "        phase not in DOCKED_PHASES | DOCK_TASK_PHASES\n        and since > 0\n",
+        "        since > 0\n",
+        ("tests/test_sensor.py",),
+    ),
 )
 
 

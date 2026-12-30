@@ -614,7 +614,8 @@ nine days that way: off its dock, dock unpowered, battery falling, while
 every entity showed a plausible value from the moment it went silent.
 
 Triggers on the status sensor reaching `no_contact`, which the
-integration sets after an hour with no message. There is no event for
+integration sets after an hour with no message from a robot that was away
+from its dock. On the dock silence is normal and nothing fires. There is no event for
 this — silence is the absence of messages, so nothing fires; the
 integration turns that absence into a state, and the blueprint watches
 it.
