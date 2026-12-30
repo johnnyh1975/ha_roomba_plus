@@ -327,12 +327,37 @@ second list comes from is in `rooms_source`:
 `awaiting_cloud` is for a robot that never reported a drive between rooms, on a mission with several
 rooms and with a cloud account: tracking then only went by the clock. After 24 hours without an answer from the cloud, the guess is shown.
 
+The first source that has an answer decides which rooms a mission cleaned:
+
+1. the rooms of the cloud's timeline; if it lists rooms and none is done, no room was cleaned
+2. the list from the Prime history
+3. nothing while the mission is `awaiting_cloud`
+4. no room, when the mission was cancelled and the cloud gives 0 for its running time and its area
+5. the rooms stored with the mission
+
 A room skipped by command is not in the list, even when the cloud reports some floor for it.
 
 **Seen on:** Braava jet m6; its guess named two of five rooms, and the cloud confirmed neither.
 
 **Code:** `_note_where_the_rooms_come_from` in [`mission_end.py`](../../custom_components/roomba_plus/mission_end.py), `_record_room_names` in
 [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py).
+
+### A room id belongs to its map
+
+The same id is another room on another map. So a mission's rooms get their names from the map it ran on
+(`pmaps_info`), and what is kept per room has the key `<map id>/<region id>`. The names are looked up when
+they are shown, so a room renamed in the app has its new name in old missions too.
+
+A mission without a map is named from the active map. When the names are written into a record, a mission
+that names its map gets names only from that one. If the map is gone, the record keeps what it has: a wrong
+name would replace a right one for good.
+
+**Tried before:** naming everything from the active map. Rooms of the other floors showed up as numbers and
+counted as rooms never cleaned.
+
+**Seen on:** S9+ with four maps.
+
+**Code:** `store_rooms_from_timelines`, `_record_region_map`, `region_last_cleaned` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py).
 
 ### Recharging is counted once
 
@@ -428,6 +453,17 @@ known to be wrong, and only once per mission:
 `stuck_and_abandoned` stays when the cloud says cancelled: the robot had stopped before the user did.
 
 **Code:** `_merge_cloud_fields` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py), `classify_mission_result` in [`mission_rules.py`](../../custom_components/roomba_plus/mission_rules.py).
+
+### The cloud's times replace a lost start
+
+The times of a record are the robot's. A 900-series sets `mssnStrtTm` to 0 in its last message; if the start
+is not known, the mission begins and ends at the same moment and took 0 minutes. Only such a record takes
+start, end and duration from the cloud, when the two starts are more than 5 minutes apart. The other
+fields, the area among them, are taken whether or not the times were right.
+
+**Tried before:** taking the area together with the times. No mission with right times ever got an area.
+
+**Code:** `backfill_from_cloud` in [`mission_store.py`](../../custom_components/roomba_plus/mission_store.py).
 
 ### Missions nobody saw are taken from the cloud
 

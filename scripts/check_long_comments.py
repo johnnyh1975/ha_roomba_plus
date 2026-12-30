@@ -104,7 +104,6 @@ KNOWN: dict[str, Counts] = {
     "mission_result.py": Counts(0, 1),
     "mission_rules.py": Counts(0, 1),
     "mission_started.py": Counts(1, 1),
-    "mission_store.py": Counts(30, 12),
     "mission_timer_store.py": Counts(9, 3),
     "mission_trajectory_store.py": Counts(1, 2),
     "models.py": Counts(31, 1),
