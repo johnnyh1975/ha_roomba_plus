@@ -15,6 +15,7 @@ timeline it sends while it cleans (`_show_room` in [`prime_coordinator.py`](../.
 | know which rooms a mission is planned to clean | [The plan](#the-plan) |
 | know why a room is or is not recorded as cleaned | [Which rooms were cleaned](#which-rooms-were-cleaned) |
 | know where the time of a room comes from | [How long a room takes](#how-long-a-room-takes) |
+| know how the percentage and the time left are made | [Progress and the time left](#progress-and-the-time-left) |
 
 Which rooms a stored mission names is in [Missions](missions.md#rooms-asked-for-and-rooms-cleaned-are-kept-apart).
 How a 900-series robot gets rooms at all is in
@@ -80,6 +81,8 @@ account the cloud's timeline puts the record right some minutes later.
 | how the path is turned onto the rooms | `PathTurnLearner` in [`position_room.py`](../../custom_components/roomba_plus/position_room.py) | [`test_position_room.py`](../../tests/test_position_room.py) | |
 | how long the mission has run | `on_phase_run`, `effective_elapsed_min` in [`mission_timer_store.py`](../../custom_components/roomba_plus/mission_timer_store.py) | `TestElapsedTimeSurvivesAQuietRobot`, `TestTheTimeAMissionStandsStill` in [`test_mission_timer_store.py`](../../tests/test_mission_timer_store.py) | |
 | how long a room should take | `_estimates_for` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py), `_compute_room_time_estimates` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py) | `TestTheMissionsEstimate` in [`test_room_plan.py`](../../tests/test_room_plan.py), `TestTheEstimatesUseThem` in [`test_room_times.py`](../../tests/test_room_times.py) | |
+| the percentage | `native_value` of `RoombaMissionProgress` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py) | `TestProgressUsesTheObservedRoomCount`, `TestAFinishedMissionReadsOneHundred`, `TestARechargeIsNotProgress` in [`test_sensor_rooms.py`](../../tests/test_sensor_rooms.py) | |
+| the room shown and the time left | `_resolve_smart_tier_room_state` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py) | `TestTheCurrentRoomFromThePosition`, `TestTheCountdownUsesTheObservedRoom` in [`test_sensor_rooms.py`](../../tests/test_sensor_rooms.py) | |
 | which missions teach | `_nothing_reason`, `_timeline_rooms` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py) | `TestWhyARoomTaughtNothing`, `TestOneMissionOutAndBack` in [`test_room_times.py`](../../tests/test_room_times.py) | |
 | what a room teaches | `_remember_measured_room_time` in [`callbacks.py`](../../custom_components/roomba_plus/callbacks.py), `remember` in [`room_times.py`](../../custom_components/roomba_plus/room_times.py) | `TestMeasuredRoomTimesAverage` in [`test_callbacks.py`](../../tests/test_callbacks.py), [`test_room_times.py`](../../tests/test_room_times.py) | |
 
@@ -109,6 +112,17 @@ restart of Home Assistant the stored plan stands: the command found then is the 
 before.
 
 **Code:** `update_room_progress` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py), `set_mission_plan` in [`mission_timer_store.py`](../../custom_components/roomba_plus/mission_timer_store.py).
+
+### A message without rooms does not end the plan
+
+The planned order is read from the command in the robot's state. Between two rooms, robots with the lewis
+firmware can send a command without rooms for a moment, and while the cloud's rooms are read anew, a name can
+be missing. The plan stored at the start is used then, whole: with one room fewer, the percentage and the time
+left would jump in the middle of the mission.
+
+A Prime robot's plan is always the stored one.
+
+**Code:** `_get_planned_room_order` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
 
 ## The next room
 
@@ -304,6 +318,31 @@ hour of a mission of two and a half.
 
 **Code:** `_estimates_for`, `_retry_estimates` in [`room_plan.py`](../../custom_components/roomba_plus/room_plan.py), `_compute_room_time_estimates` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
 
+### The cloud's time is the one for this mission's settings
+
+The cloud has a time per room and set of settings, and two passes can take twice as long as one.
+
+- **Classic:** the settings sent with the rooms of the command come first. Without them the robot's own count:
+  `noAutoPasses` and `twoPass` at the top level of its state.
+- **Prime:** the settings of each room in the command are compared with those of each estimate, and the closest
+  one wins.
+
+**Tried before:** the robot's own settings for every mission, which forecast a mission of two passes with the
+times of one. On Prime, the first estimate in the list: 36 minutes where the iRobot app said 15.
+
+**Seen on:** i7+; Prime, #280: 36 estimates per room.
+
+**Code:** `_compute_room_time_estimates`, `_estimate_for_mission` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+### The shortest time is for a question, not for a display
+
+"Can the robot be done with this room?" needs the shortest time the room can take. So the shortest of all
+known estimates is taken, for whatever settings, even one the cloud does not trust. A percentage or an end time
+made from it would look as sure as one from a good estimate, so displays take it only on a Prime robot for
+which the cloud has no times at all.
+
+**Code:** `shortest_plausible_room_seconds`, `cached_room_seconds` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
 ### Three clocks run during a mission
 
 | Clock | What it counts | Used for |
@@ -320,6 +359,75 @@ its time was lost. For the progress `run_sec` was used as well; it stood still w
 way.
 
 **Code:** `on_phase_run`, `on_phase_other`, `effective_elapsed_min` in [`mission_timer_store.py`](../../custom_components/roomba_plus/mission_timer_store.py).
+
+## Progress and the time left
+
+What users see of it is explained in [Progress and time estimates](../explanations/estimates.md).
+
+### Every display asks the same place for the room
+
+The progress, the sensors for the current room and the end, the device tracker, the states of the rooms and
+**Skip current room** all take the room from `_resolve_smart_tier_room_state`. A second way to find it would show
+two rooms at once, or skip another room than the one shown.
+
+**Code:** `_resolve_smart_tier_room_state`, `shown_room_index`, `mission_room_states` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+### The clock may run ahead of the room, but not behind it
+
+Without a position, the time run and the times of the rooms say which room it is. That can be ahead of the
+room tracking. It is never behind: a room the robot was seen to leave is not shown again. When the clock has
+run past all estimates, the tracking says which room it is and how long the rest takes.
+
+**Tried before:** only the clock. A mission that took longer than its estimates showed 0 minutes left, with
+one of four rooms not started.
+
+**Seen on:** i7+.
+
+**Code:** `_resolve_smart_tier_room_state` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+### The percentage takes the further of time and rooms
+
+With a plan there are two figures: the time run against the time of all rooms and the time outside them, and
+the rooms done against the rooms planned, with the part of the current one. The higher one is shown. Rooms
+count only once the robot was seen to change rooms.
+
+A run without a plan has only the time, against the whole home.
+
+It ends at 99, since only the robot knows when it is done, and it never goes down within a mission.
+
+**Tried before:** only the time. A room cleaned faster than expected did not count, and the percentage stayed
+at 0 while the next room was shown.
+
+**Seen on:** i7+.
+
+**Code:** `native_value` of `RoombaMissionProgress`, `whole_home_estimate_sec` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+### The progress uses the robot's own start time
+
+`mssnStrtTm` is the time the robot started the mission, so nothing is lost while it is quiet. Recharging,
+pauses and being stuck are taken off, as in `effective_elapsed_min`, which is used where there is no start time.
+A start in the future or more than a day ago is ignored.
+
+**Seen on:** i7+: its own counter `mssnM` stayed 0; j7, #337: from 2 % to 99 % after a pause of 90 minutes,
+before pauses were taken off.
+
+**Code:** `_mission_elapsed_wall_sec` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
+
+### A finished mission shows 100 percent
+
+When the robot drives home or charges after its work, the value becomes 100, since estimates can be far off: a
+mission of four minutes had reached 34 %. The value stays until the next mission starts. A mission that was
+stopped keeps what it had reached.
+
+`charge` with the cycle still running is a recharge: the value waits.
+
+The phase alone does not say whether a mission runs. Robots with the lewis firmware send only changes, so the
+last phase can be old; as long as a mission is stored and the phase is none of those that end it, the value
+goes on.
+
+**Seen on:** j7+, #286: 100 % during a recharge.
+
+**Code:** `native_value` of `RoombaMissionProgress` in [`sensor_rooms.py`](../../custom_components/roomba_plus/sensor_rooms.py).
 
 ---
 

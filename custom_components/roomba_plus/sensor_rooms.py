@@ -1,12 +1,8 @@
-"""Room- and mission-related sensors for the Roomba+ sensor platform.
+"""Sensors about rooms and missions: progress, current room, summary, overdue
+rooms, areas and accessibility, dirt correlation, relocalisation.
 
-SENSOR-SPLIT (v3.4.0): extracted from the former sensor.py monolith.
-Covers mission progress, zone/room summaries, dirt correlation, edge
-coverage, per-room cleaning history/areas/accessibility, and
-relocalisation rate — plus the room-order/time-estimate/smart-tier
-helpers used both here and (via the sensor.py facade) by
-callbacks.py, device_tracker.py, and services.py. No behaviour
-change vs. v3.3.1.
+The planned order and the time estimates are used by callbacks.py,
+room_plan.py, device_tracker.py and services.py as well.
 """
 from __future__ import annotations
 
@@ -60,22 +56,17 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger("custom_components.roomba_plus.sensor")
 
-#: The region maps are worked out in room_cleaning since 4.7-7, next to
-#: the commands that use them. The old names stay: the sensor facade
-#: exports `_region_maps_for`, and the tests patch both here.
+#: Kept under the old names: the sensor facade exports the first, and the
+#: tests patch both here.
 _region_maps_for = region_maps_for
 _regions_by_pmap_for = regions_by_pmap_for
 
 
 class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
-    """Ratio of edge cells to total cells in GridStore.
+    """Share of edge cells in all cells of GridStore, 0 to 1.
 
-    F12d (v2.4.0) — a low ratio with high total coverage indicates the robot
-    is over-cleaning the centre and under-covering room edges/walls.
-
-    State: float 0.0–1.0 from the current grid or its last valid measurement.
-    entity_category: DIAGNOSTIC.
-    Unit: None (dimensionless ratio).
+    Low with a high total coverage means that the robot cleans the middle and
+    misses the edges of rooms. Keeps its last valid value.
     """
 
     entity_description = SensorEntityDescription(
@@ -111,7 +102,7 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
             "total_cells": gs.cell_count,
             "edge_depth_mm": 300,
         }
-        # L6 (v2.6.0): ratio vs personal baseline (1.0 = on-par; <1 = below norm)
+        # Against this robot's own mean: 1.0 is as usual, less is below it.
         rps = self._config_entry.runtime_data.robot_profile_store
         if rps is not None:
             current = self.native_value
@@ -125,16 +116,10 @@ class RoombaEdgeCoverageSensor(IRobotEntity, SensorEntity):
 
 
 def _mission_elapsed_wall_sec(status: dict[str, Any] | None) -> float | None:
-    """Seconds since the robot said this mission started, or None.
+    """Seconds since the start the robot itself reports (`mssnStrtTm`), or None.
 
-    `cleanMissionStatus.mssnStrtTm` is a unix timestamp the robot sets
-    at mission start. Where it is present this beats any accumulation:
-    no gaps to miss, no clamp to trip over, no dependence on how
-    talkative the robot happens to be.
-
-    None when absent, zero, or in the future -- a clock skew between
-    robot and host would otherwise produce a negative elapsed and a
-    progress bar running backwards.
+    None in the future as well: with a clock that is off, the progress would
+    run backwards.
     """
     import time  # noqa: PLC0415
 
@@ -150,40 +135,15 @@ def _mission_elapsed_wall_sec(status: dict[str, Any] | None) -> float | None:
 
 
 def _get_planned_room_order(data: RoombaData) -> list[str]:
-    """Resolve planned_room_order from lastCommand.regions in MQTT state.
+    """The rooms of the running mission in the order planned, or an empty list
+    for a run that names none.
 
-    MP1 helper — reads the live MQTT state so planned order is available
-    immediately at mission start without waiting for a cloud refresh.
-    Returns an empty list when no room-select command was issued (whole-home).
-
-    v2.6.3 — uses MissionStore.extract_rid() to handle all confirmed region
-    key formats: {"region_id": ...} (Roomba+ app), {"rid": ...} (iRobot app /
-    lewis 22.52.10+), and plain string (some firmware variants).
-
-    v2.7.5 — falls back to mts.planned_rooms (set at mission start by
-    set_mission_plan) when lastCommand.regions is temporarily empty or when
-    cc.regions is unavailable mid-mission:
-      * Lewis firmware can send cleanMissionStatus with a transitional
-        lastCommand that has no regions field at inter-room boundaries.
-      * The F4b cloud refresh triggered by a transient end-phase can leave
-        active_pmap_id returning None, making cc.regions return [].
-    Either path previously caused all tracker values to flip to unknown.
+    Why: docs/development/rooms.md#a-message-without-rooms-does-not-end-the-plan
     """
     cc = data.cloud_coordinator
     if cc is None:
-        # A PRIME ROBOT HAS NO CLOUD COORDINATOR, AND ITS PLAN IS IN THE
-        # TIMER STORE (#280, @LasseBSJ). The plan is written there at the
-        # mission's start, from Home Assistant or from the app's command,
-        # with room names. Returning nothing here left every Prime
-        # mission without a room list: `room_sequence` empty, no
-        # per-room estimates (_prime_room_time_estimates was never
-        # reached), and a remaining time taken from the average of whole
-        # missions -- 76 minutes where the app said 11.
-        #
-        # NOT A LIST OF THE ROOMS ENTERED SO FAR. A mission without a plan
-        # collects the rooms the timeline names (`rooms_from_positions`);
-        # that is a record, not a forecast, and read as a plan it would
-        # leave only the current room to count down.
+        # A Prime plan is in the timer store. Rooms collected from positions are a
+        # record of what was, not a plan: only the current one would count down.
         mts = data.mission_timer_store
         if mts is None or mts.rooms_from_positions is True:
             return []
@@ -204,7 +164,6 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
     ]
     mts = data.mission_timer_store
     if not region_ids:
-        # lastCommand.regions temporarily empty — fall back to MTS snapshot.
         _LOGGER.debug(
             "_get_planned_room_order: lastCommand.regions empty, "
             "falling back to mts.planned_rooms=%s",
@@ -214,24 +173,8 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
             return list(mts.planned_rooms)
         return []
 
-    # Every map, not just the active one -- see
-    # `region_names_across_maps()` for why, and for the bug that made it
-    # visible.
-    #
-    # AND THE COMMAND'S OWN MAP WINS A TIE. Region ids repeat across
-    # maps: @ScenicSystemsLLC's favourite targeted map "Second Floor"
-    # region 1 = Master Bedroom, while a one-room map whose region 1 is
-    # "Primary Bathroom" was active. Without the hint the active map won
-    # and the display named the wrong room, confidently, for eighty
-    # minutes.
-    #
-    # `lastCommand.pmap_id` is what the robot was actually told, and it
-    # is already read three lines above for the region ids themselves.
-    #
-    # AND EACH REGION BY ITS TYPE (4.5.0): a zone and a room may share a
-    # number. CommandRegionNames looks up a zone among zones and a room
-    # among rooms, on the command's map first; the planned order and the
-    # mission's names now come from the same lookup.
+    # Ids repeat across maps and types: the command's own map comes first, and a
+    # zone is looked up among zones.
     _command = mission_command(last_cmd, data.mission_command)
     _pmap = _command.get("pmap_id") if isinstance(_command, dict) else None
     _lookup = CommandRegionNames(cc, str(_pmap) if _pmap else last_cmd.get("pmap_id"))
@@ -244,19 +187,8 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
     ]
     result = [n for n in (_lookup.name(r) for r in _regions) if n]
 
-    # v2.9.0 — region_ids had entries, but not all of them resolved via
-    # cc.regions (id_to_name). The pre-v2.9.0 fallback only triggered when
-    # `result` was COMPLETELY empty, missing the case where it's a PARTIAL
-    # match (e.g. region_ids=["21","25"] but cc.regions is mid-refresh and
-    # only resolves "21" — result=["Corridoio"], non-empty, no fallback
-    # triggered). A genuine 2-room mission's planned_order would then
-    # silently shrink to 1 room mid-mission, corrupting every
-    # elapsed/estimate calculation derived from it (mission_progress,
-    # current_room/next_room, estimated_remaining_min) — a strong candidate
-    # for Thonno's "progress reset" report, since phase stayed "run" the
-    # whole time in his capture (ruling out every phase-based mechanism
-    # already investigated). Logged at debug so the next capture confirms
-    # or refutes this directly instead of guessing again.
+    # Some names missing while the cloud's rooms are read anew: the stored plan is
+    # whole, a shorter one would change every figure made from it.
     if len(result) != len(region_ids):
         _LOGGER.debug(
             "_get_planned_room_order: PARTIAL resolution — "
@@ -273,40 +205,15 @@ def _get_planned_room_order(data: RoombaData) -> list[str]:
 def _prime_room_time_estimates(
     config_entry: RoombaConfigEntry, planned_order: list[str]
 ) -> list[int | None]:
-    """Per-room estimates in seconds, from the Prime time-estimates call.
+    """Seconds per room from the cloud's Prime estimates, None where it has none
+    it trusts.
 
-    MATCHED BY ROOM NAME, because the planned order is names and the
-    estimates are keyed by region id. The schedule coordinator already
-    keeps that mapping for the switch labels, so this reuses it rather
-    than building a second one that could disagree.
-
-    A room with no usable estimate contributes None rather than a
-    substitute, and the caller already knows what to do with that: the
-    progress sensor treats an incomplete plan as no answer, which is the
-    right outcome. A percentage built on half the rooms would be
-    confidently wrong.
+    Why: docs/development/rooms.md#the-expected-time-comes-from-the-best-source-there-is
     """
     estimates = config_entry.runtime_data.prime_time_estimates
     if not isinstance(getattr(estimates, "by_region", None), dict):
-        # NO CLOUD ESTIMATES IS THE CASE OUR OWN MEASUREMENTS EXIST FOR.
-        #
-        # This returned early, and the fallback to what we measured
-        # ourselves sat further down -- so the one situation it was
-        # built for never reached it. A robot in auto pass mode gets no
-        # cloud estimate by design, which is exactly when the
-        # measurement matters.
-        #
-        # @ScenicSystemsLLC measured Guest Bathroom three times across
-        # three missions -- 232s, 220s, 197s, each logged as "kept for
-        # next time" -- and every run still began with
-        # `estimates=[None, None]`. He ran the same pairing three times
-        # to rule out a timing fluke.
-        #
-        # SAME SHAPE AS THE FAULT BEFORE IT: a fallback behind a guard
-        # the affected case never passes. That is twice in two releases.
-        # Rounded: the caller's contract is whole seconds, and a
-        # measurement is not precise enough for the fraction to mean
-        # anything.
+        # Without the cloud's times, which is usual with automatic passes, what this
+        # robot was measured at.
         return [
             int(_seconds) if (_seconds := cached_room_seconds(
                 config_entry, str(room_name))) else None
@@ -314,14 +221,8 @@ def _prime_room_time_estimates(
         ]
 
     coordinator = config_entry.runtime_data.prime_schedule_coordinator
-    # REGION IDS FIRST, NAMES ONLY AS A FALLBACK.
-    #
-    # The estimates are indexed by region id and so are the schedules --
-    # matching them through names was a detour that fails on a room
-    # without one. @DaRealGuGu's region 11 has no name in its map
-    # metadata while the other three do, and one room without an
-    # estimate discards the whole calculation, so a single nameless room
-    # would have left mission progress permanently blank.
+    # By id first: a room without a name has an estimate too, and one missing
+    # room makes the whole forecast impossible.
     room_names = (coordinator.room_names if coordinator is not None else None) or {}
     by_name = {
         str(name).lower(): str(rid) for rid, name in room_names.items() if name
@@ -330,20 +231,13 @@ def _prime_room_time_estimates(
     command_params = _prime_command_params(config_entry)
     out: list[int | None] = []
     for room_name in planned_order:
-        # The planned order may already be ids; if it is, use them
-        # directly rather than looking for a name that will not match.
         key = str(room_name or "")
-        # `estimates` is Optional -- a robot the cloud has no timing for
-        # yields no per-room estimate, which is the same answer an
-        # unmatched name gives.
         by_region = estimates.by_region if estimates is not None else {}
         rid = key if key in by_region else by_name.get(key.lower())
         best = (
             _estimate_for_mission(by_region.get(rid) or [], command_params.get(rid))
             if rid else None
         )
-        # Our own figure first once it rests on three runs, as on
-        # Classic (4.9.0, #286).
         own = trusted_room_seconds(_profile_cache(config_entry), key, None)
         if own:
             out.append(int(own))
@@ -362,11 +256,8 @@ def _profile_cache(config_entry: RoombaConfigEntry) -> dict[str, float]:
 
 
 def _prime_command_params(config_entry: RoombaConfigEntry) -> dict[str, dict[str, Any]]:
-    """The cleaning parameters of each room in the robot's last command.
-
-    A Prime command carries them per region: `{"region_id": "14",
-    "params": {"operatingMode": 2, "suctionLevel": 2, "twoPass": false}}`
-    (@LasseBSJ's diagnostics, #280). Empty where the command has none.
+    """The cleaning parameters of each room in the last command, by region id;
+    empty where the command has none.
     """
     try:
         last = prime_last_command(config_entry.runtime_data)
@@ -384,18 +275,10 @@ def _prime_command_params(config_entry: RoombaConfigEntry) -> dict[str, dict[str
 
 
 def _estimate_for_mission(estimates: list[Any], params: dict[str, Any] | None) -> Any:
-    """The room's estimate for the settings this mission cleans with (#280).
+    """The room's estimate for the settings this mission cleans with; without
+    settings or a match, the first the cloud trusts.
 
-    THE FIRST ESTIMATE IS NOT THE MISSION'S. iRobot sends one estimate per
-    set of cleaning settings, 36 per room on @LasseBSJ's robot, in an order
-    of its own. Taking the first gave 588, 750 and 808 seconds for three
-    rooms the mission's settings put at 294, 375 and 202: 36 minutes where
-    the app said 15.
-
-    Matched on the settings the estimates know (a key they never carry,
-    such as `noAutoPasses`, is left out of the match); the closest set
-    wins (TimeEstimates.best). Without settings, or with none matching,
-    the first confident estimate, as before.
+    Why: docs/development/rooms.md#the-clouds-time-is-the-one-for-this-missions-settings
     """
     from roombapy_prime.models import TimeEstimates  # noqa: PLC0415
 
@@ -416,26 +299,18 @@ def _estimate_for_mission(estimates: list[Any], params: dict[str, Any] | None) -
 
 
 def _estimate_cache_key(region_id: str, params: dict[str, Any] | None) -> str:
-    """One cache slot per room AND parameter set.
-
-    The cloud holds a separate estimate for each set of cleaning
-    parameters, and they differ by up to a factor of two for the same
-    room. Keyed by room alone, a cached value would be handed back for
-    the wrong pass count without anything saying so.
+    """One entry per room and set of parameters: their times differ by up to a
+    factor of two.
     """
     items = sorted((str(k), str(v)) for k, v in (params or {}).items())
     return f"{region_id}|" + ",".join(f"{k}={v}" for k, v in items)
 
 
 def remember_confident_estimates(config_entry: RoombaConfigEntry) -> int:
-    """Store every confident estimate the cloud currently offers.
+    """Keep every estimate the cloud trusts now, and return how many.
 
-    WHY KEEP THEM AT ALL: the response is fetched once at setup and held
-    in memory. @ScenicSystemsLLC had `GOOD_CONFIDENCE` estimates for his
-    rooms in the morning and none by the evening, on the same robot and
-    the same rooms -- the figures were used and discarded.
-
-    Returns how many were stored, for the caller to log.
+    They are read once at setup, and a room that has one in the morning can be
+    without in the evening.
     """
     estimates = config_entry.runtime_data.prime_time_estimates
     by_region = getattr(estimates, "by_region", None)
@@ -459,23 +334,17 @@ def remember_confident_estimates(config_entry: RoombaConfigEntry) -> int:
 
 
 def cached_room_seconds(config_entry: RoombaConfigEntry, region_id: str) -> float | None:
-    """The shortest remembered estimate for a room, across parameter sets.
+    """The shortest time kept for a room over all sets of parameters.
 
-    Same reasoning as `shortest_plausible_room_seconds()`: this feeds a
-    gate, and a gate wants the point past which "enough time" can be
-    true at all. Which parameter set the robot will choose is not known
-    in Auto mode, so the shortest remembered one is the honest floor.
+    Why: docs/development/rooms.md#the-shortest-time-is-for-a-question-not-for-a-display
     """
     profile = config_entry.runtime_data.robot_profile_store
     cache = (profile.room_estimate_cache if profile is not None else None) or {}
     prefix = f"{region_id}|"
-    # COUNTS ARE NOT DURATIONS. A measured entry stores how many runs it
-    # averages alongside the average itself, and both live under the
-    # same room prefix. Without this filter a count of 3 would be read
-    # as a three-second room and win the `min()` outright.
+    # The number of runs and the sums of the spread are kept under the same
+    # prefix; they are no durations.
     seconds = [
         v for k, v in cache.items()
-        # The spread's sums too (4.6.0, room_times.STAT_SUFFIXES).
         if k.startswith(prefix) and v > 0 and not k.endswith(STAT_SUFFIXES)
     ]
     return min(seconds) if seconds else None
@@ -484,48 +353,14 @@ def cached_room_seconds(config_entry: RoombaConfigEntry, region_id: str) -> floa
 def shortest_plausible_room_seconds(
     config_entry: RoombaConfigEntry, planned_order: list[str]
 ) -> list[float | None]:
-    """Lower-bound per-room seconds, for a GATE and nothing else.
+    """The shortest time each room can take, None where nothing is known. Not for
+    a display.
 
-    `_compute_room_time_estimates()` deliberately returns None where the
-    cloud is not confident: a progress percentage or a remaining-minutes
-    figure built on a poor estimate looks exactly as authoritative as
-    one built on a good estimate, and that is worse than showing
-    nothing.
-
-    A GATE WANTS THE OPPOSITE. The room-advance check asks "has enough
-    time passed in this room", and the answer it needs is a floor, not a
-    forecast. Refusing to answer means refusing the advance -- which is
-    how @ScenicSystemsLLC's display sat on the first room for a whole
-    mission.
-
-    So this reads the same data with a different question. Each region
-    carries one estimate PER SET OF CLEANING PARAMETERS, and in Auto
-    pass mode the robot picks a set during the mission from the dirt it
-    finds -- nothing can choose in advance, and averaging is wrong
-    (eighteen minutes under one set, thirty-four under another in the
-    vendor's own sample). The SHORTEST is the point past which "enough
-    time" can be true at all.
-
-    Confidence is not required here. An unconfident lower bound still
-    beats a whole-house mission average divided by the rooms in this
-    mission, which is what this replaces -- 10.7 hours on one robot,
-    which no elapsed time could ever exceed.
+    Why: docs/development/rooms.md#the-shortest-time-is-for-a-question-not-for-a-display
     """
     estimates = config_entry.runtime_data.prime_time_estimates
     by_region = getattr(estimates, "by_region", None)
     if not isinstance(by_region, dict) or not by_region:
-        # THE SAME EARLY RETURN AS THE DISPLAY LOOKUP, eighty lines up,
-        # and it hides the same fallback.
-        #
-        # This one feeds the transition GATE rather than the display, so
-        # in auto pass mode the gate fell through to a whole-house mean
-        # while real measurements of these rooms sat in the cache the
-        # tail of this function already reads.
-        #
-        # THIRD TIME FOR THIS SHAPE: a fallback behind a guard the
-        # affected case never passes -- `cleaned_in_room`, the display
-        # estimate, and now the gate estimate. Found by searching for
-        # the pattern rather than by waiting for the next report.
         return [
             cached_room_seconds(config_entry, str(room_name))
             for room_name in planned_order
@@ -551,24 +386,7 @@ def shortest_plausible_room_seconds(
         if seconds:
             out.append(min(seconds))
             continue
-        # NOTHING LIVE -- FALL BACK TO WHAT THE CLOUD SAID LAST TIME.
-        #
-        # The estimates are fetched once at setup and held in memory, so
-        # a robot that had them this morning can have none this evening
-        # (@ScenicSystemsLLC, same rooms, same day). A remembered figure
-        # for the right room beats a whole-house average every time.
-        # CLOUD FIRST, THEN OUR OWN MEASUREMENT.
-        #
-        # What we measured is keyed by room NAME, because that is all
-        # the mission store carries when a room finishes -- it has no
-        # region ids. The cloud entries are keyed by region id, so both
-        # live in the same dict without colliding.
-        #
-        # Order matters and this is the honest one: a cloud estimate for
-        # this room is a better figure than one run of our own. But a
-        # measurement of THIS room beats the whole-house mean that
-        # follows, which is what a robot in auto pass mode gets today --
-        # 5.9 hours per room on a two-room mission (@ScenicSystemsLLC).
+        # What was kept from the cloud, by id; then what was measured, by name.
         _cached = cached_room_seconds(config_entry, rid) if rid else None
         if _cached is None:
             _cached = cached_room_seconds(config_entry, str(room_name))
@@ -577,22 +395,10 @@ def shortest_plausible_room_seconds(
 
 
 def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
-    """Which of the two reasons applies, named rather than listed.
+    """Which of the two reasons applies, for the log: automatic passes, where no
+    estimate can be chosen, or an estimate the cloud does not trust yet.
 
-    The log said "Auto pass mode OR insufficient cloud confidence" and
-    left the reader to guess. They are different problems with different
-    answers: Auto means no estimate CAN be chosen, because the robot has
-    not decided which pass count it will use; low confidence means the
-    estimate exists and the cloud does not trust it yet.
-
-    @ScenicSystemsLLC's mission fell into one of them and his log cannot
-    say which, so neither could I -- and a cache of past estimates only
-    helps one of the two cases.
-
-    THE TWO GENERATIONS REACH IT DIFFERENTLY. Classic reads the pass
-    mode out of `lastCommand`, Prime out of the estimate's own
-    confidence flag, so the answer has to be worked out per generation
-    rather than shared.
+    Classic says so in its last command, Prime in the estimate itself.
     """
     cc = config_entry.runtime_data.cloud_coordinator
 
@@ -629,47 +435,16 @@ def why_no_room_estimates(config_entry: RoombaConfigEntry) -> str:
 def _compute_room_time_estimates(
     config_entry: RoombaConfigEntry, planned_order: list[str]
 ) -> list[int | None]:
-    """Return per-room time estimates (seconds) in planned order.
+    """Seconds per room in the planned order, None where nothing is known.
 
-    Reads from cloud_coordinator.regions[*].time_estimates (TE1). Returns
-    None for any room where confidence < GOOD_CONFIDENCE or pass mode is
-    Auto (no estimate available at runtime for Auto).
-
-    Module-level (not class-bound) so it can be called from callbacks.py at
-    mission start to wire MissionTimerStore.room_estimates_sec — see v2.8.0
-    AUTO-ADVANCE-ROOM. Originally a method on RoombaMissionProgress only.
+    Why: docs/development/rooms.md#the-expected-time-comes-from-the-best-source-there-is
     """
     cc = config_entry.runtime_data.cloud_coordinator
     if cc is None:
-        # PRIME HAS ITS OWN SOURCE, and having none was why
-        # mission_progress read "unknown" on every Prime robot: this
-        # returned nothing but a list of Nones, and the sensor has no
-        # percentage to compute without estimates.
-        #
-        # `/v1/time-estimates` is the Prime equivalent of what the cloud
-        # coordinator provides on Classic -- per-room predictions from
-        # the robot's own history, fetched once at setup.
         return _prime_room_time_estimates(config_entry, planned_order)
 
-    # v2.7.5 (TP-EST-FIX): per-room params in lastCommand.regions take
-    # priority over cleanMissionStatus global fields. cleanMissionStatus
-    # reflects the robot's global default, which stays at the device-level
-    # setting even when a room-clean mission is started with explicit per-
-    # region twoPass/noAutoPasses params. Reading from the wrong source
-    # caused two-pass missions to be estimated at one-pass durations.
-    # THROUGH THE PRIME FALLBACK -- and it recovers less than it looks.
-    #
-    # The comment above records a fix from the Classic side: per-room
-    # params must win over the global default, or a two-pass mission is
-    # estimated at one-pass durations. On a Prime entry
-    # `roomba_reported_state()` returns {}, so `last_regions` was empty
-    # and that fix was inert -- the same wrong estimate, reached a
-    # different way.
-    #
-    # Prime carries `lastCommand` on rw-software with three scalar
-    # fields and NO `regions`. So this yields an honest empty answer
-    # rather than a wrong one; per-room pass counts stay unavailable on
-    # Prime until something carries them.
+    # The settings of the command's rooms win over the robot's own.
+    # Why: docs/development/rooms.md#the-clouds-time-is-the-one-for-this-missions-settings
     reported = config_entry.runtime_data.roomba_reported_state()
     last_cmd = prime_last_command(config_entry.runtime_data)
     last_regions = [
@@ -686,32 +461,8 @@ def _compute_room_time_estimates(
         else:
             pass_key = "one_pass_sec"
     else:
-        # Fallback: read from cleanMissionStatus global fields.
-        #
-        # ALSO THROUGH THE PRIME SHADOW. This is the branch a Prime robot
-        # always lands in, since its lastCommand carries no regions -- so
-        # reading the global defaults from a dict that is empty by design
-        # meant every Prime estimate used the hardcoded fallbacks below,
-        # not the robot's own settings.
-        # TOP LEVEL FIRST -- that is where these actually live.
-        #
-        # Every diagnostics download we have carries `noAutoPasses` and
-        # `twoPass` as top-level keys of `reported`, never inside
-        # `cleanMissionStatus`: three robots, three generations, none
-        # nested. `button.py` and `room_cleaning.py` both read them from
-        # the top level; this was the only place that did not.
-        #
-        # The effect was silent: the lookup missed, the defaults said
-        # single-pass, and every two-pass mission got estimates roughly
-        # half the size it needed -- but only once `lastCommand` had
-        # been overwritten by a later command, so it looked intermittent.
-        # @Thonno's mission had `lastCommand: querydock` by the time it
-        # mattered.
-        #
-        # cleanMissionStatus is kept as a second place to look rather
-        # than dropped: no robot has been seen carrying them there, and
-        # removing a lookup nobody has disproved would be a guess in the
-        # other direction.
+        # The robot's own settings. They are at the top level of its state; no
+        # recording has them in `cleanMissionStatus`.
         _cms = (reported.get("cleanMissionStatus") or {}) or _prime_pass_settings(
             config_entry.runtime_data
         )
@@ -725,15 +476,12 @@ def _compute_room_time_estimates(
         else:
             pass_key = "one_pass_sec"
 
-    # Our own measurements, and the mode they are read in (4.2.15).
     _profile = config_entry.runtime_data.robot_profile_store
     _cache = (_profile.room_estimate_cache if _profile is not None else None) or {}
     _mode = current_cleaning_mode(reported)
-    # Docked, a robot reports no mode; its runs are kept under what it is
-    # (a vacuum vacuums), as callbacks.py learns them.
+    # A docked robot reports no mode; its runs are kept under its default one.
     _trust_mode = _mode or robot_default_mode(reported)
 
-    # Build name→estimates map from coordinator
     region_map: dict[str, dict[str, Any]] = {}
     for region in cc.regions:
         name = region.get("name", "")
@@ -742,56 +490,19 @@ def _compute_room_time_estimates(
 
     result: list[int | None] = []
     for room_name in planned_order:
-        # Bug-hunt: room_name can theoretically be None/empty if a future
-        # caller builds planned_order differently than callbacks.py's
-        # current name-resolution chain (which always falls back to a
-        # string). (room_name or "") avoids an AttributeError crash on
-        # .lower() rather than relying on that invariant holding forever.
         est = region_map.get((room_name or "").lower(), {})
         _cloud = est.get(pass_key) if pass_key is not None else None
-        # THE THIRD PLACE THAT READS OUR OWN MEASUREMENTS.
-        #
-        # Three lookups answer "how long does this room take", and the
-        # fallback to what we measured ourselves went into two of
-        # them. This one serves robots WITH cloud credentials and only
-        # ever asked the cloud -- so a room the cloud has no figure
-        # for stayed None even with a real measurement on file.
-        #
-        # @Thonno's log showed both halves in one mission:
-        #
-        #   measured Bagno principale at 665s, kept for next time
-        #   measured Corridoio at 510s, kept for next time
-        #   ...
-        #   estimates=[None, None, 1900]
-        #
-        # Measured, kept, never read. His countdown then worked from
-        # one room's figure applied to all three and ran out early.
-        #
-        # THIRD INSTANCE IN THREE RELEASES. Repairing one branch and
-        # leaving its siblings is the mistake this keeps being.
-        # OUR OWN FIGURE FIRST once it rests on three runs (4.9.0): the
-        # cloud's is one per room and parameter set, and was a third short
-        # to almost double across the recordings (#286).
         _own = trusted_room_seconds(_cache, str(room_name), _trust_mode)
         if _own:
             result.append(int(_own))
         elif _cloud:
             result.append(_cloud)
         else:
-            # Whole seconds, as the cloud figures are: a measurement is
-            # not precise enough for the fraction to carry meaning.
-            #
-            # IN THIS MISSION'S MODE FIRST (4.2.15): a mop run is
-            # estimated from mop runs where there are any. The gate's
-            # floor (cached_room_seconds) keeps taking the smallest.
+            # In this mission's mode first; fractions would claim too much.
             _measured = measured_room_seconds(_cache, str(room_name), _mode)
             result.append(int(_measured) if _measured else None)
 
-    # A ROOM NOT MEASURED YET GETS A TYPICAL ROOM (4.2.15), from every
-    # room this robot has been measured in -- in this mode where it can.
-    # Without it the only figure left was the average of whole missions,
-    # one-room runs and whole-house runs alike: @ScenicSystemsLLC's
-    # Braava showed 99 % after an hour of a five-room mop run.
+    # A room never measured gets the mean of the measured ones.
     if any(r is None for r in result):
         _typical = typical_room_seconds(_cache, _mode)
         if _typical:
@@ -800,9 +511,9 @@ def _compute_room_time_estimates(
 
 
 def whole_home_rooms(config_entry: RoombaConfigEntry) -> list[str]:
-    """The rooms a run that names none cleans: the active map's rooms
-    (Classic, by name, as the estimates are looked up), or the Prime
-    robot's rooms by region id."""
+    """The rooms a run without rooms cleans: the active map's by name (Classic),
+    or the robot's by region id (Prime).
+    """
     data = config_entry.runtime_data
     cc = data.cloud_coordinator
     if cc is not None:
@@ -816,13 +527,10 @@ def whole_home_rooms(config_entry: RoombaConfigEntry) -> list[str]:
 
 
 def whole_home_estimate_sec(config_entry: RoombaConfigEntry) -> float | None:
-    """What a run that names no rooms takes (4.9.0, #286).
+    """How long a run without rooms takes, or None.
 
-    Its rooms and the fixed time per mission, where every room has a
-    figure; else the mean of this robot's whole-home runs without their
-    recharges; else, as before, the mean of all its missions -- one-room
-    runs and recharges mixed in, which put @djdelorie's whole-home run a
-    third done when it had hardly started.
+    All its rooms and the time outside them, where each room has a time; else
+    the mean of the whole-home runs; else of all missions, short ones included.
     """
     data = config_entry.runtime_data
     rooms = whole_home_rooms(config_entry)
@@ -840,23 +548,11 @@ def whole_home_estimate_sec(config_entry: RoombaConfigEntry) -> float | None:
     return None
 
 
-# ── MP1 — Mission Progress sensor ─────────────────────────────────────────────
 
 def _prime_pass_settings(data: RoombaData) -> dict[str, Any]:
-    """The global two-pass settings, in the wire shape the caller reads.
-
-    NOT FROM `cleanMissionStatus`. The first draft of this helper read
-    them there, mirroring the Classic shape -- and the library's
-    `CleanMissionStatus` has no such fields, so it returned two Nones
-    and would have looked like "the robot reports nothing".
-
-    On Prime they live in `rw-settings` as `noAutoPasses` and `twoPass`,
-    which is also where the six settings controls read them. Confirmed
-    from a real dump.
-
-    Returned as wire keys rather than model attributes because the
-    caller reads wire keys, and translating twice is one more place for
-    the two to drift apart."""
+    """`noAutoPasses` and `twoPass` as the robot sends them in `rw-settings`;
+    its `cleanMissionStatus` does not have them.
+    """
     coordinator = data.prime_status_coordinator
     if coordinator is None or coordinator.data is None:
         return {}
@@ -874,35 +570,11 @@ def _prime_pass_settings(data: RoombaData) -> dict[str, Any]:
 
 
 def _mission_phase(data: RoombaData) -> str:
-    """The mission phase, from whichever tier is actually reporting one.
+    """The phase of the mission, for both generations.
 
-    Classic robots report it in master_state. CLOUD_ONLY/Prime entries
-    return ``{}`` from ``roomba_reported_state()`` BY DESIGN (see its
-    docstring: no master_state-shaped translation exists for V4) -- so a
-    phase read through the Classic shape is ``""`` for the life of the
-    entry, and every caller that GATES on it is closed on Prime forever.
-
-    THAT WAS `mission_progress` ON A ROBOT WHERE EVERYTHING ELSE WORKED.
-    @utkjmitch's Y351020 mid-mission: timer store with `mission_id`,
-    `elapsed_run_min` 10.7, `estimated_remaining_min` 42 against a
-    persisted 52.2-minute mean -- all three rendering as attributes, and
-    the state `unknown` for fifty minutes. Zero `mission_progress:`
-    debug lines in the log, because `native_value` returned at the phase
-    gate before its first debug call. The attributes read the same dead
-    phase and simply did not gate on it.
-
-    Three fixes were needed and this was the third: storage (a32),
-    the estimates fetch (a32), and the gate.
-
-    The fallback reads ``ro-currentstate`` -- the same shadow document
-    the prime coordinator feeds the mission timer store from, so the gate
-    and the data it guards move together. Classic is read FIRST and
-    returned when non-empty: a LOCAL entry never reaches the fallback and
-    behaves exactly as before.
-
-    SEVEN OTHER SITES READ THE PHASE THIS WAY. Two are fixed here; see
-    services.py's advance_room guard for the one that fails OPEN rather
-    than closed.
+    `roomba_reported_state()` is empty for a Prime robot, whose phase is in
+    `ro-currentstate`. Read there alone, anything that waits for a phase never
+    runs on Prime.
     """
     state = data.roomba_reported_state()
     phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
@@ -913,12 +585,10 @@ def _mission_phase(data: RoombaData) -> str:
 
 
 def shown_room_index(config_entry: RoombaConfigEntry) -> int | None:
-    """Which of the mission's planned rooms is shown as the current one
-    (4.9.1, Card I38), None when that is not one of them.
+    """The index of the room shown, None when it is not in the plan.
 
-    The room a person sees and skips. Room tracking's own index can be
-    behind it: where the room is an estimate, the clock moves the display
-    and not the index.
+    The room people see and skip. Where it is an estimate, it can be ahead of
+    the index room tracking has.
     """
     mts = config_entry.runtime_data.mission_timer_store
     rooms = mts.planned_rooms if mts is not None else None
@@ -932,23 +602,9 @@ def shown_room_index(config_entry: RoombaConfigEntry) -> int | None:
 
 
 def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str, Any]:
-    """Resolve current_room/next_room/elapsed/estimated_remaining_min for a
-    SMART-tier robot's active mission.
+    """Current and next room, time run and time left of the running mission.
 
-    v2.9.0 — EXTRACTED from RoombaMissionProgress.extra_state_attributes
-    (was inline there since v2.7.2/MP-ELAPSED-FIX) into a shared,
-    module-level function so RoombaDeviceTracker can use the EXACT same
-    room resolution — current_room shown by the device tracker and by
-    mission_progress must always agree; two separately-maintained copies
-    of this logic would risk drifting apart over time as either one gets
-    tweaked independently.
-
-    Prefers the estimate-based room when the calculation succeeds (all
-    per-room estimates available and elapsed within range); falls back to
-    MissionTimerStore's own current_room/next_room when no per-room
-    estimates exist (e.g. Auto pass mode — see the v2.9.0 AUTO-ADVANCE-ROOM
-    Auto-mode fallback fix for why that's now far less restrictive than
-    it used to be).
+    Why: docs/development/rooms.md#every-display-asks-the-same-place-for-the-room
     """
     data = config_entry.runtime_data
     phase = _mission_phase(data)
@@ -957,14 +613,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
         return {}
 
     planned_order: list[str] = _get_planned_room_order(data)
-    # v2.9.0 — elapsed is now (mission_duration_min - recharge_min) * 60,
-    # i.e. wall-clock time since mission start MINUS robot-confirmed
-    # recharge minutes (hmMidMsn/rechrgM, F4e) and the time it stood
-    # still (#337) — no time-based gap clamp.
-    # Falls back to the old live-delta clamp-based calculation only for a
-    # mission that was already in progress when this code shipped (its
-    # mission_started_wall_ts is 0 since that field didn't exist yet) —
-    # this fallback naturally stops mattering once that one mission ends.
+    # None only for a mission started before its start time was stored.
     effective_min = mts.effective_elapsed_min
     elapsed = (
         effective_min * 60 if effective_min is not None
@@ -975,14 +624,10 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
         if planned_order else []
     )
 
-    # Determine current and next room from elapsed
     current_room: str | None = None
     next_room: str | None = None
     estimated_remaining_min: int | None = None
 
-    # Filtered rather than checked -- ninth instance of this shape
-    # today. `all(e is not None ...)` proves the list is clean without
-    # narrowing it, so every read below still saw Optionals.
     known = [e for e in (estimates or []) if e is not None]
     if planned_order and estimates and len(known) == len(estimates):
         cumulative = 0
@@ -991,8 +636,6 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
             if elapsed < cumulative + est:
                 current_room = planned_order[i]
                 next_room = planned_order[i + 1] if i + 1 < len(planned_order) else None
-                # `known` is the narrowed list built above; `estimates`
-                # still reads as holding Optionals.
                 remaining_sec = (cumulative + est - elapsed) + sum(
                     known[j]
                     for j in range(i + 1, len(known))
@@ -1001,27 +644,8 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
                 break
             cumulative += est
         else:
-            # All rooms elapsed — in final room
-            # THE CLOCK RAN PAST THE WHOLE ESTIMATE, and the tracker
-            # knows where the robot actually is.
-            #
-            # This loop asks the estimates which room the elapsed time
-            # falls into. Once elapsed exceeds their sum no room
-            # matches, and everything below fell through to a
-            # whole-house mean that was also exceeded -- so the
-            # countdown read 0 while three of four rooms were done and
-            # the fourth had not started.
-            #
-            # @Thonno hit this because 4.2.7 works: his measured room
-            # times replaced a generous average with real, shorter
-            # figures, so the mission outran its own estimate. A fix
-            # creating the conditions for the next one.
-            #
-            # SIXTH TIME FOR THIS SHAPE -- an observation exists and
-            # the code re-derives it from a forecast. The room
-            # display, the percentage, the gate estimate, and now the
-            # countdown. The percentage learned it in 4.2.8; this is
-            # its sibling.
+            # Past all estimates, room tracking says where the robot is.
+            # Why: docs/development/rooms.md#the-clock-may-run-ahead-of-the-room-but-not-behind-it
             current_room = planned_order[-1]
             _idx = int(mts.current_room_idx or 0)
             if 0 <= _idx < len(planned_order):
@@ -1041,12 +665,8 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
                 )
                 estimated_remaining_min = max(0, round(remaining_sec / 60))
 
-    # THE POSITION SAYS WHERE THE ROBOT IS (4.4.0, @frnchfrgg). Where the
-    # robot's position placed it in a room this mission (position_room,
-    # MissionTimerStore.enter_room), that room is shown -- in the
-    # robot's order, not the plan's -- and the clock above only counts
-    # down what is left: the rest of this room and the rooms not yet
-    # entered.
+    # Rooms were visited: the one the robot is in is shown, and the time left is
+    # the rest of it and of the rooms not entered yet.
     _by_position = False
     _follows = False
     _visited = mts.visited_rooms
@@ -1058,11 +678,8 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
         and isinstance(_idx_now, int) and 0 <= _idx_now < len(_rooms)
     ):
         _follows = True
-        # FOLLOWED, AND NOT ALWAYS FROM A POSITION (4.9.1, Card I38): a
-        # skip marks rooms and moves on without one. Then the clock counts
-        # on from there, as it did before the skip: a robot that reports
-        # neither positions nor drives would show the room after the
-        # skipped one until the end.
+        # A skip marks rooms without a position. The clock goes on from there, or a
+        # robot without positions and drives would stay in that room to the end.
         _by_position = mts.room_from_position is True
         _by_name = dict(zip(planned_order, estimates or []))
         _left = [
@@ -1091,12 +708,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
         else:
             estimated_remaining_min = None
 
-    # NEVER BEHIND AN OBSERVED ROOM CHANGE (4.2.15). Room times now come
-    # from every mission, so the clock-based room above applies to far
-    # more robots than before -- including ones whose room tracking has
-    # SEEN the robot move on (a travel signal). The clock may still run
-    # ahead of the tracker, as it always could; it may not show a room
-    # the robot has been seen to leave.
+    # Why: docs/development/rooms.md#the-clock-may-run-ahead-of-the-room-but-not-behind-it
     if (
         not _follows
         and current_room is not None
@@ -1107,11 +719,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
             current_room = planned_order[_seen]
             next_room = planned_order[_seen + 1] if _seen + 1 < len(planned_order) else None
 
-    # THE LAST ROOM A POSITION CONFIRMED, NO LONGER FOLLOWED (4.8.1, #283,
-    # @cwar36). When positions stop, the room the robot was last seen in
-    # stays on display: a whole-home run has no plan to move on to. It was
-    # still labelled `position`, half an hour after the last one arrived,
-    # and an automation following the robot had no way to tell.
+    # Positions have stopped: the room stays, marked as the last one known.
     _tracker = data.position_room
     _last_position = (
         _by_position
@@ -1122,16 +730,7 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
     )
 
     if estimated_remaining_min is None:
-        # v2.9.0 — fallback for whenever the per-room estimate calculation
-        # above didn't produce a value: no planned_order at all, OR a
-        # planned_order with one or more None per-room estimates (e.g. Auto
-        # pass mode, where TE1 cloud data has no per-room times at all —
-        # confirmed via Thonno's field report). Mirrors native_value()'s
-        # same fallback rather than leaving estimated_remaining_min (and
-        # therefore the whole "Unknown" percentage) stuck for the entire
-        # mission whenever per-room estimates aren't available.
-        # A run that names no rooms against the whole home, as
-        # native_value() measures it (4.9.0, #286).
+        # A room without a time: against the whole home, or the mean mission.
         if not planned_order:
             whole_sec = whole_home_estimate_sec(config_entry) or 0.0
         else:
@@ -1141,69 +740,33 @@ def _resolve_smart_tier_room_state(config_entry: RoombaConfigEntry) -> dict[str,
             estimated_remaining_min = max(0, round((whole_sec - elapsed) / 60))
 
     return {
-        # Prefer estimate-based room when the calculation succeeded (all
-        # estimates available and elapsed > 0). MTS value is the fallback
-        # for when no per-room estimates exist.
         "current_room": current_room if current_room is not None else mts.current_room,
         "next_room":    next_room    if current_room is not None else mts.next_room,
-        # HOW THIS ROOM WAS ARRIVED AT, since it is not a measurement.
-        #
-        # `current_room` comes from elapsed mission time against per-room
-        # estimates. It never checks where the robot is -- so a room that
-        # takes longer or shorter than estimated moves the value on while
-        # the robot has not, and the error persists for the rest of the
-        # run (@ScenicSystemsLLC, reported twice, once early-mission and
-        # once late).
-        #
-        # A position-based resolver is the obvious fix and would produce
-        # nothing on his S9+: `cap.pose` reads 2 and no position has ever
-        # arrived. So the estimate is the ceiling on that hardware, and
-        # the honest thing is to say so rather than assert a room nobody
-        # verified. His framing, and it is the right one.
+        # Says how the room was found, since an estimate is no measurement.
         "current_room_source": (
             "last_position" if _last_position
             else "position" if _by_position
             else "estimate" if current_room is not None
             else "mission_timer"
         ),
-        # WHETHER THE ROBOT HAS ACTUALLY BEEN SEEN TO MOVE ON.
-        #
-        # The room index starts at 0 and only advances when a transition
-        # is detected. Until one is, the name above is the FIRST PLANNED
-        # ROOM -- a plan, not an observation, and indistinguishable from
-        # a real reading without this flag.
-        #
-        # That distinction was invisible for a long time: on `soho`
-        # firmware no transition was ever detected, so the display sat
-        # on the first planned room for entire missions while the robot
-        # worked through the house (@ScenicSystemsLLC, 80 minutes).
-        # Transitions are now also detected from the robot returning
-        # out of travel, but a consumer still deserves to know which of
-        # the two it is looking at.
+        # False until the robot was seen to change rooms: the room shown is only
+        # the first of the plan then.
         "room_progress_observed": bool(
             mts.room_progress_observed
         ),
         "elapsed_run_min": round(elapsed / 60, 1),
         "estimated_remaining_min": estimated_remaining_min,
         "room_sequence": planned_order,
-        # v2.9.0 — Gesamtdauer (always-correct wall-clock) and Charging-Zeit
-        # (robot-confirmed via F4e), shown alongside elapsed_run_min so the
-        # difference between "total time" and "effective time" is visible
-        # rather than silently disappearing.
         "mission_duration_min": mts.mission_duration_min,
         "recharge_min": round(mts.recharge_min, 1),
     }
 
 
 class RoombaMissionProgress(IRobotEntity, SensorEntity):
-    """Estimated mission completion percentage (0–100).
+    """How far the running mission is, in percent. An estimate, not the area
+    cleaned.
 
-    MP1 (v2.6.0) — uses per-room time estimates from TE1 and elapsed run-only
-    seconds from MissionTimerStore to show real-time mission progress without
-    requiring manual calibration.
-
-    Available only for SMART robots with cloud credentials and a loaded
-    MissionTimerStore. Shows Unknown when no mission is active.
+    Why: docs/development/rooms.md#the-percentage-takes-the-further-of-time-and-rooms
     """
 
     _live_state = True  # unavailable while the robot is unreachable (availability.py)
@@ -1218,8 +781,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = None  # main entity — visible on device page
 
-    #: Held so a finished mission reads 100% rather than Unknown.
-    #: Cleared when a new mission id appears. See native_value().
+    #: Kept after the mission, cleared by the next one.
     _last_progress: int | None = None
     _last_mission_id: str | None = None
 
@@ -1228,26 +790,16 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_mission_progress"
 
-    # ── Helpers ───────────────────────────────────────────────────────────────
 
     def _room_estimates(self, planned_order: list[str]) -> list[int | None]:
-        """Return per-room time estimates (seconds) in planned order.
-
-        Delegates to the module-level _compute_room_time_estimates (extracted
-        in v2.8.0 so callbacks.py can reuse this logic for AUTO-ADVANCE-ROOM).
-        """
+        """Seconds per room in the planned order."""
         return _compute_room_time_estimates(self._config_entry, planned_order)
 
-    # ── Helpers ───────────────────────────────────────────────────────────────
 
     @staticmethod
     def _elapsed_sec(mts: MissionTimerStore, phase: str) -> float:
-        """Return elapsed run seconds including current in-progress live delta.
-
-        v2.7.2 (MP-ELAPSED-FIX): previously only native_value added the live
-        delta; extra_state_attributes used mts.run_sec only, causing
-        elapsed_run_min to freeze and current_room/next_room to lag on lewis
-        firmware that sends cleanMissionStatus only on state changes.
+        """The time in `run`, with the seconds since the last message: a robot with
+        the lewis firmware reports only changes.
         """
         import time as _time_mod
         elapsed = mts.run_sec
@@ -1257,28 +809,17 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
                 elapsed += live_delta
         return float(elapsed)
 
-    # ── Sensor state ──────────────────────────────────────────────────────────
 
     async def async_added_to_hass(self) -> None:
-        """Register 30 s periodic refresh for smooth progress updates.
-
-        Lewis firmware sends cleanMissionStatus only on state changes, not
-        continuously. Gaps between messages can exceed the 120 s accumulation
-        clamp in MissionTimerStore, causing run_sec to stall.  The tick drives
-        schedule_update_ha_state() from the event loop so native_value() can
-        add the live delta directly, giving smooth updates regardless of MQTT
-        message frequency.
+        """Refresh every 30 seconds; a robot with the lewis firmware can be quiet
+        for minutes.
         """
         await super().async_added_to_hass()
         import datetime as _dt
         self.async_on_remove(
             async_track_time_interval(
                 self.hass,
-                # A bare lambda runs in HA's thread pool, so this did not
-                # run "from the event loop" as the docstring says. Harmless
-                # here -- schedule_update_ha_state is thread-safe -- but
-                # it is the shape of the 4.2.13 mission-record bug, and the
-                # guard that finds that shape accepts no exceptions.
+                # `callback`: a bare lambda would run in the thread pool.
                 callback(lambda _: self.async_schedule_update_ha_state()),
                 _dt.timedelta(seconds=30),
             )
@@ -1286,49 +827,16 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
 
     @property
     def native_value(self) -> StateType:
-        """Return completion % (0–100) or None when inactive."""
+        """Percent, or None before the first mission."""
         data = self._config_entry.runtime_data
         phase = _mission_phase(data)
         mts = data.mission_timer_store
 
-        # THE LAST VALUE SURVIVES THE MISSION END.
-        #
-        # @chairstacker (#72): this dropped to "Unknown" the moment a
-        # mission finished, so the graph of a completed clean ended in a
-        # gap rather than at 100%. Returning None is right for "no
-        # mission has run"; it is wrong for "the mission just ended".
-        #
-        # The last figure is held until the next mission starts, which
-        # is also the useful answer for an aborted run: whatever it had
-        # reached when it stopped.
-        # THE GUARD IS FOR AFTER THE MISSION, NOT DURING IT.
-        #
-        # Holding the cached value whenever the phase is not one of the
-        # three active ones assumes the phase is current. On lewis it is
-        # not: that firmware sends `cleanMissionStatus` only on state
-        # changes, so between rooms the sensor reads whatever arrived
-        # last -- and if that is not `run`, the percentage freezes while
-        # elapsed_run_min and estimated_remaining_min keep moving
-        # (@Thonno: 20% held against 32.7 minutes elapsed, the two
-        # implying mission averages of 164 and 56 minutes).
-        #
-        # An active mission is known independently of the phase: the
-        # timer store holds a mission_id until the mission ends. So the
-        # cache is now only consulted once that is gone, which is the
-        # case it was built for.
-        # TERMINAL PHASES STILL COMPLETE THE MISSION. `charge` and
-        # `hmPostMsn` mean the robot went home -- that is the case this
-        # guard was built for, and the timer store can still be holding
-        # a mission_id at that moment.
-        #
-        # Everything else that is not an active phase is the lewis
-        # reporting gap, and there the cached value is wrong.
+        # Why: docs/development/rooms.md#a-finished-mission-shows-100-percent
+        # The phase alone cannot tell the end, so the stored mission is asked too.
         _terminal = phase in ("charge", "hmPostMsn", "stop", "cancelled")
         _mission_active = mts is not None and mts.mission_id is not None
-        # A RECHARGE IS NOT THE END. `charge` with the cycle still running
-        # is the robot charging in the middle of the mission: it read 100%
-        # there and the card showed "Living Room 100 %" through the rest of
-        # @djdelorie's j7+ mission (#286). The figure is held instead.
+        # Charging with the cycle still running is a recharge: the value waits.
         _cms = self.clean_mission_status
         _cycle = _cms.get("cycle") if isinstance(_cms, dict) else None
         if phase == "charge" and _mission_active and _cycle not in (None, "", "none"):
@@ -1336,22 +844,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         if _terminal or (
             not _mission_active and phase not in ("run", "hmMidMsn", "evac")
         ):
-            # A FINISHED MISSION IS 100%, NOT WHATEVER THE CLOCK SAID.
-            #
-            # @chairstacker (#72 follow-up): a favourite that completed
-            # successfully -- 4 minutes, 20 sq ft, app header "Cleaning
-            # Completed" -- froze at **34%**. The percentage is elapsed
-            # time against a per-room estimate, and the estimate was
-            # three times the real duration, so the run ended a third
-            # of the way through a clock that was simply wrong.
-            #
-            # Holding the last value (a38) was right for an aborted
-            # run and wrong for a completed one. Completion is known:
-            # the robot went home and docked.
-            #
-            # `hmPostMsn` and `charge` are the return after work.
-            # `stop` is not -- a mission stopped where it stood keeps
-            # whatever it had reached, which is the honest figure there.
+            # Why: docs/development/rooms.md#a-finished-mission-shows-100-percent
             if (
                 self._last_progress is not None
                 and phase in ("hmPostMsn", "charge")
@@ -1361,42 +854,12 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         if mts is None or mts.mission_id is None:
             return self._last_progress
 
-        # A new mission clears the held value rather than carrying the
-        # previous one into it.
         if mts.mission_id != self._last_mission_id:
             self._last_mission_id = mts.mission_id
             self._last_progress = None
 
-        # v2.9.0 — elapsed is now wall-clock mission duration minus
-        # robot-confirmed recharge_min (F4e), not the old gap-clamped
-        # live-delta. Same fallback as _resolve_smart_tier_room_state() for
-        # a mission already in progress when this code shipped.
-        # THE ROBOT'S OWN START TIME FIRST.
-        #
-        # Both sources below are accumulated from the gaps between MQTT
-        # messages, and that accumulation drops any gap longer than two
-        # minutes -- a clamp meant for recharges and restarts. A robot
-        # that simply has nothing new to say during steady cleaning
-        # falls foul of it too, and the total then lags real time badly.
-        #
-        # @Thonno's i7+ read 0% for a whole mission and reports
-        # `mssnM: 0`, so the robot's own minute counter was no help
-        # either. But `mssnStrtTm` is there -- a wall-clock timestamp of
-        # when this mission began -- and needs no accumulating at all.
-        #
-        # THIS IS WALL TIME, drives and silences included. `run_sec`
-        # stays what it is, and the room transition guard keeps using it,
-        # because "has this room had enough cleaning" is a different
-        # question.
-        #
-        # PAUSES ARE NOT (#337): @BookCatKid's j7, paused after ten
-        # seconds, went from 2% to 99% when it resumed 90 minutes later.
-        # Nor is the time it is stuck.
-        #
-        # RECHARGES ARE NOT EITHER. The figure it is held against is cleaning
-        # time; @djdelorie's j7+ (#286) came off an 85-minute recharge
-        # with 156 minutes on the clock against 116 to clean, and read
-        # 100% for the rest of the mission.
+        # The robot's start time, without recharges and standing still.
+        # Why: docs/development/rooms.md#the-progress-uses-the-robots-own-start-time
         _elapsed_wall = _mission_elapsed_wall_sec(
             self.clean_mission_status
         )
@@ -1417,12 +880,6 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
 
         planned_order: list[str] = _get_planned_room_order(data)
 
-        # v2.9.0 — comprehensive diagnostic for Thonno's "progress reset"
-        # report. Every phase-based mechanism already investigated has been
-        # ruled out (phase stays "run" throughout his capture); this logs
-        # every input to the progress calculation on every poll so the next
-        # capture shows directly whether planned_order/estimates change
-        # shape mid-mission while phase never leaves "run".
         _LOGGER.debug(
             "mission_progress: phase=%s elapsed=%.1fs mission_id=%s "
             "planned_order=%s",
@@ -1430,26 +887,7 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         )
 
         if not planned_order:
-            # NO ROOM SEQUENCE -> ELAPSED TIME AGAINST THE ROLLING MEAN.
-            #
-            # This is a duration estimate, not coverage, and it is
-            # convincing enough to be mistaken for one. @ratpic83
-            # watched it climb at a near-constant 1% per minute
-            # (88 -> 93 -> 96 -> 99) while `area_cleaned_today` stayed
-            # at 0.0 m² for the same job -- a reading that looks like
-            # measured progress and is arithmetic on the clock.
-            #
-            # THE 99 CEILING IS DELIBERATE and is the other half of what
-            # he saw: this never returns 100, because "finished" is a
-            # phase transition rather than a percentage. A stuck phase
-            # therefore parks it at 99 indefinitely, and his did.
-            #
-            # Kept because the alternative is no percentage at all on a
-            # robot with no planned room order -- but it is an estimate,
-            # and the release notes and the feature docs now say so.
-            #
-            # AGAINST THE WHOLE HOME (4.9.0, #286), not the mean of every
-            # mission: whole_home_estimate_sec().
+            # Why: docs/development/rooms.md#the-percentage-takes-the-further-of-time-and-rooms
             whole_sec = whole_home_estimate_sec(self._config_entry)
             if whole_sec:
                 self._last_progress = min(99, round(elapsed / whole_sec * 100))
@@ -1462,32 +900,12 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
             planned_order, estimates,
         )
         if any(e is None for e in estimates):
-            # At least one room has no estimate — use count-based progress
+            # A room has no time: by rooms, with the mean of the known times.
             total_rooms = len(planned_order)
-            # Estimate current room from elapsed vs. mean-per-room
             total_known = sum(e for e in estimates if e is not None)
             known_count = len([e for e in estimates if e is not None])
             avg_sec = total_known / max(known_count, 1)
-            # ROOMS FINISHED IS OBSERVED; THE CURRENT ROOM IS ESTIMATED.
-            #
-            # `completed_rooms` used to be derived from elapsed time
-            # divided by an average -- so a room cleaned FASTER than the
-            # estimate counted as zero rooms done. @Thonno's bathroom
-            # took about 11 minutes against a 13.8-minute figure, the
-            # display moved to Corridoio in front of him, and the
-            # percentage sat at 0.
-            #
-            # Room tracking already knows how many rooms are behind it:
-            # `current_room_idx` is an observation, and since 4.2.6 a
-            # reliable one. Re-deriving it from a forecast threw that
-            # away -- the same habit that made the display itself stick.
-            #
-            # THE CLOCK STILL MOVES IT. Whole rooms alone would jump
-            # once per room and stand still in between, which reads as
-            # frozen on a long room. So the finished rooms set the floor
-            # and the time spent in the current one fills the step
-            # above it, capped at one room's worth: a room running over
-            # its estimate must not push the bar into the next room.
+            # Why: docs/development/rooms.md#the-percentage-takes-the-further-of-time-and-rooms
             _idx = int(mts.current_room_idx or 0)
             _observed_done = (
                 min(_idx, total_rooms - 1)
@@ -1516,22 +934,12 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
                     total_rooms, avg_sec, _observed_done, _by_time,
                     _part, _pct,
                 )
-                # NEVER BACKWARDS. The floor only rises, but a shorter
-                # `expected_room_sec` arriving mid-room could shrink the
-                # fraction, and a bar that goes down mid-clean is worse
-                # than one that pauses.
+                # Never backwards, when a shorter time arrives within a room.
                 if self._last_progress is not None:
                     _pct = max(_pct, int(self._last_progress))
                 self._last_progress = _pct
                 return self._last_progress
-            # v2.9.0 — known_count==0 here (ALL per-room estimates are None,
-            # e.g. Auto pass mode — TE1 cloud data has no per-room times for
-            # that mode at all, confirmed via Thonno's field report). Falls
-            # through to the SAME mission_duration_mean rolling-average
-            # fallback as the "no room sequence" branch above, instead of
-            # returning None — previously this meant percentage/remaining
-            # time stayed "Unknown" for the entire mission whenever Auto
-            # mode was used, not just transiently.
+            # No room has a time: against the mean mission.
             rps = data.robot_profile_store
             mean_sec = rps.mission_duration_mean_sec if rps is not None else 0
             if mean_sec > 0:
@@ -1542,28 +950,10 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         rooms_sec = sum(estimates)  # type: ignore[arg-type]
         if rooms_sec == 0:
             return None
-        # THE FIXED TIME PER MISSION (4.9.0, mission_estimate): leaving the
-        # dock, the drives and the way home are in no room's figure.
-        # @msva17's two-minute rooms took five and six (#286).
+        # Leaving the dock, drives and the way home are in no room's time.
         total_sec = rooms_sec + overhead_sec(data)
 
-        # THE SAME OBSERVED-ROOM RULE AS THE BRANCH ABOVE.
-        #
-        # This is the all-estimates-known path, and it was pure
-        # elapsed/total. 4.2.8 taught the other branch to use the room
-        # the tracker is actually in; this twin was left as it was.
-        #
-        # @Thonno landed here BECAUSE 4.2.7 works: once his measured
-        # room times filled every slot, no estimate was missing any
-        # more, so he stopped taking the branch that had been fixed. He
-        # saw 75% for most of the third room and then 99% for the rest
-        # of the mission -- elapsed/total saturating, with the tracker
-        # sitting on the answer.
-        #
-        # SEVENTH TIME FOR THIS SHAPE, and the first I caused myself:
-        # repairing one branch and leaving its twin is how the gate
-        # estimate went wrong two releases ago. Found by a tester again,
-        # not by me.
+        # Why: docs/development/rooms.md#the-percentage-takes-the-further-of-time-and-rooms
         _rooms = len(planned_order)
         _idx = int(mts.current_room_idx or 0)
         _done = (
@@ -1582,8 +972,6 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
         _observed = round((_done + _part) / _rooms * 100) if _rooms else 0
         _pct = min(99, max(_by_time, _observed))
 
-        # Never backwards: a shorter estimate arriving mid-room must not
-        # shrink the bar.
         if self._last_progress is not None:
             _pct = max(_pct, int(self._last_progress))
         self._last_progress = _pct
@@ -1599,10 +987,8 @@ class RoombaMissionProgress(IRobotEntity, SensorEntity):
 
 
 
-# ── B5 (4.6.0) — current room, estimated end, room states ─────────────────────
 
-#: Matter's per-room progress states (ServiceArea), the vocabulary a
-#: card or an automation already knows (C79 of the review).
+#: Matter's words for the progress of a room (ServiceArea).
 ROOM_PENDING = "pending"
 ROOM_OPERATING = "operating"
 ROOM_SKIPPED = "skipped"
@@ -1610,16 +996,9 @@ ROOM_COMPLETED = "completed"
 
 
 def mission_room_states(config_entry: RoombaConfigEntry) -> list[dict[str, str]]:
-    """Each room of the running mission with its Matter progress state.
+    """Each room of the running mission with its state; empty without a plan.
 
-    From the same resolution `current_room` comes from
-    (`_resolve_smart_tier_room_state`), so the two never disagree: the
-    rooms before the current one are `completed`, the current one
-    `operating`, the rest `pending`, and a room skipped by command
-    `skipped` wherever it is. As good as `current_room` is -- where that
-    is an estimate (`current_room_source`), so is this.
-
-    Empty without a running mission or a room sequence.
+    Why: docs/development/rooms.md#every-display-asks-the-same-place-for-the-room
     """
     state = _resolve_smart_tier_room_state(config_entry)
     rooms = [str(r) for r in state.get("room_sequence") or []]
@@ -1644,12 +1023,8 @@ def mission_room_states(config_entry: RoombaConfigEntry) -> list[dict[str, str]]
 
 
 class _RunningMissionSensor(IRobotEntity, SensorEntity):
-    """A figure of the running mission, refreshed like mission_progress.
-
-    Both generations, created where `mission_progress` is (sensor.py).
-    A 30 s tick, because lewis firmware reports the mission only on state
-    changes, and every mission status message. On Prime also every report
-    of the mission timeline, which is what places the robot in a room.
+    """A figure of the running mission, refreshed every 30 seconds, with every
+    mission message and, on Prime, with every report of the timeline.
     """
 
     _live_state = True
@@ -1674,9 +1049,8 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
             self.async_on_remove(
                 coordinator.async_add_listener(self.async_write_ha_state)
             )
-        # AT ONCE ON A ROOM CHANGE (4.9.1, I39). A Classic robot's position
-        # comes in no mission status message, so the room shown was up to
-        # 30 s behind the one *Skip current room* takes when pressed.
+        # At once: a position comes in no mission message, and *Skip current room*
+        # must take the room that is shown.
         timer_store = self._config_entry.runtime_data.mission_timer_store
         if timer_store is not None:
             self.async_on_remove(
@@ -1688,13 +1062,7 @@ class _RunningMissionSensor(IRobotEntity, SensorEntity):
 
 
 class RoombaCurrentRoomSensor(_RunningMissionSensor):
-    """The room the running mission is in (4.6.0, B5).
-
-    Was only the `current_room` attribute of `mission_progress`; as a
-    state it can trigger an automation ("robot is in the kitchen") and
-    show in history. Unknown without a running mission. The attributes
-    say how it was arrived at and where the rest of the run stands.
-    """
+    """The room the running mission is in; the attributes say how it was found."""
 
     _key = "current_room"
     entity_description = SensorEntityDescription(
@@ -1724,12 +1092,9 @@ class RoombaCurrentRoomSensor(_RunningMissionSensor):
 
 
 class RoombaEstimatedEndSensor(_RunningMissionSensor):
-    """When the running mission is expected to end (4.6.0, B5).
+    """When the running mission is expected to end, to the minute.
 
-    `estimated_remaining_min` of `mission_progress` from now, to the
-    minute. Moves only when the estimate moves by more than a minute,
-    so the 30 s tick does not write a new time every time. Unknown
-    without a running mission or an estimate.
+    Moves only by more than a minute, or each refresh would write a new time.
     """
 
     _key = "estimated_end_time"
@@ -1757,15 +1122,9 @@ class RoombaEstimatedEndSensor(_RunningMissionSensor):
         return end
 
 
-# ── IA74-LP — Map Learning Percentage sensor ───────────────────────────────────
 
 class RoombaLearningPercentageSensor(IRobotEntity, SensorEntity):
-    """Map learning completeness score from the iRobot cloud (0–100 %).
-
-    IA74-LP (v2.6.0) — SMART robots only. The robot's own assessment of how
-    well it knows its environment. Low values indicate the robot has not fully
-    explored the home; a stable map requires values near 100.
-    """
+    """How complete the robot itself says its map is, 0 to 100."""
 
     entity_description = SensorEntityDescription(
         key="map_learning",
@@ -1804,17 +1163,10 @@ class RoombaLearningPercentageSensor(IRobotEntity, SensorEntity):
         self.async_on_remove(cc.async_add_listener(_on_coordinator_update))
 
 
-# ── IA74-ZONE — Zone Summary sensor ───────────────────────────────────────────
 
 class RoombaZoneSummarySensor(IRobotEntity, SensorEntity):
-    """Count of active clean zones on the SMART map.
-
-    IA74-ZONE (v2.6.0) — surfaces the three zone categories as a single sensor
-    (state = clean zone count) with keepout and observed counts as attributes.
-    Provides a quick map health overview without requiring the user to open the
-    iRobot app.
-
-    SMART + cloud only. State = number of clean zones (int).
+    """Number of clean zones on the active map; keep-out and observed zones are
+    attributes.
     """
 
     entity_description = SensorEntityDescription(
@@ -1866,28 +1218,14 @@ class RoombaZoneSummarySensor(IRobotEntity, SensorEntity):
 
 
 class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
-    """v3.3.0 ROOM-SCHED — which rooms are overdue for cleaning.
+    """How many rooms are overdue, by the same rule as the action that cleans
+    them (MissionStore.rooms_overdue_merged()).
 
-    State = number of overdue rooms (0 = everything in rhythm).
-    One dict sensor, no per-room entities (PRIMARY-SLIM).
-
-    Merge semantics live in MissionStore.rooms_overdue_merged() — the
-    single shared rule with the clean_overdue_rooms service:
-    configured frequency (options flow) beats the self-calibrated
-    learned interval (COVERAGE-FREQ); insufficient_data never flags.
-
-    Self-calibration extras (DIRT-VEL):
-    - suggested_interval_days: target_density / velocity per room —
-      a recommendation only, never part of the overdue rule.
-    - daily_suggested: rooms whose suggested interval is < 1.5 days
-      and that are not already configured as daily.
-
-    SMART + cloud only: the room data source (timeline.finEvents room
-    events) only exists on cloud-enriched SMART records.
+    `suggested_interval_days` comes from how fast a room gets dirty. It is a
+    suggestion and makes no room overdue.
     """
 
-    #: Per-room dicts, rewritten on every update (4.5.0); `overdue_rooms`
-    #: and `daily_suggested` stay for history and automations.
+    #: Per-room dicts, rewritten on every update; the other two are recorded.
     _unrecorded_attributes = frozenset({"rooms", "suggested_interval_days"})
 
     entity_description = SensorEntityDescription(
@@ -1980,15 +1318,10 @@ class RoombaRoomsOverdueSensor(IRobotEntity, SensorEntity):
 
 
 class RoombaDirtCorrelationSensor(IRobotEntity, SensorEntity):
-    """v3.3.0 CROSS-CORR — Pearson correlation between mission dirt and
-    the configured external HA sensors (opt-in, fully local).
+    """How strongly the dirt found goes along with other sensors the user chose.
 
-    State: r of the strongest passing correlation — only when |r| > 0.3
-    AND n >= 30 (spec gates); None otherwise. Attributes expose every
-    configured entity with its r and sample count so users see progress
-    toward the 30-sample threshold.
-    Registered only when correlation entities are configured (opt-in)
-    and cloud is available (the dirt field is cloud-enriched).
+    The strongest r, only above 0.3 and with 30 missions. The attributes show
+    every sensor and how many missions it has.
     """
 
     entity_description = SensorEntityDescription(
@@ -2050,19 +1383,8 @@ class RoombaDirtCorrelationSensor(IRobotEntity, SensorEntity):
 
         self.async_on_remove(cc.async_add_listener(_on_coordinator_update))
 class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
-    """LAST-MISSION-SUMMARY (v3.1.0) — last completed mission as a single entity.
-
-    native_value = result string of the last mission record.
-    extra_state_attributes = all relevant mission fields in one place.
-
-    Primary use-cases:
-    - Troubleshooting: attach one entity to a bug report instead of digging
-      through diagnostics.
-    - Notification automations: trigger on state change, use attributes for
-      the notification body without template work.
-
-    Gate: none — available for all robots and all tiers. Returns None /
-    empty attributes when MissionStore has no records yet.
+    """The last mission in one entity: its result, and all figures as attributes,
+    for a report or a notification.
     """
 
     _attr_translation_key = "last_mission_summary"
@@ -2080,7 +1402,7 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
 
     @property
     def _latest(self) -> MissionRecord | None:
-        """Return the most recent MissionStore record, or None."""
+        """The newest record, or None."""
         store = self._entry.runtime_data.mission_store
         if store is None:
             return None
@@ -2094,17 +1416,12 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
 
     @property
     def _region_map_and_umf(self) -> tuple[dict[str, str], dict[str, str] | None]:
-        """v3.1.1 ROOM-COVERAGE-IN-SUMMARY — build (region_map, umf_regions)
-        exactly like vacuum.py's extra_state_attributes does, so
-        latest_cleaned_rooms()/latest_room_coverage() resolve room display
-        names the same way on both entities.
-        """
+        """The room names, as the vacuum entity takes them."""
         data = self._entry.runtime_data
         region_map: dict[str, str] = {}
         if data.has_cloud and data.cloud_coordinator is not None:
             region_map = region_names_across_maps(data.cloud_coordinator)
-        # PRIME (4.6.0): the names its maps give, the same the room
-        # history uses. A Prime entry has no Classic cloud or aligner.
+        # Prime: from its maps, as in the room history.
         if not region_map:
             region_map = prime_names_for_history(data)
         umf_regions: dict[str, str] | None = None
@@ -2114,17 +1431,8 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose all mission fields as attributes for easy automation use.
-
-        v3.1.1 ROOM-COVERAGE-IN-SUMMARY — fixes a pre-existing bug where
-        cleaned_rooms always returned None: the MissionStore record itself
-        never carries a "last_cleaned_rooms" key (that name only exists as
-        vacuum.py's *computed* attribute name, derived on the fly from
-        timeline.finEvents via MissionStore.latest_cleaned_rooms() — it was
-        never a literal stored field). Both cleaned_rooms and the new
-        room_coverage attribute now call the same MissionStore methods
-        vacuum.py uses, with the same region_map/umf_regions resolution,
-        instead of reading a record key that was never populated.
+        """The fields of the record. Its rooms come from the store's methods, since
+        a record holds ids and not names.
         """
         rec = self._latest
         if rec is None:
@@ -2165,15 +1473,11 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "duration_min": rec.duration_min,
             "area_sqft": rec.area_sqft,
             "cleaned_rooms": cleaned_rooms,
-            # `requested` when nothing observed the rooms (4.5.0): they
-            # are the rooms the mission was sent to. See
-            # MissionStore.latest_rooms_source() for the other values.
+            # `requested` when nothing observed the rooms: MissionStore names the others.
             "cleaned_rooms_source": (
                 store.latest_rooms_source() if cleaned_rooms is not None and store else None
             ),
             "room_coverage": room_coverage,
-            # Read here since 3.1.0 and written since 4.6.0 (B12,
-            # mission_battery.py): no record carried them before.
             "battery_start_pct": rec.battery_start_pct,
             "battery_end_pct": rec.battery_end_pct,
             "battery_used_pct": rec.battery_used_pct,
@@ -2181,43 +1485,23 @@ class RoombaLastMissionSummarySensor(IRobotEntity, SensorEntity):
             "battery_recharged": rec.battery_recharged,
             **mission_counts(rec),
             "error_code": rec.error_code,
-            # Why it ended before it was done, without an error
-            # (`low_battery`, 4.9); None otherwise.
+            # Why it ended early without an error (`low_battery`), else None.
             "ended_by": rec.ended_by,
             "initiator": rec.initiator,
-            # `rooms` or `whole_home` (4.3.4); None for older records.
+            # `rooms` or `whole_home`; None in older records.
             "scope": rec.scope,
             "started_at": rec.started_at,
             "ended_at": rec.ended_at,
-            # What `retry_missed_rooms` takes and would clean (4.9.1, Card
-            # I35): [] when no room is missing, None when it is not known.
+            # For `retry_missed_rooms`: [] when no room is missing, None when unknown.
             "mission_id": rec.id,
             "rooms_to_retry": rooms_left_out(self._entry.runtime_data, rec),
         }
 
 
 class RoombaRoomCleaningHistorySensor(IRobotEntity, SensorEntity):
-    """ROOM-CLEANING-HISTORY (v3.1.0) — last clean timestamp per room.
+    """When each room was last cleaned; the state is the number of rooms."""
 
-    native_value = number of rooms for which a cleaning timestamp is known.
-    extra_state_attributes = {room_name: iso_timestamp} dict spanning all
-    records in MissionStore, newest-first scan so each room shows its most
-    recent clean.
-
-    Gate: only created when the robot has ever recorded room data
-    (``last_cleaned_rooms`` in at least one MissionStore record). In practice
-    this means SMART robots with cloud credentials, but the sensor is
-    tier-agnostic — if an EPHEMERAL robot gains room data via future
-    enrichment it will appear automatically.
-
-    Primary use-cases:
-    - Dashboard: "When was the kitchen last cleaned?"
-    - Automation: template sensor pulling a single room's timestamp for
-      a time-based notification.
-    """
-
-    #: The nested copy of the flat room keys (4.5.0). The flat keys are
-    #: named after the rooms and cannot be listed here; they stay.
+    #: The flat keys hold the same and are recorded.
     _unrecorded_attributes = frozenset({"rooms"})  # ROOMS_ATTRIBUTE, defined below
 
     _attr_translation_key = "room_cleaning_history"
@@ -2239,14 +1523,9 @@ class RoombaRoomCleaningHistorySensor(IRobotEntity, SensorEntity):
         store = self._entry.runtime_data.mission_store
         if store is None:
             return {}
-        # v3.3.0 ROOM-SCHED foundation fix — pass the name-resolution
-        # maps: live records derive rooms from timeline.finEvents now.
         region_map, umf_regions = _region_maps_for(self._entry.runtime_data)
-        # AND THE PER-MAP VIEW, so a mission run on another Smart Map
-        # resolves against ITS map. @dduff617 (S9+, four maps) saw rooms
-        # from other floors rendered as raw ids -- `"2"`, `"5"` -- next
-        # to correctly named ones, because every record was resolved
-        # against whichever map is active now.
+        # Each record by its own map: ids repeat, and a room of another floor would
+        # show as a number or as the wrong room.
         data = self._entry.runtime_data
         by_pmap: dict[str, dict[str, str]] | None = None
         if data.has_cloud and data.cloud_coordinator is not None:
@@ -2260,28 +1539,19 @@ class RoombaRoomCleaningHistorySensor(IRobotEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        """Number of rooms with a known last-clean timestamp."""
+        """Number of rooms with a known time."""
         return len(self._history)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Room display name → ISO timestamp of its last clean.
-
-        TWICE: flat, as since v3.1.0, so `state_attr(history, 'Kitchen')`
-        keeps working; and under `rooms`, so a template can list the
-        rooms without also getting `friendly_name`, `state_class` and
-        whatever Home Assistant adds next. @mrsnyds built his clean order
-        by enumerating the attributes and rejecting the two that were
-        not rooms, which breaks the day a third appears.
-
-        A room literally named "rooms" loses its flat key to the nested
-        one; it keeps its entry inside `rooms`.
+        """Room name to time, flat for `state_attr(history, 'Kitchen')`, and under
+        `rooms` for a template that lists them without the attributes Home
+        Assistant adds. A room named "rooms" is only in there.
         """
         history = self._history
         return {**history, ROOMS_ATTRIBUTE: dict(history)}
 
 
-#: The nested room → last-clean mapping on the cleaning history sensor.
 ROOMS_ATTRIBUTE = "rooms"
 
 
@@ -2290,27 +1560,11 @@ ROOMS_ATTRIBUTE = "rooms"
 
 
 def _id_to_display_name(cc: IrobotCloudCoordinator | None) -> dict[str, str]:
-    """v3.2.0 ROOM-TYPE-SUGGEST — shared {rid: display_name} resolver for
-    ROOM-SIZE and ROOM-ACCESS (the two sensors that fall back to a raw
-    region ID when a room isn't named — RoombaRoomCleaningHistorySensor
-    doesn't need this: its room names already come pre-resolved from
-    MissionStore's last_cleaned_rooms, not raw IDs).
+    """Region id to name: the user's name, else the room type iRobot suggests,
+    else the id.
 
-    Fallback chain: user-set cc.regions name (authoritative — never
-    overridden) -> iRobot's own top-scored region_suggestions type,
-    ONLY when that top score is positive (a negative score, confirmed in
-    real field data, means "probably NOT this type" — using it as a
-    label would be actively misleading, not just imprecise) -> the raw
-    rid as the final fallback, same as before this existed.
-
-    Reliability of region_suggestions across many pmaps beyond the one
-    sample seen (see MISSIONSTORE_FIELD_REGISTRY.md) is unconfirmed for
-    most model families — this conservative positive-score gate is
-    deliberately cautious about that uncertainty, not just about
-    formatting the suggestion nicely. Second independent sample received
-    (July 2026, Thonno, i7/lewis firmware, RESEARCH-ROOMTYPE) — the
-    positive/negative gating held up exactly as expected on that
-    device/firmware. Still open for other model families.
+    A suggestion counts only with a positive score. A negative one means that
+    the room is probably not of that type.
     """
     if cc is None:
         return {}
@@ -2331,22 +1585,9 @@ def _id_to_display_name(cc: IrobotCloudCoordinator | None) -> dict[str, str]:
 
 
 class RoombaRoomAreasSensor(IRobotEntity, SensorEntity):
-    """ROOM-SIZE (v3.1.0) — per-room floor area in m² from UMF polygons.
+    """The floor area of each room in m², from the outlines of the cloud's map.
 
-    native_value = number of rooms with a known area.
-    extra_state_attributes = {room_display_name: area_m2} dict.
-
-    Source: UmfAligner.room_areas_m2 (shoelace formula on UMF polygon
-    vertices). Keys are translated from region IDs to display names via
-    cloud_coordinator.regions. Falls back to region ID as key when the
-    display name is not available.
-
-    Does NOT require UmfAligner.aligned — room_areas_m2 is populated by
-    _resolve_room_polygons() before the alignment step, so areas are
-    available even at low confidence.
-
-    Gate: SMART-tier + umf_aligner present. The UmfAligner is only
-    instantiated for SMART robots with cloud credentials.
+    Needs no aligned map: an area does not depend on where the room lies.
     """
 
     _attr_translation_key = "room_areas"
@@ -2365,7 +1606,7 @@ class RoombaRoomAreasSensor(IRobotEntity, SensorEntity):
 
     @property
     def _areas(self) -> dict[str, float]:
-        """Return {display_name: area_m2} from UmfAligner, or {} if unavailable."""
+        """Room name to m², empty without outlines."""
         data = self._entry.runtime_data
         aligner = data.umf_aligner
         if aligner is None:
@@ -2381,37 +1622,21 @@ class RoombaRoomAreasSensor(IRobotEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        """Number of rooms with a known floor area."""
+        """Number of rooms with a known area."""
         return len(self._areas)
 
     @property
     def extra_state_attributes(self) -> dict[str, float]:
-        """Dict mapping room display name → floor area in m²."""
+        """Room name to m²."""
         return self._areas
 
 
 class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
-    """ROOM-ACCESS (v3.2.0) — per-room accessibility score 0-100, combining
-    three signals: coverage fraction (GridStore.coverage_by_polygon),
-    stuck-event rate (GridStore.stuck_by_polygon), and traversal time
-    efficiency (MissionArchive.time_per_room, aggregated across mission
-    history and normalised by ROOM-SIZE's room areas).
+    """How easily the robot cleans each room, 0 to 100, from coverage, how often
+    it got stuck, and time per m².
 
-    native_value = number of rooms with a computed score.
-    extra_state_attributes = {room_display_name: {"score": float,
-    "limiting_factor": str}} — dict-sensor design, deliberately not one
-    entity per room, matching the ROOM-CLEANING-HISTORY / ROOM-SIZE
-    precedent from v3.1.0's PRIMARY-SLIM direction (avoid entity sprawl)
-    rather than the original version-plan wording's implied per-room
-    entities.
-
-    Stuck-rate and time-efficiency sub-scores are judged against this
-    robot's OWN average across its OWN rooms — see
-    RobotProfileStore.room_accessibility_scores()'s docstring for why a
-    fixed external threshold doesn't work here.
-
-    Gate: SMART-tier + umf_aligner present (same as ROOM-SIZE — room
-    polygons come from the same source).
+    Each is compared with this robot's other rooms: no fixed limit fits every
+    home (RobotProfileStore.room_accessibility_scores()).
     """
 
     _attr_translation_key = "room_accessibility_scores"
@@ -2430,8 +1655,7 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
 
     @property
     def _scores(self) -> dict[str, dict[str, Any]]:
-        """Return {display_name: {"score": float, "limiting_factor": str}},
-        or {} if the required inputs (UMF room polygons) aren't available."""
+        """Room name to score and limiting factor, empty without outlines."""
         data = self._entry.runtime_data
         aligner = data.umf_aligner
         if aligner is None:
@@ -2445,9 +1669,7 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
         coverage_by_room = gs.coverage_by_polygon(polygons) if gs is not None else {}
         stuck_by_room = gs.stuck_by_polygon(polygons) if gs is not None else {}
 
-        # Average time-per-room across missions that recorded a positive
-        # time for that room, then normalise by room area to get
-        # seconds/m2 (so rooms cleaned more often aren't penalised).
+        # The mean per mission, or a room cleaned often would look slow.
         time_by_room: dict[str, int] = {}
         missions_by_room: dict[str, int] = {}
         archive = data.mission_archive
@@ -2455,8 +1677,7 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
             from .mission_archive import MissionArchive
             cloud = data.cloud_coordinator
             for record in archive.records:
-                # Only the missions on the map the polygons are of: room 1
-                # of another floor is another room.
+                # Only missions on the map of the outlines: ids repeat across maps.
                 if cloud is not None and not cloud.ran_on_map(record, aligner.pmap_id or None):
                     continue
                 for rid, seconds in MissionArchive.time_per_room(record.room_visits or []).items():
@@ -2485,7 +1706,7 @@ class RoombaRoomAccessibilityScoresSensor(IRobotEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        """Number of rooms with a computed accessibility score."""
+        """Number of rooms with a score."""
         return len(self._scores)
 
     @property
@@ -2501,11 +1722,8 @@ def _ring_area_m2(ring_mm: list[tuple[float, float]]) -> float:
 
 
 class _PrimeRoomOutlineSensor(IRobotEntity, SensorEntity):
-    """Reads the outlines the Prime rooms map published (4.8-9).
-
-    The rooms map fetches the map once for its picture; these sensors
-    take its outlines rather than fetching it a second time. They are
-    empty while that image entity is disabled.
+    """Reads the outlines the Prime rooms map has fetched for its picture; empty
+    while that image entity is disabled.
     """
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -2561,11 +1779,8 @@ class PrimeRoomAreasSensor(_PrimeRoomOutlineSensor):
 
 
 class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
-    """Accessibility per room on Prime: the time per m² only.
-
-    Classic adds coverage and stuck spots from its coverage grid, which
-    Prime has no counterpart of; the score here compares each room's
-    cleaning time per m² with this robot's other rooms.
+    """Accessibility per room from the time per m² only: Prime has no coverage
+    grid.
     """
 
     _key = "room_accessibility_scores"
@@ -2576,10 +1791,8 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
         store: MissionStore | None = self._entry.runtime_data.mission_store
         if not areas or store is None:
             return {}
-        # THE RECORDS OF THE OUTLINES' MAP (4.9.0, review 4.8 C10). Room
-        # ids are per map: room 12 of the ground floor and room 12 upstairs
-        # were added up into one time per m². A record without a map (a
-        # whole-home run, or one from before 4.8) still counts.
+        # Only missions on the map of the outlines: ids repeat across maps. A record
+        # without a map still counts.
         outlines_map = self._entry.runtime_data.prime_room_outlines_map
         seconds: dict[str, list[float]] = {}
         for record in store.records:
@@ -2590,7 +1803,6 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
                 if isinstance(value, (int, float)) and value > 0:
                     seconds.setdefault(str(rid), []).append(value)
         time_per_area = {
-            # Per mission: a room cleaned often is not a slow one.
             rid: statistics.mean(times) / areas[rid]
             for rid, times in seconds.items() if areas.get(rid)
         }
@@ -2612,26 +1824,11 @@ class PrimeRoomAccessibilityScoresSensor(_PrimeRoomOutlineSensor):
 
 
 class RoombaRelocalisationRateSensor(IRobotEntity, SensorEntity):
-    """L9-MAP (v3.1.0) — self-calibrating relocalisation rate sensor.
+    """How often the robot had to find its place again per recent mission; None
+    until there are enough missions.
 
-    native_value = recent-window mean reLc per mission (rounded to 2dp),
-    or None until reloc_baseline_ready (needs _RELOC_BASELINE_MIN_MISSIONS
-    observations).
-
-    extra_state_attributes expose the underlying baseline, window, and
-    (v3.5.0) percentile_rank — where the current window sits in this
-    robot's own historical distribution, 0-100, with no fixed threshold
-    baked in. This replaces the old reloc_rate_elevated Repair Issue and
-    its fixed 3.0x multiplier (fragile against zero-inflated reLc data —
-    see RobotProfileStore.reloc_percentile_rank()'s docstring); the
-    integration no longer decides what counts as "elevated" for you —
-    automate on percentile_rank with whatever cutoff matters to you.
-
-    Gate: SMART-tier only — mssnNavStats is confirmed present on i7+/s9+
-    (lewis firmware) via field data (Thonno), absent on 980/900-series.
-    DIAGNOSTIC, disabled by default — this is a debugging/power-user signal,
-    not a primary daily-use sensor, consistent with nav_quality (l_squal)
-    which uses the same gating pattern.
+    `percentile_rank` is where that lies among this robot's own missions. A
+    fixed limit does not work, since most missions have none.
     """
 
     _attr_translation_key = "relocalisation_rate"
@@ -2681,49 +1878,25 @@ class RoombaRelocalisationRateSensor(IRobotEntity, SensorEntity):
 
 
 class PrimeRoomsOverdueSensor(RoombaRoomsOverdueSensor):
-    """The overdue-rooms count for V4/Prime robots.
-
-    A SUBCLASS RATHER THAN A COPY. Everything the Classic sensor does
-    here is tier-neutral already: `_merged()` reads `mission_store` and
-    `runtime_data`, never the local robot object, and
-    `new_state_filter` returns False because room data only ever
-    arrives through cloud enrichment. Only two things differ, and both
-    are below.
-
-    IT MATTERS MORE ON PRIME, not less. Prime robots have zones as well
-    as rooms -- @chairstacker has seven rooms and twelve zones -- so
-    there is more to fall behind, and his stated use for the
-    integration is exactly this: watch, and notify when something has
-    not been cleaned.
+    """RoombaRoomsOverdueSensor for a Prime robot, refreshed by its coordinators
+    instead of messages from the robot.
     """
 
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        # No local robot object exists on a CLOUD_ONLY entry; every
-        # Prime entity passes None here.
         super().__init__(None, blid, config_entry)
         self._config_entry = config_entry
-        # A DISTINCT unique_id, so a robot that somehow had both would
-        # not collide -- and so this one is recognisable in a registry.
         self._attr_unique_id = f"{self.robot_unique_id}_prime_rooms_overdue"
 
     async def async_added_to_hass(self) -> None:
-        """Follow the coordinator that drives the history sync.
-
-        The Classic sensor is refreshed by the local state push. Prime
-        has none, so without this the count would be read once at
-        start-up and never move -- the same omission that would have
-        frozen the per-region "last cleaned" sensors.
-        """
+        """Follow the coordinator that syncs the history."""
         await super().async_added_to_hass()
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.schedule_update_ha_state)
             )
-        # AND WHEN THE ROOM NAMES ARRIVE. They are read from the map a
-        # few seconds after start-up, and a robot at rest sends nothing
-        # that would redraw this -- so the history kept showing region
-        # numbers until the next command made the robot talk (@mrsnyds).
+        # And when the room names arrive: a robot at rest sends nothing that would
+        # redraw this.
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
@@ -2734,52 +1907,28 @@ class PrimeRoomsOverdueSensor(RoombaRoomsOverdueSensor):
 
 
 class PrimeRoomCleaningHistorySensor(RoombaRoomCleaningHistorySensor):
-    """Per-room last-clean timestamps for V4/Prime robots.
-
-    THE SAME SHAPE CLASSIC HAS ALWAYS SHIPPED: one entity, with
-    `{region_name: timestamp}` as attributes. Prime had none of this at
-    all -- not a decision, just the order things were built in.
-
-    Built as the DEFAULT after counting what the alternative costs: a
-    per-region entity for @chairstacker's seven rooms and twelve zones
-    is twenty new entities for data Classic delivers in one. Whoever
-    wants the entities can turn on CONF_REGION_SENSORS, on either tier.
-
-    `_history` is already tier-neutral -- it reads the mission store
-    and the cloud coordinator, never the local robot object -- so only
-    the two Prime differences are below.
+    """RoombaRoomCleaningHistorySensor for a Prime robot. One entity by default;
+    CONF_REGION_SENSORS adds one per region.
     """
 
     def __init__(self, blid: str, config_entry: RoombaConfigEntry) -> None:
-        # NOT super().__init__(): the Classic parent calls
-        # `IRobotEntity.__init__(roomba, blid)` WITHOUT the config
-        # entry, which is fine there -- model and serial come off the
-        # local robot object. A Prime entry has no such object, so
-        # those fields come only from the config entry, and going
-        # through the parent produced `model=None` on the device.
-        # Caught by the device-info guard, which exists for this.
+        # Not the parent's: it passes no config entry, and a Prime device takes its
+        # model and serial number from there.
         IRobotEntity.__init__(self, None, blid, config_entry)
         self._entry = config_entry
         self._config_entry = config_entry
         self._attr_unique_id = f"{self.robot_unique_id}_prime_room_cleaning_history"
 
     async def async_added_to_hass(self) -> None:
-        """Follow the coordinator that drives the history sync.
-
-        Classic is refreshed by the local state push; Prime has none.
-        Without this the attributes would be read once at start-up and
-        never move.
-        """
+        """Follow the coordinator that syncs the history."""
         await super().async_added_to_hass()
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.schedule_update_ha_state)
             )
-        # AND WHEN THE ROOM NAMES ARRIVE. They are read from the map a
-        # few seconds after start-up, and a robot at rest sends nothing
-        # that would redraw this -- so the history kept showing region
-        # numbers until the next command made the robot talk (@mrsnyds).
+        # And when the room names arrive: a robot at rest sends nothing that would
+        # redraw this.
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,

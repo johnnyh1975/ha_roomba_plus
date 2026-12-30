@@ -139,7 +139,6 @@ KNOWN: dict[str, Counts] = {
     "sensor_diagnostics.py": Counts(0, 1),
     "sensor_helpers.py": Counts(14, 2),
     "sensor_prime.py": Counts(35, 7),
-    "sensor_rooms.py": Counts(41, 5),
     "service_guard.py": Counts(1),
     "services.py": Counts(58, 3),
     "structural_failures.py": Counts(1, 1),
