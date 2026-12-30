@@ -398,13 +398,13 @@ class TestPrimeScheduleCalendarFetchOccurrences:
         during setup) -- must degrade to "no data", never attempt the
         call with None."""
         cal = _make_prime_calendar(prime_household_id=None)
+        cal._config_entry.runtime_data.prime_rest = prime_client()
 
         result = await cal._fetch_occurrences(
             datetime.datetime(2026, 7, 20), datetime.datetime(2026, 7, 27)
         )
 
         assert result == []
-        cal._config_entry.runtime_data.prime_rest = prime_client()
         cal._config_entry.runtime_data.prime_rest.get_schedules.assert_not_called()
 
     @pytest.mark.asyncio
