@@ -786,9 +786,9 @@ class TestLongCommentGuard:
         # Two short ones, and comments behind code, are no long one.
         ("# why\n" * 3 + "x = 1\n" + "# why\n" * 3, (0, 0), 0),
         ("x = 1  # why\n" * 5, (0, 0), 0),
-        ('"""Keep.\n' + "\n" * 18 + '"""\n', (0, 0), 0),
-        ('"""Keep.\n' + "\n" * 19 + '"""\n', (0, 0), 1),
-        ('"""Keep.\n' + "\n" * 19 + '"""\n', (0, 1), 0),
+        ('"""Keep.\n' + "\n" * 4 + '"""\n', (0, 0), 0),
+        ('"""Keep.\n' + "\n" * 5 + '"""\n', (0, 0), 1),
+        ('"""Keep.\n' + "\n" * 5 + '"""\n', (0, 1), 0),
     ])
     def test_the_counts_may_only_go_down(
         self, tmp_path, monkeypatch, text, known, result

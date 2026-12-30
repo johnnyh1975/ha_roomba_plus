@@ -1,8 +1,6 @@
-"""What the Classic and Prime map images share: the floor-plan drawing
-and its colours, and the attributes a map keeps out of the recorder.
-
-Split out of image.py (4.7-7) with image_prime.py; image.py imports
-from both and re-exports their names."""
+"""What the map images of both generations share: drawing rooms, and the attributes a
+map keeps out of the recorder. image.py re-exports the names.
+"""
 from __future__ import annotations
 
 import io
@@ -35,10 +33,8 @@ from .map_renderer import (
 _LOGGER = logging.getLogger(__name__)
 
 
-# ROOM-PALETTE (v2.9.0) — rotating per-room fill colours for _render_rooms_png().
-# Muted/desaturated tones chosen to read clearly against the dark (30,30,30)
-# canvas background while staying visually distinct from each other and from
-# the fixed outline colour (100,149,237). 8 entries — rotates via index % 8.
+# Fill colours of the rooms, one after the other: muted, and apart from each other
+# and from the outline.
 ROOM_FILL_PALETTE: list[tuple[int, int, int]] = [
     (61, 74, 94),    # slate blue   (close to the old single uniform fill)
     (74, 94, 61),    # olive green
@@ -58,11 +54,8 @@ _MAP_STORAGE_VERSION = 1
 def async_remove_deleted_floor_plans(
     hass: HomeAssistant, config_entry: Any, blid: str, kept: set[str]
 ) -> int:
-    """Remove the floor plan images of maps the account no longer has.
-
-    Only called with the account's map list in hand: an empty or missing
-    list says nothing about which maps are gone, so it removes nothing
-    (the caller does not call). Returns how many were removed.
+    """Remove the floor plans of maps the account no longer has; returns how many.
+    Only to be called with the list of maps: without one nothing is known to be gone.
     """
     from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
 
@@ -84,20 +77,13 @@ def async_remove_deleted_floor_plans(
     return removed
 
 
-#: THE ROOMS MAPS HAVE NO BACKGROUND OF THEIR OWN (4.7.0). They were
-#: drawn on a fixed dark canvas, which sat as a dark square on a light
-#: dashboard theme (Gabriel). Transparent, the dashboard's own background
-#: shows through, so everything drawn on it has to read on light and on
-#: dark: mid-grey walls, and labels with a dark outline.
+#: Why: docs/development/map-pictures.md#the-background-is-transparent
 ROOMS_MAP_CANVAS = (0, 0, 0, 0)
 
-#: Walls and doors on the rooms maps (4.5.0). Mid-grey rather than the
-#: near-white of the dark canvas, so an outer wall still shows on a light
-#: theme.
+#: Middle grey: readable on a light and a dark theme.
 ROOMS_MAP_WALL = (150, 150, 150)
 
-#: The dark edge round every label, so a light label reads on a room fill,
-#: on a dark theme and on a light one.
+#: The dark edge round light names, for the same reason.
 ROOMS_MAP_LABEL_STROKE = (30, 30, 30)
 
 
@@ -119,8 +105,9 @@ def _draw_polygon_walls(
     to_px: Callable[[float, float], tuple[int, int]],
     px_per_mm: float,
 ) -> None:
-    """Walls as thick as set; a door as a thin line across its opening,
-    an open passage as the opening alone."""
+    """Walls as thick as set; a door as a thin line across its opening, a passage as the
+    opening alone.
+    """
     width = max(2, int(round(found.wall_mm * px_per_mm)))
     for wall in found.walls:
         draw.line([to_px(*wall.a), to_px(*wall.b)], fill=ROOMS_MAP_WALL, width=width)
@@ -129,12 +116,8 @@ def _draw_polygon_walls(
             draw.line([to_px(*opening.a), to_px(*opening.b)], fill=ROOMS_MAP_DOOR, width=2)
 
 
-#: Map attributes kept out of the recorder (4.5.0). Room outlines,
-#: calibration points, zones, doors and furniture are rewritten with every
-#: image update, which is every state write of an image entity; the
-#: recorder stored them each time. Cards read the current state, not the
-#: history. Small flags (`alignment_pending`, `frame`, `layout_source`,
-#: `position_source`) stay.
+#: Kept out of the recorder: they are written with every new picture, and cards
+#: read only the current ones.
 MAP_ATTRIBUTES_NOT_RECORDED: frozenset[str] = frozenset({
     "calibration_points", "rooms", "zones", "door_markers",
     "furniture_candidates", "room_last_settings", "vacuum_position",
@@ -143,11 +126,7 @@ MAP_ATTRIBUTES_NOT_RECORDED: frozenset[str] = frozenset({
 
 
 def _turn_px(px: int, py: int, size: int, turns: int) -> tuple[int, int]:
-    """A pixel of a square picture, turned clockwise by `turns` quarters.
-
-    The rooms map's counterpart of GridStore.render_heatmap's turn, so a
-    point and the calibration describing it turn together (4.3.3).
-    """
+    """A pixel of a square picture, turned clockwise by `turns` quarters."""
     for _ in range(turns % 4):
         px, py = size - py, px
     return px, py
@@ -162,7 +141,7 @@ def _draw_label(draw: Any, at: tuple[float, float], name: str) -> None:
     )
 
 
-#: Floor inside a room of the local layout that nothing drove: furniture.
+#: Floor inside a room that nobody drove: furniture.
 ROOMS_MAP_FURNITURE = (120, 104, 84)
 
 
@@ -173,11 +152,8 @@ def draw_local_layout_png(
     size: int,
     scale: float,
 ) -> bytes:
-    """A 900-series' own layout as the rooms map draws it (4.8, card I24).
-
-    The rooms map's look, from the robot's areas rather than a cloud map:
-    rooms filled from their cells, furniture, the layout's straight walls
-    and its doors. Transparent outside the rooms, like every rooms map.
+    """A 900-series' rooms, furniture, walls and doors, looking like the rooms map of a
+    Smart Map robot.
     """
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
@@ -226,22 +202,13 @@ def draw_room_layout_png(
     wall_mm: float,
     door_mm: float,
 ) -> bytes:
-    """Rooms, their names, walls and doors on a dark canvas, as PNG.
-
-    THE DRAWING OF THE ROOMS MAP, shared since 4.5.4 with the floor plan
-    of each map, so the two look alike and cannot drift apart. The rooms
-    map's output is unchanged: the caller still works out the frame
-    (`to_px`, `size`, `scale`) and which polygons can be drawn.
+    """Rooms, names, walls and doors as PNG: for the rooms map and the floor plans, so that
+    they look alike. The caller gives the frame (`to_px`, `size`, `scale`).
     """
     from PIL import Image, ImageDraw
     img  = Image.new("RGBA", (size, size), ROOMS_MAP_CANVAS)
     draw = ImageDraw.Draw(img)
 
-    # ROOM-PALETTE (v2.9.0) — rotating per-room fill instead of a single
-    # uniform colour, so adjacent rooms are visually distinguishable even
-    # without the XVMC card's own room-name overlay. Outline stays fixed
-    # (matches existing card highlight colour); only fill rotates.
-    # Muted tones chosen to read clearly against the dark (30,30,30) canvas.
     resolved_polys: dict[str, list[tuple[float, float]]] = {}
     for idx, (rid, poly_umf) in enumerate(polygons.items()):
         resolved = resolve_poly(poly_umf)
@@ -252,29 +219,13 @@ def draw_room_layout_png(
         fill = ROOM_FILL_PALETTE[idx % len(ROOM_FILL_PALETTE)]
         draw.polygon(poly_px, outline=(100, 149, 237), fill=fill)
 
-        # ROOM NAME, off by default. v2.7.3 removed these because the
-        # xiaomi-vacuum-map-card renders its own overlay from the
-        # `rooms` attribute, and drawing both doubles them up.
-        #
-        # The option restores them for everyone not using that card:
-        # a plain picture-entity shows an image and nothing else, so
-        # for those dashboards the names have to be in the picture or
-        # they do not exist. Same option as the Prime map uses --
-        # this is a preference about maps, not about robot
-        # generations.
-        #
-        # AN UNNAMED ROOM SHOWS ITS NUMBER, as on the Prime rooms map:
-        # the naming notice lists zones by number, and this is where
-        # you see which room a number is.
+        # Why: docs/development/map-pictures.md#names-are-off-until-asked-for
         name = labels.get(str(rid))
         if name:
-            # INSIDE THE ROOM (4.8), where the mean of its corners lies
-            # outside an L- or U-shaped one.
+            # The middle of an L-shaped room's corners can lie outside it.
             _draw_label(draw, label_point([(float(x), float(y)) for x, y in poly_px]), name)
 
-    # WALLS AND DOORS (4.5.0). The rooms are iRobot's; the walls
-    # between them and the doors are not in its map, and come from
-    # where the polygons touch (room_layout.polygon_walls).
+    # iRobot's map has no walls and doors: they come from where rooms meet.
     _draw_polygon_walls(
         draw, polygon_walls(resolved_polys, wall_mm, door_mm), to_px, scale,
     )
@@ -289,11 +240,8 @@ def render_floor_plan_png(
     labels: Mapping[str, str],
     options: Mapping[str, Any],
 ) -> bytes:
-    """One map's floor plan: rooms and names in the map's own frame.
-
-    THE FRAME OF THE ROOMS MAP BEFORE ALIGNMENT: the map's own
-    coordinates, a 50 mm margin, 600 px. Shared by the Classic (4.5.4)
-    and the Prime (4.6.0) floor plan, so the two look alike.
+    """One map's floor plan in the map's own coordinates, 600 px with a margin of 50 mm.
+    For both generations.
     """
     turns = quarter_turns(options.get(CONF_MAP_ROTATION, DEFAULT_MAP_ROTATION))
     wall_mm, door_mm = _wall_and_door_mm(options)

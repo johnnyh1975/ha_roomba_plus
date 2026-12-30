@@ -1,8 +1,8 @@
-"""The Prime robots' map images: the live map, the rooms map and the
-floor plan of each map, from the cloud map bundle.
+"""The map images of Prime robots: the live map, the rooms map and the floor plan of
+each map. image.py sets them up; image_common.py has what Classic shares.
 
-Split out of image.py (4.7-7). The platform setup in image.py builds
-these; what they share with the Classic images is in image_common.py."""
+Why: docs/development/map-pictures.md
+"""
 from __future__ import annotations
 
 import asyncio
@@ -81,29 +81,15 @@ from .prime_rest import prime_rest
 _LOGGER = logging.getLogger(__name__)
 
 
-#: How many live positions to keep for the trail.
-#:
-#: A tester's single mission produced 904 points, so this holds several
-#: missions' worth. The cap exists for the robot left running all day,
-#: not for the normal case.
+#: Enough for several missions (one had 904), for a robot that runs all day.
 _MAX_PRIME_POSITIONS = 5000
 
-#: How long a map version whose refresh drew nothing waits before the
-#: next try (4.8.3, review P4).
+#: How long to wait before a version that gave no picture is read again.
 UNDRAWN_RETRY_S = 60.0
 
 
-#: Dispatcher signals for the two independent live-map message shapes.
-#:
-#: The two Prime image entities are split by what they can do: one
-#: watches the map stream and shows iRobot's rendered PNG, the other
-#: draws its own map and never sees the stream. A dispatcher signal is
-#: how the second learns that the first has new data.
-#:
-#: Contributed by @jouwdan (PR #63), who found that MapUpdateMessage
-#: carries a SECOND url -- `livemap_url` alongside `livemap_url_raw` --
-#: and that it returns a full map bundle rather than the raw occupancy
-#: grid. We had been consuming only the raw one.
+#: From the image that listens to the live map to those that draw.
+#: Why: docs/development/map-pictures.md#the-live-map-has-two-streams
 _SIGNAL_PRIME_LIVE_BUNDLE = "roomba_plus_prime_live_bundle_{}"
 
 
@@ -122,7 +108,7 @@ _LIVE_BUNDLE_SAVE_DELAY_SECONDS = 5
 _LIVE_BUNDLE_LAYERS = ("coverage", "trajectories", "hazard")
 
 
-# In paint order: more specific coverage wins where mode layers overlap.
+# In the order they are drawn: the more exact one on top.
 _PRIME_COVERAGE_COLORS = {
     "unknown": (120, 190, 145),
     "vacuuming": (183, 225, 205),
@@ -141,7 +127,7 @@ _PRIME_TRAJECTORY_COLORS = {
 
 
 def _prime_map_features(layer: Any) -> list[dict[str, Any]]:
-    """Accept a feature collection or a single GeoJSON feature."""
+    """The features of a collection, or a single one."""
     if not isinstance(layer, dict):
         return []
     if layer.get("type") == "Feature":
@@ -153,7 +139,7 @@ def _prime_map_features(layer: Any) -> list[dict[str, Any]]:
 
 
 def _prime_map_mode(feature: dict[str, Any]) -> str:
-    """Interpret the labels carried by each geometry, not the command mode."""
+    """The cleaning mode a shape names, not that of the command."""
     properties = feature.get("properties")
     modes = properties.get("operatingModes") if isinstance(properties, dict) else None
     if not isinstance(modes, list):
@@ -177,13 +163,12 @@ def _prime_map_points(
     return points
 
 
-#: Long enough to absorb a mission's worth of frames, short enough that
-#: a map is on disk well before anyone restarts deliberately.
+#: Writes once for many pictures, and well before anyone restarts.
 _MAP_SAVE_DELAY_SECONDS = 60
 
 
 def _prime_bundle_paths(layer: Any) -> list[tuple[str, list[tuple[float, float]]]]:
-    """The paths of a trajectory layer in millimetres, each with its mode."""
+    """The ways of a layer in mm, each with its mode."""
     bundle_paths: list[tuple[str, list[tuple[float, float]]]] = []
     for feature in _prime_map_features(layer):
         geometry = feature.get("geometry")
@@ -211,41 +196,26 @@ class _RoomsCanvas:
 
     img: Any
     draw: Any
-    #: From millimetres on the map to pixels.
+    #: mm to pixels.
     to_px: Any
     mm_per_px: float
 
 
 def _prime_map_storage_key(entry_id: str) -> str:
-    """Separate from the Classic key: different contents entirely (a PNG
-    rather than renderer state), and a robot never switches generation,
-    so the two can never collide."""
+    """Holds a picture, unlike the Classic one."""
     return f"{DOMAIN}_prime_map_{entry_id}"
 
 
 class PrimeMapImage(IRobotEntity, ImageEntity):
-    """Live cleaning map for V4/Prime (CLOUD_ONLY) robots.
+    """iRobot's own picture of the running mission, and the listener to the live map: it
+    passes positions and bundles on to the maps that draw.
 
-    Deliberately minimal, separate from RoombaMapImage below: this
-    consumes an entirely different data source (roombapy-prime's
-    watch_live_map(), a cloud MQTT topic, not local pose messages) and
-    needs none of RoombaMapImage's mission-tracking/dock-anchor/
-    coverage-overlay machinery, since the "rawmap" occupancy grid IS
-    the map directly -- there's no separate pose-trail to render on
-    top of it (yet; see decode_rawmap_to_png()'s own docstring for
-    the confirmed evidence trail behind this format and
-    models/livemap.py's MapUpdateMessage for why no new download/
-    parsing code was needed to consume this live feed).
-
-    A MapUpdateMessage carries a presigned URL (livemap_url_raw), not
-    the image bytes directly -- one extra download step per update,
-    same pattern already used for the REST-fetched map bundle.
+    Why: docs/development/map-pictures.md#the-live-map-has-two-streams
     """
 
     _attr_translation_key = "raw_map"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    # This entity owns the V4 live-map subscription and dispatches its
-    # packets to the rendered map entities, so it cannot be disabled.
+    # The other maps depend on it, so it is enabled from the start.
     _attr_entity_registry_enabled_default = True
     _attr_content_type = "image/png"
 
@@ -260,49 +230,17 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         self._map_stored_at: str | None = None
         self._map_store: Store[dict[str, Any]] | None = None
         self._watch_task: asyncio.Task[None] | None = None
-        # NEW (this session): live-map decode statistics, kept on the
-        # CONFIG ENTRY rather than on this entity, so diagnostics can
-        # read them without having to locate the entity instance. Born
-        # from a real field report where the map stayed blank while data
-        # was arriving and failing to decode 106 times an hour -- the
-        # counters make that visible in one glance instead of requiring
-        # someone to scrape their log.
-        # TWO INDEPENDENT STREAMS, and the names invite reading them as
-        # one. A field report compared them directly and asked whether
-        # two thirds of the messages were being coalesced away
-        # (@utkjmitch: 139 messages against 46 updates, ~2.5s against
-        # ~8s). They are not comparable at all:
-        #
-        #   position_messages  pose packets off the MQTT stream --
-        #                      these drive the robot marker and trail
-        #   position_points    poses inside them; one message can
-        #                      carry several
-        #   updates_received   HTTP downloads of the live-map BUNDLE --
-        #                      coverage, trajectories, hazards
-        #
-        # So a gap between the two is a difference in cadence between
-        # two channels, not loss. decode_ok tracks updates_received,
-        # not position_messages: only the bundle is decoded.
-        #
-        # RESET ON EVERY RELOAD, because they live on runtime_data.
-        # Worth knowing before asking anyone for a capture: three
-        # testers reported all-zero counters and every one of those
-        # files had been pulled after a reload.
+        # For the diagnostics. Start anew with each reload.
+        # Why: docs/development/map-pictures.md#the-live-map-has-two-streams
         config_entry.runtime_data.live_map_stats = {
             "updates_received": 0,
             "position_messages": 0,
             "position_points": 0,
-            #: What SURVIVED into prime_positions, against the two ways
-            #: a sample can be dropped on the way. position_points minus
-            #: trail_points_added is exactly the two skip counters.
+            #: What was taken, and what was not.
             "trail_points_added": 0,
             "trail_skipped_no_point": 0,
             "trail_skipped_no_xy": 0,
-            #: The OUTER retry loop's own failures. Separate from
-            #: decode_failed, which only covers a payload that arrived
-            #: and could not be read -- these are the cases where
-            #: nothing arrived at all, and they used to be invisible in
-            #: a diagnostics download.
+            #: When nothing arrived at all, unlike decode_failed.
             "watch_failures": 0,
             "last_watch_error": None,
             "watch_retry_backoff_s": None,
@@ -317,14 +255,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         await IRobotEntity.async_added_to_hass(self)
         await self._async_restore_png()
         self.async_update_token()
-        # CONSISTENCY FIX (this session): was a bare asyncio.create_task()
-        # here -- every OTHER background task in this project (both
-        # coordinators) uses config_entry.async_create_background_task()
-        # instead, which ties the task's lifetime to the config entry
-        # itself (auto-cancelled on unload/reload by HA's own framework,
-        # not just by this entity's own async_will_remove_from_hass()
-        # below -- kept as a second, redundant cancellation path, not
-        # removed, since it doesn't hurt to have both).
+        # Bound to the entry, so it also ends with it.
         self._watch_task = self._config_entry.async_create_background_task(
             self.hass,
             self._async_watch_live_map(),
@@ -332,98 +263,27 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         )
 
     def _live_map_stats(self) -> dict[str, Any]:
-        """The live-map counters, created on first use.
-
-        `RoombaData.live_map_stats` defaults to None and four places in
-        this file write into it unconditionally. Each was reached
-        through `self._config_entry.runtime_data.live_map_stats`, so
-        each was a separate optional as far as mypy was concerned.
-        """
+        """The counters, made when first needed."""
         data = self._config_entry.runtime_data
         if data.live_map_stats is None:
             data.live_map_stats = {}
         return data.live_map_stats
 
     def _feed_trail(self, message: Any) -> None:
-        """Feeds live positions into the trail renderer.
+        """Collect the positions, which come in metres and radians, for the maps that draw.
+        Counts what is really taken.
 
-        UNITS ARE THE WHOLE TRAP HERE, and the comment above this call
-        site warned about it before anything used them: Prime reports
-        METRES -- a real keep-out zone measures 2.0 by 2.0 -- while
-        MapRenderer.add_pose takes millimetres. Feeding metres straight
-        in puts every point inside the same pixel and produces a blank
-        map with no error anywhere.
-
-        ORIENTATION IS IN RADIANS on the wire and add_pose wants degrees.
-        Same class of mistake, quieter symptom: the trail would be drawn
-        correctly and only the heading marker would point wrongly.
-
-        Volume is not a concern. A tester's mission produced 904 points
-        across 451 messages -- roughly two per message -- and the
-        renderer already drops jumps over 500 mm as noise, which is what
-        keeps a relocalisation from drawing a line across the room.
+        Why: docs/development/map-pictures.md#the-live-map-has-two-streams
         """
 
-        # COLLECTED, NOT DRAWN HERE. This entity shows iRobot's own
-        # rendered PNG and has no renderer of its own; the trail belongs
-        # on the rooms map, which does. A first version called
-        # self._renderer here -- which is None on this class, so every
-        # point was silently discarded.
-        # COUNTED WHERE IT IS DECIDED, not where the message arrives.
-        #
-        # `position_points` above counts len(message.updates) -- what the
-        # robot sent. Everything below can still drop every one of them:
-        # a sample without a `point`, or a point without x/y, is skipped
-        # silently. So 5553 points counted proves nothing about whether
-        # a single one reached the list the trail and the robot marker
-        # are drawn from.
-        #
-        # @DaRealGuGu hit exactly that gap: 2267 messages, 5553 points,
-        # and no marker on the map -- and no number in the capture could
-        # say whether they arrived and were dropped here, or arrived and
-        # were drawn somewhere he could not see.
-        #
-        # Same shape as every other counter mistake in this project:
-        # counting arrival instead of survival.
         data = self._config_entry.runtime_data
         stats = self._live_map_stats()
         try:
             for sample in getattr(message, "updates", None) or []:
-                # A TUPLE, NOT AN OBJECT WITH .x AND .y.
-                #
-                # This read `getattr(point, "x", None)` and skipped every
-                # sample when it came back None -- which it always did,
-                # because PositionSample.point is `(x, y)`. So the trail
-                # list stayed empty on every robot, forever, while
-                # `position_points` counted the samples arriving.
-                #
-                # That is the whole missing-robot-marker story:
-                # @DaRealGuGu's capture showed 2267 messages and 5553
-                # points with no marker on the map, and the marker is
-                # only drawn when this list is non-empty. What he saw
-                # instead was the trajectories layer from the downloaded
-                # bundle, which looks like a trail and is not one.
-                #
-                # Both getattr() calls were defensive code written
-                # against a shape nobody had checked. The defensiveness
-                # is what hid it: an exception would have been found in a
-                # day.
+                # `point` is a tuple (x, y).
                 point = getattr(sample, "point", None)
                 if point is None:
-                    # SAY IT ONCE, rather than only in a counter.
-                    #
-                    # Some robots never publish a position at all --
-                    # `cap.pose: 2` with `position: null` and
-                    # `point_count: 0` after months of missions, on both
-                    # firmware families. For those the map image simply
-                    # never changes, and the debug log said NOTHING
-                    # about it: @ScenicSystemsLLC watched a 17-minute
-                    # mission with the image entity frozen and called it
-                    # "not just unfixed, unexplained", because nothing
-                    # in the log referenced that entity at all.
-                    #
-                    # Silence reads as a bug. A line saying the robot
-                    # sent no position reads as an answer.
+                    # Said once: some robots never send a position, and their map does not move.
                     _skipped = stats.get("trail_skipped_no_point", 0)
                     if _skipped == 0:
                         _LOGGER.debug(
@@ -458,11 +318,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                 ))
                 if len(data.prime_positions) == 1:
                     data.prime_trail_started_at = _time_mod.monotonic()
-            # Bounded. A mission produced 904 points on one tester's
-            # robot; a robot left running for a day would otherwise grow
-            # this without limit. The oldest go first, because a trail
-            # showing the last stretch is more useful than one showing
-            # the first.
+            # The oldest go first.
             if len(data.prime_positions) > _MAX_PRIME_POSITIONS:
                 del data.prime_positions[:-_MAX_PRIME_POSITIONS]
         except Exception:  # noqa: BLE001
@@ -470,73 +326,23 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
             _LOGGER.debug("Prime map: could not add live positions", exc_info=True)
 
     async def async_will_remove_from_hass(self) -> None:
-        # CANCEL AND THEN WAIT. `cancel()` alone only REQUESTS a stop --
-        # it returns before the task has unwound, so its cleanup may
-        # still be pending when the next line runs.
-        #
-        # What is pending here is the livemap unsubscribe, in the
-        # `finally` of `watch_live_map()`. Leave it unfinished and the
-        # broker keeps the old subscription while a reload builds a new
-        # one, and `async_unload_entry` disconnects the robot underneath
-        # both of them.
-        #
-        # Two testers saw a reload leave BOTH irbt-topic streams silent
-        # -- live map and mission timeline together -- while shadow
-        # traffic kept flowing, and a full Home Assistant restart cleared
-        # it. A restart closes the event loop, which finalises async
-        # generators; a reload does not.
-        #
-        # Whether that is the whole story is unproven. Cancelling
-        # without waiting is wrong on its own.
+        # Why: docs/development/map-pictures.md#a-listener-is-closed-not-just-cancelled
         if self._watch_task is not None:
             self._watch_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._watch_task
 
-        # FLUSH THE DELAYED MAP WRITE.
-        #
-        # The map is persisted via async_delay_save, so a reload can
-        # leave the OLD entity's pending write to land after the NEW one
-        # has already loaded -- overwriting a current map with a stale
-        # one. Store.async_save cancels the pending timer as well as
-        # writing, which is what makes this both a flush and a guard.
-        #
-        # Exactly the problem Classic solved for MissionTimerStore in
-        # v3.3.0. This entity was written today, with delayed saving
-        # copied from that store, and the flush was not copied with it.
+        # Write now, so nothing is written over what the next instance loads.
         if self._map_store is not None and self._png_bytes:
             try:
                 await self._map_store.async_save(self._map_save_payload())
             except Exception:  # noqa: BLE001
-                # NOT INSTRUMENTED: runs once when the entity is removed,
-                # where a failure has no next attempt to be compared
-                # against and nothing left to affect.
                 _LOGGER.debug("Prime map: flush on removal failed", exc_info=True)
 
     async def _async_watch_live_map(self) -> None:
-        """Runs for the entity's lifetime -- watch_live_map() itself
-        reconnects transparently across drops (same reconnect-hardened
-        _watch_topic() engine as watch_mission_timeline(), see
-        prime_coordinator.py's own docstring), so this loop only needs
-        to react to messages, not to handle connection loss itself.
-
-        DEFENSIVE OUTER RETRY LOOP (added alongside the identical fix
-        already made in PrimeCoordinator._async_watch_mission_timeline()
-        and PrimeStatusCoordinator._async_watch_status_updates() --
-        this is the THIRD occurrence of the exact same gap, found only
-        because this entity had NEVER actually run before this session
-        [Platform.IMAGE was missing from PRIME_PLATFORMS the whole
-        time, see const.py's own docstring], so the bug had no chance
-        to surface via real usage the way the other two did. A single
-        unexpected exception here -- even though watch_live_map() is
-        "designed to retry forever internally" per its own docstring --
-        would previously have ended this task PERMANENTLY for the rest
-        of the session, silently freezing the live map at whatever the
-        last-received frame happened to be. Now degrades to "retry
-        after a short delay" instead, for both an exception and the
-        generator simply ending on its own (also anomalous -- see the
-        other two fixes' own docstrings for why that case needs the
-        same backoff, not an immediate, undelayed re-call)."""
+        """Listen as long as the entity exists. The library reconnects itself; if it fails or
+        ends all the same, it is started again after a growing pause.
+        """
         from roombapy_prime import RestError, RestHTTPError
         from roombapy_prime.models.livemap import (
             MapUpdateMessage,
@@ -546,59 +352,19 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
 
         backoff = 5.0
         while True:
-            # HELD AND CLOSED EXPLICITLY, not consumed inline.
-            #
-            # `async for x in gen():` drops the generator on the floor
-            # when the loop exits, and a cancelled task exits without
-            # closing it -- so the `finally` inside watch_live_map(),
-            # which unsubscribes from the livemap topic, does not run.
-            # Python finalises stray async generators when the event
-            # loop shuts down, which is a Home Assistant RESTART. A
-            # reload leaves them hanging.
+            # Why: docs/development/map-pictures.md#a-listener-is-closed-not-just-cancelled
             stream = self._prime_robot.watch_live_map()
             try:
                 async for message in stream:
-                    # B16 (4.6.0): the live map stream is alive.
                     note_stream(self._config_entry.runtime_data, "live_map")
-                    # POSITION MESSAGES ARE COUNTED, NOT USED (this session).
-                    #
-                    # The stream carries two kinds: a URL to iRobot's own
-                    # rendered PNG, which is what this entity displays, and
-                    # trajectory samples -- which are the same input the
-                    # Classic MapRenderer draws from. Prime could therefore
-                    # render its own map, with room labels and keep-out
-                    # zones, instead of showing a foreign image with none.
-                    #
-                    # Whether that is worth doing depends on ONE unknown:
-                    # how many points actually arrive. Each message carries
-                    # several, and nothing has ever counted them. A sparse
-                    # stream would render a worse map than the PNG.
-                    #
-                    # So this counts first. Two testers download diagnostics
-                    # regularly, and the answer costs them nothing.
-                    #
-                    # Units, if this is ever built on: Prime reports METRES
-                    # (a real keep-out zone measures 2.0 x 2.0), while
-                    # MapRenderer.add_pose takes millimetres. Feeding metres
-                    # straight in puts every point in the same pixel and
-                    # produces a blank map with no error.
                     if isinstance(message, MapUpdateMessage) and message.livemap_url:
-                        # THE SECOND URL. `livemap_url_raw` is the
-                        # occupancy grid this entity renders; this one is
-                        # a full bundle with the layers the app draws.
-                        #
-                        # Fetched here because this is where the stream
-                        # is, and handed to the rooms map by signal
-                        # because that is where the renderer is.
+                        # The bundle with all layers, for the maps that draw. `livemap_url_raw` is the
+                        # picture shown here.
                         try:
                             from roombapy_prime.models.map_bundle import (  # noqa: PLC0415
                                 parse_map_bundle,
                             )
 
-                            # Through the library (4.5.0): an unsigned
-                            # GET of the presigned URL, with its timeout
-                            # and its error types. Our own GET had no
-                            # timeout.
                             raw = await prime_rest(self._config_entry.runtime_data).download_map_bundle(
                                 message.livemap_url
                             )
@@ -626,8 +392,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                             stats.get("position_points", 0) + len(message.updates)
                         )
                         self._feed_trail(message)
-                        # Position packets carry no bundle. The Rooms Map
-                        # already reads positions from runtime_data.
+                        # The rooms map reads the positions from the runtime data.
                         async_dispatcher_send(
                             self.hass,
                             _SIGNAL_PRIME_LIVE_POSITION.format(
@@ -638,16 +403,11 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
 
                     if not isinstance(message, MapUpdateMessage) or not message.livemap_url_raw:
                         continue
-                    # Fresh for every frame (review, 4.5.0): the decode
-                    # handler below reports these, and a failed download
-                    # left the previous frame's values in them.
+                    # For the message below, if this one fails.
                     raw_bytes: bytes = b""
                     http_status: int | str = "?"
                     content_type = "?"
                     try:
-                        # Through the library (4.5.0), as the bundle above;
-                        # an HTTP error arrives as RestHTTPError with its
-                        # status and body.
                         try:
                             raw_bytes = await prime_rest(self._config_entry.runtime_data).download_map_bundle(
                                 message.livemap_url_raw
@@ -657,9 +417,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                             raw_bytes = (http_err.raw_response or "").encode()
                             http_status, content_type = http_err.status, "error body"
                         except RestError as transport_err:
-                            # A timeout or a dropped connection is a
-                            # download that failed, not a payload that did
-                            # not decode.
+                            # A failed download, not an unreadable picture.
                             stats = self._live_map_stats()
                             stats["updates_received"] += 1
                             stats["download_failed"] = stats.get("download_failed", 0) + 1
@@ -669,17 +427,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                                 self._blid, type(transport_err).__name__,
                             )
                             continue
-                        # NEW (this session, prompted by a real field report:
-                        # 106 consecutive decode failures, chairstacker): the
-                        # HTTP status was never checked at all -- an expired
-                        # presigned URL (403) or any other error response would
-                        # have its ERROR BODY fed straight into the protobuf
-                        # parser, producing a confusing parse error instead of
-                        # a clear "the download itself failed". Ruled out as
-                        # the cause of THAT specific report (error-page bodies
-                        # fail at offset 1, the real one failed at offset 6 --
-                        # so the payload really was protobuf-shaped), but it's
-                        # a genuine robustness gap either way.
+                        # An error page must not be read as a picture.
                         stats = self._live_map_stats()
                         stats["updates_received"] += 1
                         if http_status != 200:
@@ -692,24 +440,14 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                         png_bytes = await self.hass.async_add_executor_job(decode_rawmap_to_png, raw_bytes)
                         stats["decode_ok"] += 1
                     except Exception:  # noqa: BLE001
-                        # NEW (same field report): the old message said only
-                        # "failed to decode", with nothing about WHAT arrived --
-                        # leaving the actual payload a complete guess. The
-                        # hex prefix is the single most useful thing for
-                        # identifying an unexpected format (protobuf vs. an
-                        # error page vs. compressed data) from a log alone,
-                        # without needing another round-trip to the reporter.
+                        # The first bytes tell an unknown format from an error page.
                         stats = self._live_map_stats()
                         stats["decode_failed"] += 1
                         stats["last_error"] = repr(sys.exc_info()[1])
                         stats["last_payload_prefix_hex"] = (
                             locals().get("raw_bytes", b"")[:32].hex() or None
                         )
-                        # The first two bytes are what solved this the
-                        # first time round: 78 9c is a zlib header, and
-                        # the payload turned out to be compressed rather
-                        # than the protocol being wrong. Naming that
-                        # directly saves the next person the same detour.
+                        # 78 xx is compressed data (zlib).
                         head = locals().get("raw_bytes", b"")[:2]
                         hint = (
                             " -- looks zlib-compressed (78 xx); this should be handled, so "
@@ -752,34 +490,15 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
                 )
                 self._record_watch_failure(repr(exc), backoff)
             finally:
-                # Runs on a normal exit, on an error, AND on
-                # cancellation -- which is the case that matters. This
-                # is what lets watch_live_map()'s own finally
-                # unsubscribe from the topic before the entity goes
-                # away.
+                # Also when cancelled.
                 with contextlib.suppress(Exception):
                     await stream.aclose()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
 
     def _record_watch_failure(self, detail: str, backoff: float) -> None:
-        """Puts a watcher failure where a diagnostics download can see it.
-
-        THE OUTER RETRY LOOP WAS SILENT IN DIAGNOSTICS. It logged, and
-        only the DECODE path ever wrote to `last_error` -- so a capture
-        showing every counter at zero and `last_error: null` could not
-        distinguish "nothing arrived" from "this task has been crashing
-        and retrying since setup".
-
-        @chairstacker hit exactly that: all counters zero, mid-mission,
-        no error anywhere. And his own aside is what points at this
-        loop -- he saw the map's timestamp move at roughly four-minute
-        intervals rather than the two to twelve seconds he was used to.
-        `backoff` doubles from 5s up to 300s, so a four-minute gap is
-        what a grown backoff looks like from the outside.
-
-        The retry count matters as much as the message: one failure at
-        startup is noise, forty is the whole story.
+        """Note for the diagnostics that listening failed, and how often: else "nothing came" and
+        "fails again and again" look alike.
         """
         stats = self._config_entry.runtime_data.live_map_stats
         if stats is None:
@@ -790,48 +509,16 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
 
     @property
     def available(self) -> bool:
-        """Unavailable until a map has actually been decoded.
-
-        ADDED (this session, from a field report). This entity served a
-        blank placeholder whenever it had no data, so a tester looked at
-        a white square for weeks with nothing anywhere indicating a
-        fault -- the integration was quietly saying "I have nothing to
-        show" and it was indistinguishable from "the map is empty right
-        now".
-
-        There was a second symptom too: with no image ever produced,
-        image_last_updated never moves, so the frontend keeps requesting
-        a signed URL that eventually expires and logs an authentication
-        error pointing at Home Assistant rather than at us.
-
-        Unavailable is the honest state. The placeholder stays for the
-        window between the entity appearing and the first map arriving,
-        which is normal and brief."""
+        """Not before the first picture: an empty one looks like a fault, or like an empty
+        map.
+        """
         return super().available and self._png_bytes is not None
 
     async def async_image(self) -> bytes | None:
         return self._png_bytes or self._blank_image()
 
     async def _async_restore_png(self) -> None:
-        """Bring back the last map from storage.
-
-        WHY THIS IS NEEDED AT ALL. Unlike Classic, which draws its own
-        map from pose data and already persists renderer state, Prime
-        displays a finished PNG that iRobot produces -- and that arrives
-        only DURING AND AFTER a mission. So after any restart, reload or
-        update there is no map until the robot next runs, which two
-        testers hit within minutes of updating.
-
-        The a11 change to report `unavailable` instead of a blank white
-        square did not cause this; it made it visible. Before, the same
-        absence merely looked like a broken image.
-
-        Storing the last frame is not the ideal fix -- rendering our own
-        map from the position samples in the same stream would bring
-        room labels and keep-out zones with it -- but it is honest about
-        what it is: the most recent map, replaced as soon as the next
-        mission produces one.
-        """
+        """The last picture from the storage: iRobot sends one only during a mission."""
         import base64  # noqa: PLC0415
 
         store: Store[dict[str, Any]] = Store(
@@ -842,11 +529,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         try:
             stored = await store.async_load()
         except Exception:  # noqa: BLE001
-            # DELIBERATELY NOT INSTRUMENTED. A fresh install has no
-            # stored map, so failing here is the normal first-run state
-            # rather than a defect -- reporting it would produce a false
-            # positive on every new setup and teach people to ignore the
-            # warning.
+            # Normal on a new installation.
             _LOGGER.debug("Prime map: could not read stored map", exc_info=True)
             return
         if not stored or not stored.get("png_b64"):
@@ -854,34 +537,15 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         try:
             self._png_bytes = base64.b64decode(stored["png_b64"])
         except Exception:  # noqa: BLE001
-            # Corrupt or truncated: start blank rather than raising. A
-            # missing map is a normal state here; a crash is not.
+            # Start without a picture.
             _LOGGER.debug("Prime map: stored map unreadable", exc_info=True)
             return
         self._map_stored_at = stored.get("saved_at")
         _LOGGER.debug("Prime map: restored %d bytes", len(self._png_bytes))
 
     def _async_save_png(self) -> None:
-        """Persist the current frame, on a delay.
-
-        DELAYED, NOT IMMEDIATE. A mission produces around 26 map frames
-        (26 in one real capture), and the first version wrote all of
-        them -- roughly 670 KB of base64 JSON each time, so about 17 MB
-        per mission and 6 GB a year on a daily schedule.
-        
-        Only the LAST frame is ever read back, so 25 of those 26 writes
-        were pure flash wear. Home Assistant commonly runs from an SD
-        card or eMMC, where that is a real cost rather than a
-        theoretical one.
-
-        async_delay_save coalesces them: the callback is invoked once,
-        after the burst settles, with whatever the latest frame is by
-        then. The store is cached on the entity so the pending timer
-        survives between frames -- creating a new Store each call would
-        restart the delay and defeat it entirely.
-
-        HA also flushes pending delayed saves on shutdown, so the last
-        map is not lost to a restart.
+        """Write the picture, once for many: the store waits and then writes the newest. It is kept
+        on the entity, since a new one would start waiting again.
         """
         if not self._png_bytes:
             return
@@ -894,9 +558,7 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         self._map_store.async_delay_save(self._map_save_payload, _MAP_SAVE_DELAY_SECONDS)
 
     def _map_save_payload(self) -> dict[str, Any]:
-        """Called by the store when the delay elapses -- so it captures
-        the frame current at THAT moment, not the one that scheduled the
-        save. That is the intended behaviour: the newest map wins."""
+        """The picture at the time of writing."""
         import base64  # noqa: PLC0415
 
         from homeassistant.util import dt as dt_util  # noqa: PLC0415
@@ -915,19 +577,15 @@ class PrimeMapImage(IRobotEntity, ImageEntity):
         return buf.getvalue()
 
 
-#: How long the image platform waits for the list of a Prime account's
-#: maps before it sets up without their floor plans (4.6.0).
+#: How long setup waits for the list of maps; without it there are no floor plans.
 _PRIME_MAP_LIST_TIMEOUT_S = 10.0
 
 
 async def _async_prime_floor_plans(
     hass: HomeAssistant, config_entry: RoombaConfigEntry
 ) -> list[Any]:
-    """A floor plan for each map of a Prime account (4.6.0, A7 d).
-
-    The same list the map select offers. Without an answer (the cloud
-    is slow or fails) there are none this setup, and none are removed:
-    a missing list says nothing about which maps are gone.
+    """A floor plan for each map. Without the list there are none this time, and none are
+    removed.
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
@@ -968,14 +626,8 @@ async def _async_prime_floor_plans(
 
 
 class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
-    """The floor plan of one stored Prime map: rooms and names (4.6.0).
-
-    The Classic floor plan (4.5.4) for Prime, which had the map choice
-    but only a picture of the chosen map. Rooms come from the map's
-    metadata and, where it has no outline, from its bundle -- as on the
-    rooms map. Drawn in the map's own frame, without robot or path.
-    Created disabled, so no cloud call is made for a picture nobody
-    shows.
+    """The floor plan of one map: rooms and names, no robot. Disabled at first, so that nobody's
+    cloud is asked for a picture nobody shows.
     """
 
     _attr_content_type = "image/png"
@@ -1004,7 +656,7 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
         self._attr_image_last_updated: dt_datetime = dt_util.now(datetime.timezone.utc)
         self._shown_version: str | None = None
         self._room_count: int | None = None
-        #: The rooms of the version last read: (version, polygons, names).
+        #: (version, outlines, names) as last read.
         self._rooms: tuple[str, dict[str, list[tuple[float, float]]], dict[str, str]] | None = None
         self._render_key: tuple[Any, ...] | None = None
         self._render_png: bytes | None = None
@@ -1018,9 +670,7 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
         await IRobotEntity.async_added_to_hass(self)
         self.async_update_token()
         self._shown_version = self._version()
-        # The rooms map reads the versions again with each refresh and
-        # sends this signal when names arrive; a new version of this map
-        # is a new picture.
+        # A new version of this map is a new picture.
         self.async_on_remove(async_dispatcher_connect(
             self.hass,
             SIGNAL_PRIME_ROOM_NAMES.format(self._config_entry.entry_id),
@@ -1063,7 +713,7 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
     async def _async_rooms(
         self, version: str
     ) -> tuple[dict[str, list[tuple[float, float]]], dict[str, str]]:
-        """The rooms of `version`, read once per version."""
+        """The rooms of `version`, read once."""
         if self._rooms is not None and self._rooms[0] == version:
             return self._rooms[1], self._rooms[2]
 
@@ -1071,7 +721,7 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
             self._config_entry, self._p2map_id
         )
         plan = await async_build_prime_floor_plan(self._config_entry, self._p2map_id, version)
-        # As on the rooms map: bundle names win, bundle outlines fill in.
+        # Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
         for room_id, name in (plan.room_names or {}).items():
             if room_id in names:
                 names[room_id] = name
@@ -1094,7 +744,7 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
         polygons: dict[str, list[tuple[float, float]]],
         names: dict[str, str],
     ) -> bytes | None:
-        """CPU-bound; runs in the executor."""
+        """Run it in the executor."""
         drawable = {rid: ring for rid, ring in polygons.items() if len(ring) >= 3}
         self._room_count = len(drawable)
         if not drawable:
@@ -1114,27 +764,11 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
 
 
 class PrimeRoomsImage(IRobotEntity, ImageEntity):
-    """V4/Prime static floor plan or live cleaning map.
+    """The rooms map, or with `include_live` the cleaning map.
 
-    BUILT THE SAME WAY AS RoombaRoomsImage, on purpose. The canvas
-    colour, the rotating ROOM_FILL_PALETTE fill, the fixed outline
-    colour, the auto-fit transform and the attribute shape the
-    xiaomi-vacuum-map-card expects are all reused rather than
-    reimplemented.
-
-    NAMES ARE NOT DRAWN INTO THE IMAGE. That is easy to get backwards --
-    "a room map with names" sounds like labels in the picture. Classic
-    removed them in v2.7.3 precisely because the card renders its own
-    overlay from `rooms`, and drawing both doubles them up. The rotating
-    fill colours are what keep adjacent rooms distinguishable without
-    labels.
-
-    WHAT PRIME DOES NOT NEED. Classic has to fit its cloud UMF map onto
-    the robot's pose coordinate space first, which is what UmfAligner
-    and the whole `aligned` state exist for. Prime's polygons arrive
-    already in the robot's own coordinates, so there is no transform and
-    no alignment gate -- which is also why this entity is available
-    immediately rather than after the first mission.
+    Colours, zoom and attributes are those of the Classic rooms map. Nothing has to be
+    matched, so it is there from the start.
+    Why: docs/development/map-pictures.md
     """
 
     _unrecorded_attributes = MAP_ATTRIBUTES_NOT_RECORDED
@@ -1155,16 +789,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         IRobotEntity.__init__(
             self, roomba=None, blid=blid, config_entry=config_entry
         )
-        # hass IS PASSED IN, not read off the config entry. ConfigEntry
-        # has no `hass` attribute, so `config_entry.hass` raises
-        # AttributeError -- and an exception in a constructor means the
-        # entity is never created.
+        # A config entry has no hass.
         ImageEntity.__init__(self, hass)
         self._config_entry = config_entry
         self._include_live = include_live
-        # The rooms image is the xiaomi-vacuum-map-card source.  It must
-        # receive the live layers too: the card accepts one raster source,
-        # not a stack of image entities.
+        # A map card takes one picture only, so this one shows the live layers too.
         self._show_live_overlay = True
         if include_live:
             self._attr_translation_key = "cleaning_map"
@@ -1188,11 +817,9 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._stored_live_bundle: dict[str, Any] | None = None
         self._current_map_id: str | None = None
         self._rendered_for_map_version: str | None = None
-        #: One check and refresh at a time (#284): a dashboard asks for
-        #: several images at once, and each ran the whole refresh.
+        #: One refresh at a time: a dashboard asks for several pictures at once.
         self._refresh_lock = asyncio.Lock()
-        #: A map version whose refresh drew nothing, and when to try it
-        #: again (4.8.3, review P4).
+        #: A version that gave no picture, and when to try it again.
         self._undrawn: tuple[str | None, str | None] = (None, None)
         self._retry_undrawn_at = 0.0
         self._refresh_generation = 0
@@ -1200,18 +827,12 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        """Locale-independent slug. With has_entity_name plus a
-        translation_key, HA would otherwise derive the entity_id from the
-        TRANSLATED name and produce different ids per language."""
+        """The same id in every language."""
         return "prime_cleaning_map" if self._include_live else "rooms_map"
 
     @property
     def available(self) -> bool:
-        """Unavailable until rooms have been read.
-
-        Honest rather than a blank canvas: a robot that has not finished
-        mapping has no rooms, and an empty image looks like a fault.
-        """
+        """Not before there are rooms."""
         return super().available and bool(
             self._polygons or getattr(self._floor_plan, "floor_plan", None)
         )
@@ -1227,8 +848,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             stored = await self._live_bundle_store.async_load()
             if isinstance(stored, dict):
                 self._stored_live_bundle = stored
-        # BEFORE THE FIRST READ: the map select restores its choice while
-        # the entities are being added.
+        # First, since the map select restores its choice meanwhile.
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
@@ -1239,13 +859,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         async with self._refresh_lock:
             await self._async_refresh_rooms()
 
-        # A MAP OPTION SAVED IS A MAP REDRAWN. "Draw room names" is read
-        # when the image is rendered, and this image is rendered when the
-        # map version moves -- so switching the names on changed nothing
-        # until the robot re-versioned its map (found answering a tester,
-        # #189). The polygons are already here: re-rendering costs no
-        # cloud call, and a reload of the whole entry would be a heavy
-        # answer to a display option.
+        # Draw anew with what is there: no cloud call and no reload.
         async def _on_options_updated(_hass: HomeAssistant, _entry: Any) -> None:
             if self._polygons:
                 self._png = await self.hass.async_add_executor_job(self._render_png)
@@ -1254,10 +868,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
         self.async_on_remove(self._config_entry.add_update_listener(_on_options_updated))
 
-        # LIVE BUNDLES from the other Prime image entity, which watches
-        # the map stream. The two are split by capability: that one has
-        # the stream and no renderer, this one has the renderer and no
-        # stream.
+        # Why: docs/development/map-pictures.md#the-live-map-has-two-streams
         if self._show_live_overlay:
             self.async_on_remove(
                 async_dispatcher_connect(
@@ -1278,29 +889,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             if coordinator is not None:
                 self.async_on_remove(coordinator.async_add_listener(self._on_live_status))
 
-        # NO MAP REFRESH ON SHADOW UPDATES, and no re-render per image request.
-        #
-        # Both were tried and both are wrong for this entity.
-        #
-        # A status-coordinator subscription fires on every shadow change
-        # -- battery percent, phase, dock state -- and each one would
-        # trigger a get_map_metadata() call. A cloud request per battery
-        # percentage point, for data that changes when somebody renames
-        # a room.
-        #
-        # Classic's rooms map re-renders on every image request instead,
-        # which is free there: its polygons already sit in runtime_data.
-        # Prime's require a cloud call, so the same approach would hit
-        # iRobot's servers for as long as a dashboard stays open.
-        #
-        # What actually invalidates this image is the MAP VERSION. The
-        # robot re-versions its map when the geometry changes, so that is
-        # the thing worth watching -- and it is already being read for
-        # room cleaning. Checked when the image is requested, and the
-        # cloud is only called when it has actually moved.
-        #: Which map that version belongs to. Without it, a robot moving
-        #: between floors would render a different map while the version
-        #: it is compared against stays put.
+        # Why: docs/development/map-pictures.md#the-maps-version-decides-not-the-robots-messages
 
     def _note_zone_rooms(
         self,
@@ -1309,13 +898,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         room_names: dict[str, str],
         floor_plan: Any,
     ) -> None:
-        """Which room each zone of this map lies in, for the zone select
-        (card I20; Classic has had `zone_room` since 4.6.3).
-
-        From the outlines drawn here, by the rule Classic uses
-        (`room_of_zone`). The select is told only when the answer
-        changes.
-        """
+        """Which room each zone lies in, for the zone select. Told only when it changed."""
         data = self._config_entry.runtime_data
         zone_names = {
             **prime_names_on_map(data, p2map_id),
@@ -1337,8 +920,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             )
 
     async def _async_refresh_rooms(self) -> bool:
-        """Reads the current map's rooms and renders them. True once the
-        map is drawn from what was read (4.8.3, review P4)."""
+        """Read the rooms of the current map and draw them. Whether a picture came of it."""
         from .room_cleaning import async_get_room_cleaning_backend
 
         backend = async_get_room_cleaning_backend(self._config_entry, self.hass)
@@ -1348,12 +930,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         if not map_ids:
             return False
 
-        # One image per entity, so the current map wins where the robot
-        # says which one it is on; otherwise the first is as good a
-        # choice as any, since with one map there is no ambiguity.
-        # A USER CHOICE OUTRANKS THE ROBOT'S OWN REPORT, and only when
-        # it is still a map this account has -- a map deleted in the app
-        # must not leave the image stuck on nothing.
+        # The chosen map, as long as it exists; then the one the robot is on; then the
+        # first.
         chosen = self._config_entry.runtime_data.prime_selected_map_id
         if chosen in map_ids:
             p2map_id = chosen
@@ -1362,8 +940,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             p2map_id = current if current in map_ids else map_ids[0]
         self._current_map_id = p2map_id
 
-        # Some lightweight callers (including HA's entity test helpers)
-        # construct the image without running async_added_to_hass().
+        # Tests build this entity without adding it to Home Assistant.
         saved_bundle = self._stored_live_bundle
         if (
             self._show_live_overlay
@@ -1376,9 +953,6 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             self._live_bundle = saved_bundle["bundle"]
             self._live_bundle_received_at = None
 
-        #  is Optional and both builders want a str. An
-        # entity with no map id has nothing to build, so this returns
-        # rather than passing None down two call levels.
         if not p2map_id:
             return False
         polygons, names, preferences = await async_build_prime_room_polygons(
@@ -1386,18 +960,15 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         )
 
 
-        # The floor plan is a SECOND cloud call, and a failure costs only
-        # the walls and carpet -- the rooms are what the map is for.
+        # If this fails, only walls and carpets are missing.
 
-        # The bundle link needs the map VERSION, which _all_map_ids()
-        # does not carry -- it returns ids. Asked for separately rather
-        # than widening that helper, whose callers all want ids.
+        # The link to the bundle needs the version.
         version = ""
         try:
             rest = prime_rest(self._config_entry.runtime_data)
             versions = await rest.get_active_map_versions() if rest else []
             record_success("map version read")
-            # KEEP WHAT WE JUST READ, so a download can show it.
+            # For the diagnostics.
             with contextlib.suppress(Exception):
                 self._config_entry.runtime_data.prime_map_versions = {
                     str(v.get("p2map_id")): str(v.get("active_p2mapv_id") or "")
@@ -1422,34 +993,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             )
         )
 
-        # BUNDLE NAMES WIN where present.
-        #
-        # get_map_metadata() is not always complete: one tester's robot
-        # returns four rooms with only three names, while his iRobot app
-        # shows all four. The bundle's rooms layer is what the app
-        # appears to read.
-        #
-        # Metadata names stay as the fallback -- they are confirmed on
-        # three accounts, and the bundle layer is not guaranteed to
-        # exist. Only a name actually present in the bundle replaces one,
-        # so a robot without that layer is unaffected.
         for room_id, name in (floor_plan.room_names or {}).items():
             if room_id in names:
                 names[room_id] = name
 
-        # OUTLINES FROM THE BUNDLE, where the metadata has none.
-        #
-        # On several robots get_map_metadata() returns names and cleaning
-        # defaults per room but no geometry at all -- so `_polygons`
-        # stayed empty and the rooms map reported itself unavailable,
-        # permanently and without explanation.
-        #
-        # Confirmed on three models by three testers, each arriving at
-        # rooms.geojson independently.
-        #
-        # Metadata geometry still wins where it exists: it is what this
-        # entity was built on and is confirmed working elsewhere. The
-        # bundle fills the gap rather than replacing the source.
+        # Why: docs/development/map-pictures.md#no-file-of-the-map-is-certain
         for room_id, ring in (floor_plan.room_polygons or {}).items():
             polygons.setdefault(room_id, ring)
             names.setdefault(
@@ -1457,26 +1005,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 (floor_plan.room_names or {}).get(room_id) or f"Room {room_id}",
             )
         if not polygons and not floor_plan.floor_plan:
-            # A post-mission shadow can announce a new map version before
-            # its bundle is available. Do not turn a working map unavailable
-            # just because this transient refresh has no geometry.
+            # A version announced before its map is ready: keep the picture.
             _LOGGER.debug(
                 "Prime map: refresh returned no geometry; keeping cached map"
             )
             return False
 
         self._polygons = polygons
-        # AND THE ZONES, which were declared and never filled.
-        #
-        # `_zone_polygons` was initialised to {} and read in three
-        # places -- the bounding box, the outline pass, and the label
-        # pass -- all of which have therefore been working on an empty
-        # dict since they were written. Zones were not drawn at all,
-        # which is the stronger version of "zone names are not visible
-        # on the map" (@chairstacker).
-        #
-        # The data was there the whole time: the floor-plan build parses
-        # `cleanZones` into `zone_polygons`, and nothing collected it.
         self._zone_polygons = dict(
             floor_plan.zone_polygons or {}
         )
@@ -1494,7 +1029,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self, polygons: dict[str, list[tuple[float, float]]], names: dict[str, str],
         p2map_id: str | None = None,
     ) -> None:
-        """Hand the outlines, and their map, to the room area sensors (4.8-9)."""
+        """For the sensors of the room areas."""
         outlines = {rid: (names.get(rid) or rid, ring) for rid, ring in polygons.items()}
         data = self._config_entry.runtime_data
         if (
@@ -1508,21 +1043,11 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     @staticmethod
     def _draw_zone_layer(draw: Any, to_px: Any, layer: Any, *, outline: Any, scale: float = 1000.0) -> None:
-        """Outlines every polygon of one zone layer.
-
-        Outline only, never filled: a filled zone hides the room under
-        it, and the rooms are what the map is for. A reader needs to see
-        that a zone is there and where its edge runs, not to have it
-        painted over the floor.
-        """
+        """The outlines of one kind of zone."""
         for feature in (layer or {}).get("features") or []:
             coords = (feature.get("geometry") or {}).get("coordinates")
             for ring in coords or []:
                 try:
-                    # The scale is passed in rather than imported: this
-                    # module reads METRES_TO_MM through a late import
-                    # inside another method, and a static helper cannot
-                    # see it.
                     points = [
                         to_px(float(x) * scale, float(y) * scale)
                         for x, y in ring
@@ -1533,24 +1058,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     draw.polygon(points, outline=outline)
 
     def _dock_position(self) -> tuple[float, float] | None:
-        """Where to draw the dock: seen beats remembered.
-
-        The map bundle's `dockPose` records where the dock stood when
-        the map was BUILT, and nothing corrects it when the dock moves.
-        @utkjmitch's map put it on a spot now occupied by a treadmill
-        while the iRobot app showed it correctly -- so the app reads
-        something fresher, and `dockPose` is the only dock data the
-        bundle carries.
-
-        A robot reporting `charge` is standing on the dock, and its
-        position comes through the same stream in the same coordinates.
-        That observation wins when it exists.
-
-        The bundle stays as the fallback rather than being dropped: it
-        is available immediately, on every account, without waiting for
-        a mission to end. A remembered dock in roughly the right place
-        beats no dock at all, which is what a fresh install would
-        otherwise show.
+        """Where the robot was seen charging, else where the bundle has the dock: that is from
+        when the map was made, and the dock may have moved.
         """
         observed = self._config_entry.runtime_data.prime_observed_dock
         if isinstance(observed, (tuple, list)) and len(observed) >= 2:
@@ -1561,22 +1070,16 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return None
 
     def _render_png(self) -> bytes:
-        """Draws the polygons, reusing the Classic renderer's transform."""
+        """Draw everything. Run it in the executor."""
         canvas = self._rooms_canvas()
         show_live = self._show_live_overlay
         show_room_fills = self._include_live
         live_bundle = self._live_bundle or {} if show_live else {}
-        # A known manifest mismatch rules out coverage and trajectories as
-        # well as live positions. Older bundles may not have a manifest.
+        # Why: docs/development/map-pictures.md#the-robot-is-drawn-only-on-its-own-map
         mission_layers = live_bundle if self._live_position_belongs_here() else {}
 
-        # LAYER ORDER MATTERS, bottom to top: rooms, coverage, structural
-        # floor plan, then furniture and borders.
-        #
-        # Carpet over rooms because it is a property OF a room, and a
-        # room drawn on top would hide it. Walls over both because they
-        # bound everything. The dock over walls because it sits against
-        # one. Labels last so nothing covers them.
+        # From bottom to top. Carpets over their rooms, walls over both, names last.
+        # Why: docs/development/map-pictures.md#outlines-lie-over-the-floor-not-on-it
         if show_room_fills:
             self._draw_room_fills(canvas)
         self._draw_carpet(canvas)
@@ -1587,9 +1090,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._draw_walls(canvas)
         self._draw_furniture_and_borders(canvas)
 
-        # Position packets can be newer than the bundle, which can still
-        # describe the previous mission. Keep the live trail during a run.
-        # After the cycle closes, only a fresh bundle can take over.
+        # During a mission the positions are newer than the bundle. After it a new
+        # bundle takes over.
         positions = (
             self._config_entry.runtime_data.prime_positions or []
             if show_live and self._live_position_belongs_here()
@@ -1622,15 +1124,12 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return buf.getvalue()
 
     def _rooms_canvas(self) -> _RoomsCanvas:
-        """An empty picture, and the transform that fits the rooms on it."""
+        """An empty picture, zoomed to the rooms."""
         from PIL import Image, ImageDraw  # noqa: PLC0415
 
         if self._renderer is None:
             self._renderer = MapRenderer(RendererConfig(), None, None)
 
-        # Seed the auto-fit transform from the room extents. Classic gets
-        # this from accumulated poses; Prime has the polygons up front,
-        # which is why its map is complete before the first mission.
         rings = [
             *self._polygons.values(),
             *self._zone_polygons.values(),
@@ -1676,26 +1175,22 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             )
 
     def _draw_carpet(self, canvas: _RoomsCanvas) -> None:
-        """The outlines of the carpets."""
+        """The edges of the carpets."""
         draw = canvas.draw
         to_px = canvas.to_px
 
         for ring in self._floor_plan.carpet:
-            # Outline only, no fill: a filled overlay would flatten the
-            # per-room colours that keep adjacent rooms distinguishable.
             draw.polygon([to_px(x, y) for x, y in ring], outline=(150, 120, 80))
 
     def _draw_coverage(self, canvas: _RoomsCanvas, layer: Any) -> None:
-        """What the mission cleaned, one colour per cleaning mode."""
+        """What was cleaned, in a colour per mode."""
         from PIL import Image, ImageDraw  # noqa: PLC0415
 
         img = canvas.img
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # The live bundle is the data the app uses for cleaned coverage,
-        # trajectories and hazards. Keep the static-map fit: these layers
-        # share its coordinate frame and must not move the room layout.
+        # Same coordinates as the rooms; does not change the zoom.
         coverage_by_mode: dict[str, list[dict[str, Any]]] = {}
         for feature in _prime_map_features(layer):
             coverage_by_mode.setdefault(_prime_map_mode(feature), []).append(feature)
@@ -1721,8 +1216,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     if len(polygon) == 1:
                         draw.polygon(outline, fill=color)
                         continue
-                    # Mask each polygon separately so a hole cannot erase a
-                    # different polygon or an earlier coverage layer.
+                    # One by one, so that a hole cuts only its own area.
                     mask = Image.new("1", img.size)
                     mask_draw = ImageDraw.Draw(mask)
                     mask_draw.polygon(outline, fill=1)
@@ -1733,12 +1227,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                     img.paste(color, mask=mask)
 
     def _draw_rooms_without_floor_plan(self, canvas: _RoomsCanvas) -> None:
-        """The rooms' outlines, where no floor plan draws the walls."""
+        """The rooms' outlines if there is no floor plan."""
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # Older bundles have room regions but no detailed floor plan.
-        # Keep that static image useful without pretending it has walls.
         if not getattr(self._floor_plan, "floor_plan", ()):
             for ring in self._polygons.values():
                 draw.polygon(
@@ -1746,43 +1238,27 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
 
     def _draw_zone_outlines(self, canvas: _RoomsCanvas) -> None:
-        """The outlines of the clean zones."""
+        """The outlines of the saved zones, over the rooms."""
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # ZONES ON TOP, OUTLINED, NEVER FILLED.
-        #
-        # A clean zone sits inside a room. Filled, it would hide the
-        # room it belongs to and read as a separate space; dashed and
-        # unfilled, it reads as what it is -- a marked-out part of a
-        # room you can send the robot to on its own.
-        #
-        # Drawn after the rooms so the outline stays visible over a
-        # room fill.
-        # getattr: tests build this entity without __init__, and a
-        # missing attribute must not take the whole render down.
         for ring in self._zone_polygons.values():
             points = [to_px(x, y) for x, y in ring]
             if len(points) >= 2:
                 draw.line(points + [points[0]], fill=(120, 190, 255), width=2)
 
     def _draw_walls(self, canvas: _RoomsCanvas) -> None:
-        """The walls and doors, from the floor plan and from the rooms."""
+        """Walls and doors."""
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # `rooms` marks where the robot can clean.  `floorPlan` is the
-        # detailed saved-map geometry the iRobot app uses for interior
-        # walls and doorways.  It shares the map coordinate system, so it
-        # must use the same fit transform rather than a second registration.
+        # iRobot's own walls, in the same coordinates as the rooms.
         for ring in getattr(self._floor_plan, "floor_plan", ()):
             points = [to_px(x, y) for x, y in ring]
             draw.line(points, fill=ROOMS_MAP_WALL, width=2)
 
-        # WALLS AND DOORS FROM THE ROOMS (4.5.0). A bundle with a floor
-        # plan has iRobot's own walls, drawn above; its doors are marked
-        # where two rooms' polygons meet. Without one, the walls come from
-        # the polygons too (room_layout.polygon_walls), as on Classic.
+        # Doors are where two rooms meet. Without a floor plan the walls come from there
+        # too.
         if self._polygons:
             wall_mm, door_mm = _wall_and_door_mm(
                 getattr(self._config_entry, "options", None)
@@ -1800,63 +1276,29 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # Furniture is useful context, but an outline keeps it from hiding
-        # the selectable room colours or live cleaning coverage.
         for ring in getattr(self._floor_plan, "furniture", ()):
             draw.polygon(
                 [to_px(x, y) for x, y in ring], outline=(90, 90, 90), width=1
             )
 
         for ring in self._floor_plan.borders:
-            # OUTLINE ONLY, for the reason written two lines above about
-            # carpet and then not applied here.
-            #
-            # Borders are MultiPolygon AREAS, not thin walls. Filling
-            # them paints a solid grey slab over the rooms underneath --
-            # @jouwdan sent before/after screenshots of exactly that
-            # (PR #64), with the room colours completely hidden.
-            #
-            # The wall is the outline. Drawing it as one shows the same
-            # geometry without covering anything.
+            # Borders are areas; filled, they would hide the rooms.
             draw.polygon([to_px(x, y) for x, y in ring], outline=(90, 90, 90))
 
     def _draw_optional_zones(
         self, canvas: _RoomsCanvas, live_bundle: dict[str, Any]
     ) -> None:
-        """The zones ticked in the options."""
+        """The zones the user ticked in the options."""
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # ZONES, EACH BEHIND ITS OWN TICK BOX and all off by default.
-        #
-        # @chairstacker asked for exactly this shape: "my map in the app
-        # is getting a little busy but it's still readable; the room map
-        # would face the same issue as soon as the zones are being
-        # displayed permanently. So, maybe there's a possibility for
-        # making their display optional."
-        #
-        # Three options rather than one, because the three answer
-        # different questions -- where the robot should go, where it must
-        # not, and where it must not mop -- and wanting keep-out zones on
-        # screen does not imply wanting clean zones too.
         options = self._config_entry.options
-        # ZONES COME FROM WHICHEVER BUNDLE HAS THEM.
-        #
-        # The live bundle arrives on a map-update message -- only while a
-        # mission runs. @chairstacker ticked all three boxes, reloaded
-        # twice and saw nothing, which was correct behaviour and useless
-        # to him: zones barely change, and nobody inspects their keep-out
-        # areas mid-clean.
-        #
-        # The floor plan's bundle is fetched whenever the room map is
-        # built and carries the same three files.
         if options.get(CONF_MAP_CLEAN_ZONES, DEFAULT_MAP_ZONES):
             self._draw_zone_layer(
                 draw, to_px, self._zone_layer(live_bundle, "cleanZones"),
                 outline=(120, 200, 120),
             )
-            # Ad-hoc zones are clean zones the user drew for one run.
-            # Same colour, because they mean the same thing to a reader.
+            # Zones drawn for one mission look like saved ones.
             self._draw_zone_layer(
                 draw, to_px, self._zone_layer(live_bundle, "adHocCleanZones"),
                 outline=(120, 200, 120),
@@ -1865,10 +1307,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         keepout = options.get(CONF_MAP_KEEPOUT_ZONES, DEFAULT_MAP_ZONES)
         nomop = options.get(CONF_MAP_NOMOP_ZONES, DEFAULT_MAP_ZONES)
         if keepout or nomop:
-            # One raw list holds both kinds, told apart by `type`. The
-            # only two real values are KeepOutZone and NoMopZone -- a
-            # virtual wall is a KeepOutZone with a thin geometry, not a
-            # third type.
+            # KeepOutZone or NoMopZone; a virtual wall is a thin KeepOutZone.
             for feature in (self._zone_layer(live_bundle, "policyZones") or {}).get("features") or []:
                 zone_type = str(
                     (feature.get("properties") or {}).get("type") or ""
@@ -1878,10 +1317,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 if zone_type == "NoMopZone" and not nomop:
                     continue
                 if zone_type not in ("KeepOutZone", "NoMopZone"):
-                    # An unrecognised type is drawn only when both boxes
-                    # are ticked -- it belongs to neither, and guessing
-                    # which box governs it would hide it from somebody
-                    # who asked to see everything.
+                    # An unknown kind only if both are ticked.
                     if not (keepout and nomop):
                         continue
                 self._draw_zone_layer(
@@ -1891,20 +1327,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
 
     def _live_bundle_matches_plan(self, live_bundle: dict[str, Any]) -> bool:
-        """Whether the live bundle describes the map being drawn.
+        """Whether the live bundle is of the map being drawn; yes if that is not known. A stored
+        bundle has no manifest, but no zones either.
 
-        UNKNOWN COUNTS AS MATCHING, deliberately. A robot with one
-        map is the common case and its live bundle is always the
-        right one; refusing it because a manifest lacks an id would
-        take working zones away from every single-map household to
-        fix a multi-map one.
-
-        THE PERSISTED BUNDLE CARRIES NO MANIFEST -- the store keeps
-        coverage, trajectories and hazard only. It carries no zone
-        layers either, so after a reload `_zone_layer` falls through
-        to the saved floor plan and this check never decides
-        anything. It matters during a live mission, which is exactly
-        when the wrong map's zones could be drawn.
+        Why: docs/development/map-pictures.md#the-robot-is-drawn-only-on-its-own-map
         """
         plan_id = getattr(self._floor_plan, "p2map_id", None)
         if not plan_id:
@@ -1918,23 +1344,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return str(live_id) == str(plan_id)
 
     def _zone_layer(self, live_bundle: dict[str, Any], name: str) -> Any:
-        """The zones of one kind, for the map being drawn."""
-        # THE LIVE BUNDLE ONLY WINS FOR THE MAP IT BELONGS TO.
-        #
-        # It arrives on a map-update message during a mission, so it
-        # describes whichever map the robot is DRIVING -- which is
-        # not necessarily the one the dropdown selected.
-        #
-        # @chairstacker selected Master_Bathroom while a Whole_House
-        # mission ran and saw Whole_House's clean and keep-out
-        # boundaries drawn over the bathroom floor plan. His summary
-        # was exact: two sets of maps switching properly, one set of
-        # zones that is either on or off.
-        #
-        # Preferring live unconditionally was right while a robot had
-        # one map. With several it draws the wrong zones on the right
-        # floor plan, which is worse than drawing none -- a boundary
-        # in the wrong place invites trusting it.
+        """The zones of one kind: live ones only if they are of this map."""
         if self._live_bundle_matches_plan(live_bundle):
             layer = live_bundle.get(name)
             if layer:
@@ -1944,7 +1354,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
     def _draw_hazards(
         self, canvas: _RoomsCanvas, live_bundle: dict[str, Any]
     ) -> None:
-        """A triangle at each obstacle the robot reported."""
+        """A triangle for each obstacle."""
         draw = canvas.draw
         to_px = canvas.to_px
 
@@ -1966,39 +1376,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # THE TRAIL, on top of the floor plan and under the labels.
-        #
-        # Fed from the live map stream, which the OTHER Prime image
-        # entity watches -- the positions are collected into
-        # runtime_data because the entity receiving them has no renderer
-        # and the one that draws has no stream.
-        #
-        # Drawn as a polyline rather than through MapRenderer.add_pose:
-        # that path maintains its own bounds and coordinate frame, and
-        # this map is already anchored on the room polygons. Two frames
-        # for one picture would misplace one of them.
-        # ONLY ON THE MAP THE ROBOT IS ACTUALLY DRIVING.
-        #
-        # The zone fix bound clean and keep-out outlines to the plan
-        # being drawn, and stopped there. Positions and the trail belong
-        # to the ROBOT, not to the map on screen -- so selecting a
-        # different floor plan still drew the robot, and its trail, over
-        # rooms it had never entered.
-        #
-        # @chairstacker again, with the same shape of report as the
-        # zones: "the robot still shows up on an incorrectly selected
-        # map - and so do the trails". His screenshots show a
-        # Whole_House run laid over a second map's rooms.
-        #
-        # Same rule as the zones, same fail-open contract: an unknown
-        # map id counts as matching, because a single-map household must
-        # not lose its live position to fix a multi-map one.
         trail: list[tuple[float, float]] = []
         previous: tuple[float, float] | None = None
         for x_mm, y_mm, _deg in positions:
-            # Same 500 mm jump rejection the Classic renderer uses.
-            # A relocalisation would otherwise draw a straight line
-            # across the whole home.
+            # A jump leaves a gap in the line.
             if previous is not None:
                 dx, dy = x_mm - previous[0], y_mm - previous[1]
                 if (dx * dx + dy * dy) ** 0.5 > 500.0:
@@ -2013,42 +1394,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             draw.line(trail, fill=(120, 200, 255), width=2)
 
     def _draw_dock(self, canvas: _RoomsCanvas) -> None:
-        """A square where the dock stands."""
+        """A square at the dock."""
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # SEEN BEATS REMEMBERED -- and `_dock_position()` was written to
-        # say so and never called.
-        #
-        # `dockPose` records where the dock stood when the map was
-        # BUILT. @utkjmitch's map drew it on a spot now occupied by a
-        # treadmill while the iRobot app showed it correctly, so the app
-        # reads something fresher.
-        #
-        # He reported that correction as unreachable in a frozen-shadow
-        # state, which is true -- and it was unreachable in every state,
-        # because nothing invoked it. Found by listing private helpers
-        # whose name appears exactly once in the component.
         dock_xy = self._dock_position()
         if dock_xy is not None:
-            # THE SAME WHITE RING AS THE ROBOT, for the same reason.
-            #
-            # The dock reads clearly against the trail (a difference of
-            # 245 across three channels) and much less so against a
-            # cleaned area: yellow on the coverage green scores 145, and
-            # the dock's own room is exactly the area that gets covered.
-            #
-            # 145 is not the 90 that made the robot invisible, so this
-            # is not a repeat of that bug -- but a marker whose
-            # legibility depends on whether the room has been cleaned
-            # yet is one worth making unconditional. The ring costs
-            # nothing and works over any hue underneath.
-            # A SQUARE, so shape alone says which marker this is.
-            #
-            # Dock and robot used to be circles of 12 and 14 pixels on a
-            # 600-pixel render -- about five and six pixels on a typical
-            # dashboard card. Indistinguishable by size, and a viewer
-            # who spots one dot still cannot tell which it is.
+            # Why: docs/development/map-pictures.md#outlines-lie-over-the-floor-not-on-it
             px, py = to_px(*dock_xy)
             draw.rectangle(
                 (px - 8, py - 8, px + 8, py + 8),
@@ -2056,43 +1408,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             )
 
     def _draw_robot(self, canvas: _RoomsCanvas, position: Any) -> None:
-        """A circle at the robot, with a line to where it faces."""
+        """A circle at the robot, with a line to where it looks. Drawn after the dock."""
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # THE ROBOT LAST, and with a ring around it.
-        #
-        # Two testers independently reported the marker "not working" on
-        # a20. It was being drawn the whole time -- in (60, 170, 255),
-        # against a trail in (120, 200, 255), which is a difference of 90
-        # across all three channels out of a possible 765. The dock, at
-        # (200, 200, 90), differs from the trail by 245 and both of them
-        # could see that immediately.
-        #
-        # So this was never a rendering bug: a small circle in nearly the
-        # trail's own colour, sitting at the end of that trail, is
-        # invisible. Measured rather than guessed at, because "I cannot
-        # see it" and "it is not there" look identical in a screenshot.
-        #
-        # The white ring is what does the work. It separates the marker
-        # from anything it happens to sit on, whatever hue that is --
-        # trail, coverage fill, a room, or the dock. Drawing the robot
-        # after the dock matters for the same reason: a docked robot used
-        # to disappear underneath it.
         x_mm, y_mm, heading = position
         px, py = to_px(x_mm, y_mm)
-        # BIG ENOUGH TO SURVIVE BEING SCALED DOWN.
-        #
-        # At radius 7 this was fourteen pixels on a 600-pixel
-        # render: under six on a 250-pixel dashboard card, and about
-        # four and a half on the card @chairstacker screenshotted.
-        # At that size a two-pixel ring is half a pixel, so contrast
-        # had nothing left to work with -- which is why he still
-        # could not make out the robot after the colour was fixed.
-        #
-        # Radius 11 gives twenty-two pixels, roughly nine on a
-        # 250-pixel card. Large enough to read, small enough not to
-        # swallow a room on a compact map.
+        # About 9 pixels on a card 250 wide.
         draw.ellipse(
             (px - 11, py - 11, px + 11, py + 11),
             fill=(20, 110, 220), outline=(255, 255, 255), width=3,
@@ -2104,46 +1426,19 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         )
 
     def _draw_labels(self, canvas: _RoomsCanvas) -> None:
-        """The names of rooms and zones, where the option asks for them."""
+        """The names of rooms and zones, if the option asks for them.
+
+        Why: docs/development/map-pictures.md#names-are-off-until-asked-for
+        """
         draw = canvas.draw
         to_px = canvas.to_px
 
-        # ROOM LABELS ARE OFF BY DEFAULT, which reads backwards until you
-        # know what Classic does: it removed its own in v2.7.3 because
-        # the xiaomi-vacuum-map-card draws an overlay from the `rooms`
-        # attribute, and both at once doubles them up.
-        #
-        # The option exists for everyone not using that card -- a plain
-        # picture-entity shows an image and nothing else, so for them the
-        # names have to be in the picture or they do not exist.
-        #
-        # WHICH IS WHY `show_room_fills` MUST NOT GATE THIS. Splitting
-        # the two Prime maps gave the rooms map plain outlines, on the
-        # reasoning that the card draws its own overlay -- defensible for
-        # the FILLS. Carrying that to the labels disabled an explicit
-        # user option on exactly the entity the paragraph above says the
-        # option exists for.
-        #
-        # @chairstacker: "no room shading colors and no names at all
-        # (even room names are gone)". The shading is the deliberate
-        # half; the names are this.
         if not self._config_entry.options.get(
             CONF_MAP_ROOM_LABELS, DEFAULT_MAP_ROOM_LABELS
         ):
             return
 
-        # ZONES CARRY NAMES TOO, and were drawn without them.
-        #
-        # The floor plan keeps zones in their own collection,
-        # deliberately: a zone sits INSIDE a room, so the two cannot
-        # share a fill pass without one hiding the other. The label
-        # pass inherited that separation without needing it -- it
-        # walked rooms only, so a zone got an outline and no name,
-        # and a user looking for "Foyer Zone" on the map found a
-        # blue rectangle (@chairstacker and a tester).
-        #
-        # Dimmer than a room label, because a zone label sits on top
-        # of the room label it overlaps.
+        # Dimmer than rooms: they lie over their names.
         _labelled = [
             (self._polygons, (230, 230, 230)),
             (self._zone_polygons or {}, (150, 195, 230)),
@@ -2154,22 +1449,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 if not ring:
                     continue
                 if not name:
-                    # AN UNNAMED ZONE IS EXACTLY THE ONE YOU NEED TO
-                    # FIND.
-                    #
-                    # The repair notice asks you to name zones by
-                    # number, and until you do, the map skipped them
-                    # for having no name -- so the only place that
-                    # could show you where zone 23 is was the one
-                    # place that refused to draw it.
-                    #
-                    # A tester: "Nothing shows me where these new
-                    # zones might be relative to existing landmarks
-                    # that I would recognize on a map."
-                    #
-                    # Drawing the bare id closes that loop: the
-                    # notice names a number, the map shows the same
-                    # number in a room you recognise.
+                    # The number the notice about names uses.
                     name = str(room_id).rsplit("/", 1)[-1]
                     if name.startswith("zid_"):
                         name = name[4:]
@@ -2182,15 +1462,10 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
 
     async def async_image(self) -> bytes | None:
-        """Re-reads only when the robot's map version has moved.
-
-        The version check is a shadow read that is already happening for
-        other entities, so the common case costs nothing and a genuine
-        map change is picked up without a subscription.
-        """
+        """Read the rooms again only if the version changed."""
         await self._async_refresh_if_map_changed()
         if self._show_live_overlay and self._live_dirty and self._polygons:
-            # Keep any invalidation raised while the executor is rendering.
+            # Before drawing, so that what comes meanwhile is not lost.
             self._live_dirty = False
             try:
                 self._png = await self.hass.async_add_executor_job(self._render_png)
@@ -2200,9 +1475,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return self._png
 
     async def _async_refresh_if_map_changed(self) -> None:
-        # A REQUEST THAT WAITED takes the refresh that ran meanwhile (4.8.3,
-        # review P8): without a version in the shadow every waiter
-        # refreshed again, one after the other.
+        # Whoever waited takes the refresh that ran meanwhile.
         seen = self._refresh_generation
         async with self._refresh_lock:
             if self._refresh_generation != seen:
@@ -2210,12 +1483,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             await self._async_refresh_if_map_changed_locked()
 
     async def _async_show_chosen_map(self) -> None:
-        """Draw the map just chosen in the map select, and say so (#321).
-
-        Always read, not compared with the last version: a choice made
-        during a refresh must not count as drawn by it, and the shadow may
-        not list the chosen map.
-        """
+        """Draw the map just chosen. Always read: a refresh may be running for the old choice."""
         before = self._attr_image_last_updated
         async with self._refresh_lock:
             self._rendered_for_map_version = None
@@ -2225,25 +1493,9 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             self.async_write_ha_state()
 
     async def _async_refresh_if_map_changed_locked(self) -> None:
-        """Re-reads the rooms when the map ON SCREEN has changed.
+        """Read the rooms if the map on the screen, or its version, has changed.
 
-        THIS WATCHED p2maps[0] WHILE RENDERING A DIFFERENT MAP.
-        _async_refresh_rooms() picks the map the robot says it is
-        standing on and only falls back to the first one when that is
-        unknown -- so on a two-map account the two could diverge, and
-        then:
-
-          - a change to the map being shown went unnoticed, because the
-            version being compared belonged to the other map, and the
-            image quietly went stale
-          - a change to the OTHER map triggered a pointless refresh
-
-        @chairstacker has two maps and edited the older one, which is
-        exactly the arrangement where this shows.
-
-        Comparing the id as well as the version matters just as much: a
-        robot that moves between floors changes which map is rendered
-        without either map's version moving at all.
+        Why: docs/development/map-pictures.md#the-maps-version-decides-not-the-robots-messages
         """
         coordinator = self._config_entry.runtime_data.prime_status_coordinator
         version: str | None = None
@@ -2255,13 +1507,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             p2maps = current.get("p2maps") or []
             if isinstance(p2maps, list) and p2maps:
                 entries = [e for e in p2maps if isinstance(e, dict)]
-                # The same choice _async_refresh_rooms() makes: the map
-                # the robot reports, or the first one when it does not
-                # report a usable one.
-                # Same order of preference as _async_refresh_rooms():
-                # the user's choice, then the robot's report, then the
-                # first. The two MUST agree -- watching one map while
-                # rendering another is the bug this check just had.
+                # The same order as in _async_refresh_rooms().
                 selected = self._config_entry.runtime_data.prime_selected_map_id
                 chosen = next(
                     (e for e in entries if e.get("p2map_id") == selected),
@@ -2272,11 +1518,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
                 if chosen is not None:
                     map_id = chosen.get("p2map_id")
-                    # `p2mapv_id` IS THE SHADOW'S OWN KEY (#284, found by
-                    # @NHastings2); `active_p2mapv_id` belongs to the
-                    # cloud's map-version list. Without it the version
-                    # was None, and every image request refetched the
-                    # rooms and the floor plan from the cloud.
+                    # `p2mapv_id` in what the robot sends, `active_p2mapv_id` in the cloud's list.
                     version = (
                         chosen.get("p2mapv_id")
                         or chosen.get("active_p2mapv_id")
@@ -2297,49 +1539,29 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             return
         published = self.extra_state_attributes
         drawn = await self._async_refresh_rooms()
-        # Counted once the refresh is over: a request that waited for it
-        # read the count before, and so sees that one ran.
+        # After the refresh, so that whoever waited sees it.
         self._refresh_generation += 1
         if not drawn:
-            # NOT DRAWN, SO NOT NOTED (4.8.3, review P4): noted, a refresh
-            # that failed or came back empty -- a new version announced
-            # before its map is ready -- kept the old picture until the
-            # next version. Tried again after a minute, not on every
-            # request: a map that stays empty must not bring back #284.
+            # Does not count as seen; tried again after a minute.
             self._undrawn = (version, map_id)
             self._retry_undrawn_at = _time_mod.monotonic() + UNDRAWN_RETRY_S
             return
         self._undrawn = (None, None)
         self._rendered_for_map_version = version
         self._rendered_map_id = map_id
-        # THE OUTLINES GO WITH THE PICTURE (#321, @arielgr). They are this
-        # entity's attributes, and only the picture was new after the map
-        # select changed: a card drew the other floor's rooms over it until
-        # something else wrote the state. Only when they changed -- a write
-        # makes the browser fetch the picture again.
+        # A card needs the outlines with the picture. Only after a change: each write makes
+        # the browser load the picture again.
         if self.hass is not None and self.extra_state_attributes != published:
             self.async_write_ha_state()
 
     def _live_position_belongs_here(self) -> bool:
-        """Whether the robot's live position describes the map on screen.
+        """Whether the robot drives on the map being drawn; yes if that is not known.
 
-        Reads the same source the zone check uses -- the live bundle's
-        manifest against this floor plan's `p2map_id` -- because the
-        positions arrive on the same stream as the bundle. A position
-        without a bundle to place it in is a position for whatever map
-        the robot last reported.
-
-        UNKNOWN COUNTS AS MATCHING. One map is the common case, and its
-        positions are always the right ones.
+        Why: docs/development/map-pictures.md#the-robot-is-drawn-only-on-its-own-map
         """
         plan_id = getattr(self._floor_plan, "p2map_id", None)
         if not plan_id:
             return True
-        # `self._live_bundle`, NOT `runtime_data`. The first version of
-        # this read `runtime_data.prime_live_bundle`, which nothing sets
-        # -- so it returned True unconditionally and the fix did
-        # nothing. The bundle lives on the entity, beside the renderer
-        # that draws it.
         live = self._live_bundle or {}
         manifest = live.get("manifest") if isinstance(live, dict) else None
         if not isinstance(manifest, dict):
@@ -2351,10 +1573,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Calibration and room outlines for xiaomi-vacuum-map-card.
-
-        The static Rooms Map is the card source.  The Cleaning Map is a
-        rendered status image, so it must not advertise selectable rooms.
+        """Points and rooms for a map card. Not on the cleaning map, which is not for
+        choosing.
         """
 
         if self._include_live or not self._polygons or self._renderer is None:
@@ -2367,9 +1587,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         rooms: dict[str, dict[str, Any]] = {}
         for room_id, ring in self._polygons.items():
             name = self._names.get(room_id) or f"Room {room_id}"
-            # xiaomi-vacuum-map-card uses the mapping key as the selection
-            # id when it generates room config. Keep the app's stable ID
-            # there; the display name remains the room's label.
+            # The card takes the key as the id of the room.
             rooms[room_id] = {
                 "outline": [[x, y] for x, y in ring],
                 "name": name,
@@ -2377,8 +1595,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
             }
 
         attrs: dict[str, Any] = {"rooms": rooms}
-        # What each room was last cleaned with. Only rooms the map has:
-        # iRobot keeps the entries of rooms merged away (@tmendo).
+        # Only rooms the map has: iRobot keeps those merged away.
         settings = {
             room_id: values for room_id, values in self._last_settings.items()
             if room_id in rooms
@@ -2390,7 +1607,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         return attrs
 
     def _closed_with_fresh_bundle(self) -> bool:
-        """A restored bundle cannot replace a live trail from this process."""
+        """Whether the mission is over and a new bundle has come, not a stored one."""
         data = self._config_entry.runtime_data
         received = self._live_bundle_received_at
         started = data.prime_trail_started_at
@@ -2411,26 +1628,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     @callback
     def _on_live_status(self) -> None:
-        """Publish the final trail when docking produces no further map push."""
+        """Draw the end of the path: docking sends no further bundle."""
         if self._bundle_just_became_preferred():
             self._mark_live_dirty(force=True)
 
     @callback
     def _on_live_bundle(self, bundle: Any) -> None:
-        """Marks the Rooms Map dirty when a new live bundle arrives.
-
-        THE MAP NOW UPDATES DURING A MISSION rather than only when the
-        map version changes. Contributed by @jouwdan (PR #63), who found
-        the second url on MapUpdateMessage.
-
-        If room geometry has not arrived yet, the initial room refresh renders
-        the already-cached live data. This avoids a blank entity while the
-        static map is loading.
-
-        Rendering happens only when Home Assistant fetches the image.
-        This keeps an idle dashboard from consuming CPU for updates it
-        will never display.
-        """
+        """A new bundle has come. Drawn when a dashboard asks for it."""
         self._live_bundle = bundle
         self._live_bundle_received_at = _time_mod.monotonic()
         live_bundle_store = self._live_bundle_store
@@ -2443,7 +1647,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         self._mark_live_dirty(force=self._bundle_just_became_preferred())
 
     async def async_will_remove_from_hass(self) -> None:
-        """Flush the delayed live-bundle write (4.6.13).
+        """Write now, so nothing is written over what the next instance loads.
 
         The same reload race the map store has: the old entity's pending
         write could land after the new one loaded. `Store.async_save`
@@ -2458,7 +1662,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 _LOGGER.debug("Prime rooms map: live bundle flush failed", exc_info=True)
 
     def _live_bundle_save_payload(self) -> dict[str, Any]:
-        """Persist only the rendered live layers for the current map."""
+        """Only the layers that are drawn, for the current map."""
         bundle = self._live_bundle if isinstance(self._live_bundle, dict) else {}
         return {
             "map_id": self._current_map_id,
@@ -2471,14 +1675,14 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
 
     @callback
     def _on_live_position(self) -> None:
-        """Marks the Rooms Map dirty when a live position arrives."""
+        """A new position has come."""
         if self._prefer_closed_bundle:
             self._prefer_closed_bundle = self._closed_with_fresh_bundle()
         self._mark_live_dirty()
 
     @callback
     def _mark_live_dirty(self, *, force: bool = False) -> None:
-        """Advertise new live data at a bounded frontend update rate."""
+        """Say that there is something new, not more often than a browser should ask."""
         self._live_dirty = True
         now = _time_mod.monotonic()
         if (

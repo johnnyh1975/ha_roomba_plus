@@ -1,31 +1,7 @@
-"""Map renderer for Roomba+ — converts pose data to a PNG camera image.
+"""Draws the cleaning map of a Classic robot from its positions, as PNG.
 
-Works for all map-capable robots (900, i, s, j, m series) because they all
-report position in the same format:
-  pose.point.x / pose.point.y  in mm, origin = dock (0, 0)
-  pose.theta                   in degrees, counter-clockwise positive
-
-Pillow is a Home Assistant Core dependency (Pillow==12.1.1 in requirements.txt)
-so no manifest.json entry is needed.
-
-Rendering pipeline (5 layers, bottom to top):
-  1. Background — plain floor colour
-  2. Cleaned area — circle per pose point (radius = half cleaning width)
-  3. Path overlay — polyline connecting pose points
-  4. Markers — stuck positions (triangle), dock (square)
-  5. Robot icon — filled circle with direction arrow
-
-Coordinate system:
-  Roomba mm → pixel:  px = cx + x_mm / scale
-                       py = cy - y_mm / scale   (image Y grows downward)
-  Dock is always at image centre (cx, cy).
-
-Persistence:
-  dump_state() / restore_state() serialise the renderer's internal state
-  (pose points, stuck positions, last heading) to a plain dict so that
-  image.py can persist it across HA restarts via hass.storage.
-  The cached PNG is NOT persisted — it is re-rendered on first async_image()
-  call after restore, which is fast (<5 ms).
+Positions are in mm from the dock, headings in degrees counter-clockwise.
+Why: docs/development/map-pictures.md
 """
 from __future__ import annotations
 
@@ -50,48 +26,29 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# ── MAP-FONT (v2.9.0) — embedded TTF instead of PIL's tiny bitmap default ────
-# DejaVu Sans, Bitstream Vera License (see fonts/LICENSE.txt) — freely
-# redistributable, no attribution requirement beyond keeping the license file.
+# DejaVu Sans, free to pass on with its licence (fonts/LICENSE.txt).
 _FONT_PATH = Path(__file__).parent / "fonts" / "DejaVuSans.ttf"
 
 
 def map_mm_to_view(x_mm: float, y_mm: float) -> tuple[float, float]:
-    """A point of the maps' frame, as a picture draws it: x mirrored.
+    """A stored position as a picture shows it: mirrored. Its own inverse.
 
-    THE MAPS' FRAME IS A MIRROR IMAGE OF THE FLOOR. `raw_pose_mm_to_map`
-    swaps the firmware's axes, and a swap is a reflection, not a turn. In
-    the firmware's own frame the robot's heading and its direction of
-    travel agree; in the swapped one they agree only as 90 deg minus the
-    heading. Every picture drawn from it came out flipped left to right:
-    A tester's 980 against its floor plan, and a second 980 alike.
-
-    Mirrored HERE, where millimetres become a picture, and nowhere else.
-    Every store keeps the frame it was written in -- the coverage grid,
-    the areas, the doors, the trajectories, the tracker's `map_x_mm` --
-    so nothing stored moves and nothing needs migrating. A picture and
-    the `calibration_points` describing it go through the same
-    conversion, so an overlay still lands where it belongs.
-
-    The result is a quarter turn of the firmware's frame, (x, y) ->
-    (-y, x): the dock where it was, the floor the right way round.
+    Why: docs/development/map-pictures.md#the-stored-coordinates-are-a-mirror-image
     """
     return -x_mm, y_mm
 
 
 def raw_heading_to_view_deg(theta_deg: float) -> float:
-    """The firmware's heading, as a picture drawn through
-    `map_mm_to_view` shows it: a quarter turn, as the positions get."""
+    """The robot's heading in a picture drawn through `map_mm_to_view`: a quarter turn on."""
     return theta_deg + 90.0
 
 
-#: The map turns the user may choose (4.3.2), in degrees clockwise.
+#: The turns the user may choose, in degrees clockwise.
 MAP_ROTATIONS: tuple[int, ...] = (0, 90, 180, 270)
 
 
 def quarter_turns(rotation_deg: Any) -> int:
-    """A rotation option as clockwise quarter turns, 0-3; anything that
-    is not one of MAP_ROTATIONS is no turn at all."""
+    """The option as quarters, 0 to 3; anything unknown is no turn."""
     try:
         deg = int(rotation_deg)
     except (TypeError, ValueError):
@@ -100,15 +57,9 @@ def quarter_turns(rotation_deg: Any) -> int:
 
 
 def turn_view(u: float, v: float, turns: int) -> tuple[float, float]:
-    """A point of a picture's frame (y up), turned clockwise by `turns`
-    quarter turns.
+    """A point of a picture (y up), turned clockwise by `turns` quarters.
 
-    THE MAP HAS NO NORTH (4.3.2). Its "up" is wherever the robot faced
-    when it set off from the dock, so it depends on how the dock stands
-    in the room: the maintainer's own map came out a quarter turn off
-    the way he pictures the flat. Unlike the mirror this is no fault to
-    fix but a choice per robot, made in the options. Turned here, after
-    the mirror and nowhere else; every store keeps its frame.
+    Why: docs/development/map-pictures.md#a-map-has-no-north
     """
     k = turns % 4
     if k == 1:
@@ -123,8 +74,7 @@ def turn_view(u: float, v: float, turns: int) -> tuple[float, float]:
 def mm_to_view(
     x_mm: float, y_mm: float, mirror_x: bool, turns: int
 ) -> tuple[float, float]:
-    """A point of the maps' frame as a picture shows it: mirrored where
-    the frame is a mirror image (map_mm_to_view), then turned."""
+    """A stored position in the picture: mirrored where needed, then turned."""
     if mirror_x:
         x_mm, y_mm = map_mm_to_view(x_mm, y_mm)
     return turn_view(x_mm, y_mm, turns)
@@ -141,11 +91,7 @@ def view_to_mm(
 
 
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """Load the bundled DejaVu Sans font at the given pixel size.
-
-    Falls back to PIL's bitmap default if the font file is somehow missing
-    (e.g. a packaging error) so rendering never hard-crashes over a label font.
-    """
+    """The bundled font in this size, or Pillow's own if the file is missing."""
     try:
         return ImageFont.truetype(str(_FONT_PATH), size)
     except OSError:
@@ -156,32 +102,21 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         return ImageFont.load_default()
 
 
-# Pre-loaded at module import so each render call doesn't re-read the font
-# file from disk. 12px for compact labels (door/obstacle), 13px default.
+# Read once, not for each picture.
 LABEL_FONT      = _load_font(13)
 LABEL_FONT_SMALL = _load_font(12)
 
 
-# ── Fonts for characters DejaVu Sans lacks (4.5.0) ───────────────────────────
-#
-# JAPANESE ROOM NAMES WERE BOXES (@kyoheimukaida, Combo j9+): DejaVu Sans
-# has no CJK glyphs, and a font that loads draws every missing character
-# as its empty box. Bundling a CJK font would add 5 to 20 MB to every
-# installation, so a label is drawn with the first font that has all its
-# characters: DejaVu Sans, then the fonts in `<config>/roomba_plus/fonts/`
-# -- outside the integration, so an update keeps them -- then fonts the
-# system has. A label no font covers is drawn with the one that covers
-# most, and the log says once what is missing and where a font goes.
+# Why: docs/development/map-pictures.md#a-font-is-chosen-for-each-name
 
 FONT_EXTENSIONS: tuple[str, ...] = (".ttf", ".otf", ".ttc")
-#: Where a system keeps fonts; Home Assistant OS has none with CJK.
 SYSTEM_FONT_DIRS: tuple[Path, ...] = (Path("/usr/share/fonts"), Path("/usr/local/share/fonts"))
-#: File names of system fonts worth trying, lower case.
+#: Parts of the file names of system fonts that hold such characters.
 _SYSTEM_FONT_HINTS: tuple[str, ...] = (
     "cjk", "notosansjp", "notosanssc", "notosanstc", "notosanskr",
     "droidsansfallback", "wqy", "ipag", "ipaex", "takao", "nanum",
 )
-#: A code point no font maps: what a font draws for a missing character.
+#: No font has it: it is drawn as the box for a missing character.
 _NOT_A_CHARACTER = "\U0010FFFD"
 _PROBE_SIZE = 16
 
@@ -192,8 +127,9 @@ _reported_missing: set[str] = set()
 
 
 def find_fallback_fonts(user_dir: Path | None) -> list[Path]:
-    """The fallback fonts: the user's, sorted by name, then the
-    system's CJK fonts. Reads the disk -- run it in the executor."""
+    """The user's fonts by name, then the system's. Reads the disk: run it in the
+    executor.
+    """
     found: list[Path] = []
     if user_dir is not None and user_dir.is_dir():
         found.extend(
@@ -209,8 +145,7 @@ def find_fallback_fonts(user_dir: Path | None) -> list[Path]:
             if p.suffix.lower() in FONT_EXTENSIONS
             and any(hint in p.name.lower().replace("-", "").replace("_", "") for hint in _SYSTEM_FONT_HINTS)
         )
-    # Sans before serif, regular before bold or thin: a label should not
-    # turn black because the first font with the characters is a heavy cut.
+    # Sans before serif and regular before bold: a name should not look heavy.
     return found + sorted(system, key=_system_font_rank)
 
 
@@ -229,7 +164,7 @@ def set_fallback_fonts(paths: list[Path]) -> None:
 
 
 def fallback_font_names() -> list[str]:
-    """The fallback fonts' file names, for diagnostics -- no paths."""
+    """Their file names, for the diagnostics; no paths."""
     return [p.name for p in _fallback_fonts]
 
 
@@ -263,9 +198,9 @@ def _missing(path: Path, text: str) -> set[str]:
 
 
 def label_font(text: str, base: Any) -> Any:
-    """The font to draw `text` with, at `base`'s size: `base` (DejaVu
-    Sans) where it has every character, else the first fallback font that
-    does, else the one that misses fewest."""
+    """The font for `text` in the size of `base`: the first that has all its characters,
+    else the one that misses fewest.
+    """
     size = getattr(base, "size", None)
     if not text or not isinstance(size, int) or text.isascii():
         return base
@@ -293,26 +228,20 @@ def label_font(text: str, base: Any) -> Any:
         return _font(best[1], size) or base
     return base
 
-# ── Colours (RGBA) ────────────────────────────────────────────────────────────
 BG_COLOUR       = (255, 255, 255, 255)  # White background (floor)
 FLOOR_BORDER    = (220, 220, 220, 255)  # Light grey — subtle canvas border
 CLEANED_COLOUR  = (173, 216, 230, 255)  # Light blue — cleaned area
-#: THE CLEANED AREA SEEN THROUGH (4.4.1, @frnchfrgg): drawn on a layer of
-#: its own and laid over the floor plan at this opacity, so the rooms and
-#: their names show through. The colour is the one that comes out as
-#: CLEANED_COLOUR over white: (CLEANED - (1 - alpha) * 255) / alpha.
+#: Laid over the floor plan at this opacity, so rooms and names show through. The
+#: layer's colour gives CLEANED_COLOUR on white.
 CLEANED_ALPHA   = 0.5
 CLEANED_LAYER_COLOUR = (91, 177, 205, 255)
 PATH_COLOUR     = ( 30, 100, 200, 255)  # Deep blue — travel path
 DOCK_COLOUR     = ( 80, 180,  80, 255)  # Green — dock station marker
-#: MAGENTA, NOT THE PATH'S BLUE (a user's suggestion). The marker was the path's
-#: own colour, so on a map full of blue track a robot that had stopped,
-#: stuck or not, was hard to find. Magenta is in no other layer.
+#: In no other layer: in the blue of the path the robot was hard to find.
 ROBOT_COLOUR    = (190, 100, 200, 255)  # Magenta — robot position
 ARROW_COLOUR    = (255, 255, 255, 255)  # White — direction arrow on robot
 STUCK_COLOUR    = (220,  60,  60, 255)  # Red — stuck event marker
 
-# ── Geometry layer colours (RGBA) ─────────────────────────────────────────────
 SUGGEST_OUTLINE  = (180, 180, 180, 180)  # Light grey — zone outline suggestion
 SUGGEST_LABEL    = (160, 160, 160, 220)  # Grey — zone name text
 DOOR_MARKER      = ( 24,  95, 165, 200)  # Blue — inferred door crossing marker
@@ -322,49 +251,21 @@ DOOR_FILL        = ( 24,  95, 165, 200)  # Blue dashed — user door gap line
 DOOR_ARC_FILL    = ( 24,  95, 165,  35)  # Blue transparent — door swing arc
 DOOR_ARC_OUTLINE = ( 24,  95, 165, 120)  # Blue — door swing arc border
 OBSTACLE_FILL    = (186, 117,  23,  45)  # Amber — obstacle area fill
-FLOOR_PLAN_FILL  = (238, 241, 246, 255)  # Pale grey-blue — a room of the floor plan (4.4.0)
+FLOOR_PLAN_FILL  = (238, 241, 246, 255)  # Pale grey-blue — a room of the floor plan
 FLOOR_PLAN_LINE  = (170, 180, 195, 255)  # Grey — its outline
 FLOOR_PLAN_TEXT  = (110, 120, 135, 255)  # Grey — its name
 OBSTACLE_OUTLINE = (186, 117,  23, 190)  # Amber — obstacle border and hatch
-LAYOUT_WALL      = ( 60,  66,  78, 255)  # Near black — a straight wall of the 900-series layout (4.5.0)
+LAYOUT_WALL      = ( 60,  66,  78, 255)  # Near black — a straight wall of the 900-series layout
 LAYOUT_FURNITURE = (226, 210, 188, 255)  # Light brown — floor inside a room nothing drove: furniture
 LAYOUT_DOOR      = ( 40, 150,  90, 230)  # Green — a door the robot went through
 
-# ── Robot footprint (real chassis diameter, mm) ───────────────────────────────
-# pose.point.x/y is the robot's own reported navigation centre — the geometric
-# centre of the (round) chassis. The path line therefore traces that centre,
-# not an edge. The "cleaned area" circle drawn at each pose point should
-# match the real chassis radius so the rendered swept area corresponds to
-# the robot's actual physical footprint, not an arbitrary cleaning-width guess.
-# 600/900-series (round, incl. test robot 980): 13.9 in = 353 mm.
-# i/s/j-series (round, slightly slimmer chassis): 13.34 in = 339 mm.
-# Braava (m6/jet, non-round wedge shape) is not represented well by a circle
-# at all — falls back to the generic default below.
+# A position is the middle of the robot. The 900-series measures 353 mm, i, s and j
+# 339 mm. A Braava is not round and takes the default.
 ROBOT_DIAMETER_MM_900_SERIES = 353
 ROBOT_DIAMETER_MM_ISJ_SERIES = 339
 ROBOT_DIAMETER_MM_DEFAULT    = 340   # generic fallback when model tier unknown
 
-# ── Rendering constants ───────────────────────────────────────────────────────
-# v2.9.0 — DOCK_HALF/ROBOT_RADIUS/STUCK_RADIUS/PATH_WIDTH used to be fixed
-# pixel sizes, never adjusted for the auto_fit zoom factor. Only the cleaned-
-# area circles (_draw_cleaned_area) scaled with zoom — causing the path,
-# dock marker, robot icon, and stuck triangle to visually drift relative to
-# the cleaned-area blob at different zoom levels (confirmed from a real
-# field-data screenshot: at one zoom level the path was ~17x thinner than
-# the cleaned-area circle, and the dock marker nearly invisible against it).
-#
-# First attempt at the fix made dock/robot icons literally robot_diameter_mm
-# wide (same as the cleaned-area footprint circle) — confirmed WRONG against
-# real field data (2026-06-19): on a tightly-confined mission (~0.7m x 0.75m
-# span, robot stuck/oscillating), a literal-diameter dock/robot circle
-# swallowed most of the canvas even though the cleaned-area shape itself
-# correctly traced the real room layout at that scale. Dock and robot-
-# position are map MARKERS — like a pin on a map — not footprint paint;
-# only the cleaned-area circles (actual swept coverage) should be literally
-# to-scale. Markers now use a deliberately smaller, fixed real-world
-# reference size, decoupled from cfg.robot_diameter_mm, but still
-# zoom-scaled via _mm_radius_px() so they stay visible (not 6px-fixed)
-# without dominating the canvas.
+# Why: docs/development/map-pictures.md#floor-is-to-scale-markers-are-not
 ARROW_LENGTH            = 16   # px direction arrow length — kept fixed (small UI element)
 ROBOT_ICON_DIAMETER_MM  = 160  # current-position marker — a recognisable dot, not a footprint
 DOCK_ICON_DIAMETER_MM   = 160  # dock marker — same marker convention as the robot icon
@@ -375,30 +276,22 @@ ROBOT_MIN_PX            = 3
 STUCK_MIN_PX            = 3
 PATH_MIN_PX             = 2
 
-# ── Geometry layer constants ───────────────────────────────────────────────────
 WALL_WIDTH         = 6    # px user wall stroke width
 WALL_CENTRE_WIDTH  = 2    # px wall centre highlight width
 DOOR_MARKER_RADIUS = 5    # px inferred door crossing marker radius
 OBSTACLE_HATCH_GAP = 8    # px obstacle hatching line spacing
 SUGGEST_DASH       = (6, 4)  # px on/off for dashed suggestion outlines
 
-# ── Storage version — bump when dump_state() format changes ──────────────────
 _STATE_VERSION  = 1
 
-# v3.2.1 LANDMARK-LOG — a recorded discontinuity corresponds, per the
-# 980's documented vSLAM sensor-fusion pipeline, to either a genuine
-# move or a camera-landmark relocalisation correction. Logging WHERE
-# these land
-# (not just counting them, as before) is data-collection scaffolding for
-# a future "landmark cluster" structural signal — never consumed
-# anywhere yet. Capped, not unbounded: this is meant to reveal spatial
-# clustering across many missions, not to be a full history.
+# How many jumps are kept, with their place: kept, not used yet. They could show
+# where a robot often loses its position.
 MAX_ACCEPTED_JUMP_LOG = 500
 
 
 @dataclass
 class RendererConfig:
-    """User-configurable rendering parameters from Options Flow."""
+    """What the options say about the drawing."""
 
     size_px: int   = 600     # Canvas size (square)
     scale: float   = 10.0    # mm per pixel (600px @ 10mm/px → 6m × 6m)
@@ -406,32 +299,17 @@ class RendererConfig:
     auto_fit: bool = True    # Scale and centre map to fill canvas
     fit_margin: int = 40     # Pixel margin on each side when auto-fitting
     robot_diameter_mm: int = ROBOT_DIAMETER_MM_DEFAULT  # Real chassis diameter
-    #: Positions arrive in the Classic pose frame, a mirror image of the
-    #: floor (see map_mm_to_view): draw them mirrored back, and turn the
-    #: firmware's heading with them. Off for Prime, whose polygons come in
-    #: their own frame.
+    #: Positions are the stored, mirrored ones (map_mm_to_view). Off for a map in its
+    #: own coordinates.
     mirror_x: bool = False
-    #: Clockwise quarter turns the user chose for the picture (4.3.2,
-    #: see turn_view). Applied after the mirror.
+    #: Clockwise quarters, after the mirror (turn_view).
     quarter_turns: int = 0
 
 
 class MapRenderer:
-    """Converts accumulated pose points into a PNG byte string.
+    """The path of a mission and its picture.
 
-    Thread-safety: all methods are called from the HA event loop via
-    schedule_update_ha_state(). PIL operations are synchronous and fast
-    enough (<5 ms for a typical mission) that executor offload is not needed.
-
-    Usage:
-        renderer = MapRenderer(RendererConfig())
-        renderer.add_pose(x_mm, y_mm, theta_deg)
-        renderer.mark_stuck()          # call when bbrun.nStuck increments
-        png_bytes = renderer.render()
-
-    Persistence (called by image.py):
-        state = renderer.dump_state()          # after mission end
-        renderer.restore_state(state)          # after HA restart
+    Runs in the event loop: drawing a normal mission takes under 5 ms.
     """
 
     def __init__(
@@ -444,77 +322,43 @@ class MapRenderer:
         self._geometry_store = geometry_store
         self._room_seg_store = room_seg_store
         self._points: list[tuple[int, int]] = []      # pixel coordinates
-        #: MILLIMETRES FOR THE SAME POINTS, index-aligned with _points.
-        #:
-        #: The jump check used to recover the previous position by
-        #: converting _points[-1] back from pixels. The millimetres were
-        #: right there in the caller and got thrown away, so the check
-        #: measured on a quantity that had been through the canvas
-        #: transform. Kept here so the comparison is on the physical
-        #: value.
+        #: The same points in mm, for measuring steps: pixels depend on the canvas.
         self._points_mm: list[tuple[float, float]] = []
-        #: Indices into _points where continuity BREAKS -- the point at
-        #: this index does not connect to the one before it.
-        #:
-        #: Replaces rejection. A dropped point left _points[-1] as a
-        #: stale anchor, so every later real position measured against
-        #: it too: the field-confirmed cascade (1413 points stranded in
-        #: a 0.7 m pocket in a 106 m2 home). Recording the break instead
-        #: keeps the anchor current, and a wrongly-marked break costs a
-        #: gap in the drawing rather than a lost point.
+        #: Indices of points that do not connect to the one before.
+        #: Why: docs/development/map-pictures.md#a-jump-leaves-a-gap-in-the-line
         self._breaks: set[int] = set()
-        #: Receipt time per point, for the time-scaled jump threshold.
+        #: When each point arrived.
         self._point_ts: list[float] = []
         self._stuck_px: list[tuple[int, int]] = []    # pixel coordinates
         self._robot_px: tuple[int, int] | None = None # current robot position
-        #: Where the robot docked, in add_pose()'s millimetres (Jamd-pt):
-        #: None until seen, and then the dock marker's place instead of
-        #: the frame's origin. Kept across missions.
+        #: Where the robot was seen docking, in mm; until then the origin counts. Kept over
+        #: missions.
         self._dock_mm: tuple[float, float] | None = None
         self._theta: float = 0.0                      # current heading (degrees)
         self._last_png: bytes | None = None           # cached output (not persisted)
-        # Auto-fit state — recomputed at the start of each render().
+        # Set anew by each render().
         self._fit_scale: float = self._cfg.scale
-        #: Optional pixel-space extent to fit to instead of own content.
-        #: Two corner points; see _compute_fit().
+        #: Two corners to fit to instead of the own content.
+        #: Why: docs/development/map-pictures.md#two-pictures-can-share-one-zoom
         self._fit_bounds_px: list[tuple[int, int]] | None = None
-        #: THE FLOOR PLAN UNDER THE PATH (4.4.0, @frnchfrgg): (name or
-        #: None, polygon) per room, in the frame add_pose() takes. Set by
-        #: the map entity before render(); drawn first and part of the
-        #: fit, so the picture holds the whole floor while the path grows.
+        #: (name or None, outline) of each room, drawn under the path and counted for the
+        #: zoom.
         self.floor_plan: list[tuple[str | None, list[tuple[float, float]]]] = []
-        #: THE 900-SERIES LAYOUT (4.5.0): straight walls, doors and
-        #: furniture derived from the areas (room_layout). Set by the map
-        #: entity before render(); drawn instead of the dashed area
-        #: outlines, and like them only while the user has drawn nothing.
+        #: Walls, doors and furniture of a 900-series, instead of the dashed areas, while
+        #: the user has drawn nothing.
         self.room_layout: RoomLayout | None = None
-        #: The turn a path of requested positions was drawn with, in
-        #: radians (4.4.1), set by the map entity; None for a pose path or
-        #: before the first position. For the diagnostics.
+        #: The turn requested positions were drawn with, in radians; for the diagnostics.
         self.requested_turn_rad: float | None = None
         self._fit_cx: int = self._cfg.size_px // 2
         self._fit_cy: int = self._cfg.size_px // 2
-        # v2.9.0 — see _MAX_POSE_JUMP_MM rationale below. Counts consecutive
-        # rejected jumps so a real, sustained move isn't permanently stranded
-        # behind one stale anchor point.
-        # v3.2.1 LANDMARK-LOG — deliberately NOT cleared in reset(): the
-        # whole point is cross-mission accumulation, unlike self._points
-        # which is intentionally wiped every mission (see reset()).
-        # Widened to include theta_deg: a position jump WITH an
-        # unexplained heading jump is much stronger evidence of a genuine
-        # pickup/relocalisation event than position alone (see the
-        # Dock-Anchor-Korrektur design doc) — feeds both the future
-        # landmark-cluster idea and a potential stuck-independent
-        # detector for exactly this scenario.
+        # (x, y, heading, time) of each jump. Not cleared with a new mission.
         self._accepted_jump_log: list[tuple[float, float, float, float]] = []
 
-    # ── Public API ────────────────────────────────────────────────────────────
 
     def reset(self) -> None:
-        """Clear all points for a new mission."""
+        """Forget the path, for a new mission."""
         self._points.clear()
-        # Index-aligned with _points -- clearing one without the others
-        # would leave breaks pointing at positions from the last mission.
+        # These belong to the points one by one.
         self._points_mm.clear()
         self._point_ts.clear()
         self._breaks.clear()
@@ -526,60 +370,26 @@ class MapRenderer:
             self._last_png = None
         _LOGGER.debug("MapRenderer: mission reset")
 
-    # Maximum plausible displacement between two pose updates in mm.
-    # Roomba top speed is ~300 mm/s; pose updates arrive every 1-5 s.
-    # 500 mm covers normal movement. Anything larger is a bogus jump
-    # (stuck-recovery relocalisation, manual lift, firmware artifact)
-    # and would draw a line across the entire map if not rejected.
-    # Derived from NickWaterton/Roomba980-Python max_distance = 500.
+    # Not used any more; see _allowed_step_mm.
     _MAX_POSE_JUMP_MM: float = 500.0
-    #: Fallback speed until enough steps have been seen to measure one
-    #: (see _observed_speed_mm_s). Published figure for the chassis is
-    #: ~300 mm/s; the margin here is for the bootstrap phase only.
+    #: The least speed taken, and the one before enough steps are known. The robot
+    #: drives about 300 mm/s.
     _MAX_SPEED_MM_S: float = 350.0
-    #: How many recent steps the measured speed is taken from.
     _SPEED_WINDOW: int = 40
-    #: Percentile of observed step speeds taken as the ceiling. High
-    #: enough to cover genuine fast driving, low enough that a minority
-    #: of discontinuities cannot drag it upward -- the same robustness
-    #: argument as the median for dt.
+    #: High enough for fast driving; a few jumps do not move it.
     _SPEED_PERCENTILE: float = 0.90
-    #: Fallback floor for dt until enough intervals have been seen to
-    #: measure one (see _typical_dt_s). Deliberately generous: a floor
-    #: that is too high costs a missed break, one that is too low costs
-    #: an invented one -- and only the second kind is visible as a
-    #: wrong gap in the drawing.
+    #: The least time taken. Too high hides a jump, too low makes a gap that is none.
     _MIN_STEP_DT_S: float = 2.5
-    #: How many recent intervals the measured floor is taken from.
     _DT_WINDOW: int = 20
-    #: Past this, continuity is gone whatever the elapsed time
-    #: (const.MAX_PLAUSIBLE_STEP_MM, shared with live_position).
+    #: More than this is always a jump.
     _MAX_STEP_CEILING_MM: float = MAX_PLAUSIBLE_STEP_MM
 
 
     def _allowed_step_mm(self, dt_s: float) -> float:
-        """How far the robot could plausibly have moved in `dt_s`.
+        """How far the robot can have driven in `dt_s`. Messages may arrive together, with no
+        time between them, so at least the usual interval counts.
 
-        REPLACES A BORROWED CONSTANT. `_MAX_POSE_JUMP_MM = 500` was
-        taken from another project, and the comment justifying it
-        refutes itself: it cites ~300 mm/s and updates every 1-5 s,
-        which is up to 1500 mm. Measured on a real 980 (coverage
-        counters over four missions): one pose every 1.8 s, so up to
-        542 mm at full speed -- against a 500 mm limit. Normal
-        straight-line driving sat just over the threshold, which is
-        what the cascade was made of.
-
-        LOWER BOUND, because the pose carries no timestamp of its own.
-        Only local receipt time is available, so queued messages can
-        arrive with dt near zero; without the floor this would be
-        STRICTER than today and reject correct poses during exactly the
-        network hiccups that cause the queueing. The floor pins the
-        old behaviour as the minimum -- this can only ever be more
-        permissive.
-
-        UPPER BOUND, because beyond a long gap (an HA restart mid
-        mission) continuity is gone regardless. Allowing 9 m after 30 s
-        would wave through anything; the caller marks a break instead.
+        Why: docs/development/map-pictures.md#what-counts-as-a-jump-is-measured-from-the-robot
         """
         return min(
             self._MAX_STEP_CEILING_MM,
@@ -587,26 +397,7 @@ class MapRenderer:
         )
 
     def _observed_speed_mm_s(self) -> float:
-        """How fast this robot actually moves, from its own steps.
-
-        THE LAST SET NUMBER IN THE FORMULA, and it had no more claim to
-        be here than the borrowed 500 it replaced. A published ~300 mm/s
-        plus an invented margin plus a separate tolerance term is two
-        safety factors stacked on a figure nobody measured for this
-        chassis, this firmware or this floor.
-
-        The apparent circularity -- needing a speed limit to know which
-        steps are real -- dissolves the same way it did for dt:
-        discontinuities are a MINORITY. A high percentile of observed
-        step speeds is barely moved by a few outliers, so the ceiling
-        tracks genuine driving without being dragged up by the very
-        jumps it exists to catch.
-
-        The tolerance term is gone with it: a speed measured from real
-        steps already contains pose noise and acceleration. Adding
-        slack on top would be a second margin on a value that is
-        already one.
-        """
+        """A high percentile of the speed of the last steps."""
         if len(self._points_mm) < 10:
             return self._MAX_SPEED_MM_S
         pts = self._points_mm[-(self._SPEED_WINDOW + 1):]
@@ -619,29 +410,12 @@ class MapRenderer:
         if not speeds:
             return self._MAX_SPEED_MM_S
         idx = min(len(speeds) - 1, int(len(speeds) * self._SPEED_PERCENTILE))
-        # Never below the fallback: an idle stretch of near-zero steps
-        # would otherwise collapse the ceiling and make the check
-        # stricter than it has ever been.
+        # A robot standing still must not make the limit smaller.
         return max(speeds[idx], self._MAX_SPEED_MM_S)
 
     def _typical_dt_s(self) -> float:
-        """The robot's own message interval, measured from its own stream.
-
-        THE FLOOR HAS TO BE MEASURED TOO, or it is the borrowed constant
-        again in a new place. A hardcoded 1.8 s came from averaging four
-        missions of one robot; another install, another firmware, or a
-        busier network has a different rate, and every one of them
-        deserves a threshold that fits.
-
-        MEDIAN, NOT MEAN, and that is the whole point. A mean is dragged
-        upward by exactly the gaps this is meant to catch -- one long
-        stall would raise the allowance and wave the next real jump
-        through. The median of a window ignores a minority of outliers
-        completely, so the floor tracks ordinary operation and stays put
-        when something goes wrong.
-
-        Falls back to the conservative default until the window has
-        filled: with too few samples a median is not robust either.
+        """The median time between the last messages: a long gap does not move it, as it would
+        an average.
         """
         if len(self._point_ts) < 5:
             return self._MIN_STEP_DT_S
@@ -652,42 +426,16 @@ class MapRenderer:
         if not gaps:
             return self._MIN_STEP_DT_S
         median = gaps[len(gaps) // 2]
-        # Never below the fallback: a burst of queued messages would
-        # otherwise pull the floor towards zero and make the check
-        # stricter than it has ever been.
+        # Messages arriving together must not make the limit smaller.
         return max(median, self._MIN_STEP_DT_S)
 
     def add_pose(self, x_mm: float, y_mm: float, theta_deg: float) -> bool:
-        """Record a new pose point from the MQTT state update.
-
-        roombapy convention: co_ords["x"] = pose_point_y (swapped axes).
-        Callers pass already-corrected x_mm / y_mm relative to dock origin
-        — true since v3.2.1's axis-swap fix in image.py::_handle_pose()
-        (this docstring line predates that fix; the swap was documented
-        here as an assumption long before it was actually implemented at
-        the call site — confirmed via roombapy's own source, see
-        _handle_pose()'s comment for the full rationale).
-        Ignores (0, 0, any_theta) at mission start to avoid bogus dock point.
-        Rejects jumps > _MAX_POSE_JUMP_MM from the previous point — these
-        indicate stuck-recovery relocalisation or firmware bogus updates and
-        would otherwise draw a line across the entire map. See
-        the discontinuity marking above: the point is kept and only the
-        LINE breaks, so no anchor can go stale and no cascade can form.
-
-        Returns True if THIS call was an accepted sustained jump (added to
-        accepted_jump_log) — v3.2.1 DOCK-ANCHOR: callers use this to mark
-        interpolation waypoints within a buffered post-stuck segment (see
-        Dock_Anchor_Korrektur_Plan.md, 4c). False for a normal point, a
-        rejected jump, or the skipped dock-start point.
+        """Add a position in mm from the dock, axes already swapped. (0, 0) as the first one is
+        ignored. Returns whether it was a jump: the point is kept, the line stops.
         """
         if x_mm == 0.0 and y_mm == 0.0 and not self._points:
             return False  # First point at dock — skip
 
-        # Reject implausibly large jumps from the previous pose point.
-        # v2.6.3 B1 — use cfg constants (not _fit_scale/_fit_cx/cy) for the
-        # inverse transform.  _fit_* values change after every render() call;
-        # using them here caused the inverse to produce wildly wrong mm values
-        # after auto-fit activated, rejecting up to 99% of legitimate poses.
         was_accepted_jump = False
         now_ts = _time_mod.time()
         if self._points_mm:
@@ -696,17 +444,7 @@ class MapRenderer:
             dt_s = now_ts - self._point_ts[-1] if self._point_ts else 0.0
             allowed = self._allowed_step_mm(dt_s)
             if jump_mm > allowed:
-                # MARKED, NOT DROPPED. The point is kept either way --
-                # only the LINE is broken. Dropping it left _points[-1]
-                # as a stale anchor, so every later real position
-                # measured against it too and the rejection cascaded
-                # (field-confirmed: 1413 points stranded in a 0.7 m
-                # pocket in a 106 m2 home).
-                #
-                # Consequence of a wrong call is now asymmetric in our
-                # favour: a false break draws a gap, a missed break
-                # draws one wrong line that the next point corrects.
-                # Neither loses data.
+                # Why: docs/development/map-pictures.md#a-jump-leaves-a-gap-in-the-line
                 self._breaks.add(len(self._points))
                 _LOGGER.debug(
                     "MapRenderer: discontinuity %.0f mm in %.1f s "
@@ -729,23 +467,9 @@ class MapRenderer:
     def replace_range(
         self, start_index: int, corrected_points_mm: list[tuple[float, float]],
     ) -> None:
-        """v3.2.1 DOCK-ANCHOR — retroactively replace an already-rendered
-        range of points with corrected (x_mm, y_mm) values, then force a
-        re-render.
-
-        Needed because self._renderer.add_pose() is called per pose
-        message in real time (unlike GridStore/RoomSeg/Outline, which are
-        only fed once at mission end) — a buffered, potentially-distorted
-        segment is already drawn and cached by the time a dock-anchor
-        correction is computed. This does NOT clear or reset anything
-        outside [start_index:] — points before the buffered segment stay
-        untouched, exactly as they were.
-
-        start_index: index into self._points where the correction begins
-        (the first point of the buffered segment). Silently clamped/no-op
-        if out of range (e.g. a reset() happened in between) rather than
-        raising — a stale correction arriving late should not crash the
-        live map.
+        """Replace the points from `start_index` by corrected ones: the last part of the path
+        is known better once the robot is at its dock. An index out of range, after a new
+        mission began, does nothing.
         """
         if start_index < 0 or start_index > len(self._points):
             _LOGGER.debug(
@@ -757,17 +481,12 @@ class MapRenderer:
             return
         new_px_points = [self._mm_to_px(x, y) for x, y in corrected_points_mm]
         self._points = self._points[:start_index] + new_px_points
-        # The parallel lists have to follow, or _breaks and _points_mm
-        # would still describe the uncorrected segment. Timestamps are
-        # kept as-is where they exist -- the correction moves positions,
-        # not when they were received.
+        # Only the places change, not the times.
         self._points_mm = self._points_mm[:start_index] + list(corrected_points_mm)
         self._point_ts = self._point_ts[:start_index + len(new_px_points)]
         while len(self._point_ts) < len(self._points):
             self._point_ts.append(self._point_ts[-1] if self._point_ts else 0.0)
-        # A break INSIDE the replaced range described the old geometry;
-        # the correction is a fresh, continuous segment. Breaks before
-        # start_index still stand.
+        # The corrected part has no jump in it.
         self._breaks = {i for i in self._breaks if i < start_index}
         if new_px_points:
             self._robot_px = new_px_points[-1]
@@ -778,14 +497,8 @@ class MapRenderer:
         fn: Callable[[float, float], tuple[float, float]],
         dtheta_deg: float = 0.0,
     ) -> None:
-        """Move every point drawn so far by `fn` (4.4.1).
-
-        `fn` maps a point of the frame add_pose() takes to its new place
-        and must be linear (a turn about the dock): the stored pixels are
-        that frame scaled about the canvas centre, so they go back through
-        the same transform. For a requested path whose turn the user
-        changed after it was drawn (RoombaMapImage._sync_live_turn).
-        Pixels round to whole numbers on the way, one pixel at most.
+        """Move all points by `fn`, which takes and gives mm and must be a turn about the dock.
+        Rounds by a pixel at most.
         """
         c = self._cfg.size_px // 2
         scale = self._cfg.scale
@@ -804,13 +517,8 @@ class MapRenderer:
     def reconfigure(
         self, *, size_px: int, scale: float, quarter_turns: int,
     ) -> bool:
-        """Move to a new canvas size, scale or turn (4.4.1).
-
-        Map rotation, size and scale were read once, when the integration
-        set the map up, while the rooms map reads the rotation for every
-        picture: saved without a reload, the two disagreed. Applied here
-        when the options are saved, during a mission too, with the points,
-        breaks and jump check kept. True when anything changed.
+        """Take over a new size, scale or turn, during a mission too. True when anything
+        changed.
         """
         was = (
             self._cfg.mirror_x, self._cfg.quarter_turns,
@@ -829,7 +537,7 @@ class MapRenderer:
     def _px_from_canvas(
         self, p: Any, was_mirrored: bool, was_turns: int, was_size: int, was_scale: float,
     ) -> tuple[int, int]:
-        """A pixel of another canvas (mirror, turn, size, scale), on this one."""
+        """A pixel of a canvas with other settings, on this one."""
         was_c = was_size // 2
         c = self._cfg.size_px // 2
         ratio = float(was_scale) / float(self._cfg.scale)
@@ -840,12 +548,8 @@ class MapRenderer:
         return (int(round(c + u)), int(round(c - v)))
 
     def _repixel(self, from_old_px: Callable[[Any], tuple[int, int]]) -> None:
-        """Pixels again after a change of frame or canvas (4.4.1).
-
-        From the millimetres where every point has them (a path drawn in
-        this session): exact, as add_pose() would place them. Otherwise,
-        for a restored path, from the old pixels, to within a pixel. The
-        robot and the stuck markers sit on path points and follow them.
+        """The pixels anew after a change: from the mm where they are known, else from the old
+        pixels, which may be off by one. Robot and stuck marks follow.
         """
         old = list(self._points)
         if self._points_mm and len(self._points_mm) == len(old):
@@ -866,8 +570,7 @@ class MapRenderer:
         self._last_png = None
 
     def remember_dock_at_last_position(self) -> bool:
-        """The robot drove home and is charging: the dock is where its
-        last position was drawn. False without a position."""
+        """The robot is charging, so its last position is the dock. False without one."""
         if not self._points_mm:
             return False
         x, y = self._points_mm[-1]
@@ -880,33 +583,15 @@ class MapRenderer:
         if self._robot_px:
             self._stuck_px.append(self._robot_px)
 
-    # Minimum content span in mm. Prevents extreme zoom when only a few
-    # points are present (e.g. mission just started).
+    # A mission that has just begun must not fill the picture.
     _MIN_FIT_CONTENT_MM: float = 500.0
 
-    # v2.9.0 — the robot footprint circle (cfg.robot_diameter_mm) must never
-    # dominate the canvas just because the pose path happens to stay within
-    # a small area (e.g. robot stuck/spinning in one spot for a long time —
-    # confirmed from real field data: 1413 pose points spanning only ~0.7m,
-    # last_stuck_count=165). _MIN_FIT_CONTENT_MM alone doesn't catch this,
-    # since it's a flat mm value unrelated to the robot's own size. The
-    # effective minimum content span is now whichever is larger: the flat
-    # floor above, or robot_diameter_mm × this multiplier — so the robot's
-    # own diameter is at most 1 / _MIN_FIT_CONTENT_ROBOT_MULTIPLIER of the
-    # visible canvas width, regardless of how small the real path is.
+    # The robot takes up at most a quarter of the width, however short its way.
     _MIN_FIT_CONTENT_ROBOT_MULTIPLIER: float = 4.0
 
     def _compute_fit(self) -> tuple[float, float, float, float, int, int]:
-        """Compute pixel-space transform for auto-fit rendering.
-
-        Returns (fit_ratio, tx, ty, new_scale, fit_cx, fit_cy) where:
-          fit_ratio        — multiply stored pixel coords by this to scale content
-          tx, ty           — translate after scaling so content is centred
-          new_scale        — mm-per-pixel scale for geometry layers (_mm_to_px)
-          fit_cx, fit_cy   — canvas pixel position of the dock (0,0 mm)
-
-        No instance state is mutated — callers apply all returned values.
-        Falls back to identity transform when no points or auto_fit is off.
+        """The zoom: `(ratio, tx, ty, mm per px, dock x, dock y)`. Stored pixels times ratio,
+        plus tx and ty, are those in the picture. Changes nothing itself.
         """
         size = self._cfg.size_px
         orig_cx = orig_cy = size // 2
@@ -914,22 +599,7 @@ class MapRenderer:
         if not self._cfg.auto_fit or not self._points:
             return identity
 
-        # Build bounding box from all content: path, stuck, robot.
-        # A SHARED FRAME, when one is given.
-        #
-        # Every image auto-fits to its OWN content: the room map to all
-        # rooms, the cleaning path to the area one mission covered. Both
-        # then publish `calibration_points` that are correct for
-        # themselves and incompatible with each other, so
-        # xiaomi-vacuum-map-card cannot overlay one on the other -- it
-        # gets two valid, different coordinate systems.
-        #
-        # @Thonno: "the shape and proportions correspond, the problem is
-        # that the Cleaning Path is rendered independently". Exactly
-        # right, and this is where.
-        #
-        # With `fit_bounds_px` set, the fit uses that extent instead, so
-        # every image sharing it lands on one transform.
+        # Why: docs/development/map-pictures.md#two-pictures-can-share-one-zoom
         if self._fit_bounds_px is not None:
             all_px = list(self._fit_bounds_px)
         else:
@@ -943,20 +613,8 @@ class MapRenderer:
         if self._dock_mm is not None and self._fit_bounds_px is None:
             all_px.append(self._mm_to_px(*self._dock_mm))
 
-        # ROOM OUTLINES BELONG IN THE FIT, and leaving them out silently
-        # cropped them off the canvas.
-        #
-        # The fit scaled to the pose trail alone, but a room outline is
-        # drawn with `wall_offset_mm` OUTSIDE its cells -- it is meant to
-        # suggest where the wall is, so it lies beyond the floor the
-        # robot actually covered. It therefore fell outside the fitted
-        # canvas essentially always. A dashed rectangle draws only its
-        # edges, so nothing of it survived: a real room produced a frame
-        # byte-identical to no room at all.
-        #
-        # Converted with the fixed transform, matching how _points are
-        # stored -- _mm_to_px_fit would be circular here, since the fit
-        # is what is being computed.
+        # Outlines lie outside the driven floor and would be cut off. In stored pixels:
+        # the zoom is only being worked out here.
         if self._room_seg_store is not None and not (
             self._geometry_store is not None
             and self._geometry_store.has_user_geometry
@@ -977,11 +635,6 @@ class MapRenderer:
         min_x, max_x = min(xs), max(xs)
         min_y, max_y = min(ys), max(ys)
 
-        # v2.9.0 — clamp the content span used for the fit calculation to at
-        # least this effective minimum, rather than the old binary "below
-        # 500mm → no zoom at all, above → zoom to exactly fit" cliff. The
-        # clamp keeps the robot footprint circle proportionally reasonable
-        # at every zoom level, including the small-area/stuck-robot case.
         min_content_mm = max(
             self._MIN_FIT_CONTENT_MM,
             self._cfg.robot_diameter_mm * self._MIN_FIT_CONTENT_ROBOT_MULTIPLIER,
@@ -995,42 +648,32 @@ class MapRenderer:
         if available < 10:
             return identity
 
-        # Uniform scale so the larger axis fills the available area.
         fit_ratio = available / max(content_w, content_h)
 
-        # Translation to centre the scaled content on the canvas.
         scaled_cx = (min_x + max_x) / 2 * fit_ratio
         scaled_cy = (min_y + max_y) / 2 * fit_ratio
         tx = size / 2 - scaled_cx
         ty = size / 2 - scaled_cy
 
-        # Derive mm/px scale for geometry layers.
         new_scale = self._cfg.scale / fit_ratio
 
-        # Dock position: (0,0 mm) was at orig_cx/cy in original pixel space.
         fit_cx = int(orig_cx * fit_ratio + tx)
         fit_cy = int(orig_cy * fit_ratio + ty)
 
         return fit_ratio, tx, ty, new_scale, fit_cx, fit_cy
 
     def render(self) -> bytes:
-        """Render all layers to PNG and return bytes.
-
-        Returns the last cached frame if no new points have been added
-        and a cached frame exists (avoids redundant re-renders).
-        """
+        """Draw the map, or return the last picture if nothing is new."""
         if not self._points and self._last_png:
             return self._last_png
 
-        # Compute auto-fit transform once per render.
-        # All fit state is set atomically here — _compute_fit has no side effects.
         fit_ratio, tx, ty, new_scale, fit_cx, fit_cy = self._compute_fit()
         self._fit_scale = new_scale
         self._fit_cx = fit_cx
         self._fit_cy = fit_cy
 
         def _fit_px(px: int, py: int) -> tuple[int, int]:
-            """Transform a stored pixel coordinate to the fit canvas space."""
+            """A stored pixel in the zoomed picture."""
             return (int(px * fit_ratio + tx), int(py * fit_ratio + ty))
 
 
@@ -1039,20 +682,15 @@ class MapRenderer:
         draw = ImageDraw.Draw(img)
         draw.rectangle([0, 0, size - 1, size - 1], outline=FLOOR_BORDER, width=2)
 
-        # Layer 1.4 — the floor plan, under everything else (4.4.0).
         self._draw_floor_plan(draw)
 
-        # Layer 1.5 — inference suggestions (zone outlines + door markers).
-        # Suppressed once user geometry exists, so the two never overlap.
+        # Not drawn once the user has drawn walls.
         self._draw_inference_suggestions(draw)
 
-        # Layer 1.6 — user-authored geometry (walls, doors, obstacles).
         self._draw_user_geometry(draw)
 
         if self._points:
-            # SEEN THROUGH (4.4.1): the cleaned area on its own layer,
-            # opaque inside it so overlapping circles do not darken, then
-            # laid over at CLEANED_ALPHA. The path stays opaque.
+            # On its own layer, so that circles lying over each other do not get darker.
             cleaned = Image.new("RGBA", (size, size), (0, 0, 0, 0))
             self._draw_cleaned_area(ImageDraw.Draw(cleaned), _fit_px)
             cleaned.putalpha(
@@ -1061,8 +699,7 @@ class MapRenderer:
             img.alpha_composite(cleaned)
             self._draw_path(draw, _fit_px)
 
-        # The room names over the path (4.4.1): under it they were hidden
-        # wherever the robot had been.
+        # Over the path, which would hide them.
         self._draw_floor_plan_names(draw)
 
         for sx, sy in self._stuck_px:
@@ -1070,28 +707,13 @@ class MapRenderer:
             stuck_r = self._mm_radius_px(STUCK_DIAMETER_MM / 2, min_px=STUCK_MIN_PX)
             self._draw_triangle(draw, fsx, fsy, stuck_r, STUCK_COLOUR)
 
-        # v2.9.0 — robot-footprint reference circle around the dock, in
-        # addition to the small marker dot. Filled, semi-transparent green
-        # (not solid) — clearly reads as "the dock zone" while still letting
-        # the cleaned-area/path detail underneath show through. This is a
-        # scale reference ("this much space if the robot were sitting right
-        # here"), not a coverage indicator — kept visually distinct from the
-        # solid CLEANED_COLOUR circles.
-        #
-        # PIL's ImageDraw overwrites destination pixels (alpha channel
-        # included) rather than alpha-compositing onto existing content —
-        # drawing a semi-transparent fill directly with `draw.ellipse(...)`
-        # would erase whatever was underneath instead of blending with it.
-        # Drawing onto a separate fully-transparent overlay and compositing
-        # with Image.alpha_composite() is the correct way to get a real
-        # blend. img is reassigned, so `draw` must be rebound afterwards —
-        # every draw call below this point uses the new `draw`.
+        # The size of the robot around the dock, for comparison. On its own layer: Pillow
+        # replaces what is below instead of mixing.
         dock_footprint_r = self._mm_radius_px(
             self._cfg.robot_diameter_mm / 2, min_px=DOCK_MIN_PX
         )
-        # THE FRAME'S ORIGIN IS THE DOCK ONLY FOR THE ROBOT'S OWN POSE.
-        # Requested positions come in the cloud map's frame (Jamd-pt), so
-        # the dock is drawn where the robot was seen docking, once it has.
+        # The origin is the dock only for positions the robot sends itself; requested ones
+        # are in the iRobot map's coordinates.
         dock_px = _fit_px(*(
             self._mm_to_px(*self._dock_mm) if self._dock_mm is not None
             else (size // 2, size // 2)
@@ -1118,10 +740,6 @@ class MapRenderer:
         )
 
         if self._robot_px:
-            # v2.9.0 — robot icon uses the smaller marker-convention size
-            # (ROBOT_ICON_DIAMETER_MM), not the literal chassis diameter.
-            # It marks "robot is here" like a pin, distinct from the
-            # to-scale cleaned-area footprint circles along its trail.
             robot_r = self._mm_radius_px(ROBOT_ICON_DIAMETER_MM / 2, min_px=ROBOT_MIN_PX)
             rx, ry = _fit_px(*self._robot_px)
             draw.ellipse(
@@ -1139,19 +757,9 @@ class MapRenderer:
         self._last_png = buf.getvalue()
         return self._last_png
 
-    # ── Persistence ───────────────────────────────────────────────────────────
 
     def dump_state(self) -> dict[str, Any]:
-        """Serialise renderer state to a JSON-safe dict for hass.storage.
-
-        Only the pose points, stuck positions, last heading, and robot position
-        are persisted. The cached PNG is intentionally excluded — it will be
-        re-rendered from the persisted points on the first async_image() call
-        after restore, which takes <5 ms and avoids storing large binary blobs
-        in hass.storage.
-
-        The _STATE_VERSION field allows future migrations if the format changes.
-        """
+        """What is needed to draw the path again, for the storage. Without the picture."""
         return {
             "version": _STATE_VERSION,
             "points": list(self._points),           # list[tuple[int, int]]
@@ -1159,34 +767,17 @@ class MapRenderer:
             "robot_px": list(self._robot_px) if self._robot_px else None,
             "dock_mm": list(self._dock_mm) if self._dock_mm is not None else None,
             "theta": self._theta,
-            # Which way the pixels face. A dump written before the view
-            # was mirrored has no key and is converted on restore.
+            # How the pixels were made, so that other settings can be converted on restore.
             "mirror_x": self._cfg.mirror_x,
             "quarter_turns": self._cfg.quarter_turns,
-            # The canvas the pixels are on (4.4.1), so a changed map size
-            # or scale is converted on restore like a changed turn.
             "size_px": self._cfg.size_px,
             "scale": self._cfg.scale,
-            # v3.2.1 LANDMARK-LOG — additive field, no _STATE_VERSION
-            # bump needed (same precedent as GridStore's FURNITURE/
-            # DUAL-GRID fields): a state dump saved before this existed
-            # simply has no "accepted_jump_log" key.
             "accepted_jump_log": [list(j) for j in self._accepted_jump_log],
-            # Where the line breaks (@jamd-pt). Without it a restored
-            # path was drawn straight through every jump.
             "breaks": sorted(self._breaks),
         }
 
     def restore_state(self, state: dict[str, Any]) -> bool:
-        """Restore renderer state from a previously dumped dict.
-
-        Returns True if restore succeeded, False if the state is incompatible
-        (e.g. wrong version, missing keys) so the caller can log a warning
-        and continue with a blank renderer rather than crashing.
-
-        The cached PNG is intentionally not restored — it will be re-rendered
-        on the first render() call.
-        """
+        """Take back a stored state. False if it does not fit: then the map starts empty."""
         try:
             version = state.get("version", 0)
             if version != _STATE_VERSION:
@@ -1206,18 +797,10 @@ class MapRenderer:
                 if isinstance(dock_mm, (list, tuple)) and len(dock_mm) == 2
                 else None
             )
-            # Handed over mirrored or not as the view was then.
             if self._dock_mm is not None and bool(state.get("mirror_x", False)) != self._cfg.mirror_x:
                 self._dock_mm = map_mm_to_view(*self._dock_mm)
-            # A PATH SAVED THE OTHER WAY ROUND, before 4.3.1 mirrored the
-            # view: the pixels are about the canvas centre, so mirroring
-            # them is 2*cx - x.
-            # ...or turned another way (4.3.2): undone and redone about
-            # the canvas centre, where the fixed-scale pixels are anchored.
-            # ...or on another canvas (4.4.1): map size and scale now
-            # reload the integration, and the pixels are about the old
-            # centre at the old scale. Dumps without them were written on
-            # this canvas, as before.
+            # Made with other settings: undone and done again about the middle of the picture.
+            # Without a note it was made with these.
             was_mirrored = bool(state.get("mirror_x", False))
             was_turns = int(state.get("quarter_turns", 0) or 0)
             was_size = int(state.get("size_px", self._cfg.size_px) or self._cfg.size_px)
@@ -1237,11 +820,7 @@ class MapRenderer:
                     self._robot_px = _redo(self._robot_px)
             self._theta = float(state.get("theta", 0.0))
             self._last_png = None  # will be re-rendered on demand
-            # v3.2.1 LANDMARK-LOG — .get() with [] default: old dumps
-            # simply predate this field, not an error. Also handles the
-            # OLDER 3-element shape (x,y,timestamp), from before theta_deg
-            # was added: those entries get a placeholder theta=0.0 rather
-            # than being dropped or raising.
+            # Older ones have no heading.
             self._accepted_jump_log = [
                 (float(j[0]), float(j[1]), float(j[2]), float(j[3]))
                 if len(j) >= 4 else
@@ -1262,12 +841,8 @@ class MapRenderer:
             return False
 
     def _restored_breaks(self, saved: Any) -> set[int]:
-        """The breaks of a restored path.
-
-        A dump from before breaks were saved has none. Its jumps longer
-        than the step ceiling are breaks whatever the timing, so those
-        are found again from the points; a shorter jump that broke the
-        line at the time cannot be told from driving and stays joined.
+        """The jumps of a stored path. One stored without them gets those longer than the
+        ceiling; shorter ones cannot be told from driving.
         """
         if isinstance(saved, list):
             return {
@@ -1280,48 +855,29 @@ class MapRenderer:
             if math.dist(self._points[i - 1], self._points[i]) > ceiling_px
         }
 
-    # ── Read-only properties ──────────────────────────────────────────────────
 
     @property
     def accepted_jump_log(self) -> list[tuple[float, float, float, float]]:
-        """Read-only snapshot of (x_mm, y_mm, theta_deg, unix_time) for
-        every sustained pose jump accepted after the reject-streak (see
-        MAX_ACCEPTED_JUMP_LOG docstring). Data-collection scaffolding;
-        not yet consumed anywhere.
-        """
+        """(x, y, heading, time) of each jump. Not used yet."""
         return list(self._accepted_jump_log)
 
-    # v3.2.1 REMOVED — render_for_outline() and the whole fixed-window
-    # PNG-extraction pipeline it fed (extract_contour_from_png,
-    # _merge_contours in outline_store.py) are gone. The room outline is
-    # now derived directly from GridStore's unbounded cell dict
-    # (outline_store.compute_boundary_points_mm) instead of a 6x6m PNG
-    # render — see outline_store.py PAYLOAD_VERSION 4 for the full
-    # rationale (field-confirmed: 57% of a real OG's grid fell outside
-    # the fixed window and could never appear in the outline).
 
     @property
     def has_data(self) -> bool:
-        """Return True if any pose points have been recorded."""
+        """Whether there is a position."""
         return bool(self._points)
 
     @property
     def point_count(self) -> int:
-        """Return number of recorded pose points."""
+        """How many positions there are."""
         return len(self._points)
 
     def render_keepout_zones(
         self,
         keepout_polygons_px: list[list[tuple[int, int]]],
     ) -> bytes | None:
-        """v2.3.0 Step 6 — Overlay keep-out zone polygons as semi-transparent red fills.
-
-        Must be called AFTER render() so _last_png is populated.
-        Composites the overlay onto _last_png in-memory and updates _last_png
-        so the caller can use the returned bytes directly without another render().</p>
-
-        Returns updated PNG bytes, or None when _last_png is absent or list empty.
-        Called from image.py async_image(); caller uses the return value directly.
+        """Lay keep-out zones over the last picture, in red. Call after render(). Returns the
+        new picture, or None without one or without zones.
         """
         if not keepout_polygons_px or self._last_png is None:
             return None
@@ -1343,18 +899,8 @@ class MapRenderer:
         self,
         circles_px: list[tuple[int, int, int]],
     ) -> bytes | None:
-        """v3.0.0 ZONE-OVERLAY — Overlay robot-observed obstacle zones as orange circles.
-
-        Mirrors render_keepout_zones() compositing pattern.
-        Colour: orange (255, 140, 0, 100) — distinct from keepout red and outline grey.
-        Shape: filled circles (draw.ellipse) — observed_zone_centroids carry x/y/radius,
-        not full polygon paths like UMF keepout zones.
-
-        Args:
-            circles_px: list of (cx_px, cy_px, radius_px) tuples in pixel coordinates.
-
-        Must be called AFTER render() so _last_png is populated.
-        Returns updated PNG bytes, or None when _last_png is absent or list empty.
+        """Lay the obstacles the robot found over the last picture, as orange circles
+        `(x, y, radius)` in pixels. Otherwise as render_keepout_zones().
         """
         if not circles_px or self._last_png is None:
             return None
@@ -1376,34 +922,8 @@ class MapRenderer:
         self,
         contour_points_mm: list[tuple[float, float]],
     ) -> bytes | None:
-        """F-EPHEMERAL — Overlay accumulated room outline on _last_png.
-
-        v3.2.1 REDESIGN — contour_points_mm are now real-world millimetre
-        coordinates (GridStore boundary-cell centres — see
-        outline_store.compute_boundary_points_mm), not pre-rendered pixels
-        from a fixed 6x6m canvas. This fixes two field-confirmed bugs at
-        once, both stemming from the old PNG-based pipeline:
-
-          1. OFFSET — contour pixels were stored in a FIXED identity px
-             space (render_for_outline(), v2.8.2) but composited onto an
-             auto-fitted _last_png. On a real 980 OG this displaced the
-             entire outline ~2.4 m from the cleaning path (fit_ratio 0.667,
-             dock fitted to (332,137) vs. outline anchored at (300,300)).
-          2. CLIPPING — the fixed 600x600px / 10mm-per-px canvas is a hard
-             6x6m window around the dock. On the same OG, 57% of the
-             house's known GridStore footprint (1603/2798 cells) fell
-             outside that window and could never appear in the outline,
-             however many missions accumulated.
-
-        mm coordinates are converted with _mm_to_px_fit() — the SAME
-        transform every other geometry overlay (walls, doors, zones) uses
-        — so the outline is always pixel-aligned with the current
-        auto-fitted render and is never window-clipped, since GridStore
-        itself is unbounded.
-
-        Mirrors render_keepout_zones() compositing pattern.
-        Colour: grey (180, 180, 180, 140) — visible but not distracting.
-        Returns new PNG bytes, or None when _last_png is None or no points.
+        """Lay the outline of the floor over the last picture, a grey dot per point, given in
+        mm. Otherwise as render_keepout_zones().
         """
         if not contour_points_mm or self._last_png is None:
             return None
@@ -1414,7 +934,6 @@ class MapRenderer:
         draw    = ImageDraw.Draw(overlay)
         for (x_mm, y_mm) in contour_points_mm:
             fx, fy = self._mm_to_px_fit(x_mm, y_mm)
-            # Draw a 2×2 pixel dot per contour point
             if 0 <= fx < base.width and 0 <= fy < base.height:
                 draw.rectangle([fx, fy, fx + 1, fy + 1], fill=(180, 180, 180, 140))
         composite     = PILImage.alpha_composite(base, overlay).convert("RGB")
@@ -1425,11 +944,9 @@ class MapRenderer:
 
     @property
     def points_mm(self) -> list[tuple[float, float]]:
-        """Return pose points in mm (used by diagnostics.py for
-        last_mission_trajectory_mm)."""
+        """The positions in mm, as stored."""
         cx = cy = self._cfg.size_px // 2
         scale = self._cfg.scale
-        # Back into the maps' frame: the view's mirror and turn undone.
         return [
             view_to_mm(
                 (px - cx) * scale, (cy - py) * scale,
@@ -1440,11 +957,7 @@ class MapRenderer:
 
 
     def diagnostic_info(self) -> dict[str, Any]:
-        """Return a diagnostics-safe summary with no private attribute access.
-
-        Called by diagnostics.py so it never needs to reach into _cfg, _last_png
-        or _stuck_px directly.
-        """
+        """For the diagnostics."""
         return {
             "size_px": self._cfg.size_px,
             "scale_mm_per_px": self._cfg.scale,
@@ -1464,13 +977,9 @@ class MapRenderer:
         """The 900-series layout to draw (see `room_layout`)."""
         self.room_layout = layout
 
-    # ── Geometry layers ───────────────────────────────────────────────────────
 
     def _draw_floor_plan(self, draw: ImageDraw.ImageDraw) -> None:
-        """Layer 1.4 — the rooms of the floor plan, filled and outlined.
-
-        Their names come later, over the path (_draw_floor_plan_names).
-        """
+        """The rooms, filled and outlined. Their names come later, over the path."""
         for _name, polygon in self.floor_plan:
             if len(polygon) < 3:
                 continue
@@ -1478,11 +987,7 @@ class MapRenderer:
             draw.polygon(points, fill=FLOOR_PLAN_FILL, outline=FLOOR_PLAN_LINE, width=2)
 
     def _draw_floor_plan_names(self, draw: ImageDraw.ImageDraw) -> None:
-        """The names of the floor plan's rooms, over the path (4.4.1).
-
-        At each room's vertex mean: good enough to say which room is
-        which, as the rooms map does.
-        """
+        """The rooms' names, at the mean of the corners."""
         for name, polygon in self.floor_plan:
             if not name or len(polygon) < 3:
                 continue
@@ -1494,20 +999,8 @@ class MapRenderer:
             )
 
     def _draw_inference_suggestions(self, draw: ImageDraw.ImageDraw) -> None:
-        """Layer 1.5 — dashed room outlines and door crossing markers.
-
-        Draws room bounding boxes from RoomSegStore (expanded by
-        wall_offset_mm) as dashed grey rectangles, and each DoorMarker as a
-        small filled circle. Suppressed entirely when user geometry already
-        exists — the two layers must never overlap to avoid confusion.
-
-        ROOM-SEG Stage 5 — room outlines backed by RoomSegStore, not
-        ZoneStore (the gap heuristic proved unreliable — see
-        ROOM_SEGMENTATION_NOTES.md). The door-marker drawing below was
-        ALREADY unaffected by this swap: GeometryStore.door_markers is fed
-        from RoomSegStore.doors since the earlier door-marker-source
-        change (update_from_room_seg_store), so this method's marker loop
-        needed no changes at all.
+        """The areas as dashed boxes and the doors found as dots. Nothing once the user has
+        drawn walls: the two would contradict each other.
         """
         if self._room_seg_store is None:
             return
@@ -1517,7 +1010,6 @@ class MapRenderer:
             self._draw_room_layout(draw, self.room_layout)
             return
 
-        # Room outline rectangles (dashed)
         offset = self._geometry_store.wall_offset_mm if self._geometry_store else 200
         for room in self._room_seg_store.rooms.values():
             if room.hidden:
@@ -1526,14 +1018,8 @@ class MapRenderer:
             x1, y1 = self._mm_to_px_fit(x_min - offset, y_max + offset)
             x2, y2 = self._mm_to_px_fit(x_max + offset, y_min - offset)
             self._draw_dashed_rect(draw, x1, y1, x2, y2, SUGGEST_OUTLINE, SUGGEST_DASH)
-            # Room name label at bbox centroid -- AND THE NUMBER when
-            # there is no name yet. An unnamed area was drawn as a bare
-            # outline, and the naming form asked for "zone_room_1"
-            # with nothing on the map to say which outline that was
-            # (a tester's 980). The form now labels its field "Area 1".
-            # Spelled out rather than imported: this module stays free
-            # of the store's Home Assistant imports. It is
-            # `room_seg_store.area_number`, and a test holds them equal.
+            # The name, or the number the naming form asks with (room_seg_store.area_number;
+            # a test holds them equal, this module knows nothing of Home Assistant).
             label = room.name or room.id.removeprefix("room_")
             lx, ly = self._mm_to_px_fit(
                 (x_min + x_max) / 2,
@@ -1541,7 +1027,6 @@ class MapRenderer:
             )
             draw.text((lx, ly), label, fill=SUGGEST_LABEL, anchor="mm", font=label_font(label, LABEL_FONT))
 
-        # Door crossing markers (filled circles)
         if self._geometry_store:
             for marker in self._geometry_store.door_markers:
                 if marker.mission_count < 2:
@@ -1556,10 +1041,8 @@ class MapRenderer:
                 )
 
     def _draw_room_layout(self, draw: ImageDraw.ImageDraw, layout: RoomLayout) -> None:
-        """Furniture, straight walls with their doors, and the room names.
-
-        Walls as thick as the configured wall; a door as a thin green line
-        across its gap, an open passage as the gap alone.
+        """Furniture, straight walls and names. A door is a thin green line across its
+        opening, a passage the opening alone.
         """
         cell = LAYOUT_CELL_MM
         for x, y in layout.furniture:
@@ -1592,8 +1075,7 @@ class MapRenderer:
                 continue
             mx = (sum(c[0] for c in cells) / len(cells) + 0.5) * cell
             my = (sum(c[1] for c in cells) / len(cells) + 0.5) * cell
-            # An area without a name is shown by its number, as the
-            # naming form asks for it (room_seg_store.area_number).
+            # As in room_seg_store.area_number.
             label = key.removeprefix("room_")
             draw.text(
                 self._mm_to_px_fit(mx, my), label,
@@ -1601,13 +1083,8 @@ class MapRenderer:
             )
 
     def _draw_user_geometry(self, draw: ImageDraw.ImageDraw) -> None:
-        """Layer 1.6 — user-authored walls, doors, and obstacle rectangles.
-
-        Walls are solid dark-grey lines with a faint white centre highlight.
-        Doors are a dashed blue gap line plus a filled quarter-circle swing arc.
-        Obstacles are amber-filled rectangles with dashed border and hatching.
-        All elements render beneath the cleaned-area layer so the cleaning path
-        remains the dominant visual.
+        """Walls, doors with their swing, and obstacles the user drew. Under the cleaned floor,
+        so the path stays in front.
         """
         if self._geometry_store is None:
             return
@@ -1624,19 +1101,17 @@ class MapRenderer:
         for door in self._geometry_store.doors:
             cx, cy = self._mm_to_px_fit(door.cx, door.cy)
             half_w_px = max(1, int(door.width_mm / 2 / self._fit_scale))
-            # The door's angle is in the maps' frame; mirrored with it.
+            # Stored angles are mirrored too.
             door_theta = (
                 180.0 - door.theta_deg if self._cfg.mirror_x else door.theta_deg
             ) - 90.0 * self._cfg.quarter_turns
             theta_rad = math.radians(door_theta)
-            # Gap line (dashed) along door orientation
             dx = int(half_w_px * math.cos(theta_rad))
             dy = int(half_w_px * math.sin(theta_rad))
             self._draw_dashed_line(
                 draw, cx - dx, cy + dy, cx + dx, cy - dy,
                 DOOR_FILL, (6, 4), width=3,
             )
-            # Swing arc — quarter circle from gap end, radius = door width
             self._draw_door_arc(
                 draw, cx - dx, cy + dy, half_w_px * 2, door_theta,
                 clockwise=self._cfg.mirror_x,
@@ -1647,7 +1122,6 @@ class MapRenderer:
         for obs in self._geometry_store.obstacles:
             x1, y1 = self._mm_to_px_fit(obs.x, obs.y + obs.h)   # top-left in image
             x2, y2 = self._mm_to_px_fit(obs.x + obs.w, obs.y)   # bottom-right in image
-            # Clamp to canvas
             size = self._cfg.size_px
             x1, x2 = sorted([max(0, min(size - 1, x1)), max(0, min(size - 1, x2))])
             y1, y2 = sorted([max(0, min(size - 1, y1)), max(0, min(size - 1, y2))])
@@ -1660,7 +1134,6 @@ class MapRenderer:
                 lx, ly = (x1 + x2) // 2, (y1 + y2) // 2
                 draw.text((lx, ly), obs.label, fill=OBSTACLE_OUTLINE, anchor="mm", font=label_font(obs.label, LABEL_FONT_SMALL))
 
-    # ── Geometry drawing primitives ───────────────────────────────────────────
 
     @staticmethod
     def _draw_dashed_line(
@@ -1670,7 +1143,7 @@ class MapRenderer:
         dash: tuple[int, int] = (6, 4),
         width: int = 1,
     ) -> None:
-        """Draw a dashed line from (x1,y1) to (x2,y2)."""
+        """A dashed line."""
         length = math.hypot(x2 - x1, y2 - y1)
         if length < 1:
             return
@@ -1696,7 +1169,7 @@ class MapRenderer:
         colour: tuple[Any, ...],
         dash: tuple[int, int] = (6, 4),
     ) -> None:
-        """Draw a dashed rectangle by drawing four dashed sides."""
+        """Four dashed sides."""
         cls._draw_dashed_line(draw, x1, y1, x2, y1, colour, dash)  # top
         cls._draw_dashed_line(draw, x2, y1, x2, y2, colour, dash)  # right
         cls._draw_dashed_line(draw, x2, y2, x1, y2, colour, dash)  # bottom
@@ -1711,12 +1184,8 @@ class MapRenderer:
         *,
         clockwise: bool = False,
     ) -> None:
-        """Draw a quarter-circle door swing arc.
-
-        The arc starts at theta_deg and sweeps 90° counter-clockwise, or
-        clockwise in a mirrored picture, where a turn changes direction.
-        Filled with DOOR_ARC_FILL and outlined with DOOR_ARC_OUTLINE.
-        Drawn as a polygon of short line segments for broad PIL compatibility.
+        """The swing of a door: a quarter circle from theta_deg, counter-clockwise, or
+        clockwise in a mirrored picture.
         """
         steps = max(8, radius_px // 2)
         start_rad = math.radians(theta_deg)
@@ -1738,17 +1207,15 @@ class MapRenderer:
         x1: int, y1: int, x2: int, y2: int,
         colour: tuple[Any, ...],
     ) -> None:
-        """Draw diagonal hatching lines inside a rectangle."""
+        """Diagonal lines inside a rectangle."""
         w, h = x2 - x1, y2 - y1
         span = w + h
         step = OBSTACLE_HATCH_GAP
         for offset in range(0, span, step):
-            # Diagonal from top-left area to bottom-right area
             sx = x1 + offset
             sy = y1
             ex = x1
             ey = y1 + offset
-            # Clamp to rectangle
             if sx > x2:
                 ey += sx - x2
                 sx = x2
@@ -1758,12 +1225,9 @@ class MapRenderer:
             if sx >= x1 and ey <= y2 and sx <= x2 and ey >= y1:
                 draw.line([sx, sy, ex, ey], fill=colour, width=1)
 
-    # ── Private helpers ───────────────────────────────────────────────────────
 
     def _heading_view_deg(self) -> float:
-        """The robot's heading as the picture shows it, counter-clockwise
-        from the picture's right: mirrored with the positions, and turned
-        clockwise with them (4.3.2)."""
+        """The heading in the picture, counter-clockwise from the right."""
         base = (
             raw_heading_to_view_deg(self._theta)
             if self._cfg.mirror_x else self._theta
@@ -1771,17 +1235,8 @@ class MapRenderer:
         return base - 90.0 * self._cfg.quarter_turns
 
     def _mm_to_px(self, x_mm: float, y_mm: float) -> tuple[int, int]:
-        """Convert mm dock-relative coordinates to INITIAL canvas pixel space.
-
-        v2.6.3 B1/B2 — always uses the fixed cfg.scale and canvas centre so
-        that all stored _points are in a CONSISTENT coordinate space regardless
-        of when render() was last called.  This eliminates the jump-detection
-        false-reject caused by the previous implementation using the fit-adjusted
-        _fit_scale/_fit_cx/cy which change after every render() call.
-
-        Geometry layers drawn inside render() call _mm_to_px_fit() instead,
-        which uses the fit-adjusted parameters so overlay elements stay aligned
-        with the auto-zoomed content.
+        """mm to stored pixels, which do not depend on the zoom: points of different pictures
+        stay comparable.
         """
         cx = cy = self._cfg.size_px // 2
         x_mm, y_mm = mm_to_view(
@@ -1793,13 +1248,7 @@ class MapRenderer:
         )
 
     def _mm_to_px_fit(self, x_mm: float, y_mm: float) -> tuple[int, int]:
-        """Convert mm to FIT-ADJUSTED canvas pixels.
-
-        Only valid inside render() after _compute_fit() has been called for the
-        current frame.  Used by geometry overlay layers (zones, walls, doors,
-        obstacles, door markers) so they stay spatially aligned with the
-        auto-zoomed cleaning path.
-        """
+        """mm to pixels of the picture being drawn. Only inside render()."""
         x_mm, y_mm = mm_to_view(
             x_mm, y_mm, self._cfg.mirror_x, self._cfg.quarter_turns
         )
@@ -1809,16 +1258,8 @@ class MapRenderer:
         )
 
     def _mm_radius_px(self, mm: float, min_px: int = 2) -> int:
-        """Convert a real-world mm radius/width to zoom-correct pixels.
-
-        Mathematically: base_r_px * (cfg.scale / fit_scale)
-                      = (mm / cfg.scale) * (cfg.scale / fit_scale)
-                      = mm / fit_scale
-
-        cfg.scale cancels out — this is the single source of truth for
-        converting any real-world mm size to on-canvas pixels, used by
-        every marker (cleaned-area circles, path width, dock, robot icon,
-        stuck triangle) so they all scale together under auto_fit zoom.
+        """A size in mm in pixels of the picture, for everything that grows with the zoom:
+        `mm / fit_scale`, with a minimum.
         """
         return max(min_px, int(mm / self._fit_scale))
 
@@ -1826,19 +1267,10 @@ class MapRenderer:
         self, draw: ImageDraw.ImageDraw,
         fit_px: Callable[[int, int], tuple[int, int]],  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
     ) -> None:
-        """Draw a filled circle per pose point to approximate cleaned area.
-
-        pose.point.x/y is the robot's own reported navigation centre — the
-        path line traces that centre, not an edge. The circle radius is
-        therefore the real chassis radius (cfg.robot_diameter_mm / 2), so the
-        rendered footprint matches the robot's actual physical size at each
-        point along its path, rather than an arbitrary cleaning-width guess.
-        """
+        """A circle in the size of the robot at each position."""
         r = self._mm_radius_px(self._cfg.robot_diameter_mm / 2, min_px=2)
         fitted = [fit_px(px, py) for px, py in self._points]
-        # FILLED PER CONTINUOUS RUN, as _draw_path draws its line
-        # (@jamd-pt): filling across a break painted a band of cleaned
-        # floor along a jump the robot never drove.
+        # Why: docs/development/map-pictures.md#a-jump-leaves-a-gap-in-the-line
         starts = [0, *sorted(i for i in self._breaks if 0 < i < len(fitted))]
         for start, end in zip(starts, [*starts[1:], len(fitted)], strict=True):
             for px, py in self._interpolated(fitted[start:end], max_gap_px=r):
@@ -1848,16 +1280,7 @@ class MapRenderer:
         self, draw: ImageDraw.ImageDraw,
         fit_px: Callable[[int, int], tuple[int, int]],  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
     ) -> None:
-        """Draw the travel path polyline, clipped to canvas bounds.
-
-        v2.9.0: line width now derives from PATH_WIDTH_MM via the same
-        zoom-correct conversion as the cleaned-area circles (_mm_radius_px),
-        instead of a fixed pixel constant. Previously the path stayed a
-        constant 6px regardless of auto_fit zoom level, while the cleaned-
-        area circles scaled with it — causing the two layers to visually
-        drift apart at different zoom levels (e.g. path looking too thin
-        relative to the cleaned-area blob on a zoomed-in map).
-        """
+        """The line of the path."""
         if len(self._points) < 2:
             return
         size = self._cfg.size_px
@@ -1867,17 +1290,7 @@ class MapRenderer:
             for px, py in (fit_px(px, py) for px, py in self._points)
         ]
 
-        # ONE POLYLINE PER CONTINUOUS RUN, not one across everything.
-        #
-        # An index in _breaks means the point does not connect to the
-        # one before it. Drawing through a break asserts travel that
-        # did not happen -- the straight line across the room that
-        # rejection used to hide by dropping the point instead. A gap
-        # is the honest picture, and it makes the discontinuity
-        # visible rather than plausible.
-        #
-        # Same shape PrimeRoomsImage already uses for its own trail;
-        # this brings the Classic renderer in line with it.
+        # One line per part without a jump.
         start = 0
         for end in sorted(i for i in self._breaks if 0 < i < len(clipped)):
             if end - start >= 2:
@@ -1890,7 +1303,7 @@ class MapRenderer:
     def _interpolated(
         points: list[tuple[int, int]], max_gap_px: int
     ) -> list[tuple[int, int]]:
-        """Insert intermediate points where gaps exceed max_gap_px."""
+        """Points added where two lie further apart than max_gap_px."""
         if not points:
             return []
         result: list[tuple[int, int]] = [points[0]]
@@ -1923,10 +1336,7 @@ class MapRenderer:
         draw.polygon(pts, fill=colour)
 
 
-# ── Naming map for robots without a map of their own (4.2.20) ────────────────
-#
-# Light fills on white, distinguishable from each other and dark enough
-# for a label in near-black to read on every one of them.
+# Light colours that differ from each other and carry dark letters.
 NAMING_AREA_PALETTE: list[tuple[int, int, int]] = [
     (166, 206, 227),  # light blue
     (178, 223, 138),  # light green
@@ -1943,13 +1353,8 @@ NAMING_LABEL_FONT = _load_font(18)
 
 
 def _area_label_cell(cells: frozenset[tuple[int, int]]) -> tuple[int, int]:
-    """The cell deepest inside an area, where its label cannot fall out.
-
-    The middle of the bounding box lies outside an L- or U-shaped area,
-    which is how a number ended up drawn on the neighbouring room. A
-    breadth-first pass from the area's edge finds the cell furthest from
-    any edge; of equally deep cells, the one nearest the centre wins, so
-    the choice is stable.
+    """The cell deepest inside an area, for its label: the middle of an L-shaped one can
+    lie in the next room. Of equal ones the nearest to the middle.
     """
     edge = [
         c for c in cells
@@ -1975,7 +1380,7 @@ def _area_label_cell(cells: frozenset[tuple[int, int]]) -> tuple[int, int]:
 
 
 def _area_colours(areas: list[frozenset[tuple[int, int]]]) -> list[int]:
-    """A palette index per area, never the same as a touching neighbour."""
+    """A colour per area, never that of a neighbour it touches."""
     owner = {c: i for i, cells in enumerate(areas) for c in cells}
     colours: list[int] = []
     for i, cells in enumerate(areas):
@@ -2001,20 +1406,9 @@ def render_area_map(
     size_px: int = 600,
     quarter_turns: int = 0,
 ) -> bytes:
-    """The detected areas as coloured patches with their labels, and the dock.
-
-    FOR THE NAMING FORM, not the live map (a tester's 980). The cleaning
-    path map drew each area as its bounding box, widened past the walls:
-    on an L- or U-shaped floor the boxes overlap their neighbours, and
-    one of nine covered half the picture. Here every area is the cells
-    it actually consists of, in its own colour, with a border where it
-    meets another area and its label inside it. Nothing else is drawn
-    -- no path, no door markers -- except the dock, so there is one
-    known point to turn the picture by.
-
-    Drawn as the cleaning path map is: through map_mm_to_view, y up, the
-    dock at (0, 0), turned by the user's `quarter_turns` (4.3.2). `cell_mm`
-    is the grid the cells index.
+    """The areas of a 900-series in colours, with labels and the dock, for the form that asks
+    for their names. Each area is its real cells: boxes would overlap. Nothing else is
+    drawn. `cell_mm` is the size of a cell.
     """
     img = Image.new("RGBA", (size_px, size_px), BG_COLOUR)
     draw = ImageDraw.Draw(img)
@@ -2027,11 +1421,9 @@ def render_area_map(
 
     xs = [c[0] for cells in cell_sets for c in cells]
     ys = [c[1] for cells in cell_sets for c in cells]
-    # The dock is cell (0, 0)'s corner; keep it in the picture.
+    # The dock stays in the picture.
     x_min, x_max = min(min(xs), 0) * cell_mm, (max(max(xs), 0) + 1) * cell_mm
     y_min, y_max = min(min(ys), 0) * cell_mm, (max(max(ys), 0) + 1) * cell_mm
-    # The frame's corners as the picture shows them: mirrored, as every
-    # Classic picture is, and turned as the user chose.
     corners = [
         mm_to_view(x, y, True, quarter_turns)
         for x in (x_min, x_max) for y in (y_min, y_max)
@@ -2060,8 +1452,6 @@ def render_area_map(
                 [min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)], fill=fill
             )
 
-    # Borders: wherever a cell's neighbour belongs to another area, or
-    # to none.
     width = max(1, round(size_px / 300))
     for i, cells in enumerate(cell_sets):
         for x, y in cells:
