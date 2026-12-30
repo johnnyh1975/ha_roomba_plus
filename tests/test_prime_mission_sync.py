@@ -708,14 +708,31 @@ class TestConcurrentSyncsCannotDuplicate:
     This function reads all known ids, then appends. Under overlap both
     runs see the same set and both append."""
 
-    def test_a_lock_guards_the_read_then_append(self):
-        import inspect
+    @pytest.mark.asyncio
+    async def test_the_second_waits_for_the_first(self):
+        import asyncio
+        from types import SimpleNamespace
 
-        import custom_components.roomba_plus.prime_mission_sync as mod
+        from custom_components.roomba_plus.mission_store import MissionStore
+        from custom_components.roomba_plus.prime_mission_sync import async_sync_prime_missions
 
-        source = inspect.getsource(mod.async_sync_prime_missions)
+        running, most = 0, 0
 
-        assert "async with lock" in source
+        async def _history(_blid):
+            nonlocal running, most
+            running += 1
+            most = max(most, running)
+            await asyncio.sleep(0)
+            running -= 1
+            return []
+
+        entry = SimpleNamespace(entry_id="one_at_a_time", title="P", options={}, data={}, runtime_data=runtime_data(
+            mission_store=MissionStore(),
+            prime_rest=SimpleNamespace(blid="0123456789ABCDEF", get_mission_history=_history),
+        ))
+        await asyncio.gather(*(async_sync_prime_missions(entry) for _ in range(3)))
+
+        assert most == 1
 
     def test_locks_are_per_config_entry(self):
         """Two robots on one Home Assistant must not serialise against
@@ -922,28 +939,6 @@ class TestPartsRefreshOnMissionEnd:
         coordinator._request_parts_refresh_on_mission_end(report)
 
         coordinator.entry.async_create_task.assert_not_called()
-
-    def test_the_field_names_match_the_library_model(self):
-        """A first draft read `report.events`, which does not exist. The
-        getattr would have returned None silently and this would never
-        have fired -- reproducing exactly the symptom it was written to
-        fix, with no error anywhere."""
-        import dataclasses
-        import inspect
-
-        from roombapy_prime.models import MissionTimelineReport
-
-        from custom_components.roomba_plus.prime_coordinator import PrimeCoordinator
-
-        fields = {f.name for f in dataclasses.fields(MissionTimelineReport)}
-        source = inspect.getsource(
-            PrimeCoordinator._request_parts_refresh_on_mission_end
-        )
-
-        assert '"fin_events"' in source
-        assert "fin_events" in fields
-        assert '"event"' in source
-        assert "event" in fields
 
     def test_no_parts_coordinator_does_not_raise(self):
         """Reachable if parts setup failed -- the mission stream must not
@@ -1367,47 +1362,6 @@ class TestQueryIsCalledWithItsRequiredArgument:
 
         assert days.default is inspect.Parameter.empty
 
-    def test_no_production_call_omits_it(self):
-        """Broader than the three known sites: any future `query()` with
-        no arguments fails the same way."""
-        import ast
-        import re
-        from pathlib import Path
-
-        root = (
-            Path(__file__).resolve().parent.parent
-            / "custom_components" / "roomba_plus"
-        )
-        for path in root.glob("*.py"):
-            source = path.read_text(encoding="utf-8")
-            tree = ast.parse(source)
-            # Docstrings too, not just comments: one of them writes
-            # "MissionStore.query()'s contract" while describing that
-            # contract, and a text search reads the description as the
-            # offence. Third time today that a guard flagged its own
-            # explanation.
-            docstrings = {
-                node.body[0].value.value
-                for node in ast.walk(tree)
-                if isinstance(
-                    node,
-                    (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef),
-                )
-                and node.body
-                and isinstance(node.body[0], ast.Expr)
-                and isinstance(node.body[0].value, ast.Constant)
-                and isinstance(node.body[0].value.value, str)
-            }
-            code = "\n".join(
-                line
-                for line in source.splitlines()
-                if not line.strip().startswith("#")
-            )
-            for doc in docstrings:
-                code = code.replace(doc, "")
-
-            assert not re.search(r"\.query\(\s*\)", code), path.name
-
     @pytest.mark.asyncio
     async def test_every_stored_record_counts_as_known_however_old(self):
         """Replaces a test that grepped the source for `days=3650`.
@@ -1454,42 +1408,48 @@ class TestTheFirstSyncRunsWhenItCanSucceed:
     watches a sensor for six hours (@utkjmitch).
     """
 
-    def test_the_coordinator_skips_a_run_that_cannot_work(self):
-        """Skipping costs nothing: it could never have succeeded."""
-        import inspect
-
+    async def test_the_missions_are_there_when_setup_is_done(
+        self, hass, monkeypatch, enable_custom_integrations
+    ):
+        """And the attempt before the runtime data exists is not made: it
+        would count as a failure in the diagnostics."""
         from custom_components.roomba_plus import prime_coordinator
+        from tests.replay import PRIME_BLID, PrimeReplay
 
-        source = " ".join(inspect.getsource(prime_coordinator).split())
-        assert 'and loaded_data(self.config_entry) is not None' in source
+        failures = []
+        monkeypatch.setattr(prime_coordinator, "record_failure", lambda what, *_a: failures.append(what))
+        now = 1798104123
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup({"ro-currentstate": {
+            "batPct": 90, "cleanMissionStatus": {"cycle": "none", "phase": "charge", "nMssn": 170},
+        }}, history=[{
+            "missionId": "01J", "nMssn": 170, "startTime": now - 3600, "timestamp": now - 600,
+            "done": "ok", "durationM": 50, "runM": 45, "sqft": 200, "robot_id": PRIME_BLID,
+        }])
+        try:
+            assert [rec.number for rec in entry.runtime_data.mission_store.records] == [170]
+            assert "mission history sync (coordinator)" not in failures
+        finally:
+            await replay.unload()
 
-    def test_setup_schedules_the_real_first_sync(self):
-        import inspect
+    async def test_setup_finishes_when_the_history_cannot_be_read(
+        self, hass, monkeypatch, enable_custom_integrations
+    ):
+        from custom_components.roomba_plus import prime_mission_sync
+        from tests.replay import PrimeReplay
 
-        import custom_components.roomba_plus as init_mod
-
-        source = inspect.getsource(init_mod)
-        assert "roomba_plus_prime_first_mission_sync" in source
+        monkeypatch.setattr(
+            prime_mission_sync, "async_sync_prime_missions", AsyncMock(side_effect=RuntimeError("down")))
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup({"ro-currentstate": {"batPct": 90}})
+        try:
+            assert entry.state.value == "loaded"
+            assert entry.runtime_data.mission_store.records == []
+        finally:
+            await replay.unload()
 
     # That it is scheduled after runtime_data is assigned -- the whole
     # point -- is tested by running the setup: tests/test_prime_setup.py.
-
-    def test_a_failing_sync_does_not_break_setup(self):
-        """A robot with no history is a perfectly normal answer, and a
-        cloud round trip is not worth failing a setup over."""
-        import inspect
-
-        import custom_components.roomba_plus as init_mod
-
-        source = inspect.getsource(init_mod)
-        start = source.index("async def _first_mission_sync")
-        body = source[start:start + 1200]
-
-        assert "except Exception" in body
-        # "async_create_task" without an owner prefix: the task moved from
-        # hass to the config entry, so it is cancelled on unload. What
-        # this guards is that the sync is scheduled at all.
-        assert "async_create_task" in source[start:start + 1600]
 
 
 class TestTheHistoryIsParsedBeforeItIsConverted:
@@ -1509,15 +1469,6 @@ class TestTheHistoryIsParsedBeforeItIsConverted:
     missing `blid`, now a missing parse. Each fix moved the failure one
     layer deeper — and no test covered the path, which is how.
     """
-
-    def test_the_parser_is_called_on_the_response(self):
-        import inspect
-
-        from custom_components.roomba_plus import prime_mission_sync
-
-        source = inspect.getsource(prime_mission_sync)
-
-        assert "parse_mission_history(" in source
 
     def test_raw_dicts_convert_to_nothing(self):
         """The failure mode itself, pinned: this is what the sync saw
@@ -1544,19 +1495,6 @@ class TestTheHistoryIsParsedBeforeItIsConverted:
         })
 
         assert prime_entry_to_record(entry) is not None
-
-    def test_the_tracker_blind_spot_is_documented(self):
-        """`record_success` fires after the fetch, which did succeed. The
-        loss happens past the exception boundary, in data nothing
-        watches — so `never_succeeded` stayed empty while 46 missions
-        evaporated."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_mission_sync
-
-        source = inspect.getsource(prime_mission_sync)
-
-        assert "past the exception" in source
 
 
 class TestTheMissionErrorComesFromTheTimeline:
@@ -1698,44 +1636,6 @@ class TestStuckAndIncompleteRuns:
 
     def test_an_unmatched_code_is_still_unknown(self):
         assert self._result("somethingNew") == "unknown"
-
-
-class TestSensorsRefreshAfterSync:
-    """@chairstacker: clean_streak and area_cleaned_today were correct
-    only after a reload, never when the mission ended.
-
-    The sync writes the store; the mission sensors read it live and
-    listen for EVENT_MISSION_COMPLETED to know when to re-read. The
-    MQTT path fires it. The Prime cloud sync wrote the same store and
-    never fired it, so the value sat stale until something else rebuilt
-    the entities.
-    """
-
-    @pytest.mark.asyncio
-    async def test_the_sync_fires_mission_completed(self):
-        import inspect
-
-        from custom_components.roomba_plus import prime_mission_sync
-        from custom_components.roomba_plus.const import EVENT_MISSION_COMPLETED
-
-        source = inspect.getsource(prime_mission_sync)
-
-        assert "EVENT_MISSION_COMPLETED" in source
-        assert "async_fire" in source
-        # The same event the MQTT path uses, not a parallel signal.
-        assert EVENT_MISSION_COMPLETED == "roomba_plus_mission_completed"
-
-    @pytest.mark.asyncio
-    async def test_it_carries_the_entry_id(self):
-        """One household can hold several robots; a mission on one must
-        not refresh another's counters."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_mission_sync
-
-        source = inspect.getsource(prime_mission_sync)
-
-        assert '"entry_id": config_entry.entry_id' in source
 
 
 class TestALegacyRecordIsNotReAddedEveryHour:

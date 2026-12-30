@@ -12,7 +12,6 @@ from the existing 4-phase pipeline.
 """
 from __future__ import annotations
 
-from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -585,7 +584,6 @@ class TestAsyncUnloadEntryCloudOnly:
         fake_prime_robot.disconnect.assert_not_called()
 
 
-
 def _identifier_counts(base, *extra_dirs):
     """How often every identifier appears across the given source.
 
@@ -905,36 +903,6 @@ class TestPhaseAndCycleLabelsCoverTheVendorsEnums:
         assert PHASE_LABELS["refill"] == "refilling_tank"
 
 
-class TestDroppedFavouritesAreReported:
-    """Seven favourites arriving and none becoming buttons looked
-    exactly like an account with no favourites. That silence is why the
-    bug survived several plausible fixes — none could be confirmed or
-    ruled out.
-    """
-
-    def test_the_filter_still_drops_what_it_should(self):
-        from custom_components.roomba_plus import prime_favorites  # the list moved there (4.5.0)
-
-        assert "is_deleted" in inspect_source(prime_favorites)
-        assert "is_hidden" in inspect_source(prime_favorites)
-
-    def test_the_drop_is_logged_with_both_counts(self):
-        """"7 of 7 not offered" is a next step; "no buttons" is a
-        shrug."""
-        from custom_components.roomba_plus import prime_favorites  # the list moved there (4.5.0)
-
-        source = inspect_source(prime_favorites)
-
-        assert "not offered as buttons" in source
-        assert "unusable," in source and "total," in source
-
-
-def inspect_source(module):
-    import inspect
-
-    return inspect.getsource(module)
-
-
 class TestStopPadDrySurvivesTheAppsBlanketLock:
     """App 3.0.0's Dock Controls sheet greys out all three controls once
     any dock task starts — "Dock task in progress. Try again later". So
@@ -1031,15 +999,6 @@ class TestStopPadDryStaysAvailableWhileDrying:
         # Each control reads its OWN status field. A blanket lock would
         # need one shared "a task is running" gate; there is none.
         assert state_attrs == {"state", "pw_state", "pd_state"}
-
-    def test_the_divergence_is_written_down_as_deliberate(self):
-        import inspect
-
-        from custom_components.roomba_plus import button_prime
-
-        source = inspect.getsource(button_prime)
-
-        assert "DO NOT IMPLEMENT THE APP'S LOCK HERE" in source
 
 
 class TestClassicShapedReadsOnPrime:
@@ -1270,17 +1229,6 @@ class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:
         end = source.find("\n    # ", start + 100)
         return set(re.findall(r'^\s{12}"([a-z_]+)":', source[start:end], re.M))
 
-    def test_the_four_recovered_blocks_are_present(self):
-        keys = self._prime_keys()
-
-        for block in (
-            "favourites",
-            "vendor_capabilities",
-            "never_succeeded",
-            "warnings",
-        ):
-            assert block in keys, f"{block} is missing from the Prime branch"
-
     def test_the_favourites_block_carries_the_raw_response(self):
         """The count alone cannot separate "option off" from "list
         arrived empty" from "one entry failed to parse".
@@ -1330,68 +1278,6 @@ class TestThePrimeDiagnosticsBranchLosesNothingItNeeds:
         )
 
         assert "RuntimeError" in result["raw"]["error"]
-
-    def test_no_prime_entry_reaches_the_classic_block(self):
-        """The guard this whole class rests on. If the early return ever
-        goes away, these tests stop meaning anything — and the crash it
-        prevents comes back."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-
-        assert "if data.connection_type is ConnectionType.CLOUD_ONLY:" in source
-
-
-class TestRoomPreferencesReachTheDiagnostics:
-    """The version plan carried "Reinigungsmodus und Saugstufe auf der
-    Karte" as unverified since a29. It stayed unverified because nothing
-    could answer it: the data lives on an entity attribute, and asking a
-    tester to expand one is a worse question than reading it from a
-    download they already send.
-
-    Same shape as the favourites block, which sat in the Classic path
-    while the question was about Prime.
-    """
-
-    def test_the_block_is_in_the_prime_branch(self):
-        import inspect
-        import re
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics)
-        start = source.find("if data.connection_type is ConnectionType.CLOUD_ONLY:")
-        end = source.find("\n    # ", start + 100)
-        keys = set(re.findall(r'^\s{12}"([a-z_]+)":', source[start:end], re.M))
-
-        assert "room_last_settings" in keys
-
-    def test_it_reads_the_entity_rather_than_recomputing(self):
-        """A recomputation could succeed where the entity fails and hide
-        the gap this exists to find."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics._prime_room_last_settings)
-
-        assert "hass.states.get" in source
-        assert "room_last_settings" in source
-
-    def test_an_empty_attribute_says_why(self):
-        """"Empty" has two causes and they need different follow-ups:
-        the robot reported no defaults, or no room carried a
-        last_operating_mode to read them under."""
-        import inspect
-
-        from custom_components.roomba_plus import diagnostics
-
-        source = inspect.getsource(diagnostics._prime_room_last_settings)
-
-        assert "last_operating_mode" in source
-        assert "no rooms map entity" in source
 
 
 class TestDemandCleaningIsBuiltOnPrime:

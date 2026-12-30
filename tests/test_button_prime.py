@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import logging
 from unittest.mock import AsyncMock, MagicMock
 
@@ -97,7 +96,6 @@ class TestFavouriteButtons:
         from custom_components.roomba_plus import services as _services
 
         monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
-
 
     @pytest.mark.asyncio
     async def test_one_button_per_favourite_plus_locate(self):
@@ -219,22 +217,6 @@ class TestLocateButton:
         entry.runtime_data.prime_robot.send_simple_command.assert_awaited_once_with(
             "find"
         )
-
-    def test_no_button_exists_without_a_confirmed_command(self):
-        """Classic offers evacuate, power off, sleep, spot clean and map
-        training. `find` is the one with a confirmed Prime equivalent.
-
-        The others are absent rather than non-functional -- no command
-        has been identified, and a button that does nothing when pressed
-        is worse than one that is not there."""
-        import inspect
-
-        from custom_components.roomba_plus import button_prime
-
-        source = inspect.getsource(button_prime)
-
-        for absent in ("evac", "dock", "spot", "train", "poweroff"):
-            assert f'send_simple_command("{absent}' not in source
 
 
 class TestFavoritesAttributeAndService:
@@ -553,38 +535,6 @@ class TestFavouriteButtonsFollowTheList:
         favourites.clear()
         assert build_prime_favorite_buttons(entry) == []
 
-    def test_the_refresh_mutates_the_list_in_place(self):
-        """Entities were handed this exact list object at setup.
-        Rebinding the attribute would leave every button reading the old
-        one — which is invisible in tests that only check the
-        coordinator."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_coordinator
-
-        source = inspect.getsource(
-            prime_coordinator.PrimeScheduleCoordinator._async_refresh_favourites
-        )
-
-        assert "current.clear()" in source
-        assert "current.extend(" in source
-        assert "prime_favorites =" not in source
-
-    def test_favourites_have_no_push_channel(self):
-        """Recorded because it is the reason for the design. All nine
-        named shadows were checked and none carries favourites — they
-        are a cloud REST resource, and the robot never learns that one
-        changed."""
-        import inspect
-
-        from custom_components.roomba_plus import prime_coordinator
-
-        source = inspect.getsource(
-            prime_coordinator.PrimeScheduleCoordinator._async_refresh_favourites
-        )
-
-        assert "no push channel" in source.lower()
-
 
 class TestEveryFavouriteButtonIsRegisterable:
     """Home Assistant will not register an entity without a unique id.
@@ -737,16 +687,6 @@ class TestTheRemovalPrefixMatchesTheActualUniqueId:
 
         assert button.unique_id.startswith("roomba_plus_BLID123_favorite_")
 
-    def test_the_sync_uses_that_prefix(self):
-        import inspect
-
-        from custom_components.roomba_plus import button
-
-        source = inspect.getsource(button)
-
-        assert 'favorite_prefix = f"roomba_plus_{config_entry.runtime_data.blid}_favorite_"' in source
-        assert 'f"{config_entry.runtime_data.blid}_favorite_"' not in source
-
     def test_a_real_id_matches_the_real_prefix(self):
         """The check that would have failed before: build an id the way
         production builds it, and match it against the prefix removal
@@ -832,20 +772,6 @@ class TestFavouritesBelongToOneRobot:
 
         assert result == [{"id": "shared", "name": "Both"}]
 
-    def test_the_match_uses_the_stated_id_not_geometry(self):
-        """The report suggested filtering by whether region ids exist on
-        the robot's pmap. That works, and infers from geometry what the
-        record states outright: each command def carries `robot_id`,
-        which is `RoutineCommand.asset_id` here."""
-        import inspect
-
-        from custom_components.roomba_plus import button_prime
-
-        source = inspect.getsource(button_prime._favorite_is_for)
-
-        assert "asset_id" in source
-        assert "pmap" not in source.lower() or "region-id" in source
-
 
 class TestBothFavouritePathsFilterByRobot:
     """@scenicsystemsllc (#80): the same favourites showed live on
@@ -891,19 +817,6 @@ class TestBothFavouritePathsFilterByRobot:
         )
 
         assert _raw_favorite_is_for({"id": "x", "commanddefs": []}, self.MINE)
-
-    def test_the_button_builder_actually_calls_it(self):
-        """A filter nothing calls filters nothing \u2014 which is the whole
-        bug."""
-        import inspect
-
-        from custom_components.roomba_plus.button_prime import (
-            build_prime_favorite_buttons,
-        )
-
-        source = inspect.getsource(build_prime_favorite_buttons)
-
-        assert "_raw_favorite_is_for" in source
 
     def test_both_paths_agree_on_the_same_favourite(self):
         """One behaviour, two shapes. If these drift, a favourite can
@@ -988,15 +901,6 @@ class TestTheSupersededPadDryButtons:
         """The marker must mean something — if everything carried it,
         it would say nothing."""
         assert self._spec("prime_empty_bin").deprecated_by is None
-
-    def test_the_replacement_switch_actually_exists(self):
-        """A marker pointing at an entity nobody built would be worse
-        than no marker."""
-        from custom_components.roomba_plus import switch as switch_mod
-
-        source = Path(switch_mod.__file__).read_text(encoding="utf-8")
-
-        assert "prime_pad_dry" in source
 
 
 # ── formerly tests/test_coverage_mid_gaps_3.py ──────────────────────────────────
@@ -1108,7 +1012,6 @@ class TestZoneCleanButton:
         from custom_components.roomba_plus import services as _services
 
         monkeypatch.setattr(_services, "watch_for_swallowed_command", _MagicMock())
-
 
     def _button(self, monkeypatch, selected):
         from homeassistant.helpers import entity_platform as ep

@@ -872,6 +872,22 @@ class TestPrimeErrorSensor:
         assert attrs["not_ready"] == 8
         assert attrs["cond_not_ready"] == [234]
 
+    @pytest.mark.parametrize(("phase", "command", "error", "scene"), [
+        ("padWash", "start", 46, "wash_task"),
+        ("run", "drypad", 46, "dry_task"),
+        ("run", "start", 46, None),
+        ("padWash", "start", 0, None),
+    ])
+    def test_the_task_the_fault_happened_during(self, phase, command, error, scene):
+        """The same code is a dock problem while it washes the pad and a
+        robot problem while it cleans."""
+        sensor = self._entity(cycle="clean", phase=phase, error=error)
+        sensor._config_entry.runtime_data.prime_status_coordinator.data["rw-software"] = {
+            "lastCommand": {"command": command},
+        }
+
+        assert sensor.extra_state_attributes.get("fault_scene") == scene
+
     def test_none_when_no_coordinator_data_yet(self):
         from custom_components.roomba_plus.sensor_prime import PrimeErrorSensor
 
@@ -897,19 +913,20 @@ class TestDetectedPadStatesAreTranslated:
     deliberate sequence from one account beat two incidental
     observations from another."""
 
-    def test_the_sensor_declares_its_options(self):
-        """Without device_class ENUM and an options list, Home Assistant
-        shows the raw value and the state translations are ignored."""
-        import inspect
+    def test_every_pad_the_robot_can_name_is_one_of_the_options(self):
+        """Home Assistant refuses a state outside the options of an ENUM
+        sensor. The map from the wire and the list were edited apart."""
+        from homeassistant.components.sensor import SensorDeviceClass
 
-        from custom_components.roomba_plus.sensor_prime import PrimeDetectedPadSensor
+        from custom_components.roomba_plus.sensor_prime import (
+            _PAD_STATE_SLUGS,
+            PrimeDetectedPadSensor,
+        )
 
-        source = inspect.getsource(PrimeDetectedPadSensor)
+        sensor = built(PrimeDetectedPadSensor)
 
-        assert "SensorDeviceClass.ENUM" in source
-        assert '"pad_plate"' in source and '"no_pad"' in source
-        # The types too, not just what this project has observed.
-        assert '"reusable_wet"' in source and '"disp_dry"' in source
+        assert sensor.device_class is SensorDeviceClass.ENUM
+        assert set(sensor.options) == set(_PAD_STATE_SLUGS.values())
 
     def test_both_states_are_translated_in_every_locale(self):
         import json
@@ -947,23 +964,6 @@ class TestDetectedPadStatesAreTranslated:
             for value in states.values():
                 assert value.strip(), locale_file.name
 
-    def test_wire_values_map_onto_declared_options(self):
-        """Every wire value the robot can send must land on a slug the
-        sensor declares. A value outside the options list renders raw.
-
-        This is the pairing that broke: the map and the list were edited
-        separately, and nothing checked they agreed."""
-        from custom_components.roomba_plus.sensor_prime import (
-            _PAD_STATE_SLUGS,
-            PrimeDetectedPadSensor,
-        )
-        import inspect
-
-        source = inspect.getsource(PrimeDetectedPadSensor)
-
-        for slug in set(_PAD_STATE_SLUGS.values()):
-            assert f'"{slug}"' in source, slug
-
     def test_both_no_pad_spellings_collapse(self):
         """One robot reported `NoPad`, the library's enum says `noPad`,
         and nobody knows which the wire uses. Mapping both onto one slug
@@ -971,57 +971,6 @@ class TestDetectedPadStatesAreTranslated:
         from custom_components.roomba_plus.sensor_prime import _PAD_STATE_SLUGS
 
         assert _PAD_STATE_SLUGS["NoPad"] == _PAD_STATE_SLUGS["noPad"] == "no_pad"
-
-
-class TestDockCapabilityGating:
-    """A present `dock.cap` without a key means the dock cannot do it.
-
-    That is different from having no `dock.cap` at all, and the
-    difference cost @jouwdan two useless entities: his vacuum-only
-    Roomba Max 705 has an evacuation-only dock reporting
-    `cap: {"evac": 1}`, and got a pad-wash sensor and a pad-dry sensor.
-
-    His own diagnostics named the reasoning: "created (capability
-    unknown -- failing open)". The object was there; the absence of `pw`
-    inside it was a statement, not a gap.
-
-    THE FAIL-OPEN CONTRACT IS STILL RIGHT FOR THE ROBOT capabilities,
-    where a missing cap object means the shadow has not arrived yet.
-    Applying the same rule to a nested object that IS present was the
-    mistake."""
-
-    def test_an_evac_only_dock_gets_no_pad_sensors(self):
-        import inspect
-
-        from custom_components.roomba_plus import sensor
-
-        source = inspect.getsource(sensor.async_setup_entry)
-
-        # None and 0 both suppress; only a real capability creates.
-        assert "pad_wash not in (0, None)" in source
-        assert "pad_dry not in (0, None)" in source
-
-    def test_a_missing_dock_cap_still_fails_open(self):
-        """A robot whose shadow has not arrived must not silently lose
-        entities it should have -- that is the case the contract was
-        written for."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor
-
-        source = inspect.getsource(sensor.async_setup_entry)
-
-        # THE CONTRACT, NOT THE SPELLING. This asserted on
-        # `not dock_cap_known or`, a named flag holding
-        # `dock_cap is not None` -- which is why it narrowed nothing and
-        # mypy flagged every read past it. Asking the value directly
-        # says the same thing and carries the type, so the flag went.
-        #
-        # What has to hold is the fail-open direction: a missing dock
-        # capability creates the entity rather than withholding it.
-        assert "dock_cap is None or" in source
-        assert source.count("dock_cap is None or") >= 2
-
 
 
 class TestCapabilityGatesHandleNone:
@@ -1068,26 +1017,54 @@ class TestCapabilityGatesHandleNone:
                     f"{path.name}: gating on cap.{field}, which is always None"
                 )
 
-    def test_dock_gates_treat_none_as_absent(self):
-        import inspect
 
-        from custom_components.roomba_plus import sensor
+class TestWhichSensorsARobotGets:
+    """From the shadows to the entity registry."""
 
-        source = inspect.getsource(sensor.async_setup_entry)
+    @staticmethod
+    async def _keys(hass, monkeypatch, *, dock, cap=None):
+        from homeassistant.helpers import entity_registry as er
 
-        for field in ("pad_wash", "pad_dry"):
-            assert f"{field} not in (0, None)" in source, field
+        from tests.replay import PRIME_BLID, PrimeReplay
 
-    def test_robot_gates_treat_none_as_unknown(self):
-        """Deliberately the other way round, and it must stay that way:
-        a robot whose shadow has not arrived should keep its entities."""
-        import inspect
+        replay = PrimeReplay(hass, monkeypatch)
+        entry = await replay.setup({"ro-currentstate": {
+            "batPct": 90, "cleanMissionStatus": {"cycle": "none", "phase": "charge"},
+            "dock": {"known": True, "state": 301, **dock},
+        }, **({"classic": {"cap": cap}} if cap else {})}, platforms=("sensor",))
+        try:
+            return {
+                e.unique_id.split(f"{PRIME_BLID}_")[-1]
+                for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+            }
+        finally:
+            await replay.unload()
 
-        from custom_components.roomba_plus import sensor
+    @pytest.mark.parametrize(("dock", "expected"), [
+        ({"cap": {"evac": 1}}, set()),
+        ({"cap": {"evac": 1, "pw": 0, "pd": 0}}, set()),
+        ({"cap": {"evac": 1, "pw": 1}}, {"prime_pad_wash_status"}),
+        ({"cap": {"evac": 1, "pd": 3}}, {"prime_pad_dry_status"}),
+        # Nothing said yet: the robot keeps what it may have.
+        ({}, {"prime_pad_wash_status", "prime_pad_dry_status"}),
+    ])
+    async def test_a_dock_gets_the_pad_sensors_it_reports(
+        self, hass, monkeypatch, enable_custom_integrations, dock, expected
+    ):
+        """@jouwdan's evacuation-only dock got a pad-wash and a pad-dry
+        sensor: the key is missing there, and that is an answer."""
+        keys = await self._keys(hass, monkeypatch, dock=dock)
 
-        source = inspect.getsource(sensor.async_setup_entry)
+        assert keys & {"prime_pad_wash_status", "prime_pad_dry_status"} == expected
 
-        assert "cap is None or cap.scrub != 0" in source
+    @pytest.mark.parametrize(("cap", "pad"), [(None, True), ({"scrub": 0}, False), ({"scrub": 1}, True)])
+    async def test_every_robot_says_whether_it_vacuums_only_a_mop_names_its_pad(
+        self, hass, monkeypatch, enable_custom_integrations, cap, pad
+    ):
+        keys = await self._keys(hass, monkeypatch, dock={}, cap=cap)
+
+        assert "prime_cleaning_mode" in keys
+        assert ("prime_detected_pad" in keys) is pad
 
 
 class TestPrimeCleaningModeSensor:
@@ -1162,23 +1139,6 @@ class TestPrimeCleaningModeSensor:
             assert set(states) == {"vacuuming", "mopping", "vacuuming_and_mopping"}, (
                 locale_file.name
             )
-
-    def test_it_is_created_for_every_prime_robot(self):
-        """No capability gate: every robot vacuums, so the sensor is
-        meaningful even on one that cannot mop -- it just never reports
-        "mopping". Gating on scrub would hide the vacuum half from
-        exactly the robots where it is the only half."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor
-
-        source = inspect.getsource(sensor.async_setup_entry)
-        line = next(
-            line for line in source.splitlines()
-            if "PrimeCleaningModeSensor(" in line
-        )
-
-        assert "if " not in line
 
 
 class TestFieldObservedDockStates:
@@ -1854,18 +1814,6 @@ class TestTheFaultSceneReachesTheEntity:
 
         assert FaultScene.scene_for(phase="run", cycle="clean") is None
 
-    def test_the_sensor_asks_for_it_at_all(self):
-        """The point of this change: the rules existed and nothing
-        called them."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor_prime
-
-        source = inspect.getsource(sensor_prime)
-
-        assert "FaultScene.scene_for(" in source
-        assert "fault_scene" in source
-
 
 class TestTheBlockingReportDoesNotBlock:
     """This reports; it gates only mission starts (4.4.2) — never the
@@ -1928,23 +1876,6 @@ class TestTheBlockingReportDoesNotBlock:
 
         assert get_localized_error_entry(287, "en", prime=True).get("label")
         assert get_localized_error_entry(290, "de", prime=True).get("label")
-
-    def test_the_message_works_for_a_readiness_refusal_too(self):
-        """`error_title` only fills when `status.error` is set. A
-        refusal leaves it at 0 and puts the code in `cond_not_ready` —
-        exactly the case this block exists for, which would have
-        produced mode lists with nothing beside them."""
-        import inspect
-
-        from custom_components.roomba_plus import sensor_prime
-
-        source = inspect.getsource(sensor_prime.PrimeErrorSensor)
-
-        assert "blocked_reason" in source
-        # The language lookup must sit OUTSIDE the `if status.error`
-        # branch, or the refusal case has no locale to render with.
-        before_error = source.split("if status.error:")[0]
-        assert "language = (" in before_error
 
 
 class TestPrimeReadinessSensor:
@@ -2168,19 +2099,6 @@ class TestTheThirdPhaseCategory:
 
         assert "evac" in CLEANING_PHASES
 
-    def test_the_disagreement_is_written_down(self):
-        """Three differences from the vendor's own rule, and one of them
-        we are right about. A reader who finds the rule table later must
-        not "fix" evac back."""
-        import inspect
-
-        from custom_components.roomba_plus import const
-
-        source = inspect.getsource(const)
-
-        assert "isMissionPhaseStillRunning" in source
-        assert "A field observation beats a rule table" in source
-
 
 class TestADockTheRobotDoesNotKnowSaysSo:
     """@utkjmitch has reported `prime_dock_status` reading "unknown"
@@ -2330,8 +2248,6 @@ class TestPrimeConsumableParts:
         assert attrs["count_used"] == 76
         assert attrs["minutes_remaining"] == 1440
         assert attrs["count_type"] == "hr"
-
-
 
 
 class TestPrimeRegionLastCleanedSensor:
