@@ -12,6 +12,7 @@ import pytest
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.roomba_plus import schedules as sch
+from custom_components.roomba_plus.cloud_coordinator import IrobotCloudCoordinator
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.prime_coordinator import PrimeScheduleCoordinator
 
@@ -252,17 +253,23 @@ class TestThePayload:
 
     def test_a_cloud_name_names_a_room(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
-        entry.runtime_data.cloud_coordinator = object()
+        entry.runtime_data.cloud_coordinator = SimpleNamespace(region_names_by_type={})
         monkeypatch.setattr(sch, "region_names_across_maps", lambda _c: {"12": "Küche"})
         body = sch.schedules_payload(hass, entry)
         assert body["schedules"][0]["rooms"][0]["name"] == "Küche"
 
-    def test_a_classic_zone_has_its_own_name(self, hass: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_classic_zone_has_its_own_name(self, hass: Any) -> None:
         """Review R4: zone 3 was called like room 3."""
         entry = _classic_entry({"cleanSchedule2": TestTheRoomsFormat.ENTRIES})
-        entry.runtime_data.cloud_coordinator = SimpleNamespace(
-            region_names_by_type=lambda: {"map1": {"rid": {"3": "Kitchen"}, "zid": {"3": "Rug"}}})
-        monkeypatch.setattr(sch, "region_names_across_maps", lambda _c: {"3": "Kitchen"})
+        cloud = IrobotCloudCoordinator(
+            hass, MagicMock(), "0123456789ABCDEF", "user@example.com", "placeholder",
+        )
+        cloud.data = {"pmaps": [{"active_pmapv_details": {
+            "active_pmapv": {"pmap_id": "map1"},
+            "regions": [{"id": "3", "name": "Kitchen"}],
+            "zones": [{"id": "3", "name": "Rug"}],
+        }}]}
+        entry.runtime_data.cloud_coordinator = cloud
         rooms = sch.schedules_payload(hass, entry)["schedules"][0]["rooms"]
         assert {r["id"]: r["name"] for r in rooms}["map1/zid_3"] == "Rug"
 

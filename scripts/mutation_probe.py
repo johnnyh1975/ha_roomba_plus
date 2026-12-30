@@ -4201,6 +4201,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "return str(version)",
         ("tests/test_sensor_prime.py",),
     ),
+    Mutation(
+        "AA94", "a zone in a Classic schedule has no name (4.9.3)",
+        "schedules.py",
+        "            by_type = coordinator.region_names_by_type if coordinator is not None else {}\n",
+        "            by_type = {}\n",
+        ("tests/test_schedules.py",),
+    ),
 )
 
 
