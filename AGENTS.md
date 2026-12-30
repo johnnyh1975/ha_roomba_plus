@@ -21,6 +21,7 @@ here. The full text is there; change it only there.
 | Release notes, one file per version | `release-notes/` |
 | Docs: guides, reference, explanations | `docs/guides/`, `docs/reference/`, `docs/explanations/` |
 | Upgrade notes | `docs/UPGRADING.md` |
+| How the code works and why, by topic | `docs/development/` |
 
 ## Before you open a pull request
 
@@ -121,6 +122,14 @@ versions, the supported minimum (2025.5, Python 3.13) and a current one
    then names every place that misspells it. Only that module knows the
    stored keys. Tests make one with `record_of()`
    (`tests/mission_records.py`) or by its constructor, not as a dict.
+15. **A comment gives today's reason, in three lines at most.** What is
+   longer or holds in several places goes on the page of its topic in
+   `docs/development/`, once checked against the code or a recording, and
+   the comment points to it
+   ([what goes where](docs/development/README.md#what-goes-where)). No
+   versions, dates or names of testers: they are in the commit and the
+   release notes. `scripts/check_long_comments.py` counts the long ones,
+   which may only get fewer.
 
 ## Pull requests
 

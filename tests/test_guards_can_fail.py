@@ -775,6 +775,60 @@ class TestFunctionSizeGuard:
         assert self._run(tmp_path, monkeypatch, 99, extra) == 0
 
 
+class TestLongCommentGuard:
+    """Two fifths of the integration's lines were comments and docstrings (#352)."""
+
+    @pytest.mark.parametrize(("text", "known", "result"), [
+        ("# why\n" * 3 + "x = 1\n", (0, 0), 0),
+        ("# why\n" * 4 + "x = 1\n", (0, 0), 1),
+        ("# why\n" * 4 + "x = 1\n", (1, 0), 0),
+        ("x = 1\n", (1, 0), 1),
+        # Two short ones, and comments behind code, are no long one.
+        ("# why\n" * 3 + "x = 1\n" + "# why\n" * 3, (0, 0), 0),
+        ("x = 1  # why\n" * 5, (0, 0), 0),
+        ('"""Keep.\n' + "\n" * 18 + '"""\n', (0, 0), 0),
+        ('"""Keep.\n' + "\n" * 19 + '"""\n', (0, 0), 1),
+        ('"""Keep.\n' + "\n" * 19 + '"""\n', (0, 1), 0),
+    ])
+    def test_the_counts_may_only_go_down(
+        self, tmp_path, monkeypatch, text, known, result
+    ) -> None:
+        guard = _load("check_long_comments")
+        (tmp_path / "keeper.py").write_text(text, encoding="utf-8")
+        monkeypatch.setattr(guard, "PACKAGE", tmp_path)
+        monkeypatch.setattr(
+            guard, "KNOWN", {"keeper.py": guard.Counts(*known)} if any(known) else {})
+        assert guard.main() == result
+
+
+class TestDocPointerGuard:
+    """A comment points to a rule, the rule names the function."""
+
+    @pytest.mark.parametrize(("comment", "code", "result"), [
+        ("docs/development/keep.md#a-rule", "`keep` in `keeper.py`", 0),
+        ("docs/development/keep.md", "`Box.keep`", 0),
+        ("docs/development/keep.md#another-rule", "`keep`", 1),
+        ("docs/development/gone.md", "`keep`", 1),
+        ("docs/development/keep.md", "`gone` in `keeper.py`", 1),
+        ("docs/development/keep.md", "`keep` in `gone.py`", 1),
+        ("docs/development/keep.md", "`keep`, seen in `gone.json`", 1),
+    ])
+    def test_neither_side_leads_nowhere(
+        self, tmp_path, monkeypatch, comment, code, result
+    ) -> None:
+        guard = _load("check_doc_pointers")
+        package = tmp_path / "custom_components" / "roomba_plus"
+        pages = tmp_path / "docs" / "development"
+        package.mkdir(parents=True)
+        pages.mkdir(parents=True)
+        (package / "keeper.py").write_text(
+            f"class Box:\n    # Why: {comment}\n    def keep(self): ...\n", encoding="utf-8")
+        (pages / "keep.md").write_text(
+            f"# Keep\n\n## A rule\n\nWhy.\n\n**Code:** {code}.\n", encoding="utf-8")
+        monkeypatch.setattr(guard, "ROOT", tmp_path)
+        assert guard.main() == result
+
+
 class TestSourceTestGuard:
     """23 of 34 faults put into diagnostics and maintenance were noticed
     only by tests that search the source for a line (#352)."""
