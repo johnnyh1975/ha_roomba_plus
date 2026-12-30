@@ -1,0 +1,77 @@
+[Roomba+](../../README.md) › [Documentation](../README.md) › [Development](README.md) › Maintenance
+
+# Maintenance
+
+How Roomba+ knows how long a part lasts, and which part a number of the cloud stands for.
+
+**Applies to:** all robots. Each rule says which.
+
+| You want to … | |
+|---|---|
+| change something: which function, which tests | [Before you change something](#before-you-change-something) |
+| know where an interval comes from | [How long a part lasts](#how-long-a-part-lasts) |
+| know when a cleaning task is due | [Cleaning goes by the calendar](#cleaning-goes-by-the-calendar) |
+| know which part an id is | [The cloud's parts have numbers only](#the-clouds-parts-have-numbers-only) |
+
+More is still in the comments of [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py) and [`maintenance_model.py`](../../custom_components/roomba_plus/maintenance_model.py).
+
+## Before you change something
+
+| To change … | Function | Tests |
+|---|---|---|
+| where an interval comes from | `interval_hours` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py) | `TestMaintenanceThresholds`, `TestSeriesProfileIsTheFallback` in [`test_maintenance_store.py`](../../tests/test_maintenance_store.py) |
+| which part an id is | `_CLASSIC_PART_SERIES`, `part_role` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestMaintenanceCloudValues`, `TestPartsTheRobotDoesNotHave` in [`test_maintenance_store.py`](../../tests/test_maintenance_store.py) |
+| the cleaning tasks | `CARE_TASKS` in [`const.py`](../../custom_components/roomba_plus/const.py) | `TestCareReminders` in [`test_maintenance_store.py`](../../tests/test_maintenance_store.py) |
+
+## How long a part lasts
+
+**Applies to:** Classic.
+
+The first that is known counts. It is the attribute `interval_source`:
+
+| `interval_source` | From |
+|---|---|
+| `cloud` | iRobot's own counter for this robot: used and remaining minutes together |
+| `learned` | how long the user's last parts lasted |
+| `configured` | the hours set in the options |
+| `profile` | the robot's series, in `ROBOT_PROFILES` |
+| `irobot_budget` | the counters of an i3+, the only robot read in full |
+
+A figure of a series is corrected when a counter of that series was read that is neither used up nor just reset. So far
+that was done for the i-series and for the main brushes of the j-series.
+
+iRobot's advice in months is shown beside it and never counted: the counters measure use, months assume it.
+
+**Seen on:** i3+: filter 52.4 h, side brush 156.5 h, main brushes 312.4 h, bag 28.7 h. j9+: main brushes 312.7 h.
+
+**Code:** `interval_hours` in [`maintenance_store.py`](../../custom_components/roomba_plus/maintenance_store.py), `maintenance_profile_hours` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
+## Cleaning goes by the calendar
+
+Hair winds around a brush whether the robot ran three hours or ten, and iRobot gives these tasks in days too. With pets
+the filter and brushes are due twice as often. For Prime robots iRobot has other intervals for some tasks.
+
+The reminders are off until the user wants them, and then add their entities. The bin has none: iRobot says "after each
+use", and a reminder after every mission would be noise.
+
+**Code:** `CARE_TASKS`, `CareTask` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
+## The cloud's parts have numbers only
+
+**Applies to:** Classic.
+
+iRobot counts each part under an id and sends no name. The names are in its catalogue: every series has the same three
+parts in the same order, filter, side brush, main brushes, with its own numbers. An unknown id still gets a sensor with
+its number, only without a role.
+
+Not every robot has every part. A bag is only due on a robot with a
+[Clean Base](classic-robots.md#a-clean-base-is-known-by-its-firmware-or-part-number).
+
+**Seen on:** i3+: a new side brush set id 36 to 0. i7+ and j9+: compared with the app's screen. The catalogue was read
+for 40 models.
+
+**Code:** `_CLASSIC_PART_SERIES`, `CONSUMABLE_ROLES` in [`const.py`](../../custom_components/roomba_plus/const.py).
+
+---
+
+[Development](README.md) · [Classic robots](classic-robots.md) · [Documentation home](../README.md)

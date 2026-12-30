@@ -15,9 +15,10 @@ here go into detail.
 | [Maps](maps.md) | the grid of a robot without a map, its areas, doors and walls |
 | [Map pictures](map-pictures.md) | how maps are drawn, where the parts of a Prime map come from, when a picture is made anew |
 | [Starts that wait](waiting-starts.md) | when a robot is ready for its next mission, how much battery it needs, the battery level between two reports |
+| [Classic robots](classic-robots.md) | what their phases, numbers and fields mean, what they can do, whose error texts are shown |
+| [Maintenance](maintenance.md) | how long a part lasts, when a cleaning task is due, which part an id is |
 
-More topics follow, one at a time: schedules, maintenance, what Classic robots report,
-and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
+More topics follow, one at a time: schedules, and what the code does because of Home Assistant. Until a topic has its page, its reasons are in the
 comments of its modules.
 
 What iRobot's cloud and the Prime robots send is described in roombapy-prime, in
