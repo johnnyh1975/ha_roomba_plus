@@ -32,6 +32,7 @@ from custom_components.roomba_plus.button import _cloud_part_reset_buttons
 from custom_components.roomba_plus.const import IROBOT_PART_ROLE_CLEAN_BASE_BAG
 from custom_components.roomba_plus.const import IROBOT_PART_ROLE_SIDE_BRUSH
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
+from tests.runtime_data import runtime_data
 
 
 class TestMaintenanceResetButtonCurrentHrNullRegression:
@@ -719,7 +720,7 @@ class TestPrimeFavouriteSync:
         coordinator = MagicMock(last_update_success=True)
         listeners = []
         coordinator.async_add_listener = lambda cb: listeners.append(cb) or (lambda: None)
-        entry.runtime_data = SimpleNamespace(connection_type=ConnectionType.CLOUD_ONLY, blid="PB",
+        entry.runtime_data = runtime_data(connection_type=ConnectionType.CLOUD_ONLY, blid="PB",
                                              prime_schedule_coordinator=coordinator)
         monkeypatch.setattr(button_prime, "async_build_prime_buttons", AsyncMock(return_value=[]))
         monkeypatch.setattr(button_prime, "build_prime_dock_buttons", lambda _e: [])

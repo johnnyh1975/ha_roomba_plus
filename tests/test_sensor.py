@@ -65,6 +65,7 @@ import json
 from pathlib import Path
 from custom_components.roomba_plus.sensor import _parse_netinfo_addr
 from tests.mission_records import archive_of, archived, cloud_missions, record_of
+from tests.runtime_data import runtime_data
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -2097,7 +2098,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from custom_components.roomba_plus.sensor import SENSORS
-from types import SimpleNamespace
 
 
 REAL_980_STATE = {
@@ -2518,7 +2518,6 @@ class TestLastMissionArea:
 
     @staticmethod
     def _value(record):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.sensor_helpers import (
@@ -2528,7 +2527,7 @@ class TestLastMissionArea:
         store = MagicMock()
         store.latest.return_value = record_of(record)
         entity = MagicMock()
-        entity._config_entry.runtime_data = SimpleNamespace(
+        entity._config_entry.runtime_data = runtime_data(
             mission_store=store
         )
         return _last_mission_area_m2(entity)
@@ -2640,13 +2639,12 @@ class TestMaintenanceStatusSensor:
     """4.5.0: one entity for every maintenance entry, both generations."""
 
     def _sensor(self, tracker):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.sensor import RoombaMaintenanceStatusSensor
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(maintenance=tracker)
+        entry.runtime_data = runtime_data(maintenance=tracker)
         return RoombaMaintenanceStatusSensor(None, "BLID1", entry)
 
     def test_the_worst_level_and_every_entry(self):

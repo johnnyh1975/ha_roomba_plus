@@ -12,6 +12,7 @@ succeeded -- and that is a defect, not a hiccup.
 """
 
 import pytest
+from tests.runtime_data import runtime_data
 
 
 @pytest.fixture(autouse=True)
@@ -187,7 +188,6 @@ class TestTheSitesThatWereActuallyBroken:
 
     def test_a_broken_favourite_read_is_reported(self):
         import asyncio
-        from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock
 
         from custom_components.roomba_plus.button_prime import (
@@ -200,7 +200,7 @@ class TestTheSitesThatWereActuallyBroken:
         robot = AsyncMock()
         robot.get_favorites.side_effect = KeyError("favoriteid")
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, blid="B")
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, blid="B")
 
         for _ in range(2):
             asyncio.run(async_favorites_attribute(entry))

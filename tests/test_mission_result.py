@@ -14,6 +14,7 @@ from custom_components.roomba_plus.mission_result import (
     rooms_to_retry,
 )
 from tests.mission_records import record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 def _record(**fields):
@@ -210,7 +211,7 @@ class TestLastError:
 
         from custom_components.roomba_plus.mission_result import note_last_error
 
-        data = SimpleNamespace(
+        data = runtime_data(
             mission_store=SimpleNamespace(records=[
                 record_of({"result": "error", "error_code": 3, "ended_at": "T1"}),
             ]),
@@ -241,20 +242,18 @@ class TestPrimeRoomsLeftOut:
         assert rooms_to_retry(self.RECORD) == ["11", "12"]
 
     def test_named_from_the_maps(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.mission_result import named_rooms
 
-        data = SimpleNamespace(prime_room_names={"11": "Hall"})
+        data = runtime_data(prime_room_names={"11": "Hall"})
         assert named_rooms(data, self.RECORD, ["11", "12"]) == ["Hall", "12"]
         classic = record_of({"zones": ["Kitchen"], "result": "completed"})
         assert named_rooms(data, classic, ["Kitchen"]) == ["Kitchen"]
 
     def test_a_skip_in_a_whole_home_mission_is_named(self):
         """4.9.1: it asked for no room, and the skipped one was an id."""
-        from types import SimpleNamespace
 
-        data = SimpleNamespace(prime_room_names={"11": "Hall"})
+        data = runtime_data(prime_room_names={"11": "Hall"})
         record = record_of({"result": "completed", "scope": "whole_home",
                   "rooms_cleaned": ["10"], "skipped_rooms": ["11"]})
         assert mission_outcome(record)["type"] == "completed_with_skips"
@@ -277,7 +276,7 @@ class TestPrimeRoomsLeftOut:
 
         one = record_of({"result": "unknown", "error_code": 48, "ended_at": "T1",
                "requested_region_ids": ["10"]})
-        data = SimpleNamespace(
+        data = runtime_data(
             mission_store=SimpleNamespace(records=[one]),
             prime_room_names={"10": "Kitchen"},
             last_error_code=None, last_error_at=None, last_error_zone="old",

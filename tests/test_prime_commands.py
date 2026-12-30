@@ -8,11 +8,12 @@ import pytest
 
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.prime_commands import paused_mission, start_verb
+from tests.runtime_data import runtime_data
 
 
 def _entry(status, connection_type=ConnectionType.CLOUD_ONLY):
     shadows = {} if status is None else {"ro-currentstate": {"cleanMissionStatus": status}}
-    return SimpleNamespace(runtime_data=SimpleNamespace(
+    return SimpleNamespace(runtime_data=runtime_data(
         connection_type=connection_type, roomba=None, prime_robot=None,
         prime_status_coordinator=SimpleNamespace(data=shadows),
     ))

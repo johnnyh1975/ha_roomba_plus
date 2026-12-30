@@ -33,6 +33,7 @@ from tests.image_helpers import (
 
 from custom_components.roomba_plus import image_common
 from custom_components.roomba_plus import image_prime as img
+from tests.runtime_data import runtime_data
 
 
 def _square(x0, y0, size=2000.0):
@@ -1329,7 +1330,7 @@ class TestPrimeBorderInteriorRendering:
             download_map_bundle=AsyncMock(return_value=archive.getvalue()),
         )
         entry = MockConfigEntry(domain="roomba_plus", title="Synthetic robot", data={})
-        entry.runtime_data = SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_positions=[],
+        entry.runtime_data = runtime_data(prime_robot=robot, prime_rest=robot, prime_positions=[],
             prime_serial_info=None, prime_status_coordinator=None)
         plan = await prime_room_map.async_build_prime_floor_plan(entry, "synthetic-map", "v1")
         entity = img.PrimeRoomsImage("0123456789ABCDEF", entry, hass, include_live=include_live)

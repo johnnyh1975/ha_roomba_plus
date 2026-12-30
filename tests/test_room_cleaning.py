@@ -10,6 +10,7 @@ from tests.conftest import robot_mock, hass_mock, entry_mock
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import room_cleaning as rc
+from tests.runtime_data import runtime_data
 
 
 class TestBackendSelection:
@@ -1922,7 +1923,6 @@ class TestBothZoneKeysCount:
     """
 
     def _has_rooms(self, options):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.room_cleaning import (
             _classic_has_room_data,
@@ -1930,7 +1930,7 @@ class TestBothZoneKeysCount:
 
         entry = entry_mock()
         entry.options = options
-        data = SimpleNamespace(cloud_coordinator=None)
+        data = runtime_data(cloud_coordinator=None)
         return _classic_has_room_data(data, entry)
 
     def test_the_key_the_naming_flow_writes(self):
@@ -4123,7 +4123,7 @@ class TestAParkedPrimeRobotStillSaysWhereItIs:
         )
 
         backend = PrimeRoomCleaning.__new__(PrimeRoomCleaning)
-        backend._data = SimpleNamespace(
+        backend._data = runtime_data(
             prime_status_coordinator=SimpleNamespace(data=shadows)
         )
         return asyncio.run(backend._current_map_id())
@@ -4632,7 +4632,7 @@ class TestSelectedCleaningMode:
     def test_without_hass_there_is_no_mode(self):
         assert rc._selected_cleaning_mode(SimpleNamespace(runtime_data=None)) is None
         assert rc._selected_cleaning_mode(
-            SimpleNamespace(runtime_data=SimpleNamespace(hass_ref=None, blid="B1"))
+            SimpleNamespace(runtime_data=runtime_data(hass_ref=None, blid="B1"))
         ) is None
 
     def test_the_selects_state_gives_the_mode(self, hass, monkeypatch):
@@ -5447,7 +5447,7 @@ class TestSilentFailuresSayWhichRobot:
         monkeypatch.setattr(
             CurrentStateShadow, "from_json", MagicMock(side_effect=ValueError("bad shadow")),
         )
-        data = SimpleNamespace(prime_status_coordinator=SimpleNamespace(
+        data = runtime_data(prime_status_coordinator=SimpleNamespace(
             data={"ro-currentstate": {"cleanMissionStatus": "nonsense"}},
         ))
         caplog.set_level("DEBUG", logger="custom_components.roomba_plus.room_cleaning")

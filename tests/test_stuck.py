@@ -8,6 +8,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.roomba_plus.stuck import fire_stuck
+from tests.runtime_data import runtime_data
 
 
 @pytest.mark.parametrize("pose, position", [
@@ -21,7 +22,7 @@ from custom_components.roomba_plus.stuck import fire_stuck
 async def test_the_position_is_the_robots_own(hass, pose, position):
     events = async_capture_events(hass, "roomba_plus_stuck")
     entry = SimpleNamespace(
-        entry_id="E1", title="Robbie", runtime_data=SimpleNamespace(mission_timer_store=None),
+        entry_id="E1", title="Robbie", runtime_data=runtime_data(mission_timer_store=None),
     )
     fire_stuck(hass, entry, {"pose": pose, "cleanMissionStatus": {"error": 0}}, phase="stuck")
     await hass.async_block_till_done()

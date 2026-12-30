@@ -23,11 +23,11 @@ from custom_components.roomba_plus.sensor_prime import (
     _dock_state_label,
 )
 import inspect
-from types import SimpleNamespace
 from homeassistant.components.sensor import SensorEntity
 from custom_components.roomba_plus import sensor_prime as sp
 from custom_components.roomba_plus.entity import IRobotEntity
 from tests.mission_records import record_of
+from tests.runtime_data import runtime_data
 
 
 def _make_settings_config_entry(rw_settings: dict | None = None) -> MagicMock:
@@ -1512,7 +1512,6 @@ class TestUnfinishedRoomsAreVisible:
     """
 
     def _attrs(self, scores, names=None):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.sensor_prime import (
@@ -1521,7 +1520,7 @@ class TestUnfinishedRoomsAreVisible:
 
         entity = object.__new__(PrimeMissionEventSensor)
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_clean_scores=scores, prime_room_names=names or {}
         )
         entity._config_entry = entry
@@ -2021,7 +2020,7 @@ class TestPrimeReadinessSensor:
         sensor = PrimeReadinessSensor.__new__(PrimeReadinessSensor)
         log: deque = deque(maxlen=20)
         sensor._config_entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(readiness_observations=log)
+            runtime_data=runtime_data(readiness_observations=log)
         )
 
         def state(code):
@@ -2544,7 +2543,7 @@ class TestBothGenerationsReportTheSameStates:
         from types import SimpleNamespace
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             last_mqtt_message_ts=last_ts,
             prime_status_coordinator=SimpleNamespace(),
         )
@@ -2687,7 +2686,7 @@ class TestSilenceThatPredatesTheRestart:
 
         sensor = PrimePhaseSensor.__new__(PrimePhaseSensor)
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             last_mqtt_message_ts=last_ts,
             setup_ts=setup_ts,
             prime_status_coordinator=SimpleNamespace(),
@@ -3010,10 +3009,9 @@ class TestTheStreamSensors:
     """B16 (4.6.0): when each Prime cloud stream last spoke, to the minute."""
 
     def _sensor(self, seen):
-        from types import SimpleNamespace
 
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_stream_seen=seen)
+        entry.runtime_data = runtime_data(prime_stream_seen=seen)
         return sp.PrimeStreamSeenSensor("PRIMESENS01", entry, "timeline")
 
     def test_the_time_to_the_minute(self):

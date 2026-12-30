@@ -11,6 +11,7 @@ import datetime as dt
 from types import SimpleNamespace
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.roomba_plus import calendar as cal
+from tests.runtime_data import runtime_data
 
 
 def _make_calendar(vacuum_state: dict | None = None, config_entry=None):
@@ -351,7 +352,7 @@ class TestRoomNamesFromTheAccount:
         robot = SimpleNamespace(master_state={"state": {"reported": reported}})
         account = SimpleNamespace(regions=[{"id": "23", "name": "Kitchen"}], zones=[],
                                   regions_by_pmap={})
-        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie", runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie", runtime_data=runtime_data(
             roomba=robot, prime_robot=None, cloud_coordinator=account))
         calendar = cal.RoombaScheduleCalendar(robot, "0123456789ABCDEF", entry)
         start = datetime.datetime(2026, 7, 20, tzinfo=datetime.timezone.utc)  # a Monday
@@ -979,7 +980,7 @@ class TestTheCalendarFollowsTheRobotNotOnlyTheSchedule:
             return coordinator
 
         cal._config_entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 prime_schedule_coordinator=_coordinator("schedule") if schedule else None,
                 prime_status_coordinator=_coordinator("status") if status else None,
             )
@@ -1280,7 +1281,7 @@ class TestAnEditThatSaysNothingAboutRecurrenceKeepsIt:
             options=SimpleNamespace(frequency=existing),
         )
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_schedule_coordinator=SimpleNamespace(
                 data=[("C1", [schedule])]
             )
@@ -1328,7 +1329,7 @@ class TestCalendarSummariesUseEveryNameSource:
 
         entity = object.__new__(PrimeScheduleCalendar)
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_room_names=bundle_names)
+        entry.runtime_data = runtime_data(prime_room_names=bundle_names)
         entity._config_entry = entry
         coordinator = SimpleNamespace(room_names=coordinator_names)
         return PrimeScheduleCalendar._fetch_room_names.__wrapped__(
@@ -1387,7 +1388,6 @@ class TestRoomNamesComeFromEveryMap:
 
     def _names(self, per_map, backend=True):
         import asyncio
-        from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock, patch
 
         from custom_components.roomba_plus.calendar import PrimeScheduleCalendar
@@ -1548,7 +1548,7 @@ class TestZonesCanBeNamedInACalendarEvent:
 
         entity = PrimeScheduleCalendar.__new__(PrimeScheduleCalendar)
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_schedule_coordinator=SimpleNamespace(
                 room_names=coordinator_rooms
             ),
@@ -2149,7 +2149,7 @@ class TestTheCalendarWritesInTurnWithTheActions:
         ]}
         robot = self._robot(reported)
         entry = SimpleNamespace(entry_id="e1", options={}, title="Robbie",
-                                runtime_data=SimpleNamespace(roomba=robot, prime_robot=None))
+                                runtime_data=runtime_data(roomba=robot, prime_robot=None))
         # Through its constructor (review R5): it reads the robot's state.
         c = cal.RoombaScheduleCalendar(robot, "BLID", entry)
         assert c.vacuum_state is reported

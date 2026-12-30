@@ -13,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from roombapy import RoombaConnectionError
 
 from custom_components.roomba_plus import classic_schedule_actions as csa
+from tests.runtime_data import runtime_data
 
 
 class _Robot:
@@ -46,7 +47,7 @@ class _Robot:
 
 def _entry(robot: Any, entry_id: str = "e1") -> Any:
     return SimpleNamespace(
-        entry_id=entry_id, runtime_data=SimpleNamespace(roomba=robot, prime_robot=None),
+        entry_id=entry_id, runtime_data=runtime_data(roomba=robot, prime_robot=None),
     )
 
 

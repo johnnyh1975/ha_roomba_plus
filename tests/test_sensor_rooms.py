@@ -1,3 +1,4 @@
+from tests.runtime_data import runtime_data
 
 
 
@@ -968,11 +969,10 @@ class TestPrimeRoomsOverdueSensor:
         store._records = [record_of({"id": "p_1", "ended_at": "2026-06-10T10:00:00+00:00",
                            "timeline": {"finEvents": [
                                {"type": "room", "room": {"rid": r, "status": 0}} for r in ("10", "19")]}})]
-        entry = SimpleNamespace(options={}, entry_id="E1", unique_id="BLID1", title="Robo", data={}, runtime_data=SimpleNamespace(
-            mission_store=store, has_cloud=False, cloud_coordinator=None, umf_aligner=None,
+        entry = SimpleNamespace(options={}, entry_id="E1", unique_id="BLID1", title="Robo", data={}, runtime_data=runtime_data(
+            mission_store=store, cloud_coordinator=None, umf_aligner=None,
             robot_profile_store=None, prime_room_names={"10": "Kitchen"},
             prime_former_room_names={"19": "Raum1"},
-            roomba_reported_state=lambda: {}, device_info=None,
         ))
         overdue = PrimeRoomsOverdueSensor("BLID1", entry)
         assert set(overdue.extra_state_attributes["rooms"]) == {"Kitchen"}
@@ -1124,9 +1124,8 @@ class TestTheRegionMapCoversZonesAndPrime:
             _region_maps_for,
         )
 
-        coordinator = SimpleNamespace(regions=list(regions), zones=list(zones))
-        data = SimpleNamespace(
-            has_cloud=has_cloud,
+        coordinator = SimpleNamespace(regions=list(regions), zones=list(zones), data={})
+        data = runtime_data(
             cloud_coordinator=coordinator if has_cloud else None,
             prime_room_names=prime or {},
         )
@@ -1489,7 +1488,7 @@ class TestAMeasuredRoomTimeIsActuallyUsed:
         from types import SimpleNamespace
 
         return SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 robot_profile_store=SimpleNamespace(room_estimate_cache={}),
                 prime_time_estimates=None,      # auto pass mode
             )
@@ -2229,7 +2228,7 @@ class TestTheCurrentRoomFromThePosition:
         monkeypatch.setattr(
             sensor_rooms, "_compute_room_time_estimates", lambda _e, names: list(estimates)
         )
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             mission_timer_store=mts, robot_profile_store=None, position_room=tracker,
         ))
         return sensor_rooms._resolve_smart_tier_room_state(entry)
@@ -2315,7 +2314,7 @@ def test_the_planned_order_names_a_zone_as_a_zone_on_the_commands_map():
                         "regions": [{"region_id": "1", "type": "rid"},
                                     {"region_id": "21", "type": "zid"}]},
     }}})
-    data = SimpleNamespace(cloud_coordinator=cc, roomba=roomba, mission_command=None,
+    data = runtime_data(cloud_coordinator=cc, roomba=roomba, mission_command=None,
                            mission_timer_store=None)
     # Zone 21 exists only on MAP_A: found there after the command's map.
     assert _get_planned_room_order(data) == ["Master Bedroom", "Couch"]

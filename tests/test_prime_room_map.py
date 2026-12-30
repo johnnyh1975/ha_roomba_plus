@@ -11,6 +11,7 @@ import pytest
 from hypothesis import given, strategies as st
 
 from tests.conftest import hass_mock
+from tests.runtime_data import runtime_data
 
 
 def _pixels(img):
@@ -1181,7 +1182,7 @@ class TestLiveBundleUpdatesTheRoomsMap:
             },
         }
         entity._config_entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(prime_positions=[]), options={}
+            runtime_data=runtime_data(prime_positions=[]), options={}
         )
 
         image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
@@ -1401,7 +1402,7 @@ class TestTheRobotMarkerIsActuallyVisible:
             room_names={}, room_polygons={},
         )
         entity._config_entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(prime_positions=positions), options={}
+            runtime_data=runtime_data(prime_positions=positions), options={}
         )
         image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
         return image, entity, positions
@@ -1511,7 +1512,7 @@ class TestTrailCountersMeasureSurvival:
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
-        data = SimpleNamespace(
+        data = runtime_data(
             prime_positions=[],
             live_map_stats={"position_points": 0},
         )
@@ -1593,7 +1594,6 @@ class TestWatcherFailuresReachDiagnostics:
     """
 
     def _entity(self):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeMapImage
@@ -1601,7 +1601,7 @@ class TestWatcherFailuresReachDiagnostics:
         entity = object.__new__(PrimeMapImage)
         entity._blid = "BLID"
         entity._config_entry = MagicMock()
-        entity._config_entry.runtime_data = SimpleNamespace(
+        entity._config_entry.runtime_data = runtime_data(
             live_map_stats={"watch_failures": 0}
         )
         return entity
@@ -1641,7 +1641,6 @@ class TestWatcherFailuresReachDiagnostics:
     def test_missing_stats_do_not_raise(self):
         """This runs inside a background task -- an exception here would
         kill the very loop that is already failing."""
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeMapImage
@@ -1649,7 +1648,7 @@ class TestWatcherFailuresReachDiagnostics:
         entity = object.__new__(PrimeMapImage)
         entity._blid = "B"
         entity._config_entry = MagicMock()
-        entity._config_entry.runtime_data = SimpleNamespace(live_map_stats=None)
+        entity._config_entry.runtime_data = runtime_data(live_map_stats=None)
 
         entity._record_watch_failure("boom", 5.0)
 
@@ -1771,7 +1770,6 @@ class TestTrailPointsAreActuallyAppended:
     """
 
     def _feed(self, cur_path):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from roombapy_prime.models.livemap import PositionUpdateMessage
@@ -1779,7 +1777,7 @@ class TestTrailPointsAreActuallyAppended:
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
-        data = SimpleNamespace(prime_positions=[], live_map_stats={})
+        data = runtime_data(prime_positions=[], live_map_stats={})
         entity._config_entry = MagicMock()
         entity._config_entry.runtime_data = data
         entity._trail_mission_id = None
@@ -1819,7 +1817,7 @@ class TestTrailPointsAreActuallyAppended:
         from custom_components.roomba_plus.image import PrimeMapImage
 
         entity = object.__new__(PrimeMapImage)
-        data = SimpleNamespace(prime_positions=[], live_map_stats={})
+        data = runtime_data(prime_positions=[], live_map_stats={})
         entity._config_entry = MagicMock()
         entity._config_entry.runtime_data = data
         entity._trail_mission_id = None
@@ -1843,7 +1841,6 @@ class TestTheImageFollowsTheSelection:
     """
 
     def _entity(self, selected):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.image import PrimeRoomsImage
@@ -1852,7 +1849,7 @@ class TestTheImageFollowsTheSelection:
         entity.hass = hass_mock()
         entity._blid = "B"
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_selected_map_id=selected)
+        entry.runtime_data = runtime_data(prime_selected_map_id=selected)
         entity._config_entry = entry
         return entity
 
@@ -1904,7 +1901,6 @@ class TestTheTrailClearsOnANewMissionNumber:
     """
 
     def _coordinator(self, points=5):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.prime_coordinator import (
@@ -1916,7 +1912,7 @@ class TestTheTrailClearsOnANewMissionNumber:
         coordinator.hass = hass_mock()
         entry = MagicMock()
         entry.entry_id = "E"
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_positions=[(1.0, 2.0, 0.0)] * points,
             mission_timer_store=MagicMock(),
         )
@@ -2004,7 +2000,7 @@ class TestTheDockIsDrawnWhereItWasSeen:
         entity._refresh_lock = asyncio.Lock()  # set by __init__ (#284)
         entity._undrawn, entity._retry_undrawn_at, entity._refresh_generation = (None, None), 0.0, 0
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(prime_observed_dock=observed)
+        entry.runtime_data = runtime_data(prime_observed_dock=observed)
         entity._config_entry = entry
         entity._floor_plan = SimpleNamespace(dock=bundle)
         return entity
@@ -2033,7 +2029,6 @@ class TestTheDockIsLearnedWhileCharging:
     the dock rather than on its way to it."""
 
     def _coordinator(self, positions, phase="charge"):
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.prime_coordinator import (
@@ -2045,7 +2040,7 @@ class TestTheDockIsLearnedWhileCharging:
         coordinator.hass = hass_mock()
         entry = MagicMock()
         entry.entry_id = "E"
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_positions=positions,
             prime_observed_dock=None,
             mission_timer_store=MagicMock(),
@@ -2245,7 +2240,7 @@ class TestStaticPrimeRoomsMap:
             ]}}]}
         }
         entity._config_entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(prime_positions=[]), options={}
+            runtime_data=runtime_data(prime_positions=[]), options={}
         )
 
         image = Image.open(io.BytesIO(entity._render_png())).convert("RGB")
@@ -2667,7 +2662,7 @@ class TestFloorPlanBuild:
     async def test_no_robot_gives_an_empty_plan(self):
         from custom_components.roomba_plus.prime_room_map import async_build_prime_floor_plan
 
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=None, prime_rest=None))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=None, prime_rest=None))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
         assert plan.room_names == {} and plan.floor_plan == []
 
@@ -2677,7 +2672,7 @@ class TestFloorPlanBuild:
 
         robot = MagicMock()
         robot.get_map_geojson_link = AsyncMock(return_value={"expires": 3600})
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot))
         plan = await async_build_prime_floor_plan(entry, "m", "v")
         assert plan.room_polygons == {}
         robot.download_map_bundle.assert_not_called()
@@ -2803,12 +2798,12 @@ class TestARoomTheMapHasLost:
 
         rest = PrimeRest(Cloud(), "BLID1")
         rest.download_map_bundle = AsyncMock(return_value=b"tgz")
-        return SimpleNamespace(entry_id="E300", runtime_data=SimpleNamespace(
+        return SimpleNamespace(entry_id="E300", runtime_data=runtime_data(
             prime_robot=MagicMock(), prime_rest=rest, hass_ref=hass,
             prime_room_names=dict(names or {}), prime_room_map_ids=dict(map_ids or {}),
             prime_former_room_names=dict(former or {}),
             prime_room_names_by_map=dict(by_map or {}), prime_map_versions={}, prime_names_read={},
-            roomba_reported_state=lambda: {"lastCommand": command or {}},
+            reported={"lastCommand": command or {}},
         ))
 
     async def _build(self, entry, rooms, zones=None):

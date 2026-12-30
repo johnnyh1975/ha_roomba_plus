@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from tests.conftest import entry_mock
+from tests.runtime_data import runtime_data
 
 _RESPONSE = {
     "robot_id": "BLID",
@@ -55,7 +56,7 @@ def _entry(*, response=_RESPONSE, rooms=None):
             if rooms is None else rooms
         )
     )
-    entry.runtime_data = SimpleNamespace(
+    entry.runtime_data = runtime_data(
         cloud_coordinator=None,
         prime_time_estimates=(
             TimeEstimates.from_json(response) if response is not None else None
@@ -194,7 +195,6 @@ class TestTheScheduleSModeSelectsTheEstimate:
 
     def _end(self, mode):
         import datetime as dt
-        from types import SimpleNamespace
         from unittest.mock import MagicMock
 
         from roombapy_prime.models import TimeEstimates
@@ -214,7 +214,7 @@ class TestTheScheduleSModeSelectsTheEstimate:
         }
         cal = object.__new__(PrimeScheduleCalendar)
         entry = entry_mock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_time_estimates=TimeEstimates.from_json(response)
         )
         cal._config_entry = entry

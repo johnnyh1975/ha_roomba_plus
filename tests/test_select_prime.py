@@ -22,6 +22,7 @@ from custom_components.roomba_plus.entity import IRobotEntity
 from homeassistant.exceptions import ServiceValidationError
 import inspect
 from homeassistant.components.select import SelectEntity
+from tests.runtime_data import runtime_data
 
 class TestTheSixControlsFromIssue46:
     """Six rw-settings pickers, built from the vendor's own enums rather
@@ -138,7 +139,7 @@ class TestControlsFollowTheKeySetNotTheHardware:
         from custom_components.roomba_plus.select_prime import _settings_keys
 
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 prime_status_coordinator=SimpleNamespace(
                     data={"rw-settings": {"padDryDur": 3, "pwReturn": 2}}
                 )
@@ -156,7 +157,7 @@ class TestControlsFollowTheKeySetNotTheHardware:
         from custom_components.roomba_plus.select_prime import _settings_keys
 
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 prime_status_coordinator=SimpleNamespace(data={})
             )
         )
@@ -169,7 +170,7 @@ class TestControlsFollowTheKeySetNotTheHardware:
         from custom_components.roomba_plus.select_prime import _settings_keys
 
         entry = SimpleNamespace(
-            runtime_data=SimpleNamespace(
+            runtime_data=runtime_data(
                 prime_status_coordinator=SimpleNamespace(
                     data={"rw-settings": {"state": {"reported": {"pwHeat": 1}}}}
                 )
@@ -861,7 +862,7 @@ def _select(last_command=None, restored=None):
     entity = object.__new__(PrimeCleaningModeSelect)
     entity._restored = restored
     entry = MagicMock()
-    entry.runtime_data = SimpleNamespace(
+    entry.runtime_data = runtime_data(
         prime_status_coordinator=SimpleNamespace(
             data={"rw-software": {"lastCommand": last_command}}
             if last_command is not None else {}
@@ -1057,7 +1058,7 @@ class TestSuctionOnTheVacuumCard:
         entity = object.__new__(IRobotVacuum)
         entity._prime_robot = MagicMock() if prime else None
         entry = MagicMock()
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             prime_robot=entity._prime_robot, prime_rest=entity._prime_robot,
             prime_status_coordinator=SimpleNamespace(
                 data={"rw-settings": {"suctionLevel": suction}}
@@ -1178,7 +1179,6 @@ class TestTheServiceFieldOutranksTheSelect:
 
 
 def _map_select(*, versions=None, selected=None, restore=None):
-    from types import SimpleNamespace  # noqa: PLC0415
     from unittest.mock import AsyncMock, MagicMock  # noqa: PLC0415
 
     from custom_components.roomba_plus.select_prime import PrimeMapSelect
@@ -1189,7 +1189,7 @@ def _map_select(*, versions=None, selected=None, restore=None):
     robot = AsyncMock()
     robot.get_active_map_versions.return_value = versions or []
     entry = MagicMock()
-    entry.runtime_data = SimpleNamespace(
+    entry.runtime_data = runtime_data(
         prime_robot=robot, prime_rest=robot, prime_selected_map_id=selected
     )
     entity._config_entry = entry
@@ -1534,7 +1534,7 @@ class TestChoosingAMapRefreshesWhatDependsOnIt:
 
         entry = SimpleNamespace(
             entry_id="E", title="P", options={}, data={},
-            runtime_data=SimpleNamespace(prime_selected_map_id=None))
+            runtime_data=runtime_data(prime_selected_map_id=None))
         entity = sp.PrimeMapSelect("0123456789ABCDEF", entry)
         entity.hass = hass
         entity._names = {"MAP-2": "Upstairs"}
@@ -2076,7 +2076,7 @@ class TestSmallSelectAccessors:
         ({"state": "odd"}, SimpleNamespace(sku="G181"), "G181"),                  # fall back to the profile
     ])
     def test_robot_sku(self, shadow, profile, sku):
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(
+        entry = SimpleNamespace(runtime_data=runtime_data(
             prime_status_coordinator=None if shadow is None else _status(shadow), robot_profile=profile))
         assert sp._robot_sku(entry) == sku
 

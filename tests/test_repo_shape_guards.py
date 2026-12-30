@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tests.runtime_data import runtime_data
 
 MANIFEST_PATH = Path(__file__).parent.parent / "custom_components" / "roomba_plus" / "manifest.json"
 
@@ -285,7 +286,6 @@ import ast
 import pathlib
 
 import pytest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from custom_components.roomba_plus import switch as sw
@@ -471,7 +471,6 @@ class TestHomeAssistantCanFindOurHooks:
     @pytest.mark.asyncio
     async def test_an_entry_without_a_blid_protects_nothing(self, hass):
         """No current robot to identify: every device of the entry is stale."""
-        from types import SimpleNamespace
 
         from homeassistant.helpers import device_registry as dr
         from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -481,7 +480,7 @@ class TestHomeAssistantCanFindOurHooks:
 
         entry = MockConfigEntry(domain=DOMAIN, data={})
         entry.add_to_hass(hass)
-        entry.runtime_data = SimpleNamespace(blid=None)
+        entry.runtime_data = runtime_data(blid=None)
         dev = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id,
                                                      identifiers={(DOMAIN, "roomba_plus_ANY")})
         assert await init.async_remove_config_entry_device(hass, entry, dev) is True

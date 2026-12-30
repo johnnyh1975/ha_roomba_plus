@@ -12,6 +12,7 @@ from custom_components.roomba_plus import mission_queries as mq
 from custom_components.roomba_plus.models import ConnectionType
 from custom_components.roomba_plus.room_times import remember
 from tests.mission_records import iso, record_of, records_of
+from tests.runtime_data import runtime_data
 
 NOW = datetime.datetime(2026, 11, 13, 20, 0, tzinfo=datetime.timezone.utc)
 
@@ -20,14 +21,14 @@ def _data(prime=False, records=(), **extra):
     cache: dict[str, float] = {}
     for value in (600.0, 610.0, 590.0):
         remember(cache, "Kitchen", value, None)
-    data = SimpleNamespace(
+    data = runtime_data(
         connection_type=ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH,
         prime_room_names={},
         prime_room_map_ids={},
         cloud_coordinator=None,
         mission_store=SimpleNamespace(records=records_of(list(records))),
         robot_profile_store=SimpleNamespace(room_estimate_cache=cache, mission_duration_mean_sec=3600),
-        roomba_reported_state=lambda: {},
+        reported={},
     )
     for key, value in extra.items():
         setattr(data, key, value)

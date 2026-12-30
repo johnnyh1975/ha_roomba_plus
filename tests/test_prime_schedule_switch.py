@@ -28,6 +28,7 @@ import pytest
 from roombapy_prime.models.schedules_dnd import SchedulesResponse
 from types import SimpleNamespace
 from homeassistant.exceptions import HomeAssistantError
+from tests.runtime_data import runtime_data
 
 
 def _schedule_json(schedule_id="s1", name="Weekdays", enabled=True, deleted=False,
@@ -1379,7 +1380,7 @@ class TestScheduleContainers:
             SimpleNamespace(household_schedule_id=None, schedules=[{"x": 1}]),
             SimpleNamespace(household_schedule_id="c1", schedules=[{"y": 2}]),
         ]))
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_robot=robot, prime_rest=robot, prime_household_id="h1"))
+        entry = SimpleNamespace(runtime_data=runtime_data(prime_robot=robot, prime_rest=robot, prime_household_id="h1"))
         containers = await pss.async_read_schedule_containers(entry)
         assert [cid for cid, _ in containers] == ["c1"]
 
@@ -1477,7 +1478,7 @@ class TestAChangeReachesHomeAssistant:
         entry.add_to_hass(hass)
         coordinator = PrimeScheduleCoordinator(hass, rest, "B", entry)
         coordinator.weekday_names = {1: "Mon"}
-        entry.runtime_data = SimpleNamespace(
+        entry.runtime_data = runtime_data(
             blid="B", prime_household_id="HH", prime_rest=rest,
             prime_schedule_coordinator=coordinator,
         )

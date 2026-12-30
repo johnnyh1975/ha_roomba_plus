@@ -53,6 +53,7 @@ from tests.image_helpers import (
     _real_entry,
 )
 from tests.mission_records import cloud_missions, record_of
+from tests.runtime_data import runtime_data
 
 
 def _floor_plan(options=None, *, plan=None, version="v1", pmap_id="map-up"):
@@ -3462,12 +3463,11 @@ class TestGridAtMissionEnd:
     )
     def test_a_room_mission_is_not_a_whole_home_one(self, capability, command, whole_home):
         """4.5.4: room missions do not age the layout-change history."""
-        from types import SimpleNamespace
 
-        data = SimpleNamespace(
+        data = runtime_data(
             map_capability=capability,
             mission_command=None,
-            roomba_reported_state=lambda: {
+            reported={
                 "cleanMissionStatus": {"initiator": "localApp"}, "lastCommand": command,
             },
         )
@@ -5539,13 +5539,12 @@ class TestPositionRoomTracker:
 class TestRoomAtPosition:
 
     def test_a_requested_position_is_looked_up_in_the_rooms_frame(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.position_room import room_at_position
 
         aligner = MagicMock(aligned=True)
         aligner.room_name_at.side_effect = lambda x, y: "Salon" if x > 0 else None
-        data = SimpleNamespace(umf_aligner=aligner, room_seg_store=None)
+        data = runtime_data(umf_aligner=aligner, room_seg_store=None)
         assert room_at_position(data, 1500.0, 200.0, frame="umf") == "Salon"
         aligner.room_name_at.assert_called_with(1500.0, 200.0)
         aligner.pose_to_umf.assert_not_called()
@@ -5554,26 +5553,24 @@ class TestRoomAtPosition:
     def test_a_requested_position_needs_rooms_not_alignment(self):
         """Alignment relates the robot's own frame to the map; a requested
         position is in the map's frame already."""
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.position_room import room_at_position
 
         aligner = MagicMock(aligned=False)
         aligner.room_name_at.return_value = "Salon"
-        data = SimpleNamespace(umf_aligner=aligner, room_seg_store=None)
+        data = runtime_data(umf_aligner=aligner, room_seg_store=None)
         assert room_at_position(data, 1.0, 2.0, frame="umf") == "Salon"
         aligner.room_name_at.return_value = None
         assert room_at_position(data, 1.0, 2.0, frame="umf") is None
 
     def test_an_own_position_goes_through_the_aligner(self):
-        from types import SimpleNamespace
 
         from custom_components.roomba_plus.position_room import room_at_position
 
         aligner = MagicMock(aligned=True)
         aligner.pose_to_umf.return_value = (7.0, 8.0)
         aligner.room_name_at.return_value = "Hall"
-        data = SimpleNamespace(umf_aligner=aligner, room_seg_store=None)
+        data = runtime_data(umf_aligner=aligner, room_seg_store=None)
         assert room_at_position(data, 1.0, 2.0, frame="pose") == "Hall"
         aligner.room_name_at.assert_called_with(7.0, 8.0)
         aligner.pose_to_umf.return_value = None
@@ -5590,7 +5587,7 @@ class TestRoomAtPosition:
             "room_3": SegRoom(id="room_3", cells={(5, 5)}),
             "room_4": SegRoom(id="room_4", cells={(9, 9)}, name="Gone", hidden=True),
         })
-        data = SimpleNamespace(umf_aligner=None, room_seg_store=store)
+        data = runtime_data(umf_aligner=None, room_seg_store=store)
         assert room_at_position(data, 160.0, 10.0, frame="pose") == "Kitchen"
         assert room_at_position(data, 5 * 150 + 160.0, 5 * 150.0, frame="pose") == "Area 3"
         assert room_at_position(data, 9 * 150.0, 9 * 150.0, frame="pose") is None

@@ -30,6 +30,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.roomba_plus import prime_coordinator as pc
 from custom_components.roomba_plus.prime_coordinator import add_prime_entities_when_available
 from tests.conftest import entry_tasks_via_hass
+from tests.runtime_data import runtime_data
 
 
 def _make_coordinator() -> tuple[PrimeCoordinator, MagicMock, MagicMock]:
@@ -1381,7 +1382,7 @@ class TestSmallHelpers:
 
     def _pc(self, names):
         c = pc.PrimeCoordinator.__new__(pc.PrimeCoordinator)
-        c.entry = SimpleNamespace(runtime_data=SimpleNamespace(prime_room_names=names))
+        c.entry = SimpleNamespace(runtime_data=runtime_data(prime_room_names=names))
         return c
 
     @pytest.mark.parametrize("names,rid,erwartet", [
@@ -1394,7 +1395,7 @@ class TestSmallHelpers:
     ])
     def test_the_last_position_becomes_the_dock_only_when_readable(self, hass, positions, dock):
         c = _status(hass)
-        data = SimpleNamespace(prime_positions=positions, prime_observed_dock=None)
+        data = runtime_data(prime_positions=positions, prime_observed_dock=None)
         c.entry = SimpleNamespace(runtime_data=data)
         c._note_dock_position()
         assert data.prime_observed_dock == dock
@@ -1899,7 +1900,7 @@ class TestEachStreamIsNoted:
     """B16 (4.6.0): note_stream() keeps when each stream last spoke."""
 
     def test_noted(self):
-        data = SimpleNamespace(prime_stream_seen={})
+        data = runtime_data(prime_stream_seen={})
         pc.note_stream(data, "timeline")
         assert set(data.prime_stream_seen) == {"timeline"}
         pc.note_stream(SimpleNamespace(), "timeline")  # no field, no error
@@ -1911,7 +1912,7 @@ class TestEachStreamIsNoted:
 
         monkeypatch.setattr(pc.asyncio, "sleep", _sleep)
         c = TestRejectedCommandWatch()._coord([[SimpleNamespace(cmd="x")]])
-        c.entry.runtime_data = SimpleNamespace(prime_stream_seen={})
+        c.entry.runtime_data = runtime_data(prime_stream_seen={})
         with pytest.raises(asyncio.CancelledError):
             await c._async_watch_rejected_commands()
         assert "rejections" in c.entry.runtime_data.prime_stream_seen
@@ -1941,12 +1942,12 @@ class TestAMissionStartedElsewhereGetsAPlan:
         c._schedule_mission_history_sync = MagicMock()
         c._note_dock_position = MagicMock()
         c._trail_mission_id = None
-        c.entry = SimpleNamespace(entry_id="e1", runtime_data=SimpleNamespace(
+        c.entry = SimpleNamespace(entry_id="e1", runtime_data=runtime_data(
             mission_timer_store=store,
             prime_room_names=names or {},
             mission_store=None,
             prime_positions=None,
-            roomba_reported_state=lambda: {},
+            reported={},
             prime_status_coordinator=SimpleNamespace(data={
                 "rw-software": {"lastCommand": last_command},
             }),

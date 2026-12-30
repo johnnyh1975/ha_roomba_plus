@@ -15,13 +15,14 @@ import pytest
 from custom_components.roomba_plus import naming_map
 from custom_components.roomba_plus.models import MapCapability
 from custom_components.roomba_plus.room_cleaning import smart_rooms_to_name
+from tests.runtime_data import runtime_data
 
 
 def _entry(capability=MapCapability.SMART, blid="BLID1"):
     return SimpleNamespace(
         entry_id="E1",
         domain="roomba_plus",
-        runtime_data=SimpleNamespace(blid=blid, map_capability=capability),
+        runtime_data=runtime_data(blid=blid, map_capability=capability),
     )
 
 
@@ -171,7 +172,7 @@ class TestWhichRoomsAreAskedAbout:
     def test_no_map_no_rooms(self):
         """Ids known only from schedules or earlier cleans are on no map:
         nothing can show the user where they are."""
-        data = SimpleNamespace(cloud_coordinator=MagicMock(), umf_aligner=None)
+        data = runtime_data(cloud_coordinator=MagicMock(), umf_aligner=None)
         assert smart_rooms_to_name(data, {}) == []
 
 

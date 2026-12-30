@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from tests.conftest import close_entry_tasks, hass_mock
 from tests.mission_records import record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 def _entry(**kwargs):
@@ -1321,12 +1322,11 @@ class TestRoomEstimates:
         """A partial sum reads as the whole mission and is short by
         however many rooms are missing -- worse than showing nothing,
         because nothing is visibly nothing."""
-        from types import SimpleNamespace
         from unittest.mock import patch
 
         from custom_components.roomba_plus import prime_mission_sync as pms
 
-        data = SimpleNamespace(prime_room_names={"1": "Kitchen"}, mission_store=None)
+        data = runtime_data(prime_room_names={"1": "Kitchen"}, mission_store=None)
         with patch.object(pms, "estimate_room_seconds", return_value=[300.0, None]):
             names, total, per_room = pms.prime_mission_plan(data, ["1", "2"])
         # A room without a name keeps its id (#259), one entry per region.

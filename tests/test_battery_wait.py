@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -38,6 +37,7 @@ from custom_components.roomba_plus.const import (
     EVENT_START_WAITING,
 )
 from tests.mission_records import record_of, records_of
+from tests.runtime_data import runtime_data
 
 
 def _mission(rooms: list[str] | None, minutes: float, used: float, **extra: Any) -> dict[str, Any]:
@@ -162,7 +162,7 @@ class _Robot:
 async def _wait(hass: Any, robot: _Robot) -> tuple[BatteryWait, MockConfigEntry]:
     entry = MockConfigEntry(domain=DOMAIN, title="J9", entry_id="E1")
     entry.add_to_hass(hass)
-    entry.runtime_data = SimpleNamespace(roomba=robot, blid="BLID1")
+    entry.runtime_data = runtime_data(roomba=robot, blid="BLID1")
     return BatteryWait(hass, entry), entry
 
 
@@ -495,7 +495,7 @@ class TestTheWaitingStartIsShown:
         idle = SimpleNamespace(as_attribute=lambda: None)
 
         def entry(wait, blocked):
-            return SimpleNamespace(runtime_data=SimpleNamespace(
+            return SimpleNamespace(runtime_data=runtime_data(
                 battery_wait=wait, blocking_manager=blocked,
             ))
 

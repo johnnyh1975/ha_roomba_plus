@@ -19,6 +19,7 @@ from roombapy import RobotPosition
 from custom_components.roomba_plus.live_position import LivePositionStream
 from custom_components.roomba_plus.robot_on_map import robot_on_map, vacuum_position
 from custom_components.roomba_plus.umf_aligner import UmfAligner
+from tests.runtime_data import runtime_data
 
 metres = st.floats(-20, 20, allow_nan=False)
 angle = st.floats(-math.pi, math.pi, allow_nan=False)
@@ -28,7 +29,7 @@ def _entry(*, latest: Any = None, turn: float | None = 0.0, aligner: Any = None,
            shown: str | None = None) -> Any:
     live = LivePositionStream(None, None, enabled=lambda: True)  # type: ignore[arg-type]
     live.latest, live.turn_rad = latest, turn
-    return SimpleNamespace(options={}, runtime_data=SimpleNamespace(
+    return SimpleNamespace(options={}, runtime_data=runtime_data(
         live_position=live, umf_aligner=aligner, path_turn=None,
         cloud_coordinator=SimpleNamespace(umf_data={"pmap_id": shown} if shown else {}),
     ))
