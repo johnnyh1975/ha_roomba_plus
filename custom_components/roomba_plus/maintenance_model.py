@@ -100,7 +100,7 @@ from .prime_parts import (
 from .prime_rest import prime_rest
 
 if TYPE_CHECKING:
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -835,16 +835,16 @@ class MaintenanceTracker:
     # ── reading ──
 
     @property
-    def _data(self) -> Any:
+    def _data(self) -> RoombaData:
         return self.config_entry.runtime_data
 
     @property
     def _store(self) -> MaintenanceStore | None:
-        return getattr(self._data, "maintenance_store", None)
+        return self._data.maintenance_store
 
     @property
     def _prime(self) -> bool:
-        return getattr(self._data, "connection_type", None) is ConnectionType.CLOUD_ONLY
+        return self._data.connection_type is ConnectionType.CLOUD_ONLY
 
     @property
     def items(self) -> list[MaintenanceItem]:
@@ -895,9 +895,9 @@ class MaintenanceTracker:
             return []
         data = self._data
         options = self.config_entry.options
-        catalogue = getattr(data, "parts_catalogue", None) or {}
+        catalogue = data.parts_catalogue or {}
         if self._prime:
-            coordinator = getattr(data, "prime_parts_coordinator", None)
+            coordinator = data.prime_parts_coordinator
             parts = getattr(coordinator, "data", None)
             return prime_items(
                 store,
@@ -908,21 +908,21 @@ class MaintenanceTracker:
                 error=self.current_error(),
                 now=now,
             )
-        mission_store = getattr(data, "mission_store", None)
+        mission_store = data.mission_store
         return classic_items(
             store,
             data.roomba_reported_state(),
             options,
             catalogue=catalogue,
             wear_rate=getattr(mission_store, "wear_rate_since_reset", None),
-            has_cloud_parts=getattr(data, "cloud_coordinator", None) is not None,
+            has_cloud_parts=data.cloud_coordinator is not None,
             now=now,
         )
 
     def current_error(self) -> int | None:
         """The error the robot reports now, on either generation."""
         if self._prime:
-            coordinator = getattr(self._data, "prime_status_coordinator", None)
+            coordinator = self._data.prime_status_coordinator
             shadows = getattr(coordinator, "data", None)
             current = shadows.get("ro-currentstate") if isinstance(shadows, dict) else None
             status = current.get("cleanMissionStatus") if isinstance(current, dict) else None
@@ -975,18 +975,18 @@ class MaintenanceTracker:
         self._unsubs.append(async_dispatcher_connect(
             self.hass, maintenance_changed_signal(blid), self._schedule,
         ))
-        cloud = getattr(data, "cloud_coordinator", None)
+        cloud = data.cloud_coordinator
         if cloud is not None and not self._prime:
             self._unsubs.append(cloud.async_add_listener(self._on_cloud_parts))
-        parts = getattr(data, "prime_parts_coordinator", None)
+        parts = data.prime_parts_coordinator
         if parts is not None and self._prime:
             self._unsubs.append(parts.async_add_listener(self._schedule))
         # AN ERROR RECOMPUTES AT ONCE: its "check" entry and its repair
         # issue should not wait for the next quarter hour.
-        status = getattr(data, "prime_status_coordinator", None)
+        status = data.prime_status_coordinator
         if status is not None and self._prime:
             self._unsubs.append(status.async_add_listener(self._on_status))
-        roomba = getattr(data, "roomba", None)
+        roomba = data.roomba
         register = getattr(roomba, "register_on_message_callback", None)
         if register is not None and not self._prime:
             unsub = register(self._on_robot_message)
@@ -1030,7 +1030,7 @@ class MaintenanceTracker:
         Until 4.5.0 the counters were adopted once, at setup, so a part
         replaced in the iRobot app showed as worn until a restart."""
         store = self._store
-        cloud = getattr(self._data, "cloud_coordinator", None)
+        cloud = self._data.cloud_coordinator
         parts = getattr(cloud, "parts", None)
         if store is not None and parts:
             hr = lifetime_hours(self._data.roomba_reported_state())
@@ -1336,7 +1336,7 @@ class MaintenanceTracker:
         Classic robot too: this entry has no local counter to fall back
         on, so a silent failure would leave it due."""
         rest = prime_rest(self._data)
-        cloud = getattr(self._data, "cloud_coordinator", None)
+        cloud = self._data.cloud_coordinator
         if item.part_id is None or (rest is None and cloud is None):
             raise HomeAssistantError(
                 "The robot is not connected",
@@ -1377,7 +1377,7 @@ class MaintenanceTracker:
             self.hass, self.config_entry, _CLASSIC_RESET.get(item.part, item.part),
             reset_hours(self._data),
         )
-        coordinator = getattr(self._data, "prime_parts_coordinator", None)
+        coordinator = self._data.prime_parts_coordinator
         if coordinator is not None:
             await coordinator.async_refresh()
         elif cloud is not None:

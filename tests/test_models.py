@@ -296,7 +296,7 @@ class TestModelAccessors:
             "10": "Kitchen", "18": "Hall", "19": "Raum1", "20": "Kitchen",
         }
         assert prime_rooms_gone(data) == {"18", "Old hall", "19", "Raum1", "20"}
-        assert prime_rooms_gone(SimpleNamespace()) == set()
+        assert prime_rooms_gone(runtime_data()) == set()
 
     def test_history_names_a_deleted_maps_rooms_by_that_map(self):
 

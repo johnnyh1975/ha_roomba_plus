@@ -49,7 +49,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from aiohttp import web
@@ -61,6 +61,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .models import ConnectionType
+from .reported_state import loaded_data
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -587,20 +591,20 @@ def guide_why(hass: Any, guide: str | None, ctx: RobotContext | None = None) -> 
     return str(why) if why else None
 
 
-def context_for(data: Any) -> RobotContext:
+def context_for(data: RoombaData | None) -> RobotContext:
     """The guide context of a loaded robot: its series from the SKU
     (Classic), its dock from the parts it has -- a wash dock where it has
     washing systems, a Clean Base where it has a bag, else a Home Base."""
     if data is None:
         return GENERIC
-    prime = getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY
+    prime = data.connection_type is ConnectionType.CLOUD_ONLY
     sku = None
     if not prime:
         try:
             sku = data.roomba_reported_state().get("sku")
         except Exception:  # noqa: BLE001 -- no state yet: the general text
             sku = None
-    tracker = getattr(data, "maintenance", None)
+    tracker = data.maintenance
     parts = {getattr(i, "part", None) for i in (tracker.items if tracker is not None else [])}
     if parts & {"dock_washing_system", "mop_washing_system", "wash_dock"}:
         dock = "wash_dock"
@@ -625,8 +629,8 @@ def _entry_item(hass: HomeAssistant, entry_id: str, guide: str) -> Any:
     """The robot's maintenance entry for this guide, None for an entry
     that is gone or a guide without one."""
     entry = hass.config_entries.async_get_entry(entry_id)
-    data = getattr(entry, "runtime_data", None) if entry is not None and entry.domain == DOMAIN else None
-    tracker = getattr(data, "maintenance", None)
+    data = loaded_data(entry) if entry is not None and entry.domain == DOMAIN else None
+    tracker = data.maintenance if data is not None else None
     return guide_entry(tracker.items, guide) if tracker is not None else None
 
 
@@ -636,10 +640,10 @@ def _entry_context(
     """The robot's guide context and iRobot's guide link, from its entry
     -- the general text and no link for an entry that is gone."""
     entry = hass.config_entries.async_get_entry(entry_id)
-    data = getattr(entry, "runtime_data", None) if entry is not None and entry.domain == DOMAIN else None
+    data = loaded_data(entry) if entry is not None and entry.domain == DOMAIN else None
     if data is None:
         return GENERIC, None
-    tracker = getattr(data, "maintenance", None)
+    tracker = data.maintenance
     items = tracker.items if tracker is not None else []
     return context_for(data), irobot_link(items, guide)
 

@@ -42,10 +42,12 @@ from .const import (
     ROOMS_FROM_CLOUD,
     ROOMS_REQUESTED,
 )
-from .models import prime_names_for_history
+from .models import RoombaConfigEntry, prime_names_for_history
+from .reported_state import loaded_data
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -142,14 +144,15 @@ def last_error(records: Iterable[MissionRecord] | None) -> tuple[Any, str | None
     return None
 
 
-def note_last_error(data: Any) -> None:
+def note_last_error(data: RoombaData | None) -> None:
     """Set `last_error_code`/`last_error_at` from the stored missions.
 
     Leaves them as they are when no stored mission ended in error: the
     last error stays until there is a newer one, as on Classic.
     """
-    store: MissionStore | None = getattr(data, "mission_store", None)
-    records = list(store.records) if store is not None else []
+    if data is None or data.mission_store is None:
+        return
+    records = list(data.mission_store.records)
     found = last_error(records)
     if found is None:
         return
@@ -165,7 +168,7 @@ def note_last_error(data: Any) -> None:
     )
 
 
-def named_rooms(data: Any, record: MissionRecord | None, rooms: list[str]) -> list[str]:
+def named_rooms(data: RoombaData | None, record: MissionRecord | None, rooms: list[str]) -> list[str]:
     """Room names for the rooms of `record`, as Classic records carry them.
 
     A Prime record keeps region ids (4.6.0); they are named from the
@@ -192,7 +195,7 @@ def rooms_to_retry(record: MissionRecord | None) -> list[str]:
     return ordered
 
 
-def rooms_left_out(data: Any, record: MissionRecord | None) -> list[str] | None:
+def rooms_left_out(data: RoombaData | None, record: MissionRecord | None) -> list[str] | None:
     """The rooms `retry_missed_rooms` would clean, by name (Card I35).
 
     ONE ANSWER for the action, the last mission's sensor and the mission
@@ -219,7 +222,7 @@ def rooms_left_out(data: Any, record: MissionRecord | None) -> list[str] | None:
 
 
 @callback
-def async_setup_mission_result(hass: HomeAssistant, entry: Any) -> None:
+def async_setup_mission_result(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
     """Fire `roomba_plus_mission_result` after this robot's mission ends.
 
     Listens to the mission-completed event both generations fire after
@@ -236,13 +239,14 @@ def async_setup_mission_result(hass: HomeAssistant, entry: Any) -> None:
             return
         if (data.get("missions_added") or 1) != 1:
             return
-        store: MissionStore | None = getattr(getattr(entry, "runtime_data", None), "mission_store", None)
+        loaded = loaded_data(entry)
+        store: MissionStore | None = loaded.mission_store if loaded is not None else None
         mission_id = data.get("mission_id")
         record = store.find_by_id(mission_id) if store is not None and mission_id else None
         outcome = mission_outcome(record)
         if outcome is None:
             return
-        runtime = getattr(entry, "runtime_data", None)
+        runtime = loaded_data(entry)
         for key in ("skipped_rooms", "missed_rooms", "requested_rooms"):
             outcome[key] = named_rooms(runtime, record, outcome[key])
         hass.bus.async_fire(EVENT_MISSION_RESULT, {

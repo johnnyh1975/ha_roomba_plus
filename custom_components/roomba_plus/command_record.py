@@ -33,7 +33,12 @@ robot did, so an unconfirmed publish must not trigger an automatic retry.
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from .reported_state import loaded_data
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
 
 #: Enough to see a pattern, short enough to read at a glance.
 MAX_ENTRIES = 12
@@ -80,12 +85,12 @@ def _summarise(payload: Any) -> dict[str, Any]:
 
 
 def record_command(
-    entry: Any, verb: str, payload: Any = None, *, ok: bool | None = None
+    entry: RoombaConfigEntry | None, verb: str, payload: Any = None, *, ok: bool | None = None
 ) -> None:
     """Note one outgoing command. Never raises."""
     try:
-        data = getattr(entry, "runtime_data", None)
-        log = getattr(data, "sent_commands", None)
+        data = loaded_data(entry)
+        log = data.sent_commands if data is not None else None
         if log is None:
             return
         log.append({

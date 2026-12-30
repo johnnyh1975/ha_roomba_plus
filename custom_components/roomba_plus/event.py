@@ -101,7 +101,7 @@ async def async_setup_entry(
         for key, bus_event, event_type in _MOMENTS
         if not (prime and key in _CLASSIC_ONLY)
     ]
-    if getattr(data, "maintenance", None) is not None:
+    if data.maintenance is not None:
         entities.append(
             RoombaMaintenanceEvent(None if prime else data.roomba, data.blid, config_entry)
         )

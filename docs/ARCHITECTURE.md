@@ -139,7 +139,7 @@ not a second reconnect layer. If one fires, something unusual happened.
 every entity. It is large and mixes Classic-only tracking, Prime-only runtime state and shared
 infrastructure. Size alone turned out not to be the problem: most fields are read by many modules,
 which is what a `runtime_data` container is for. Two checks keep it honest:
-`check_runtime_data_reads.py` fails on a read of a field it does not have, and
+`check_runtime_data_reads.py` fails on a read with `getattr`, so mypy sees every field name, and
 `check_never_filled.py` on a field created empty and never filled.
 
 **The rule that makes a container this size decidable** is in the class docstring: ephemeral state
@@ -340,7 +340,7 @@ because each covers a class of mistake that leaves every test passing.
 | `check_command_path_parity.py` | One room-cleaning command path doing what another does not. |
 | `check_prime_sources.py` | Prime code reading a Classic-only source. |
 | `check_request_budget.py` | A polling entity making cloud calls, or the same call twice in one method. Found on its first run: the Prime calendar polling every 30 seconds with two calls, roughly 5,760 requests a day. |
-| `check_runtime_data_reads.py` | An attribute read off `runtime_data` that it does not have. |
+| `check_runtime_data_reads.py` | A read of `runtime_data` with `getattr`, which turns a name that does not exist into an empty value. The fields are read directly; `loaded_data(entry)` answers whether the entry is set up. |
 | `check_never_filled.py` | An attribute created empty and never filled: a feature that does nothing. |
 | `check_client_attributes.py` | An attribute read off the robot client that roombapy does not have. The client is typed `Any` on the entity base, so mypy checks nothing there. |
 | `check_no_executor_coroutines.py` | A roombapy coroutine handed to `async_add_executor_job()`: it runs in a worker thread, returns a coroutine nobody awaits, and the robot never sees the command. |

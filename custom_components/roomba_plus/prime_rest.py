@@ -13,9 +13,12 @@ lets a test hand the same stand-in for both.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from roombapy_prime.models import parse_map_version_region_ids, parse_map_version_regions
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 __all__ = ["PrimeRest", "prime_rest"]
 
@@ -120,6 +123,6 @@ class PrimeRest:
         return await self._client.get_time_estimates(self.blid)
 
 
-def prime_rest(data: Any) -> Any:
+def prime_rest(data: RoombaData | None) -> Any:
     """The robot's REST calls, or None where it has none (Classic)."""
-    return getattr(data, "prime_rest", None)
+    return data.prime_rest if data is not None else None

@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
-    from .models import RoombaConfigEntry
+    from .models import RoombaConfigEntry, RoombaData
 
 from .mission_record import MissionRecord
 from .const import EVENT_MISSION_COMPLETED, RESULT_EVAC_ONLY, mission_store_changed_signal
@@ -60,6 +60,7 @@ from .structural_failures import record_failure, record_success
 from .robot_log import robot_logger
 from .models import prime_names_here
 from .prime_rest import prime_rest
+from .reported_state import loaded_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -501,7 +502,7 @@ async def async_sync_prime_missions(config_entry: RoombaConfigEntry) -> int:
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     if rest is None or store is None:
         return 0
 
@@ -554,7 +555,7 @@ async def _async_sync_locked(
         # boundary, in data nothing watches.
         raw_history = await rest.get_mission_history(rest.blid)
         mission_recorder.note(
-            getattr(config_entry.runtime_data, "hass_ref", None),
+            config_entry.runtime_data.hass_ref,
             config_entry.entry_id, "history", raw_history,
         )
         history = _parsed(raw_history)
@@ -663,7 +664,8 @@ async def _async_sync_locked(
             backfilled,
         )
     # THE ARCHIVE KEEPS WHAT THE STORE DROPS (4.6.0, A4).
-    archive = getattr(getattr(config_entry, "runtime_data", None), "prime_mission_archive", None)
+    data = loaded_data(config_entry)
+    archive = data.prime_mission_archive if data is not None else None
     if archive is not None and read:
         try:
             if archive.add(read):
@@ -673,13 +675,14 @@ async def _async_sync_locked(
     if added:
         # THE LAST ERROR (4.6.0), before the entities re-read below.
         with contextlib.suppress(Exception):
-            note_last_error(getattr(config_entry, "runtime_data", None))
+            note_last_error(loaded_data(config_entry))
     if added or backfilled:
         # EVERY ENTITY RE-READS ITS STORES on this signal (entity.py), as
         # it does after a Classic cloud merge. The per-room sensors
         # listen to the status coordinator too, but a backfill happens
         # without any status change to carry it.
-        _blid = getattr(getattr(config_entry, "runtime_data", None), "blid", None)
+        data = loaded_data(config_entry)
+        _blid = data.blid if data is not None else None
         if _blid:
             async_dispatcher_send(
                 _hass_of(config_entry), mission_store_changed_signal(_blid)
@@ -824,8 +827,8 @@ def _hass_of(config_entry: RoombaConfigEntry) -> Any:
     handles that: persisting is enrichment, and a sync that cannot write
     its result still leaves the records in memory for the next attempt.
     """
-    runtime = getattr(config_entry, "runtime_data", None)
-    return getattr(runtime, "hass_ref", None)
+    runtime = loaded_data(config_entry)
+    return runtime.hass_ref if runtime is not None else None
 
 
 async def _async_update_profile(
@@ -848,7 +851,7 @@ async def _async_update_profile(
     `save` says the sync paired a correlation sample (4.8-10), which
     has to be kept even when the statistics did not move.
     """
-    profile = getattr(config_entry.runtime_data, "robot_profile_store", None)
+    profile = config_entry.runtime_data.robot_profile_store
     if profile is None:
         return
     try:
@@ -862,7 +865,7 @@ async def _async_update_profile(
 
 
 def prime_mission_plan(
-    data: Any, region_ids: list[str], map_id: str | None = None
+    data: RoombaData, region_ids: list[str], map_id: str | None = None
 ) -> tuple[list[str], float | None, list[float | None]]:
     """A Prime mission's plan from its region ids: (names, total, per room).
 
@@ -881,7 +884,7 @@ def prime_mission_plan(
     known_names = prime_names_here(data, map_id)
     ids = [str(r) for r in region_ids]
     names = [str(known_names.get(r) or r) for r in ids]
-    per_room = estimate_room_seconds(getattr(data, "mission_store", None), ids)
+    per_room = estimate_room_seconds(data.mission_store, ids)
     known = [s for s in per_room if s is not None]
     total = sum(known) if ids and len(known) == len(ids) else None
     return names, total, per_room

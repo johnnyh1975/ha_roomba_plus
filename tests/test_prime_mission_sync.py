@@ -1461,7 +1461,7 @@ class TestTheFirstSyncRunsWhenItCanSucceed:
         from custom_components.roomba_plus import prime_coordinator
 
         source = " ".join(inspect.getsource(prime_coordinator).split())
-        assert 'getattr( self.config_entry, "runtime_data", None ) is not None' in source
+        assert 'and loaded_data(self.config_entry) is not None' in source
 
     def test_setup_schedules_the_real_first_sync(self):
         import inspect

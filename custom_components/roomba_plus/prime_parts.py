@@ -11,7 +11,12 @@ Assistant imports.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from .reported_state import loaded_data
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
 
 
 #: Part id -> the dock capability flag that has to be present for it to
@@ -23,15 +28,15 @@ _PART_REQUIRES_DOCK_CAP: dict[str, str] = {
 }
 
 
-def parts_the_robot_cannot_have(config_entry: Any) -> set[str]:
+def parts_the_robot_cannot_have(config_entry: RoombaConfigEntry) -> set[str]:
     """Parts whose dock capability the robot reports as absent.
 
     Explicit denial only. `dock.cap.evac == 0` means "this dock does not
     evacuate"; a missing block means the robot said nothing, and
     silence is not a denial.
     """
-    data = getattr(config_entry, "runtime_data", None)
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    data = loaded_data(config_entry)
+    coordinator = data.prime_status_coordinator if data is not None else None
     shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict):
         return set()
@@ -85,7 +90,7 @@ def needs_attention(part: Any) -> bool:
     return isinstance(remaining, (int, float)) and remaining <= 0
 
 
-def prime_parts_due(config_entry: Any) -> list[str]:
+def prime_parts_due(config_entry: RoombaConfigEntry) -> list[str]:
     """Ids of the parts a Prime robot reports as due, sorted.
 
     THE MAINTENANCE LIST'S OWN RULE, so every place that asks "is
@@ -95,9 +100,8 @@ def prime_parts_due(config_entry: Any) -> list[str]:
     this, which a Prime robot never reports -- so a Prime robot was never
     due there, whatever its parts said.
     """
-    coordinator = getattr(
-        getattr(config_entry, "runtime_data", None), "prime_parts_coordinator", None
-    )
+    data = loaded_data(config_entry)
+    coordinator = data.prime_parts_coordinator if data is not None else None
     parts = getattr(coordinator, "data", None)
     if not isinstance(parts, dict):
         return []

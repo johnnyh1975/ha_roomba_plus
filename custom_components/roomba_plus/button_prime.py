@@ -498,7 +498,7 @@ class PrimeRepeatMissionButton(IRobotEntity, ButtonEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_repeat_mission"
 
     def _last_mission(self) -> MissionRecord | None:
-        store: MissionStore | None = getattr(self._config_entry.runtime_data, "mission_store", None)
+        store: MissionStore | None = self._config_entry.runtime_data.mission_store
         for record in reversed(list(store.records if store is not None else [])):
             if record.scope in ("rooms", "whole_home"):
                 return record
@@ -567,7 +567,7 @@ async def async_build_prime_buttons(
     update would be a cloud call per battery percent.
     """
     data = config_entry.runtime_data
-    robot = getattr(data, "prime_robot", None)
+    robot = data.prime_robot
     if robot is None:
         return []
 
@@ -728,7 +728,7 @@ def build_prime_favorite_buttons(
     """
     data = config_entry.runtime_data
     buttons: list[PrimeFavoriteButton] = []
-    for favorite in getattr(data, "prime_favorites", None) or []:
+    for favorite in data.prime_favorites or []:
         # THE FILTER NEVER REACHED THIS PATH.
         #
         # @scenicsystemsllc (#80): the same favourites appear live on
@@ -880,7 +880,7 @@ class PrimePartDoneButton(IRobotEntity, ButtonEntity):
         self._attr_unique_id = f"{self.robot_unique_id}_part_done_{part_id}"
 
     async def async_press(self) -> None:
-        tracker = getattr(self._config_entry.runtime_data, "maintenance", None)
+        tracker = self._config_entry.runtime_data.maintenance
         item = tracker.item_for_part(self._part_id) if tracker is not None else None
         if tracker is None or item is None:
             raise HomeAssistantError(
@@ -902,7 +902,7 @@ def async_add_prime_part_buttons(
     says its dock cannot have, which the list leaves out too; and the
     button of a part the robot stopped reporting goes (review 4.8, C8)."""
     data = config_entry.runtime_data
-    coordinator = getattr(data, "prime_parts_coordinator", None)
+    coordinator = data.prime_parts_coordinator
     if coordinator is None:
         return
     known: set[str] = set()

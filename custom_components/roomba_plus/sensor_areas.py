@@ -39,25 +39,27 @@ from .area_resolver import async_area_for_room, async_area_name
 from .const import DOMAIN, EVENT_MISSION_COMPLETED
 from .entity import IRobotEntity
 from .mission_queries import reported_state, rooms_of
+from .reported_state import loaded_data
 from .room_cleaning import region_maps_for
 from .room_times import robot_default_mode
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 KINDS: tuple[str, ...] = ("vacuum", "mop")
 
 
-def _robot_history(hass: HomeAssistant, entry: Any) -> dict[str, dict[str, tuple[str, str]]]:
+def _robot_history(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str, dict[str, tuple[str, str]]]:
     """{area_id: {kind: (iso, room)}} from one robot's missions."""
-    data = getattr(entry, "runtime_data", None)
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    data = loaded_data(entry)
+    store: MissionStore | None = data.mission_store if data is not None else None
     if data is None or store is None:
         return {}
     region_map, umf = region_maps_for(data)
-    cloud = getattr(data, "cloud_coordinator", None)
+    cloud = data.cloud_coordinator
     by_pmap = getattr(cloud, "regions_by_pmap", None) if cloud is not None else None
     history = store.room_cleaning_history_by_mode(
         region_map, umf, by_pmap, robot_default_mode(reported_state(data)),
@@ -78,7 +80,7 @@ def household_area_history(hass: HomeAssistant) -> dict[str, dict[str, dict[str,
     """{area_id: {kind: {"at", "robot", "room"}}} across every loaded robot."""
     out: dict[str, dict[str, dict[str, Any]]] = {}
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if getattr(entry, "runtime_data", None) is None:
+        if loaded_data(entry) is None:
             continue
         try:
             robot = _robot_history(hass, entry)
@@ -107,7 +109,7 @@ class RoombaAreaLastCleanedSensor(IRobotEntity, SensorEntity):
     _attr_has_entity_name = True
 
     def __init__(
-        self, roomba: Any, blid: str, config_entry: Any, area_id: str, kind: str,
+        self, roomba: Any, blid: str, config_entry: RoombaConfigEntry, area_id: str, kind: str,
         area_name: str | None = None,
     ) -> None:
         super().__init__(roomba, blid, config_entry)
@@ -152,7 +154,7 @@ class RoombaAreaLastCleanedSensor(IRobotEntity, SensorEntity):
 
 @callback
 def async_setup_area_sensors(
-    hass: HomeAssistant, config_entry: Any, async_add_entities: Any, roomba: Any,
+    hass: HomeAssistant, config_entry: RoombaConfigEntry, async_add_entities: Any, roomba: Any,
 ) -> None:
     """Add a pair per area this robot maps, now and at each mission end."""
     data = config_entry.runtime_data

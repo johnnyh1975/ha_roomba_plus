@@ -5600,9 +5600,9 @@ class TestRoomAtPosition:
 
         from custom_components.roomba_plus.position_room import room_at_position
 
-        assert room_at_position(SimpleNamespace(), 1.0, 1.0, frame="pose") is None
+        assert room_at_position(runtime_data(), 1.0, 1.0, frame="pose") is None
         assert room_at_position(
-            SimpleNamespace(room_seg_store=SimpleNamespace(rooms={})), 1.0, 1.0, frame="pose"
+            runtime_data(room_seg_store=SimpleNamespace(rooms={})), 1.0, 1.0, frame="pose"
         ) is None
         assert room_at_position(SimpleNamespace(), float("nan"), 1.0, frame="pose") is None
 

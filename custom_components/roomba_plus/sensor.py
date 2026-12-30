@@ -43,7 +43,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,  # noqa: F401 — SENSOR-SPLIT facade re-export, see tests/test_repo_shape_guards.py
 )
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -198,6 +198,9 @@ from .sensor_diagnostics import (
     RoombaResetDiagnosticsSensor,
 )
 
+if TYPE_CHECKING:
+    from .models import RoombaData
+
 #: RE-EXPORTED ON PURPOSE. Four private helpers here are imported by
 #: callbacks.py, services.py and sensor_rooms.py -- they live in this
 #: module because that is where the sensor definitions using them are,
@@ -292,7 +295,7 @@ async def async_setup_entry(
         if cap is None or cap.suction_lvl != 0:
             entities.append(PrimeSuctionLevelSensor(data.blid, config_entry))
         # 4.8-10: Status – Next clean, from the schedules.
-        if getattr(data, "prime_schedule_coordinator", None) is not None:
+        if data.prime_schedule_coordinator is not None:
             entities.append(PrimeNextCleanSensor(data.blid, config_entry))
         # A PRESENT dock.cap WITHOUT the key means the dock cannot do
         # it -- which is different from having no dock.cap at all.
@@ -363,8 +366,7 @@ async def async_setup_entry(
         # docstring: which docks report tankLvl is not decidable from
         # dock.cap, and a sensor reading "unknown" forever is worse than
         # no sensor.
-        coordinator = getattr(config_entry.runtime_data,
-                              "prime_status_coordinator", None)
+        coordinator = config_entry.runtime_data.prime_status_coordinator
         raw_dock = ((getattr(coordinator, "data", None) or {})
                     .get("ro-currentstate") or {}).get("dock") or {}
         if isinstance(raw_dock, dict) and raw_dock.get("tankLvl") is not None:
@@ -437,7 +439,7 @@ async def async_setup_entry(
                 # {region_id: name} for every region the coordinator has
                 # seen -- rooms and zones together, which is what makes
                 # this cover zones at all.
-                names = getattr(data, "prime_room_names", None)
+                names = data.prime_room_names
                 if not isinstance(names, dict) or not names:
                     return
                 for region_id, region_name in sorted(names.items()):
@@ -543,9 +545,9 @@ async def async_setup_entry(
         # 4.6.0, parity: the debug view of the robot's state, from the
         # shadows; and the presence window, where presence is on.
         shared: list[SensorEntity] = [PrimeRawStateSensor(data.blid, config_entry)]
-        if getattr(data, "mission_store", None) is not None:
+        if data.mission_store is not None:
             shared.append(RoombaLastMissionSummarySensor(None, data.blid, config_entry))
-        if getattr(data, "presence_manager", None) is not None:
+        if data.presence_manager is not None:
             shared.append(RoombaOptimalCleanWindow(None, data.blid, config_entry))
         async_add_entities(shared)
         return
@@ -813,7 +815,7 @@ def _add_prime_shared_sensors(
 ) -> None:
     """The shared descriptions whose field a Prime shadow carries (4.6.0)."""
     data = config_entry.runtime_data
-    if getattr(data, "prime_status_coordinator", None) is None:
+    if data.prime_status_coordinator is None:
         return
 
     def _build() -> list[Any]:
@@ -842,9 +844,7 @@ class PrimeSharedSensor(RoombaSensor):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.async_write_ha_state)
@@ -870,9 +870,7 @@ class PrimeRawStateSensor(RawStateSensor):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.async_write_ha_state)
@@ -905,7 +903,7 @@ _PRIME_MAINTENANCE_SENSOR_KEYS: frozenset[str] = frozenset({
 
 
 def _add_prime_mission_sensors(
-    data: Any,
+    data: RoombaData,
     config_entry: RoombaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -924,16 +922,16 @@ def _add_prime_mission_sensors(
     room list.
     """
     wanted: set[str] = set()
-    if getattr(data, "mission_store", None) is not None:
+    if data.mission_store is not None:
         wanted |= _PRIME_MISSION_SENSOR_KEYS
-    if getattr(data, "maintenance_store", None) is not None:
+    if data.maintenance_store is not None:
         wanted |= _PRIME_MAINTENANCE_SENSOR_KEYS
     entities: list[Any] = [
         RoombaSensor(None, data.blid, description, config_entry)
         for description in SENSORS
         if description.key in wanted
     ]
-    if getattr(data, "mission_store", None) is not None:
+    if data.mission_store is not None:
         # 4.8-7: the Classic cloud analytics, from the mission store.
         entities += [
             PrimeCleaningPerformanceSensor(data.blid, config_entry),
@@ -957,7 +955,7 @@ def _add_prime_mission_sensors(
         # 4.8-8: the health score from what Prime has: the speed trend,
         # anomalous missions and stucks. Battery and edge coverage are
         # Classic readings, so the score's breakdown lacks them.
-        if getattr(data, "robot_profile_store", None) is not None:
+        if data.robot_profile_store is not None:
             entities += [
                 RoombaRobotHealthSensor(None, data.blid, None, config_entry),
                 RoombaHealthScoreTrendSensor(None, data.blid, None, config_entry),
@@ -969,7 +967,7 @@ def _add_prime_mission_sensors(
     # neither of which describes a Prime robot. What it actually needs is
     # the timer store, and the phase transitions that feed it now come
     # from PrimeStatusCoordinator.
-    if getattr(data, "mission_timer_store", None) is not None:
+    if data.mission_timer_store is not None:
         from .sensor_rooms import RoombaMissionProgress  # noqa: PLC0415
 
         entities.append(RoombaMissionProgress(None, data.blid, config_entry))
@@ -982,7 +980,7 @@ def _add_prime_mission_sensors(
 
 def _add_discovered_parts(
     hass: HomeAssistant,
-    data: Any,
+    data: RoombaData,
     config_entry: RoombaConfigEntry,
     async_add_entities: Callable[..., None],
 ) -> None:
@@ -993,7 +991,7 @@ def _add_discovered_parts(
     starts clean -- Home Assistant builds fresh entities on reload
     anyway, and a stale set would silently suppress them.
     """
-    coordinator = getattr(data, "prime_parts_coordinator", None)
+    coordinator = data.prime_parts_coordinator
     if coordinator is None:
         return
 
@@ -1058,7 +1056,7 @@ class RoombaMaintenanceStatusSensor(IRobotEntity, SensorEntity):
 
     @property
     def _tracker(self) -> Any:
-        return getattr(self._config_entry.runtime_data, "maintenance", None)
+        return self._config_entry.runtime_data.maintenance
 
     @property
     def native_value(self) -> str | None:

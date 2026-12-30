@@ -32,7 +32,7 @@ from __future__ import annotations
 from datetime import timedelta
 import logging
 from collections.abc import Iterable
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -48,13 +48,16 @@ from .const import (
     extract_region_id,
 )
 from .schedule_ownership import _asset, of_another_robot, schedule_owner
-from .models import ConnectionType
+from .models import ConnectionType, RoombaConfigEntry
 from .prime_coordinator import prime_last_command, prime_reported_state
 from .prime_schedule_switch import prime_quiet_hours_windows
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .room_cleaning import region_names_across_maps
 from .schedule_parser import _weekly_occurrences, parse_prime_schedule_occurrences, schedule2_command
 from .zone_naming import resolve_zone_name
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -147,11 +150,11 @@ def _time(hour: Any, minute: Any) -> str | None:
     return f"{h:02d}:{m:02d}"
 
 
-def schedule_format(data: Any) -> str:
+def schedule_format(data: RoombaData) -> str:
     """Which of the three formats this robot keeps, or `none`."""
-    if getattr(data, "connection_type", None) == ConnectionType.CLOUD_ONLY:
+    if data.connection_type == ConnectionType.CLOUD_ONLY:
         return FORMAT_PRIME
-    key = schedule_key(roomba_reported_state(getattr(data, "roomba", None)))
+    key = schedule_key(roomba_reported_state(data.roomba))
     if key == MODERN_KEY:
         return FORMAT_ROOMS
     if key == LEGACY_KEY:
@@ -351,7 +354,7 @@ def is_listed(schedule: Any) -> bool:
     return getattr(options, "enabled", None) is not None
 
 
-def prime_zone_names(data: Any) -> dict[str, str]:
+def prime_zone_names(data: RoombaData) -> dict[str, str]:
     """Zone id → name, from the zones of the last command, the one place
     a Prime zone is named (prime_region_names_from_command). Kept apart
     from the room names (review S3): zone 3 is not called like room 3."""
@@ -479,19 +482,19 @@ def _entity_id(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
     return er.async_get(hass).async_get_entity_id(domain, DOMAIN, unique_id)
 
 
-def _hold(hass: HomeAssistant, data: Any, reported: dict[str, Any], *, prime: bool) -> dict[str, Any]:
+def _hold(hass: HomeAssistant, data: RoombaData, reported: dict[str, Any], *, prime: bool) -> dict[str, Any]:
     """The pause of all schedules.
 
     ON PRIME THE ROBOT'S `schedHold` DOES NOTHING (review U8; PRIME.md):
     presence-aware scheduling pauses there by switching the schedules
     off, and that is the hold shown. No switch holds them.
     """
-    manager = getattr(data, "presence_manager", None)
+    manager = data.presence_manager
     managed = bool(getattr(manager, "is_managed_hold", False))
     if prime:
         return {"on": managed, "source": "presence_manager" if managed else None, "entity_id": None}
     on = bool(reported.get("schedHold", False))
-    blid = getattr(data, "blid", "")
+    blid = data.blid
     return {
         "on": on,
         "source": ("presence_manager" if managed else "manual") if on else None,
@@ -499,14 +502,15 @@ def _hold(hass: HomeAssistant, data: Any, reported: dict[str, Any], *, prime: bo
     }
 
 
-def classic_room_name(entry: Any) -> Any:
+def classic_room_name(entry: RoombaConfigEntry) -> Any:
     """Region id → name, as the schedule calendar names them."""
     options = getattr(entry, "options", None) or {}
     aliases = options.get("smart_zone_aliases", {}) or {}
     zone_data = options.get("smart_zone_data", {}) or {}
     labels = options.get("smart_zone_labels", {}) or {}
     cloud: dict[str, str] = {}
-    coordinator = getattr(getattr(entry, "runtime_data", None), "cloud_coordinator", None)
+    data = loaded_data(entry)
+    coordinator = data.cloud_coordinator if data is not None else None
     if coordinator is not None:
         cloud = region_names_across_maps(coordinator)
 
@@ -525,7 +529,7 @@ def classic_room_name(entry: Any) -> Any:
     return name
 
 
-def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
+def schedules_payload(hass: HomeAssistant, entry: RoombaConfigEntry) -> dict[str, Any]:
     """The robot's schedules, in the shape of GET /schedules (Card I27).
 
     Raises SchedulesNotLoaded for a Prime robot whose schedules have not
@@ -542,7 +546,7 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
 
     if fmt == FORMAT_PRIME:
         reported = prime_reported_state(data)
-        coordinator = getattr(data, "prime_schedule_coordinator", None)
+        coordinator = data.prime_schedule_coordinator
         containers = getattr(coordinator, "data", None)
         if containers is None:
             raise SchedulesNotLoaded
@@ -550,12 +554,12 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         by_map = dict(getattr(coordinator, "room_names_by_map", None) or {})
         zones = prime_zone_names(data)
         everything = _all_schedules(containers)
-        owner = schedule_owner(everything, getattr(data, "blid", None))
+        owner = schedule_owner(everything, data.blid)
         # `other` only where provably so (of_another_robot), as the
         # switches, the calendar and the actions read it; two robots' ids
         # without this one's say only that it is unknown (independent
         # review 8.12., finding 1).
-        proven_other = of_another_robot(everything, getattr(data, "blid", None))
+        proven_other = of_another_robot(everything, data.blid)
         for _cid, items in containers:
             for item in items:
                 switch = _entity_id(
@@ -581,10 +585,10 @@ def schedules_payload(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             }
             for w in prime_quiet_hours_windows(entry)
         ]
-        if not has_prime_template(containers, getattr(data, "blid", None)):
+        if not has_prime_template(containers, data.blid):
             can_create, reason = False, "no_template"
     else:
-        reported = roomba_reported_state(getattr(data, "roomba", None))
+        reported = roomba_reported_state(data.roomba)
         if not reported:
             raise SchedulesNotLoaded
         if fmt == FORMAT_LEGACY:

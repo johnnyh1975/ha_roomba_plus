@@ -919,7 +919,7 @@ async def _async_prime_floor_plans(
         return []
     with contextlib.suppress(Exception):
         data.prime_map_versions = {
-            **(getattr(data, "prime_map_versions", None) or {}),
+            **(data.prime_map_versions or {}),
             **{map_id: version for map_id, _name, version in maps if version},
         }
     async_remove_deleted_floor_plans(
@@ -976,7 +976,7 @@ class PrimeFloorPlanImage(IRobotEntity, ImageEntity):
         self._render_png: bytes | None = None
 
     def _version(self) -> str | None:
-        versions = getattr(self._config_entry.runtime_data, "prime_map_versions", None)
+        versions = self._config_entry.runtime_data.prime_map_versions
         current = versions.get(self._p2map_id) if isinstance(versions, dict) else None
         return current or self._listed_version or None
 
@@ -1240,9 +1240,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 )
             )
 
-            coordinator = getattr(
-                self._config_entry.runtime_data, "prime_status_coordinator", None
-            )
+            coordinator = self._config_entry.runtime_data.prime_status_coordinator
             if coordinator is not None:
                 self.async_on_remove(coordinator.async_add_listener(self._on_live_status))
 
@@ -1322,7 +1320,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # A USER CHOICE OUTRANKS THE ROBOT'S OWN REPORT, and only when
         # it is still a map this account has -- a map deleted in the app
         # must not leave the image stuck on nothing.
-        chosen = getattr(self._config_entry.runtime_data, "prime_selected_map_id", None)
+        chosen = self._config_entry.runtime_data.prime_selected_map_id
         if chosen in map_ids:
             p2map_id = chosen
         else:
@@ -1466,8 +1464,8 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         outlines = {rid: (names.get(rid) or rid, ring) for rid, ring in polygons.items()}
         data = self._config_entry.runtime_data
         if (
-            outlines == getattr(data, "prime_room_outlines", None)
-            and p2map_id == getattr(data, "prime_room_outlines_map", None)
+            outlines == data.prime_room_outlines
+            and p2map_id == data.prime_room_outlines_map
         ):
             return
         data.prime_room_outlines = outlines
@@ -1520,9 +1518,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         beats no dock at all, which is what a fresh install would
         otherwise show.
         """
-        observed = getattr(
-            self._config_entry.runtime_data, "prime_observed_dock", None
-        )
+        observed = self._config_entry.runtime_data.prime_observed_dock
         if isinstance(observed, (tuple, list)) and len(observed) >= 2:
             return (float(observed[0]), float(observed[1]))
         if self._floor_plan.dock is not None:
@@ -1707,7 +1703,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         # describe the previous mission. Keep the live trail during a run.
         # After the cycle closes, only a fresh bundle can take over.
         positions = (
-            getattr(self._config_entry.runtime_data, "prime_positions", None) or []
+            self._config_entry.runtime_data.prime_positions or []
             if show_live and self._live_position_belongs_here()
             else []
         )
@@ -2133,9 +2129,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         robot that moves between floors changes which map is rendered
         without either map's version moving at all.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         version: str | None = None
         map_id: str | None = None
         if coordinator is not None and coordinator.data:
@@ -2152,9 +2146,7 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
                 # the user's choice, then the robot's report, then the
                 # first. The two MUST agree -- watching one map while
                 # rendering another is the bug this check just had.
-                selected = getattr(
-                    self._config_entry.runtime_data, "prime_selected_map_id", None
-                )
+                selected = self._config_entry.runtime_data.prime_selected_map_id
                 chosen = next(
                     (e for e in entries if e.get("p2map_id") == selected),
                     None,
@@ -2285,13 +2277,13 @@ class PrimeRoomsImage(IRobotEntity, ImageEntity):
         """A restored bundle cannot replace a live trail from this process."""
         data = self._config_entry.runtime_data
         received = getattr(self, "_live_bundle_received_at", None)
-        started = getattr(data, "prime_trail_started_at", None)
+        started = data.prime_trail_started_at
         if (
             received is None or started is None or received <= started
-            or not getattr(data, "prime_positions", None)
+            or not data.prime_positions
         ):
             return False
-        coordinator = getattr(data, "prime_status_coordinator", None)
+        coordinator = data.prime_status_coordinator
         current = (getattr(coordinator, "data", None) or {}).get("ro-currentstate") or {}
         return (current.get("cleanMissionStatus") or {}).get("cycle") == "none"
 

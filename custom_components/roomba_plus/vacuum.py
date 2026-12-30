@@ -29,7 +29,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import METRIC_SYSTEM
 
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .prime_commands import _send_confirmed, paused_mission
 from .prime_favorites import _raw_favorite_is_for
 from .care_guides import guide_id, guide_link
@@ -308,7 +308,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 SIGNAL_WAITING_START.format(self._config_entry.entry_id),
                 self.async_write_ha_state,
             ))
-            blocking = getattr(self._config_entry.runtime_data, "blocking_manager", None)
+            blocking = self._config_entry.runtime_data.blocking_manager
             if blocking is not None:
                 self.async_on_remove(
                     blocking.register_state_callback(self.async_write_ha_state)
@@ -416,11 +416,11 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         it describes the last or next job rather than anything happening
         now -- reporting that would be worse than reporting nothing.
         """
-        data = getattr(self._config_entry, "runtime_data", None)
+        data = loaded_data(self._config_entry)
         if data is None or data.connection_type is not ConnectionType.CLOUD_ONLY:
             return None
 
-        coordinator = getattr(data, "prime_status_coordinator", None)
+        coordinator = data.prime_status_coordinator
         shadows = getattr(coordinator, "data", None) or {}
         status = (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus") or {}
 
@@ -444,11 +444,11 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         attribute is consumed by templates and automations, and a value
         that changes with the user's language breaks both.
         """
-        data = getattr(self._config_entry, "runtime_data", None)
+        data = loaded_data(self._config_entry)
         if data is None or data.connection_type is not ConnectionType.CLOUD_ONLY:
             return None
 
-        coordinator = getattr(data, "prime_status_coordinator", None)
+        coordinator = data.prime_status_coordinator
         shadows = getattr(coordinator, "data", None) or {}
         dock = (shadows.get("ro-currentstate") or {}).get("dock") or {}
 
@@ -641,14 +641,14 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         template written against one generation works on the other.
         """
         entry = self._config_entry
-        coordinator = getattr(
-            getattr(entry, "runtime_data", None), "cloud_coordinator", None
-        )
+        data = loaded_data(entry)
+        coordinator = data.cloud_coordinator if data is not None else None
         raw = (getattr(coordinator, "data", None) or {}).get("favorites") or []
         if not raw:
             return []
 
-        blid = getattr(getattr(entry, "runtime_data", None), "blid", None)
+        data = loaded_data(entry)
+        blid = data.blid if data is not None else None
         out: list[dict[str, str]] = []
         for fav in raw:
             if not isinstance(fav, dict) or fav.get("hidden"):
@@ -728,7 +728,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # generations: "filter" for a clogged filter, with the signed
         # path of our care guide -- for a notification's link. Only
         # while the robot reports such an error.
-        tracker = getattr(getattr(self._config_entry, "runtime_data", None), "maintenance", None)
+        data = loaded_data(self._config_entry)
+        tracker = data.maintenance if data is not None else None
         care_task = tracker.care_cause_task() if tracker is not None else None
         if isinstance(care_task, str):
             attrs["care_task"] = care_task
@@ -794,13 +795,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # `whole_home` while one runs, None between missions. Without it
         # a whole-home run showed as no planned rooms, which reads as
         # missing data.
-        _rt = getattr(self._config_entry, "runtime_data", None)
+        _rt = loaded_data(self._config_entry)
         attrs["mission_scope"] = (
             mission_scope(
-                getattr(_rt, "map_capability", None) == MapCapability.SMART,
+                _rt is not None and _rt.map_capability == MapCapability.SMART,
                 mission,
                 state.get("lastCommand"),
-                getattr(_rt, "mission_command", None),
+                (_rt.mission_command if _rt is not None else None),
             )
             if cycle not in ("none", "") else None
         )
@@ -834,7 +835,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             ) or mission_command_regions(
                 self.vacuum_state.get("cleanMissionStatus"),
                 self.vacuum_state.get("lastCommand"),
-                getattr(_live, "mission_command", None),
+                _live.mission_command,
             )
             if _cmd_regions and _live_region_map:
                 from .mission_store import MissionStore as _MS
@@ -1016,7 +1017,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # genuinely optional rather than an invariant mypy cannot see.
         # An entity built without one has no favourites to report.
         favorites = (
-            getattr(self._config_entry.runtime_data, "prime_favorites", None)
+            self._config_entry.runtime_data.prime_favorites
             or self._classic_favorites_attribute()
             if self._config_entry is not None
             else None
@@ -1059,7 +1060,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             # HOW MANY PAD WETNESS LEVELS A RUN TAKES (4.9, Card I32), on
             # Prime: 0 no choice, None while the robot has not said.
             # Classic keeps what it had.
-            if getattr(self._config_entry.runtime_data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
+            if self._config_entry.runtime_data.connection_type is ConnectionType.CLOUD_ONLY:
                 attrs["pad_wetness_levels"] = capabilities.pad_wetness_levels(self._config_entry)
             # A START THAT WAITS (4.9, Card I34): for the battery
             # (`min_battery`) or for the blocking sensors; None otherwise,
@@ -1106,7 +1107,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 # rules out carrying it on; the mode picked for the next
                 # start has no say here.
                 raise_if_prime_start_blocked(
-                    getattr(self._config_entry, "runtime_data", None),
+                    loaded_data(self._config_entry),
                     [paused.get("operatingMode")],
                     robot_name=getattr(self._config_entry, "title", None),
                 )
@@ -1114,7 +1115,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 return
             mode = self._start_mode()
             raise_if_prime_start_blocked(
-                getattr(self._config_entry, "runtime_data", None), [mode],
+                loaded_data(self._config_entry), [mode],
                 robot_name=getattr(self._config_entry, "title", None),
             )
             # THE SAME WATCH AS ON CLASSIC (4.6.0): Prime reports the
@@ -1181,9 +1182,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
             caps = state.get("cap")
             if isinstance(caps, dict) and caps.get("oMode") is not None:
                 return caps["oMode"]
-        coordinator = getattr(
-            getattr(self._config_entry, "runtime_data", None), "prime_status_coordinator", None
-        )
+        data = loaded_data(self._config_entry)
+        coordinator = data.prime_status_coordinator if data is not None else None
         shadows = getattr(coordinator, "data", None)
         if isinstance(shadows, dict):
             for body in shadows.values():
@@ -1664,17 +1664,16 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         Counts and positions in the plan, no room names and no coordinates.
         """
         if self._connection_type is ConnectionType.CLOUD_ONLY:
-            coordinator = getattr(
-                getattr(self._config_entry, "runtime_data", None),
-                "prime_status_coordinator", None,
-            )
+            data = loaded_data(self._config_entry)
+            coordinator = data.prime_status_coordinator if data is not None else None
             current = ((getattr(coordinator, "data", None) or {}).get("ro-currentstate")) or {}
             status = current.get("cleanMissionStatus") or {}
             last: dict[str, Any] = {}
         else:
             status = self.vacuum_state.get("cleanMissionStatus") or {}
             last = self.vacuum_state.get("lastCommand") or {}
-        mts = getattr(getattr(self._config_entry, "runtime_data", None), "mission_timer_store", None)
+        data = loaded_data(self._config_entry)
+        mts = data.mission_timer_store if data is not None else None
         planned = getattr(mts, "planned_rooms", None)
         return {
             **{k: status.get(k) for k in ("cycle", "phase", "nMssn", "error", "notReady", "initiator")},
@@ -1742,7 +1741,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 await self.vacuum.send_command(verb, payload)
                 self._track_skip(how)
             record_command(self._config_entry, f"{verb} (skip)", payload or None)
-        log = getattr(getattr(self._config_entry, "runtime_data", None), "skip_attempts", None)
+        data = loaded_data(self._config_entry)
+        log = data.skip_attempts if data is not None else None
         if log is not None:
             log.append(record)
         _LOGGER.info(
@@ -1780,8 +1780,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         skipped room for the rest of the run, because no position found a
         room and a skip moved nothing.
         """
-        data = getattr(self._config_entry, "runtime_data", None)
-        mts = getattr(data, "mission_timer_store", None)
+        data = loaded_data(self._config_entry)
+        mts = data.mission_timer_store if data is not None else None
         idx = how.get("index")
         if (
             not isinstance(mts, MissionTimerStore)
@@ -1803,7 +1803,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         def _move_on(_now: Any) -> None:
             if mts.mission_id != mission or mts.current_room_idx != idx:
                 return  # another mission, or a position moved it
-            tracker = getattr(data, "position_room", None)
+            tracker = data.position_room if data is not None else None
             if isinstance(tracker, PositionRoomTracker) and tracker.still_in(skipped):
                 return  # the robot is where it was: the skip was not taken
             nxt = mts.next_unvisited_after(idx)
@@ -1850,7 +1850,8 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 translation_domain=DOMAIN, translation_key="skip_not_cleaning",
                 translation_placeholders={"phase": str(status.get("phase") or "-")},
             )
-        held = getattr(getattr(self._config_entry, "runtime_data", None), "mission_command", None)
+        data = loaded_data(self._config_entry)
+        held = data.mission_command if data is not None else None
         start = mission_command(state.get("lastCommand"), held)
         start = start if isinstance(start, dict) else {}
         regions = [
@@ -1874,7 +1875,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         # another room, or shown there by the clock alone, it would end a
         # mission with rooms still to clean; the plain skip, which the
         # Classic app sends for the last room too, leaves out that one.
-        mts = getattr(self._config_entry.runtime_data, "mission_timer_store", None)
+        mts = self._config_entry.runtime_data.mission_timer_store
         if last and (len(regions) == 1 or getattr(mts, "current_room_idx", None) == index):
             return "dock", {}, {**how, "last_room": True}
         payload: dict[str, Any] = {
@@ -1904,7 +1905,7 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
         shown = shown_room_index(self._config_entry)
         wanted = (params or {}).get("room")
         if wanted not in (None, ""):
-            cloud = getattr(self._config_entry.runtime_data, "cloud_coordinator", None)
+            cloud = self._config_entry.runtime_data.cloud_coordinator
             names = CommandRegionNames(cloud, pmap_id)
             for i, rid in enumerate(ids):
                 if str(wanted) in (rid, names.name(regions[i])):
@@ -1913,13 +1914,13 @@ class IRobotVacuum(IRobotEntity, StateVacuumEntity):
                 f"{wanted} is not one of this mission's rooms.",
                 translation_domain=DOMAIN, translation_key="skip_room_unknown",
             )
-        mts = getattr(self._config_entry.runtime_data, "mission_timer_store", None)
+        mts = self._config_entry.runtime_data.mission_timer_store
         planned = getattr(mts, "planned_rooms", None)
         index = getattr(mts, "current_room_idx", None)
         # THE INDEX MEANS SOMETHING ONLY IN THE MISSION'S ORDER: an
         # unordered start lets the robot choose, and a plan of another
         # length is not this command's.
-        held = getattr(self._config_entry.runtime_data, "mission_command", None) or {}
+        held = self._config_entry.runtime_data.mission_command or {}
         ordered = len(ids) == 1 or held.get("ordered") in (1, True)
         if (
             not ordered

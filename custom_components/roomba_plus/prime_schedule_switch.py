@@ -120,7 +120,7 @@ async def async_read_schedule_containers(
     """
     data = config_entry.runtime_data
     rest = prime_rest(data)
-    household_id = getattr(data, "prime_household_id", None)
+    household_id = data.prime_household_id
     if rest is None or not household_id:
         return None
 
@@ -328,7 +328,7 @@ def build_prime_schedule_switches(
     # the household's stay on every robot.
     other = of_another_robot(
         [s for _cid, items in containers for s in items or []],
-        getattr(config_entry.runtime_data, "blid", None),
+        config_entry.runtime_data.blid,
     )
     for container_id, schedules in containers:
         for schedule in schedules:
@@ -506,9 +506,7 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         # entity showing "Returning to dock" after a mission had ended,
         # and it is what left these switches frozen at whatever they read
         # when they were created.
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self._handle_coordinator_update)
@@ -562,9 +560,7 @@ class PrimeScheduleSwitch(IRobotEntity, SwitchEntity):
         which is the point: a label that describes rooms and times has to
         follow when the rooms and times do.
         """
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         label = _schedule_label(
             options,
             getattr(coordinator, "room_names", None),
@@ -753,7 +749,7 @@ def _minutes_to_clock(value: Any) -> str | None:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def prime_quiet_hours_windows(config_entry: Any) -> list[dict[str, Any]]:
+def prime_quiet_hours_windows(config_entry: RoombaConfigEntry) -> list[dict[str, Any]]:
     """Windows from the DND endpoint, falling back to the container.
 
     THE ENDPOINT IS THE SAME PLACE `set_quiet_hours` WRITES, which
@@ -765,9 +761,7 @@ def prime_quiet_hours_windows(config_entry: Any) -> list[dict[str, Any]]:
     container carries hour and minute separately. Both end up as
     HH:MM here so the caller never has to know which arrived.
     """
-    coordinator = getattr(
-        config_entry.runtime_data, "prime_schedule_coordinator", None
-    )
+    coordinator = config_entry.runtime_data.prime_schedule_coordinator
     if coordinator is None:
         return []
     dnd = getattr(coordinator, "quiet_hours", None)

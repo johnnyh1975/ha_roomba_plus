@@ -289,7 +289,7 @@ def _area_for_room(
     else:
         # Classic offers rooms as `<pmap id>_<region id>`.
         regions = getattr(
-            getattr(data, "cloud_coordinator", None), "regions", None
+            data.cloud_coordinator, "regions", None
         ) or []
         for region in regions:
             pmap_id, region_id = region.get("pmap_id"), region.get("id")

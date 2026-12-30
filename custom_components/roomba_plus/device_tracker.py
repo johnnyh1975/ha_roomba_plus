@@ -41,13 +41,13 @@ from __future__ import annotations
 
 import logging
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
 from .const import (
     DOCK_TASK_PHASES,
     FRAME_POSE,
@@ -65,6 +65,9 @@ from .models import (
     prime_names_by_map,
     prime_region_map,
 )
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -262,7 +265,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # The phase lives in the `ro-currentstate` named shadow on
         # Prime, which is where the vacuum entity reads it.
         if data.connection_type is ConnectionType.CLOUD_ONLY:
-            coordinator = getattr(data, "prime_status_coordinator", None)
+            coordinator = data.prime_status_coordinator
             shadows = getattr(coordinator, "data", None) or {}
             _status = (
                 (shadows.get("ro-currentstate") or {}).get("cleanMissionStatus")
@@ -358,7 +361,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
             return room
         return self._label(_ACTIVE_FALLBACK_LABEL)
 
-    def _resolve_room(self, data: Any) -> str | None:
+    def _resolve_room(self, data: RoombaData) -> str | None:
         """Tier-dispatch to the right room-resolution strategy."""
         # PRIME FIRST. map_capability is NONE for Prime robots by design
         # (has_smart_map() looks for "pmaps"; Prime reports "p2maps"), so
@@ -376,7 +379,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
 
         # A CLASSIC ROBOT THAT PUBLISHES NO POSITION (4.3): written on
         # each requested one, as a 900-series' tracker is on each pose.
-        live = getattr(self._config_entry.runtime_data, "live_position", None)
+        live = self._config_entry.runtime_data.live_position
         if isinstance(live, LivePositionStream):
             self.async_on_remove(
                 live.add_listener(lambda _position: self.async_write_ha_state())
@@ -388,7 +391,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         data = self._config_entry.runtime_data
         if data.connection_type is ConnectionType.CLOUD_ONLY:
             await self._async_refresh_prime_rooms()
-            coordinator = getattr(data, "prime_coordinator", None)
+            coordinator = data.prime_coordinator
             if coordinator is not None:
                 self.async_on_remove(
                     coordinator.async_add_listener(self._handle_prime_update)
@@ -412,7 +415,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
             # one supplies the room NAMES, the other the phase the state
             # is derived from, and an entity that has names but a stale
             # phase is exactly what produced the report.
-            status_coordinator = getattr(data, "prime_status_coordinator", None)
+            status_coordinator = data.prime_status_coordinator
             if status_coordinator is not None:
                 self.async_on_remove(
                     status_coordinator.async_add_listener(
@@ -448,12 +451,8 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # Refetch while either source could still add something: no
         # rooms yet, or the flat name table has entries this cache has
         # not picked up.
-        _flat = getattr(
-            getattr(
-                getattr(self, "_config_entry", None), "runtime_data", None
-            ),
-            "prime_room_names", None,
-        ) or {}
+        data = loaded_data(getattr(self, '_config_entry', None))
+        _flat = (data.prime_room_names if data is not None else None) or {}
         # COMPARE REGION IDS, not counts. `_prime_rooms` is keyed by
         # NAME and `prime_room_names` by region id, so two regions
         # sharing a name make the flat table permanently larger -- and a
@@ -500,9 +499,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
                 # one and unreachable — every name it could add was
                 # already added here. Removed in 4.2.11, found by the
                 # coverage work for the quality scale.
-                zones = getattr(
-                    self._config_entry.runtime_data, "prime_room_names", None
-                ) or {}
+                zones = self._config_entry.runtime_data.prime_room_names or {}
                 for region_id, name in zones.items():
                     if name and str(name) not in self._prime_rooms:
                         self._prime_rooms[str(name)] = str(region_id)
@@ -520,7 +517,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
             record_failure("prime room names", "refreshing room names")
             _LOGGER.debug("roomba_plus: could not refresh Prime room names", exc_info=True)
 
-    def _resolve_prime_room(self, data: Any) -> str | None:
+    def _resolve_prime_room(self, data: RoombaData) -> str | None:
         """The room from the mission timeline's most recent room event.
 
         NOT from MissionTimerStore.current_room: that is populated by
@@ -534,7 +531,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         shows the event sequence plainly: start, reloc, travel,
         traversal, travel, room, travel, evac, fin.
         """
-        coordinator = getattr(data, "prime_coordinator", None)
+        coordinator = data.prime_coordinator
         report = getattr(coordinator, "data", None)
         if report is None:
             return None
@@ -613,7 +610,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # better than silence for a person reading the attribute.
         return f"Room {region_id}"
 
-    def _resolve_smart_tier_room(self, data: Any) -> str | None:
+    def _resolve_smart_tier_room(self, data: RoombaData) -> str | None:
         """SMART-tier room name — delegates to the SAME shared function
         RoombaMissionProgress's current_room attribute uses, so both
         entities always agree on where the robot currently is."""
@@ -621,7 +618,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         room_state = _resolve_smart_tier_room_state(self._config_entry)
         return room_state.get("current_room")
 
-    def _resolve_ephemeral_tier_room(self, data: Any) -> str | None:
+    def _resolve_ephemeral_tier_room(self, data: RoombaData) -> str | None:
         """EPHEMERAL-tier room/zone resolution — EXTENSION POINT.
 
         Currently always returns None. The original mechanism this would
@@ -675,7 +672,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
         # `position_source` says which path produced them, because the
         # requested frame has not been compared against the room data
         # yet (see live_position.py).
-        live = getattr(data, "live_position", None)
+        live = data.live_position
         if (
             "x_mm" not in attrs
             and isinstance(live, LivePositionStream)
@@ -692,7 +689,7 @@ class RoombaDeviceTracker(IRobotEntity, TrackerEntity):
                 # aligned, else the cloud map's.
                 attrs["frame"] = robot.frame
             attrs["position_source"] = "request"
-        mts = getattr(data, "mission_timer_store", None)
+        mts = data.mission_timer_store
         phase = (state.get("cleanMissionStatus") or {}).get("phase", "")
         if (
             mts is not None

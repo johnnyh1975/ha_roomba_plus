@@ -36,7 +36,7 @@ page for error 2. Nothing of it is shown here, only linked.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from homeassistant.core import HomeAssistant
@@ -45,6 +45,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import error_help_id, maintenance_changed_signal, not_ready_help_id
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -172,27 +175,27 @@ async def async_fetch_help(hass: HomeAssistant, sku: str | None) -> dict[str, st
         return {}
 
 
-def help_url_for(runtime_data: Any, code: Any, *, prime: bool) -> str | None:
+def help_url_for(runtime_data: RoombaData | None, code: Any, *, prime: bool) -> str | None:
     """iRobot's article for an error code on this robot's model, if the
     catalogue has one."""
     help_id = error_help_id(code, prime=prime)
     if help_id is None:
         return None
-    catalogue = getattr(runtime_data, "help_catalogue", None) or {}
+    catalogue = (runtime_data.help_catalogue if runtime_data is not None else None) or {}
     return catalogue.get(help_key(help_id)) if isinstance(catalogue, dict) else None
 
 
-def not_ready_help_url_for(runtime_data: Any, raw: Any) -> str | None:
+def not_ready_help_url_for(runtime_data: RoombaData | None, raw: Any) -> str | None:
     """iRobot's article for a Classic robot's refusal to start
     ("Start-Refuse n", by the wire value), if the catalogue has one."""
     help_id = not_ready_help_id(raw)
     if help_id is None:
         return None
-    catalogue = getattr(runtime_data, "help_catalogue", None) or {}
+    catalogue = (runtime_data.help_catalogue if runtime_data is not None else None) or {}
     return catalogue.get(help_key(help_id)) if isinstance(catalogue, dict) else None
 
 
-async def async_load_into(hass: HomeAssistant, runtime_data: Any, sku: str | None) -> None:
+async def async_load_into(hass: HomeAssistant, runtime_data: RoombaData, sku: str | None) -> None:
     """Fetch and keep both catalogues on the entry's runtime data.
 
     The maintenance entries carry the parts links (4.5.0) and are told
@@ -200,16 +203,16 @@ async def async_load_into(hass: HomeAssistant, runtime_data: Any, sku: str | Non
     links are read when an error is shown."""
     runtime_data.help_catalogue = await async_fetch_help(hass, sku)
     runtime_data.parts_catalogue = await async_fetch_catalogue(hass, sku)
-    blid = getattr(runtime_data, "blid", None)
+    blid = runtime_data.blid
     if runtime_data.parts_catalogue and isinstance(blid, str):
         async_dispatcher_send(hass, maintenance_changed_signal(blid))
 
 
-def guide_url_for(runtime_data: Any, part_id: Any) -> str | None:
+def guide_url_for(runtime_data: RoombaData, part_id: Any) -> str | None:
     """The guide link for a part id, if the catalogue has one."""
     if part_id is None:
         return None
-    catalogue = getattr(runtime_data, "parts_catalogue", None) or {}
+    catalogue = runtime_data.parts_catalogue or {}
     entry = catalogue.get(str(part_id)) if isinstance(catalogue, dict) else None
     return entry.get("guide_url") if isinstance(entry, dict) else None
 

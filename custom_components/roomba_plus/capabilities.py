@@ -39,7 +39,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
@@ -57,8 +57,11 @@ from .const import (
     get_robot_profile,
     has_clean_base,
 )
-from .models import ConnectionType, MapCapability
-from .reported_state import roomba_reported_state
+from .models import ConnectionType, MapCapability, RoombaConfigEntry
+from .reported_state import loaded_data, roomba_reported_state
+
+if TYPE_CHECKING:
+    from .models import RoombaData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -253,28 +256,30 @@ def compute(
 _PRIME_THING_SHADOW = "classic"
 
 
-def smart_scrub(entry: Any) -> bool | None:
+def smart_scrub(entry: RoombaConfigEntry) -> bool | None:
     """Whether the robot can scrub (4.9.0, Card I23), from `cap.scrub`.
 
     0 is no, 1 and up yes (ScrubSupport: software only, whole job, per
     room); None while the robot has not said, as on every Classic robot
     seen so far. The card offers Smart Scrub on `False` no more.
     """
-    data = getattr(entry, "runtime_data", None)
-    if getattr(data, "connection_type", None) is ConnectionType.CLOUD_ONLY:
-        shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None) or {}
+    data = loaded_data(entry)
+    if data is not None and data.connection_type is ConnectionType.CLOUD_ONLY:
+        shadows = getattr(data.prime_status_coordinator, "data", None) or {}
         cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
     else:
-        cap = roomba_reported_state(getattr(data, "roomba", None)).get("cap")
+        cap = roomba_reported_state(data.roomba if data is not None else None).get("cap")
     level = cap.get("scrub") if isinstance(cap, dict) else None
     return None if not isinstance(level, int) else level >= 1
 
 
-def _prime_pp_wet_lvl(entry: Any) -> int | None:
-    data = getattr(entry, "runtime_data", None)
-    if getattr(data, "connection_type", None) is not ConnectionType.CLOUD_ONLY:
+def _prime_pp_wet_lvl(entry: RoombaConfigEntry) -> int | None:
+    data = loaded_data(entry)
+    if data is None:
         return None
-    shadows = getattr(getattr(data, "prime_status_coordinator", None), "data", None) or {}
+    if data.connection_type is not ConnectionType.CLOUD_ONLY:
+        return None
+    shadows = getattr(data.prime_status_coordinator, "data", None) or {}
     cap = (shadows.get(_PRIME_THING_SHADOW) or {}).get("cap")
     level = cap.get("ppWetLvl") if isinstance(cap, dict) else None
     return level if isinstance(level, int) and not isinstance(level, bool) else None
@@ -408,23 +413,23 @@ def of_state(reported: Mapping[str, Any] | None) -> RobotCapabilities:
     return compute(ConnectionType.LOCAL_PUSH, reported, cloud=False)
 
 
-def of(entry: Any, reported: Mapping[str, Any] | None = None) -> RobotCapabilities:
+def of(entry: RoombaConfigEntry, reported: Mapping[str, Any] | None = None) -> RobotCapabilities:
     """The capabilities of an entry: the ones setup keeps current, or --
     for an entry set up without them -- computed from what is there."""
-    data = getattr(entry, "runtime_data", None)
-    caps = getattr(data, "capabilities", None)
+    data = loaded_data(entry)
+    caps = data.capabilities if data is not None else None
     if isinstance(caps, RobotCapabilities):
         return caps
-    transport = getattr(data, "connection_type", None)
+    transport = data.connection_type if data is not None else None
     if not isinstance(transport, ConnectionType):
         transport = ConnectionType.LOCAL_PUSH
-    sku = getattr(getattr(data, "prime_serial_info", None), "sku", None)
+    sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
     cloud = bool(getattr(entry, "data", None) and entry.data.get("irobot_username"))
     return compute(transport, reported, cloud=cloud, sku=sku if isinstance(sku, str) else None)
 
 
 def make_classic_listener(
-    entry: Any, hass: HomeAssistant | None = None
+    entry: RoombaConfigEntry, hass: HomeAssistant | None = None
 ) -> Callable[[Any], None]:
     """A roombapy message callback that keeps `capabilities` current.
 
@@ -492,7 +497,7 @@ def make_classic_listener(
         entry.async_create_task(
             hass, _async_note(hass, entry.entry_id), "roomba_plus_clean_base_seen"
         )
-        at_setup = getattr(entry.runtime_data, "capabilities_at_setup", None)
+        at_setup = entry.runtime_data.capabilities_at_setup
         if at_setup is not None and not at_setup.has_clean_base:
             reload_waiting = "the dock answered as a Clean Base"
             entry.async_on_unload(_cancel_reload)
@@ -505,7 +510,7 @@ def make_classic_listener(
         well after it connects does so after the reload too, and would
         otherwise be reloaded for as long as it runs."""
         nonlocal reload_waiting
-        at_setup = getattr(entry.runtime_data, "capabilities_at_setup", None)
+        at_setup = entry.runtime_data.capabilities_at_setup
         now = entry.runtime_data.capabilities
         if (
             hass is None or reload_waiting is not None or at_setup is None or now is None
@@ -570,11 +575,11 @@ async def _async_note(hass: HomeAssistant, entry_id: str) -> None:
         _LOGGER.debug("Capabilities: could not keep the Clean Base", exc_info=True)
 
 
-def note_prime(data: Any) -> None:
+def note_prime(data: RoombaData) -> None:
     """Keep a Prime robot's capabilities current from its status shadow."""
-    status = getattr(data, "prime_status_coordinator", None)
+    status = data.prime_status_coordinator
     current = (getattr(status, "data", None) or {}).get("ro-currentstate")
-    sku = getattr(getattr(data, "prime_serial_info", None), "sku", None)
+    sku = getattr(data.prime_serial_info if data is not None else None, "sku", None)
     fresh = compute(ConnectionType.CLOUD_ONLY, current, cloud=True, sku=sku)
     if fresh != data.capabilities:
         data.capabilities = fresh
@@ -582,9 +587,9 @@ def note_prime(data: Any) -> None:
         data.capabilities_at_setup = data.capabilities
 
 
-async def async_check_classification(hass: HomeAssistant, entry: Any) -> None:
+async def async_check_classification(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
     """At setup: compare with the last classification (E2). Never fails setup."""
-    caps = getattr(entry.runtime_data, "capabilities", None)
+    caps = entry.runtime_data.capabilities
     if caps is None:
         return
     try:
@@ -597,7 +602,7 @@ async def async_check_classification(hass: HomeAssistant, entry: Any) -> None:
 
 _STORE_VERSION = 1
 
-async def _forget_estcap_on_the_900_scale(hass: HomeAssistant, entry: Any) -> None:
+async def _forget_estcap_on_the_900_scale(hass: HomeAssistant, entry: RoombaConfigEntry) -> None:
     """An R6 or R11 robot leaves the 900 profile (4.7).
 
     The 900 profile divides estCap by 3.73 (1.87 for NiMH); the 600
@@ -607,13 +612,13 @@ async def _forget_estcap_on_the_900_scale(hass: HomeAssistant, entry: Any) -> No
     the next reading. The energy floor stays: on the new scale the
     reading is higher, so the floor never holds it back.
     """
-    data = getattr(entry, "runtime_data", None)
-    maintenance = getattr(data, "maintenance_store", None)
+    data = loaded_data(entry)
+    maintenance = data.maintenance_store if data is not None else None
     if maintenance is not None and maintenance.baseline_estcap is not None:
         maintenance.baseline_estcap = None
         await maintenance.async_save(hass, entry.entry_id)
         _LOGGER.info("%s: battery capacity baseline is learned again", entry.title)
-    learned = getattr(data, "robot_profile_store", None)
+    learned = data.robot_profile_store if data is not None else None
     if learned is not None and (
         learned.last_estcap_mah is not None or learned.estcap_noise_count
     ):

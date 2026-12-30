@@ -1,6 +1,6 @@
-"""The robot's reported state, read from a roombapy client (4.6.13).
+"""A config entry's runtime data and the robot's reported state (4.6.13).
 
-A LEAF MODULE. This one helper used to live in `__init__.py`, and sixteen
+A LEAF MODULE. `roomba_reported_state` used to live in `__init__.py`, and sixteen
 modules imported it from the package -- which made the package the hub
 of an import cycle through 33 modules (independent review, 28.11.).
 Here it imports nothing from the integration, so every module can use
@@ -10,7 +10,16 @@ anything that reads it from there.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry, RoombaData
+
+
+def loaded_data(entry: RoombaConfigEntry | None) -> RoombaData | None:
+    """The runtime data of this config entry; None while it is not set up
+    (setup failed or still runs), or without an entry."""
+    return cast("RoombaData | None", getattr(entry, "runtime_data", None))
 
 
 def roomba_reported_state(roomba: Any) -> dict[str, Any]:

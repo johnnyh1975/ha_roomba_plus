@@ -28,13 +28,14 @@ from .battery_wait import Room, needed_battery
 from .estimate_quality import mission_estimate_error, room_quality
 from .mission_estimate import overhead_sec
 from .mission_result import mission_outcome, named_rooms
-from .models import ConnectionType, prime_names_by_map, prime_names_for_history
+from .models import ConnectionType, RoombaConfigEntry, prime_names_by_map, prime_names_for_history
 from .prime_coordinator import prime_reported_state
 from .room_times import current_cleaning_mode, robot_default_mode, room_learning
 from .zone_naming import classic_region_names
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaData
 
 #: The mission fields every answer carries, in this order.
 _SUMMARY_FIELDS = (
@@ -43,7 +44,7 @@ _SUMMARY_FIELDS = (
 )
 
 
-def reported_state(data: Any) -> dict[str, Any]:
+def reported_state(data: RoombaData) -> dict[str, Any]:
     """The robot's reported state, Prime's assembled from its shadows."""
     try:
         # Classic first; on Prime it is {} and the shadows answer.
@@ -64,8 +65,8 @@ def _estimate(entry: Any, room: str) -> int | None:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def _cache(data: Any) -> dict[str, float]:
-    profile = getattr(data, "robot_profile_store", None)
+def _cache(data: RoombaData) -> dict[str, float]:
+    profile = data.robot_profile_store
     cache = getattr(profile, "room_estimate_cache", None)
     return cache if isinstance(cache, dict) else {}
 
@@ -82,18 +83,18 @@ def rooms_of(hass: HomeAssistant, entry: Any) -> list[dict[str, Any]]:
     return [room for room, _known_as in _rooms_known_as(hass, entry)]
 
 
-def rooms_read_at(data: Any) -> str | None:
+def rooms_read_at(data: RoombaData) -> str | None:
     """When a Classic robot's rooms and maps were read from the account
     (4.9.2), as an ISO time.
 
     Without the cloud they are the last ones it named, days old perhaps;
     a card can say so. None without an account's rooms, and on Prime,
     whose room names are read again every 15 minutes."""
-    read_at = getattr(getattr(data, "cloud_coordinator", None), "maps_read_at", None)
+    read_at = getattr(data.cloud_coordinator, "maps_read_at", None)
     return read_at.isoformat() if isinstance(read_at, datetime.datetime) else None
 
 
-def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any], str]]:
+def _rooms_known_as(hass: HomeAssistant, entry: RoombaConfigEntry) -> list[tuple[dict[str, Any], str]]:
     """`rooms_of`, each with the name the mission records and the
     estimates know it by (the account's on Classic, the shown one on
     Prime)."""
@@ -109,14 +110,14 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
     if data.connection_type is ConnectionType.CLOUD_ONLY:
         # EACH MAP'S OWN ROOMS (#321): the same number is a room on each
         # of two floors, under two names.
-        maps = getattr(data, "prime_room_map_ids", None) or {}
+        maps = data.prime_room_map_ids or {}
         by_map = prime_names_by_map(data)
         regions_known = [
             (rid, map_id, name)
             for map_id, names in by_map.items() for rid, name in names.items()
         ] + [
             (rid, maps.get(rid), name)
-            for rid, name in (getattr(data, "prime_room_names", None) or {}).items()
+            for rid, name in (data.prime_room_names or {}).items()
             if rid not in by_map.get(maps.get(rid) or "", {})
         ]
         for rid, map_id, name in sorted(regions_known, key=lambda r: (str(r[0]), str(r[1]))):
@@ -126,7 +127,7 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
         # The room select's rooms, by its names (#292): the account's
         # names alone left out the rooms named in Roomba+ and listed a
         # room under a name `clean_room` sends elsewhere.
-        cloud = getattr(data, "cloud_coordinator", None)
+        cloud = data.cloud_coordinator
         regions = [r for r in getattr(cloud, "regions", None) or [] if isinstance(r, dict)]
         by_id = {str(r.get("id") or r.get("region_id") or ""): r for r in regions}
         options = getattr(entry, "options", None) or {}
@@ -159,10 +160,10 @@ def _rooms_known_as(hass: HomeAssistant, entry: Any) -> list[tuple[dict[str, Any
     return out
 
 
-def _names_for(data: Any, map_id: str | None) -> dict[str, str]:
+def _names_for(data: RoombaData, map_id: str | None) -> dict[str, str]:
     """{region id: name} for a record's room ids: its map's, then every map's."""
     names = prime_names_for_history(data, map_id)
-    cloud = getattr(data, "cloud_coordinator", None)
+    cloud = data.cloud_coordinator
     for by_map in (getattr(cloud, "regions_by_pmap", None) or {}).values():
         if isinstance(by_map, dict):
             for rid, name in by_map.items():
@@ -170,7 +171,7 @@ def _names_for(data: Any, map_id: str | None) -> dict[str, str]:
     return names
 
 
-def mission_summary(data: Any, record: MissionRecord) -> dict[str, Any]:
+def mission_summary(data: RoombaData, record: MissionRecord) -> dict[str, Any]:
     """One stored mission, in the shape every answer uses."""
     out: dict[str, Any] = {key: getattr(record, key) for key in _SUMMARY_FIELDS}
     outcome = mission_outcome(record) or {}
@@ -191,7 +192,7 @@ def mission_summary(data: Any, record: MissionRecord) -> dict[str, Any]:
     return out
 
 
-def mission_detail(data: Any, record: MissionRecord) -> dict[str, Any]:
+def mission_detail(data: RoombaData, record: MissionRecord) -> dict[str, Any]:
     """mission_summary() plus the battery and what the run taught (B9, B12)."""
     out = mission_summary(data, record)
     for key in (
@@ -219,10 +220,10 @@ def mission_detail(data: Any, record: MissionRecord) -> dict[str, Any]:
 
 
 def missions_of(
-    data: Any, *, limit: int = 20, days: int | None = None
+    data: RoombaData, *, limit: int = 20, days: int | None = None
 ) -> list[dict[str, Any]]:
     """The newest stored missions first, at most `limit`, within `days`."""
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     records = list(store.records) if store is not None else []
     since = (
         dt_util.utcnow() - datetime.timedelta(days=days) if days is not None else None
@@ -239,9 +240,9 @@ def missions_of(
     return out
 
 
-def find_mission(data: Any, mission_id: str | None) -> MissionRecord | None:
+def find_mission(data: RoombaData, mission_id: str | None) -> MissionRecord | None:
     """A stored mission by id, or the newest one."""
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     records = list(store.records) if store is not None else []
     if mission_id is None:
         return records[-1] if records else None
@@ -250,7 +251,7 @@ def find_mission(data: Any, mission_id: str | None) -> MissionRecord | None:
 
 def plan_clean(
     hass: HomeAssistant,
-    entry: Any,
+    entry: RoombaConfigEntry,
     rooms: list[str] | None = None,
     *,
     end_by: datetime.datetime | None = None,
@@ -275,7 +276,7 @@ def plan_clean(
     now = dt_util.utcnow()
     known = {r["name"].casefold(): (r, known_as) for r, known_as in _rooms_known_as(hass, entry)}
     keys: list[Room] = []
-    store: MissionStore | None = getattr(data, "mission_store", None)
+    store: MissionStore | None = data.mission_store
     past = mission_estimate_error(store.records if store is not None else [])
     planned: list[dict[str, Any]] = []
     unknown: list[str] = []

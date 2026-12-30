@@ -7,6 +7,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
+from tests.runtime_data import runtime_data
 
 
 class TestSegmentMappingIsRead:
@@ -280,7 +281,7 @@ class TestAreaForRoom:
     def _entry(self, prime, **data):
         from custom_components.roomba_plus.models import ConnectionType
 
-        runtime = SimpleNamespace(
+        runtime = runtime_data(
             connection_type=ConnectionType.CLOUD_ONLY if prime else ConnectionType.LOCAL_PUSH,
             **data,
         )

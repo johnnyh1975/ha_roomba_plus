@@ -94,7 +94,7 @@ def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
     a tank is pulled. That is a working sensor and this stays. Until
     then it is documented as unreliable rather than quietly trusted,
     which is the difference between a caveat and a lie."""
-    coordinator = getattr(config_entry.runtime_data, "prime_status_coordinator", None)
+    coordinator = config_entry.runtime_data.prime_status_coordinator
     data = getattr(coordinator, "data", None) or {}
     current = data.get("ro-currentstate") or {}
     return "tankPresent" in current
@@ -103,7 +103,7 @@ def _prime_reports_tank(config_entry: RoombaConfigEntry) -> bool:
 def _prime_current_state(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
     """The robot's `ro-currentstate` as the status coordinator last read
     it, or None while it has none yet."""
-    coordinator = getattr(config_entry.runtime_data, "prime_status_coordinator", None)
+    coordinator = config_entry.runtime_data.prime_status_coordinator
     data = getattr(coordinator, "data", None) or {}
     current = data.get("ro-currentstate")
     return current if isinstance(current, dict) else None
@@ -331,9 +331,7 @@ class _FollowsPrimeShadows(IRobotEntity):
         await super().async_added_to_hass()
         if self.vacuum is not None:
             return
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_status_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_status_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.async_write_ha_state)
@@ -702,7 +700,7 @@ class RoombaMaintenanceDue(IRobotEntity, BinarySensorEntity):
 
     def _due_entries(self) -> list[Any] | None:
         """The due or overdue parts to replace, or None without entries."""
-        tracker = getattr(self._entry.runtime_data, "maintenance", None)
+        tracker = self._entry.runtime_data.maintenance
         if tracker is None:
             return None
         return [
@@ -1140,7 +1138,7 @@ class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
 
     _attr_entity_category = None  # reclassified DIAG→MAIN (v2.6.0)
 
-    def __init__(self, roomba: Any, blid: str, config_entry: Any) -> None:
+    def __init__(self, roomba: Any, blid: str, config_entry: RoombaConfigEntry) -> None:
         super().__init__(roomba, blid, config_entry)
         self._attr_unique_id = f"{self.robot_unique_id}_demand_clean_blocked"
 
@@ -1152,7 +1150,7 @@ class RoombaDemandCleanBlocked(_FollowsPrimeShadows, BinarySensorEntity):
         single source of truth for gate logic.
         """
         data = self._config_entry.runtime_data
-        dtm = getattr(data, "dirt_threshold_manager", None)
+        dtm = data.dirt_threshold_manager
         if dtm is None:
             return None
         blocked, _ = dtm.gate_blocked()
@@ -2036,9 +2034,7 @@ class PrimeQuietHoursSensor(IRobotEntity, BinarySensorEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        coordinator = getattr(
-            self._config_entry.runtime_data, "prime_schedule_coordinator", None
-        )
+        coordinator = self._config_entry.runtime_data.prime_schedule_coordinator
         if coordinator is not None:
             self.async_on_remove(
                 coordinator.async_add_listener(self.schedule_update_ha_state)

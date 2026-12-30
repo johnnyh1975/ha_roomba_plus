@@ -44,14 +44,17 @@ them: the key depends on that count.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import capabilities
 from .prime_coordinator import get_prime_capability_flags
-from .reported_state import roomba_reported_state
+from .reported_state import loaded_data, roomba_reported_state
+
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
 
 __all__ = [
     "SIGNAL_SUCTION_PICK",
@@ -75,18 +78,18 @@ SIGNAL_SUCTION_PICK = "roomba_plus_suction_pick_{}"
 SIGNAL_WETNESS_PICK = "roomba_plus_wetness_pick_{}"
 
 
-def last_start_command(config_entry: Any) -> dict[str, Any] | None:
+def last_start_command(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
     """The robot's last command when it was a `start`, else None.
 
     Prime keeps it in the `rw-software` named shadow, Classic in its
     ordinary state. Only a `start` counts: `drypad` and `washpad` carry
     regions and a mode too, and neither is a cleaning choice.
     """
-    data = getattr(config_entry, "runtime_data", None)
-    coordinator = getattr(data, "prime_status_coordinator", None)
+    data = loaded_data(config_entry)
+    coordinator = data.prime_status_coordinator if data is not None else None
     shadows = getattr(coordinator, "data", None)
     if not isinstance(shadows, dict):
-        roomba = getattr(data, "roomba", None)
+        roomba = data.roomba if data is not None else None
         state = roomba_reported_state(roomba) if roomba is not None else None
         if isinstance(state, dict):
             shadows = {"rw-software": {"lastCommand": state.get("lastCommand")}}
@@ -167,9 +170,9 @@ def _has_suction_levels(config_entry: Any) -> bool:
     return bool(suction_levels(config_entry))
 
 
-def _standing_pick(config_entry: Any, attr: str) -> int | None:
+def _standing_pick(config_entry: RoombaConfigEntry, attr: str) -> int | None:
     """The pick in `attr` while no start has followed it, else None."""
-    pick = getattr(getattr(config_entry, "runtime_data", None), attr, None)
+    pick = getattr(loaded_data(config_entry), attr, None)
     if not isinstance(pick, tuple) or not isinstance(pick[0], int):
         return None
     marker = start_marker(config_entry)
@@ -197,7 +200,7 @@ def prime_suction_choice(config_entry: Any) -> int | None:
 
 
 def set_prime_suction_pick(
-    hass: HomeAssistant | None, config_entry: Any, level: int, base: Any = ...,
+    hass: HomeAssistant | None, config_entry: RoombaConfigEntry, level: int, base: Any = ...,
 ) -> None:
     """Pick `level`, tied to the robot's last start (or to `base`, when
     a restored pick names the start it was made after)."""
@@ -258,7 +261,7 @@ def prime_wetness_choice(config_entry: Any) -> int | None:
 
 
 def set_prime_wetness_pick(
-    hass: HomeAssistant | None, config_entry: Any, level: int, base: Any = ...,
+    hass: HomeAssistant | None, config_entry: RoombaConfigEntry, level: int, base: Any = ...,
 ) -> None:
     """Pick the pad wetness `level`, tied as the suction pick is."""
     data = config_entry.runtime_data

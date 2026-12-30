@@ -226,8 +226,8 @@ class IRobotEntity(Entity):
         missing model/serial is a real, visible gap, but never a
         reason to fail entity setup outright."""
         data = config_entry.runtime_data
-        serial_info = getattr(data, "prime_serial_info", None)
-        status_coordinator = getattr(data, "prime_status_coordinator", None)
+        serial_info = data.prime_serial_info
+        status_coordinator = data.prime_status_coordinator
         coordinator_data = getattr(status_coordinator, "data", None) or {}
         software_shadow = coordinator_data.get("rw-software") or {}
 

@@ -38,10 +38,12 @@ from .battery_estimate import estimated_level
 from .command_watch import mission_status
 from .const import DOMAIN, EVENT_START_TIMEOUT, EVENT_START_WAITING
 from .mission_handoff import WAITING_DOCK
+from .reported_state import loaded_data
 from .robot_log import robot_logger
 
 if TYPE_CHECKING:
     from .mission_store import MissionStore
+    from .models import RoombaConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -194,7 +196,7 @@ STARTED_JUST_BEFORE: Final = timedelta(seconds=90)
 class BatteryWait:
     """The one start a robot waits to have the battery for."""
 
-    def __init__(self, hass: HomeAssistant, config_entry: Any) -> None:
+    def __init__(self, hass: HomeAssistant, config_entry: RoombaConfigEntry) -> None:
         self._hass = hass
         self._entry = config_entry
         self.needed: int | None = None
@@ -249,7 +251,7 @@ class BatteryWait:
         return True
 
     def _ready_entity(self) -> str | None:
-        blid = getattr(self._entry.runtime_data, "blid", None)
+        blid = self._entry.runtime_data.blid
         return er.async_get(self._hass).async_get_entity_id(
             "binary_sensor", DOMAIN, f"roomba_plus_{blid}_ready_for_mission",
         )
@@ -273,7 +275,7 @@ class BatteryWait:
         """The level now: carried forward from the last report (4.9.0,
         battery_estimate.py), else the one reported."""
         data = self._entry.runtime_data
-        store: MissionStore | None = getattr(data, "mission_store", None)
+        store: MissionStore | None = data.mission_store
         records = list(store.records) if store is not None else []
         estimate = estimated_level(data, time.time(), robot_rate(records))
         if estimate is not None:
@@ -423,17 +425,17 @@ class BatteryWait:
             self._changed()
 
 
-def waiting_start(config_entry: Any) -> dict[str, Any] | None:
+def waiting_start(config_entry: RoombaConfigEntry) -> dict[str, Any] | None:
     """What the vacuum shows as `waiting_start` (I34): the start waiting
     for the battery, else one the blocking sensors hold back, else None.
 
     Neither is kept across a restart of Home Assistant, so after one this
     is None, as the start is gone."""
-    data = getattr(config_entry, "runtime_data", None)
-    wait: BatteryWait | None = getattr(data, "battery_wait", None)
+    data = loaded_data(config_entry)
+    wait: BatteryWait | None = data.battery_wait if data is not None else None
     if wait is not None and (shown := wait.as_attribute()) is not None:
         return shown
-    blocking = getattr(data, "blocking_manager", None)
+    blocking = data.blocking_manager if data is not None else None
     # By `queued_since`: the manager says it queued before its listeners
     # are in place, so `is_queued` is still False when it tells.
     if blocking is not None and blocking.queued_since is not None:

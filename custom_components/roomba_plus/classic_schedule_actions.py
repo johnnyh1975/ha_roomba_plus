@@ -35,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -66,6 +66,9 @@ from .schedules import (
     schedule2_schedules,
 )
 
+if TYPE_CHECKING:
+    from .models import RoombaConfigEntry
+
 # GUARDED, as in __init__.py: a missing roombapy must reach the repair
 # that names the conflict rather than fail the import here.
 try:
@@ -89,8 +92,8 @@ _POLL_S: Final = 0.25
 SCHEDULE2_MIN_GAP_MIN: Final = SAME_DAY_GAP_H * 60
 
 
-def _reported(config_entry: Any) -> dict[str, Any]:
-    return roomba_reported_state(getattr(config_entry.runtime_data, "roomba", None))
+def _reported(config_entry: RoombaConfigEntry) -> dict[str, Any]:
+    return roomba_reported_state(config_entry.runtime_data.roomba)
 
 
 def _state(config_entry: Any) -> tuple[str, Any]:
@@ -280,9 +283,9 @@ def _check_size(entries: list[Any]) -> None:
 # ── Writing, and reading back ────────────────────────────────────────────
 
 
-async def write_schedule(config_entry: Any, key: str, schedule: Any) -> bool:
+async def write_schedule(config_entry: RoombaConfigEntry, key: str, schedule: Any) -> bool:
     """Send the schedule; True once the robot reports it back."""
-    roomba = getattr(config_entry.runtime_data, "roomba", None)
+    roomba = config_entry.runtime_data.roomba
     if roomba is None:
         raise ServiceValidationError(
             "Not connected to the robot.",
