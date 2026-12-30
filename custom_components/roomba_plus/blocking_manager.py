@@ -141,6 +141,7 @@ class BlockingManager:
             "entry_id": self._entry.entry_id,
             "name": getattr(self._entry, "title", None),
             "blocking_entities": self.blocking_entities,
+            "unreadable_entities": self.unreadable_entities,
             "waited_sec": waited,
             "reason": "cancelled",
         })
@@ -168,6 +169,32 @@ class BlockingManager:
                 blocking.append(eid)
         return blocking
 
+    @property
+    def unreadable_entities(self) -> list[str]:
+        """Configured sensors that say nothing: unavailable, unknown, or
+        gone, such as after a rename (4.9.2, L5).
+
+        THEY DO NOT BLOCK, and that stays: a dead battery in a door
+        contact would keep the robot in for good. But a start past a
+        sensor nobody could read looked like one past a closed door."""
+        unreadable = []
+        for eid in self._entry.options.get(CONF_BLOCKING_SENSORS, []):
+            state = self._hass.states.get(eid)
+            if state is None or state.state in _UNUSABLE_STATES:
+                unreadable.append(eid)
+        return unreadable
+
+    def warn_of_unreadable(self) -> None:
+        """Name the sensors a start is about to pass unread."""
+        unreadable = self.unreadable_entities
+        if unreadable:
+            robot_logger(_LOGGER, self._entry).warning(
+                "starting although these blocking sensors cannot be read: %s. "
+                "A sensor that is unavailable or no longer exists does not "
+                "block a start; check it, or remove it under Configure → "
+                "Blocking sensors", ", ".join(unreadable),
+            )
+
     # ── Main entry point ──────────────────────────────────────────────────────
 
     async def check_and_start(
@@ -182,6 +209,8 @@ class BlockingManager:
             override: When True, start immediately regardless of sensor state.
         """
         if override or not self.blocking_entities:
+            if not override:
+                self.warn_of_unreadable()
             await self._do_start(rooms)
             return
 
@@ -198,6 +227,7 @@ class BlockingManager:
                     "entry_id": self._entry.entry_id,
                     "name": getattr(self._entry, "title", None),
                     "blocking_entities": self.blocking_entities,
+                    "unreadable_entities": self.unreadable_entities,
                     "rooms": list(rooms) if rooms else None,
                 },
             )
@@ -276,6 +306,7 @@ class BlockingManager:
             return  # Cancelled between check and execution
         rooms = self._queued_rooms
         self.cancel_queue()
+        self.warn_of_unreadable()
         await self._do_start(rooms)
 
     async def _run_timeout(self, seconds: int) -> None:
@@ -300,6 +331,7 @@ class BlockingManager:
                 "entry_id": self._entry.entry_id,
                 "name": getattr(self._entry, "title", None),
                 "blocking_entities": blocking,
+                "unreadable_entities": self.unreadable_entities,
                 "waited_sec": seconds,
                 "reason": "max_wait",
             })

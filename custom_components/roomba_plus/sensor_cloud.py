@@ -37,7 +37,7 @@ from .const import (
 )
 from .entity import IRobotEntity
 from .models import RoombaConfigEntry
-from .cloud_coordinator import IrobotCloudCoordinator
+from .cloud_coordinator import IrobotCloudCoordinator, first_known
 from .sensor_helpers import (
     _raw_wifi_floor,
     _raw_wifi_quality_pct,
@@ -251,7 +251,7 @@ def _raw_cleaning_speed(records: list[dict[str, Any]]) -> StateType:
     speeds = []
     for r in records:
         sqft = r.get("sqft")
-        run_m = r.get("runM") or r.get("durationM")
+        run_m = first_known(r, "runM", "durationM")
         if sqft is not None and run_m and float(run_m) > 0:
             m2_per_min = float(sqft) * SQFT_TO_M2 / float(run_m)
             speeds.append(m2_per_min)
@@ -279,6 +279,31 @@ def _raw_dirt_density(records: list[dict[str, Any]]) -> StateType:
     return round(_statistics.median(densities), 3)
 
 
+#: A break this long, and how many cleans after it, the trends leave out.
+_LONG_BREAK_SEC = 7 * 86400
+_CATCH_UP_CLEANS = 3
+
+
+def _without_catch_up_cleans(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`records` (newest first) without the first cleans after a long break:
+    they clear an abnormally dirty floor, which is no trend.
+
+    Newest first, the cleans after a break stand before it in the list.
+    A record without a time is kept and ends no break.
+    """
+    left_out: set[int] = set()
+    newer_ts: float | None = None
+    for i, record in enumerate(records):
+        ts_raw = record.get("startTime") or record.get("timestamp")
+        if not ts_raw:
+            continue
+        ts = float(ts_raw)
+        if newer_ts is not None and newer_ts - ts > _LONG_BREAK_SEC:
+            left_out.update(range(max(0, i - _CATCH_UP_CLEANS), i))
+        newer_ts = ts
+    return [r for i, r in enumerate(records) if i not in left_out]
+
+
 def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
     """Dirt density trend: rising / stable / falling / unknown.
 
@@ -297,31 +322,13 @@ def _raw_dirt_density_trend(records: list[dict[str, Any]]) -> StateType:
     Records must be newest-first (cloud API order), as there.
     """
     filtered: list[float] = []
-    prev_ts: float | None = None
-    skip_remaining = 0
-
-    for r in records:
-        ts_raw = r.get("startTime") or r.get("timestamp")
-        ts = float(ts_raw) if ts_raw else None
-        if ts is not None and prev_ts is not None:
-            # The first cleans after a long absence are catching-up runs
-            # on an abnormally dirty floor -- exactly the false "rising"
-            # this classifier must not report as brush wear.
-            if (prev_ts - ts) / 86400 > 7:
-                skip_remaining = 3
-        if skip_remaining > 0:
-            skip_remaining -= 1
-            if ts is not None:
-                prev_ts = ts
-            continue
+    for r in _without_catch_up_cleans(records):
         # Same formula as `_raw_dirt_density`, inline: a shared helper
         # for five lines would be a third place to keep in step.
         dirt = r.get("dirt")
         sqft = r.get("sqft")
         if dirt is not None and sqft and float(sqft) > 0:
             filtered.append(float(dirt) / (float(sqft) * SQFT_TO_M2))
-        if ts is not None:
-            prev_ts = ts
 
     if len(filtered) < 6:
         return "unknown"
@@ -381,8 +388,10 @@ def _raw_recharge_fraction(records: list[dict[str, Any]]) -> StateType:
     """
     fractions = []
     for r in records:
-        chrg_m = r.get("chrgM") or r.get("recharge_min")
-        dur_m  = r.get("durationM") or r.get("duration_min")
+        # A mission without a recharge says 0, which is a figure (#343):
+        # dropped, only the missions that recharged were left to count.
+        chrg_m = first_known(r, "chrgM", "recharge_min")
+        dur_m  = first_known(r, "durationM", "duration_min")
         if chrg_m is not None and dur_m and float(dur_m) > 0:
             fractions.append(float(chrg_m) / float(dur_m) * 100)
     if not fractions:
@@ -403,31 +412,11 @@ def _raw_cleaning_speed_trend(records: list[dict[str, Any]]) -> StateType:
     """
     # Build speed series newest-first (records are already newest-first)
     filtered = []
-    prev_ts: float | None = None
-    skip_remaining = 0
-
-    for r in records:
-        ts_raw = r.get("startTime") or r.get("timestamp")
-        ts = float(ts_raw) if ts_raw else None
-
-        if prev_ts is not None and ts is not None:
-            gap_days = (prev_ts - ts) / 86400
-            if gap_days > 7:
-                skip_remaining = 3  # skip next 3 after the gap
-
-        if skip_remaining > 0:
-            skip_remaining -= 1
-            if ts is not None:
-                prev_ts = ts
-            continue
-
+    for r in _without_catch_up_cleans(records):
         sqft = r.get("sqft")
-        run_m = r.get("runM") or r.get("durationM")
+        run_m = first_known(r, "runM", "durationM")
         if sqft is not None and run_m and float(run_m) > 0:
             filtered.append(float(sqft) / float(run_m))
-
-        if ts is not None:
-            prev_ts = ts
 
     if len(filtered) < 6:
         return "unknown"
@@ -679,8 +668,16 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
         self._attr_unique_id = f"{self.robot_unique_id}_cleaning_analytics_30d"
 
     @property
+    def _runtime_stats(self) -> dict[str, Any]:
+        """The window's totals, where the coordinator puts them: under
+        `mission_history`. Read one level up, the sensor stayed unknown
+        on every Classic robot (#342)."""
+        history = (self._coordinator.data or {}).get("mission_history") or {}
+        return history.get("runtimeStats") or {}
+
+    @property
     def native_value(self) -> StateType:
-        sqft = (self._coordinator.data.get("runtimeStats") or {}).get("sqft")
+        sqft = self._runtime_stats.get("sqft")
         if sqft is None:
             return None
         return round(float(sqft) * SQFT_TO_M2, 1)
@@ -688,7 +685,7 @@ class RoombaCleaningAnalytics30dSensor(_ConsolidatedCloudSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs: dict[str, Any] = {}
-        stats = (self._coordinator.data.get("runtimeStats") or {})
+        stats = self._runtime_stats
         hr = stats.get("hr")
         mn = stats.get("min")
         if hr is not None and mn is not None:

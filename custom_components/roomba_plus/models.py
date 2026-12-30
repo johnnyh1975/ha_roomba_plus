@@ -505,6 +505,9 @@ class RoombaData:
     #: The mission's state and who hears of its start and end (4.9-1,
     #: mission_flow.py). Classic; made at setup before the platforms.
     mission_flow: "MissionFlow | None" = None
+    #: Missions that ended and whose record still waits for the robot's
+    #: counters (mission_counters.py), by record id. Classic.
+    ended_missions_waiting: set[str] = field(default_factory=set)
     # v2.8.0 ARC1 — CloudMissionArchive (cloud + any map_capability)
     mission_archive: "MissionArchive | None" = None  # noqa: F821 — TYPE_CHECKING forward reference, pyflakes/ruff scope limitation
     #: Prime's own archive (4.6.0, A4): mission records beyond the mission

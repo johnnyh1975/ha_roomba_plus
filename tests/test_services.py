@@ -4022,7 +4022,9 @@ class TestTheResponseActions:
                 patch.object(svc.mission_queries, "find_mission", return_value={"id": "m"}), \
                 patch.object(svc.mission_queries, "mission_detail", return_value={"id": "m", "x": 1}), \
                 patch.object(svc.mission_queries, "plan_clean", return_value={"total_sec": 1}) as plan:
-            assert await svc.async_handle_get_rooms(self._call()) == {"rooms": [{"id": "1"}]}
+            assert await svc.async_handle_get_rooms(self._call()) == {
+                "rooms": [{"id": "1"}], "read_at": None,
+            }
             assert await svc.async_handle_get_missions(self._call(limit=5, days=3)) == {
                 "missions": [{"id": "m"}],
             }
@@ -4817,13 +4819,34 @@ class TestRetryOnTheMissionsMap:
         ({"requested_map_id": "UP"}, ["UP/4", "UP/zid_4"]),
         # A record from before 4.9.1, with the map the cloud gave it.
         ({"pmaps_info": [{"pmap_id": "UP"}]}, ["UP/4", "UP/zid_4"]),
-        ({}, ["Bath", "Litter"]),
+        # No map in the record: only one has all the mission's rooms (4.9.2).
+        ({}, ["UP/4", "UP/zid_4"]),
         ({"requested_map_id": "DOWN"}, ["Bath", "Litter"]),
     ])
     async def test_classic(self, where, asked):
         assert await self._asked(
             self._classic(), zones=["Office", "Bath", "Litter"],
             last_cleaned_rooms=["Office"], **where) == asked
+
+    @pytest.mark.parametrize(("rooms", "asked"), [
+        (["Hall", "Bath"], None),          # on both maps: which was it?
+        (["Hall", "Attic"], None),         # on neither
+        (["Hall", "Kitchen", "Bath"], ["Kitchen", "Bath"]),   # only on the active one
+    ])
+    async def test_classic_without_a_map_is_asked_not_guessed(self, rooms, asked):
+        """4.9.2: a "Bath" left out upstairs was cleaned downstairs when
+        the record did not say where the mission ran."""
+        data = self._classic()
+        maps = data.cloud_coordinator.region_names_by_type
+        maps["DOWN"]["rid"] |= {"2": "Kitchen", "3": "Hall"}
+        maps["UP"]["rid"]["6"] = "Hall"
+        cleaned = ["Hall"]
+        if asked:
+            assert await self._asked(data, zones=rooms, last_cleaned_rooms=cleaned) == asked
+            return
+        with pytest.raises(HAServiceValidationError) as err:
+            await self._asked(data, zones=rooms, last_cleaned_rooms=cleaned)
+        assert err.value.translation_key == "retry_other_map"
 
     async def test_a_room_its_map_no_longer_has_is_refused(self):
         with pytest.raises(HAServiceValidationError) as err:

@@ -62,6 +62,7 @@ The library writes nothing. Roomba+ does, and this is the list:
 | `roomba_plus_robot_profile` | model, battery type, capacity |
 | `roomba_plus_zones` | your zone names and aliases |
 | `roomba_plus_roomseg` | room ids and names |
+| `roomba_plus_cloud_maps` | the rooms, zones and maps of your iRobot account as last read (Classic with your iRobot login), with the time, so they are there when iRobot's cloud is not; removed when you take the account off the robot |
 | `roomba_plus_geometry`, `_grid`, `_outline` | map geometry for rendering |
 | `roomba_plus_trajectories` | where the robot drove, for the map trail |
 | `roomba_plus_dirt_threshold` | learned per-room dirt levels |
@@ -103,6 +104,9 @@ The robot itself stays on the local connection either way.
 | Consumable parts | Every 6 hours |
 | Schedules, room names, quiet hours, favorites | Every 15 minutes |
 
+While a robot is unavailable, Roomba+ also asks for its status itself: at once,
+then after 1, 2, 4 and 8 minutes, then every 15 minutes, until it is back.
+
 A command from Home Assistant goes out at once; the state change it causes
 arrives by push. A Classic robot without an account generates no traffic beyond
 its own local connection.
@@ -142,6 +146,10 @@ them.
 - **Map geometry** — room outlines and sizes, which is a floor plan
 - **Mission history** — when the robot ran, for how long, and where
 - **Capability flags and firmware versions** — identifies the model, not you
+- **The last log lines of Roomba+ and its libraries** (`recent_log`): up to
+  300 lines and the 50 latest warnings and errors with how often each came,
+  kept in memory since Home Assistant started. The address of the robot,
+  the account, passwords, tokens and robot ids are redacted; room names stay
 - **Commands Roomba+ sent**: the last dozen, with their time,
   the rooms or zones named, and whether each reached the broker. This is
   what makes "it did nothing and reported no error" diagnosable at all

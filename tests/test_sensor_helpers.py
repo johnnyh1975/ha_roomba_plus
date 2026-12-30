@@ -809,6 +809,7 @@ from unittest.mock import AsyncMock
 import pytest
 from custom_components.roomba_plus import switch as sw
 import datetime as _dt
+from homeassistant.util import dt as dt_util
 from custom_components.roomba_plus import sensor_helpers as sh
 
 
@@ -1128,9 +1129,29 @@ class TestStoreBackedHelpers:
     def test_the_most_common_hour_is_the_likely_window(self):
         store = MagicMock()
         store.presence_windows.return_value = [
-            SimpleNamespace(started_at=_dt.datetime(2026, 9, d, 10)) for d in (1, 2, 3)
-        ] + [SimpleNamespace(started_at=_dt.datetime(2026, 9, 4, 18))]
+            SimpleNamespace(ended_at=_dt.datetime(2026, 9, d, 10, tzinfo=dt_util.DEFAULT_TIME_ZONE))
+            for d in (1, 2, 3)
+        ] + [SimpleNamespace(ended_at=_dt.datetime(2026, 9, 4, 18, tzinfo=dt_util.DEFAULT_TIME_ZONE))]
         assert sh._next_likely_clean_window(_ent(mission_store=store)).hour == 10
+
+    def test_the_likely_window_is_a_local_time(self):
+        """#341 (@BookCatKid): cleaning at 11:00 in Los Angeles, expected
+        at 19:00. The clean before ended past 12:00: the next one's start
+        is what counts."""
+        zone = dt_util.get_time_zone("America/Los_Angeles")
+        before = dt_util.DEFAULT_TIME_ZONE
+        dt_util.set_default_time_zone(zone)
+        try:
+            store = MagicMock()
+            store.presence_windows.return_value = [
+                SimpleNamespace(
+                    started_at=_dt.datetime(2026, 12, d, 20, 30, tzinfo=_dt.UTC),
+                    ended_at=_dt.datetime(2026, 12, d + 1, 19, 0, 3, tzinfo=_dt.UTC),
+                ) for d in (24, 25, 26, 27)
+            ]
+            assert sh._next_likely_clean_window(_ent(mission_store=store)).hour == 11
+        finally:
+            dt_util.set_default_time_zone(before)
 
 
 class TestNetinfoAddress:

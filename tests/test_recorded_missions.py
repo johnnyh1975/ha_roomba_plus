@@ -775,10 +775,12 @@ class TestACleanBase:
     async def test_stuck_then_a_manual_empty(self, hass, monkeypatch, freezer, enable_custom_integrations):
         """@charchess's j7+: error 1010 on the way home at 6 %, then put on
         the dock by hand. The button press is a mission of its own
-        (`initiator: manual`) and leaves the failed one as it was."""
+        (`initiator: manual`) and leaves the failed one as it was. The
+        robot counts that one as failed (`nMssnF` 150 -> 151): it cleaned
+        nothing, and is not a completed mission (#339)."""
         played = await _play(hass, monkeypatch, "classic_j7_stuck_then_manual_evac.json", freezer=freezer)
         assert [i for _t, i in played.started] == ["localApp", "manual"]
-        assert [r for _t, r in played.completed] == ["stuck_and_abandoned", "completed"]
+        assert [r for _t, r in played.completed] == ["stuck_and_abandoned", "cancelled"]
         assert played.flow == ["MissionStarted", "MissionEnded"] * 2
         failed, manual = played.records
         assert (failed["result"], failed["error_code"]) == ("stuck_and_abandoned", 1010)

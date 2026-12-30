@@ -168,7 +168,7 @@ def _rec(done="done", done_raw="done", pause_id=0, chrgs=0, evacs=0,
         "timestamp": timestamp,
     }
     if classified is None:
-        from custom_components.roomba_plus.cloud_coordinator import classify_mission_result
+        from custom_components.roomba_plus.mission_rules import classify_mission_result
         classified = classify_mission_result(r)
     r["classified_result"] = classified
     return r

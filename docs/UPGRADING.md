@@ -10,29 +10,80 @@ are listed; most releases need nothing beyond updating.
 
 | Your version | Read |
 |---|---|
-| 4.9.0 | [4.9.1](#v491--from-v490) |
-| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1 |
-| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0 and 4.9.1 |
-| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
-| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0, 4.9.0 and 4.9.1 |
+| 4.9.1 | [4.9.2](#v492--from-v491) |
+| 4.9.0 | [4.9.1](#v491--from-v490), then 4.9.2 |
+| 4.8.x | [4.9.0](#v490--from-v48x), then 4.9.1 and 4.9.2 |
+| 4.7.x | [4.8.0](#v480--from-v47x), then 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.13 | [4.7.0](#v470--from-v46x), then 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.12 | [4.6.13](upgrading/4.6.md#v4613--from-v4612), then 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.11 | [4.6.12](upgrading/4.6.md#v4612--from-v4611), then 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.10 | [4.6.11](upgrading/4.6.md#v4611--from-v4610), then 4.6.12, 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.9 | [4.6.10](upgrading/4.6.md#v4610--from-v469), then 4.6.11 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.8 | [4.6.9](upgrading/4.6.md#v469--from-v468), then 4.6.10 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.7 | [4.6.8](upgrading/4.6.md#v468--from-v467), then 4.6.9 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.6 | [4.6.7](upgrading/4.6.md#v467--from-v466), then 4.6.8 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.5 | [4.6.6](upgrading/4.6.md#v466--from-v465), then 4.6.7 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.4 | [4.6.5](upgrading/4.6.md#v465--from-v464), then 4.6.6 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.3 | [4.6.4](upgrading/4.6.md#v464--from-v463), then 4.6.5 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.2 | [4.6.3](upgrading/4.6.md#v463--from-v462), then 4.6.4 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.1 | [4.6.2](upgrading/4.6.md#v462--from-v461), then 4.6.3 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.6.0 | [4.6.1](upgrading/4.6.md#v461--from-v460), then 4.6.2 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.5.x | [4.6.0](upgrading/4.6.md#v460--from-v45x), then 4.6.1 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
+| 4.4.x | [4.5.0](upgrading/4.5.md#v450--from-v44x), then 4.5.3, 4.5.4 and 4.6.0 to 4.6.13, 4.7.0, 4.8.0, 4.9.0, 4.9.1 and 4.9.2 |
 | 4.3.x or older | The notes of your line under [Older versions](#older-versions), then everything above them |
 
 Release notes, with everything that changed in each version:
 [GitHub Releases](https://github.com/johnnyh1975/ha_roomba_plus/releases).
+
+---
+## v4.9.2 — from v4.9.1
+
+Your entity ids and options stay as they are.
+
+What to do:
+
+- **Make a backup of Home Assistant before you update**, if you have a
+  Classic robot with an iRobot account: Settings → System → Backups. The
+  update corrects missions already stored, for good. Where iRobot's cloud
+  says a mission was cancelled, a stored `completed` becomes `cancelled`, and
+  going back to an older version does not undo it. Only the backup does.
+- **Give an automation on `Stopped` a `for:` of some seconds.**
+  `device_tracker.<robot>` has this state now, and it can show for up to
+  about two seconds while a robot docks.
+
+What you may notice, on Classic robots:
+
+- **A rejected iRobot login no longer stops the robot.** Home Assistant
+  still asks for the new login, and the robot goes on over the local
+  connection. An automation that watched for an unavailable robot to notice
+  a rejected login no longer sees one.
+- **New notices under Settings → System → Repairs**: when a robot that can
+  keep a Smart Map has none, when it refuses three room cleans in a row
+  because it does not know where it is, and when rooms have no name although
+  an account is linked. Each goes by itself once its cause is gone.
+- **`retry_missed_rooms` refuses a mission whose map is not known** on a
+  robot with several maps, unless its rooms are all on only one of them.
+  Until 4.9.1 it cleaned the rooms of those names on the active map.
+- **`update_schedule` with `replace_day` keeps two cleanings on one day
+  three hours apart** when it moves only the time. Until 4.9.1 the change
+  was sent.
+- **A robot without a saved map reloads once** after it reports its first
+  one, when it has been on its dock for 15 minutes.
+- **`device_tracker.<robot>` says `Stopped`** (in your language) when the
+  mission is over and the robot is not on its dock; until 4.9.1 it said
+  `Docked`. On Prime too.
+- **A mission stopped before it was done is `cancelled`**, where the robot
+  or iRobot's cloud counts it so. Until 4.9.1 it could be `completed`.
+  Stored missions are corrected as far back as the cloud's history goes, so
+  the completion rate and the streak can drop.
+- **The 30-day cleaning analytics sensor has a value**, and the mission
+  progress leaves out the time a robot was paused or stuck.
+- **The trends for cleaning speed and dirt, and the health score, can
+  change** if the robot had a break of more than a week: the first three
+  cleans after it are left out now, not the three before it.
+- **The last mission summary has its recharges, dirt events and
+  evacuations**, a 0 included. Its attribute `cleaning_passes` is gone; it
+  was always empty.
 
 ---
 ## v4.9.1 — from v4.9.0

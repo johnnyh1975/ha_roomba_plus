@@ -437,6 +437,7 @@ class DirtThresholdManager:
             "DirtThresholdManager (Prime): starting room %s (score %.3f)",
             room_id, score,
         )
+        self._warn_of_unreadable_sensors()
         # The gap counts from the attempt, as on Classic: a start that
         # raises is not retried at the next mission end either.
         self._last_trigger_time = dt_util.utcnow()
@@ -448,6 +449,12 @@ class DirtThresholdManager:
             self._hass, self._entry, "demand_clean",
             lambda: backend.clean_rooms(_ids),
         )
+
+    def _warn_of_unreadable_sensors(self) -> None:
+        """This start passes the blocking sensors too (4.9.2)."""
+        blocking = getattr(self._entry.runtime_data, "blocking_manager", None)
+        if blocking is not None:
+            blocking.warn_of_unreadable()
 
     async def async_evaluate(
         self,
@@ -494,6 +501,7 @@ class DirtThresholdManager:
             "DirtThresholdManager: triggering demand clean for %s (%s)",
             self._entry.entry_id, reason,
         )
+        self._warn_of_unreadable_sensors()
         self._last_trigger_time = datetime.now(UTC)
         await self.async_save(entry_id)
 

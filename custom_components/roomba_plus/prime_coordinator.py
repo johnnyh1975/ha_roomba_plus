@@ -66,6 +66,7 @@ from .mission_started import fire_mission_started, prime_start_details
 from .const import DOMAIN, EVENT_ROOM_COMPLETED, EVENT_STUCK
 
 from roombapy_prime import (
+    CloudError,
     PrimeRobot,
     ShadowConnectionError,
     ShadowError,
@@ -132,6 +133,29 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         #: Which mission the collected trail positions belong to. A new
         #: id clears them; the same id surviving a pause does not.
         self._trail_mission_id: str | None = None
+        #: Since when the timeline watch runs without an error (monotonic).
+        self._watching_since: float | None = None
+
+    #: How long a restarted timeline watch must have run before it counts
+    #: as working: a refused or failed subscribe ends it well within this.
+    WATCH_SETTLED_SEC = 30.0
+
+    @callback
+    def note_connection_works(self) -> None:
+        """The robot's shadows were just read: end a past watch error.
+
+        Up to 4.9.1 only a timeline report did that, and the robot sends
+        none before its next mission: one failed watch kept the robot
+        unavailable until then on a working connection. A watch that has
+        not restarted, or only just did, keeps its error."""
+        since = self._watching_since
+        if self.last_update_success or since is None:
+            return
+        if _time.monotonic() - since < self.WATCH_SETTLED_SEC:
+            return
+        self.last_update_success = True
+        self.last_exception = None
+        self.async_update_listeners()
 
     async def async_start(self) -> None:
         """Connects and starts the background watch_mission_timeline() consumer.
@@ -306,6 +330,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
         backoff = 5.0
         while True:
             try:
+                self._watching_since = _time.monotonic()
                 async for delta in self.prime_robot.watch_mission_timeline():
                     # Feeds the same freshness signal Classic robots use.
                     #
@@ -352,6 +377,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
                     self.async_set_updated_data(report)
                     self._request_parts_refresh_on_mission_end(report)
                     backoff = 5.0  # a live update means things are healthy again
+                self._watching_since = None
                 _LOGGER.warning(
                     # NOT INSTRUMENTED: a watcher ending is the normal
                 # shape of a disconnect, and the reconnect
@@ -363,6 +389,7 @@ class PrimeCoordinator(DataUpdateCoordinator[MissionTimelineReport]):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
+                self._watching_since = None
                 _LOGGER.exception(
                     # NOT INSTRUMENTED: a watcher ending is the normal
                 # shape of a disconnect, and the reconnect
@@ -976,20 +1003,9 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                     reported = (response.payload if isinstance(response.payload, dict) else {}).get("state", {}).get("reported", {})
                     if not reported:
                         continue
-                    mission_recorder.note(
-                        self.hass, self.entry.entry_id, "shadow", reported, shadow=shadow_name,
-                    )
-                    updated = dict(self.data or {})
-                    updated[shadow_name] = _deep_merge_reported(updated.get(shadow_name) or {}, reported)
                     self.entry.runtime_data.last_mqtt_message_ts = _time.time()
                     note_stream(self.entry.runtime_data, "shadows")
-                    self._note_phase_for_timer(updated)
-                    self._note_stuck(updated)
-                    self._note_mission_start(updated)
-                    # "Running" while the battery charges (4.6.0).
-                    with contextlib.suppress(Exception):
-                        note_prime_shadows(self.hass, self.entry, updated)
-                    self.async_set_updated_data(updated)
+                    self._take_shadow(shadow_name, reported)
                     backoff = 5.0  # a live update means things are healthy again
                 _LOGGER.warning(
                     # NOT INSTRUMENTED: a watcher ending is the normal
@@ -1016,6 +1032,67 @@ class PrimeStatusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 self.async_set_update_error(exc)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 300.0)
+
+    def _take_shadow(self, shadow_name: str, reported: dict[str, Any]) -> None:
+        """What one shadow says, pushed or read, into the data."""
+        mission_recorder.note(
+            self.hass, self.entry.entry_id, "shadow", reported, shadow=shadow_name,
+        )
+        updated = dict(self.data or {})
+        updated[shadow_name] = _deep_merge_reported(updated.get(shadow_name) or {}, reported)
+        self._note_phase_for_timer(updated)
+        self._note_stuck(updated)
+        self._note_mission_start(updated)
+        # "Running" while the battery charges (4.6.0).
+        with contextlib.suppress(Exception):
+            note_prime_shadows(self.hass, self.entry, updated)
+        self.async_set_updated_data(updated)
+
+    async def _async_read_shadow(self, name: str) -> dict[str, Any] | None:
+        """One named shadow as the cloud has it now, None if it can't be
+        read."""
+        try:
+            response = await self.prime_robot.get_named_shadow(name)
+        except CloudError as exc:
+            _LOGGER.debug("roomba_plus: could not re-read %r for %s: %s", name, self.blid, exc)
+            return None
+        payload = response.payload if isinstance(response.payload, dict) else {}
+        return (payload.get("state") or {}).get("reported") or {}
+
+    async def async_reread(self) -> bool:
+        """Read the shadows again; whether the robot answers as connected.
+
+        A SHADOW ONLY SAYS WHAT CHANGES WHILE WE LISTEN. Up to
+        4.9.1 the shadows were read once, at setup. When the cloud lost
+        the robot and our own connection was down as it came back, that
+        update was gone for good: the robot stayed unavailable until the
+        entry was reloaded.
+
+        `rw-constatus` is read first, so a robot that is still away costs
+        one request, and applied last, so the entities come back with the
+        current state rather than the one from before the outage.
+        """
+        known = (self.data or {}).get("rw-constatus")
+        constatus = await self._async_read_shadow("rw-constatus")
+        if constatus is None and known is not None:
+            return False
+        if constatus and constatus.get("connected") is False:
+            return False
+        answered = constatus is not None
+        for name in self.NAMED_SHADOWS:
+            if name == "rw-constatus":
+                continue
+            reported = await self._async_read_shadow(name)
+            if reported is None:
+                continue
+            answered = True
+            if reported:
+                self._take_shadow(name, reported)
+        # A push that came meanwhile is newer than what was read.
+        if constatus and (self.data or {}).get("rw-constatus") is known:
+            self._take_shadow("rw-constatus", constatus)
+        return answered
+
     def _schedule_mission_history_sync(self) -> None:
         """Fetch the mission history now that a mission has ended.
 
