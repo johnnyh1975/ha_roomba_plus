@@ -6,7 +6,9 @@ way there matters, `tests/replay.py` plays a recording instead.
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+import itertools
+from contextlib import contextmanager
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from tests.conftest import TEST_CONFIG_DIR, entry_mock, hass_mock
 from tests.mission_records import records_of
@@ -163,3 +165,39 @@ def callback_env():
     mission_store.async_append.side_effect = _capture_append
 
     return hass, entry, recorded, mission_store
+
+
+@contextmanager
+def callbacks_clock():
+    """Patch callbacks._time_mod so that monotonic() returns increasing values.
+
+    Each call returns a value 10 s larger than the previous one, ensuring the
+    END_SIGNAL_MIN_HOLD_SECONDS (2.0 s) time gate is always satisfied for
+    genuine-end scenarios.  Tests that specifically require a rapid burst
+    (time_held < 2 s) should supply their own side_effect instead.
+
+    time() returns a constant 1000.0 (used only for last_mqtt_message_ts).
+    """
+    _c = itertools.count(1)
+    with patch("custom_components.roomba_plus.callbacks._time_mod") as tmock:
+        tmock.monotonic.side_effect = lambda: float(next(_c)) * 10.0
+        tmock.time.return_value = 1000.0
+        yield tmock
+
+
+def phase_message(phase: str, nstuck: int = 0, sqft: int = 100) -> dict:
+    """Build a minimal MQTT reported-state message for a given phase."""
+    return {
+        "state": {
+            "reported": {
+                "cleanMissionStatus": {
+                    "phase": phase,
+                    "sqft": sqft,
+                    "mssnStrtTm": 1700000000,
+                    "initiator": "schedule",
+                    "error": 0,
+                },
+                "bbrun": {"nStuck": nstuck, "hr": 10},
+            }
+        }
+    }

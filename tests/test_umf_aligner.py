@@ -771,7 +771,7 @@ class TestAlign:
 
 class TestUmfVersionChanged:
     def _fn(self):
-        from custom_components.roomba_plus.callbacks import _umf_version_changed
+        from custom_components.roomba_plus.cloud_refresh import _umf_version_changed
         return _umf_version_changed
 
     def test_no_version_in_coordinator(self):

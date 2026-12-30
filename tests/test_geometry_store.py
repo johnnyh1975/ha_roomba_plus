@@ -815,7 +815,7 @@ class TestBootstrapMarkers:
 class TestExtractTraversalPositions:
 
     def test_returns_empty_below_min_missions(self):
-        from custom_components.roomba_plus.callbacks import _extract_traversal_umf_positions
+        from custom_components.roomba_plus.cloud_refresh import _extract_traversal_umf_positions
 
         aligner = _make_aligner()
         records = [_record_with_traversals(["1", "2"])] * 2  # only 2 missions
@@ -823,7 +823,7 @@ class TestExtractTraversalPositions:
         assert result == []
 
     def test_returns_candidates_after_min_missions(self):
-        from custom_components.roomba_plus.callbacks import _extract_traversal_umf_positions
+        from custom_components.roomba_plus.cloud_refresh import _extract_traversal_umf_positions
 
         candidates = [(500.0, 300.0), (1200.0, 800.0), (600.0, 1500.0)]
         aligner = _make_aligner(door_candidates=candidates)

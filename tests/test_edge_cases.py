@@ -30,7 +30,7 @@ from custom_components.roomba_plus.mission_archive import _safe_float
 from custom_components.roomba_plus.mission_archive import _safe_int
 from custom_components.roomba_plus.mission_archive import mission_from_history
 from custom_components.roomba_plus.callbacks import make_mission_callback
-from custom_components.roomba_plus.callbacks import make_mission_complete_callback
+from custom_components.roomba_plus.cloud_catch_up import make_mission_complete_callback
 from custom_components.roomba_plus.mission_timer_store import MissionTimerStore
 from custom_components.roomba_plus.mission_timer_store import _safe_float as _safe_float_v280_bug_hunt_r4
 from custom_components.roomba_plus.sensor import _compute_room_time_estimates

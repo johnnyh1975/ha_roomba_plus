@@ -8,161 +8,27 @@ test files; see git history for provenance.
 from __future__ import annotations
 
 
-from tests.runtime_data import runtime_data as make_runtime_data
 from tests.clients import classic_client
 from tests.config_entries import make_entry
 from dataclasses import replace
 import asyncio
-import contextlib
 import datetime
 import logging
-import itertools
 import pytest
-from contextlib import contextmanager
 from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 from unittest.mock import patch
-import tests.conftest
 from custom_components.roomba_plus.callbacks import make_mission_callback
-from custom_components.roomba_plus.callbacks import make_mission_complete_callback
 from custom_components.roomba_plus.const import CLEANING_PHASES
 from custom_components.roomba_plus.const import MISSION_END_PHASES
 from custom_components.roomba_plus.maintenance_store import MaintenanceStore
-from tests.conftest import hass_mock, entry_mock
-from tests.mission_records import cloud_missions, cloud_with_maps, record_of, records_of
-from tests.mission_stubs import callback_env, started_ago, stub_hass
+from tests.mission_records import cloud_missions, record_of
+from tests.mission_stubs import callback_env, callbacks_clock, phase_message, started_ago
 from tests.runtime_data import runtime_data
-
-
-@contextmanager
-def _patch_callbacks_time():
-    """Patch callbacks._time_mod so that monotonic() returns increasing values.
-
-    Each call returns a value 10 s larger than the previous one, ensuring the
-    END_SIGNAL_MIN_HOLD_SECONDS (2.0 s) time gate is always satisfied for
-    genuine-end scenarios.  Tests that specifically require a rapid burst
-    (time_held < 2 s) should supply their own side_effect instead.
-
-    time() returns a constant 1000.0 (used only for last_mqtt_message_ts).
-    """
-    _c = itertools.count(1)
-    with patch("custom_components.roomba_plus.callbacks._time_mod") as tmock:
-        tmock.monotonic.side_effect = lambda: float(next(_c)) * 10.0
-        tmock.time.return_value = 1000.0
-        yield tmock
-
-
-def _flow_events():
-    from custom_components.roomba_plus.mission_flow import MissionEnded, MissionStarted
-    started = MissionStarted(
-        start_ts=1700000000, initiator="schedule", scope=None, rooms=(), mission_number=1,
-    )
-    ended = MissionEnded(start_ts=1700000000, phase="charge", result_override=None)
-    return started, ended
-
-
-def _catch_ups_after(phases, *, timeline=None, repeat=2, rechecks=0):
-    """Feed `phases` to a real mission callback and its MissionFlow, with
-    the cloud catch-up listening (4.9-1): how many refreshes ran once
-    every scheduled checkpoint fired. Each message is sent twice, as a
-    robot repeats its state, so an ambiguous end passes the debounce.
-
-    A real MissionStore: the record a mission end writes is what tells
-    MissionFlow that a later evacuation belongs to the finished mission.
-    `timeline` is the cloud data the record has when the catch-up looks."""
-    from custom_components.roomba_plus.callbacks import (
-        make_mission_callback, make_mission_complete_callback,
-    )
-    from custom_components.roomba_plus.mission_store import MissionStore
-    from homeassistant.util import dt as dt_util
-
-    coordinator = MagicMock()
-    coordinator.async_request_refresh = AsyncMock(return_value=None)
-    hass = hass_mock()
-    hass.loop = asyncio.new_event_loop()
-    entry = entry_mock(schedule_on=hass)
-    entry.runtime_data.mission_flow = None
-    entry.runtime_data.mission_timer_store = None
-    store = MissionStore()
-    entry.runtime_data.mission_store = store
-
-    async def _record(_hass, _entry, mission, *_args, **_kwargs):
-        store._records.append(record_of({
-            "id": f"m_{mission.get('mssnStrtTm')}", "result": "completed",
-            "ended_at": dt_util.utcnow().isoformat(), "timeline": timeline,
-        }))
-
-    captured: list = []
-
-    def _fake_later(hass_, delay, action):
-        captured.append(action)
-        return MagicMock()
-
-    try:
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                   side_effect=_fake_later), \
-             patch("custom_components.roomba_plus.callbacks.async_record_mission",
-                   new=_record), \
-             _patch_callbacks_time():
-            mission_cb = make_mission_callback(hass, entry)
-            make_mission_complete_callback(hass, coordinator, entry)
-            for message in phases:
-                msg = _msg(message) if isinstance(message, str) else message
-                for _ in range(repeat):
-                    mission_cb(msg)
-                hass.loop.run_until_complete(asyncio.sleep(0))
-            # The robot falls silent about its mission; the 30 s recheck
-            # replays the state it last reported.
-            entry.runtime_data.roomba_reported_state = lambda: msg["state"]["reported"]
-            for _ in range(rechecks):
-                mission_cb.recheck_stuck_end_state()
-                hass.loop.run_until_complete(asyncio.sleep(0))
-            while captured:
-                hass.loop.run_until_complete(captured.pop(0)(None))
-        return coordinator.async_request_refresh.call_count
-    finally:
-        hass.loop.close()
 
 
 def _iso(ts: int) -> str:
     return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).isoformat()
-
-
-def _msg(phase: str, nstuck: int = 0, sqft: int = 100) -> dict:
-    """Build a minimal MQTT reported-state message for a given phase."""
-    return {
-        "state": {
-            "reported": {
-                "cleanMissionStatus": {
-                    "phase": phase,
-                    "sqft": sqft,
-                    "mssnStrtTm": 1700000000,
-                    "initiator": "schedule",
-                    "error": 0,
-                },
-                "bbrun": {"nStuck": nstuck, "hr": 10},
-            }
-        }
-    }
-
-
-@contextlib.contextmanager
-def _local_zone(name: str):
-    """The process's local time zone set to `name` for the block."""
-    import os
-    import time
-
-    before = os.environ.get("TZ")
-    os.environ["TZ"] = name
-    time.tzset()
-    try:
-        yield
-    finally:
-        if before is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = before
-        time.tzset()
 
 
 class TestAsyncRecordMissionNpicksDelta:
@@ -204,7 +70,7 @@ class TestAsyncRecordMissionNpicksDelta:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             mock_record.side_effect = _capture
             # Mission 1: nPicks starts and stays at 5 (no pickup).
             cb(_msg_with_picks("run", 5, 1700000000))
@@ -253,592 +119,6 @@ class TestANewMapVersionFromTheRobot:
     @pytest.mark.asyncio
     async def test_a_cloud_that_does_not_answer_is_no_error(self, hass):
         assert await self._send(hass, "v1", "v2", error=RuntimeError("down")) == 1
-
-
-class TestMissionCompleteCallback:
-    """F4b/CLOUD-CATCHUP (v2.9.1) -- cloud refresh scheduled at mission-end
-    via two fixed checkpoints (delayed first attempt + one fallback),
-    replacing the original immediate single-shot refresh."""
-
-    def _msg(self, phase: str) -> dict:
-        return {"state": {"reported": {"cleanMissionStatus": {"phase": phase}}}}
-
-    @pytest.fixture(autouse=True)
-    def _close_the_loops(self):
-        """Each test makes its own loop; close it after the test. Left to
-        the garbage collector, Python 3.14 closed one in `__del__` at a
-        moment of its choosing and reported the error against whichever
-        test was being set up (4.5.0)."""
-        self._loops: list[asyncio.AbstractEventLoop] = []
-        yield
-        for loop in self._loops:
-            if not loop.is_closed():
-                loop.close()
-
-    def _new_loop(self) -> asyncio.AbstractEventLoop:
-        loop = asyncio.new_event_loop()
-        self._loops.append(loop)
-        return loop
-
-    def _setup(self, latest_record=None):
-        cc = MagicMock()
-        cc.async_request_refresh = AsyncMock()
-        hass = hass_mock()
-        hass.loop = self._new_loop()
-        entry = entry_mock(schedule_on=hass)
-        entry.runtime_data.mission_store = MagicMock()
-        entry.runtime_data.mission_store.latest.return_value = record_of(latest_record)
-        # The timeline is what a Smart Map robot waits for.
-        from custom_components.roomba_plus.models import MapCapability
-        entry.runtime_data.map_capability = MapCapability.SMART
-        return cc, hass, entry
-
-    def _drain(self, hass) -> None:
-        hass.loop.run_until_complete(asyncio.sleep(0))
-
-    def _fake_later(self, captured: list) -> Any:
-        def _impl(hass_, delay, action):
-            captured.append((delay, action))
-            return MagicMock()  # cancel handle
-        return _impl
-
-    def test_refresh_is_scheduled_not_immediate(self):
-        """The first attempt must be delayed, not fired synchronously on
-        the mission-end message (that was the original bug)."""
-        from custom_components.roomba_plus.callbacks import (
-            make_mission_complete_callback, CLOUD_CATCHUP_FIRST_DELAY_SEC,
-        )
-        cc, hass, entry = self._setup(latest_record={"timeline": {}})
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-
-            assert len(captured) == 1
-            assert captured[0][0] == CLOUD_CATCHUP_FIRST_DELAY_SEC
-            cc.async_request_refresh.assert_not_called()  # only scheduled so far
-
-    def test_no_refresh_without_prior_cleaning_phase(self):
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup()
-        with patch("custom_components.roomba_plus.callbacks.async_call_later") as mock_later:
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[0])   # a start is no end
-            self._drain(hass)
-            mock_later.assert_not_called()
-
-    def test_first_checkpoint_succeeding_does_not_schedule_second(self):
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup(latest_record={"timeline": {"finEvents": []}})
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            assert len(captured) == 1
-
-            # Simulate the first checkpoint firing: cloud already caught up.
-            hass.loop.run_until_complete(captured[0][1](None))
-
-            cc.async_request_refresh.assert_awaited_once()
-            assert len(captured) == 1, "must not schedule a second checkpoint once caught up"
-
-    def test_first_checkpoint_failing_schedules_second(self):
-        from custom_components.roomba_plus.callbacks import (
-            make_mission_complete_callback, CLOUD_CATCHUP_SECOND_DELAY_SEC,
-        )
-        cc, hass, entry = self._setup(latest_record={"timeline": None})
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            assert len(captured) == 1
-
-            hass.loop.run_until_complete(captured[0][1](None))  # checkpoint 1: still no timeline
-
-            assert len(captured) == 2
-            assert captured[1][0] == CLOUD_CATCHUP_SECOND_DELAY_SEC
-
-    def test_the_last_checkpoint_failing_gives_up_and_logs(self, caplog):
-        """Asked 90 s, 11.5, 20, 30 and 45 min after the end (C12); then
-        the 24 h idle poll is the backstop."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup(latest_record={"timeline": None})
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-
-            with caplog.at_level("WARNING"):
-                for index in range(5):
-                    hass.loop.run_until_complete(captured[index][1](None))
-
-        assert [delay for delay, _ in captured] == [90, 600, 510, 600, 900]
-        assert any("giving up" in r.message.lower() for r in caplog.records)
-        assert "2700s" in caplog.text
-        hass.bus.async_fire.assert_not_called()
-
-    @pytest.mark.parametrize("phase, cycle", [("evac", "none"), ("run", "evac")])
-    def test_a_bin_emptied_after_the_end_does_not_start_it_again(self, phase, cycle):
-        """4.5.2: the Clean Base's evacuation after docking is not a
-        cleaning phase; it restarted the catch-up for the same mission.
-        Through MissionFlow's own rule since 4.9-1."""
-        evac = {"state": {"reported": {"cleanMissionStatus": {
-            "phase": phase, "cycle": cycle, "mssnStrtTm": 1700000000,
-        }}}}
-        # One catch-up: its five checkpoints, as the record has no timeline.
-        assert _catch_ups_after(["run", "charge", evac, "charge"], timeline=None) == 5
-
-    def _setup_without_smart_map(self, record):
-        from custom_components.roomba_plus.models import MapCapability
-        cc, hass, entry = self._setup()
-        entry.runtime_data.map_capability = MapCapability.EPHEMERAL
-        state = {"latest": None}
-        entry.runtime_data.mission_store.latest.side_effect = lambda: state["latest"]
-        return cc, hass, entry, state
-
-    def test_a_robot_without_smart_map_is_done_when_the_cloud_record_is_merged(self, caplog):
-        """The maintainer's 980 (4.5.1): iRobot's history has an empty
-        timeline for every one of its missions, so waiting for one gave
-        up with a warning after every run. Its mission is caught up once
-        the cloud's `durationM` is merged into the record."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = record_of({"id": "m_980", "timeline": None})
-        cc, hass, entry, state = self._setup_without_smart_map(record)
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            state["latest"] = record          # recorded after the end
-            record.cloud_duration_min = 390         # the cloud's history merged
-            with caplog.at_level("INFO"):
-                hass.loop.run_until_complete(captured[0][1](None))
-        assert len(captured) == 1, "caught up: no second checkpoint"
-        assert not any("giving up" in r.message for r in caplog.records)
-
-    def test_a_robot_without_smart_map_waits_for_its_cloud_record_without_a_warning(self, caplog):
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = record_of({"id": "m_980", "timeline": None})
-        cc, hass, entry, state = self._setup_without_smart_map(record)
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            state["latest"] = record
-            hass.loop.run_until_complete(captured[0][1](None))
-            assert len(captured) == 2, "nothing merged yet: second checkpoint"
-            with caplog.at_level("INFO"):
-                for index in range(1, 5):
-                    hass.loop.run_until_complete(captured[index][1](None))
-        assert not [r for r in caplog.records if r.levelname == "WARNING"]
-        assert any("has not arrived" in r.message for r in caplog.records)
-
-    # ── C12 (4.9.0): asked until the report is in, and said so ──────────
-
-    def _late_report(self, arrives_at_checkpoint):
-        """The cloud's report arrives at the given checkpoint (1-based);
-        returns the delays asked and what the bus heard."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        record = record_of({"id": "m_new", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        cc, hass, entry = self._setup()
-        entry.title = "Test Roomba"
-        state = {"latest": None}
-        store = entry.runtime_data.mission_store
-        store.latest.side_effect = lambda: state["latest"]
-        store.latest_cleaned_rooms.return_value = ["Dining Room"]
-        store.latest_room_coverage.return_value = {"Dining Room": 0.92}
-        store.latest_rooms_source.return_value = "cloud"
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)), \
-             patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
-                   return_value={"4": "Dining Room"}):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            state["latest"] = record          # recorded after the end
-            index = 0
-            while index < len(captured):
-                if index + 1 == arrives_at_checkpoint:
-                    record.timeline = {"finEvents": []}
-                hass.loop.run_until_complete(captured[index][1](None))
-                index += 1
-        return [delay for delay, _ in captured], hass.bus.async_fire.call_args_list
-
-    def test_a_report_after_ten_minutes_still_reaches_the_room_sensors(self):
-        """@msva17, cleaning room by room: a report the cloud filed after
-        the 10-minute checkpoint reached the sensors only after the next
-        mission. Asked again at 20 min, it arrives with this mission."""
-        delays, fired = self._late_report(arrives_at_checkpoint=3)
-        assert delays == [90, 600, 510]
-        assert len(fired) == 1
-
-    def test_scripts_hear_when_the_report_is_in(self):
-        """`roomba_plus_mission_reported`: in place of polling for
-        `last_cleaned_rooms_source` to say `cloud`."""
-        from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
-
-        _delays, fired = self._late_report(arrives_at_checkpoint=4)
-        event_type, data = fired[0].args
-        assert event_type == EVENT_MISSION_REPORTED
-        assert data["mission_id"] == "m_new"
-        # A script filters on the robot's name (the guide's example).
-        assert data["name"] == "Test Roomba"
-        assert data["ended_at"] == "2026-12-11T10:00:00+00:00"
-        assert data["rooms"] == ["Dining Room"]
-        assert data["room_coverage"] == {"Dining Room": 0.92}
-        assert data["rooms_source"] == "cloud"
-        assert data["after_sec"] == 1800
-
-    def test_a_report_that_never_comes_says_nothing(self):
-        delays, fired = self._late_report(arrives_at_checkpoint=99)
-        assert delays == [90, 600, 510, 600, 900]
-        assert fired == []
-
-    def _two_missions(self):
-        """Mission A ends; while it is still asked for, mission B ends.
-        Returns the pieces to drive it."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup()
-        state = {"latest": None}
-        store = entry.runtime_data.mission_store
-        store.latest.side_effect = lambda: state["latest"]
-        captured: list = []
-        fake = self._fake_later(captured)
-        patcher = patch("custom_components.roomba_plus.callbacks.async_call_later", side_effect=fake)
-        patcher.start()
-        self._patchers = getattr(self, "_patchers", []) + [patcher]
-        cb = make_mission_complete_callback(hass, cc, entry)
-        return cb, cc, hass, entry, state, captured
-
-    @pytest.fixture(autouse=True)
-    def _stop_patchers(self):
-        yield
-        for patcher in getattr(self, "_patchers", []):
-            patcher.stop()
-        self._patchers = []
-
-    def test_a_mission_ending_during_a_refresh_keeps_its_own_asks(self):
-        """B ends while A's attempt awaits its refresh: A's attempt must
-        leave B's sequence alone. It rescheduled with A's spacing and
-        cancelled B's 90 s ask (review of C12, B1)."""
-        cb, cc, hass, entry, state, captured = self._two_missions()
-        record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        cb(_flow_events()[1])
-        self._drain(hass)
-        state["latest"] = record_a
-        hass.loop.run_until_complete(captured[0][1](None))   # A at 90 s: missing
-
-        async def _b_ends_during_the_refresh():
-            cb(_flow_events()[1])
-
-        cc.async_request_refresh.side_effect = _b_ends_during_the_refresh
-        hass.loop.run_until_complete(captured[1][1](None))   # A at 11.5 min
-        delays = [delay for delay, _ in captured]
-        assert delays == [90, 600, 90], "B's own first ask, nothing after it from A"
-
-    def test_a_mission_cut_short_is_said_when_its_report_comes(self):
-        """A's asks end when B ends; A's report comes through B's asks,
-        and A is said then (review of C12, S1)."""
-        from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
-
-        cb, cc, hass, entry, state, captured = self._two_missions()
-        record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        record_b = record_of({"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"})
-        cb(_flow_events()[1])
-        self._drain(hass)
-        state["latest"] = record_a
-        hass.loop.run_until_complete(captured[0][1](None))   # A: missing
-        cb(_flow_events()[1])                                 # B ends
-        self._drain(hass)
-        state["latest"] = record_b
-        record_a.timeline = {"finEvents": []}              # A's report arrives
-        hass.loop.run_until_complete(captured[2][1](None))   # B at 90 s
-        said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
-                if c.args[0] == EVENT_MISSION_REPORTED]
-        assert said == ["m_a"]
-        record_b.timeline = {"finEvents": []}
-        hass.loop.run_until_complete(captured[3][1](None))   # B at 11.5 min
-        said = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
-                if c.args[0] == EVENT_MISSION_REPORTED]
-        assert said == ["m_a", "m_b"]
-
-    def test_a_mission_cut_short_says_how_long_its_report_took(self, monkeypatch):
-        """A ended at 10:00, its report is read with B's first ask at
-        10:41:30: the event says 2490 s."""
-        import datetime
-
-        from custom_components.roomba_plus import callbacks as cb_mod
-        from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
-
-        clock = [datetime.datetime(2026, 12, 11, 10, 0, tzinfo=datetime.timezone.utc).timestamp()]
-        monkeypatch.setattr(cb_mod._time_mod, "time", lambda: clock[0])
-        cb, cc, hass, entry, state, captured = self._two_missions()
-        record_a = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        record_b = record_of({"id": "m_b", "timeline": None, "ended_at": "2026-12-11T10:40:00+00:00"})
-        cb(_flow_events()[1])                                 # A ends at 10:00
-        self._drain(hass)
-        state["latest"] = record_a
-        hass.loop.run_until_complete(captured[0][1](None))
-        clock[0] += 40 * 60
-        cb(_flow_events()[1])                                 # B ends at 10:40
-        self._drain(hass)
-        state["latest"] = record_b
-        record_a.timeline = {"finEvents": []}
-        clock[0] += 90
-        hass.loop.run_until_complete(captured[2][1](None))   # B's ask at 10:41:30
-        (data,) = [c.args[1] for c in hass.bus.async_fire.call_args_list
-                   if c.args[0] == EVENT_MISSION_REPORTED]
-        assert (data["mission_id"], data["after_sec"]) == ("m_a", 2490)
-
-    @pytest.mark.parametrize(("ended_at", "said"), [
-        ("2026-12-11T10:00:30+00:00", True),    # recorded 30 s after the end: this mission
-        ("2026-12-11T10:00:30", True),          # the same, written without a zone
-        ("2026-12-11T09:58:00+00:00", True),    # 120 s before: still this one
-        ("2026-12-11T09:57:59+00:00", False),   # 121 s before: the mission before
-        ("", False),
-    ])
-    def test_a_record_there_at_the_end_is_this_mission_only_if_it_ends_with_it(
-        self, monkeypatch, ended_at, said,
-    ):
-        """The newest record at the end of a mission may already be this
-        mission's (recorded first) or still the one before. Within two
-        minutes of the end it is this one, and its report is said."""
-        import contextlib
-        import datetime
-
-        from custom_components.roomba_plus import callbacks as cb_mod
-        from custom_components.roomba_plus.const import EVENT_MISSION_REPORTED
-
-        end = datetime.datetime(2026, 12, 11, 10, 0, tzinfo=datetime.timezone.utc).timestamp()
-        monkeypatch.setattr(cb_mod._time_mod, "time", lambda: end)
-        # Written without a zone, the time is UTC: checked where the host's
-        # zone is not, as the CI runners are UTC themselves.
-        naive = bool(ended_at) and "+" not in ended_at
-        with _local_zone("America/New_York") if naive else contextlib.nullcontext():
-            cb, cc, hass, entry, state, captured = self._two_missions()
-            record = record_of({"id": "m_x", "timeline": None, "ended_at": ended_at})
-            state["latest"] = record                              # there before the end
-            cb(_flow_events()[1])
-            self._drain(hass)
-            record.timeline = {"finEvents": []}
-            hass.loop.run_until_complete(captured[0][1](None))
-        fired = [c.args[1]["mission_id"] for c in hass.bus.async_fire.call_args_list
-                 if c.args[0] == EVENT_MISSION_REPORTED]
-        assert fired == (["m_x"] if said else [])
-
-    def test_nothing_is_asked_or_said_after_unload(self):
-        """An attempt whose refresh outlives the unload schedules nothing
-        and says nothing (review of C12, C1)."""
-        cb, cc, hass, entry, state, captured = self._two_missions()
-        record = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        cb(_flow_events()[1])
-        self._drain(hass)
-        state["latest"] = record
-        unload = entry.async_on_unload.call_args_list[-1].args[0]
-
-        async def _unloaded_during_the_refresh():
-            unload()
-            record.timeline = {"finEvents": []}
-
-        cc.async_request_refresh.side_effect = _unloaded_during_the_refresh
-        hass.loop.run_until_complete(captured[0][1](None))
-        assert len(captured) == 1
-        hass.bus.async_fire.assert_not_called()
-
-    def test_an_aligned_floor_plan_names_the_rooms(self):
-        """Without cloud room names the vacuum takes them from the aligned
-        floor plan; the event does the same (review of C12, S2)."""
-        cb, cc, hass, entry, state, captured = self._two_missions()
-        store = entry.runtime_data.mission_store
-        store.latest_cleaned_rooms.side_effect = (
-            lambda names, umf: list((umf or names).values())
-        )
-        entry.runtime_data.umf_aligner = SimpleNamespace(
-            aligned=True, rid_to_name=lambda: {"4": "Dining Room"},
-        )
-        record = record_of({"id": "m_a", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        cb(_flow_events()[1])
-        self._drain(hass)
-        state["latest"] = record
-        record.timeline = {"finEvents": []}
-        with patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
-                   return_value={}):
-            hass.loop.run_until_complete(captured[0][1](None))
-        assert hass.bus.async_fire.call_args.args[1]["rooms"] == ["Dining Room"]
-
-    def test_a_robot_without_smart_map_is_said_without_rooms(self):
-        """The 980's report is its `durationM`; it names no rooms."""
-        from custom_components.roomba_plus.models import MapCapability
-
-        cb, cc, hass, entry, state, captured = self._two_missions()
-        entry.runtime_data.map_capability = MapCapability.EPHEMERAL
-        entry.runtime_data.umf_aligner = None
-        record = record_of({"id": "m_980", "timeline": None, "ended_at": "2026-12-11T10:00:00+00:00"})
-        cb(_flow_events()[1])
-        self._drain(hass)
-        state["latest"] = record
-        record.cloud_duration_min = 39
-        with patch("custom_components.roomba_plus.callbacks.region_names_across_maps",
-                   return_value={}):
-            hass.loop.run_until_complete(captured[0][1](None))
-        data = hass.bus.async_fire.call_args.args[1]
-        assert (data["mission_id"], data["rooms"], data["room_coverage"]) == ("m_980", None, None)
-
-    def test_an_older_mission_already_reported_is_not_announced(self):
-        """Nothing new recorded, and the newest record is an older
-        mission's that had its report before: that is no report of
-        this mission."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup(latest_record=record_of({
-            "id": "m_old", "timeline": {"finEvents": []}, "ended_at": "2020-01-01T00:00:00+00:00",
-        }))
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            hass.loop.run_until_complete(captured[0][1](None))
-        hass.bus.async_fire.assert_not_called()
-
-    def test_no_mission_store_treated_as_nothing_to_wait_for(self):
-        """If mission_store isn't set up at all, don't schedule a pointless
-        second checkpoint — there's nothing that could ever populate."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup()
-        entry.runtime_data.mission_store = None
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            hass.loop.run_until_complete(captured[0][1](None))
-            assert len(captured) == 1
-
-    def test_pending_checkpoint_cancelled_on_unload(self):
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-        cc, hass, entry = self._setup()
-        with patch("custom_components.roomba_plus.callbacks.async_call_later"):
-            make_mission_complete_callback(hass, cc, entry)
-        entry.async_on_unload.assert_called_once()
-
-    def test_v2_10_1_unrelated_backfill_of_old_record_does_not_fool_checkpoint_1(self):
-        """Regression test for Thonno's v2.9.1 retest report: an unrelated
-        backfill pass enriching the OLD (previous mission's) record in
-        place, at almost exactly the moment checkpoint 1 runs its
-        done-check, must not be mistaken for OUR mission's own record
-        being ready -- checkpoint 2 must still get scheduled, and must
-        correctly still report "not done" if the real mission's record
-        hasn't itself been enriched yet by the time checkpoint 2 runs.
-
-        Mirrors the exact sequence from the real log: old_record (a prior
-        stuck-and-abandoned mission) has NO timeline when checkpoint 1 is
-        scheduled, gains one via an unrelated in-place mutation before
-        checkpoint 1's done-check runs (simulating the coincidental
-        12:30:13-style backfill), while the real mission's own record
-        (new_record) isn't appended until checkpoint 2 is already pending.
-        """
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-
-        old_record = record_of({"id": "m_old", "timeline": None})
-        new_record = record_of({"id": "m_new", "timeline": None})
-        state = {"latest": old_record}
-
-        cc = MagicMock()
-        cc.async_request_refresh = AsyncMock()
-        hass = hass_mock()
-        hass.loop = self._new_loop()
-        entry = entry_mock(schedule_on=hass)
-        entry.runtime_data.mission_store = MagicMock()
-        entry.runtime_data.mission_store.latest.side_effect = lambda: state["latest"]
-        from custom_components.roomba_plus.models import MapCapability
-        entry.runtime_data.map_capability = MapCapability.SMART
-
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-            assert len(captured) == 1
-
-            # Unrelated backfill enriches the OLD record in place, BEFORE
-            # checkpoint 1's done-check runs -- this is the exact moment
-            # that fooled the pre-fix logic.
-            old_record.timeline = {"finEvents": []}
-
-            # Checkpoint 1 fires: old_record now superficially "has a
-            # timeline", but it is NOT a new record -- must not be
-            # mistaken for success.
-            hass.loop.run_until_complete(captured[0][1](None))
-            assert len(captured) == 2, (
-                "checkpoint 2 must still be scheduled -- an unrelated "
-                "record's in-place enrichment must not look like success"
-            )
-
-            # The real mission finally gets recorded as a genuinely NEW
-            # object, still without a timeline of its own yet.
-            state["latest"] = new_record
-
-            # Checkpoint 2 fires before the real backfill catches up:
-            # must correctly still report "not done" and ask again
-            # later (C12), not crash.
-            with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_logger:
-                hass.loop.run_until_complete(captured[1][1](None))
-                mock_logger.warning.assert_not_called()
-            assert len(captured) == 3
-
-    def test_v2_10_1_real_mission_succeeds_via_checkpoint_2(self):
-        """Same scenario as above, but the real backfill DOES catch up by
-        checkpoint 2 -- this must be recognized as success."""
-        from custom_components.roomba_plus.callbacks import make_mission_complete_callback
-
-        old_record = record_of({"id": "m_old", "timeline": None})
-        new_record = record_of({"id": "m_new", "timeline": None})
-        state = {"latest": old_record}
-
-        cc = MagicMock()
-        cc.async_request_refresh = AsyncMock()
-        hass = hass_mock()
-        hass.loop = self._new_loop()
-        entry = entry_mock(schedule_on=hass)
-        entry.runtime_data.mission_store = MagicMock()
-        entry.runtime_data.mission_store.latest.side_effect = lambda: state["latest"]
-        from custom_components.roomba_plus.models import MapCapability
-        entry.runtime_data.map_capability = MapCapability.SMART
-
-        captured: list = []
-        with patch("custom_components.roomba_plus.callbacks.async_call_later",
-                    side_effect=self._fake_later(captured)):
-            cb = make_mission_complete_callback(hass, cc, entry)
-            cb(_flow_events()[1])
-            self._drain(hass)
-
-            old_record.timeline = {"finEvents": []}  # unrelated enrichment
-            hass.loop.run_until_complete(captured[0][1](None))  # checkpoint 1
-            assert len(captured) == 2
-
-            # Real mission recorded AND backfilled by the time checkpoint
-            # 2 runs.
-            new_record.timeline = {"finEvents": [{"type": "room"}]}
-            state["latest"] = new_record
-
-            with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_logger:
-                hass.loop.run_until_complete(captured[1][1](None))
-                mock_logger.warning.assert_not_called()
 
 
 class TestErrorContextFields:
@@ -955,7 +235,7 @@ class TestCloudRoomFallback:
             cc.missions = cc.cloud_missions = cloud_missions([])
         else:
             cc.missions = cc.cloud_missions = cloud_missions([{
-                "startTime": 1700000000,  # matches _msg()'s fixed mssnStrtTm
+                "startTime": 1700000000,  # matches phase_message()'s fixed mssnStrtTm
                 "timeline": {"finEvents": cloud_room_events},
             }])
         entry.runtime_data.cloud_coordinator = cc
@@ -963,7 +243,7 @@ class TestCloudRoomFallback:
         cb = make_mission_callback(hass, entry)
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             captured_kwargs: list[dict] = []
 
             async def _capture(*args, **kwargs):
@@ -971,7 +251,7 @@ class TestCloudRoomFallback:
 
             mock_record.side_effect = _capture
             for phase, nstuck in phases_nstuck:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
             hass.loop.run_until_complete(asyncio.sleep(0))
         return captured_kwargs
 
@@ -1108,7 +388,7 @@ class TestRoomIndexCorroboration:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
 
             captured_kwargs: list[dict] = []
 
@@ -1118,7 +398,7 @@ class TestRoomIndexCorroboration:
             mock_record.side_effect = _capture
 
             for phase, nstuck in phases_nstuck:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
 
             hass.loop.run_until_complete(asyncio.sleep(0))
 
@@ -1204,7 +484,7 @@ class TestRoomIndexCorroboration:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             captured_kwargs: list[dict] = []
 
             async def _capture(*args, **kwargs):
@@ -1212,7 +492,7 @@ class TestRoomIndexCorroboration:
             mock_record.side_effect = _capture
 
             for phase, nstuck in [("run", 0), ("charge", 0), ("charge", 0), ("charge", 0)]:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
 
             hass.loop.run_until_complete(asyncio.sleep(0))
 
@@ -1429,7 +709,7 @@ class TestStuckBypassMissionCallback:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
 
             captured_kwargs: list[dict] = []
 
@@ -1439,7 +719,7 @@ class TestStuckBypassMissionCallback:
             mock_record.side_effect = _capture
 
             for phase, nstuck in phases_nstuck:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
 
             # Drain the event loop so run_coroutine_threadsafe tasks execute.
             # Must be the SAME loop object stored on hass.loop (see
@@ -1499,7 +779,7 @@ class TestStuckBypassMissionCallback:
         said = []
         with patch("custom_components.roomba_plus.callbacks.fire_stuck") as fire:
             for phase in ("run", "stuck", "stuck", "run", "stuck", "stuck"):
-                cb(_msg(phase))
+                cb(phase_message(phase))
                 said.append(fire.call_count)
         assert said == [0, 1, 1, 1, 2, 2]
 
@@ -1524,7 +804,7 @@ class TestFalseMissionRestartOnRecovery:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
 
             async def _capture(*args, **kwargs):
                 captured_start_ts.append(kwargs.get("start_ts", -1))
@@ -1532,9 +812,9 @@ class TestFalseMissionRestartOnRecovery:
             mock_record.side_effect = _capture
 
             # Initial run — mssnStrtTm = 1700000000
-            cb(_msg("run", nstuck=0))
+            cb(phase_message("run", nstuck=0))
             # Gets stuck
-            cb(_msg("stuck", nstuck=1))
+            cb(phase_message("stuck", nstuck=1))
             # Recovers — firmware sends mssnStrtTm=0 in recovery message
             recovery = {
                 "state": {
@@ -1553,9 +833,9 @@ class TestFalseMissionRestartOnRecovery:
             cb(recovery)
             # Mission ends normally (v2.8.1: charge is debounced — needs 2 messages,
             # v2.8.3: also needs END_SIGNAL_MIN_HOLD_SECONDS gap — provided by
-            # _patch_callbacks_time() which makes each monotonic() call 10 s later)
-            cb(_msg("charge", nstuck=1))
-            cb(_msg("charge", nstuck=1))
+            # callbacks_clock() which makes each monotonic() call 10 s later)
+            cb(phase_message("charge", nstuck=1))
+            cb(phase_message("charge", nstuck=1))
 
             hass.loop.run_until_complete(asyncio.sleep(0))
 
@@ -1573,20 +853,20 @@ class TestFalseMissionRestartOnRecovery:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
 
             async def _capture(*args, **kwargs):
                 captured_nstuck_delta.append(kwargs.get("nstuck_delta", -1))
 
             mock_record.side_effect = _capture
 
-            cb(_msg("run", nstuck=5))    # baseline = 5
-            cb(_msg("stuck", nstuck=6)) # nstuck_at_start should still be 5
-            cb(_msg("run", nstuck=6))   # recovery — must NOT reset baseline to 6
+            cb(phase_message("run", nstuck=5))    # baseline = 5
+            cb(phase_message("stuck", nstuck=6)) # nstuck_at_start should still be 5
+            cb(phase_message("run", nstuck=6))   # recovery — must NOT reset baseline to 6
             # v2.8.1: charge is debounced — needs 2 consecutive messages
             # v2.8.3: also needs END_SIGNAL_MIN_HOLD_SECONDS gap (provided by patch)
-            cb(_msg("charge", nstuck=6))
-            cb(_msg("charge", nstuck=6))
+            cb(phase_message("charge", nstuck=6))
+            cb(phase_message("charge", nstuck=6))
 
             hass.loop.run_until_complete(asyncio.sleep(0))
 
@@ -1610,16 +890,16 @@ class TestFalseMissionRestartOnRecovery:
 
             mock_record.side_effect = _capture
 
-            cb(_msg("run", nstuck=0))
-            cb(_msg("stuck", nstuck=1))
-            cb(_msg("run", nstuck=1))   # recovery
+            cb(phase_message("run", nstuck=0))
+            cb(phase_message("stuck", nstuck=1))
+            cb(phase_message("run", nstuck=1))   # recovery
             # v2.8.3: use _patch_callbacks_time so the time gate passes on charge messages.
             # (Previously used return_value=9999.0 which caused time_held=0 because
             # end_signal_first_ts was also 9999.0 — gap was 0, not 9999 s.)
-            with _patch_callbacks_time():
+            with callbacks_clock():
                 # v2.8.1: charge is debounced — needs 2 consecutive messages
-                cb(_msg("charge", nstuck=1))
-                cb(_msg("charge", nstuck=1))
+                cb(phase_message("charge", nstuck=1))
+                cb(phase_message("charge", nstuck=1))
 
             hass.loop.run_until_complete(asyncio.sleep(0))
 
@@ -1629,91 +909,6 @@ class TestFalseMissionRestartOnRecovery:
         assert captured_result_override[0] is not None, (
             "result_override must be set when had_stuck_event=True (not reset by recovery)"
         )
-
-
-class TestStuckBypassCloudRefreshCallback:
-    """Bug A — make_mission_complete_callback must fire cloud refresh for stuck → stop/charge.
-
-    v2.9.1 CLOUD-CATCHUP — refresh is now scheduled (first checkpoint),
-    not fired synchronously, so these count how many times the checkpoint
-    is SCHEDULED (i.e. async_call_later calls), then fire that checkpoint
-    once to confirm async_request_refresh actually runs.
-    """
-
-    def _run_phases_refresh(self, phases: list[str]) -> int:
-        """Refreshes after `phases`, through MissionFlow (4.9-1)."""
-        return _catch_ups_after(phases, timeline={"finEvents": []})
-
-    def test_stuck_then_stop_triggers_refresh(self):
-        """run → stuck → stop must trigger cloud refresh."""
-        count = self._run_phases_refresh(["run", "stuck", "stop"])
-        assert count == 1, "Cloud refresh must fire for stuck → stop"
-
-    def test_stuck_then_charge_triggers_refresh(self):
-        """run → stuck → charge must trigger cloud refresh."""
-        count = self._run_phases_refresh(["run", "stuck", "charge"])
-        assert count == 1, "Cloud refresh must fire for stuck → charge"
-
-    def test_normal_mission_triggers_refresh(self):
-        """run → hmPostMsn → charge must still trigger cloud refresh."""
-        count = self._run_phases_refresh(["run", "hmPostMsn", "charge"])
-        assert count == 1
-
-    def test_no_refresh_without_cleaning_phase(self):
-        """charge alone must not trigger refresh (no mission started)."""
-        count = self._run_phases_refresh(["charge"])
-        assert count == 0
-
-    def test_no_double_refresh_on_multiple_end_phases(self):
-        """run → hmPostMsn → charge: only one refresh even with multiple end phases."""
-        count = self._run_phases_refresh(["run", "hmPostMsn", "charge"])
-        assert count == 1
-
-
-class TestCloudCatchUpBetweenRooms:
-    """BUG-15: lewis firmware shows charge/hmPostMsn between rooms with the
-    cycle still `clean`; the cloud catch-up runs once, at the genuine end.
-    Through MissionFlow's end rule since 4.9-1 (moved from test_edge_cases)."""
-
-    def _msg(self, phase: str, cycle: str) -> dict:
-        msg = _msg(phase)
-        msg["state"]["reported"]["cleanMissionStatus"]["cycle"] = cycle
-        return msg
-
-    @pytest.mark.parametrize("phase, cycle", [
-        ("charge", "clean"), ("hmPostMsn", "clean"), ("charge", "quick"),
-    ])
-    def test_no_catch_up_between_rooms(self, phase, cycle):
-        assert _catch_ups_after(
-            [self._msg("run", cycle), self._msg(phase, cycle)],
-            timeline={"finEvents": []},
-        ) == 0
-
-    @pytest.mark.parametrize("phase", ["charge", "stop"])
-    def test_a_genuine_end_catches_up(self, phase):
-        assert _catch_ups_after(
-            [self._msg("run", "clean"), self._msg(phase, "none")],
-            timeline={"finEvents": []},
-        ) == 1
-
-    def test_a_mission_the_recheck_ends_catches_up(self):
-        """The robot reports `charge` once and then only its battery: the
-        30 s recheck ends the mission. The catch-up read its own phases
-        and never ran for such a mission (4.9-1, S2)."""
-        assert _catch_ups_after(
-            [self._msg("run", "none"), self._msg("charge", "none")],
-            timeline={"finEvents": []}, repeat=1, rechecks=1,
-        ) == 1
-
-    def test_once_per_mission_of_three_rooms(self):
-        assert _catch_ups_after([
-            self._msg("run", "clean"),
-            self._msg("charge", "clean"),
-            self._msg("run", "clean"),
-            self._msg("hmPostMsn", "clean"),
-            self._msg("run", "clean"),
-            self._msg("charge", "none"),
-        ], timeline={"finEvents": []}) == 1
 
 
 class TestEvacPhaseClassification:
@@ -1743,8 +938,8 @@ class TestEvacPhaseClassification:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record:
-            cb(_msg("run", nstuck=0))
-            cb(_msg("evac", nstuck=0))  # self-empty bin — must NOT end mission
+            cb(phase_message("run", nstuck=0))
+            cb(phase_message("evac", nstuck=0))  # self-empty bin — must NOT end mission
             # mission still running — no end yet
             hass.loop.run_until_complete(asyncio.sleep(0))
             assert mock_record.call_count == 0, (
@@ -1758,14 +953,14 @@ class TestEvacPhaseClassification:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
-            cb(_msg("run", nstuck=0))
-            cb(_msg("evac", nstuck=0))  # bin empty
-            cb(_msg("run", nstuck=0))   # resume cleaning
+             callbacks_clock():
+            cb(phase_message("run", nstuck=0))
+            cb(phase_message("evac", nstuck=0))  # bin empty
+            cb(phase_message("run", nstuck=0))   # resume cleaning
             # v2.8.1: charge is debounced — needs 2 consecutive messages
             # v2.8.3: also needs END_SIGNAL_MIN_HOLD_SECONDS gap (provided by patch)
-            cb(_msg("charge", nstuck=0))
-            cb(_msg("charge", nstuck=0))  # done
+            cb(phase_message("charge", nstuck=0))
+            cb(phase_message("charge", nstuck=0))  # done
 
             hass.loop.run_until_complete(asyncio.sleep(0))
             assert mock_record.call_count == 1, (
@@ -1782,7 +977,7 @@ class TestEvacPhaseClassification:
 # lifetime nStuck count, so the very next message carrying bbrun (any
 # nonzero lifetime count) falsely looked like a brand-new stuck event.
 #
-# _msg() always includes bbrun in every message — unlike real MQTT deltas
+# phase_message() always includes bbrun in every message — unlike real MQTT deltas
 # — so this whole bug class was invisible to the rest of this test file.
 # These tests build messages WITHOUT bbrun/lastCommand to actually
 # exercise the fallback path.
@@ -1831,7 +1026,7 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             cb(_msg_no_bbrun("run"))            # mission start — no bbrun in THIS message
             cb({"state": {"reported": {       # later message DOES carry bbrun —
                 "cleanMissionStatus": {"phase": "run", "sqft": 100, "error": 0},
@@ -1859,7 +1054,7 @@ class TestNstuckBaselineSurvivesPartialStartMessage:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             cb(_msg_no_bbrun("run"))
             cb({"state": {"reported": {
                 "cleanMissionStatus": {"phase": "run", "sqft": 100, "error": 0},
@@ -1909,10 +1104,10 @@ class TestFullLifecycleSequenceToResult:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             mock_record.side_effect = _capture
             for phase, nstuck in phases_nstuck:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
             hass.loop.run_until_complete(asyncio.sleep(0))
         return captured
 
@@ -1984,12 +1179,12 @@ class TestPhaseTrackingReplayGuard:
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
                    new_callable=AsyncMock) as mock_record, \
-             _patch_callbacks_time():
+             callbacks_clock():
             mock_record.side_effect = _capture
             for phase, nstuck in [
                 ("run", 0), ("run", 0), ("charge", 0), ("charge", 0),
             ]:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
             hass.loop.run_until_complete(asyncio.sleep(0))
             assert len(captured) == 1
 
@@ -2001,7 +1196,7 @@ class TestPhaseTrackingReplayGuard:
             mts.reset_mock()
 
             for phase, nstuck in [("run", 0), ("charge", 0), ("charge", 0)]:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
             hass.loop.run_until_complete(asyncio.sleep(0))
 
         assert len(captured) == 1
@@ -2023,15 +1218,14 @@ class TestPhaseTrackingReplayGuard:
         async def _capture(*args, **kwargs):
             captured.append(dict(kwargs))
 
-        from custom_components.roomba_plus.callbacks import _CLOUD_CATCHUP_MISSION_MATCH_SEC
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
-                   new_callable=AsyncMock) as mock_record,              _patch_callbacks_time():
+                   new_callable=AsyncMock) as mock_record,              callbacks_clock():
             mock_record.side_effect = _capture
             for phase, nstuck in [
                 ("run", 0), ("run", 0), ("charge", 0), ("charge", 0),
             ]:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
             hass.loop.run_until_complete(asyncio.sleep(0))
             assert len(captured) == 1
 
@@ -2046,169 +1240,13 @@ class TestPhaseTrackingReplayGuard:
             mts.reset_mock()
 
             for phase, nstuck in [("run", 0), ("charge", 0), ("charge", 0)]:
-                cb(_msg(phase, nstuck=nstuck))
+                cb(phase_message(phase, nstuck=nstuck))
             hass.loop.run_until_complete(asyncio.sleep(0))
 
         # Genuine resume: a second mission record gets recorded and the timer
         # tracks the resumed segment.
         assert len(captured) == 2
         mts.on_phase_run.assert_called_once()
-
-
-class TestCloudRefreshCallbackDispatchesV320Checks:
-    """make_cloud_refresh_callback's _on_cloud_refresh_complete dispatches
-    the surviving grid-store-dependent check.
-
-    v3.5.0 Repairs redesign: of the former five v3.2.0 checks, only
-    furniture_change (layout-change detection) remains a repair. The others
-    were removed — room_accessibility/stuck_hotspot data is already exposed
-    via the ?format=hazards endpoint + map, coverage_frequency was a
-    derivable nudge, and health_trend/performance are already surfaced by
-    their sensors. This test pins the surviving dispatch so it can't
-    silently drop out on a later refactor.
-    """
-
-    def _run_callback(self):
-        from custom_components.roomba_plus.callbacks import make_cloud_refresh_callback
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(
-            corrected=0, enriched=0,
-        )
-        rd.dirt_threshold_manager = None
-        rd.grid_store = MagicMock()
-        rd.umf_aligner = MagicMock()
-        rd.robot_profile_store = MagicMock()
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.umf_data = {}   # version_id absent -> no realign branch
-
-        callback_fn = make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
-        callback_fn()
-
-        return [
-            call.kwargs.get("name")
-            for call in config_entry.async_create_task.call_args_list
-        ]
-
-    def test_furniture_change_dispatched(self):
-        dispatched = self._run_callback()
-        assert "roomba_plus_furniture_change_check" in dispatched
-
-    def test_removed_checks_not_dispatched(self):
-        """The four v3.5.0-removed checks must no longer be dispatched."""
-        dispatched = set(self._run_callback())
-        for gone in (
-            "roomba_plus_room_accessibility_check",
-            "roomba_plus_stuck_hotspot_check",
-            "roomba_plus_coverage_frequency_check",
-            "roomba_plus_dirt_correlation_check",
-        ):
-            assert gone not in dispatched
-
-    def test_bootstrap_dispatched_even_when_aligner_is_none(self):
-        """v3.5.1 bug-hunt fix (mdarocha field report): the bootstrap task
-        must be scheduled when map_capability is SMART EVEN IF umf_aligner
-        is None — that's exactly the scenario this bootstrap exists to
-        rescue. Before this fix, requiring umf_aligner is not None at the
-        call site meant this task was NEVER scheduled for a robot whose
-        initial UMF response lacked points2d/regions at setup, no matter
-        how much cloud data accumulated afterward."""
-        from custom_components.roomba_plus.callbacks import make_cloud_refresh_callback
-        from custom_components.roomba_plus.models import MapCapability
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(
-            corrected=0, enriched=0,
-        )
-        rd.dirt_threshold_manager = None
-        rd.grid_store = MagicMock()
-        rd.umf_aligner = None  # the scenario the old gate wrongly excluded
-        rd.map_capability = MapCapability.SMART
-        rd.robot_profile_store = MagicMock()
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.umf_data = {}
-
-        callback_fn = make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
-        callback_fn()
-
-        dispatched = [
-            call.kwargs.get("name") for call in config_entry.async_create_task.call_args_list
-        ]
-        assert "roomba_plus_gs_smart_umf_bootstrap" in dispatched
-
-    def test_bootstrap_not_dispatched_when_not_smart_tier(self):
-        """Correctly still gated on map_capability — an EPHEMERAL robot has
-        no UMF concept at all, so this must not fire regardless of
-        umf_aligner's value."""
-        from custom_components.roomba_plus.callbacks import make_cloud_refresh_callback
-        from custom_components.roomba_plus.models import MapCapability
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(
-            corrected=0, enriched=0,
-        )
-        rd.dirt_threshold_manager = None
-        rd.grid_store = MagicMock()
-        rd.umf_aligner = None
-        rd.map_capability = MapCapability.EPHEMERAL
-        rd.robot_profile_store = MagicMock()
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.umf_data = {}
-
-        callback_fn = make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
-        callback_fn()
-
-        dispatched = [
-            call.kwargs.get("name") for call in config_entry.async_create_task.call_args_list
-        ]
-        assert "roomba_plus_gs_smart_umf_bootstrap" not in dispatched
-
-    def test_grid_store_dependent_checks_not_dispatched_without_grid_store(self):
-        from custom_components.roomba_plus.callbacks import make_cloud_refresh_callback
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(
-            corrected=0, enriched=0,
-        )
-        rd.dirt_threshold_manager = None
-        rd.grid_store = None
-        rd.umf_aligner = MagicMock()
-        rd.robot_profile_store = MagicMock()
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.umf_data = {}
-
-        callback_fn = make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
-        callback_fn()
-
-        dispatched = [
-            call.kwargs.get("name")
-            for call in config_entry.async_create_task.call_args_list
-        ]
-        assert "roomba_plus_furniture_change_check" not in dispatched
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2304,730 +1342,9 @@ class TestCrossCorrCaptureGlue:
         rps.async_save.assert_not_awaited()
 
 
-class TestL5CorrelationFinalizeGlue:
-    """v3.3.0 CROSS-CORR — the L5-enrichment callback wiring around
-    finalize_correlation() (reading latest.get('dirt')/'started_at' from
-    the real enriched-record shape via mission_store.query(days=1)) had
-    no test above the store level."""
-
-    def test_finalize_called_with_record_dirt_and_started_at(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_robot_profile_store,
-        )
-        hass, entry, _recorded, mission_store = callback_env()
-        rps = MagicMock()
-        rps.update_mission_stats.return_value = False
-        rps.finalize_correlation.return_value = True
-        rps.async_save = AsyncMock()
-        record = record_of({
-            "id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
-            "dirt": 7, "timeline": {"finEvents": []},
-        })
-        mission_store.query.return_value = [record]
-
-        hass.loop.run_until_complete(
-            _async_update_robot_profile_store(
-                hass, entry, mission_store, rps,
-            )
-        )
-        rps.finalize_correlation.assert_called_once_with(
-            "2026-07-04T10:00:00+00:00", 7.0
-        )
-
-    def test_each_map_learns_its_own_dirt_figures(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_robot_profile_store,
-        )
-        from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        hass, entry, _recorded, mission_store = callback_env()
-        entry.runtime_data.cloud_coordinator = cloud_with_maps("up", "down")
-        rps = RobotProfileStore()
-        rps.async_save = AsyncMock()
-        mission_store.query.return_value = records_of([{
-            "id": f"m_{pmap_id}", "ended_at": "2026-07-04T10:00:00+00:00",
-            "pmaps_info": [{"pmap_id": pmap_id}],
-            "timeline": {"finEvents": [
-                {"type": "room", "room": {"rid": "1", "status": 0, "passCount": 2, "area": 100}},
-            ]},
-        } for pmap_id in ("up", "down")])
-        hass.loop.run_until_complete(
-            _async_update_robot_profile_store(hass, entry, mission_store, rps)
-        )
-        assert set(rps.room_dirt.to_dict()) == {"up", "down"}
-
-    def test_missing_dirt_field_does_not_call_finalize(self):
-        """Pre-enrichment records (dirt not yet merged) must not call
-        finalize_correlation with garbage — the isinstance guard on
-        latest.get('dirt') is the thing under test."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_robot_profile_store,
-        )
-        hass, entry, _recorded, mission_store = callback_env()
-        rps = MagicMock()
-        rps.update_mission_stats.return_value = False
-        rps.room_dirt.learn.return_value = False
-        record = record_of({"id": "m_1", "started_at": "2026-07-04T10:00:00+00:00",
-                  "timeline": {"finEvents": []}})
-        mission_store.query.return_value = [record]
-
-        hass.loop.run_until_complete(
-            _async_update_robot_profile_store(
-                hass, entry, mission_store, rps,
-            )
-        )
-        rps.finalize_correlation.assert_not_called()
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # v3.4.0 GS-SMART-COVERAGE
 # ─────────────────────────────────────────────────────────────────────────────
-
-class TestBootstrapUmfAlignerConstructsWhenMissing:
-    """v3.5.1 bug-hunt fix (mdarocha field report) — direct tests for
-    _async_bootstrap_umf_aligner's new aligner-is-None handling. Zero
-    tests existed for this function before this fix — exactly matching
-    the pattern this project has caught before (a function built and
-    unit-tested for the case it already handled, never tested for the
-    scenario it was actually meant to rescue).
-    """
-
-    def _entry(self, umf_aligner=None, grid_store=None, geometry_store=None):
-        entry = entry_mock()
-        entry.data = {"blid": "TEST_BLID"}
-        rd = entry.runtime_data
-        rd.umf_aligner = umf_aligner
-        rd.geometry_store = geometry_store if geometry_store is not None else MagicMock()
-        return entry
-
-    @pytest.mark.asyncio
-    async def test_constructs_aligner_when_none_and_data_now_available(self):
-        """The actual fix: aligner is None, but points2d/regions ARE now
-        present in cloud_coordinator.umf_data (e.g. a later refresh has
-        more UMF data than was available at initial setup) — a fresh
-        aligner gets constructed and stored, not silently skipped."""
-        from custom_components.roomba_plus.callbacks import _async_bootstrap_umf_aligner
-
-        entry = self._entry(umf_aligner=None)
-        coordinator = MagicMock()
-        coordinator.umf_data = {
-            "points2d": [[0.0, 0.0], [1.0, 1.0]],
-            "regions": [{"id": "r1", "name": "Kitchen"}],
-            "version_id": "v1",
-        }
-        coordinator.regions = []
-        coordinator.last_update_success = True
-
-        mock_aligner_instance = MagicMock()
-        mock_aligner_instance.aligned = True
-        mock_aligner_instance.align = MagicMock(return_value=0.9)
-
-        with patch(
-            "custom_components.roomba_plus.umf_aligner.UmfAligner",
-            return_value=mock_aligner_instance,
-        ) as mock_cls:
-            await _async_bootstrap_umf_aligner(stub_hass(), entry, coordinator)
-
-        mock_cls.assert_called_once()
-        call_kwargs = mock_cls.call_args.kwargs
-        assert call_kwargs["points2d"] == coordinator.umf_data["points2d"]
-        assert call_kwargs["regions"] == coordinator.umf_data["regions"]
-        # The constructed aligner must actually be stored, not discarded.
-        assert entry.runtime_data.umf_aligner is mock_aligner_instance
-
-    @pytest.mark.asyncio
-    async def test_returns_cleanly_when_still_no_data_available(self):
-        """If points2d/regions are STILL missing, this must not crash and
-        must not construct anything — just wait for the next refresh."""
-        from custom_components.roomba_plus.callbacks import _async_bootstrap_umf_aligner
-
-        entry = self._entry(umf_aligner=None)
-        coordinator = MagicMock()
-        coordinator.umf_data = {}  # still nothing
-        coordinator.regions = []
-        coordinator.last_update_success = True
-
-        with patch(
-            "custom_components.roomba_plus.umf_aligner.UmfAligner"
-        ) as mock_cls:
-            await _async_bootstrap_umf_aligner(stub_hass(), entry, coordinator)
-
-        mock_cls.assert_not_called()
-        assert entry.runtime_data.umf_aligner is None
-
-    @pytest.mark.asyncio
-    async def test_returns_cleanly_when_no_geometry_store(self):
-        """Can't construct an aligner without a geometry_store to attach
-        it to — must bail out safely, not crash."""
-        from custom_components.roomba_plus.callbacks import _async_bootstrap_umf_aligner
-
-        entry = self._entry(umf_aligner=None, geometry_store=None)
-        entry.runtime_data.geometry_store = None
-        coordinator = MagicMock()
-        coordinator.umf_data = {
-            "points2d": [[0.0, 0.0]], "regions": [{"id": "r1"}],
-        }
-
-        with patch(
-            "custom_components.roomba_plus.umf_aligner.UmfAligner"
-        ) as mock_cls:
-            await _async_bootstrap_umf_aligner(stub_hass(), entry, coordinator)
-
-        mock_cls.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_falls_through_to_traversal_refinement_if_still_unaligned(self):
-        """If the freshly-constructed aligner isn't confidently aligned yet,
-        this must continue into the existing traversal-evidence refinement
-        path below, not stop early — the whole point is to try harder, not
-        settle for a low-confidence result when better data is available."""
-        from custom_components.roomba_plus.callbacks import _async_bootstrap_umf_aligner
-
-        entry = self._entry(umf_aligner=None)
-        coordinator = MagicMock()
-        coordinator.umf_data = {
-            "points2d": [[0.0, 0.0]], "regions": [{"id": "r1"}], "version_id": "v1",
-        }
-        coordinator.regions = []
-        coordinator.last_update_success = True
-        coordinator.missions = coordinator.cloud_missions = cloud_missions([])
-
-        mock_aligner_instance = MagicMock()
-        mock_aligner_instance.aligned = False  # low confidence -> should continue
-        mock_aligner_instance.align = MagicMock(return_value=0.2)
-        mock_aligner_instance._door_candidates = ["x"]  # skip the re-align-first branch
-
-        with patch(
-            "custom_components.roomba_plus.umf_aligner.UmfAligner",
-            return_value=mock_aligner_instance,
-        ), patch(
-            "custom_components.roomba_plus.callbacks._extract_traversal_umf_positions",
-            return_value=[],  # no traversal evidence either -> clean early return
-        ) as mock_extract:
-            await _async_bootstrap_umf_aligner(stub_hass(), entry, coordinator)
-
-        # Reached the refinement path (proven by _extract_traversal_umf_positions
-        # actually being called) instead of stopping right after construction.
-        mock_extract.assert_called_once()
-
-
-class TestGsCoverageHookDispatch:
-    """Gate on the cloud-refresh hook: dispatched only when
-    map_capability == SMART, grid_store, and umf_aligner are all
-    present. The function itself no-ops on everything else (aligned
-    state, mission_store presence, actual candidates)."""
-
-    def _run_callback(self, *, map_capability, grid_store, umf_aligner):
-        from custom_components.roomba_plus.callbacks import make_cloud_refresh_callback
-        from custom_components.roomba_plus.models import MapCapability
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(
-            corrected=0, enriched=0,
-        )
-        rd.dirt_threshold_manager = None
-        rd.grid_store = grid_store
-        rd.umf_aligner = umf_aligner
-        rd.robot_profile_store = MagicMock()
-        rd.map_capability = map_capability
-
-        cloud_coordinator = MagicMock()
-        cloud_coordinator.last_update_success = True
-        cloud_coordinator.umf_data = {}
-
-        callback_fn = make_cloud_refresh_callback(hass, config_entry, cloud_coordinator)
-        callback_fn()
-
-        return [
-            call.kwargs.get("name")
-            for call in config_entry.async_create_task.call_args_list
-        ]
-
-    def test_dispatched_when_smart_with_grid_store_and_aligner(self):
-        from custom_components.roomba_plus.models import MapCapability
-        dispatched = self._run_callback(
-            map_capability=MapCapability.SMART,
-            grid_store=MagicMock(), umf_aligner=MagicMock(),
-        )
-        assert "roomba_plus_gs_smart_coverage" in dispatched
-
-    def test_not_dispatched_without_grid_store(self):
-        from custom_components.roomba_plus.models import MapCapability
-        dispatched = self._run_callback(
-            map_capability=MapCapability.SMART,
-            grid_store=None, umf_aligner=MagicMock(),
-        )
-        assert "roomba_plus_gs_smart_coverage" not in dispatched
-
-    def test_not_dispatched_without_umf_aligner(self):
-        from custom_components.roomba_plus.models import MapCapability
-        dispatched = self._run_callback(
-            map_capability=MapCapability.SMART,
-            grid_store=MagicMock(), umf_aligner=None,
-        )
-        assert "roomba_plus_gs_smart_coverage" not in dispatched
-
-    def test_not_dispatched_for_ephemeral_tier(self):
-        from custom_components.roomba_plus.models import MapCapability
-        dispatched = self._run_callback(
-            map_capability=MapCapability.EPHEMERAL,
-            grid_store=MagicMock(), umf_aligner=MagicMock(),
-        )
-        assert "roomba_plus_gs_smart_coverage" not in dispatched
-
-    def test_dispatched_before_grid_store_reading_checks(self):
-        """Ordering matters (plan §3.4): GS-SMART-COVERAGE must be queued
-        before furniture_change so a same-cycle backfill is visible to it.
-
-        v3.5.0: stuck_hotspot and room_accessibility were removed from this
-        ordering constraint along with their repair checks; furniture_change
-        is the only surviving grid-store-reading check.
-        """
-        from custom_components.roomba_plus.models import MapCapability
-        dispatched = self._run_callback(
-            map_capability=MapCapability.SMART,
-            grid_store=MagicMock(), umf_aligner=MagicMock(),
-        )
-        gs_idx = dispatched.index("roomba_plus_gs_smart_coverage")
-        assert dispatched.index("roomba_plus_furniture_change_check") > gs_idx, (
-            "roomba_plus_furniture_change_check dispatched before "
-            "roomba_plus_gs_smart_coverage"
-        )
-
-
-def _gs_coverage_env(*, aligned=True, watermark=0):
-    """Minimal runtime_data + mission_store fixture for exercising
-    _async_update_gs_smart_coverage() directly (not through the hook)."""
-    hass = hass_mock()
-    entry = entry_mock(schedule_on=hass)
-    entry.entry_id = "test_entry"
-
-    gs = MagicMock()
-    gs.last_processed_nmssn = watermark
-    gs.async_save = AsyncMock()
-
-    aligner = MagicMock()
-    aligner.aligned = aligned
-    aligner.umf_to_pose.side_effect = lambda x, y: (x * 10, y * 10)
-
-    ms = MagicMock()
-
-    data = runtime_data()
-    data.grid_store = gs
-    data.umf_aligner = aligner
-    data.mission_store = ms
-    entry.runtime_data = data
-
-    return hass, entry, data, gs, aligner, ms
-
-
-class TestGsSmartCoverageDispatchFunction:
-    """_async_update_gs_smart_coverage() itself — candidate selection,
-    rate cap, per-record error handling, and the actual GridStore
-    update call shape."""
-
-    @pytest.mark.asyncio
-    async def test_noop_without_grid_store(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        data.grid_store = None
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        ms.records.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_noop_without_mission_store(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        data.mission_store = None
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        gs.update_from_mission.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_noop_without_umf_aligner(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        data.umf_aligner = None
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        ms.records.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_noop_when_aligner_not_aligned(self):
-        """GS-SMART-UMF prerequisite: without alignment, umf_to_pose()
-        would return None for everything anyway — skip the whole
-        batch rather than fetch UMF data that can't be used."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env(aligned=False)
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        ms.records.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_records_without_pmaps_info_are_not_candidates(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = records_of([
-            {"id": "m_1", "nMssn": 5},  # no pmaps_info at all
-        ])
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        gs.update_from_mission.assert_not_called()
-        gs.async_save.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_records_at_or_below_watermark_are_not_candidates(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env(watermark=10)
-        # `records` is a PROPERTY. These fixtures set
-        # `ms.records.return_value`, which only works against a call --
-        # and the code under test called it, so both sides agreed on a
-        # shape the real MissionStore does not have.
-        ms.records = records_of([
-            {"id": "m_1", "nMssn": 10, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-            {"id": "m_2", "nMssn": 9, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ])
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        gs.update_from_mission.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_rate_cap_limits_candidates_per_refresh(self):
-        """Plan §4.2 — at most 5 missions processed per refresh cycle,
-        even with a larger backlog."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-            MissionMapUnavailable,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = records_of([
-            {"id": f"m_{i}", "nMssn": i,
-             "pmaps_info": [{"pmap_id": "p", "pmapv_id": f"v{i}"}]}
-            for i in range(1, 9)  # 8 candidates, backlog > cap
-        ])
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(side_effect=MissionMapUnavailable("no coverage")),
-        ) as mock_fetch:
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        assert mock_fetch.await_count == 5
-
-    @pytest.mark.asyncio
-    async def test_candidates_processed_in_ascending_nmssn_order(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
-            record_of({"id": "m_3", "nMssn": 30, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-01T10:00:00+00:00"}),
-            record_of({"id": "m_1", "nMssn": 10, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-01T10:00:00+00:00"}),
-            record_of({"id": "m_2", "nMssn": 20, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-01T10:00:00+00:00"}),
-        ]
-        payload = {"coverage_mm": [], "escape_events": []}
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(return_value=payload),
-        ):
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        processed_order = [
-            c.args[0] for c in gs.record_processed_nmssn.call_args_list
-        ]
-        assert processed_order == [10, 20, 30]
-
-    @pytest.mark.asyncio
-    async def test_unavailable_advances_watermark_no_crash(self):
-        """A structurally-bad record (no coverage layer, plan D5's
-        untested-lewis case) must not be retried forever — advance
-        the watermark past it."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-            MissionMapUnavailable,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = records_of([
-            {"id": "m_1", "nMssn": 5, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ])
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(side_effect=MissionMapUnavailable("no coverage")),
-        ):
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        gs.record_processed_nmssn.assert_called_once_with(5)
-        gs.async_save.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_generic_fetch_failure_does_not_advance_watermark(self):
-        """A transient cloud/transport failure must be retried on the
-        next refresh — unlike MissionMapUnavailable/-Mismatch, the
-        watermark must NOT advance."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = records_of([
-            {"id": "m_1", "nMssn": 5, "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ])
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(side_effect=Exception("cloud transport error")),
-        ):
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        gs.record_processed_nmssn.assert_not_called()
-        gs.async_save.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_successful_mission_calls_update_from_mission_with_expected_shape(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        from custom_components.roomba_plus.map_renderer import (
-            ROBOT_DIAMETER_MM_ISJ_SERIES,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
-            record_of({"id": "m_1", "nMssn": 5,
-             "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-04T10:00:00+00:00"}),
-        ]
-        payload = {
-            "coverage_mm": [[100.0, 200.0], [300.0, 400.0]],
-            "escape_events": [
-                {"pose": [1.0, 2.0, 0.0], "event": "start_stuck"},
-                {"pose": [3.0, 4.0, 0.0], "event": "start_evade"},  # excluded
-            ],
-        }
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(return_value=payload),
-        ):
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-
-        gs.update_from_mission.assert_called_once()
-        args, kwargs = gs.update_from_mission.call_args
-        pose_points, stuck_points = args
-        assert pose_points == [(1000.0, 2000.0), (3000.0, 4000.0)]
-        assert stuck_points == [(10.0, 20.0)]  # only start_stuck, start_evade excluded
-        assert kwargs["stuck_wh"] == (5, 10)  # 2026-07-04 is a Saturday, 10:00 local
-        assert kwargs["robot_radius_mm"] == ROBOT_DIAMETER_MM_ISJ_SERIES / 2
-        assert kwargs["whole_home"] is True, "no scope recorded: as before"
-        gs.record_processed_nmssn.assert_called_once_with(5)
-        gs.async_save.assert_awaited_once_with(hass, "test_entry")
-
-    @pytest.mark.asyncio
-    async def test_a_room_mission_does_not_age_the_rest_of_the_house(self):
-        """4.5.4: a pose-less i7 feeds the grid from here, and three
-        single-room cleans made 598 layout-change repairs."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env()
-        ms.records = [
-            record_of({"id": "m_1", "nMssn": 5, "scope": "rooms",
-             "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}],
-             "started_at": "2026-07-04T10:00:00+00:00"}),
-        ]
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(return_value={"coverage_mm": [[100.0, 200.0]], "escape_events": []}),
-        ):
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        assert gs.update_from_mission.call_args.kwargs["whole_home"] is False
-
-    @pytest.mark.asyncio
-    async def test_no_candidates_does_not_call_async_save(self):
-        """changed=False path — nothing to persist, don't write."""
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env(watermark=100)
-        ms.records = records_of([])
-        await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        gs.async_save.assert_not_called()
-
-
-class TestGsCoverageLiveCloudMutualExclusion:
-    """Plan §2 — the actual double-counting regression scenario: a
-    mission already fed via the live path (image.py) must be skipped
-    by the cloud path's own candidate filter."""
-
-    @pytest.mark.asyncio
-    async def test_live_processed_mission_is_skipped_by_cloud_path(self):
-        from custom_components.roomba_plus.callbacks import (
-            _async_update_gs_smart_coverage,
-        )
-        # Simulates image.py having already called
-        # grid_store.record_processed_nmssn(77) for this mission.
-        hass, entry, data, gs, aligner, ms = _gs_coverage_env(watermark=77)
-        ms.records = records_of([
-            {"id": "m_1", "nMssn": 77,
-             "pmaps_info": [{"pmap_id": "p", "pmapv_id": "v"}]},
-        ])
-        with patch(
-            "custom_components.roomba_plus.callbacks.async_fetch_mission_map",
-            AsyncMock(),
-        ) as mock_fetch:
-            await _async_update_gs_smart_coverage(hass, entry, MagicMock())
-        mock_fetch.assert_not_awaited()
-        gs.update_from_mission.assert_not_called()
-
-
-class TestGsCoverageHelperFunctions:
-    """Unit tests for the small pure helpers backing the dispatch
-    function above."""
-
-    def test_umf_points_to_pose_converts_and_skips_unresolvable(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_umf_points_to_pose,
-        )
-        aligner = MagicMock()
-        aligner.umf_to_pose.side_effect = (
-            lambda x, y: None if x == 999 else (x + 1, y + 1)
-        )
-        pts = _gs_coverage_umf_points_to_pose(
-            [[1.0, 2.0], [999.0, 5.0], ["bad"], [3.0, 4.0]], aligner,
-        )
-        assert pts == [(2.0, 3.0), (4.0, 5.0)]
-
-    def test_classify_stuck_events_excludes_start_evade(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_classify_stuck_events,
-        )
-        aligner = MagicMock()
-        aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
-        events = [
-            {"pose": [1.0, 1.0, 0.0], "event": "start_stuck"},
-            {"pose": [2.0, 2.0, 0.0], "event": "start_evade"},
-            {"pose": [3.0, 3.0, 0.0], "event": "brush_stall_detected"},
-            {"pose": [4.0, 4.0, 0.0], "event": "wheel_dropped"},
-            {"pose": [5.0, 5.0, 0.0], "event": "stasis_detected"},
-        ]
-        result = _gs_coverage_classify_stuck_events(events, aligner)
-        assert result == [(1.0, 1.0), (3.0, 3.0), (4.0, 4.0), (5.0, 5.0)]
-
-    def test_classify_stuck_events_logs_unknown_type_not_counted(self, caplog):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_classify_stuck_events,
-        )
-        aligner = MagicMock()
-        aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
-        events = [{"pose": [1.0, 1.0, 0.0], "event": "some_future_event_type"}]
-        with caplog.at_level("INFO"):
-            result = _gs_coverage_classify_stuck_events(events, aligner)
-        assert result == []
-        assert "unclassified escape_event type" in caplog.text
-
-    def test_classify_stuck_events_skips_malformed_entries(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_classify_stuck_events,
-        )
-        aligner = MagicMock()
-        aligner.umf_to_pose.side_effect = lambda x, y: (x, y)
-        events = [
-            "not_a_dict",
-            {"event": "start_stuck"},  # no pose
-            {"pose": [1.0, 1.0, 0.0], "event": "start_stuck"},
-        ]
-        result = _gs_coverage_classify_stuck_events(events, aligner)
-        assert result == [(1.0, 1.0)]
-
-    def test_mission_start_weekday_hour_matches_image_py_derivation(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_mission_start_weekday_hour,
-        )
-        result = _gs_coverage_mission_start_weekday_hour(
-            "2026-07-04T10:00:00+00:00"
-        )
-        assert result == (5, 10)  # Saturday, 10:00 UTC == local in test env
-
-    def test_mission_start_weekday_hour_handles_missing_or_bad_input(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_mission_start_weekday_hour,
-        )
-        assert _gs_coverage_mission_start_weekday_hour(None) is None
-        assert _gs_coverage_mission_start_weekday_hour("") is None
-        assert _gs_coverage_mission_start_weekday_hour("not-a-date") is None
-
-    def test_safe_int_handles_none_and_garbage(self):
-        from custom_components.roomba_plus.callbacks import _gs_coverage_safe_int
-        assert _gs_coverage_safe_int(None) is None
-        assert _gs_coverage_safe_int("garbage") is None
-        assert _gs_coverage_safe_int("42") == 42
-        assert _gs_coverage_safe_int(42) == 42
-
-
-def _real_arithmetic_aligner():
-    """A MagicMock aligner whose umf_to_pose() actually does the real
-    UmfAligner arithmetic (cos_r * x_umf - sin_r * y_umf + tx, ...)
-    instead of an identity/None-branching stub — needed to expose the
-    v3.4.0 bug-hunt finding below, since an identity mock silently
-    passes non-numeric input straight through without ever hitting the
-    TypeError the real aligner would raise."""
-    aligner = MagicMock()
-    aligner.aligned = True
-
-    def _umf_to_pose(x, y):
-        rot, tx, ty = 0.0, 10.0, 20.0
-        cos_r, sin_r = 1.0, 0.0  # cos(0), sin(0) — avoids importing math here
-        return (cos_r * x - sin_r * y + tx, sin_r * x + cos_r * y + ty)
-
-    aligner.umf_to_pose.side_effect = _umf_to_pose
-    return aligner
-
-
-class TestGsCoverageNonNumericCoordinateResilience:
-    """v3.4.0 bug hunt — coverage_mm/escape_events poses are cloud data,
-    untrusted. A non-numeric coordinate reaching aligner.umf_to_pose()
-    used to raise TypeError there (real arithmetic: cos_r * x_umf),
-    uncaught by either helper function or their caller
-    (_async_update_gs_smart_coverage has no try/except around these
-    calls) — crashing the whole per-mission processing step, not just
-    skipping the one bad point/event."""
-
-    def test_umf_points_to_pose_skips_non_numeric_coordinate(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_umf_points_to_pose,
-        )
-        aligner = _real_arithmetic_aligner()
-        pts = _gs_coverage_umf_points_to_pose(
-            [["x", "y"], [1.0, 2.0]], aligner,
-        )
-        assert pts == [(11.0, 22.0)]  # only the valid point survives
-
-    def test_umf_points_to_pose_skips_none_coordinate(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_umf_points_to_pose,
-        )
-        aligner = _real_arithmetic_aligner()
-        pts = _gs_coverage_umf_points_to_pose(
-            [[None, 2.0], [3.0, 4.0]], aligner,
-        )
-        assert pts == [(13.0, 24.0)]
-
-    def test_classify_stuck_events_skips_non_numeric_pose(self):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_classify_stuck_events,
-        )
-        aligner = _real_arithmetic_aligner()
-        events = [
-            {"pose": ["x", "y", 0.0], "event": "start_stuck"},
-            {"pose": [1.0, 2.0, 0.0], "event": "start_stuck"},
-        ]
-        result = _gs_coverage_classify_stuck_events(events, aligner)
-        assert result == [(11.0, 22.0)]  # only the valid event survives
-
 
 class TestTheTravelSignalIsReadDuringCleaning:
     """The travel read and its evaluation both sat inside the
@@ -3656,9 +1973,9 @@ class TestEndGateInvariant:
         entry.runtime_data.prime_status_coordinator = None
         cb = make_mission_callback(hass, entry)
 
-        cb(_msg("run"))
+        cb(phase_message("run"))
         for _ in range(3):
-            cb(_msg("charge"))          # ambiguous end phase
+            cb(phase_message("charge"))          # ambiguous end phase
             ms = cb.state
             if ms.end_signal_streak >= 1:
                 assert ms.end_signal_first_ts > 0, (
@@ -3677,12 +1994,12 @@ class TestEndGateInvariant:
         entry.runtime_data.prime_status_coordinator = None
         cb = make_mission_callback(hass, entry)
 
-        cb(_msg("run"))
+        cb(phase_message("run"))
         # `stop` is the only end phase that is NOT a room-transition
         # candidate — `charge` and `hmPostMsn` both are, which is exactly
         # why they need the time gate. (First draft of this test used
         # hmPostMsn and failed: it is ambiguous.)
-        cb(_msg("stop"))
+        cb(phase_message("stop"))
         # `stop` ends the mission, which schedules the record write; let
         # it finish rather than leave a pending task behind.
         hass.loop.run_until_complete(asyncio.sleep(0.05))
@@ -3998,36 +2315,6 @@ def _seed_entry(store, hr=500):
     return entry, {"bbrun": {"hr": hr}}
 
 
-def _align_env(hass, *, points=True, regions=True, geometry=True, aligner=None, ok=True):
-    entry = make_entry()
-    entry.runtime_data.geometry_store = MagicMock(door_markers=[]) if geometry else None
-    entry.runtime_data.umf_aligner = aligner
-    coordinator = MagicMock()
-    coordinator.umf_data = {"points2d": [{"x": 0}] if points else [], "regions": []}
-    coordinator.regions = [{"id": "3"}] if regions else []
-    coordinator.last_update_success = ok
-    coordinator.missions = coordinator.cloud_missions = cloud_missions([])
-    return entry, coordinator
-
-
-def _refresh_env(*, ok=True, store=True, corrected=False, dtm=True):
-    hass = MagicMock()
-    entry = make_entry()
-    entry.entry_id = "e1"
-    tasks = []
-    entry.async_create_task = lambda _h, coro, **k: tasks.append(coro) or (coro.close() if hasattr(coro, "close") else None)
-    coordinator = MagicMock(last_update_success=ok, missions=cloud_missions([]), cloud_missions=cloud_missions([]))
-    if store:
-        ms = MagicMock()
-        ms.backfill_from_cloud.return_value = SimpleNamespace(corrected=corrected, enriched=False)
-        ms.async_save = AsyncMock()
-        entry.runtime_data.mission_store = ms
-    else:
-        entry.runtime_data.mission_store = None
-    entry.runtime_data.dirt_threshold_manager = MagicMock(async_evaluate=AsyncMock()) if dtm else None
-    return hass, entry, coordinator, tasks
-
-
 class TestSeedMaintenanceBaselines:
     """A used robot added to HA: each part's baseline is its current
     runtime, so remaining life is not computed from zero hours."""
@@ -4095,196 +2382,6 @@ class TestSeedMaintenanceBaselines:
         entry.async_create_task.assert_called_once()
 
 
-class TestRealign:
-
-    @pytest.mark.parametrize("kw", [{"points": False}, {"regions": False}, {"geometry": False}])
-    @pytest.mark.asyncio
-    async def test_without_inputs_there_is_nothing_to_align(self, hass, kw):
-        entry, coordinator = _align_env(hass, **kw)
-        await cb._async_realign(hass, entry, coordinator)
-        assert entry.runtime_data.umf_aligner is None
-
-    @pytest.mark.asyncio
-    async def test_a_new_aligner_replaces_the_old(self, hass, monkeypatch):
-        from custom_components.roomba_plus import umf_aligner
-
-        fake = MagicMock(align=MagicMock(return_value=0.9), aligned=True)
-        monkeypatch.setattr(umf_aligner, "UmfAligner", lambda **_k: fake)
-        entry, coordinator = _align_env(hass)
-        # And the notice about unnamed rooms asks the new map (4.9.2).
-        asked = []
-        monkeypatch.setattr(
-            cb, "async_check_room_names", lambda _h, e: asked.append(e.runtime_data.umf_aligner))
-        await cb._async_realign(hass, entry, coordinator)
-        assert entry.runtime_data.umf_aligner is fake
-        assert asked == [fake]
-
-    @pytest.mark.asyncio
-    async def test_the_room_outlines_survive_a_new_map_version(self, hass):
-        """A new map version rebuilt the aligner from the room LIST, which
-        has names and no outlines, so the rooms map lost every room until
-        Home Assistant restarted. Setup has always used the map's own
-        regions, which carry the outlines; the rebuild does the same now."""
-        corners = [(0, 0), (5, 0), (5, 5), (0, 5)]
-        entry, coordinator = _align_env(hass)
-        entry.options = {}
-        coordinator.umf_data = {
-            "points2d": [
-                {"id": f"p{i}", "coordinates": [x, y]}
-                for i, (x, y) in enumerate(corners)
-            ],
-            "regions": [{
-                "id": "1", "name": "Kitchen",
-                "geometry": {"ids": [["p0", "p1", "p2", "p3"]]},
-            }],
-            "pmap_id": "map-a",
-            "version_id": "v2",
-        }
-        coordinator.regions = [{"id": "1", "name": "Kitchen"}]
-
-        await cb._async_realign(hass, entry, coordinator)
-
-        aligner = entry.runtime_data.umf_aligner
-        assert set(aligner.room_polygons_umf) == {"1"}
-        assert aligner.pmap_version_id == "v2"
-        assert aligner.pmap_id == "map-a"
-
-
-def _home_with_doors(coordinator, *, missions=3):
-    """A map in metres whose outline has three door-wide gaps, and
-    missions that went from room to room."""
-    points = [(0, 0), (4, 0), (4, 3), (4, 3.8), (4, 7), (9, 7), (9, 6.2), (9, 2), (8.2, 2), (0, 2)]
-    coordinator.umf_data = {
-        "points2d": [{"id": f"p{i}", "coordinates": list(xy)} for i, xy in enumerate(points)],
-        "regions": [{"id": "1", "name": "Kitchen",
-                     "geometry": {"ids": [["p0", "p1", "p2", "p9"]]}}],
-        "pmap_id": "map-a", "version_id": "v2",
-    }
-    coordinator.missions = coordinator.cloud_missions = cloud_missions([
-        {"startTime": n, "timeline": {"finEvents": [{"type": "traversal"}]}}
-        for n in range(missions)
-    ])
-    return coordinator
-
-
-class TestAlignFromTheHistoryAtHand:
-    """#306 (@AlbertoMPinto, Combo j9+): a robot that sends no position by
-    itself is aligned from the cloud's missions. Setup and a new map
-    version left that to the next cloud refresh, up to a day later."""
-
-    @pytest.mark.asyncio
-    async def test_a_new_map_version_stays_aligned(self, hass):
-        entry, coordinator = _align_env(hass)
-        entry.options = {}
-        await cb._async_realign(hass, entry, _home_with_doors(coordinator))
-        assert entry.runtime_data.umf_aligner.aligned
-
-    @pytest.mark.asyncio
-    async def test_too_few_missions_prove_nothing(self, hass):
-        entry, coordinator = _align_env(hass)
-        entry.options = {}
-        await cb._async_realign(hass, entry, _home_with_doors(coordinator, missions=2))
-        assert not entry.runtime_data.umf_aligner.aligned
-
-    @pytest.mark.asyncio
-    async def test_the_robots_own_doors_decide_where_there_are_any(self, hass):
-        entry, coordinator = _align_env(hass)
-        entry.options = {}
-        entry.runtime_data.geometry_store.door_markers = [MagicMock(mission_count=2, cx=0.0, cy=0.0)]
-        await cb._async_realign(hass, entry, _home_with_doors(coordinator))
-        aligner = entry.runtime_data.umf_aligner
-        assert not aligner.aligned
-        assert aligner._bootstrap_markers == []
-
-
-class TestBootstrapAligner:
-
-    @pytest.mark.asyncio
-    async def test_no_geometry_means_no_aligner(self, hass):
-        entry, coordinator = _align_env(hass, geometry=False)
-        await cb._async_bootstrap_umf_aligner(hass, entry, coordinator)
-        assert entry.runtime_data.umf_aligner is None
-
-    @pytest.mark.asyncio
-    async def test_no_map_points_means_no_aligner(self, hass):
-        entry, coordinator = _align_env(hass, points=False)
-        await cb._async_bootstrap_umf_aligner(hass, entry, coordinator)
-        assert entry.runtime_data.umf_aligner is None
-
-    @pytest.mark.asyncio
-    async def test_an_aligner_that_aligns_at_once_is_kept_and_done(self, hass, monkeypatch):
-        from custom_components.roomba_plus import umf_aligner
-
-        fake = MagicMock(align=MagicMock(return_value=0.9), aligned=True)
-        monkeypatch.setattr(umf_aligner, "UmfAligner", lambda **_k: fake)
-        entry, coordinator = _align_env(hass)
-        await cb._async_bootstrap_umf_aligner(hass, entry, coordinator)
-        assert entry.runtime_data.umf_aligner is fake
-        assert fake.align.call_count == 1
-
-    @pytest.mark.parametrize("markers,ok", [(2, True), (0, False)])
-    @pytest.mark.asyncio
-    async def test_an_unaligned_aligner_waits_for_doors_or_a_good_refresh(self, hass, markers, ok):
-        """Enough door markers already, or a failed cloud refresh: no
-        bootstrap from history now."""
-        aligner = MagicMock(aligned=False, _door_candidates=[1])
-        entry, coordinator = _align_env(hass, aligner=aligner, ok=ok)
-        entry.runtime_data.geometry_store.door_markers = [MagicMock(mission_count=3)] * markers
-        await cb._async_bootstrap_umf_aligner(hass, entry, coordinator)
-        aligner.align.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_older_traversal_missions_come_from_the_paging_request(self, hass, monkeypatch):
-        """4.3.0b4. Without traversal evidence in the refresh's records,
-        the bootstrap asks for OLDER missions. It used the Classic request
-        (count=500, before=...), which a 980 and an i7 answer with the same
-        recent window -- the records that had no evidence. It now uses
-        get_mission_history_page(), measured to page on both."""
-        from custom_components.roomba_plus.const import CONF_BLID
-
-        aligner = MagicMock(aligned=False, _door_candidates=[1])
-        entry, coordinator = _align_env(hass, aligner=aligner)
-        entry.data = {CONF_BLID: "BLID1"}
-        coordinator.missions = coordinator.cloud_missions = cloud_missions([{"startTime": 500}, {"startTime": 300}])
-        older = [{"startTime": 200, "nMssn": 7}]
-        coordinator.api.get_mission_history_page = AsyncMock(return_value=older)
-        coordinator.api.get_mission_history = AsyncMock(side_effect=AssertionError("Classic request"))
-        monkeypatch.setattr(
-            cb, "_extract_traversal_umf_positions",
-            lambda records, _aligner: ["door"] if [r.number for r in records] == [7] else [],
-        )
-
-        await cb._async_bootstrap_umf_aligner(hass, entry, coordinator)
-
-        coordinator.api.get_mission_history_page.assert_awaited_once_with(
-            "BLID1", before=300, page_size=100
-        )
-        aligner.set_bootstrap_markers.assert_called_once_with(["door"])
-
-
-class TestCloudRefreshHook:
-
-    def _run(self, monkeypatch, **kw):
-        monkeypatch.setattr(cb, "_umf_version_changed", lambda *_a: False)
-        hass, entry, coordinator, tasks = _refresh_env(**kw)
-        cb.make_cloud_refresh_callback(hass, entry, coordinator)()
-        return entry, tasks
-
-    def test_a_failed_refresh_only_checks_staleness(self, monkeypatch):
-        entry, tasks = self._run(monkeypatch, ok=False)
-        assert len(tasks) == 1
-        entry.runtime_data.mission_store.backfill_from_cloud.assert_not_called()
-
-    def test_no_mission_store_stops_after_the_staleness_check(self, monkeypatch):
-        _entry, tasks = self._run(monkeypatch, store=False)
-        assert len(tasks) == 1
-
-    def test_corrections_are_saved_and_demand_cleaning_evaluated(self, monkeypatch):
-        entry, tasks = self._run(monkeypatch, corrected=True)
-        entry.runtime_data.mission_store.backfill_from_cloud.assert_called_once()
-        assert len(tasks) >= 3, "staleness check, save, demand evaluation"
-
-
 class TestMissionAlreadyTerminal:
 
     def _entry(self, records):
@@ -4348,36 +2445,6 @@ class TestCloudConfirmationEdges:
         assert cb._cloud_confirms_all_rooms_done(self._ms(), entry, ["3"]) is True
 
 
-class TestProfileStoreLearning:
-
-    @pytest.mark.asyncio
-    async def test_coverage_and_lifetime_area_are_learned(self, hass):
-        rps = MagicMock()
-        rps.update_lifetime_sqft_tracking.return_value = True
-        rps.async_save = AsyncMock()
-        entry = make_entry()
-        entry.entry_id = "e1"
-        entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(return_value=0.8))
-        entry.runtime_data.roomba = classic_client()
-        entry.runtime_data.roomba.master_state = {"state": {"reported": {"runtimeStats": {"sqft": 4000}}}}
-        ms = MagicMock()
-        ms.query.return_value = records_of([{"timeline": {"finEvents": [
-            {"type": "travel"}, {"type": "room", "room": {"rid": "3", "status": 1}}]}}])
-        await cb._async_update_robot_profile_store(hass, entry, ms, rps)
-        rps.update_coverage_baseline.assert_called_once_with(0.8)
-        rps.update_lifetime_sqft_tracking.assert_called_once_with(4000.0)
-
-    async def test_a_broken_coverage_grid_does_not_keep_the_rest_from_being_saved(self, hass):
-        profile = MagicMock(async_save=AsyncMock())
-        entry = make_entry()
-        entry.runtime_data.grid_store = MagicMock(edge_coverage_ratio=MagicMock(side_effect=ValueError))
-        missions = MagicMock()
-        missions.query.return_value = []
-        await cb._async_update_robot_profile_store(hass, entry, missions, profile)
-        profile.update_coverage_baseline.assert_not_called()
-        profile.async_save.assert_awaited_once()
-
-
 class TestSmallHelpers:
 
     def test_observed_rooms_are_the_planned_ones_up_to_the_current(self):
@@ -4407,19 +2474,6 @@ class TestSmallHelpers:
         entry = SimpleNamespace(runtime_data=runtime_data(
             robot_profile_store=SimpleNamespace(room_estimate_cache=_Bad())))
         cb._remember_measured_room_time(entry, "Kitchen", 120)   # must not raise
-
-    def test_traversals_need_two_door_candidates(self):
-        assert cb._extract_traversal_umf_positions(cloud_missions([]), SimpleNamespace(_door_candidates=[1])) == []
-
-    def test_too_few_missions_with_traversals_give_nothing(self):
-        aligner = SimpleNamespace(_door_candidates=[1, 2])
-        records = [{"timeline": {"finEvents": [{"type": "traversal"}]}}]
-        assert cb._extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3) == []
-
-    @pytest.mark.parametrize("value", [None, "", "garbage", 12345])
-    def test_an_unreadable_start_has_no_weekday(self, value):
-        assert cb._gs_coverage_mission_start_weekday_hour(value) is None
-
 
 # ── formerly tests/test_recharge_does_not_end_a_mission.py ────────────
 #
@@ -4852,146 +2906,6 @@ class TestAReachedRoomIsNotACleanedRoom:
         )
         assert captured["observed_rooms"] == ["Kitchen"]
         assert ms.ran_in_room is False, "reset for the next mission"
-
-
-class TestTheCloudMergeIsShownAtOnce:
-    """4.2.14, @FJSoninC: after the cloud's room events came in, the room
-    history and the last mission summary kept the pre-merge rooms until a
-    manual refresh -- they re-render on robot messages, and a docked
-    robot may send none for hours."""
-
-    def _run(self, *, changed: bool):
-        from datetime import datetime, timezone
-
-        from custom_components.roomba_plus import callbacks as cb
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        config_entry.data = {"blid": "BLID9"}
-        config_entry.created_at = datetime(2026, 9, 20, tzinfo=timezone.utc)
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(corrected=0, enriched=0)
-        rd.mission_store.adopt_missing_from_cloud.return_value = 0
-        rd.mission_store.store_rooms_from_timelines.return_value = 1 if changed else 0
-        rd.dirt_threshold_manager = None
-        rd.grid_store = None
-        rd.robot_profile_store = None
-        cc = MagicMock()
-        cc.last_update_success = True
-        cc.umf_data = {}
-        with patch.object(cb, "async_dispatcher_send") as send, \
-             patch.object(cb, "region_names_across_maps", return_value={"6": "Office"}):
-            cb.make_cloud_refresh_callback(hass, config_entry, cc)()
-        return send, rd.mission_store, config_entry
-
-    def test_a_change_re_renders_the_robots_entities(self):
-        from custom_components.roomba_plus.const import mission_store_changed_signal
-
-        send, store, entry = self._run(changed=True)
-        send.assert_called_once()
-        assert send.call_args.args[1] == mission_store_changed_signal("BLID9")
-        store.store_rooms_from_timelines.assert_called_once()
-        assert store.adopt_missing_from_cloud.call_args.kwargs["since_ts"] == entry.created_at.timestamp()
-
-    async def test_a_restart_brings_the_clouds_rooms_too(
-        self, hass, monkeypatch, aioclient_mock, hass_storage, enable_custom_integrations,
-    ):
-        """A mission recorded with the room that was seen, its report
-        there since: the next start stores the report's rooms."""
-        from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
-        from tests.replay import Replay
-
-        cloud = i3plus_cloud()
-        cloud.install(aioclient_mock)
-        robot = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
-        entry = await robot.setup(idle_on_the_i3plus_map(), cloud=cloud)
-        await robot.unload()
-        key = f"roomba_plus_missions_{entry.entry_id}"
-        hass_storage[key] = {"version": 1, "key": key, "data": {"records": [{
-            "id": "m_1787800000", "result": "completed",
-            "started_at": "2026-08-27T03:06:40+00:00", "ended_at": "2026-08-27T03:36:40+00:00",
-            "last_cleaned_rooms": ["Salon", "Kuchnia"],
-            "timeline": {"finEvents": [
-                {"type": "room", "ts": 1787800100, "ets": 1787801000,
-                 "room": {"rid": "4", "status": 0, "area": 100, "totalArea": 100}},
-            ]},
-        }]}}
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-        assert hass_storage[key]["data"]["records"][0]["last_cleaned_rooms"] == ["Kuchnia"]
-        await robot.unload()
-
-    def test_no_change_no_signal(self):
-        send, _store, _entry = self._run(changed=False)
-        send.assert_not_called()
-
-    def test_a_state_that_cannot_be_read_only_loses_the_default_mode(self):
-        from types import SimpleNamespace
-        from unittest.mock import MagicMock
-
-        from custom_components.roomba_plus.callbacks import learn_room_times_from_store
-
-        store = MagicMock()
-        store.learn_room_times.return_value = (1, 1)
-        entry = SimpleNamespace(runtime_data=runtime_data(
-            robot_profile_store=SimpleNamespace(
-                room_estimate_cache={}, room_times_learned=[], room_runs=[], room_runs_seeded=True,
-            ),
-            roomba=SimpleNamespace(master_state=None),  # reading the state raises
-        ))
-        assert learn_room_times_from_store(entry, store, {}, None) == (1, 1)
-        assert store.learn_room_times.call_args.args[4] is None
-        assert learn_room_times_from_store(SimpleNamespace(runtime_data=None), store, {}, None) == (0, 0)
-
-    def test_room_times_are_learned_and_saved(self):
-        """4.2.15: the refresh learns room times from the timelines it
-        merged; the profile store holds the figures and the missions they
-        came from, so one save keeps them together."""
-        from unittest.mock import AsyncMock
-
-        from custom_components.roomba_plus import callbacks as cb
-
-        hass = hass_mock()
-        config_entry = entry_mock(schedule_on=hass)
-        config_entry.entry_id = "test_entry"
-        config_entry.data = {"blid": "BLID9"}
-        rd = config_entry.runtime_data
-        rd.mission_store = MagicMock()
-        rd.mission_store.backfill_from_cloud.return_value = MagicMock(corrected=0, enriched=0)
-        rd.mission_store.adopt_missing_from_cloud.return_value = 0
-        rd.mission_store.store_rooms_from_timelines.return_value = 0
-        rd.mission_store.learn_room_times.return_value = (3, 1)
-        rd.robot_profile_store = MagicMock(room_estimate_cache={}, room_times_learned=[], async_save=AsyncMock())
-        rd.roomba_reported_state = lambda: {"sku": "m611020"}
-        rd.dirt_threshold_manager = None
-        rd.grid_store = None
-        cc = MagicMock(last_update_success=True, umf_data={})
-        with patch.object(cb, "async_dispatcher_send") as send, \
-             patch.object(cb, "region_names_across_maps", return_value={"1": "A"}):
-            cb.make_cloud_refresh_callback(hass, config_entry, cc)()
-
-        args = rd.mission_store.learn_room_times.call_args.args
-        assert args[0] is rd.robot_profile_store.room_estimate_cache
-        assert args[1] is rd.robot_profile_store.room_times_learned
-        assert args[4] == "mop", "a Braava's records are mop runs"
-        names = [c.kwargs.get("name") for c in config_entry.async_create_task.call_args_list]
-        assert "roomba_plus_room_times_save" in names, "figures and learned missions, one save"
-        send.assert_not_called()
-
-    def test_a_mock_entry_has_no_creation_time(self):
-        """A mock's timestamp() would be a number near 1970 -- a floor that
-        imports the whole cloud history."""
-        from datetime import datetime, timezone
-
-        from custom_components.roomba_plus.callbacks import entry_created_ts
-
-        assert entry_created_ts(MagicMock()) is None
-        assert entry_created_ts(object()) is None
-        entry = make_entry()
-        entry.created_at = datetime(2026, 9, 20, tzinfo=timezone.utc)
-        assert entry_created_ts(entry) == entry.created_at.timestamp()
 
 
 class TestRoomsThatAreGuesses:
@@ -5450,135 +3364,16 @@ class TestA900SeriesRunRecordsTheRoomsItWentInto:
             captured.append({"zones": args[4], **kwargs})
 
         with patch("custom_components.roomba_plus.callbacks.async_record_mission",
-                   new_callable=AsyncMock) as mock_record, _patch_callbacks_time():
+                   new_callable=AsyncMock) as mock_record, callbacks_clock():
             mock_record.side_effect = _capture
             stay("Bedroom")  # the run before: reset at the start
-            callback(_msg("run"))
+            callback(phase_message("run"))
             stay("Hall")
             for phase in ("charge", "charge"):
-                callback(_msg(phase))
+                callback(phase_message(phase))
             hass.loop.run_until_complete(asyncio.sleep(0))
         assert captured[0]["zones"] == ["Hall", "Bedroom"]
         assert captured[0]["observed_rooms"] == ["Hall"]
-
-
-class TestAClassicMissionIsReassessedWithTheCloudsNumbers:
-    """4.5.0. A Classic robot reports no dirt count; it comes with the
-    cloud's mission history minutes after `roomba_plus_mission_completed`,
-    which therefore never said `dirt_spike` there. When the numbers make
-    the mission unusual, `roomba_plus_mission_reassessed` says it -- once."""
-
-    NOW = datetime.datetime(2026, 10, 18, 9, 0, tzinfo=datetime.timezone.utc)
-
-    def _store(self, newest_ended_ago=datetime.timedelta(minutes=10)):
-        from custom_components.roomba_plus.mission_store import MissionStore
-
-        store = MissionStore()
-        for day in range(20, 0, -1):
-            end = self.NOW - datetime.timedelta(days=day)
-            store.append_validated(record_of({
-                "id": f"m_{int(end.timestamp()) - 2700}",
-                "started_at": (end - datetime.timedelta(minutes=45)).isoformat(),
-                "ended_at": end.isoformat(),
-                "duration_min": 45, "area_sqft": 300, "result": "completed",
-                "dirt": 10, "missionId": f"cloud-{day}",
-            }))
-        end = self.NOW - newest_ended_ago
-        store.append_validated(record_of({
-            "id": f"m_{int(end.timestamp()) - 2700}",
-            "started_at": (end - datetime.timedelta(minutes=45)).isoformat(),
-            "ended_at": end.isoformat(),
-            "duration_min": 45, "area_sqft": 300, "result": "completed",
-        }))
-        cloud = [{
-            "timestamp": int(end.timestamp()), "startTime": int(end.timestamp()) - 2700,
-            "dirt": 100, "sqft": 300, "missionId": "cloud-new",
-        }]
-        return store, cloud
-
-    def _refresh(self, store, cloud, times=1):
-        from custom_components.roomba_plus.callbacks import make_cloud_refresh_callback
-
-        hass = hass_mock()
-        config_entry = entry_mock()
-        config_entry.entry_id = "entry_1"
-        config_entry.title = "Robbie"
-        rd = config_entry.runtime_data
-        rd.mission_store = store
-        rd.dirt_threshold_manager = None
-        rd.grid_store = None
-        rd.robot_profile_store = None
-        coordinator = MagicMock()
-        coordinator.last_update_success = True
-        coordinator.missions = coordinator.cloud_missions = cloud_missions(cloud)
-        coordinator.umf_data = {}
-        coordinator.regions_by_pmap = {}
-        coordinator.pmaps = []
-        # Both clocks: the baseline is the last 30 days by dt_util.now(),
-        # and with only the first pinned this test failed from 29.10.2026
-        # on, when the oldest of its 20 missions left the real window.
-        with patch("custom_components.roomba_plus.callbacks.dt_util.utcnow",
-                   return_value=self.NOW), \
-             patch("custom_components.roomba_plus.mission_store.dt_util.now",
-                   return_value=self.NOW):
-            callback_fn = make_cloud_refresh_callback(hass, config_entry, coordinator)
-            for _ in range(times):
-                callback_fn()
-        fired = [
-            c.args[1] for c in hass.bus.async_fire.call_args_list
-            if c.args[0] == "roomba_plus_mission_reassessed"
-        ]
-        tasks = [c.kwargs.get("name") for c in config_entry.async_create_task.call_args_list]
-        return fired, tasks
-
-    def test_a_dirt_spike_is_said_once_the_numbers_are_there(self):
-        store, cloud = self._store()
-        fired, tasks = self._refresh(store, cloud, times=2)
-        assert len(fired) == 1, "once, not on every refresh"
-        assert fired[0]["anomaly_reason"] == "dirt_spike"
-        assert fired[0]["anomaly_reason_before"] is None
-        assert fired[0]["entry_id"] == "entry_1" and fired[0]["name"] == "Robbie"
-        assert fired[0]["mission_id"] == store.latest().id
-        assert fired[0]["recommended_action"]
-        assert "roomba_plus_mission_anomaly_after_cloud" in tasks
-
-    def test_an_ordinary_mission_says_nothing(self):
-        store, cloud = self._store()
-        cloud[0]["dirt"] = 11
-        fired, tasks = self._refresh(store, cloud)
-        assert fired == []
-        assert "roomba_plus_mission_anomaly_after_cloud" not in tasks
-
-    def test_a_mission_older_than_a_day_is_not_brought_up_again(self):
-        store, cloud = self._store(newest_ended_ago=datetime.timedelta(hours=30))
-        fired, _ = self._refresh(store, cloud)
-        assert fired == []
-        assert store.latest().dirt == 100, "merged all the same"
-
-    def test_a_mission_already_matched_is_not_waiting(self):
-        """The cloud's later refreshes bring the same mission again, now and
-        then with one more field: a matched mission is judged once."""
-        from custom_components.roomba_plus.callbacks import missions_waiting_for_cloud
-
-        store, _cloud = self._store()
-        newest = store.latest()
-        assert [r for r, _ in missions_waiting_for_cloud(store, self.NOW)] == [newest]
-        newest.cloud_id = "cloud-new"
-        assert missions_waiting_for_cloud(store, self.NOW) == []
-
-    def test_unusual_before_and_ordinary_now_says_nothing(self):
-        """The cloud's numbers can clear a mission, too; that is no news."""
-        from custom_components.roomba_plus.callbacks import announce_reassessed_missions
-
-        store = MagicMock()
-        store.explain_mission.return_value = {"anomaly_reason": None}
-        hass = hass_mock()
-        config_entry = entry_mock()
-        record = record_of({"id": "m_1", "missionId": "cloud-1"})
-        assert announce_reassessed_missions(
-            hass, config_entry, store, [(record, "incomplete_coverage")],
-        ) == 0
-        hass.bus.async_fire.assert_not_called()
 
 
 class TestTheMeterInAMessageOfItsOwn:
@@ -5636,16 +3431,6 @@ class TestSilentFailuresSayWhichRobot:
         _remember_measured_room_time(self._entry(robot_profile_store=profile), "Hall", 300.0)
         assert "Upstairs: AUTO-ADVANCE-ROOM: measured room time not kept" in caplog.text
 
-    def test_an_unreadable_start_time_names_the_value(self, caplog):
-        from custom_components.roomba_plus.callbacks import (
-            _gs_coverage_mission_start_weekday_hour,
-        )
-
-        caplog.set_level(logging.DEBUG, logger="custom_components.roomba_plus.callbacks")
-        assert _gs_coverage_mission_start_weekday_hour("2026-13-45T00:00:00") is None
-        assert "mission start '2026-13-45T00:00:00' unreadable" in caplog.text
-
-
 class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
     """#257, @willfanguy's i4: its travel signal also fires for a drive
     inside a room, so the display ran one room ahead. Once the cloud's
@@ -5701,51 +3486,6 @@ class TestDrivesInsideARoomOnARobotWhoseTravelSignalDoesNotMatch:
         import inspect
 
         assert "travel_room_changes" in inspect.signature(cb.async_record_mission).parameters
-
-    def test_the_cloud_refresh_checks_and_asks_for_a_save(self):
-        profile = SimpleNamespace(travel_checks=[])
-        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=profile))
-        timeline = {"finEvents": [
-            {"type": "room", "ts": 1, "room": {"rid": "2"}},
-            {"type": "room", "ts": 2, "room": {"rid": "1"}},
-        ]}
-        store = SimpleNamespace(records=[
-            record_of({"id": "m_1", "travel_room_changes": 4, "timeline": timeline}),
-        ])
-
-        assert cb.check_travel_rooms(entry, store) is True
-        assert profile.travel_checks == [
-            {"mission": "m_1", "travel": 4, "cloud": 1, "agrees": False},
-        ]
-        assert cb.check_travel_rooms(entry, store) is False
-
-    def test_no_profile_no_check(self):
-        entry = SimpleNamespace(runtime_data=runtime_data(robot_profile_store=None))
-        assert cb.check_travel_rooms(entry, SimpleNamespace(records=records_of([]))) is False
-
-
-def test_the_cloud_coverage_dates_its_stucks_by_the_mission():
-    """4.8-14: a stuck from the cloud's coverage keeps its mission's date."""
-    from custom_components.roomba_plus.callbacks import _gs_coverage_mission_day
-
-    assert _gs_coverage_mission_day("2026-12-05T10:00:00+00:00") == 20_792
-    assert _gs_coverage_mission_day(None) is None
-    assert _gs_coverage_mission_day("not a date") is None
-
-
-def test_a_stuck_is_dated_by_the_local_day(monkeypatch):
-    """Review 4.8, C11: the weekday and hour of a stuck are local, and so
-    is its date now. 23:30 UTC on 5 December is 00:30 on the 6th in Berlin."""
-    import zoneinfo
-
-    from homeassistant.util import dt as dt_util
-
-    from custom_components.roomba_plus.callbacks import _gs_coverage_mission_day
-
-    berlin = zoneinfo.ZoneInfo("Europe/Berlin")
-    monkeypatch.setattr(dt_util, "as_local", lambda moment: moment.astimezone(berlin))
-    assert _gs_coverage_mission_day("2026-12-05T23:30:00+00:00") == 20_793
-
 
 class TestARechargeIsTimedInCharge:
     """4.9-1 (S3): the i7, J7+ and J9+ report `rechrgM: 0` all through a
@@ -6323,41 +4063,6 @@ class TestALateCloudReportEndToEnd:
             assert record.number == 811
         finally:
             await replay.unload()
-
-
-@pytest.mark.asyncio
-async def test_a_cloud_refresh_asks_demand_cleaning_to_evaluate(
-    hass, monkeypatch, aioclient_mock, enable_custom_integrations,
-):
-    """v2.4.2: demand cleaning is evaluated after every cloud refresh.
-    The test that guarded this replayed its own copy of the handler
-    (removed in 4.9); this runs the real one, against the fake cloud."""
-    from unittest.mock import AsyncMock
-
-    from custom_components.roomba_plus.dirt_threshold_manager import DirtThresholdManager
-    from tests.fake_classic_robot import FakeClassicRobot
-    from tests.fake_irobot_cloud import I3PLUS_BLID, i3plus_cloud, idle_on_the_i3plus_map
-    from tests.replay import Replay
-
-    evaluate = AsyncMock()
-    monkeypatch.setattr(DirtThresholdManager, "async_evaluate", evaluate)
-    cloud = i3plus_cloud()
-    cloud.install(aioclient_mock)
-    replay = Replay(hass, monkeypatch, blid=I3PLUS_BLID)
-    entry = await replay.setup(
-        idle_on_the_i3plus_map(), cloud=cloud, robot=FakeClassicRobot(I3PLUS_BLID),
-        options={"demand_cleaning_enabled": True},
-    )
-    try:
-        coordinator = entry.runtime_data.cloud_coordinator
-        evaluate.reset_mock()
-
-        await coordinator.async_refresh()
-        await hass.async_block_till_done()
-
-        evaluate.assert_awaited_once_with(coordinator, entry.entry_id)
-    finally:
-        await replay.unload()
 
 
 @pytest.mark.asyncio

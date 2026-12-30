@@ -514,7 +514,7 @@ class TestPhaseCloudWithCoordinator:
         """#306 (@AlbertoMPinto): a robot that sends no position by itself
         was "not aligned" after every restart, until the next refresh."""
         from custom_components.roomba_plus import _phase_cloud, _phase_spatial
-        from tests.test_callbacks import _home_with_doors
+        from tests.test_cloud_refresh import _home_with_doors
 
         home = _home_with_doors(SimpleNamespace())
         monkeypatch.setattr(_FakeCloud, "umf_data", home.umf_data, raising=False)
@@ -1184,11 +1184,11 @@ class TestGsSmartUmfLogging:
         return records
 
     def test_info_log_emitted_when_below_min(self):
-        from custom_components.roomba_plus.callbacks import _extract_traversal_umf_positions
+        from custom_components.roomba_plus.cloud_refresh import _extract_traversal_umf_positions
         aligner = self._make_aligner()
         records = self._make_records(with_traversal=1, total=100)
 
-        with patch("custom_components.roomba_plus.callbacks._LOGGER") as mock_log:
+        with patch("custom_components.roomba_plus.cloud_refresh._LOGGER") as mock_log:
             result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
 
         assert result == []
@@ -1197,11 +1197,11 @@ class TestGsSmartUmfLogging:
         assert "GS-SMART-UMF" in call_args[0]
 
     def test_returns_candidates_when_enough_missions(self):
-        from custom_components.roomba_plus.callbacks import _extract_traversal_umf_positions
+        from custom_components.roomba_plus.cloud_refresh import _extract_traversal_umf_positions
         aligner = self._make_aligner(candidates=5)
         records = self._make_records(with_traversal=5, total=10)
 
-        with patch("custom_components.roomba_plus.callbacks._LOGGER"):
+        with patch("custom_components.roomba_plus.cloud_refresh._LOGGER"):
             result = _extract_traversal_umf_positions(cloud_missions(records), aligner, min_missions=3)
 
         assert len(result) == 5
@@ -1476,7 +1476,7 @@ class TestUpdateRobotProfileStoreMissionStats:
         return ms
 
     async def _run(self, ms, rps=None):
-        from custom_components.roomba_plus.callbacks import _async_update_robot_profile_store
+        from custom_components.roomba_plus.cloud_refresh import _async_update_robot_profile_store
         if rps is None:
             rps = _make_rps()
         hass = _make_hass()
