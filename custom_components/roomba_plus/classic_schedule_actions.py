@@ -538,10 +538,7 @@ async def _room_cmd(
     if unknown:
         # A scheduled room may be a clean zone; type it as one, as
         # clean_room does (zones_by_name()).
-        try:
-            zones = await backend.zones_by_name()
-        except Exception:  # noqa: BLE001
-            zones = {}
+        zones = await backend.zones_by_name()
         if zones:
             lookup = {**zones, **available}
             room_ids, unknown = room_cleaning.match_room_names(
