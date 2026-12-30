@@ -1047,9 +1047,9 @@ class TestTheDirtIndexDividesByRoomSize:
         )
         from custom_components.roomba_plus.const import SQFT_TO_M2
         from custom_components.roomba_plus.robot_profile_store import RobotProfileStore
-        from tests.test_callbacks import _make_callback_env
+        from tests.mission_stubs import callback_env
 
-        hass, entry, _rec, mission_store = _make_callback_env()
+        hass, entry, _rec, mission_store = callback_env()
         entry.runtime_data.cloud_coordinator = None
         rps = RobotProfileStore()
         rps.async_save = AsyncMock()

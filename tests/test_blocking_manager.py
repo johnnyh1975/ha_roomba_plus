@@ -578,7 +578,7 @@ class TestBlockingQueue:
 
     @pytest.mark.asyncio
     async def test_a_timeout_gives_up_counts_a_skip_and_says_so(self, hass, monkeypatch):
-        from custom_components.roomba_plus import callbacks
+        from custom_components.roomba_plus import mission_end
         from custom_components.roomba_plus.blocking_manager import EVENT_START_TIMEOUT
 
         store = MagicMock(consecutive_skips=2)
@@ -586,7 +586,7 @@ class TestBlockingQueue:
         m = _bm(hass, maintenance_store=store)
         m._cancel_listeners = [MagicMock()]
         m._queued_since = "2026-12-11T10:00:00+01:00"
-        monkeypatch.setattr(callbacks, "async_record_mission", AsyncMock())
+        monkeypatch.setattr(mission_end, "async_record_mission", AsyncMock())
         fired = []
         queued_when_told = []
 

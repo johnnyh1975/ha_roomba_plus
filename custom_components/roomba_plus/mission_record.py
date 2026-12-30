@@ -1,7 +1,7 @@
 """One mission, in one shape, for every reader.
 
 A mission reaches Roomba+ four ways: the end of a Classic mission
-(callbacks.async_record_mission), the iRobot cloud's history (Classic),
+(mission_end.async_record_mission), the iRobot cloud's history (Classic),
 the Prime history (prime_mission_sync), and what Home Assistant stored
 or a user imports. Each makes a `MissionRecord`, and whoever reads a
 mission reads its attributes: a name no record has fails the type check

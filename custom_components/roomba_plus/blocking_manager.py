@@ -338,7 +338,7 @@ class BlockingManager:
             })
 
             # F6c — record the timeout as a blocked_timeout mission result
-            from .callbacks import async_record_mission
+            from .mission_end import async_record_mission
             self._entry.async_create_task(
                 self._hass,
                 async_record_mission(

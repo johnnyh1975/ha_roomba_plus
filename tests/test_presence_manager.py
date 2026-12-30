@@ -822,9 +822,9 @@ class TestRecordCleanEventWiring:
         from unittest.mock import MagicMock
 
         from custom_components.roomba_plus.callbacks import _handle_mission_start, _MissionState
-        from tests.test_callbacks import _make_callback_env
+        from tests.mission_stubs import callback_env
 
-        hass, entry, _, _ = _make_callback_env()
+        hass, entry, _, _ = callback_env()
         pm = MagicMock()
         entry.runtime_data.presence_manager = pm
         entry.runtime_data.demand_triggered_ts = None

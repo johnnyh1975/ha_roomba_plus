@@ -42,7 +42,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.test_callbacks import _make_callback_env
+from tests.mission_stubs import callback_env
 
 REINIGEN, FAHRT, ANGEDOCKT = 2, 1, 0
 RAEUME = ["Bagno principale", "Corridoio", "Cucina"]
@@ -106,7 +106,7 @@ def mission(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture):
 
     monkeypatch.setattr(callbacks, "async_record_mission", _record)
 
-    hass, entry, _, _ = _make_callback_env()
+    hass, entry, _, _ = callback_env()
     entry.runtime_data.prime_status_coordinator = None
 
     mts = MissionTimerStore()
