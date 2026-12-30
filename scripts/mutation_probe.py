@@ -4250,6 +4250,13 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        if False:\n",
         ("tests/test_repairs.py",),
     ),
+    Mutation(
+        "D494-1", "device triggers use the device attributes Home Assistant drops in 2027.10",
+        "device_trigger.py",
+        '    if entry_id := getattr(device, "config_entry_id", None):\n        return cast(str, entry_id)\n',
+        "",
+        ("tests/test_device_trigger.py",),
+    ),
 )
 
 

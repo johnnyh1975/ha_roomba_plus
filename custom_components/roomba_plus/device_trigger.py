@@ -33,7 +33,7 @@ roombapy internals.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import logging
 
@@ -235,13 +235,18 @@ def _entry_id_for_device(hass: HomeAssistant, device_id: str) -> str | None:
     entry_id, not device_id, in their payload — see callbacks.py/sensor.py)
     down to the specific robot this trigger was configured for. Each
     Roomba+ device belongs to exactly one config entry in practice (one
-    device per robot), so the first entry in device.config_entries is
-    always the right one.
+    device per robot).
+
+    A newer Home Assistant has `config_entry_id`. It reports each use of
+    the two older attributes in the log and drops them in 2027.10; the
+    oldest one supported here has only those.
     """
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get(device_id)
     if device is None:
         return None
+    if entry_id := getattr(device, "config_entry_id", None):
+        return cast(str, entry_id)
     if device.primary_config_entry:
         return device.primary_config_entry
     for entry_id in device.config_entries:
